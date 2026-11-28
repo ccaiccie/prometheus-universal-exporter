@@ -20,11 +20,7 @@ import (
 // the verbose scrape-time histogram and the GC summary all arrive at the
 // collector with their data.
 func TestHistogramsAndSummariesReachTheOTLPEndpoint(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte("# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"0.5\"} 3\nlatency_seconds_bucket{le=\"+Inf\"} 4\nlatency_seconds_sum 1.25\nlatency_seconds_count 4\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"0.5\"} 3\nlatency_seconds_bucket{le=\"+Inf\"} 4\nlatency_seconds_sum 1.25\nlatency_seconds_count 4\n")
 	received := make(chan []byte, 1)
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		received <- readOTLPBody(t, r)

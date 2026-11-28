@@ -79,11 +79,7 @@ func TestAProbeOfATargetNamedAsAStaticTargetIsNotForgottenWithThatTarget(t *test
 // control character, so it is no failure of the log at all: the rule's
 // failure alone is remembered, logged in full once and then as a repeat.
 func TestATargetWithNULsHasNoOtherSubjectsKey(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"other": 1}`))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "application/json", `{"other": 1}`)
 	const expression = ".value #\x00"
 	c := model.Collector{
 		Name: "unkeyed", Request: model.RequestConfig{Type: "http", Own: fetch.HTTPConfig{Method: "GET"}}, Transform: model.TransformConfig{Type: "jq"},

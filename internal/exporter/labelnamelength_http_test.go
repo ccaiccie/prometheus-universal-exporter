@@ -5,7 +5,6 @@ package exporter
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,13 +20,8 @@ import (
 // body holds, as Prometheus text exposition.
 func labelNameTarget(t *testing.T) (string, *atomic.Pointer[string]) {
 	t.Helper()
-	var body atomic.Pointer[string]
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte(*body.Load()))
-	}))
-	t.Cleanup(target.Close)
-	return target.URL, &body
+	target, body := changingTarget(t, "text/plain", "")
+	return target.URL, body
 }
 
 // A label name the target writes longer than limits.max_label_name_length,

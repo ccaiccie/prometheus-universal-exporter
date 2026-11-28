@@ -4,8 +4,6 @@ package exporter
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -21,11 +19,7 @@ import (
 // rule it was at, as a trip cancelled in any other stage is not counted as
 // that stage's failure; the answer it had decoded stays counted.
 func TestATripAbandonedInItsTransformIsNotAFailedTransform(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"a":1}`))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/json", `{"a":1}`)
 	c := model.Collector{
 		Name: "abandoned", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"},
 		// The rule runs until its trip is cancelled.

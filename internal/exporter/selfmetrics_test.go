@@ -4,8 +4,6 @@ package exporter
 
 import (
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,11 +21,7 @@ import (
 // gives it, and a counter's name ends in _total; the text parses; and the set
 // OTLP exports has the same families with the same types.
 func TestSelfMetricsExpositionIsWellFormed(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("first", "text"), testutil.Collector("second", "text"), pythonCollector("third", `metric(name="v", value=1)`))
 	server.manager.Get().Web.SelfMetrics.ResourceMetrics = new(true)
 	// With OTLP on, so its export status families are checked too.

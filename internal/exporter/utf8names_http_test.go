@@ -36,7 +36,7 @@ const utf8Exposition = "# HELP \"http.server.duration\" How long.\n# TYPE \"http
 // which. A classic name is never escaped, and the quoted answer reads back,
 // with the exporter's own prometheus decoder, as the names the target gave.
 func TestUTF8NamesAreWrittenAsTheScraperAsks(t *testing.T) {
-	target := utf8Target(t, utf8Exposition)
+	target := servedTarget(t, "text/plain; version=0.0.4", utf8Exposition)
 	server := verboseServer(t, false, utf8Collector("utf8"))
 	server.logger = testutil.QuietLogger(t)
 	path := "/probe?collector=utf8&target=" + url.QueryEscape(target.URL)
@@ -93,7 +93,7 @@ func TestUTF8NamesAreWrittenAsTheScraperAsks(t *testing.T) {
 
 	// The quoted answer is the target's names again.
 	r := probeOnce(t, server, path, http.Header{"Accept": {"text/plain;version=1.0.0;escaping=allow-utf-8"}})
-	again := utf8Target(t, r.Body.String())
+	again := servedTarget(t, "text/plain; version=0.0.4", r.Body.String())
 	back := probeOnce(t, server, "/probe?collector=utf8&target="+url.QueryEscape(again.URL), http.Header{"Accept": {"text/plain;version=1.0.0;escaping=allow-utf-8"}})
 	if back.Body.String() != r.Body.String() {
 		t.Fatalf("read back:\n%s\nwas\n%s", back.Body.String(), r.Body.String())
@@ -103,7 +103,7 @@ func TestUTF8NamesAreWrittenAsTheScraperAsks(t *testing.T) {
 // An answer of classic names alone has nothing to escape, under utf8 too, and
 // is written and typed as it always was: no escaping in its Content-Type.
 func TestClassicNamesUnderUTF8AreWrittenAsBefore(t *testing.T) {
-	target := utf8Target(t, "classic_total 3\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "classic_total 3\n")
 	server := verboseServer(t, false, utf8Collector("utf8"))
 	r := probeOnce(t, server, "/probe?collector=utf8&target="+url.QueryEscape(target.URL), http.Header{"Accept": {"text/plain;escaping=allow-utf-8"}})
 	if r.Header().Get("Content-Type") != expositionContentType || !strings.Contains(r.Body.String(), "classic_total 3\n") {
@@ -144,7 +144,7 @@ func TestUTF8RuleNamesLoadOnlyUnderUTF8(t *testing.T) {
 // Two labels that an escaping makes one name are one label, the same in every
 // answer: the classic name's value, or of two escaped names the first's.
 func TestLabelsThatEscapeToOneNameAreOneLabel(t *testing.T) {
-	target := utf8Target(t, "m{\"a.b\"=\"dot\",a_b=\"classic\"} 1\nn{\"c.d\"=\"dot\",\"c-d\"=\"dash\"} 1\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "m{\"a.b\"=\"dot\",a_b=\"classic\"} 1\nn{\"c.d\"=\"dot\",\"c-d\"=\"dash\"} 1\n")
 	server := verboseServer(t, false, utf8Collector("utf8"))
 	path := "/probe?collector=utf8&target=" + url.QueryEscape(target.URL)
 	for range 20 {
@@ -178,7 +178,7 @@ func TestUTF8NamesOverOTLP(t *testing.T) {
 // escaping, with the escaping in its Content-Type, beside its static_target
 // label, which is classic.
 func TestStaticTargetsWriteUTF8NamesAsTheScraperAsks(t *testing.T) {
-	target := utf8Target(t, "{\"http.server.duration\",\"service.name\"=\"api\"} 0.25\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "{\"http.server.duration\",\"service.name\"=\"api\"} 0.25\n")
 	cfg := &model.Config{Collectors: []model.Collector{utf8Collector("utf8")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "utf8", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -205,7 +205,7 @@ func TestStaticTargetsWriteUTF8NamesAsTheScraperAsks(t *testing.T) {
 // still writes those names as the scraper asks, never raw in an answer
 // typed as the classic text format, which a scraper could not parse.
 func TestStaticTargetsEscapeStoredUTF8NamesAfterAReloadToLegacyNames(t *testing.T) {
-	target := utf8Target(t, "{\"http.server.duration\",\"service.name\"=\"api\"} 0.25\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "{\"http.server.duration\",\"service.name\"=\"api\"} 0.25\n")
 	utf8 := "collectors:\n  - name: u\n    metric_name_validation_scheme: utf8\n    request:\n      type: http\n    decoder:\n      type: prometheus\n    transform:\n      type: prometheus\n"
 	targets := "interval: 1h\ntargets:\n  - name: one\n    collector: u\n    target: " + target.URL + "\n"
 	r := newReloadable(t, utf8, targets)

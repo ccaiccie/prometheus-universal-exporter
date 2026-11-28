@@ -63,7 +63,7 @@ func TestAProbeRefusedByTheRateLimitIsCounted(t *testing.T) {
 func TestHostRateLimitsAreSharedAndFollowReloads(t *testing.T) {
 	fetch.CloseConnections()
 	t.Cleanup(fetch.CloseConnections)
-	target := textTarget(t, "value=1\n")
+	target := servedTarget(t, "text/plain", "value=1\n")
 	document := func(rate string) string {
 		doc := testutil.CollectorsDocument("first", "second")
 		if rate != "" {

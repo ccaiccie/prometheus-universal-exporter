@@ -51,7 +51,7 @@ ok_count 4
 // with the families that are not of their type as unknown, and the one that
 // is as a histogram.
 func TestOddValuesOfATargetPassThroughAProbeInBothFormats(t *testing.T) {
-	target := utf8Target(t, oddTarget)
+	target := servedTarget(t, "text/plain; version=0.0.4", oddTarget)
 	server := verboseServer(t, false, passthrough("pass", "", ""))
 	server.logger = testutil.QuietLogger(t)
 	probe := func(accept string) string {
@@ -131,7 +131,7 @@ ok_count 4
 // histogram that is only out of order as a histogram with its bounds in
 // order.
 func TestOddValuesOfATargetReachTheOTLPEndpoint(t *testing.T) {
-	target := utf8Target(t, oddTarget)
+	target := servedTarget(t, "text/plain; version=0.0.4", oddTarget)
 	received := make(chan []byte, 1)
 	endpoint := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		received <- readOTLPBody(t, r)

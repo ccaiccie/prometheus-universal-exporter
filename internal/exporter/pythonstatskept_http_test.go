@@ -26,7 +26,7 @@ func TestRenamingACollectorOverReloadsKeepsNoWorkerStatisticsOfItsFormerNames(t 
 		return pythonDocument(pythonScripted(name(i), "metric(name=\"v\", value=1)", ""))
 	}
 	r := newUninterpreted(t, document(0), "")
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	pool := transform.PythonWorkers()
 	for i := range renames {
 		if got := probeOnce(t, r.server, probePath(name(i), target.URL, ""), nil); !strings.Contains(got.Body.String(), "the interpreter did not start") {

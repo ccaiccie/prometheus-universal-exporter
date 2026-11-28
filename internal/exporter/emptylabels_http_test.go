@@ -5,7 +5,6 @@ package exporter
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -25,11 +24,7 @@ import (
 // its value, a transform.labels value that is not empty still replaces the
 // rule's, and limits.max_labels_per_metric counts what is exported.
 func TestALabelWrittenEmptyIsInNoAnswer(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("v=7 site=rack1\n"))
-	}))
-	defer upstream.Close()
+	upstream := servedTarget(t, "text/plain", "v=7 site=rack1\n")
 	collector := func(name string, labels map[string]string, rule ...model.LabelRule) model.Collector {
 		return model.Collector{
 			Name: name, Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Limits: model.Limits{MaxLabelsPerMetric: 1},

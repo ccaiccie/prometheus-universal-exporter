@@ -578,12 +578,7 @@ func TestRulesThatDifferOnlyInItemsAreLoggedEachByItself(t *testing.T) {
 		{Name: "queue_jobs", Type: model.GaugeMetricType, Items: ".fast[]", Expression: ".jobs", ErrorMode: model.ErrorModeLog, Labels: queue},
 		{Name: "queue_jobs", Type: model.GaugeMetricType, Items: ".slow[]", Expression: ".jobs", ErrorMode: model.ErrorModeLog, Labels: queue},
 	}
-	var body atomic.Pointer[string]
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(*body.Load()))
-	}))
-	t.Cleanup(target.Close)
+	target, body := changingTarget(t, "application/json", "")
 	server, logs, _ := ruleLogServer(t, c)
 	const missing = `metric "queue_jobs" value is missing for item 0`
 	failed := func(level, items string, more ...any) map[string]any {
@@ -632,12 +627,7 @@ func TestTwinRulesUnderIgnoreAndLogAreLoggedInEitherOrder(t *testing.T) {
 				{Name: "twin", Type: model.GaugeMetricType, Expression: ".t", ErrorMode: modes[0], Labels: []model.LabelRule{{Name: "k", Value: "1"}}},
 				{Name: "twin", Type: model.GaugeMetricType, Expression: ".t", ErrorMode: modes[1], Labels: []model.LabelRule{{Name: "k", Value: "2"}}},
 			}
-			var body atomic.Pointer[string]
-			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(*body.Load()))
-			}))
-			t.Cleanup(target.Close)
+			target, body := changingTarget(t, "application/json", "")
 			server, logs, _ := ruleLogServer(t, c)
 			failed := func(level string, more ...any) map[string]any {
 				pairs := append([]any{"metric", "twin", "error_mode", "log", "failures", float64(2), "error", `metric "twin" value is missing`}, more...)
@@ -799,12 +789,7 @@ func TestRuleFailuresAreCountedByMetricNameAsBefore(t *testing.T) {
 				Labels: []model.LabelRule{{Name: "rule", Value: strconv.Itoa(i)}, {Name: "host", Expression: "host"}},
 			})
 		}
-		var body atomic.Pointer[string]
-		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "text/csv")
-			_, _ = w.Write([]byte(*body.Load()))
-		}))
-		t.Cleanup(target.Close)
+		target, body := changingTarget(t, "text/csv", "")
 		server, _, _ := ruleLogServer(t, c)
 		validated := server.manager.Get().Collectors[0]
 
@@ -885,11 +870,7 @@ func TestADebugProbeReportsEachRuleOfAMetricName(t *testing.T) {
 		{Name: "queue_jobs", Type: model.GaugeMetricType, Items: ".fast[]", Expression: ".jobs", ErrorMode: model.ErrorModeLog, Labels: queue},
 		{Name: "queue_jobs", Type: model.GaugeMetricType, Items: ".slow[]", Expression: ".jobs", ErrorMode: model.ErrorModeIgnore, Labels: queue},
 	}
-	jobs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"fast":[{"name":"a","jobs":null},{"name":"b","jobs":2}],"slow":[{"name":"c","jobs":"many"},{"name":"d","jobs":null}]}`))
-	}))
-	t.Cleanup(jobs.Close)
+	jobs := servedTarget(t, "application/json", `{"fast":[{"name":"a","jobs":null},{"name":"b","jobs":2}],"slow":[{"name":"c","jobs":"many"},{"name":"d","jobs":null}]}`)
 	server := modeServer(t, diskCollector("disks", model.ErrorModeLog), queues)
 	server.SetDebug(DebugFull)
 
@@ -924,11 +905,7 @@ func TestADebugProbeReportsEachRuleOfAMetricName(t *testing.T) {
 // having no expression, beside one of its name that has, with the empty
 // expression that tells it apart, which is what its log line carries too.
 func TestADebugProbeShowsARuleWithoutANameAsThat(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("app_other 2\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "text/plain", "app_other 2\n")
 	const carriedOn = "  Rules that carried on without some series\n"
 	for name, tc := range map[string]struct {
 		rules []model.MetricRule
@@ -1056,12 +1033,7 @@ func TestAnEngineFailureOfTheSecondRuleOfANameIsLogged(t *testing.T) {
 		{Name: "cells", Type: model.GaugeMetricType, Expression: value, ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{{Name: "kind", Value: "value"}}},
 		{Name: "cells", Type: model.GaugeMetricType, Expression: marked, ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{{Name: "kind", Value: "marked"}}},
 	}
-	var body atomic.Pointer[string]
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/xml")
-		_, _ = w.Write([]byte(*body.Load()))
-	}))
-	t.Cleanup(target.Close)
+	target, body := changingTarget(t, "application/xml", "")
 	server, logs, _ := ruleLogServer(t, c)
 	failed := func(level, expression, said string, more ...any) map[string]any {
 		pairs := append([]any{"metric", "cells", "expression", expression, "error_mode", "log", "failures", float64(1), "error", said}, more...)

@@ -166,7 +166,7 @@ func TestSharedAndCachedProbesTakeNoSlot(t *testing.T) {
 // concurrency stage when none frees up in time.
 func TestStaticTargetsWaitForASlot(t *testing.T) {
 	target := newHeldTarget(t)
-	scheduled := textTarget(t, "value=42\n")
+	scheduled := servedTarget(t, "text/plain", "value=42\n")
 	c := testutil.Collector("shared_limit", "text")
 	c.MaxConcurrentProbes = 1
 	cfg := &model.Config{Collectors: []model.Collector{c}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}

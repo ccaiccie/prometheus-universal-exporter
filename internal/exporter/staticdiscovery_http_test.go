@@ -6,8 +6,6 @@ import (
 	"context"
 	"log/slog"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"testing"
 
@@ -22,10 +20,7 @@ import (
 // discovery has found it.
 func TestADiscoveredStaticTargetIsScraped(t *testing.T) {
 	tier.Slow(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("value=7\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "", "value=7\n")
 	u, _ := url.Parse(target.URL)
 	_, port, _ := net.SplitHostPort(u.Host)
 	stub := testutil.NewDNSStub(t, testutil.DNSA("node.test", "127.0.0.1"))

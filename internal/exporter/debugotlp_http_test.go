@@ -231,11 +231,7 @@ func TestTheOTLPEndpointTestIsAPanelOfItsOwn(t *testing.T) {
 // said to be a probe of it; a static target's under its own resource, its
 // labels_as_resource moved to it and its name its service.instance.id.
 func TestTheOTLPTabShowsTheResourceOfTheRun(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(debugExampleBody))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "application/json", debugExampleBody)
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}, OTLP: otlpConfig("http://127.0.0.1:1/v1/metrics")}
 	cfg.OTLP.ProbeAttributes = true
 	cfg.OTLP.Scope = &model.OTLPScopeConfig{Name: "acme.pue", Version: "1.2"}
@@ -387,11 +383,7 @@ func otlpWithoutTimes(t *testing.T, raw []byte) otlpPayload {
 // times, of which the precision, whole milliseconds, and whether a point
 // starts at its time are compared, and the exporter's own series.
 func TestTheOTLPTabsBodyIsWhatTheExportSends(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte(kindsBody))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain; version=0.0.4", kindsBody)
 	endpoint, received := otlpReceiver(t)
 	passthrough := model.Collector{Name: "passthrough", Request: model.RequestConfig{Type: "http"}, Transform: model.TransformConfig{Type: "prometheus"}}
 	cfg := &model.Config{Collectors: []model.Collector{passthrough}, OTLP: otlpConfig(endpoint)}

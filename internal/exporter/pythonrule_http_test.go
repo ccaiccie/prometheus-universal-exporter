@@ -26,7 +26,7 @@ import (
 func TestAPythonRuleNamesASeriesOfTheScript(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	scripted := func(rules ...model.MetricRule) model.Collector {
 		c := pythonCollector("scripted", "metric(name=\"up\", value=1, labels={\"note\": \"a note of thirty-four bytes in all\"})\nmetric(name=\"jobs\", type=\"counter\", value=3, help=\"Jobs run.\")\n")
 		c.Limits.MaxLabelValueLength = 20

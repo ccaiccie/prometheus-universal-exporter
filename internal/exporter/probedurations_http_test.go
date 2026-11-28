@@ -38,7 +38,7 @@ func probeHistogram(server *Server, collector, kind string) *model.Histogram {
 // collector and kind alone, and is in the OTLP self-metric set.
 func TestTheProbeDurationHistogramIsAlwaysPublished(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	cached := testutil.Collector("cached", "text")
 	cached.Cache.TTL = model.Duration(time.Minute)
 	server := verboseServer(t, false, cached, testutil.Collector("idle", "text"))
@@ -91,7 +91,7 @@ func TestTheProbeDurationHistogramIsAlwaysPublished(t *testing.T) {
 // static target names it.
 func TestStaticScrapesAreObservedApartFromProbes(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text"), testutil.Collector("other", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "t", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -118,7 +118,7 @@ func TestTheProbeDurationHistogramHasNativeAndExponentialBuckets(t *testing.T) {
 		raw, _ = io.ReadAll(r.Body)
 	}))
 	defer endpoint.Close()
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := histogramServer(t, func(cfg *model.Config) {
 		cfg.Web.SelfMetrics.Verbose = false
 		cfg.OTLP = otlpConfig(endpoint.URL + "/v1/metrics")

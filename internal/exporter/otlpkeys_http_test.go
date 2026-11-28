@@ -5,7 +5,6 @@ package exporter
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -43,11 +42,7 @@ func exportedLines(t *testing.T, server *Server, endpoint *otlpEndpoint) []strin
 // labels are a=1 and b=2, answers with both and exports both. The first was
 // never exported: the second took its place in the queue.
 func TestSeriesAProbeReadsWithANULInALabelAreAllExported(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"a":"1\u0000b=2","n":5},{"a":"1","b":"2","n":100},{"b":"3","n":7}]`))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/json", `[{"a":"1\u0000b=2","n":5},{"a":"1","b":"2","n":100},{"b":"3","n":7}]`)
 	c := model.Collector{
 		Name: "rows", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"},
 		Metrics: []model.MetricRule{{Name: "m_total", Type: model.CounterMetricType, Items: ".[]", Expression: ".n", Labels: []model.LabelRule{{Name: "a", Expression: `.a // ""`}, {Name: "b", Expression: `.b // ""`}}}},
@@ -73,7 +68,7 @@ func TestSeriesAProbeReadsWithANULInALabelAreAllExported(t *testing.T) {
 // and health. They were one resource: the series and the health of both
 // went out under the attributes of the one scraped first.
 func TestStaticTargetsWhoseResourcesWereJoinedAlikeAreExportedApart(t *testing.T) {
-	one, two := textTarget(t, "value=1\n"), textTarget(t, "value=2\n")
+	one, two := servedTarget(t, "text/plain", "value=1\n"), servedTarget(t, "text/plain", "value=2\n")
 	endpoint := newOTLPEndpoint(t)
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig(endpoint.server.URL + "/v1/metrics")}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{

@@ -5,7 +5,6 @@ package exporter
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -72,11 +71,7 @@ func TestAProbesCallerIsNotToldTheValuesOfTheAnswer(t *testing.T) {
 			if tc.raw {
 				address = rawTarget(t, func() string { return tc.body })
 			} else {
-				target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.Header().Set("Content-Type", "text/plain")
-					_, _ = w.Write([]byte(tc.body))
-				}))
-				t.Cleanup(target.Close)
+				target := servedTarget(t, "text/plain", tc.body)
 				address = target.URL
 			}
 			answer := probeOnce(t, server, probePath("c", address, ""), nil)

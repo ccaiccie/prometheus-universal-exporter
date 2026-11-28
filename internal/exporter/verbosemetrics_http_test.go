@@ -5,7 +5,6 @@ package exporter
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -17,19 +16,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-func textTarget(t *testing.T, body string) *httptest.Server {
-	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte(body))
-	}))
-	t.Cleanup(target.Close)
-	return target
-}
-
 func TestTargetScrapeHistogramIsPublishedWhenVerbose(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("timed", "text"), testutil.Collector("idle", "text"))
 	for i := 0; i < 2; i++ {
 		probeOnce(t, server, "/probe?collector=timed&target="+url.QueryEscape(target.URL), nil)
@@ -66,7 +55,7 @@ func TestTargetScrapeHistogramIsPublishedWhenVerbose(t *testing.T) {
 // shared another's request; static target scrapes are.
 func TestOnlyTripsToTheTargetAreObserved(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	c := testutil.Collector("cached_timed", "text")
 	c.Cache.TTL = model.Duration(time.Minute)
 	server := verboseServer(t, true, c)
@@ -104,7 +93,7 @@ func TestOnlyTripsToTheTargetAreObserved(t *testing.T) {
 // Without verbose, nothing is recorded, so the histogram costs nothing.
 func TestTheHistogramIsNotRecordedWhenNotVerbose(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, false, testutil.Collector("untimed", "text"))
 	probeOnce(t, server, "/probe?collector=untimed&target="+url.QueryEscape(target.URL), nil)
 	if n := server.statsFor("untimed").tripHistogram().Count; n != 0 {
@@ -131,7 +120,7 @@ func TestPythonWorkerMetrics(t *testing.T) {
 	requirePython(t)
 	holdScriptsToTheirTimeout(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	good := pythonCollector("py_metrics_good", `metric(name="v", value=1)`)
 	failing := pythonCollector("py_metrics_error", `raise ValueError("bad data")`)
 	slow := pythonCollector("py_metrics_slow", "while True:\n    pass\n")
@@ -197,11 +186,7 @@ func TestPythonWorkerMetrics(t *testing.T) {
 // from the count.
 func TestAPassedThroughHistogramHasOneInfBucket(t *testing.T) {
 	testutil.CaptureLogs(t)
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte("# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"1\"} 2\nlatency_seconds_bucket{le=\"+Inf\"} 3\nlatency_seconds_sum 1.5\nlatency_seconds_count 3\n"))
-	}))
-	defer upstream.Close()
+	upstream := servedTarget(t, "text/plain; version=0.0.4", "# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"1\"} 2\nlatency_seconds_bucket{le=\"+Inf\"} 3\nlatency_seconds_sum 1.5\nlatency_seconds_count 3\n")
 	server := verboseServer(t, false, model.Collector{Name: "passthrough", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Transform: model.TransformConfig{Type: "prometheus"}})
 	body := probeOnce(t, server, "/probe?collector=passthrough&target="+url.QueryEscape(upstream.URL), nil).Body.String()
 	if n := strings.Count(body, `latency_seconds_bucket{le="+Inf"}`); n != 1 {
@@ -248,7 +233,7 @@ func TestPythonPoolMetricsWithoutPythonCollectors(t *testing.T) {
 func TestPythonPoolMetricsSumTheCollectors(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	first := pythonCollector("pool_sum_a", `metric(name="v", value=1)`)
 	second := pythonCollector("pool_sum_b", `raise ValueError("bad data")`)
 	server := verboseServer(t, true, first, second)

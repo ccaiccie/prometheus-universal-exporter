@@ -22,7 +22,7 @@ import (
 func TestAScriptsStateIsKeptFromOneProbeToTheNext(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, `{"total": 7}`)
+	target := servedTarget(t, "text/plain", `{"total": 7}`)
 	script := pythonCollector("counted", `state["runs"] = state.get("runs", 0) + 1
 metric(name="runs", value=state["runs"])`)
 	script.Transform.State = true
@@ -63,7 +63,7 @@ metric(name="runs", value=state["runs"])`)
 func TestAReloadDropsTheStatesOfTheCollectorsItRemoves(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "x")
+	target := servedTarget(t, "text/plain", "x")
 	counting := func(name string) string {
 		return `  - name: ` + name + `
     request: {type: http}

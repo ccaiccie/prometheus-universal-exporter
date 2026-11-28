@@ -101,7 +101,7 @@ func TestACarriedOnProbeWithoutReportFailuresStaysASuccess(t *testing.T) {
 // counted and shown as one.
 func TestARuleCarryingOnIsNoFailureUnderReportFailures(t *testing.T) {
 	testutil.CaptureLogs(t)
-	page := textTarget(t, "nothing to read here\n")
+	page := servedTarget(t, "text/plain", "nothing to read here\n")
 	lenient := reportingCollector("lenient")
 	lenient.Metrics[0].ErrorMode = model.ErrorModeLog
 	server := modeServer(t, lenient)

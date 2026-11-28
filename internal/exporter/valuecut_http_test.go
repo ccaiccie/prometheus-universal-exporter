@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -45,12 +43,7 @@ collectors:
 // and one that starts otherwise is a new failure.
 func TestALongValueFailsTheProbeInAShortErrorThatIsWhole(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var body atomic.Pointer[string]
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte(*body.Load()))
-	}))
-	t.Cleanup(target.Close)
+	target, body := changingTarget(t, "text/plain", "")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", valueCutCollectors))
 	if err != nil {
 		t.Fatal(err)

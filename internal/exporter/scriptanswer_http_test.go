@@ -24,7 +24,7 @@ import (
 func TestAPreScriptSeriesOfAnotherKindFailsTheProbeAsAScriptFailure(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "# HELP up_thing Help.\n# TYPE up_thing gauge\nup_thing{a=\"b\"} 1\n")
+	target := servedTarget(t, "text/plain", "# HELP up_thing Help.\n# TYPE up_thing gauge\nup_thing{a=\"b\"} 1\n")
 	scripted := func(name, script string) model.Collector {
 		return model.Collector{
 			Name: name, Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "prometheus"},
@@ -91,7 +91,7 @@ func TestAPreScriptSeriesOfAnotherKindFailsTheProbeAsAScriptFailure(t *testing.T
 func TestALabelAScriptGivesEmptyIsInNoAnswer(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "# TYPE up_thing gauge\nup_thing{a=\"b\"} 1\n")
+	target := servedTarget(t, "text/plain", "# TYPE up_thing gauge\nup_thing{a=\"b\"} 1\n")
 	pre := model.Collector{
 		Name: "empty_pre", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "prometheus"},
 		Transform: model.TransformConfig{Type: "prometheus", PreScript: `data["metrics"][0]["labels"]["l"] = ""`}, Limits: model.Limits{ScriptTimeout: model.Duration(time.Minute)},

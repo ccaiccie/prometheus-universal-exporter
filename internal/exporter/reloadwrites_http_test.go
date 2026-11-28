@@ -316,7 +316,7 @@ func cachedDocument(collectors ...string) string {
 // replaced together.
 func TestProbesDuringReloadsCacheNothingForACollectorThatIsRemoved(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	r := newReloadable(t, cachedDocument("kept", "gone"), "")
 	const probers, rounds = 4, 12
 	var wg sync.WaitGroup

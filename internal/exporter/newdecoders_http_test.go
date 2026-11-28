@@ -4,7 +4,6 @@ package exporter
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -61,11 +60,7 @@ func TestTheNewDecodersFeedAJQTransform(t *testing.T) {
 			[]string{"uptime_seconds 3600", "pool_active 4"}},
 	} {
 		t.Run(tc.decoder+" "+tc.contentType, func(t *testing.T) {
-			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", tc.contentType)
-				_, _ = w.Write([]byte(tc.body))
-			}))
-			t.Cleanup(target.Close)
+			target := servedTarget(t, tc.contentType, tc.body)
 			c := model.Collector{
 				Name:          "c",
 				Request:       model.RequestConfig{Type: fetch.RequestTypeHTTP, Own: fetch.HTTPConfig{Method: "GET"}},

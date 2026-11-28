@@ -6,10 +6,8 @@ import (
 	"bytes"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -75,19 +73,6 @@ vm_rows_per_insert_count{type="promremotewrite"} 4
 vm_http_requests_total{path="/api/v1/write"} 7
 `
 
-// changingTarget answers with the body it holds, which a test replaces.
-func changingTarget(t *testing.T, body string) (*httptest.Server, *atomic.Pointer[string]) {
-	t.Helper()
-	var held atomic.Pointer[string]
-	held.Store(&body)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte(*held.Load()))
-	}))
-	t.Cleanup(target.Close)
-	return target, &held
-}
-
 // passthroughWithLog is a server of one collector whose log, debug
 // lines too, is returned.
 func passthroughWithLog(t *testing.T, c model.Collector) (*Server, *bytes.Buffer) {
@@ -112,7 +97,7 @@ func leftOutWarnings(logs *bytes.Buffer) int {
 // each line nor again at the next scrape; when the target stops writing them
 // the end is logged.
 func TestAMicrometerTimerWithPercentilesIsServedWithoutThePercentileLines(t *testing.T) {
-	target, body := changingTarget(t, micrometerTimer(true))
+	target, body := changingTarget(t, "text/plain; version=0.0.4", micrometerTimer(true))
 	server, logs := passthroughWithLog(t, passthrough("micrometer", "", ""))
 	probe := "/probe?collector=micrometer&target=" + url.QueryEscape(target.URL)
 	rest := `method="GET",outcome="SUCCESS",status="200",uri="/api/orders"`
@@ -174,7 +159,7 @@ func TestAMicrometerTimerWithPercentilesIsServedWithoutThePercentileLines(t *tes
 // and the _count it has, and so with a +Inf bucket of that count, beside the
 // other families; as OpenMetrics too.
 func TestAVictoriaMetricsHistogramIsServedWithoutItsVmrangeBuckets(t *testing.T) {
-	target := utf8Target(t, victoriaMetricsHistogram)
+	target := servedTarget(t, "text/plain; version=0.0.4", victoriaMetricsHistogram)
 	server, logs := passthroughWithLog(t, passthrough("vm", "", ""))
 	probe := "/probe?collector=vm&target=" + url.QueryEscape(target.URL)
 	r := probeOnce(t, server, probe, http.Header{"Accept": {"text/plain"}})
@@ -215,7 +200,7 @@ func TestAVictoriaMetricsHistogramIsServedWithoutItsVmrangeBuckets(t *testing.T)
 // is not served at all, without a TYPE line of its own; the rest is, the two
 // lines are counted, and one warning names the first.
 func TestASampleNamedAsItsHistogramOrSummaryIsLeftOutOfAProbe(t *testing.T) {
-	target := utf8Target(t, "# TYPE h histogram\nh 5\n# TYPE s summary\ns 5\n# TYPE up_thing gauge\nup_thing 1\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE h histogram\nh 5\n# TYPE s summary\ns 5\n# TYPE up_thing gauge\nup_thing 1\n")
 	server, logs := passthroughWithLog(t, passthrough("plain", "", ""))
 	r := probeOnce(t, server, "/probe?collector=plain&target="+url.QueryEscape(target.URL), http.Header{"Accept": {"text/plain"}})
 	if answer := r.Body.String(); r.Code != http.StatusOK || answer != "# TYPE up_thing gauge\nup_thing 1\n" {

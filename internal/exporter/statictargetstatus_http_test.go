@@ -24,14 +24,14 @@ import (
 // tells apart, each scraped as the state needs, and one never scraped.
 func statusTargets(t *testing.T) *Server {
 	t.Helper()
-	up := textTarget(t, "value=42\n")
+	up := servedTarget(t, "text/plain", "value=42\n")
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "nope", http.StatusInternalServerError)
 	}))
 	t.Cleanup(down.Close)
 	// The hostile target answers with a page whose value cannot be read,
 	// which its collector fails on, quoting the page.
-	hostile := textTarget(t, "value=<script>alert(1)</script>\n")
+	hostile := servedTarget(t, "text/plain", "value=<script>alert(1)</script>\n")
 	dead := newDeadTarget(t)
 	var flakyDown atomic.Bool
 	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -145,7 +145,7 @@ func TestTheStatusPageShowsEachTargetsLastScrape(t *testing.T) {
 // A second scrape of a target served from the cache says so, and a success
 // ends the run of failures while the last error stays shown.
 func TestTheStatusPageSaysWhenTheCacheAnswered(t *testing.T) {
-	target := textTarget(t, "value=1\n")
+	target := servedTarget(t, "text/plain", "value=1\n")
 	c := testutil.Collector("cached", "text")
 	c.Cache = model.CacheConfig{TTL: model.Duration(time.Hour)}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "c", Collector: "cached", Target: target.URL}}}
@@ -228,7 +228,7 @@ func TestTheStatusPageWithholdsTheTargetsCredentials(t *testing.T) {
 // answered 405 with the methods allowed; a format it does not know is a
 // 400.
 func TestTheStatusPageIsReadOnlyAndAuthenticated(t *testing.T) {
-	target := textTarget(t, "value=1\n")
+	target := servedTarget(t, "text/plain", "value=1\n")
 	cfg := weatherConfig()
 	cfg.Web = model.WebConfig{BasicAuth: &model.ExporterBasicAuth{Enabled: true, Username: "u", Password: "p"}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "w", Collector: "weather", Target: target.URL}}}
@@ -401,7 +401,7 @@ func TestATargetBroughtBackIsNotYetScraped(t *testing.T) {
 		http.Error(w, "nope", http.StatusInternalServerError)
 	}))
 	t.Cleanup(down.Close)
-	up := textTarget(t, "value=1\n")
+	up := servedTarget(t, "text/plain", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	broken := model.StaticTarget{Name: "broken", Collector: "text", Target: down.URL}
 	kept := model.StaticTarget{Name: "kept", Collector: "text", Target: up.URL}
@@ -428,7 +428,7 @@ func TestATargetBroughtBackIsNotYetScraped(t *testing.T) {
 // allocator removes it, though nothing reads the static targets endpoint,
 // as nothing does where the target is exported over OTLP alone.
 func TestARemovedTargetIsForgottenWithoutAReadOfTheEndpoint(t *testing.T) {
-	up := textTarget(t, "value=1\n")
+	up := servedTarget(t, "text/plain", "value=1\n")
 	document := testutil.CollectorsDocument("text") + "otlp:\n  enabled: true\n  endpoint: http://collector.invalid/v1/metrics\n"
 	targets := func(names ...string) string {
 		var doc strings.Builder
@@ -620,7 +620,7 @@ func TestAStripIsToldToAScreenReaderAsItsCounts(t *testing.T) {
 		}
 	}
 	server := statusTargets(t)
-	probeOnce(t, server, probeOf("text", textTarget(t, "value=1\n").URL), nil)
+	probeOnce(t, server, probeOf("text", servedTarget(t, "text/plain", "value=1\n").URL), nil)
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page,
 		`<td class="strip" data-value="2"><span class="sr-only">last 2 scrapes, oldest first: 1 failed, 1 skipped by backoff; the latest skipped by backoff</span><span aria-hidden="true"><span class="bad" data-at="`,

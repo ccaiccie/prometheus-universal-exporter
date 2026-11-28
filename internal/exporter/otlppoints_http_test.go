@@ -33,7 +33,7 @@ func pendingPoints(server *Server) []model.Metric {
 // probe's, unless otlp.probe_attributes keeps them apart with collector and
 // target attributes; a label of the series' own by either name is kept.
 func TestOTLPProbeAttributes(t *testing.T) {
-	one, two := textTarget(t, "value=1\n"), textTarget(t, "value=2\n")
+	one, two := servedTarget(t, "text/plain", "value=1\n"), servedTarget(t, "text/plain", "value=2\n")
 	for _, attributes := range []bool{false, true} {
 		otlp := otlpConfig("http://collector.invalid/v1/metrics")
 		otlp.ProbeAttributes = attributes

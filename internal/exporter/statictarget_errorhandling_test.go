@@ -157,11 +157,7 @@ func TestStaticTargetsAndProbesAgreeOnErrorHandling(t *testing.T) {
 // collector would carry on past transform errors, as it fails a probe.
 func TestStaticMetricFailureFailsDespiteTransformPolicy(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("nothing to see\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "nothing to see\n")
 	collector := testutil.Collector("demo", "text")
 	collector.ErrorHandling.OnTransformError = model.ErrorPolicyLog
 	collector.Metrics[0].ErrorMode = "fail"

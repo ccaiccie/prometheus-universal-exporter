@@ -193,11 +193,7 @@ func TestStaticTargetsOwnRequestKeepsTheirCacheEntriesApart(t *testing.T) {
 }
 
 func TestStaticScrapePayloadCarriesSeparateResources(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 
 	received := make(chan otlpPayload, 1)
 	collectorEndpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -18,7 +18,7 @@ import (
 // counter in the answer; and the text format has the names as they were
 // escaped.
 func TestEscapedCountersThroughAProbeInOpenMetrics(t *testing.T) {
-	target := utf8Target(t, "# TYPE \"my.requests_total\" counter\n{\"my.requests_total\"} 3\n# TYPE \"my.errors\" counter\n{\"my.errors\"} 1\n# TYPE \"my.total\" counter\n{\"my.total\"} 2\n# TYPE plain_total counter\nplain_total 4\n"+
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE \"my.requests_total\" counter\n{\"my.requests_total\"} 3\n# TYPE \"my.errors\" counter\n{\"my.errors\"} 1\n# TYPE \"my.total\" counter\n{\"my.total\"} 2\n# TYPE plain_total counter\nplain_total 4\n"+
 		"# TYPE \"my.hist\" histogram\n{\"my.hist_bucket\",le=\"+Inf\"} 2\n{\"my.hist_sum\"} 1\n{\"my.hist_count\"} 2\n")
 	server := verboseServer(t, false, passthrough("values", transform.NameEscapingValues, ""))
 	server.logger = testutil.QuietLogger(t)

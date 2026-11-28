@@ -17,7 +17,7 @@ import (
 func TestWhatAFailedScriptPrintedIsLoggedWithItsFailureAndNotAtEveryScrape(t *testing.T) {
 	requirePython(t)
 	out := testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := modeServer(t,
 		pythonCollector("printing", "print('shard 4 answered', 503)\nraise ValueError('bad data')\n"),
 		pythonCollector("silent", "raise ValueError('bad data')\n"))

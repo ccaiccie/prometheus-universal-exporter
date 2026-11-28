@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -26,11 +25,7 @@ import (
 func TestAMegabyteMetricNameIsLoggedByItsStartByEveryTrip(t *testing.T) {
 	testutil.CaptureLogs(t)
 	name := strings.Repeat("n", 1<<20)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte("# TYPE " + name + " gauge\n" + name + "{who=\"caf\xe9\"} 1\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "text/plain; charset=utf-8", "# TYPE "+name+" gauge\n"+name+"{who=\"caf\xe9\"} 1\n")
 	c := testutil.Collector("depot", "prometheus")
 	c.Transform = model.TransformConfig{Type: "prometheus"}
 	c.Metrics = nil

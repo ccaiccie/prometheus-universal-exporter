@@ -5,7 +5,6 @@ package exporter
 import (
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -22,11 +21,7 @@ data = {"workers": [{"name": m.group(1), "cpu": int(m.group(2))}
 // The headline case: a pre-script reshapes an unstructured response and the
 // metrics are then declared exactly like any other collector's.
 func TestPreScriptReshapesTextForOrdinaryMetricRules(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("Worker a CPU: 42%\nWorker b CPU: 7%\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "Worker a CPU: 42%\nWorker b CPU: 7%\n")
 
 	cfg := &model.Config{Collectors: []model.Collector{{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "worker_cpu",
