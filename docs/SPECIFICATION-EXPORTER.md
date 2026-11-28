@@ -4,17 +4,18 @@ This is the specification for the exporter itself: its endpoints, configuration,
 decoders, transforms, limits, logging, CLI, container image and tests. The Helm
 chart that deploys it has its own specification in
 [SPECIFICATION-CHART.md](SPECIFICATION-CHART.md), and each request type but
-`http` has its section of § 5.1 in one of its own, `SPECIFICATION-<TYPE>.md`,
-listed under [The other request types](#the-other-request-types).
+`http` has its section of § 5.1 on its own page, `<TYPE>.md`, under
+*Specification*, listed under
+[The other request types](#the-other-request-types).
 
 Section numbers are the ones this specification has always used, and they did not
 change when it was split. Each document therefore keeps its own sections' numbers
 and skips the other's, so a reference to § 33.13 or § 42.8 still points at the
 same requirement it always did. A section that carried requirements for both is
 present in both documents under the same number, each holding only its own half
-and linking the other. The request types' documents hold no numbers of their
-own but the ones they took with them: § 5.1a, reading a directory, is in
-`localfile`'s, and § 9a, gRPC answers as JSON, in `grpc`'s.
+and linking the other. The request types' specifications hold no numbers of
+their own but the ones they took with them: § 5.1a, reading a directory, is
+in `localfile`'s, and § 9a, gRPC answers as JSON, in `grpc`'s.
 
 Sections about the repository as a whole — purpose, implementation order,
 acceptance criteria, CI gates, documentation requirements — stay here, and name
@@ -1331,41 +1332,41 @@ The top-level `rate_limits` list MUST bound how fast the `http` and
 
 #### The other request types
 
-Every request type but `http` has its section of § 5.1 in a document of its
-own, so that a change to one type is a change to one document. Each holds
-what is the type's alone — its keys, what a target is for it, its fetch and
-what it answers — and is held to the rules above, which every type shares,
-as it is to the rest of this specification:
+Every request type but `http` has its section of § 5.1 on its own page,
+under *Specification*, so that a change to one type is a change to one
+page. Each holds what is the type's alone — its keys, what a target is for
+it, its fetch and what it answers — and is held to the rules above, which
+every type shares, as it is to the rest of this specification:
 
-- [`amqp`](SPECIFICATION-AMQP.md)
-- [`dns`](SPECIFICATION-DNS.md)
-- [`ftp`](SPECIFICATION-FTP.md)
-- [`graphite`](SPECIFICATION-GRAPHITE.md)
-- [`grpc`](SPECIFICATION-GRPC.md)
-- [`icmp`](SPECIFICATION-ICMP.md)
-- [`imap`](SPECIFICATION-IMAP.md)
-- [`kafka`](SPECIFICATION-KAFKA.md)
-- [`kubernetes`](SPECIFICATION-KUBERNETES.md)
-- [`ldap`](SPECIFICATION-LDAP.md)
-- [`localfile`](SPECIFICATION-LOCALFILE.md)
-- [`modbus`](SPECIFICATION-MODBUS.md)
-- [`mqtt`](SPECIFICATION-MQTT.md)
-- [`nats`](SPECIFICATION-NATS.md)
-- [`ntp`](SPECIFICATION-NTP.md)
-- [`pop3`](SPECIFICATION-POP3.md)
-- [`radius`](SPECIFICATION-RADIUS.md)
-- [`redis`](SPECIFICATION-REDIS.md)
-- [`s3file`](SPECIFICATION-S3FILE.md)
-- [`sip`](SPECIFICATION-SIP.md)
-- [`smtp`](SPECIFICATION-SMTP.md)
-- [`snmp`](SPECIFICATION-SNMP.md)
-- [`sql`](SPECIFICATION-SQL.md)
-- [`sshexec`](SPECIFICATION-SSHEXEC.md)
-- [`sshfile`](SPECIFICATION-SSHFILE.md)
-- [`tcp`](SPECIFICATION-TCP.md)
-- [`tlscert`](SPECIFICATION-TLSCERT.md)
-- [`websocket`](SPECIFICATION-WEBSOCKET.md)
-- [`whois`](SPECIFICATION-WHOIS.md)
+- [`amqp`](AMQP.md#specification)
+- [`dns`](DNS.md#specification)
+- [`ftp`](FTP.md#specification)
+- [`graphite`](GRAPHITE.md#specification)
+- [`grpc`](GRPC.md#specification)
+- [`icmp`](ICMP.md#specification)
+- [`imap`](IMAP.md#specification)
+- [`kafka`](KAFKA.md#specification)
+- [`kubernetes`](KUBERNETES.md#specification)
+- [`ldap`](LDAP.md#specification)
+- [`localfile`](LOCALFILE.md#specification)
+- [`modbus`](MODBUS.md#specification)
+- [`mqtt`](MQTT.md#specification)
+- [`nats`](NATS.md#specification)
+- [`ntp`](NTP.md#specification)
+- [`pop3`](POP3.md#specification)
+- [`radius`](RADIUS.md#specification)
+- [`redis`](REDIS.md#specification)
+- [`s3file`](S3FILE.md#specification)
+- [`sip`](SIP.md#specification)
+- [`smtp`](SMTP.md#specification)
+- [`snmp`](SNMP.md#specification)
+- [`sql`](SQL.md#specification)
+- [`sshexec`](SSHEXEC.md#specification)
+- [`sshfile`](SSHFILE.md#specification)
+- [`tcp`](TCP.md#specification)
+- [`tlscert`](TLSCERT.md#specification)
+- [`websocket`](WEBSOCKET.md#specification)
+- [`whois`](WHOIS.md#specification)
 
 ---
 
@@ -2143,7 +2144,7 @@ Example:
 # 9a. gRPC answers as JSON
 
 In the `grpc` request type's specification,
-[SPECIFICATION-GRPC.md](SPECIFICATION-GRPC.md#9a-grpc-answers-as-json).
+[GRPC.md](GRPC.md#9a-grpc-answers-as-json).
 
 ---
 

@@ -87,9 +87,12 @@ that it changes:
 
 - [`SPECIFICATION-EXPORTER.md`](SPECIFICATION-EXPORTER.md) for the exporter;
 - [`SPECIFICATION-CHART.md`](SPECIFICATION-CHART.md) for the chart;
-- `SPECIFICATION-<TYPE>.md` for what belongs to one request type alone, its
-  section of § 5.1 (every type except `http` has one, listed under
+- the *Specification* section of a request type's page, `<TYPE>.md`, for
+  what belongs to that type alone, its section of § 5.1 (every type except
+  `http` has one, listed under
   [The other request types](SPECIFICATION-EXPORTER.md#the-other-request-types)).
+  The sections above it are what a user reads of the type, and it holds the
+  rules, so that a change to a type is a change to one page.
 
 § 34 holds only the rules that the test suite is held to. A change adds no
 list of its tests or of the cases they cover, because each test says what it
@@ -561,10 +564,8 @@ For a new name it writes:
 - `docs/<NAME>.md`, with the sections of the other types' pages: Building
   with `<name>` for an opt-in type, A collector with its keys' table, The
   target, Static targets, Limits, Errors and self-metrics, Limitations and
-  Troubleshooting.
-- `docs/SPECIFICATION-<NAME>.md`, the type's section of spec § 5.1 in its
-  own document, opened like the other types', with a `TODO(<name>)` for its
-  rules.
+  Troubleshooting, and last its Specification, the type's section of spec
+  § 5.1, opened like the other types', with a `TODO(<name>)` for its rules.
 
 It also adds the type to every list that names each type:
 
@@ -580,9 +581,8 @@ It also adds the type to every list that names each type:
 - the lists that the documentation marks `<!-- request-types -->` (a row in
   a table of the types, and a sentence in the others), and the build
   information's list of a default build;
-- the README's index and its line of the types' specifications, the related
-  pages of `docs/CONFIGURATION.md`, spec § 35's list of pages and § 5.1's
-  list of the types' specifications;
+- the README's index, the related pages of `docs/CONFIGURATION.md`, spec
+  § 35's list of pages and § 5.1's list of the types' specifications;
 - for a type of the default build, every copy in the documentation of the
   sorted list of a default build's types that the exporter writes in its
   messages (`it was built with: dns, graphite, …` in the opt-in types'
@@ -667,8 +667,9 @@ written. The script ends by printing what is left:
    words it gave `readmeSourceNames` and `chartSourceNames`;
 5. the prose that lists every type, below, which the script cannot write,
    since each sentence says what the types it names have in common;
-6. its specification, `docs/SPECIFICATION-<NAME>.md`: the type's rules, as
-   MUST rules, as the other types' specifications hold theirs;
+6. its specification, the Specification section of `docs/<NAME>.md`: the
+   type's rules, as MUST rules, as the other types' specifications hold
+   theirs;
 7. examples, and a section of the chart README if the type is deployed
    with anything of its own.
 

@@ -20,13 +20,31 @@ import (
 func TestTheSpecificationsListNoTests(t *testing.T) {
 	section := regexp.MustCompile(`^## 34\.(\d+)`)
 	listed := regexp.MustCompile("`(Test|Fuzz|Benchmark)[A-Z][A-Za-z0-9_]*`")
-	paths, err := filepath.Glob("docs/SPECIFICATION-*.md")
-	if err != nil || len(paths) < 3 {
-		t.Fatalf("found the specifications %v: %v", paths, err)
+	// The exporter's and the chart's specifications, and the Specification
+	// section of each request type's page, from its heading on.
+	paths, err := filepath.Glob("docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := map[string]string{}
+	for _, path := range paths {
+		text := read(t, path)
+		if strings.HasPrefix(filepath.Base(path), "SPECIFICATION-") {
+			specs[path] = text
+		} else if at := strings.Index(text, "\n## Specification\n"); at >= 0 {
+			specs[path] = strings.Repeat("\n", strings.Count(text[:at], "\n")) + text[at:]
+		}
+	}
+	if len(specs) < 3 {
+		t.Fatalf("found the specifications %v", specs)
 	}
 	for _, path := range paths {
+		text, ok := specs[path]
+		if !ok {
+			continue
+		}
 		sections := 0
-		for n, line := range strings.Split(read(t, path), "\n") {
+		for n, line := range strings.Split(text, "\n") {
 			if m := section.FindStringSubmatch(line); m != nil {
 				sections++
 				if number, _ := strconv.Atoi(m[1]); number > 34 || path == "docs/SPECIFICATION-EXPORTER.md" && number >= 3 && number <= 24 {
