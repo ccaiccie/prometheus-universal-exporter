@@ -653,12 +653,6 @@ func TestAnIMAPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	}
 }
 
-// The keys the opt-in imap type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheIMAPTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeIMAP)
-}
-
 // request.counts counts the messages of a mailbox that match a search: the
 // mailbox is opened with EXAMINE, never SELECT, once for the counts that
 // follow one another in it, and searched with the criteria as written,

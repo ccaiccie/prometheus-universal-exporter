@@ -66,7 +66,7 @@ type grpcConnKey struct {
 	// policy is the collector's allowed_targets and denied_targets, which
 	// every connection is checked against; nil for none. proxied says the
 	// connection goes through a proxy, whose address is not the server's.
-	policy  *targetPolicy
+	policy  *TargetPolicy
 	proxied bool
 }
 
@@ -370,9 +370,9 @@ func (c *grpcConnCache) size() int {
 // grpcPolicyDialer connects to address, one the server's name resolved
 // to, and checks the address it connected to against policy, recording a
 // refusal in refused for the call to report as one.
-func grpcPolicyDialer(policy *targetPolicy, hostPort string, refused *atomic.Pointer[TargetRefusedError]) func(context.Context, string) (net.Conn, error) {
+func grpcPolicyDialer(policy *TargetPolicy, hostPort string, refused *atomic.Pointer[TargetRefusedError]) func(context.Context, string) (net.Conn, error) {
 	host, _, _ := net.SplitHostPort(hostPort)
-	host, hostErr := canonicalHost(host)
+	host, hostErr := CanonicalHost(host)
 	return func(ctx context.Context, address string) (net.Conn, error) {
 		if hostErr != nil {
 			var refusal *TargetRefusedError

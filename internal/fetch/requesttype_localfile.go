@@ -57,14 +57,14 @@ import (
 //     of a healthy filesystem are never refused for being many.
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeLocalFile,
 		Fields:       []string{"root", "path", "max_age", "max_response_bytes", "files", "max_files", "max_total_bytes"},
 		Overrides:    []string{"path", "timeout", PathParamPrefix},
 		TargetFields: []string{"path", "timeout"},
 		Requester:    localFileRequester{},
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
+			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
 		},
 		// root, written with something other than "" (SchemaWrittenKey).
 		SchemaRule:     func() map[string]any { return SchemaWrittenKey("root") },

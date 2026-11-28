@@ -87,7 +87,7 @@ const (
 var pop3Ports = map[string]int{"": 110, "pop3": 110, "pop3s": 995}
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypePOP3,
 		Fields:       []string{"username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       POP3Config{},
@@ -102,7 +102,7 @@ func init() {
 		},
 		AnswerHint: "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		CheckTargetRequest: checkNetTargetLogin,
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {

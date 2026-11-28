@@ -140,7 +140,7 @@ func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 		{"docs/IMAP.md", "internal/fetch/requesttype_imap.go"},
 		{"docs/POP3.md", "internal/fetch/requesttype_pop3.go"},
 		{"docs/RADIUS.md", "internal/fetch/requesttype_radius.go"},
-		{"docs/WHOIS.md", "internal/fetch/requesttype_whois.go"},
+		{"docs/WHOIS.md", "internal/fetch/whois/whois.go"},
 		{"docs/SIP.md", "internal/fetch/requesttype_sip.go"},
 		{"docs/AMQP.md", "internal/fetch/requesttype_amqp.go"},
 		{"docs/NATS.md", "internal/fetch/requesttype_nats.go"},

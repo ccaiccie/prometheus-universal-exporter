@@ -398,9 +398,3 @@ func TestARADIUSTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("err=%v", err)
 	}
 }
-
-// The keys the opt-in radius type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheRADIUSTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeRADIUS)
-}

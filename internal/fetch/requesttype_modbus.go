@@ -118,7 +118,7 @@ var modbusExceptions = map[byte]string{
 var modbusName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeModbus,
 		Fields:       []string{"allowed_targets", "denied_targets"},
 		Config:       ModbusConfig{},
@@ -133,7 +133,7 @@ func init() {
 		},
 		AnswerHint: "Paste the JSON document the exporter makes of the values read, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"read"}}

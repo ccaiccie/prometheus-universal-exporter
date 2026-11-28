@@ -79,7 +79,7 @@ var natsPorts = map[string]int{"": 4222, "nats": 4222, "tls": 4222}
 var natsName = regexp.MustCompile(`^[^\s.*>/\\\x00-\x1f\x7f]{1,255}$`)
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeNATS,
 		Fields:       []string{"username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       NATSConfig{},
@@ -91,7 +91,7 @@ func init() {
 		TargetHint:   func(*model.Collector) (string, string) { return "NATS server", "host, host:4222 or tls://host" },
 		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "nats",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
@@ -108,13 +108,13 @@ func init() {
 }
 
 // natsRequester is the nats request type's Requester.
-type natsRequester struct{ parsedTarget[natsTarget] }
+type natsRequester struct{ ParsedTarget[natsTarget] }
 
 // natsTarget reads a nats target: label returns the url label of a
 // request of it.
 type natsTarget struct{}
 
-func (natsTarget) label(target string) (string, error) {
+func (natsTarget) Label(target string) (string, error) {
 	address, err := parseNetTarget("nats", target, natsPorts, false)
 	if err != nil {
 		return "", err
@@ -259,18 +259,18 @@ func fetchNATS(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	at := traceRequestAt(ctx, natsMethod, natsLabel(address), nil, "", false)
+	at := TraceRequestAt(ctx, natsMethod, natsLabel(address), nil, "", false)
 	doc, err := natsAsk(ctx, c, address, password, token)
 	if err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.outcome(fmt.Sprintf("PONG after %s", time.Duration(doc.RTTSeconds*float64(time.Second)).Round(time.Microsecond)), false)
+	at.Outcome(fmt.Sprintf("PONG after %s", time.Duration(doc.RTTSeconds*float64(time.Second)).Round(time.Microsecond)), false)
 	_, port, _ := net.SplitHostPort(address.hostPort)
 	doc.Host = address.host
 	doc.Port, _ = strconv.Atoi(port)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // natsConn is a connection of a scrape, read line by line.

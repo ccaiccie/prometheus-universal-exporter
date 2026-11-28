@@ -97,7 +97,7 @@ const (
 )
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeNTP,
 		Fields:       []string{"allowed_targets", "denied_targets"},
 		Config:       NTPConfig{},
@@ -110,20 +110,20 @@ func init() {
 		TargetHint:   func(*model.Collector) (string, string) { return "NTP server", "host or host:" + ntpDefaultPort },
 		AnswerHint:   "Paste the reply as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "ntp",
 	})
 }
 
 // ntpRequester is the ntp request type's Requester.
-type ntpRequester struct{ parsedTarget[ntpTarget] }
+type ntpRequester struct{ ParsedTarget[ntpTarget] }
 
 // ntpTarget reads an ntp target: label returns the url label of a
 // request of it.
 type ntpTarget struct{}
 
-func (ntpTarget) label(target string) (string, error) {
+func (ntpTarget) Label(target string) (string, error) {
 	addresses, err := parseNTPTargets(target)
 	if err != nil {
 		return "", err
@@ -275,7 +275,7 @@ func parseNTPTarget(raw string) (ntpAddress, error) {
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return ntpAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return ntpAddress{}, err
 	}
@@ -363,14 +363,14 @@ func fetchNTP(ctx context.Context, target string, c *model.Collector, overrides 
 	}
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an http request's connections are checked.
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
+	if policy := PolicyOf(c); policy != nil {
+		guard := NewPolicyGuard(policy)
 		for _, address := range addresses {
-			if err := guard.check(ctx, &url.URL{Scheme: "ntp", Host: address.hostPort}); err != nil {
+			if err := guard.Check(ctx, &url.URL{Scheme: "ntp", Host: address.hostPort}); err != nil {
 				return nil, err
 			}
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	r := ntpRequest(c)
 	var body []byte
@@ -409,7 +409,7 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 	interval := time.Duration(r.SampleInterval)
 	for i := range r.Samples {
 		begun := time.Now()
-		at := traceRequestAt(ctx, ntpMethod, ntpURL(address), http.Header{"Ntp-Version": {strconv.Itoa(ntpVersion)}}, "", false)
+		at := TraceRequestAt(ctx, ntpMethod, ntpURL(address), http.Header{"Ntp-Version": {strconv.Itoa(ntpVersion)}}, "", false)
 		sampleCtx, cancel := ctx, context.CancelFunc(func() {})
 		if i < r.Samples-1 {
 			sampleCtx, cancel = context.WithDeadline(ctx, begun.Add(interval))
@@ -417,13 +417,13 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 		doc, err := ntpExchange(sampleCtx, address)
 		cancel()
 		if err != nil {
-			at.outcome("error: "+err.Error(), true)
+			at.Outcome("error: "+err.Error(), true)
 			last = err
 			if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
 				break
 			}
 		} else {
-			at.outcome(fmt.Sprintf("stratum %d, offset %gs, delay %gs", doc.Stratum, doc.OffsetSeconds, doc.DelaySeconds), false)
+			at.Outcome(fmt.Sprintf("stratum %d, offset %gs, delay %gs", doc.Stratum, doc.OffsetSeconds, doc.DelaySeconds), false)
 			at.facts(intFact("ntp.stratum", doc.Stratum), doubleFact("ntp.offset_seconds", doc.OffsetSeconds), doubleFact("ntp.delay_seconds", doc.DelaySeconds))
 			answered = append(answered, doc)
 		}
@@ -511,7 +511,7 @@ func ntpServers(ctx context.Context, addresses []ntpAddress, r NTPConfig) (ntpSe
 // reply to it comes or ctx ends.
 func ntpExchange(ctx context.Context, address ntpAddress) (ntpDocument, error) {
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)

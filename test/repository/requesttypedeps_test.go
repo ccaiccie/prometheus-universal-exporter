@@ -3,7 +3,6 @@ package repository
 import (
 	"bytes"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,25 +91,17 @@ var s3fileModules = []string{
 	"github.com/aws/smithy-go",
 }
 
-// optInRequestTypes are the opt-in request types of the tree: each
-// internal/fetch/requesttype_<name>.go built under its own tag alone.
+// optInRequestTypes are the opt-in request types of the tree: each whose
+// file (requestTypeFiles) is built under its own tag alone.
 func optInRequestTypes(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("internal/fetch/requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var names []string
-	for _, file := range files {
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "requesttype_"), ".go")
-		if !strings.HasSuffix(file, "_test.go") && strings.HasPrefix(read(t, file), "//go:build request_type_"+name+"\n") {
+	for name, file := range requestTypeFiles(t) {
+		if strings.HasPrefix(read(t, file), "//go:build request_type_"+name+"\n") {
 			names = append(names, name)
 		}
 	}
 	slices.Sort(names)
-	if files := len(files); files < 10 {
-		t.Fatalf("found %d request type files under internal/fetch; the files have moved", files)
-	}
 	return names
 }
 

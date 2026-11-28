@@ -60,7 +60,7 @@ import (
 // This file imports nothing outside the standard library.
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeTLSCert,
 		Fields:       []string{"tls", "starttls", "allowed_targets", "denied_targets"},
 		Overrides:    []string{"timeout", PathParamPrefix},
@@ -70,7 +70,7 @@ func init() {
 		TargetHint:   tlsCertTargetHint,
 		AnswerHint:   "Paste the handshake as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		SchemaRule: tlsCertSchemaRule,
 		Stage:      "tls",
@@ -159,7 +159,7 @@ func validateTLSCertRequest(x *model.Collector) error {
 		return fmt.Errorf("collector %q sets request.tls.insecure_skip_verify, which a tlscert collector has no use for: a chain that does not verify is reported, verified false with the reason, and never fails the scrape", x.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
 		}
 	}
@@ -202,7 +202,7 @@ func parseTLSCertTarget(raw, starttls string) (tlsCertAddress, error) {
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return tlsCertAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return tlsCertAddress{}, err
 	}
@@ -405,12 +405,12 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	cfg.InsecureSkipVerify = true //nolint:gosec // G402: verified below, and the outcome reported, not acted on
 	// The host's name now; the address the connection is made to when it
 	// is made, as an http request's connections are checked.
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "tls", Host: address.hostPort}); err != nil {
+	if policy := PolicyOf(c); policy != nil {
+		guard := NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "tls", Host: address.hostPort}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	clientCertificate := "no"
 	if c.Request.TLS.CertFile != "" {
@@ -426,7 +426,7 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	timedCtx, timing := withConnTiming(ctx)
 	defer func() { tracePhases(ctx, timing.phases()) }()
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)

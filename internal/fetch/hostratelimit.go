@@ -104,7 +104,7 @@ func matchHostRateLimit(u *url.URL) (*hostRateLimitRule, string) {
 //
 // A name is matched as the URL writes it. A name with a non-ASCII
 // character never gets here: the target policy refuses it before the
-// request is sent (canonicalHost), since Go would send it under two names.
+// request is sent (CanonicalHost), since Go would send it under two names.
 // So a request that takes a turn names an internationalised host in its
 // xn-- form, the form an entry is written in.
 func canonicalRequestHost(host string) string {

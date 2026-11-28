@@ -707,7 +707,7 @@ func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url
 	// No redirect is followed: the login's secrets go where the
 	// configuration says and nowhere a redirect would take them. The
 	// login goes through the collector's proxy, as its requests do.
-	client, err := HTTPClient(withProxy(TransportSettings{TLS: tlsSettings, EnableHTTP2: c.Request.EnableHTTP2, policy: policyOf(c)}, c), false, 0)
+	client, err := HTTPClient(withProxy(TransportSettings{TLS: tlsSettings, EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, c), false, 0)
 	if err != nil {
 		return loginToken{}, err
 	}

@@ -132,7 +132,7 @@ func withLDAPTargetAccount(c *model.Collector, o RequestOverrides) *model.Collec
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeLDAP,
 		Fields:       []string{"password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       LDAPConfig{},
@@ -147,7 +147,7 @@ func init() {
 		AnswerHint: "Paste the entries found as the JSON document the exporter makes of them, as the Response of a run shows it",
 		Templates:  ldapTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "the base or filter of its request.searches or its label values")
+			return UnusedParamsIn(c, unused, "the base or filter of its request.searches or its label values")
 		},
 		SchemaRule:         ldapSchemaRule,
 		CheckTargetRequest: checkLDAPTargetRequest,
@@ -238,7 +238,7 @@ func validateLDAPRequest(x *model.Collector) error {
 		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
 		}
 	}
@@ -394,7 +394,7 @@ func parseLDAPTarget(raw string) (ldapAddress, error) {
 			return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 		}
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return a, err
 	}
@@ -636,17 +636,17 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	hostPort := address.hostPort(security)
 	// The host's name now; the address the connection is made to when it
 	// is made, as an http request's connections are checked.
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "ldap", Host: hostPort}); err != nil {
+	if policy := PolicyOf(c); policy != nil {
+		guard := NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "ldap", Host: hostPort}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	label := address.url(security)
 	timedCtx, timing := withConnTiming(ctx)
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(timedCtx, "tcp", hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(timedCtx, "tcp", hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = ldapFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))

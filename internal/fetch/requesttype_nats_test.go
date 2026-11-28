@@ -334,9 +334,3 @@ func TestANATSTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 }
-
-// The keys the opt-in nats type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheNATSTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeNATS)
-}

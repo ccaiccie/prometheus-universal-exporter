@@ -219,25 +219,25 @@ func (t *RequestTrace) Requests() []TracedRequest {
 
 // traceRequest records a request about to be sent.
 func traceRequest(ctx context.Context, method, url string, header http.Header, host string, redirect bool) {
-	traceRequestAt(ctx, method, url, header, host, redirect)
+	TraceRequestAt(ctx, method, url, header, host, redirect)
 }
 
-// tracedAt is a request recorded by traceRequestAt. What is learned about
+// TracedAt is a request recorded by TraceRequestAt. What is learned about
 // it later is recorded on it, rather than on the last request recorded as
 // the trace* functions do. Requests sent at once, such as a kubernetes
 // collector's listings of several namespaces, each end at their own time.
-// The zero tracedAt belongs to a trip without a trace and records nothing.
-type tracedAt struct {
+// The zero TracedAt belongs to a trip without a trace and records nothing.
+type TracedAt struct {
 	t *RequestTrace
 	i int
 }
 
-// traceRequestAt records a request about to be sent, as traceRequest does,
+// TraceRequestAt records a request about to be sent, as traceRequest does,
 // and returns where it is recorded.
-func traceRequestAt(ctx context.Context, method, url string, header http.Header, host string, redirect bool) tracedAt {
+func TraceRequestAt(ctx context.Context, method, url string, header http.Header, host string, redirect bool) TracedAt {
 	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
 	if !ok {
-		return tracedAt{}
+		return TracedAt{}
 	}
 	// A value of a chain marked secret is never shown (chain.go).
 	url = maskSecrets(ctx, url)
@@ -268,11 +268,11 @@ func traceRequestAt(ctx context.Context, method, url string, header http.Header,
 		t.pending = nil
 	}
 	t.requests = append(t.requests, request)
-	return tracedAt{t: t, i: len(t.requests) - 1}
+	return TracedAt{t: t, i: len(t.requests) - 1}
 }
 
 // edit edits the request a is, under the trace's lock.
-func (a tracedAt) edit(edit func(r *TracedRequest)) {
+func (a TracedAt) edit(edit func(r *TracedRequest)) {
 	if a.t == nil {
 		return
 	}
@@ -283,7 +283,7 @@ func (a tracedAt) edit(edit func(r *TracedRequest)) {
 
 // phases records the request's phases, unless it has them already
 // (tracePhases).
-func (a tracedAt) phases(phases []TracedPhase) {
+func (a TracedAt) phases(phases []TracedPhase) {
 	if len(phases) > 0 {
 		a.edit(func(r *TracedRequest) {
 			if r.Phases == nil {

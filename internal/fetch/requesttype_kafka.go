@@ -115,7 +115,7 @@ const (
 var kafkaPorts = map[string]int{"": 9092, "kafka": 9092, "tls": 9092}
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeKafka,
 		Fields:       []string{"username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       KafkaConfig{},
@@ -129,7 +129,7 @@ func init() {
 		},
 		AnswerHint: "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "kafka",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
@@ -146,13 +146,13 @@ func init() {
 }
 
 // kafkaRequester is the kafka request type's Requester.
-type kafkaRequester struct{ parsedTarget[kafkaTarget] }
+type kafkaRequester struct{ ParsedTarget[kafkaTarget] }
 
 // kafkaTarget reads a kafka target: label returns the url label of a
 // request of it.
 type kafkaTarget struct{}
 
-func (kafkaTarget) label(target string) (string, error) {
+func (kafkaTarget) Label(target string) (string, error) {
 	address, err := parseNetTarget("kafka", target, kafkaPorts, false)
 	if err != nil {
 		return "", err
@@ -480,15 +480,15 @@ func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collect
 		}
 	}
 	defer k.close()
-	at := traceRequestAt(ctx, kafkaMethod, kafkaLabel(address), nil, "", false)
+	at := TraceRequestAt(ctx, kafkaMethod, kafkaLabel(address), nil, "", false)
 	doc, err := k.scrape(address)
 	if err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.outcome(fmt.Sprintf("%d brokers, %d topics, %d groups", len(doc.Brokers), len(doc.Topics), len(doc.Groups)), false)
+	at.Outcome(fmt.Sprintf("%d brokers, %d topics, %d groups", len(doc.Brokers), len(doc.Topics), len(doc.Groups)), false)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // kafkaCluster is a scrape's view of a cluster: its login, its byte
@@ -571,8 +571,8 @@ func (k *kafkaCluster) close() {
 // name as it judges the target's, asks which versions it speaks, and logs
 // in.
 func (k *kafkaCluster) dial(address netAddress) (*kafkaConn, error) {
-	if guard, ok := k.ctx.Value(policyGuardKey{}).(*policyGuard); ok {
-		if err := guard.check(k.ctx, &url.URL{Scheme: "kafka", Host: address.hostPort}); err != nil {
+	if guard, ok := k.ctx.Value(PolicyGuardKey{}).(*PolicyGuard); ok {
+		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.hostPort}); err != nil {
 			return nil, err
 		}
 	}
@@ -672,7 +672,7 @@ func (k *kafkaCluster) learn(id int32, host string, port int32) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	written := net.JoinHostPort(host, strconv.Itoa(int(port)))
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	switch {
 	case err != nil:
 		k.nodes[id] = &kafkaNode{bad: fmt.Errorf("broker %d's address %s: %w", id, brokerSaid(written), err)}

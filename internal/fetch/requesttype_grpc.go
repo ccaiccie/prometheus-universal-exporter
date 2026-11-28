@@ -110,7 +110,7 @@ func grpcRequest(c *model.Collector) GRPCConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeGRPC,
 		Fields: []string{
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
@@ -146,7 +146,7 @@ func init() {
 			if overrides.Message != nil {
 				return fmt.Errorf("probe parameters %s are not used: the message probe parameter replaces request.message, and nothing else in the request and no label value of the collector names them", unused)
 			}
-			return unusedParamsIn(c, unused, "its request.message, its metadata values or its label values")
+			return UnusedParamsIn(c, unused, "its request.message, its metadata values or its label values")
 		},
 		SchemaRule: grpcSchemaRule,
 		ReadFiles:  grpcReadFiles,

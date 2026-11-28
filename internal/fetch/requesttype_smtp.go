@@ -93,7 +93,7 @@ var smtpPorts = map[string]int{"": 25, "smtp": 25, "smtps": 465}
 var smtpAddress = regexp.MustCompile(`^[^\s<>@\x00-\x1f\x7f]+@[^\s<>@\x00-\x1f\x7f]+$`)
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeSMTP,
 		Fields:       []string{"username", "password_file", "auth", "xoauth2", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       SMTPConfig{},
@@ -109,7 +109,7 @@ func init() {
 		AnswerHint: "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
 		Templates:  smtpTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its request.mail_from, request.rcpt_to or label values")
+			return UnusedParamsIn(c, unused, "its request.mail_from, request.rcpt_to or label values")
 		},
 		CheckTargetRequest: checkNetTargetLogin,
 		CheckFiles:         checkSMTPFiles,

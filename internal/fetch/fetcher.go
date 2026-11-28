@@ -847,7 +847,7 @@ func tripTransport(c *model.Collector, overrides RequestOverrides) (TransportSet
 	settings := TransportSettings{
 		TLS:         c.Request.TLS,
 		EnableHTTP2: c.Request.EnableHTTP2,
-		policy:      policyOf(c),
+		policy:      PolicyOf(c),
 		// new_connection sends every request of the trip on a connection
 		// made for it, from a pool that keeps none (transport.go).
 		newConnections: c.Request.NewConnection,

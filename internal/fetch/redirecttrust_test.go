@@ -256,7 +256,7 @@ func checkRedirectBefore(req *http.Request, via []*http.Request) error {
 func goAlone(t *testing.T, chain *redirectChain, c *model.Collector, rawURL string, first seenRequest) []seenRequest {
 	t.Helper()
 	chain.requests()
-	client, err := HTTPClient(TransportSettings{TLS: c.Request.TLS, policy: policyOf(c)}, true, 0)
+	client, err := HTTPClient(TransportSettings{TLS: c.Request.TLS, policy: PolicyOf(c)}, true, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -792,7 +792,7 @@ func TestTheRedirectRuleRidesWithTheRequest(t *testing.T) {
 	chain.redirect("/wary", http.StatusFound, atHost(t, server.URL, "localhost")+"/untrusted")
 	trusting := trustCollector(t, func(c *model.Collector) { c.Request.RedirectTrustedHosts = []string{"localhost"} })
 	wary := trustCollector(t, nil)
-	client, err := HTTPClient(TransportSettings{policy: policyOf(wary)}, true, 0)
+	client, err := HTTPClient(TransportSettings{policy: PolicyOf(wary)}, true, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

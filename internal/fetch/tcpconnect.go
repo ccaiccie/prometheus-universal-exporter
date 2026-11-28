@@ -134,7 +134,7 @@ func parseTCPTargetOf(c *model.Collector, raw string) (tcpAddress, error) {
 	// host:port, or as no target when not.
 	if bare := strings.Trim(strings.TrimSpace(raw), "[]"); strings.Contains(bare, ":") {
 		if v6, err := netip.ParseAddr(bare); err == nil && v6.Is6() {
-			host, err := canonicalHost(bare)
+			host, err := CanonicalHost(bare)
 			return tcpAddress{host: host, hostPort: host}, err
 		}
 	}
@@ -239,7 +239,7 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 		var panicked goroutinePanics
 		for i, number := range r.Ports {
 			dialed := tcpAddress{host: address.host, hostPort: net.JoinHostPort(address.host, strconv.Itoa(number))}
-			at := traceRequestAt(ctx, tcpMethodConnect, tcpURL(dialed, c), traced, "", false)
+			at := TraceRequestAt(ctx, tcpMethodConnect, tcpURL(dialed, c), traced, "", false)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -248,10 +248,10 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 				ports[i], errs[i] = tcpConnect(timedCtx, dialed.hostPort, cfg, deadline)
 				at.phases(timing.phases())
 				if errs[i] != nil {
-					at.outcome("error: "+errs[i].Error(), true)
+					at.Outcome("error: "+errs[i].Error(), true)
 					return
 				}
-				at.outcome(ports[i].outcome(), false)
+				at.Outcome(ports[i].outcome(), false)
 				at.facts(ports[i].facts()...)
 			}()
 		}
@@ -275,7 +275,7 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 		doc.Open, doc.OpenPorts = open == len(ports), &open
 	}
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // tcpConnect connects to hostPort through the target policy, makes the TLS
@@ -288,7 +288,7 @@ func tcpConnect(ctx context.Context, hostPort string, cfg *tls.Config, deadline 
 	dialCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	began := time.Now()
-	conn, err := policyDialer((&net.Dialer{}).DialContext)(dialCtx, "tcp", hostPort)
+	conn, err := PolicyDialer((&net.Dialer{}).DialContext)(dialCtx, "tcp", hostPort)
 	if err != nil {
 		if failed := tcpConnectFailed(ctx, hostPort, err); failed != nil {
 			return tcpPort{}, failed

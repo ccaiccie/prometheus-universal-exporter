@@ -54,11 +54,11 @@ func (r *requestRecorder) requested() []string {
 // name to backend, as a DNS that knows them all would, and no proxy.
 func everyNameReaches(t *testing.T, c *model.Collector, backend string) {
 	t.Helper()
-	tr, err := transports.get(TransportSettings{policy: policyOf(c)}, time.Now())
+	tr, err := transports.get(TransportSettings{policy: PolicyOf(c)}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr.DialContext = policyDialer(func(ctx context.Context, network, _ string) (net.Conn, error) {
+	tr.DialContext = PolicyDialer(func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, backend)
 	})
 	tr.Proxy = nil
@@ -115,14 +115,14 @@ func TestAnASCIIHostIsCheckedAsItIsWritten(t *testing.T) {
 		"[FD00:EC2::254]":  "fd00:ec2::254",
 		"169.254.169.254.": "169.254.169.254",
 	} {
-		if got, err := canonicalHost(host); err != nil || got != want {
+		if got, err := CanonicalHost(host); err != nil || got != want {
 			t.Errorf("canonicalHost(%q) = %q, %v, want %q", host, got, err, want)
 		}
 	}
 	// A name with other characters is refused, whether it has an ASCII form
 	// or none.
 	for _, host := range []string{"bücher.example", "１２７.０.０.１", "bü_cher.example"} {
-		if _, err := canonicalHost(host); !errors.Is(err, ErrTargetRefused) {
+		if _, err := CanonicalHost(host); !errors.Is(err, ErrTargetRefused) {
 			t.Errorf("canonicalHost(%q): %v, want it refused", host, err)
 		}
 	}

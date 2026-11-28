@@ -76,7 +76,7 @@ func TestATLSHandshakeTheTargetNeverAnswersEndsAtItsLimit(t *testing.T) {
 		c.Request.AllowedSchemes = []string{"https"}
 		c.Request.TLS.InsecureSkipVerify = true
 	})
-	pool, err := transports.get(TransportSettings{TLS: c.Request.TLS, EnableHTTP2: c.Request.EnableHTTP2, policy: policyOf(c)}, time.Now())
+	pool, err := transports.get(TransportSettings{TLS: c.Request.TLS, EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -532,9 +532,3 @@ func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 }
-
-// The keys the opt-in kafka type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheKafkaTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeKafka)
-}

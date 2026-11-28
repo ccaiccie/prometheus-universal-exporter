@@ -120,7 +120,7 @@ const (
 var icmpLookup = net.DefaultResolver.LookupNetIP
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeICMP,
 		Fields:       []string{"allowed_targets", "denied_targets", "ip_family"},
 		Config:       ICMPConfig{},
@@ -132,20 +132,20 @@ func init() {
 		TargetHint:   func(*model.Collector) (string, string) { return "Host", "host" },
 		AnswerHint:   "Paste the JSON document the exporter makes of the replies, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "icmp",
 	})
 }
 
 // icmpRequester is the icmp request type's Requester.
-type icmpRequester struct{ parsedTarget[icmpTarget] }
+type icmpRequester struct{ ParsedTarget[icmpTarget] }
 
 // icmpTarget reads an icmp target: label returns the url label of a
 // request of it.
 type icmpTarget struct{}
 
-func (icmpTarget) label(target string) (string, error) {
+func (icmpTarget) Label(target string) (string, error) {
 	host, err := parseICMPTarget(target)
 	if err != nil {
 		return "", err
@@ -211,7 +211,7 @@ func parseICMPTarget(raw string) (string, error) {
 	if _, err := netip.ParseAddr(host); err != nil && strings.Contains(host, ":") {
 		return "", fmt.Errorf("target %q has a port or is no address; an icmp target is a host, which ICMP reaches without a port", raw)
 	}
-	return canonicalHost(host)
+	return CanonicalHost(host)
 }
 
 // icmpDocument is a scrape's replies as the transforms read them: an RTT
@@ -275,12 +275,12 @@ func fetchICMP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	// The host's name now; the address the echoes go to once the socket is
 	// connected to it, as an ntp request's is checked.
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "icmp", Host: host}); err != nil {
+	if policy := PolicyOf(c); policy != nil {
+		guard := NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "icmp", Host: host}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	candidates, err := icmpAddresses(ctx, host, c.Request.IPFamily)
 	if err != nil {
@@ -289,7 +289,7 @@ func fetchICMP(ctx context.Context, target string, c *model.Collector, overrides
 	r := icmpRequest(c)
 	var doc icmpDocument
 	if !r.AllAddresses {
-		at := traceRequestAt(ctx, icmpMethod, "icmp://"+host, http.Header{"Icmp-Address": {candidates[0].String()}, "Icmp-Count": {strconv.Itoa(r.Count)}}, "", false)
+		at := TraceRequestAt(ctx, icmpMethod, "icmp://"+host, http.Header{"Icmp-Address": {candidates[0].String()}, "Icmp-Count": {strconv.Itoa(r.Count)}}, "", false)
 		if doc, err = icmpPingAddress(ctx, host, candidates[0], r, at); err != nil {
 			return nil, err
 		}
@@ -299,19 +299,19 @@ func fetchICMP(ctx context.Context, target string, c *model.Collector, overrides
 		}
 	}
 	doc.Host, doc.DurationSeconds = host, time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // icmpPingAddress pings address, of host, as r says, its request recorded
 // at at: held to the target lists, a socket opened to it, the echoes sent
 // and the replies read.
-func icmpPingAddress(ctx context.Context, host string, address netip.Addr, r ICMPConfig, at tracedAt) (icmpDocument, error) {
+func icmpPingAddress(ctx context.Context, host string, address netip.Addr, r ICMPConfig, at TracedAt) (icmpDocument, error) {
 	// The address is checked against the target lists before a socket is
 	// opened, as a connection's address is (checkConnection). The socket is
 	// connected to that address only. A refused address is refused whether
 	// or not the system would open the socket.
 	if err := checkConnection(ctx, net.JoinHostPort(host, "0"), icmpConnectedTo{remote: &net.UDPAddr{IP: address.AsSlice()}}); err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return icmpDocument{}, err
 	}
 	conn, err := icmpDial(address)
@@ -320,16 +320,16 @@ func icmpPingAddress(ctx context.Context, host string, address netip.Addr, r ICM
 		if errors.Is(err, os.ErrPermission) {
 			err = fmt.Errorf("%w; the system lets no process of the exporter's group open one: on Linux, set the sysctl net.ipv4.ping_group_range to take the group, such as \"0 2147483647\"", err)
 		}
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return icmpDocument{}, err
 	}
 	defer func() { _ = conn.Close() }()
 	doc, err := icmpPing(ctx, conn, address, r)
 	if err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return icmpDocument{}, err
 	}
-	at.outcome(fmt.Sprintf("%d of %d replies", doc.Received, doc.Sent), false)
+	at.Outcome(fmt.Sprintf("%d of %d replies", doc.Received, doc.Sent), false)
 	at.facts(intFact("icmp.sent", doc.Sent), intFact("icmp.received", doc.Received))
 	return doc, nil
 }
@@ -346,7 +346,7 @@ func icmpPingAll(ctx context.Context, host string, addresses []netip.Addr, r ICM
 	var wg sync.WaitGroup
 	var panicked goroutinePanics
 	for i, address := range addresses {
-		at := traceRequestAt(ctx, icmpMethod, "icmp://"+host, http.Header{"Icmp-Address": {address.String()}, "Icmp-Count": {strconv.Itoa(r.Count)}}, "", false)
+		at := TraceRequestAt(ctx, icmpMethod, "icmp://"+host, http.Header{"Icmp-Address": {address.String()}, "Icmp-Count": {strconv.Itoa(r.Count)}}, "", false)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

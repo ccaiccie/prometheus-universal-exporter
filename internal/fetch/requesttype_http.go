@@ -54,7 +54,7 @@ func httpRequest(c *model.Collector) HTTPConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeHTTP,
 		Fields: []string{
 			"path", "query", "headers",

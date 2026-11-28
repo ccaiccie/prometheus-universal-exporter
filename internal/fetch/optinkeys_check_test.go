@@ -53,3 +53,13 @@ func checkOptInKeys(t *testing.T, name, list string, listed []string, keys func(
 		}
 	}
 }
+
+// The keys each opt-in type of the build takes that no type of a default
+// build does are listed (optInRequestKeys, optInTargetKeys).
+func TestTheOptInTypesKeysAreListed(t *testing.T) {
+	for _, name := range optInRequestTypes {
+		if RequestTypes[name] != nil {
+			t.Run(name, func(t *testing.T) { checkOptInRequestKeys(t, name) })
+		}
+	}
+}

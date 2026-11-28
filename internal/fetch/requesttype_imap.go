@@ -109,7 +109,7 @@ var imapEndsInLiteral = regexp.MustCompile(`\{[0-9]+\+?\}\s*$`)
 var imapPorts = map[string]int{"": 143, "imap": 143, "imaps": 993}
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeIMAP,
 		Fields:       []string{"username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       IMAPConfig{},
@@ -125,7 +125,7 @@ func init() {
 		AnswerHint: "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
 		Templates:  imapTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its request.mailboxes, request.counts or label values")
+			return UnusedParamsIn(c, unused, "its request.mailboxes, request.counts or label values")
 		},
 		CheckTargetRequest: checkNetTargetLogin,
 		SchemaRule:         netAuthSchemaRule,

@@ -29,7 +29,7 @@ func checkTargetTLS(t *model.StaticTarget) error {
 		return errors.New("request.tls sets only one of cert_file and key_file; a client certificate needs both")
 	}
 	if s.ServerName != "" {
-		if _, err := canonicalHost(s.ServerName); err != nil {
+		if _, err := CanonicalHost(s.ServerName); err != nil {
 			return fmt.Errorf("request.tls.server_name %q: %w", s.ServerName, err)
 		}
 	}

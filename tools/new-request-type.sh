@@ -205,7 +205,7 @@ import (
 type @Title@Config struct{}
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestType@Title@,
 		// Fields are the keys of model.RequestConfig's common part the
 		// type takes, such as tls, max_response_bytes, allowed_targets and
@@ -231,7 +231,7 @@ func init() {
 		// alone until a key of the type takes one, which joins them here
 		// and in Templates. TODO(@name@)
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		// The optional hooks and the settings of what the rest of the
 		// exporter knows of the type are left at their zero values, which
@@ -545,14 +545,24 @@ rewrite docs/SPECIFICATION-EXPORTER.md awk -v item="- [\`${name}\`](${NAME}.md#s
 	{ print }
 '
 
-# The types of the tree, this one among them, and the opt-in ones, sorted.
-types=$(for f in internal/fetch/requesttype_*.go; do
-	case "$f" in *_test.go | */requesttype_none.go) continue ;; esac
-	f=${f##*/requesttype_}
+# The types of the tree, this one among them, and the opt-in ones, sorted:
+# each internal/fetch/requesttype_<name>.go, and each type that is a package
+# of its own, which internal/requesttypes/<name>.go imports (typeFile).
+typeFile() {
+	if [ -f "internal/requesttypes/$1.go" ]; then
+		printf '%s\n' "internal/requesttypes/$1.go"
+	else
+		printf '%s\n' "internal/fetch/requesttype_$1.go"
+	fi
+}
+types=$(for f in internal/fetch/requesttype_*.go internal/requesttypes/*.go; do
+	case "$f" in *_test.go | */requesttype_none.go | */requesttypes/doc.go) continue ;; esac
+	f=${f##*/}
+	f=${f#requesttype_}
 	printf '%s\n' "${f%.go}"
 done | sort)
 optInTypes=$(for t in $types; do
-	if [ "$(sed -n 1p "internal/fetch/requesttype_${t}.go")" = "//go:build request_type_${t}" ]; then
+	if [ "$(sed -n 1p "$(typeFile "$t")")" = "//go:build request_type_${t}" ]; then
 		printf '%s\n' "$t"
 	fi
 done)

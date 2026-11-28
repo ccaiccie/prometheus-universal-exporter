@@ -297,7 +297,7 @@ type RequestType struct {
 	// "the name to resolve, such as example.com". Each type gives its own, so a
 	// form never asks another type for an http target, and a type left out of a
 	// build takes its words with it. Required unless NoTarget is set
-	// (registerRequestType).
+	// (RegisterRequestType).
 	TargetHint func(c *model.Collector) (label, hint string)
 	// NoTarget says the type takes no target at all: it reads what its
 	// configuration names, and the collectors page and the debug page say
@@ -341,7 +341,7 @@ type RequestType struct {
 	SchemaRule func() map[string]any
 	// UnusedParams words the refusal of probe parameters that nothing of a
 	// collector uses (CheckPathParams). It names the places where a
-	// placeholder of the type can stand (unusedParamsIn). Unset, they are
+	// placeholder of the type can stand (UnusedParamsIn). Unset, they are
 	// http's: the path, the body, and the header and query values.
 	UnusedParams func(c *model.Collector, overrides RequestOverrides, unused string) error
 	// Templates lists the templated parts of a collector's request that are
@@ -597,9 +597,9 @@ func ReadFiles(c *model.Collector) (paths []string, read string) {
 // type.
 var RequestTypes = map[string]*RequestType{}
 
-// registerRequestType adds a type to the registry. It is called from the
+// RegisterRequestType adds a type to the registry. It is called from the
 // init function of the type's file, so a duplicate is a programming error.
-func registerRequestType(rt *RequestType) {
+func RegisterRequestType(rt *RequestType) {
 	if _, exists := RequestTypes[rt.Name]; exists {
 		panic(fmt.Sprintf("request type %q registered twice", rt.Name))
 	}

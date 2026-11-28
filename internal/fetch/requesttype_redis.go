@@ -101,7 +101,7 @@ func redisRequest(c *model.Collector) RedisConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeRedis,
 		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       RedisConfig{},
@@ -114,7 +114,7 @@ func init() {
 		AnswerHint:   "Paste the commands' answers as the JSON document the exporter makes of them, as the Response of a run shows it",
 		Templates:    redisTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "the arguments of its request.commands or its label values")
+			return UnusedParamsIn(c, unused, "the arguments of its request.commands or its label values")
 		},
 		SchemaRule:         redisSchemaRule,
 		CheckTargetRequest: checkRedisTargetRequest,
@@ -270,7 +270,7 @@ func validateRedisRequest(x *model.Collector) error {
 		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
 		}
 	}
@@ -485,7 +485,7 @@ func parseRedisTarget(raw string) (redisAddress, error) {
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return a, err
 	}
@@ -666,13 +666,13 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	}
 	// The host's name now; the address the connection is made to when it
 	// is made, as an http request's connections are checked.
-	var guard *policyGuard
-	if policy := policyOf(c); policy != nil {
-		guard = &policyGuard{policy: policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "redis", Host: address.hostPort}); err != nil {
+	var guard *PolicyGuard
+	if policy := PolicyOf(c); policy != nil {
+		guard = NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "redis", Host: address.hostPort}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	own := redisRequest(c)
 	var sentinel map[string]any
@@ -685,7 +685,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		// The primary the Sentinel named is held to the target lists as
 		// the Sentinel is: by its address now, and when it is dialed.
 		if guard != nil {
-			if err := guard.check(ctx, &url.URL{Scheme: "redis", Host: primary.hostPort}); err != nil {
+			if err := guard.Check(ctx, &url.URL{Scheme: "redis", Host: primary.hostPort}); err != nil {
 				return nil, fmt.Errorf("the primary %s the Sentinel named: %w", primary.hostPort, err)
 			}
 		}
@@ -760,7 +760,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
 	timedCtx, timing := withConnTiming(ctx)
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = redisFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))

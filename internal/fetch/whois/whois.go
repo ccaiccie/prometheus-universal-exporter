@@ -1,6 +1,4 @@
-//go:build request_type_whois
-
-package fetch
+package whois
 
 import (
 	"bufio"
@@ -19,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -84,32 +83,34 @@ const (
 var whoisRootServer = "whois.iana.org:" + whoisDefaultPort
 
 func init() {
-	registerRequestType(&RequestType{
-		Name:         RequestTypeWhois,
+	fetch.RegisterRequestType(&fetch.RequestType{
+		Name:         fetch.RequestTypeWhois,
 		Fields:       []string{"max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       WhoisConfig{},
 		KeyRules:     whoisKeyRules,
-		Overrides:    []string{"timeout", PathParamPrefix},
+		Overrides:    []string{"timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout"},
 		Requester:    whoisRequester{},
 		JSONAnswer:   true,
 		TargetHint:   func(*model.Collector) (string, string) { return "Domain", "example.com" },
 		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
+			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "whois",
 	})
 }
 
 // whoisRequester is the whois request type's Requester.
-type whoisRequester struct{ parsedTarget[whoisTarget] }
+type whoisRequester struct {
+	fetch.ParsedTarget[whoisTarget]
+}
 
 // whoisTarget reads a whois target: label returns the url label of a
 // request of it.
 type whoisTarget struct{}
 
-func (whoisTarget) label(target string) (string, error) {
+func (whoisTarget) Label(target string) (string, error) {
 	domain, err := parseWhoisDomain(target)
 	if err != nil {
 		return "", err
@@ -145,24 +146,24 @@ func whoisKeyRules() map[string]map[string]any {
 }
 
 // Fetch performs one request of a whois collector.
-func (whoisRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
+func (whoisRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	return fetchWhois(ctx, target, c, overrides)
 }
 
 // Method is the http_method label of a whois request.
-func (whoisRequester) Method(*model.Collector, RequestOverrides) string { return whoisMethod }
+func (whoisRequester) Method(*model.Collector, fetch.RequestOverrides) string { return whoisMethod }
 
 // parseWhoisDomain reads a target: a domain name of two labels or more, an
 // internationalised one in its ASCII form, as every host is written.
 func parseWhoisDomain(raw string) (string, error) {
 	target := strings.TrimSpace(raw)
 	if target == "" {
-		return "", ErrMissingTarget
+		return "", fetch.ErrMissingTarget
 	}
 	if strings.Contains(target, "://") || strings.ContainsAny(target, "/?#@: \t") {
 		return "", fmt.Errorf("target %q is not a domain; a whois target is the name alone, such as example.com", raw)
 	}
-	domain, err := canonicalHost(target)
+	domain, err := fetch.CanonicalHost(target)
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +189,7 @@ func parseWhoisServer(raw string) (string, error) {
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return "", fmt.Errorf("%q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := fetch.CanonicalHost(host)
 	if err != nil {
 		return "", err
 	}
@@ -229,7 +230,7 @@ type whoisDocument struct {
 }
 
 // fetchWhois asks for a domain's registration and answers it as JSON.
-func fetchWhois(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides) (*HTTPResponse, error) {
+func fetchWhois(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides) (*fetch.HTTPResponse, error) {
 	start := time.Now()
 	domain, err := parseWhoisDomain(target)
 	if err != nil {
@@ -247,12 +248,12 @@ func fetchWhois(ctx context.Context, target string, c *model.Collector, override
 	}
 	// The policy is asked of each server a question goes to, by its name
 	// here and by the address its connection is made to.
-	var guard *policyGuard
-	if policy := policyOf(c); policy != nil {
-		guard = &policyGuard{policy: policy, hosts: map[string]bool{}}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+	var guard *fetch.PolicyGuard
+	if policy := fetch.PolicyOf(c); policy != nil {
+		guard = fetch.NewPolicyGuard(policy)
+		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
 	}
-	limit := responseLimit(c)
+	limit := fetch.ResponseLimit(c)
 	r := whoisRequest(c)
 	doc := whoisDocument{Domain: domain}
 	if r.Server != "" {
@@ -271,34 +272,34 @@ func fetchWhois(ctx context.Context, target string, c *model.Collector, override
 	}
 	doc.read(text)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return fetch.AnswerJSON(doc, target, c, start)
 }
 
 // whoisAsk sends one question to server and reads the answer until the
 // server closes, held to limit.
-func whoisAsk(ctx context.Context, guard *policyGuard, server, question string, limit int64) (string, error) {
-	at := traceRequestAt(ctx, whoisMethod, "whois://"+server+"/"+url.PathEscape(question), nil, "", false)
+func whoisAsk(ctx context.Context, guard *fetch.PolicyGuard, server, question string, limit int64) (string, error) {
+	at := fetch.TraceRequestAt(ctx, whoisMethod, "whois://"+server+"/"+url.PathEscape(question), nil, "", false)
 	text, err := whoisExchange(ctx, guard, server, question, limit)
 	if err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return "", err
 	}
-	at.outcome(strconv.Itoa(len(text))+" bytes", false)
+	at.Outcome(strconv.Itoa(len(text))+" bytes", false)
 	return text, nil
 }
 
 // whoisExchange is one question and its answer over a connection of its
 // own, made through the target policy.
-func whoisExchange(ctx context.Context, guard *policyGuard, server, question string, limit int64) (string, error) {
+func whoisExchange(ctx context.Context, guard *fetch.PolicyGuard, server, question string, limit int64) (string, error) {
 	if guard != nil {
-		if err := guard.check(ctx, &url.URL{Scheme: "whois", Host: server}); err != nil {
+		if err := guard.Check(ctx, &url.URL{Scheme: "whois", Host: server}); err != nil {
 			return "", err
 		}
 	}
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(ctx, "tcp", server)
+	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "tcp", server)
 	if err != nil {
-		if !errors.Is(err, ErrTargetRefused) {
+		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", server, err)
 		}
 		return "", err
@@ -347,7 +348,7 @@ var whoisReferrals = &whoisReferralCache{}
 
 // server is the WHOIS server of domain's top-level domain, as the root
 // server names it: asked once, and again when the answer is a day old.
-func (k *whoisReferralCache) server(ctx context.Context, guard *policyGuard, domain string, limit int64) (string, error) {
+func (k *whoisReferralCache) server(ctx context.Context, guard *fetch.PolicyGuard, domain string, limit int64) (string, error) {
 	tld := domain[strings.LastIndexByte(domain, '.')+1:]
 	key := whoisRootServer + "\x00" + tld
 	k.mu.Lock()

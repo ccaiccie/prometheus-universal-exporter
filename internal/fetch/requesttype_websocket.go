@@ -99,7 +99,7 @@ var webSocketPorts = map[string]int{"": 80, "ws": 80, "wss": 443}
 var webSocketToken = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeWebSocket,
 		Fields:       []string{"headers", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       WebSocketConfig{},
@@ -114,7 +114,7 @@ func init() {
 		AnswerHint: "Paste the message the server sends, or, of a collector that reads several, the JSON list the exporter makes of them, as the Response of a run shows it",
 		Templates:  webSocketTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its request.send_text, header values or label values")
+			return UnusedParamsIn(c, unused, "its request.send_text, header values or label values")
 		},
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return checkNetTargetAccount(t) },
 		CheckFiles:         checkWebSocketFiles,

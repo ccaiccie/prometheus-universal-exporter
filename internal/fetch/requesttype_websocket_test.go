@@ -430,9 +430,3 @@ func TestAWebSocketCollectorHoldsTheTargetPolicy(t *testing.T) {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }
-
-// The keys the opt-in websocket type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheWebSocketTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeWebSocket)
-}

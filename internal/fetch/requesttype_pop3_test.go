@@ -665,9 +665,3 @@ func TestAPOP3CollectorHoldsTheTargetPolicy(t *testing.T) {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }
-
-// The keys the opt-in pop3 type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestThePOP3TypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypePOP3)
-}

@@ -12,5 +12,5 @@ func TestRegisteringARequestTypeTwicePanics(t *testing.T) {
 			t.Fatal("a duplicate registration must panic")
 		}
 	}()
-	registerRequestType(&RequestType{Name: RequestTypeHTTP})
+	RegisterRequestType(&RequestType{Name: RequestTypeHTTP})
 }

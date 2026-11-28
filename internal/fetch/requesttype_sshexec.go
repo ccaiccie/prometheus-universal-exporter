@@ -98,7 +98,7 @@ func sshExecRequest(c *model.Collector) SSHExecConfig {
 var sshExecConns = newSSHConnCache(RequestTypeSSHExec, nil, "")
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:    RequestTypeSSHExec,
 		Article: "an",
 		Fields: []string{
@@ -121,7 +121,7 @@ func init() {
 		AnswerHint: "Paste what the command writes to its standard output",
 		Templates:  sshExecTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "the arguments of its request.command or its label values")
+			return UnusedParamsIn(c, unused, "the arguments of its request.command or its label values")
 		},
 		SchemaRule:         sshExecSchemaRule,
 		CheckTargetRequest: checkSSHTargetAccount,

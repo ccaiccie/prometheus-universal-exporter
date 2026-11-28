@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,7 +20,7 @@ import (
 // localfile take a target's own credentials, which only http, graphite and
 // grpc do, and dns and tlscert missing from the types that take target
 // lists. These tests read what each type takes from its registration in
-// internal/fetch/requesttype_<name>.go and hold the sentences to it.
+// its source (requestTypeSource) and hold the sentences to it.
 
 // requestTypeKeys is what one request type's registration lists: its
 // request keys (Fields) and the keys a static target may set (TargetFields).
@@ -33,7 +32,7 @@ func registeredRequestTypeKeys(t *testing.T) map[string]requestTypeKeys {
 	t.Helper()
 	keys := map[string]requestTypeKeys{}
 	for _, typ := range treeRequestTypes(t) {
-		path := filepath.Join("internal", "fetch", "requesttype_"+typ+".go")
+		path := requestTypeSource(typ)
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -45,7 +44,7 @@ func registeredRequestTypeKeys(t *testing.T) map[string]requestTypeKeys {
 			if !ok {
 				return true
 			}
-			if ident, ok := lit.Type.(*ast.Ident); !ok || ident.Name != "RequestType" {
+			if !isRequestTypeLiteral(lit) {
 				return true
 			}
 			for _, elt := range lit.Elts {
@@ -396,4 +395,16 @@ func TestCredentialKeyDescriptionsNameTheTypesThatTakeThem(t *testing.T) {
 			}
 		}
 	}
+}
+
+// isRequestTypeLiteral reports whether lit is a fetch.RequestType: RequestType
+// in internal/fetch, fetch.RequestType in a type's package of its own.
+func isRequestTypeLiteral(lit *ast.CompositeLit) bool {
+	switch typ := lit.Type.(type) {
+	case *ast.Ident:
+		return typ.Name == "RequestType"
+	case *ast.SelectorExpr:
+		return typ.Sel.Name == "RequestType"
+	}
+	return false
 }

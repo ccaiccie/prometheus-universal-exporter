@@ -198,13 +198,13 @@ func CheckPathParams(c *model.Collector, overrides RequestOverrides) error {
 	if rt := requestTypeOf(c); rt != nil && rt.UnusedParams != nil {
 		return rt.UnusedParams(c, overrides, joined)
 	}
-	return unusedParamsIn(c, joined, fmt.Sprintf("its request.path (%q), body, header or query values or its label values", c.Request.Path))
+	return UnusedParamsIn(c, joined, fmt.Sprintf("its request.path (%q), body, header or query values or its label values", c.Request.Path))
 }
 
-// unusedParamsIn is the refusal of the probe parameters unused, which no
+// UnusedParamsIn is the refusal of the probe parameters unused, which no
 // placeholder in places, the places a placeholder of the collector can
 // stand in, names (RequestType.UnusedParams).
-func unusedParamsIn(c *model.Collector, unused, places string) error {
+func UnusedParamsIn(c *model.Collector, unused, places string) error {
 	// A collector whose expressions read $params has those as one more
 	// place a parameter is named in.
 	expressions := ""

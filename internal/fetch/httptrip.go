@@ -257,9 +257,9 @@ type tripTrace struct {
 	// byte, or when the request failed before it (recordPhases).
 	ctx context.Context
 	// at, when set, is the request the trace times, recorded by
-	// traceRequestAt, which is given the phases in place of the last
+	// TraceRequestAt, which is given the phases in place of the last
 	// request recorded: a kubernetes collector's requests are sent at once.
-	at *tracedAt
+	at *TracedAt
 	// given says the phases held are given already, to the request that
 	// was answered: a redirect the trip then refused, recorded but never
 	// sent, asked for no connection (GetConn), and has none of them.

@@ -62,7 +62,7 @@ const (
 var ftpPorts = map[string]int{"": 21, "ftp": 21, "ftpes": 21, "ftps": 990}
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:           RequestTypeFTP,
 		Fields:         []string{"root", "path", "max_age", "max_response_bytes", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
 		Overrides:      []string{"path", "timeout", PathParamPrefix},
@@ -75,7 +75,7 @@ func init() {
 		},
 		AnswerHint: "Paste the file's content",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
+			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
 		},
 		SchemaRule:         func() map[string]any { return map[string]any{"required": []any{"root"}} },
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return checkNetTargetAccount(t) },

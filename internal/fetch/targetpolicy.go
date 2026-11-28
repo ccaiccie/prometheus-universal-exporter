@@ -56,9 +56,9 @@ var ErrTargetRefused = errors.New("target refused")
 // Is makes every TargetRefusedError match ErrTargetRefused.
 func (e *TargetRefusedError) Is(target error) bool { return target == ErrTargetRefused }
 
-// targetPolicy is a compiled pair of lists, and the addresses refused by
+// TargetPolicy is a compiled pair of lists, and the addresses refused by
 // default.
-type targetPolicy struct {
+type TargetPolicy struct {
 	allowNames, denyNames []string
 	allowNets, denyNets   []netip.Prefix
 	// implicitDeny is the cloud metadata addresses the allowed networks do
@@ -85,13 +85,13 @@ var hostGlob = regexp.MustCompile(`^[a-z0-9*?_-]([a-z0-9*?_.-]*[a-z0-9*?_-])?$`)
 // OutsideASCIIPattern matches a character outside ASCII, which no entry of
 // request.allowed_targets or request.denied_targets may hold. It is for the
 // configuration's JSON Schema: an entry is written in ASCII, like a host
-// (canonicalHost). The exporter refuses entries that break its other rules.
+// (CanonicalHost). The exporter refuses entries that break its other rules.
 const OutsideASCIIPattern = `[^\x00-\x7F]`
 
 // compileTargetPolicy reads the two lists. With both empty the policy still
 // refuses the cloud metadata addresses.
-func compileTargetPolicy(allowed, denied []string) (*targetPolicy, error) {
-	p := &targetPolicy{}
+func compileTargetPolicy(allowed, denied []string) (*TargetPolicy, error) {
+	p := &TargetPolicy{}
 	for _, list := range []struct {
 		key   string
 		items []string
@@ -102,7 +102,7 @@ func compileTargetPolicy(allowed, denied []string) (*targetPolicy, error) {
 		{"denied_targets", denied, &p.denyNames, &p.denyNets},
 	} {
 		for _, raw := range list.items {
-			// An entry is held to the rules of a host (canonicalHost). An
+			// An entry is held to the rules of a host (CanonicalHost). An
 			// entry with a character outside ASCII would match no host a
 			// request is made to. Or, where lower-casing turns the character
 			// into a letter (the Kelvin sign into k), it would match a host
@@ -142,15 +142,15 @@ func compileTargetPolicy(allowed, denied []string) (*targetPolicy, error) {
 	return p, nil
 }
 
-var targetPolicies sync.Map // "allowed\x00denied" -> *targetPolicy
+var targetPolicies sync.Map // "allowed\x00denied" -> *TargetPolicy
 
-// policyOf is the collector's compiled policy: every collector has one,
+// PolicyOf is the collector's compiled policy: every collector has one,
 // since the cloud metadata addresses are refused by default. The lists were
 // checked at load, so an error here cannot happen.
-func policyOf(c *model.Collector) *targetPolicy {
+func PolicyOf(c *model.Collector) *TargetPolicy {
 	key := strings.Join(c.Request.AllowedTargets, "\x01") + "\x00" + strings.Join(c.Request.DeniedTargets, "\x01")
 	if p, ok := targetPolicies.Load(key); ok {
-		return p.(*targetPolicy)
+		return p.(*TargetPolicy)
 	}
 	p, err := compileTargetPolicy(c.Request.AllowedTargets, c.Request.DeniedTargets)
 	if err != nil {
@@ -224,7 +224,7 @@ func refusedBy(nets []netip.Prefix, addr netip.Addr) (netip.Prefix, bool) {
 
 // checkName applies the name rules to host and says whether its name alone
 // allows it, so its addresses need not be.
-func (p *targetPolicy) checkName(host string) (nameAllowed bool, err error) {
+func (p *TargetPolicy) checkName(host string) (nameAllowed bool, err error) {
 	if glob, denied := matchesName(p.denyNames, host); denied {
 		return false, &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it matches %q in request.denied_targets", glob)}
 	}
@@ -233,7 +233,7 @@ func (p *targetPolicy) checkName(host string) (nameAllowed bool, err error) {
 }
 
 // checkAddr applies the address rules to one address host resolves to.
-func (p *targetPolicy) checkAddr(host string, addr netip.Addr, nameAllowed bool) error {
+func (p *TargetPolicy) checkAddr(host string, addr netip.Addr, nameAllowed bool) error {
 	if prefix, denied := refusedBy(p.denyNets, addr); denied {
 		return &TargetRefusedError{Host: host, Reason: fmt.Sprintf("its address %s is in %s in request.denied_targets", addr.Unmap(), prefix)}
 	}
@@ -250,14 +250,14 @@ func (p *targetPolicy) checkAddr(host string, addr netip.Addr, nameAllowed bool)
 }
 
 // needsAddrs says whether host's addresses have to be looked at.
-func (p *targetPolicy) needsAddrs(nameAllowed bool) bool {
+func (p *TargetPolicy) needsAddrs(nameAllowed bool) bool {
 	return len(p.denyNets)+len(p.implicitDeny) > 0 || (!nameAllowed && len(p.allowNames)+len(p.allowNets) > 0)
 }
 
 // hasAddressRules says whether the collector's own lists name an address or
 // a network. The cloud metadata addresses, refused by default, are not the
 // collector's own.
-func (p *targetPolicy) hasAddressRules() bool {
+func (p *TargetPolicy) hasAddressRules() bool {
 	return len(p.allowNets)+len(p.denyNets) > 0
 }
 
@@ -265,14 +265,14 @@ func (p *targetPolicy) hasAddressRules() bool {
 // resolve, every address it resolves to. It returns whether the name alone
 // allowed it. Without resolve the addresses are left to the connection
 // (checkConnection).
-func (p *targetPolicy) check(ctx context.Context, host string, resolve bool) (bool, error) {
+func (p *TargetPolicy) check(ctx context.Context, host string, resolve bool) (bool, error) {
 	return p.checkHost(ctx, host, resolve, false)
 }
 
 // checkHost is check, and with ownDial the check of a driver that dials by
 // itself (checkOwnDial), for which a failed lookup fails.
-func (p *targetPolicy) checkHost(ctx context.Context, host string, resolve, ownDial bool) (bool, error) {
-	host, err := canonicalHost(host)
+func (p *TargetPolicy) checkHost(ctx context.Context, host string, resolve, ownDial bool) (bool, error) {
+	host, err := CanonicalHost(host)
 	if err != nil {
 		return false, err
 	}
@@ -311,7 +311,7 @@ func (p *targetPolicy) checkHost(ctx context.Context, host string, resolve, ownD
 // name rules, already applied, are all there is, and the proxy resolves the
 // name. The cloud metadata addresses are then refused by name and by address
 // as written, not by what the proxy resolves a name to.
-func (p *targetPolicy) unresolved(host string, nameAllowed bool, lookupErr error) error {
+func (p *TargetPolicy) unresolved(host string, nameAllowed bool, lookupErr error) error {
 	if p.hasAddressRules() {
 		return fmt.Errorf("the request goes through a proxy, so %s has to be looked up here to hold it to the addresses and networks in request.allowed_targets and denied_targets, and the lookup failed: %w", host, lookupErr)
 	}
@@ -378,10 +378,10 @@ var resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
-// policyGuard carries a request's policy to the connections it makes: the
+// PolicyGuard carries a request's policy to the connections it makes: the
 // hosts it checked, and whether each one's name allowed it.
-type policyGuard struct {
-	policy *targetPolicy
+type PolicyGuard struct {
+	policy *TargetPolicy
 	// proxy is the proxy function of the transport sending the request, so
 	// the guard decides what goes through a proxy exactly as the transport
 	// does, from the environment as the transport read it.
@@ -420,14 +420,22 @@ type policyGuard struct {
 }
 
 // certificateOwner names whose client certificate the request presents.
-func (g *policyGuard) certificateOwner() string {
+func (g *PolicyGuard) certificateOwner() string {
 	if g.targetCertificate {
 		return "static target's"
 	}
 	return "collector's"
 }
 
-type policyGuardKey struct{}
+// NewPolicyGuard is a guard of the requests of one fetch to the target
+// policy p, which a request type's connections are checked by.
+func NewPolicyGuard(p *TargetPolicy) *PolicyGuard {
+	return &PolicyGuard{policy: p, hosts: map[string]bool{}}
+}
+
+// PolicyGuardKey is the context key of a fetch's PolicyGuard, which the
+// fetch's dialer finds its requests' guard by.
+type PolicyGuardKey struct{}
 
 // withTargetPolicy checks the host of u against the collector's policy and
 // returns a context whose connections and redirects are checked too. c is
@@ -436,23 +444,23 @@ type policyGuardKey struct{}
 // the client certificate the request actually presents. ownTLS says that
 // block is the target's. ipFamily is the request's ip_family, "" for none.
 func withTargetPolicy(ctx context.Context, c *model.Collector, u *url.URL, proxy func(*http.Request) (*url.URL, error), ownTLS bool, ipFamily string) (context.Context, error) {
-	guard := &policyGuard{policy: policyOf(c), proxy: proxy, hosts: map[string]bool{}, schemes: c.Request.AllowedSchemes, trusted: c.Request.RedirectTrustedHosts, clientCertificate: c.Request.TLS.CertFile != "", targetCertificate: ownTLS, socket: CollectorPolicy(c).UnixSocket != "", ipFamily: ipFamily}
-	if err := guard.check(ctx, u); err != nil {
+	guard := &PolicyGuard{policy: PolicyOf(c), proxy: proxy, hosts: map[string]bool{}, schemes: c.Request.AllowedSchemes, trusted: c.Request.RedirectTrustedHosts, clientCertificate: c.Request.TLS.CertFile != "", targetCertificate: ownTLS, socket: CollectorPolicy(c).UnixSocket != "", ipFamily: ipFamily}
+	if err := guard.Check(ctx, u); err != nil {
 		return ctx, err
 	}
-	return context.WithValue(ctx, policyGuardKey{}, guard), nil
+	return context.WithValue(ctx, PolicyGuardKey{}, guard), nil
 }
 
-// check applies the policy to the host of u, which the request is about to
+// Check applies the policy to the host of u, which the request is about to
 // reach (the first host, or one a redirect names), and remembers it for the
 // connections. Its addresses are resolved here only when a proxy is in
 // between. Otherwise the connection checks the address it is made to.
-func (g *policyGuard) check(ctx context.Context, u *url.URL) error {
+func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
 	if g.policy == nil {
 		// The lists were refused at load, so this cannot happen.
 		return nil
 	}
-	host, err := canonicalHost(u.Hostname())
+	host, err := CanonicalHost(u.Hostname())
 	if err != nil {
 		return err
 	}
@@ -484,14 +492,14 @@ func (g *policyGuard) check(ctx context.Context, u *url.URL) error {
 // allowed_targets does not list by name. Nothing can show it is allowed, so
 // it is refused, like a name behind a proxy that cannot be looked up
 // (unresolved).
-func (p *targetPolicy) overSocket(host string, nameAllowed bool) error {
+func (p *TargetPolicy) overSocket(host string, nameAllowed bool) error {
 	if _, literal := literalAddr(host); literal || nameAllowed || len(p.allowNames)+len(p.allowNets) == 0 {
 		return nil
 	}
 	return &TargetRefusedError{Host: host, Reason: "it is not in request.allowed_targets by name, and the request goes to request.unix_socket, whose connection has no address to hold to the list"}
 }
 
-// canonicalHost returns host as the policy matches it, which is the name the
+// CanonicalHost returns host as the policy matches it, which is the name the
 // request is made to: lower case and without a trailing dot. A host is an IP
 // address or a name. A name may hold only what a name in the DNS, a hosts
 // file or a container network can hold: letters, digits, '.', '-' and '_'.
@@ -526,7 +534,7 @@ func (p *targetPolicy) overSocket(host string, nameAllowed bool) error {
 // "local%68ost"). A proxy that decodes it once more asks for localhost, a
 // name the policy never saw. The same goes for 169.254.169.254 with one
 // digit written as an escape.
-func canonicalHost(host string) (string, error) {
+func CanonicalHost(host string) (string, error) {
 	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
 	if r, found := outsideASCII(host); found {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %#U, %s", r, writtenInASCII)}
@@ -556,7 +564,7 @@ func outsideASCII(s string) (rune, bool) {
 const writtenInASCII = "a character outside ASCII: write an internationalised name in its ASCII form, as xn--bcher-kva.example for bücher.example"
 
 // notHostCharacter says whether r is something no host name is written
-// with (canonicalHost).
+// with (CanonicalHost).
 func notHostCharacter(r rune) bool {
 	switch {
 	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
@@ -568,14 +576,14 @@ func notHostCharacter(r rune) bool {
 // checkRedirect applies a request's request.allowed_schemes and policy to
 // the URL a redirect leads to.
 func checkRedirect(ctx context.Context, u *url.URL) error {
-	guard, ok := ctx.Value(policyGuardKey{}).(*policyGuard)
+	guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard)
 	if !ok {
 		return nil
 	}
 	if err := checkSchemeAllowed(guard.schemes, u.Scheme); err != nil {
 		return fmt.Errorf("redirect to %s refused: %w", RedactURL(u, MaskQueryValues), err)
 	}
-	return guard.check(ctx, u)
+	return guard.Check(ctx, u)
 }
 
 // viaProxy says whether proxy, a transport's proxy function, sends a
@@ -600,7 +608,7 @@ var proxyOverride func(*url.URL) bool
 // name and resolved address. Such a dial when nothing the request checked
 // goes through a proxy is refused, since what it reaches was never checked.
 func checkConnection(ctx context.Context, dialed string, conn net.Conn) error {
-	guard, ok := ctx.Value(policyGuardKey{}).(*policyGuard)
+	guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard)
 	if !ok || guard.policy == nil {
 		return nil
 	}
@@ -608,7 +616,7 @@ func checkConnection(ctx context.Context, dialed string, conn net.Conn) error {
 	if err != nil {
 		host = dialed
 	}
-	host, err = canonicalHost(host)
+	host, err = CanonicalHost(host)
 	if err != nil {
 		return err
 	}
@@ -640,9 +648,9 @@ func checkConnection(ctx context.Context, dialed string, conn net.Conn) error {
 	return guard.policy.checkAddr(host, addr, nameAllowed)
 }
 
-// policyDialer wraps dial so every connection is checked against the policy
+// PolicyDialer wraps dial so every connection is checked against the policy
 // of the request that made it.
-func policyDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) func(ctx context.Context, network, address string) (net.Conn, error) {
+func PolicyDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) func(ctx context.Context, network, address string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
 		if err != nil {

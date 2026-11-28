@@ -16,26 +16,50 @@ import (
 
 // Request types are chosen at build time. A default build carries every type
 // but the opt-in ones; -tags select_request_types,request_type_<name>,...
-// carries only the named ones. Each type lives in requesttype_<name>.go
-// behind `//go:build !select_request_types || request_type_<name>`, an
-// opt-in type behind `//go:build request_type_<name>` alone, and
-// requesttype_none.go fails a selective build that names no type at all.
+// carries only the named ones. Each type lives in requesttype_<name>.go, or
+// is a package of its own that internal/requesttypes/<name>.go imports
+// (typeFile), behind `//go:build !select_request_types ||
+// request_type_<name>`, an opt-in type behind `//go:build
+// request_type_<name>` alone, and requesttype_none.go fails a selective
+// build that names no type at all.
 
 const requestTypeGuardFile = "requesttype_none.go"
 
-// requestTypeFiles returns the type name of every requesttype_<name>.go.
+// typeFile is the file of a request type whose constraint decides whether a
+// build has it: its import in internal/requesttypes, for a type that is a
+// package of its own, or else requesttype_<name>.go.
+func typeFile(name string) string {
+	if own := filepath.Join("..", "requesttypes", name+".go"); fileExists(own) {
+		return own
+	}
+	return "requesttype_" + name + ".go"
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// requestTypeFiles returns the type name of every requesttype_<name>.go and
+// of every type that is a package of its own, imported by
+// internal/requesttypes/<name>.go.
 func requestTypeFiles(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob("requesttype_*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	own, err := filepath.Glob(filepath.Join("..", "requesttypes", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var names []string
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") || file == requestTypeGuardFile {
+	for _, file := range append(files, own...) {
+		base := filepath.Base(file)
+		if strings.HasSuffix(file, "_test.go") || file == requestTypeGuardFile || base == "doc.go" {
 			continue
 		}
-		names = append(names, strings.TrimSuffix(strings.TrimPrefix(file, "requesttype_"), ".go"))
+		names = append(names, strings.TrimSuffix(strings.TrimPrefix(base, "requesttype_"), ".go"))
 	}
 	sort.Strings(names)
 	return names
@@ -82,7 +106,7 @@ func TestEveryRequestTypeFileHasItsSelectionConstraint(t *testing.T) {
 		}
 	}
 	for _, name := range names {
-		file := "requesttype_" + name + ".go"
+		file := typeFile(name)
 		if got, want := buildConstraint(t, file), selectionConstraint(name); got != want {
 			t.Errorf("%s: constraint %q, want %q", file, got, want)
 		}
@@ -113,15 +137,21 @@ func TestBuildTagsSelectTheRequestTypeFiles(t *testing.T) {
 		ctx.BuildTags = tags
 		out := map[string]bool{}
 		files, _ := filepath.Glob("requesttype_*.go")
+		for _, name := range knownRequestTypes {
+			if file := typeFile(name); !slices.Contains(files, file) {
+				files = append(files, file)
+			}
+		}
 		for _, file := range files {
 			if strings.HasSuffix(file, "_test.go") {
 				continue
 			}
-			ok, err := ctx.MatchFile(".", file)
+			ok, err := ctx.MatchFile(filepath.Dir(file), filepath.Base(file))
 			if err != nil {
 				t.Fatal(err)
 			}
-			out[file] = ok
+			// Keyed as requesttype_<name>.go whichever file it is.
+			out["requesttype_"+strings.TrimPrefix(filepath.Base(file), "requesttype_")] = ok
 		}
 		return out
 	}

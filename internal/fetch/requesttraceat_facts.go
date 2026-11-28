@@ -4,6 +4,6 @@ package fetch
 
 // facts adds facts to those of the request (traceFacts), for the types that
 // tell facts of requests recorded at their own places: icmp, ntp and tcp's ports.
-func (a tracedAt) facts(facts ...TraceFact) {
+func (a TracedAt) facts(facts ...TraceFact) {
 	a.edit(func(r *TracedRequest) { r.Facts = append(r.Facts, facts...) })
 }

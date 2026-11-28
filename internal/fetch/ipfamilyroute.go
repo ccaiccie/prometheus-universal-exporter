@@ -13,7 +13,7 @@ import (
 // exporter does not connect to the target's address. That is one that sends
 // them to a Unix socket, or through a proxy of its own (proxy_url other than
 // direct), which connects to the target itself. The environment's proxy is
-// known only when a request is sent (policyGuard.check).
+// known only when a request is sent (PolicyGuard.check).
 func ipFamilyRoute(c *model.Collector) error {
 	switch {
 	case CollectorPolicy(c).UnixSocket != "":

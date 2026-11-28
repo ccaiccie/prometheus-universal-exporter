@@ -52,7 +52,7 @@ import (
 // build constraint, so a build without the type does not link them.
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeSSHFile,
 		Fields: []string{
 			"root", "path", "files", "max_files", "max_total_bytes", "max_age", "max_response_bytes",
@@ -70,7 +70,7 @@ func init() {
 		TargetHint:     sshTargetHint,
 		AnswerHint:     "Paste the file's content",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
+			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
 		},
 		SchemaRule:         sshFileSchemaRule,
 		CheckTargetRequest: checkSSHFileTargetRequest,

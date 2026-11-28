@@ -270,12 +270,12 @@ func TestAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 	transports = newTransportCache()
 	t.Cleanup(func() { transports = previous })
 	c := httpCollector(t, nil)
-	tr, err := transports.get(TransportSettings{policy: policyOf(c)}, time.Now())
+	tr, err := transports.get(TransportSettings{policy: PolicyOf(c)}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	tr.Proxy = nil
-	tr.DialContext = policyDialer(func(_ context.Context, _, address string) (net.Conn, error) {
+	tr.DialContext = PolicyDialer(func(_ context.Context, _, address string) (net.Conn, error) {
 		mu.Lock()
 		dialed = append(dialed, address)
 		mu.Unlock()
@@ -286,7 +286,7 @@ func TestAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 		"a,b", "a;b", "a=b", "a*b", "a!b", "a'b", "a(b)", "a+b", "a$b", "a&b", "a~b", `a"b`, "a<b>", "a b", "a\tb", "a\x00b", "a\x7fb",
 		"a:b", "fe80::1%", "::ffff:1.2.3", "a|b", "a^b", "a`b", "a{b}", `a\b`, "a@b", "a#b", "a/b", "a?b",
 	} {
-		if got, err := canonicalHost(host); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "a character that no host name or address has") {
+		if got, err := CanonicalHost(host); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "a character that no host name or address has") {
 			t.Errorf("canonicalHost(%q) = %q, %v, want it refused for its character", host, got, err)
 		}
 	}
@@ -309,7 +309,7 @@ func TestAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 	// A name with characters outside ASCII is refused whatever else it
 	// holds, a full-width '%' or a comma.
 	for _, host := range []string{"bücher％.example", "ｉｎｔｅｒｎ％６１ｌ.example", "bü,cher.example"} {
-		if got, err := canonicalHost(host); !errors.Is(err, ErrTargetRefused) {
+		if got, err := CanonicalHost(host); !errors.Is(err, ErrTargetRefused) {
 			t.Errorf("canonicalHost(%q) = %q, %v, want it refused", host, got, err)
 		}
 	}
@@ -350,7 +350,7 @@ func TestEveryHostANameOrAddressCanBeIsStillRequested(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", host, err)
 		}
-		if got, err := canonicalHost(u.Hostname()); err != nil || got != canonical {
+		if got, err := CanonicalHost(u.Hostname()); err != nil || got != canonical {
 			t.Errorf("canonicalHost(%q) = %q, %v, want %q", u.Hostname(), got, err, canonical)
 		}
 		resp, err := FetchCollector(context.Background(), u.String(), c, RequestOverrides{}, nil)

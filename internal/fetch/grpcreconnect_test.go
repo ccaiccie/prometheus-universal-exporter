@@ -93,7 +93,7 @@ func callsWaitForAConnection(t *testing.T) {
 func keptConnectionState(addr string, c *model.Collector) (connectivity.State, bool) {
 	grpcConns.mu.Lock()
 	defer grpcConns.mu.Unlock()
-	entry := grpcConns.entries[grpcConnKey{dial: addr, policy: policyOf(c)}]
+	entry := grpcConns.entries[grpcConnKey{dial: addr, policy: PolicyOf(c)}]
 	if entry == nil {
 		return connectivity.Idle, false
 	}
@@ -713,7 +713,7 @@ func TestGRPCAReflectionQuestionOnADeadConnectionIsAskedAgainOnANewOne(t *testin
 	}
 	relay.goSilent()
 	// The answer has aged out, so the next probe asks the server again.
-	reflectionAnswers.forget(reflectedKey{conn: grpcConnKey{dial: relay.addr, policy: policyOf(checked)}, service: grpctest.Service})
+	reflectionAnswers.forget(reflectedKey{conn: grpcConnKey{dial: relay.addr, policy: PolicyOf(checked)}, service: grpctest.Service})
 	if _, err := probeGRPC(relay.addr, checked, 500*time.Millisecond, RequestOverrides{}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("the probe on the dead connection: err=%v", err)
 	}

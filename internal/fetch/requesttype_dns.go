@@ -66,7 +66,7 @@ func dnsRequest(c *model.Collector) DNSConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeDNS,
 		Fields:       []string{"allowed_targets", "denied_targets", "tls"},
 		Config:       DNSConfig{},
@@ -85,7 +85,7 @@ func init() {
 		},
 		AnswerHint: "Paste the lookup's answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage:      "dns",
 		CheckFiles: checkDNSFiles,
@@ -194,7 +194,7 @@ func validateDNSRequest(x *model.Collector) error {
 }
 
 // parseDNSTarget reads a target of c: a DNS name, or for record_type PTR an
-// IP address. A name is held to the same rules canonicalHost applies to a
+// IP address. A name is held to the same rules CanonicalHost applies to a
 // host, and to the DNS lengths: at most 253 characters, each label 1 to 63.
 // It is returned in lower case without a trailing dot.
 func parseDNSTarget(c *model.Collector, raw string) (string, error) {
@@ -359,7 +359,7 @@ func fetchDNS(ctx context.Context, target string, c *model.Collector, overrides 
 	if err != nil {
 		return nil, err
 	}
-	if err := checkDNSPolicy(policyOf(c), name); err != nil {
+	if err := checkDNSPolicy(PolicyOf(c), name); err != nil {
 		return nil, err
 	}
 	if overrides.Timeout > 0 {
@@ -485,7 +485,7 @@ func sortDNSAnswers(answers []dnsAnswer) {
 // lists only networks therefore allows no name. An address (a PTR
 // collector's target) is matched by address, and the cloud metadata
 // addresses are refused, as every collector refuses them.
-func checkDNSPolicy(p *targetPolicy, name string) error {
+func checkDNSPolicy(p *TargetPolicy, name string) error {
 	if p == nil {
 		return nil
 	}

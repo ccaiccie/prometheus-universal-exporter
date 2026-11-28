@@ -328,27 +328,11 @@ func TestTheVulnerabilityCheckNeverFails(t *testing.T) {
 	}
 }
 
-// requestTypesInTheTree names every internal/fetch/requesttype_<name>.go,
-// sorted.
+// requestTypesInTheTree names every request type of the tree
+// (requestTypeFiles), sorted.
 func requestTypesInTheTree(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("internal/fetch/requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var types []string
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "requesttype_"), ".go")
-		if name == "none" {
-			continue
-		}
-		types = append(types, name)
-	}
-	sort.Strings(types)
-	return types
+	return slices.Sorted(maps.Keys(requestTypeFiles(t)))
 }
 
 // requestTypeLoop matches a shell loop over the request types, as ci.yml and

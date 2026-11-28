@@ -521,9 +521,3 @@ func TestAnSMTPCollectorHoldsTheTargetPolicy(t *testing.T) {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }
-
-// The keys the opt-in smtp type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheSMTPTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeSMTP)
-}

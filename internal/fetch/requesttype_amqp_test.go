@@ -366,9 +366,3 @@ func TestAnAMQPTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 }
-
-// The keys the opt-in amqp type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheAMQPTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeAMQP)
-}

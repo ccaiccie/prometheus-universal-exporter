@@ -162,7 +162,7 @@ func TestOnlyTestsHoldTheShutdownDelay(t *testing.T) {
 
 // internalLayers is the order of the internal packages: each may import only
 // the ones before it (docs/SPECIFICATION-EXPORTER.md, section 7.1).
-var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "discovery", "decode", "transform", "config", "allocclient", "pagekit", "exporter", "allocator"}
+var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "requesttypes", "discovery", "decode", "transform", "config", "allocclient", "pagekit", "exporter", "allocator"}
 
 // testOnly are the internal packages only tests import: testutil, with the
 // package within it, alloctest, that measures allocations, grpctest, the
@@ -228,6 +228,12 @@ func TestInternalPackagesAreLayered(t *testing.T) {
 					if imported != "model" {
 						t.Errorf("%s imports internal/%s; %s may import only internal/model, so every package's tests can use it", file, imported, name)
 					}
+					continue
+				}
+				// A package within one, as a request type's within
+				// internal/fetch, builds on the one it is within, and a
+				// test may know every request type of its build.
+				if imported == name && filepath.Dir(file) != filepath.Join("internal", name) || test && imported == "requesttypes" {
 					continue
 				}
 				if rank[imported] >= own {

@@ -561,9 +561,3 @@ func TestAnMQTTCollectorHoldsTheTargetPolicy(t *testing.T) {
 		t.Errorf("err=%v, %d connections; want the target refused", err, b.Accepted())
 	}
 }
-
-// The keys the opt-in mqtt type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheMQTTTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeMQTT)
-}

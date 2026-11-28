@@ -47,7 +47,7 @@ func checkNetAccount(x *model.Collector) error {
 		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
 		}
 	}

@@ -279,7 +279,7 @@ func sqlRequest(c *model.Collector) SQLConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeSQL,
 		Fields: []string{
 			"username", "password_file", "private_key_file", "tls", "max_response_bytes",
@@ -296,9 +296,9 @@ func init() {
 		Templates:    sqlTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
 			if len(sqlRequest(c).Statements) > 0 {
-				return unusedParamsIn(c, unused, "its request.database, its statements' args or its label values")
+				return UnusedParamsIn(c, unused, "its request.database, its statements' args or its label values")
 			}
-			return unusedParamsIn(c, unused, "its request.database, its args or its label values")
+			return UnusedParamsIn(c, unused, "its request.database, its args or its label values")
 		},
 		SchemaRule:         sqlSchemaRule,
 		CheckTargetRequest: checkSQLTargetRequest,
@@ -809,7 +809,7 @@ func parseSQLTarget(c *model.Collector, raw string) (sqlAddress, error) {
 	if n, err := strconv.Atoi(port); port != "" && (err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port) {
 		return sqlAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return sqlAddress{}, err
 	}
@@ -889,7 +889,7 @@ type sqlBase struct {
 	options string
 	tls     model.TLSConfig
 	conns   sqlConnSettings
-	policy  *targetPolicy
+	policy  *TargetPolicy
 	limit   int64
 }
 
@@ -915,7 +915,7 @@ func sqlBaseOf(c *model.Collector, overrides RequestOverrides) sqlBase {
 		serviceName:    own.ServiceName,
 		tls:            r.TLS,
 		conns:          sqlConnSettingsOf(own.Connections, overrides.SQLConnections),
-		policy:         policyOf(c),
+		policy:         PolicyOf(c),
 		limit:          responseLimit(c),
 	}
 	var options strings.Builder

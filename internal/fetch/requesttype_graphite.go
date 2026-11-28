@@ -85,7 +85,7 @@ func graphiteRequest(c *model.Collector) GraphiteConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeGraphite,
 		Fields: []string{
 			"path", "query", "headers",
@@ -116,7 +116,7 @@ func init() {
 		Decoder:     "graphite",
 		Templates:   graphiteTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, fmt.Sprintf("its request.targets, its request.path (%q), its header or query values or its label values", c.Request.Path))
+			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.targets, its request.path (%q), its header or query values or its label values", c.Request.Path))
 		},
 		SchemaRule:         func() map[string]any { return map[string]any{"required": []string{"targets"}} },
 		TargetHint:         func(*model.Collector) (string, string) { return "Graphite URL", "https://graphite:8080" },

@@ -94,7 +94,7 @@ func parseNetTarget(what, raw string, ports map[string]int, withRest bool) (netA
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return a, err
 	}
@@ -127,15 +127,15 @@ func netBudget(ctx context.Context, overrides RequestOverrides, fallback time.Du
 // name now, and the address each connection is made to when it is made
 // (netDial), as an http request's connections are checked.
 func netGuard(ctx context.Context, c *model.Collector, scheme, hostPort string) (context.Context, error) {
-	policy := policyOf(c)
+	policy := PolicyOf(c)
 	if policy == nil {
 		return ctx, nil
 	}
-	guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
-	if err := guard.check(ctx, &url.URL{Scheme: scheme, Host: hostPort}); err != nil {
+	guard := NewPolicyGuard(policy)
+	if err := guard.Check(ctx, &url.URL{Scheme: scheme, Host: hostPort}); err != nil {
 		return ctx, err
 	}
-	return context.WithValue(ctx, policyGuardKey{}, guard), nil
+	return context.WithValue(ctx, PolicyGuardKey{}, guard), nil
 }
 
 // netConn is a connection of a scrape: every read and write on it ends at
@@ -177,7 +177,7 @@ func (c *netConn) secure(ctx context.Context, cfg *tls.Config, host, hostPort st
 // once when cfg is given.
 func netDial(ctx context.Context, address netAddress, cfg *tls.Config) (*netConn, error) {
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = netFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))

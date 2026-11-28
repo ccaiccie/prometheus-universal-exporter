@@ -131,7 +131,7 @@ var radiusReplies = map[int]string{
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeRADIUS,
 		Fields:       []string{"username", "password_file", "allowed_targets", "denied_targets"},
 		Config:       RADIUSConfig{},
@@ -143,7 +143,7 @@ func init() {
 		TargetHint:   func(*model.Collector) (string, string) { return "RADIUS server", "host or host:" + radiusDefaultPort },
 		AnswerHint:   "Paste the reply as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "radius",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
@@ -160,13 +160,13 @@ func init() {
 }
 
 // radiusRequester is the radius request type's Requester.
-type radiusRequester struct{ parsedTarget[radiusTarget] }
+type radiusRequester struct{ ParsedTarget[radiusTarget] }
 
 // radiusTarget reads a radius target: label returns the url label of a
 // request of it.
 type radiusTarget struct{}
 
-func (radiusTarget) label(target string) (string, error) {
+func (radiusTarget) Label(target string) (string, error) {
 	address, err := parseRADIUSTarget(target)
 	if err != nil {
 		return "", err
@@ -280,7 +280,7 @@ func parseRADIUSTarget(raw string) (radiusAddress, error) {
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return radiusAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return radiusAddress{}, err
 	}
@@ -364,12 +364,12 @@ func fetchRADIUS(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an http request's connections are checked.
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "radius", Host: address.hostPort}); err != nil {
+	if policy := PolicyOf(c); policy != nil {
+		guard := NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "radius", Host: address.hostPort}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	secret, password, err := radiusCredentials(c)
 	if err != nil {
@@ -377,15 +377,15 @@ func fetchRADIUS(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	r := radiusRequest(c)
 	method := radiusRequester{}.Method(c, overrides)
-	at := traceRequestAt(ctx, method, "radius://"+address.hostPort, http.Header{"Radius-Mode": {r.Mode}}, "", false)
+	at := TraceRequestAt(ctx, method, "radius://"+address.hostPort, http.Header{"Radius-Mode": {r.Mode}}, "", false)
 	doc, err := radiusExchange(ctx, address, c.Request.Username, password, secret, r)
 	if err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.outcome(fmt.Sprintf("%s after %d of %d sent", doc.Reply, doc.Attempts, *r.Resends+1), false)
+	at.Outcome(fmt.Sprintf("%s after %d of %d sent", doc.Reply, doc.Attempts, *r.Resends+1), false)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // radiusPacket writes the request: an Access-Request with the account (PAP
@@ -533,7 +533,7 @@ func radiusCheckReply(b []byte, id byte, authenticator [16]byte, secret string) 
 // so a server that answered one whose reply was lost answers the same.
 func radiusExchange(ctx context.Context, address radiusAddress, username, password, secret string, r RADIUSConfig) (radiusDocument, error) {
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)

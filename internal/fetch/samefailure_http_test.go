@@ -121,11 +121,11 @@ func TestAResetConnectionIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
 	})
 	// Every collector of the test has the settings of this one, and so its
 	// pool, whose connections note what the client reads.
-	pool, err := transports.get(TransportSettings{policy: policyOf(httpCollector(t, nil))}, time.Now())
+	pool, err := transports.get(TransportSettings{policy: PolicyOf(httpCollector(t, nil))}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool.DialContext = policyDialer(reads.dial)
+	pool.DialContext = PolicyDialer(reads.dial)
 	handshake := resettingTarget(t)
 	for name, tc := range map[string]struct {
 		target, same string

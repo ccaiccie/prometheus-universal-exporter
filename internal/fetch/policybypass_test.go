@@ -19,7 +19,7 @@ import (
 // A host written in full-width characters is refused where the address or
 // name they stand for is: it was checked as that one, the name the transport
 // dials, and is now refused for its characters, whatever the lists are
-// (canonicalHost).
+// (CanonicalHost).
 func TestFullWidthHostsAreCheckedAsTheyAreDialed(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("reached")) }))
 	defer server.Close()
@@ -37,7 +37,7 @@ func TestFullWidthHostsAreCheckedAsTheyAreDialed(t *testing.T) {
 			}
 		}
 	}
-	if host, err := canonicalHost("１６９.２５４.１６９.２５４"); !errors.Is(err, ErrTargetRefused) {
+	if host, err := CanonicalHost("１６９.２５４.１６９.２５４"); !errors.Is(err, ErrTargetRefused) {
 		t.Errorf("canonicalHost = %q, %v, want it refused", host, err)
 	}
 }
@@ -61,8 +61,8 @@ func TestInternationalisedNamesAreCheckedAsTheyAreDialed(t *testing.T) {
 	transports = newTransportCache()
 	defer func() { transports = newTransportCache() }()
 	strict := httpCollector(t, func(c *model.Collector) { c.Name = "strict"; c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
-	tr, _ := transports.get(TransportSettings{policy: policyOf(strict)}, time.Now())
-	tr.DialContext = policyDialer(fakeDNS)
+	tr, _ := transports.get(TransportSettings{policy: PolicyOf(strict)}, time.Now())
+	tr.DialContext = PolicyDialer(fakeDNS)
 	tr.Proxy = nil
 	_, port, _ := net.SplitHostPort(backend)
 	for host, dials := range map[string]int{"ascii.example": 1, "xn--bcher-kva.example": 1, "bücher.example": 0} {

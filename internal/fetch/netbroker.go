@@ -40,7 +40,7 @@ func checkBrokerAccount(x *model.Collector) error {
 		return fmt.Errorf("collector %q request.username holds a control character", x.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
 		}
 	}

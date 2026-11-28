@@ -61,7 +61,7 @@ func TestGRPCAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 }
 
 // A grpc target whose host is written with a character outside ASCII is
-// refused as an http target's is (canonicalHost): in every form a target
+// refused as an http target's is (CanonicalHost): in every form a target
 // takes, behind a proxy and without one, whatever the collector's lists,
 // and before a connection is set up for it. It was judged as the ASCII
 // form it converts to, which is not the name grpc-go, given the target as

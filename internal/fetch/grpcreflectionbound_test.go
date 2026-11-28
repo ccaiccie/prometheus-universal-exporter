@@ -179,7 +179,7 @@ func TestProbesShareAReflectionQuestionThatFailsAtABound(t *testing.T) {
 	for range probes - 1 {
 		go probe()
 	}
-	key := grpcConnKey{dial: addr, policy: policyOf(c)}
+	key := grpcConnKey{dial: addr, policy: PolicyOf(c)}
 	waitFor(t, "the other probes to join the question", func() bool { return grpcConns.holders(key) == probes+1 })
 	release()
 	for range probes {

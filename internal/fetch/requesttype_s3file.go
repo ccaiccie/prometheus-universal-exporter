@@ -91,7 +91,7 @@ func s3FileRequest(c *model.Collector) S3FileConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeS3File,
 		Fields: []string{
 			"root", "path", "files", "max_files", "max_total_bytes", "max_age", "max_response_bytes",
@@ -106,7 +106,7 @@ func init() {
 		TargetHint:     func(*model.Collector) (string, string) { return "Bucket", "the bucket, or s3://bucket" },
 		AnswerHint:     "Paste the object's content",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
+			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
 		},
 		SchemaRule: s3FileSchemaRule,
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error {
@@ -314,7 +314,7 @@ func s3FileLabel(target string, c *model.Collector, overrides RequestOverrides) 
 // The cloud metadata addresses the other types refuse by default are not
 // checked. The host a request reaches is the configured endpoint, or
 // AWS's, and never one a probe names.
-func checkBucket(policy *targetPolicy, bucket string) error {
+func checkBucket(policy *TargetPolicy, bucket string) error {
 	if policy == nil {
 		return nil
 	}
@@ -341,7 +341,7 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 			return nil, err
 		}
 	}
-	if err := checkBucket(policyOf(c), bucket); err != nil {
+	if err := checkBucket(PolicyOf(c), bucket); err != nil {
 		return nil, err
 	}
 	if overrides.Timeout > 0 {

@@ -191,7 +191,7 @@ func parseSSHTarget(requestType, raw string) (sshAddress, error) {
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
 		return sshAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return sshAddress{}, err
 	}
@@ -236,7 +236,7 @@ func sshSettingsOf(c *model.Collector, overrides RequestOverrides) sshSettings {
 		keepaliveInterval: defaultSSHKeepaliveInterval,
 		keepaliveCountMax: defaultSSHKeepaliveCountMax,
 		idleTimeout:       defaultSSHIdleTimeout,
-		policy:            policyOf(c),
+		policy:            PolicyOf(c),
 	}
 	if r.MaxOpenConnections > 0 {
 		s.owner = c.Name

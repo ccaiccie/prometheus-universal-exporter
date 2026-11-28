@@ -125,7 +125,7 @@ var mqttRefusals = map[byte]string{
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeMQTT,
 		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "idle_timeout"},
 		Config:       MQTTConfig{},
@@ -141,7 +141,7 @@ func init() {
 		AnswerHint: "Paste the JSON document the exporter makes of the messages read, as the Response of a run shows it",
 		Templates:  mqttTemplates,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its request.topics or label values")
+			return UnusedParamsIn(c, unused, "its request.topics or label values")
 		},
 		SchemaRule: func() map[string]any {
 			return map[string]any{"required": []any{"topics"}}

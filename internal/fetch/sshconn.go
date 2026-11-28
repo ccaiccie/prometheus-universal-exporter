@@ -93,7 +93,7 @@ type sshSettings struct {
 	// policy is the collector's allowed_targets and denied_targets, which
 	// every connection is checked against when it is made. Policies are
 	// interned, so collectors with the same lists share connections.
-	policy *targetPolicy
+	policy *TargetPolicy
 	// owner is the collector whose connection it is, when the collector
 	// sets max_open_connections: its connections are its own, so its limit
 	// counts them alone. Empty, a connection is shared.
@@ -823,14 +823,14 @@ func dialSSHTimed(ctx context.Context, key sshConnKey, stage *atomic.Int32, atta
 		defer cancel()
 	}
 	if key.policy != nil {
-		guard := &policyGuard{policy: key.policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "ssh", Host: key.address}); err != nil {
+		guard := &PolicyGuard{policy: key.policy, hosts: map[string]bool{}}
+		if err := guard.Check(ctx, &url.URL{Scheme: "ssh", Host: key.address}); err != nil {
 			return nil, nil, nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
-	conn, err := policyDialer(dialer.DialContext)(ctx, "tcp", key.address)
+	conn, err := PolicyDialer(dialer.DialContext)(ctx, "tcp", key.address)
 	if err != nil {
 		if errors.Is(err, ErrTargetRefused) {
 			return nil, nil, nil, err

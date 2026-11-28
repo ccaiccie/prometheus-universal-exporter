@@ -122,7 +122,7 @@ type TransportSettings struct {
 	// one. Otherwise an idle connection opened by another collector could
 	// carry a request to an address its own policy refuses. Policies are
 	// interned, so collectors with the same lists still share a pool.
-	policy *targetPolicy
+	policy *TargetPolicy
 	// proxy is the collector's request.proxy_url: "" for the proxy the
 	// environment names, and model.ProxyDirect for none. proxyAuth holds the
 	// files of the credentials sent to it (proxy.go). A connection made
@@ -225,7 +225,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 	}
 	// Every connection is checked against the allowed_targets and
 	// denied_targets of the request that made it (targetpolicy.go).
-	dial := policyDialer(dialTo)
+	dial := PolicyDialer(dialTo)
 	transport := &http.Transport{
 		Proxy:               proxy,
 		TLSClientConfig:     tlsCfg,

@@ -123,7 +123,7 @@ func sipPorts(transport string) map[string]int {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeSIP,
 		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       SIPConfig{},
@@ -137,7 +137,7 @@ func init() {
 		},
 		AnswerHint: "Paste the response as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "sip",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
@@ -203,7 +203,7 @@ func (sipRequester) Validate(c *model.Collector) error {
 		return fmt.Errorf("collector %q request.username holds a control character", c.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", c.Name, t.ServerName, err)
 		}
 	}
@@ -404,7 +404,7 @@ func fetchSIP(ctx context.Context, target string, c *model.Collector, overrides 
 		doc.TLSVersion, doc.TLSCipherSuite = tls.VersionName(state.Version), tls.CipherSuiteName(state.CipherSuite)
 	}
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // sipTLSState is the TLS state of a connection made over TLS, nil of any
@@ -438,7 +438,7 @@ func sipConnect(ctx context.Context, address netAddress, transport string, tlsSe
 		return &sipLink{conn: conn.Conn, r: conn.r, limit: limit, close: conn.close}, nil
 	}
 	dialer := &net.Dialer{}
-	conn, err := policyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+	conn, err := PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = netFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
@@ -496,17 +496,17 @@ func sipAsk(ctx context.Context, link *sipLink, address netAddress, c *model.Col
 		if authorization != "" {
 			shown.Set("Authorization", "Digest")
 		}
-		at := traceRequestAt(ctx, sipMethod, sipLabel(c, address), shown, "", false)
+		at := TraceRequestAt(ctx, sipMethod, sipLabel(c, address), shown, "", false)
 		response, attempts, elapsed, err := link.exchange(ctx, address, message, exchange)
 		if err != nil {
-			at.outcome("error: "+err.Error(), true)
+			at.Outcome("error: "+err.Error(), true)
 			return sipDocument{}, err
 		}
 		sent := "sent once"
 		if attempts > 1 {
 			sent = "sent " + strconv.Itoa(attempts) + " times"
 		}
-		at.outcome(fmt.Sprintf("%d %s, %s", response.status, sipShown(response.reason), sent), false)
+		at.Outcome(fmt.Sprintf("%d %s, %s", response.status, sipShown(response.reason), sent), false)
 		challenged := doc.Challenged
 		doc = response.describe()
 		doc.Requests, doc.Attempts, doc.ResponseSeconds = request, attempts, elapsed.Seconds()

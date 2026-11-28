@@ -12,9 +12,10 @@
 #   go build -tags "$(tools/request-type-tags.sh http)" .
 #   go build -tags "$(tools/request-type-tags.sh '' oracle,snowflake)" .
 #
-# Each name must be a request type in this tree: an internal/fetch/requesttype_<name>.go whose
-# build constraint includes it under request_type_<name>, an opt-in type's
-# under that tag alone. Each opt-in type must be one: a type of every build
+# Each name must be a request type in this tree: an
+# internal/requesttypes/<name>.go, for a type that is a package of its own,
+# or an internal/fetch/requesttype_<name>.go, whose build constraint includes
+# it under request_type_<name>, an opt-in type's under that tag alone. Each opt-in type must be one: a type of every build
 # needs no entry, and naming it is an error. Each driver must be
 # an opt-in driver in this tree: an internal/fetch/sqldriver_<name>.go built
 # under sql_driver_<name>; a default driver needs no tag. A misspelt name is
@@ -29,11 +30,22 @@ list="${1:-}"
 drivers="${2:-}"
 optin="${3:-}"
 
+# typefile is the file whose build constraint decides whether a build has a
+# request type: its import in internal/requesttypes, for a type that is a
+# package of its own, or else its file of internal/fetch.
+typefile() {
+	if [ -f "internal/requesttypes/$1.go" ]; then
+		printf '%s\n' "internal/requesttypes/$1.go"
+	else
+		printf '%s\n' "internal/fetch/requesttype_$1.go"
+	fi
+}
+
 tags=""
 if [ -n "$list" ]; then
 	tags="select_request_types"
 	for type in $(printf '%s' "$list" | tr ',' ' '); do
-		if ! grep -qx -e "//go:build !select_request_types || request_type_${type}" -e "//go:build request_type_${type}" "internal/fetch/requesttype_${type}.go" 2>/dev/null; then
+		if ! grep -qx -e "//go:build !select_request_types || request_type_${type}" -e "//go:build request_type_${type}" "$(typefile "$type")" 2>/dev/null; then
 			echo "request-type-tags: no request type \"${type}\"" >&2
 			exit 1
 		fi
@@ -74,8 +86,8 @@ if [ -n "$drivers" ]; then
 	done
 fi
 for type in $(printf '%s' "$optin" | tr ',' ' '); do
-	if ! grep -qx "//go:build request_type_${type}" "internal/fetch/requesttype_${type}.go" 2>/dev/null; then
-		if grep -qx "//go:build !select_request_types || request_type_${type}" "internal/fetch/requesttype_${type}.go" 2>/dev/null; then
+	if ! grep -qx "//go:build request_type_${type}" "$(typefile "$type")" 2>/dev/null; then
+		if grep -qx "//go:build !select_request_types || request_type_${type}" "$(typefile "$type")" 2>/dev/null; then
 			echo "request-type-tags: the request type \"${type}\" is in every build and needs no OPT_IN_REQUEST_TYPES entry" >&2
 		else
 			echo "request-type-tags: no opt-in request type \"${type}\"" >&2

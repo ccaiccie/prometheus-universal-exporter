@@ -305,7 +305,7 @@ func TestTheSQLDialerMakesTCPConnectionsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, policy := range []*targetPolicy{nil, allow} {
+	for _, policy := range []*TargetPolicy{nil, allow} {
 		for _, network := range []string{"udp", "udp4", "unix", "ip4:1"} {
 			conn, err := sqlDial(policy, "127.0.0.1", 0)(context.Background(), network, "127.0.0.1:1434")
 			if err == nil {
@@ -533,8 +533,8 @@ func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
 func TestThePolicyCheckIsWhatItWas(t *testing.T) {
 	restore := resolveHost
 	t.Cleanup(func() { resolveHost = restore })
-	before := func(p *targetPolicy, ctx context.Context, host string, resolve bool) (bool, error) {
-		host, err := canonicalHost(host)
+	before := func(p *TargetPolicy, ctx context.Context, host string, resolve bool) (bool, error) {
+		host, err := CanonicalHost(host)
 		if err != nil {
 			return false, err
 		}

@@ -102,7 +102,7 @@ func TestAGRPCTargetThatNeverAnswersThePrefaceIsGivenUpAtTheConnectLimit(t *test
 	t.Cleanup(func() {
 		grpcConns.mu.Lock()
 		defer grpcConns.mu.Unlock()
-		key := grpcConnKey{dial: addr, policy: policyOf(checked)}
+		key := grpcConnKey{dial: addr, policy: PolicyOf(checked)}
 		if entry := grpcConns.entries[key]; entry != nil {
 			delete(grpcConns.entries, key)
 			grpcConns.retireLocked(entry)

@@ -98,7 +98,7 @@ const (
 var amqpPorts = map[string]int{"": 5672, "amqp": 5672, "amqps": 5671}
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeAMQP,
 		Fields:       []string{"username", "password_file", "tls", "allowed_targets", "denied_targets"},
 		Config:       AMQPConfig{},
@@ -110,7 +110,7 @@ func init() {
 		TargetHint:   func(*model.Collector) (string, string) { return "AMQP broker", "host, host:5672 or amqps://host" },
 		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		Stage: "amqp",
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
@@ -123,13 +123,13 @@ func init() {
 }
 
 // amqpRequester is the amqp request type's Requester.
-type amqpRequester struct{ parsedTarget[amqpTarget] }
+type amqpRequester struct{ ParsedTarget[amqpTarget] }
 
 // amqpTarget reads an amqp target: label returns the url label of a
 // request of it.
 type amqpTarget struct{}
 
-func (amqpTarget) label(target string) (string, error) {
+func (amqpTarget) Label(target string) (string, error) {
 	address, err := parseNetTarget("amqp", target, amqpPorts, false)
 	if err != nil {
 		return "", err
@@ -256,18 +256,18 @@ func fetchAMQP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	secure := address.scheme == "amqps"
 	r := amqpRequest(c)
-	at := traceRequestAt(ctx, amqpMethod, amqpLabel(address), http.Header{"Amqp-Vhost": {r.VHost}}, "", false)
+	at := TraceRequestAt(ctx, amqpMethod, amqpLabel(address), http.Header{"Amqp-Vhost": {r.VHost}}, "", false)
 	doc, err := amqpAsk(ctx, c, address, secure, username, password, r)
 	if err != nil {
-		at.outcome("error: "+err.Error(), true)
+		at.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	at.outcome(fmt.Sprintf("%d queues asked of %s %s", len(doc.Queues), doc.Product, doc.Version), false)
+	at.Outcome(fmt.Sprintf("%d queues asked of %s %s", len(doc.Queues), doc.Product, doc.Version), false)
 	_, port, _ := net.SplitHostPort(address.hostPort)
 	doc.Host, doc.TLS, doc.VHost = address.host, secure, r.VHost
 	doc.Port, _ = strconv.Atoi(port)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	return jsonAnswer(doc, target, c, start)
+	return AnswerJSON(doc, target, c, start)
 }
 
 // amqpConn is a connection of a scrape, read and written frame by frame.

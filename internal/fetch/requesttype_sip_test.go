@@ -560,9 +560,3 @@ func TestASIPTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 }
-
-// The keys the opt-in sip type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheSIPTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeSIP)
-}

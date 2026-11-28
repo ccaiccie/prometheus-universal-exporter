@@ -1,6 +1,4 @@
-//go:build request_type_whois
-
-package fetch
+package whois
 
 import (
 	"bufio"
@@ -14,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -69,11 +68,11 @@ func (s *whoisStandIn) questions() []string {
 
 func whoisCollector(t *testing.T, own WhoisConfig, edit func(*model.Collector)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "domains", Request: model.RequestConfig{Type: RequestTypeWhois, Own: own}}
+	c := &model.Collector{Name: "domains", Request: model.RequestConfig{Type: fetch.RequestTypeWhois, Own: own}}
 	if edit != nil {
 		edit(c)
 	}
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -83,7 +82,7 @@ func whoisDoc(t *testing.T, c *model.Collector, target string) (whoisDocument, e
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	resp, err := FetchCollector(ctx, target, c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		return whoisDocument{}, err
 	}
@@ -267,7 +266,7 @@ func TestAWhoisScrapeIsHeldToThePolicyAndTheLimit(t *testing.T) {
 	registry := startWhois(t, map[string]string{"example.test": whoisRegistryAnswer, "quiet.test": ""}, "No match\n")
 	rootFor(t, registry.addr)
 	denied := whoisCollector(t, WhoisConfig{}, func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
-	if _, err := whoisDoc(t, denied, "example.test"); !errors.Is(err, ErrTargetRefused) {
+	if _, err := whoisDoc(t, denied, "example.test"); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("err=%v, want the target refused", err)
 	}
 	if asked := registry.questions(); len(asked) != 0 {
@@ -328,16 +327,16 @@ func TestAWhoisAnswerThatDoesNotComeIsADeadlinePassed(t *testing.T) {
 func TestAWhoisTargetAndKeysAreChecked(t *testing.T) {
 	c := whoisCollector(t, WhoisConfig{}, nil)
 	for _, target := range []string{"https://example.com", "example.com:43", "example.com/path", "user@example.com", "localhost", "192.0.2.1", "exa mple.com", ".com", "example.com..", "bücher.test"} {
-		if err := CheckTarget(c, target, false); err == nil {
+		if err := fetch.CheckTarget(c, target, false); err == nil {
 			t.Errorf("target %q was taken", target)
 		}
 	}
 	for _, target := range []string{"Example.COM", "example.com."} {
-		if err := CheckTarget(c, target, false); err != nil {
+		if err := fetch.CheckTarget(c, target, false); err != nil {
 			t.Error(err)
 		}
 	}
-	if label, err := (whoisRequester{}).Label(" Example.COM ", c, RequestOverrides{}); err != nil || label != "whois://example.com" {
+	if label, err := (whoisRequester{}).Label(" Example.COM ", c, fetch.RequestOverrides{}); err != nil || label != "whois://example.com" {
 		t.Errorf("label %q, %v", label, err)
 	}
 	for want, own := range map[string]WhoisConfig{
@@ -346,15 +345,9 @@ func TestAWhoisTargetAndKeysAreChecked(t *testing.T) {
 		"request.query_prefix is 65 characters":    {QueryPrefix: strings.Repeat("x", 65)},
 		"request.query_prefix has a control chara": {QueryPrefix: "a\r\nb "},
 	} {
-		c := &model.Collector{Name: "domains", Request: model.RequestConfig{Type: RequestTypeWhois, Own: own}}
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), want) {
+		c := &model.Collector{Name: "domains", Request: model.RequestConfig{Type: fetch.RequestTypeWhois, Own: own}}
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err=%v, want %q", err, want)
 		}
 	}
-}
-
-// The keys the opt-in whois type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestTheWhoisTypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestTypeWhois)
 }

@@ -126,7 +126,7 @@ func kubernetesShownQuery(c *model.Collector, name, value string) bool {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeKubernetes,
 		Fields:       []string{"tls", "bearer_token_file", "max_response_bytes"},
 		Config:       KubernetesConfig{},
@@ -136,7 +136,7 @@ func init() {
 		Requester:    kubernetesRequester{},
 		ShownQuery:   kubernetesShownQuery,
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		SchemaRule:     kubernetesSchemaRule,
 		OptionalTarget: true,
@@ -695,7 +695,7 @@ func (l *kubernetesListing) document() ([]byte, error) {
 }
 
 // kubernetesPrepare records each request of a scrape in its trace, if it has
-// one, at its own place (tracedAt), since a scrape's requests are sent at
+// one, at its own place (TracedAt), since a scrape's requests are sent at
 // once. Under otlp.traces.propagate it sends the trace context with the
 // request. For an exported trace it times the request's phases for its span
 // (TracedRequest.Phases).
@@ -707,7 +707,7 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 		// of the request's. No header of the request comes from the
 		// operator, so there is none to leave unchanged.
 		span := propagateTrace(ctx, req.Header, false)
-		at := traceRequestAt(ctx, req.Method, req.URL.String(), req.Header, "", false)
+		at := TraceRequestAt(ctx, req.Method, req.URL.String(), req.Header, "", false)
 		at.spanID(span)
 		var trip *tripTrace
 		if at.t != nil && spanTraced(ctx) {
@@ -723,7 +723,7 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 				if failed {
 					trip.recordPhases()
 				}
-				at.outcome(outcome, failed)
+				at.Outcome(outcome, failed)
 			},
 			Waiting: func(wait time.Duration, why string) {
 				at.wait(fmt.Sprintf("then waited %s, as the answer's Retry-After asked", shownWait(wait)))

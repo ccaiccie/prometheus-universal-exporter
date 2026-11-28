@@ -574,7 +574,7 @@ func TestGRPCReflection(t *testing.T) {
 		}
 		return statsAnswer(ctx, m, r)
 	}})
-	key := reflectedKey{conn: grpcConnKey{dial: server.Addr, policy: policyOf(c)}, service: grpctest.Service}
+	key := reflectedKey{conn: grpcConnKey{dial: server.Addr, policy: PolicyOf(c)}, service: grpctest.Service}
 	if _, err := FetchCollector(context.Background(), server.Addr, c, RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -752,7 +752,7 @@ func TestGRPCAShortProbeDoesNotFailTheSharedReflection(t *testing.T) {
 		patientDone <- err
 	}()
 	// Both probes and the question hold the connection.
-	key := grpcConnKey{dial: server.Addr, policy: policyOf(c)}
+	key := grpcConnKey{dial: server.Addr, policy: PolicyOf(c)}
 	waitFor(t, "the patient probe to join the question", func() bool { return grpcConns.holders(key) == 3 })
 	endDeadline()
 	if err := <-shortDone; !errors.Is(err, context.DeadlineExceeded) {
@@ -787,7 +787,7 @@ func TestGRPCAShortProbeDoesNotFailTheSharedReflection(t *testing.T) {
 	if err := <-shortDone; !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("the short probe outlived its deadline: %v", err)
 	}
-	lonelyKey := reflectedKey{conn: grpcConnKey{dial: lonely.Addr, policy: policyOf(alone)}, service: grpctest.Service}
+	lonelyKey := reflectedKey{conn: grpcConnKey{dial: lonely.Addr, policy: PolicyOf(alone)}, service: grpctest.Service}
 	if !reflectionAnswers.fetchedAt(lonelyKey).IsZero() {
 		t.Fatal("the question was answered while the server held it")
 	}
@@ -864,7 +864,7 @@ func TestGRPCTargetPolicy(t *testing.T) {
 	}
 }
 
-func mustPolicy(t *testing.T, allowed, denied []string) *targetPolicy {
+func mustPolicy(t *testing.T, allowed, denied []string) *TargetPolicy {
 	t.Helper()
 	p, err := compileTargetPolicy(allowed, denied)
 	if err != nil {

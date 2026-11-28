@@ -149,7 +149,7 @@ const (
 var snmpNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeSNMP,
 		Fields:       []string{"username", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       SNMPConfig{},
@@ -162,7 +162,7 @@ func init() {
 		TargetHint:   func(*model.Collector) (string, string) { return "Agent", "host or host:" + snmpDefaultPort },
 		AnswerHint:   "Paste the JSON document the exporter makes of what the agent answered, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return unusedParamsIn(c, unused, "its label values")
+			return UnusedParamsIn(c, unused, "its label values")
 		},
 		SchemaRule:         snmpSchemaRule,
 		CheckTargetRequest: checkSNMPTargetRequest,
@@ -172,13 +172,13 @@ func init() {
 }
 
 // snmpRequester is the snmp request type's Requester.
-type snmpRequester struct{ parsedTarget[snmpTarget] }
+type snmpRequester struct{ ParsedTarget[snmpTarget] }
 
 // snmpTarget reads an snmp target: label returns the url label of a
 // request of it.
 type snmpTarget struct{}
 
-func (snmpTarget) label(target string) (string, error) {
+func (snmpTarget) Label(target string) (string, error) {
 	address, err := parseSNMPTarget(target)
 	if err != nil {
 		return "", err
@@ -419,7 +419,7 @@ func parseSNMPTarget(raw string) (snmpAddress, error) {
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return snmpAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return snmpAddress{}, err
 	}
@@ -547,18 +547,18 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an ntp request's is checked.
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}}
-		if err := guard.check(ctx, &url.URL{Scheme: "snmp", Host: address.hostPort}); err != nil {
+	if policy := PolicyOf(c); policy != nil {
+		guard := NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "snmp", Host: address.hostPort}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	s, err := newSNMPSession(c, overrides, address)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := policyDialer((&net.Dialer{}).DialContext)(ctx, "udp", address.hostPort)
+	conn, err := PolicyDialer((&net.Dialer{}).DialContext)(ctx, "udp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)

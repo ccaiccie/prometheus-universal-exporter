@@ -177,7 +177,7 @@ const sqlAppName = "prometheus-universal-exporter"
 // else would reach an address checkConnAddr does not see as TCP, so it is
 // refused (go-mssqldb asks the SQL Server Browser over UDP for an instance
 // a routing answer names without a port, tds.go getInstances).
-func sqlDial(policy *targetPolicy, host string, interval time.Duration) func(ctx context.Context, network, address string) (net.Conn, error) {
+func sqlDial(policy *TargetPolicy, host string, interval time.Duration) func(ctx context.Context, network, address string) (net.Conn, error) {
 	keepalive := interval
 	if keepalive <= 0 {
 		keepalive = -1
@@ -203,7 +203,7 @@ func sqlDial(policy *targetPolicy, host string, interval time.Duration) func(ctx
 		// A driver that speaks HTTP dials the host it was given, and a
 		// driver dials no host but the target's: anything else is refused,
 		// as an http request's connection to a host it did not check is.
-		if canonical, err := canonicalHost(dialed); err != nil || !sameHost(canonical, host) {
+		if canonical, err := CanonicalHost(dialed); err != nil || !sameHost(canonical, host) {
 			_ = conn.Close()
 			return nil, &TargetRefusedError{Host: dialed, Reason: "the connection is to a host the request did not check"}
 		}
@@ -246,7 +246,7 @@ func sqlConnectRecovering(ctx context.Context, driverName string, connect func(c
 // host whose addresses could not be looked up fails, unlike one behind a
 // proxy (unresolved). The driver looks the name up itself and connects to
 // whatever that gives, which nothing here has held to the policy.
-func (p *targetPolicy) checkOwnDial(ctx context.Context, host string) error {
+func (p *TargetPolicy) checkOwnDial(ctx context.Context, host string) error {
 	_, err := p.checkHost(ctx, host, true, true)
 	return err
 }
@@ -263,7 +263,7 @@ func sameHost(a, b string) bool {
 }
 
 // checkConnAddr holds the address conn is connected to to policy, for host.
-func checkConnAddr(policy *targetPolicy, host string, conn net.Conn) error {
+func checkConnAddr(policy *TargetPolicy, host string, conn net.Conn) error {
 	remote, ok := conn.RemoteAddr().(*net.TCPAddr)
 	if !ok {
 		return nil

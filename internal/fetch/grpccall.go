@@ -135,7 +135,7 @@ func (call *grpcCall) connectTo(ctx context.Context) error {
 	}
 	// The collector's allowed_targets and denied_targets: the server's name
 	// and addresses now, and each connection's address when it is made.
-	policy := policyOf(c)
+	policy := PolicyOf(c)
 	proxied := false
 	if policy != nil {
 		// grpc-go uses HTTPS_PROXY the same way an https request does. As

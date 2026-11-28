@@ -131,7 +131,7 @@ func tcpRequest(c *model.Collector) TCPConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name:         RequestTypeTCP,
 		Fields:       []string{"tls", "starttls", "max_response_bytes", "allowed_targets", "denied_targets", "unix_socket"},
 		Config:       TCPConfig{},
@@ -148,9 +148,9 @@ func init() {
 
 		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
 			if len(tcpRequest(c).Steps) > 0 {
-				return unusedParamsIn(c, unused, "its steps' send or its label values")
+				return UnusedParamsIn(c, unused, "its steps' send or its label values")
 			}
-			return unusedParamsIn(c, unused, "its request.send or its label values")
+			return UnusedParamsIn(c, unused, "its request.send or its label values")
 		},
 		// A target's own tls block, which replaces the collector's whole
 		// (withTargetAccount), is checked as the collector's is.
@@ -226,7 +226,7 @@ func validateTCPRequest(x *model.Collector) error {
 		return fmt.Errorf("collector %q request.tls sets only one of cert_file and key_file; a client certificate needs both", x.Name)
 	}
 	if t.ServerName != "" {
-		if _, err := canonicalHost(t.ServerName); err != nil {
+		if _, err := CanonicalHost(t.ServerName); err != nil {
 			return fmt.Errorf("collector %q request.tls.server_name %q: %w", x.Name, t.ServerName, err)
 		}
 	}
@@ -422,7 +422,7 @@ func parseTCPTarget(raw string, portRequired bool) (tcpAddress, error) {
 	}
 	host, port, err := net.SplitHostPort(target)
 	if err != nil && !portRequired && target != "" && !strings.Contains(strings.Trim(target, "[]"), ":") {
-		canonical, err := canonicalHost(strings.Trim(target, "[]"))
+		canonical, err := CanonicalHost(strings.Trim(target, "[]"))
 		if err != nil {
 			return tcpAddress{}, err
 		}
@@ -438,7 +438,7 @@ func parseTCPTarget(raw string, portRequired bool) (tcpAddress, error) {
 	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return tcpAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return tcpAddress{}, err
 	}
@@ -559,12 +559,12 @@ func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides 
 	// made, as an http request's connections are checked. Over a Unix
 	// socket, check the target's name as written, which is never looked up
 	// (overSocket).
-	if policy := policyOf(c); policy != nil {
-		guard := &policyGuard{policy: policy, hosts: map[string]bool{}, socket: c.Request.UnixSocket != ""}
-		if err := guard.check(ctx, &url.URL{Scheme: "tcp", Host: address.hostPort}); err != nil {
+	if policy := PolicyOf(c); policy != nil {
+		guard := &PolicyGuard{policy: policy, hosts: map[string]bool{}, socket: c.Request.UnixSocket != ""}
+		if err := guard.Check(ctx, &url.URL{Scheme: "tcp", Host: address.hostPort}); err != nil {
 			return nil, err
 		}
-		ctx = context.WithValue(ctx, policyGuardKey{}, guard)
+		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	if tcpRequest(c).ConnectOnly {
 		return fetchTCPConnect(ctx, start, target, address, cfg, c)
@@ -847,12 +847,12 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 			err = tcpFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
 		}
 	case r.UDP:
-		conn, err = policyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+		conn, err = PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
 		if err != nil && !errors.Is(err, ErrTargetRefused) {
 			err = tcpFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 		}
 	default:
-		conn, err = policyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
+		conn, err = PolicyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
 		if err != nil && !errors.Is(err, ErrTargetRefused) {
 			err = tcpFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 		}
