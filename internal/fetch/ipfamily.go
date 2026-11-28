@@ -43,9 +43,9 @@ import (
 // IPFamilies are the values request.ip_family may take.
 var IPFamilies = []string{"ip4", "ip6", "prefer_ip4", "prefer_ip6"}
 
-// checkIPFamily refuses a request.ip_family, a probe's ip_family or a static
+// CheckIPFamily refuses a request.ip_family, a probe's ip_family or a static
 // target's, that is none of IPFamilies. "" is the key left out.
-func checkIPFamily(family string) error {
+func CheckIPFamily(family string) error {
 	if family == "" || slices.Contains(IPFamilies, family) {
 		return nil
 	}

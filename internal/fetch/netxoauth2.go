@@ -94,12 +94,12 @@ func checkNetLogin(x *model.Collector, sends string, more ...string) error {
 // collector logs in. A collector that logs in with a token sends no
 // password, so a target's password_file would be read and never sent, and
 // is refused. The target's username alone is the mailbox the collector's
-// token logs in to, as many application tokens allow (withTargetAccount).
+// token logs in to, as many application tokens allow (WithTargetAccount).
 func checkNetTargetLogin(c *model.Collector, t *model.StaticTarget) error {
 	if (c.Request.XOAuth2 != nil || netAuthWithToken(c.Request.Auth)) && t.Request.PasswordFile != "" {
 		return fmt.Errorf("request.password_file is set, but collector %q logs in with xoauth2, which sends its access token and no password; name the target's mailbox with request.username alone, or give it a collector of its own", c.Name)
 	}
-	return checkNetTargetAccount(t)
+	return CheckNetTargetAccount(t)
 }
 
 // checkNetXOAuth2 requires request.xoauth2 to have one source of the
@@ -257,19 +257,19 @@ func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Confi
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	traceRequest(ctx, http.MethodPost, shown, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, "", false)
+	TraceRequest(ctx, http.MethodPost, shown, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, "", false)
 	resp, err := netOAuthClient.Do(req) // #nosec G704 -- the configuration's token endpoint
 	if err != nil {
-		err = fmt.Errorf("asking %s for an access token: %w", shown, netFailure(ctx, RedactURLErrors(err)))
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		err = fmt.Errorf("asking %s for an access token: %w", shown, NetFailure(ctx, RedactURLErrors(err)))
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, netOAuthAnswerLimit))
 	if err != nil {
-		return "", fmt.Errorf("reading the answer of %s: %w", shown, netFailure(ctx, err))
+		return "", fmt.Errorf("reading the answer of %s: %w", shown, NetFailure(ctx, err))
 	}
-	traceOutcome(ctx, resp.Status)
+	TraceOutcome(ctx, resp.Status)
 	var answer struct {
 		AccessToken string  `json:"access_token"`
 		ExpiresIn   float64 `json:"expires_in"`
@@ -285,7 +285,7 @@ func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Confi
 		if why == "" {
 			why = "no access_token in its answer"
 		}
-		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(netShown(why)))
+		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(NetShown(why)))
 	}
 	lifetime := time.Duration(answer.ExpiresIn * float64(time.Second))
 	if lifetime > 0 {

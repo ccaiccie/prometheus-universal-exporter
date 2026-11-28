@@ -355,7 +355,7 @@ func checkRedisUsername(name string) error {
 }
 
 // checkRedisTargetRequest checks a static target's own account and tls
-// block, which replace its collector's for that target (withTargetAccount).
+// block, which replace its collector's for that target (WithTargetAccount).
 // They are checked as the collector's are. A username comes with the
 // password_file of its password, here the target's own, since the
 // collector's password is not another user's. A password_file alone is the
@@ -425,7 +425,7 @@ func checkRedisCommand(cmd *RedisCommand, i int, names map[string]bool) error {
 		cmd.Command[1] = strings.ToUpper(cmd.Command[1])
 	}
 	for j, arg := range cmd.Command[1:] {
-		if _, err := (templateField{fmt.Sprintf("%s.command[%d]", where, j+1), arg, "arg"}).parse(); err != nil {
+		if _, err := (TemplateField{fmt.Sprintf("%s.command[%d]", where, j+1), arg, "arg"}).Parse(); err != nil {
 			return err
 		}
 	}
@@ -444,7 +444,7 @@ func redisArity(rule redisCommandRule) string {
 }
 
 // redisAddress is a target as a scrape reaches it: host as the policy
-// matches it and TLS verifies it, hostPort what is dialed, and whether
+// matches it and TLS verifies it, HostPort what is dialed, and whether
 // rediss:// asked for TLS or redis:// for plaintext.
 type redisAddress struct {
 	host, hostPort string
@@ -516,7 +516,7 @@ func checkRedisTarget(c *model.Collector, target string, _ bool) error {
 // redisLabel is the url label of a scrape: redis://host:port/db, or
 // rediss:// over TLS.
 func redisLabel(target string, c *model.Collector, overrides RequestOverrides) (string, error) {
-	c = withTargetAccount(c, overrides)
+	c = WithTargetAccount(c, overrides)
 	a, err := parseRedisTarget(target)
 	if err != nil {
 		return "", err
@@ -584,7 +584,7 @@ func redisCalls(c *model.Collector, params map[string]string) ([]redisCall, erro
 		args := make([]string, len(cmd.Command))
 		args[0] = cmd.Command[0]
 		for j, arg := range cmd.Command[1:] {
-			value, err := templateField{fmt.Sprintf("request.commands[%d].command[%d]", i, j+1), arg, "arg"}.render(params)
+			value, err := TemplateField{fmt.Sprintf("request.commands[%d].command[%d]", i, j+1), arg, "arg"}.Render(params)
 			if err != nil {
 				return nil, err
 			}
@@ -626,7 +626,7 @@ func redisShownCommand(args []string) string {
 // account and tls block in place of the collector's.
 func fetchRedis(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
 	start := time.Now()
-	c = withTargetAccount(c, overrides)
+	c = WithTargetAccount(c, overrides)
 	address, err := parseRedisTarget(target)
 	if err != nil {
 		return nil, err
@@ -660,7 +660,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	}
 	var cfg *tls.Config
 	if secure {
-		if cfg, err = tlsConfig(c.Request.TLS); err != nil {
+		if cfg, err = TLSConfigOf(c.Request.TLS); err != nil {
 			return nil, fmt.Errorf("request.tls: %w", err)
 		}
 	}
@@ -676,7 +676,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	}
 	own := redisRequest(c)
 	var sentinel map[string]any
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	if own.Sentinel != nil {
 		primary, view, used, err := redisAskSentinel(ctx, address, secure, cfg, limit, *own.Sentinel)
 		if err != nil {
@@ -746,10 +746,10 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	// The document is held to the limit the replies were: JSON writes a
 	// control character as six bytes, \u0001, and a quote or backslash as
 	// two, so replies within the limit can make a document past it.
-	if limit := responseLimit(c); int64(len(body)) > limit {
+	if limit := ResponseLimit(c); int64(len(body)) > limit {
 		return nil, model.MarkError(model.Errorf("the document of the replies is %d bytes as JSON, larger than the response limit of %d bytes, the replies' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or ask for less", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
-	return jsonBody(body, target, c, start), nil
+	return JSONBody(body, target, c, start), nil
 }
 
 // redisDial makes a connection to address, over TLS when secure. cfg's
@@ -758,7 +758,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 // soon as it is cancelled; done closes it. Its lookup, connection and
 // handshake are the phases of the first command sent on it.
 func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
-	timedCtx, timing := withConnTiming(ctx)
+	timedCtx, timing := WithConnTiming(ctx)
 	dialer := &net.Dialer{}
 	conn, err := PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
 	if err != nil {
@@ -776,7 +776,7 @@ func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.
 			own.ServerName = address.host
 		}
 		tlsConn := tls.Client(conn, own)
-		if err := timing.handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
 			stop()
 			_ = conn.Close()
 			return nil, nil, redisFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
@@ -784,7 +784,7 @@ func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.
 		conn = tlsConn
 	}
 	// The connection's phases are the first command's, sent on it next.
-	traceNextPhases(ctx, timing.phases())
+	traceNextPhases(ctx, timing.Phases())
 	return newRedisConn(conn, limit), func() { stop(); _ = conn.Close() }, nil
 }
 
@@ -872,21 +872,21 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 // words.
 func redisSend(ctx context.Context, session *redisConn, label string, args []string) (any, error) {
 	shown := redisShownCommand(args)
-	traceRequest(ctx, args[0], label, http.Header{"Redis-Command": {shown}}, "", false)
+	TraceRequest(ctx, args[0], label, http.Header{"Redis-Command": {shown}}, "", false)
 	reply, err := session.do(args)
 	if err != nil {
 		err = redisFailure(ctx, fmt.Errorf("%s: %w", shown, err))
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	if failed, ok := reply.(*redisError); ok {
 		err := fmt.Errorf("%s: %w", shown, failed)
-		traceFailedOutcome(ctx, "error: "+err.Error())
-		traceFacts(ctx, nameFact("redis.reply.type", "error"))
+		TraceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFacts(ctx, NameFact("redis.reply.type", "error"))
 		return nil, err
 	}
-	traceOutcome(ctx, redisKind(reply))
-	traceFacts(ctx, redisReplyFacts(reply)...)
+	TraceOutcome(ctx, redisKind(reply))
+	TraceFacts(ctx, redisReplyFacts(reply)...)
 	return reply, nil
 }
 
@@ -897,15 +897,15 @@ func redisSend(ctx context.Context, session *redisConn, label string, args []str
 func redisReplyFacts(reply any) []TraceFact {
 	switch v := reply.(type) {
 	case nil:
-		return []TraceFact{nameFact("redis.reply.type", "nil")}
+		return []TraceFact{NameFact("redis.reply.type", "nil")}
 	case int64:
-		return []TraceFact{nameFact("redis.reply.type", "integer")}
+		return []TraceFact{NameFact("redis.reply.type", "integer")}
 	case redisSimple:
-		return []TraceFact{nameFact("redis.reply.type", "simple_string")}
+		return []TraceFact{NameFact("redis.reply.type", "simple_string")}
 	case []byte:
-		return []TraceFact{nameFact("redis.reply.type", "bulk_string"), intFact("redis.reply.bytes", len(v))}
+		return []TraceFact{NameFact("redis.reply.type", "bulk_string"), IntFact("redis.reply.bytes", len(v))}
 	case []any:
-		return []TraceFact{nameFact("redis.reply.type", "array"), intFact("redis.reply.elements", len(v))}
+		return []TraceFact{NameFact("redis.reply.type", "array"), IntFact("redis.reply.elements", len(v))}
 	}
 	return nil
 }
@@ -932,7 +932,7 @@ func redisFailure(ctx context.Context, err error) error {
 // password file. Loading the configuration reads none of them, since a
 // file may be mounted after the exporter starts.
 func checkRedisFiles(c *model.Collector, t *model.StaticTarget) []string {
-	warnings := accountFileWarnings(c, t)
+	warnings := AccountFileWarnings(c, t)
 	if s := redisRequest(c).Sentinel; s != nil && s.PasswordFile != "" && t == nil {
 		password, err := ReadCredentialFile(s.PasswordFile)
 		switch {
@@ -957,12 +957,12 @@ func redisSchemaRule() map[string]any {
 // redisTemplates are the arguments of a redis collector's commands, sent as
 // values, as a sql collector's args are; a command's name takes no
 // placeholder.
-func redisTemplates(c *model.Collector, _ RequestOverrides) []templateField {
-	var out []templateField
+func redisTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+	var out []TemplateField
 	for i, cmd := range redisRequest(c).Commands {
 		for j, arg := range cmd.Command {
 			if j > 0 && HasPathParams(arg) {
-				out = append(out, templateField{fmt.Sprintf("request.commands[%d].command[%d]", i, j), arg, "arg"})
+				out = append(out, TemplateField{fmt.Sprintf("request.commands[%d].command[%d]", i, j), arg, "arg"})
 			}
 		}
 	}

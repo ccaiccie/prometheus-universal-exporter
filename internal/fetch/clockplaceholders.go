@@ -370,7 +370,7 @@ func (c *clockPlaceholder) sample() string {
 // none; the configuration refuses it before it gets here.
 func ClockUseOf(c *model.Collector) model.ClockUse {
 	var use model.ClockUse
-	note := func(placeholders []pathPlaceholder) {
+	note := func(placeholders []PathPlaceholder) {
 		for _, p := range placeholders {
 			if p.Clock != nil {
 				use.Any = true
@@ -382,8 +382,8 @@ func ClockUseOf(c *model.Collector) model.ClockUse {
 		found, _ := parsePathParams(c.Request.Path)
 		note(found)
 	}
-	for _, f := range requestTemplates(c, RequestOverrides{}) {
-		found, _ := f.parse()
+	for _, f := range RequestTemplates(c, RequestOverrides{}) {
+		found, _ := f.Parse()
 		note(found)
 	}
 	return use
@@ -401,7 +401,7 @@ const targetParamUnfiltered = "the value fills a placeholder of the collector, w
 
 // targetParamPlaceholders are the placeholders of a static target's
 // parameter value.
-func targetParamPlaceholders(name, value string) ([]pathPlaceholder, error) {
+func targetParamPlaceholders(name, value string) ([]PathPlaceholder, error) {
 	return parsePlaceholdersOf("params."+name, value, false, false, targetParamUnfiltered)
 }
 

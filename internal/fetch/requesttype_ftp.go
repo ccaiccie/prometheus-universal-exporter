@@ -78,9 +78,9 @@ func init() {
 			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q) or its label values", c.Request.Path))
 		},
 		SchemaRule:         func() map[string]any { return map[string]any{"required": []any{"root"}} },
-		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return checkNetTargetAccount(t) },
+		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return CheckNetTargetAccount(t) },
 		CheckPath:          checkFTPPath,
-		CheckFiles:         accountFileWarnings,
+		CheckFiles:         AccountFileWarnings,
 	})
 }
 
@@ -89,7 +89,7 @@ type ftpRequester struct{}
 
 // Validate checks an ftp collector's request.
 func (ftpRequester) Validate(x *model.Collector) error {
-	if err := checkNetAccount(x); err != nil {
+	if err := CheckNetAccount(x); err != nil {
 		return err
 	}
 	if err := validateFileRequest(x, RequestTypeFTP, false); err != nil {
@@ -118,15 +118,15 @@ func checkFTPPath(what, name string) error {
 
 // ftpTarget reads a target and how its connections are secured: "" in
 // plaintext, "explicit" with AUTH TLS, "implicit" from the first byte.
-func ftpTarget(c *model.Collector, target string) (netAddress, string, error) {
-	a, err := parseNetTarget("ftp", target, ftpPorts, false)
+func ftpTarget(c *model.Collector, target string) (NetAddress, string, error) {
+	a, err := ParseNetTarget("ftp", target, ftpPorts, false)
 	if err != nil {
 		return a, "", err
 	}
 	switch {
-	case a.scheme == "ftps":
+	case a.Scheme == "ftps":
 		return a, "implicit", nil
-	case a.scheme == "ftpes" || a.scheme == "" && c.Request.TLS != model.TLSConfig{}:
+	case a.Scheme == "ftpes" || a.Scheme == "" && c.Request.TLS != model.TLSConfig{}:
 		return a, "explicit", nil
 	}
 	return a, "", nil
@@ -140,7 +140,7 @@ func (ftpRequester) CheckTarget(c *model.Collector, target string, _ bool) error
 
 // Label is the url label of an ftp request: the file's URL.
 func (ftpRequester) Label(target string, c *model.Collector, overrides RequestOverrides) (string, error) {
-	a, secured, err := ftpTarget(withTargetAccount(c, overrides), target)
+	a, secured, err := ftpTarget(WithTargetAccount(c, overrides), target)
 	if err != nil {
 		return "", err
 	}
@@ -148,7 +148,7 @@ func (ftpRequester) Label(target string, c *model.Collector, overrides RequestOv
 	if err != nil {
 		return "", err
 	}
-	return pathURL(ftpScheme(secured), a.hostPort, path.Join(c.Request.Root, file)), nil
+	return pathURL(ftpScheme(secured), a.HostPort, path.Join(c.Request.Root, file)), nil
 }
 
 func ftpScheme(secured string) string {
@@ -160,7 +160,7 @@ func (ftpRequester) Method(*model.Collector, RequestOverrides) string { return "
 
 // Display renders an ftp target for logs and labels.
 func (ftpRequester) Display(target string) string {
-	return netDisplay("ftp", target, ftpPorts, false)
+	return NetDisplay("ftp", target, ftpPorts, false)
 }
 
 // ftpReply is a server's answer to one command.
@@ -174,7 +174,7 @@ type ftpReply struct {
 // ftpSession is one control connection.
 type ftpSession struct {
 	ctx   context.Context
-	conn  *netConn
+	conn  *NetConn
 	label string
 }
 
@@ -186,22 +186,22 @@ func (s *ftpSession) read() (ftpReply, error) {
 	var lines []string
 	size := 0
 	for {
-		line, err := netLine(s.conn.r, ftpReplyLimit-size)
+		line, err := NetLine(s.conn.Reader, ftpReplyLimit-size)
 		size += len(line)
-		if errors.Is(err, errNetLineTooLong) {
+		if errors.Is(err, ErrNetLineTooLong) {
 			return reply, fmt.Errorf("a reply is longer than %d bytes, which no FTP reply is", ftpReplyLimit)
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				err = errors.New("the server closed the connection")
 			}
-			return reply, netFailure(s.ctx, err)
+			return reply, NetFailure(s.ctx, err)
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if reply.code == 0 {
 			code, err := strconv.Atoi(line[:min(3, len(line))])
 			if err != nil || code < 100 || code > 599 || len(line) > 3 && line[3] != ' ' && line[3] != '-' {
-				return reply, model.Errorf("the server answered %s, which is no FTP reply; is the target an FTP server?", model.Quoted(netShown(line)))
+				return reply, model.Errorf("the server answered %s, which is no FTP reply; is the target an FTP server?", model.Quoted(NetShown(line)))
 			}
 			reply.code = code
 			lines = append(lines, strings.TrimSpace(line[min(4, len(line)):]))
@@ -216,7 +216,7 @@ func (s *ftpSession) read() (ftpReply, error) {
 		}
 		lines = append(lines, strings.TrimSpace(line))
 	}
-	reply.text = netShown(strings.Join(lines, " "))
+	reply.text = NetShown(strings.Join(lines, " "))
 	return reply, nil
 }
 
@@ -227,19 +227,19 @@ func (s *ftpSession) command(line, shown string) (ftpReply, error) {
 		shown = line
 	}
 	verb, _, _ := strings.Cut(shown, " ")
-	traceRequest(s.ctx, verb, s.label, http.Header{"Ftp-Command": {shown}}, "", false)
+	TraceRequest(s.ctx, verb, s.label, http.Header{"Ftp-Command": {shown}}, "", false)
 	if _, err := io.WriteString(s.conn, line+"\r\n"); err != nil {
-		err = netFailure(s.ctx, fmt.Errorf("%s: %w", shown, err))
-		traceFailedOutcome(s.ctx, "error: "+err.Error())
+		err = NetFailure(s.ctx, fmt.Errorf("%s: %w", shown, err))
+		TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return ftpReply{}, err
 	}
 	reply, err := s.read()
 	if err != nil {
 		err = fmt.Errorf("%s: %w", shown, err)
-		traceFailedOutcome(s.ctx, "error: "+err.Error())
+		TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return reply, err
 	}
-	traceOutcome(s.ctx, strconv.Itoa(reply.code)+" "+reply.text)
+	TraceOutcome(s.ctx, strconv.Itoa(reply.code)+" "+reply.text)
 	return reply, nil
 }
 
@@ -264,7 +264,7 @@ func (s *ftpSession) must(line, shown string, want ...int) (ftpReply, error) {
 // Fetch reads a scrape's file from the server.
 func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
 	start := time.Now()
-	c = withTargetAccount(c, overrides)
+	c = WithTargetAccount(c, overrides)
 	address, secured, err := ftpTarget(c, target)
 	if err != nil {
 		return nil, err
@@ -277,13 +277,13 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err := checkFTPPath("the file's path", full); err != nil {
 		return nil, err
 	}
-	ctx, cancel := netBudget(ctx, overrides, ftpTimeout)
+	ctx, cancel := NetBudget(ctx, overrides, ftpTimeout)
 	defer cancel()
-	password, err := netPassword(c)
+	password, err := NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := netTLSConfig(c, secured != "")
+	cfg, err := NetTLSConfig(c, secured != "")
 	if err != nil {
 		return nil, err
 	}
@@ -294,41 +294,41 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		cfg = cfg.Clone()
 		cfg.ClientSessionCache = tls.NewLRUClientSessionCache(1)
 		if cfg.ServerName == "" {
-			cfg.ServerName = address.host
+			cfg.ServerName = address.Host
 		}
 	}
-	if ctx, err = netGuard(ctx, c, "ftp", address.hostPort); err != nil {
+	if ctx, err = NetGuard(ctx, c, "ftp", address.HostPort); err != nil {
 		return nil, err
 	}
-	label := pathURL(ftpScheme(secured), address.hostPort, full)
-	traceRequest(ctx, "CONNECT", label, nil, "", false)
+	label := pathURL(ftpScheme(secured), address.HostPort, full)
+	TraceRequest(ctx, "CONNECT", label, nil, "", false)
 	fail := func(err error) (*HTTPResponse, error) {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	var first *tls.Config
 	if secured == "implicit" {
 		first = cfg
 	}
-	conn, err := netDial(ctx, address, first)
+	conn, err := NetDial(ctx, address, first)
 	if err != nil {
 		return fail(err)
 	}
-	defer conn.close()
+	defer conn.End()
 	s := &ftpSession{ctx: ctx, conn: conn, label: label}
 	greeting, err := s.read()
 	if err != nil {
-		return fail(fmt.Errorf("reading the greeting of %s: %w", address.hostPort, err))
+		return fail(fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err))
 	}
 	if greeting.code != 220 {
-		return fail(model.Errorf("the server %s greeted with %d %s, not 220: it does not serve this client", address.hostPort, greeting.code, model.Bare(greeting.text)))
+		return fail(model.Errorf("the server %s greeted with %d %s, not 220: it does not serve this client", address.HostPort, greeting.code, model.Bare(greeting.text)))
 	}
-	traceOutcome(ctx, "220 "+greeting.text)
+	TraceOutcome(ctx, "220 "+greeting.text)
 	if secured == "explicit" {
 		if _, err := s.must("AUTH TLS", "", 234); err != nil {
 			return nil, fmt.Errorf("%w; the server has no explicit TLS, which the target, or the collector's tls block, asks for", err)
 		}
-		if err := conn.secure(ctx, cfg, address.host, address.hostPort); err != nil {
+		if err := conn.Secure(ctx, cfg, address.Host, address.HostPort); err != nil {
 			return nil, err
 		}
 	}
@@ -363,7 +363,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if _, err := s.must("TYPE I", "", 200); err != nil {
 		return nil, err
 	}
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	tooLarge := func(size int64) error {
 		return model.MarkError(model.Errorf("file %s is %d bytes, larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes", full, model.Size(size)), model.ErrLimitExceeded)
 	}
@@ -393,23 +393,23 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, err
 	}
-	defer data.close()
+	defer data.End()
 	if _, err := s.must("RETR "+full, "", 125, 150); err != nil {
 		return nil, err
 	}
 	if cfg != nil {
-		if err := data.secure(ctx, cfg, address.host, data.RemoteAddr().String()); err != nil {
+		if err := data.Secure(ctx, cfg, address.Host, data.RemoteAddr().String()); err != nil {
 			return nil, fmt.Errorf("the data connection: %w", err)
 		}
 	}
-	body, err := io.ReadAll(io.LimitReader(data.r, limit+1))
+	body, err := io.ReadAll(io.LimitReader(data.Reader, limit+1))
 	if err != nil {
-		return fail(netFailure(ctx, fmt.Errorf("reading %s: %w", label, err)))
+		return fail(NetFailure(ctx, fmt.Errorf("reading %s: %w", label, err)))
 	}
 	if int64(len(body)) > limit {
 		return nil, tooLarge(int64(len(body)))
 	}
-	data.close()
+	data.End()
 	// The transfer's end: 226, or a failure the data connection's end did
 	// not show, as a transfer cut short has.
 	done, err := s.read()
@@ -420,7 +420,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return fail(model.Errorf("the server ended the transfer of %s with %d %s", full, done.code, model.Bare(done.text)))
 	}
 	_, _ = s.command("QUIT", "")
-	traceFacts(ctx, intFact("ftp.bytes", len(body)))
+	TraceFacts(ctx, IntFact("ftp.bytes", len(body)))
 	headers := http.Header{}
 	if contentType := localFileContentType(file); contentType != "" {
 		headers.Set("Content-Type", contentType)
@@ -430,8 +430,8 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		headers.Set("Last-Modified", modified.UTC().Format(http.TimeFormat))
 	}
 	resp := &HTTPResponse{StatusCode: http.StatusOK, NoStatus: true, Headers: headers, Body: body, Target: target, Collector: c.Name, Duration: time.Since(start)}
-	if state := conn.tlsState(); state != nil {
-		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: tlsConnectionOf(state)}
+	if state := conn.TLSState(); state != nil {
+		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: TLSConnectionOf(state)}
 	}
 	return resp, nil
 }
@@ -441,7 +441,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 // address in PASV's answer. Either way the connection goes to the address
 // the control connection reached, so a server cannot point the exporter at
 // another host.
-func (s *ftpSession) passive(control netAddress) (*netConn, error) {
+func (s *ftpSession) passive(control NetAddress) (*NetConn, error) {
 	host, _, err := net.SplitHostPort(s.conn.RemoteAddr().String())
 	if err != nil {
 		return nil, err
@@ -474,14 +474,14 @@ func (s *ftpSession) passive(control netAddress) (*netConn, error) {
 	if port < 1 || port > 65535 {
 		return nil, model.Errorf("the server's answer to a passive data connection names no port: %d %s", reply.code, model.Bare(reply.text))
 	}
-	address := netAddress{host: control.host, hostPort: net.JoinHostPort(host, strconv.Itoa(port))}
-	traceRequest(s.ctx, "CONNECT", "ftp-data://"+address.hostPort, nil, "", false)
-	data, err := netDial(s.ctx, address, nil)
+	address := NetAddress{Host: control.Host, HostPort: net.JoinHostPort(host, strconv.Itoa(port))}
+	TraceRequest(s.ctx, "CONNECT", "ftp-data://"+address.HostPort, nil, "", false)
+	data, err := NetDial(s.ctx, address, nil)
 	if err != nil {
 		err = fmt.Errorf("the data connection: %w", err)
-		traceFailedOutcome(s.ctx, "error: "+err.Error())
+		TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return nil, err
 	}
-	traceOutcome(s.ctx, "connected")
+	TraceOutcome(s.ctx, "connected")
 	return data, nil
 }

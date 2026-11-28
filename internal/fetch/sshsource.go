@@ -310,18 +310,18 @@ func (c *sshConnCache) session(ctx context.Context, key sshConnKey, collector st
 		case <-ctx.Done():
 			c.abandon(entry, src, done)
 			err = fmt.Errorf("reading %s: %w", shown, ctx.Err())
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return err
 		}
 		if err != nil && attempt == 0 && ctx.Err() == nil && entry.lost(err) {
 			c.drop(entry, "lost")
-			traceFailedOutcome(ctx, "the connection was lost: "+err.Error())
+			TraceFailedOutcome(ctx, "the connection was lost: "+err.Error())
 			continue
 		}
 		if err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 		} else {
-			traceOutcome(ctx, "read")
+			TraceOutcome(ctx, "read")
 		}
 		return err
 	}
@@ -352,15 +352,15 @@ func (c *sshConnCache) directory(ctx context.Context, key sshConnKey, collector 
 			c.release(entry)
 			if err != nil && attempt == 0 && ctx.Err() == nil && entry.lost(err) {
 				c.drop(entry, "lost")
-				traceFailedOutcome(ctx, "the connection was lost: "+err.Error())
+				TraceFailedOutcome(ctx, "the connection was lost: "+err.Error())
 				continue
 			}
 		}
 		if err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return err
 		}
-		traceOutcome(ctx, fmt.Sprintf("read %d files", len(result.Files)))
+		TraceOutcome(ctx, fmt.Sprintf("read %d files", len(result.Files)))
 		answer(result)
 		return nil
 	}

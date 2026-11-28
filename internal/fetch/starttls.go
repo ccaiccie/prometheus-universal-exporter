@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_tcp || request_type_tlscert
-
 package fetch
 
 import (
@@ -43,10 +41,10 @@ import (
 
 // The protocols whose request for TLS the exchange speaks.
 const (
-	startTLSSMTP = "smtp"
-	startTLSIMAP = "imap"
-	startTLSPOP3 = "pop3"
-	startTLSFTP  = "ftp"
+	StartTLSSMTP = "smtp"
+	StartTLSIMAP = "imap"
+	StartTLSPOP3 = "pop3"
+	StartTLSFTP  = "ftp"
 )
 
 // startTLSProtocols are the protocols request.starttls names, in the order
@@ -54,9 +52,9 @@ const (
 // schema names).
 var startTLSProtocols = model.StartTLSProtocols
 
-// validateStartTLS checks request.starttls of a collector of requestType,
+// ValidateStartTLS checks request.starttls of a collector of requestType,
 // when it is set: one of the protocols the exchange speaks.
-func validateStartTLS(name, requestType, protocol string) error {
+func ValidateStartTLS(name, requestType, protocol string) error {
 	if protocol != "" && !slices.Contains(startTLSProtocols, protocol) {
 		return fmt.Errorf("collector %q request.starttls %q is not a protocol whose STARTTLS %s %s collector speaks; want smtp, imap, pop3 or ftp", name, protocol, TypeArticle(requestType), requestType)
 	}
@@ -146,25 +144,25 @@ func replyCode(reply []byte) string {
 	return string(reply[:3])
 }
 
-// startTLSGreeted checks that a greeting is what a server of protocol greets
+// StartTLSGreeted checks that a greeting is what a server of protocol greets
 // with when it will serve the client: 220 for SMTP and FTP, "* OK" for IMAP
 // and "+OK" for POP3. A "* PREAUTH" IMAP server has no STARTTLS to offer.
 // Anything else is a server that will not go on, as with an SMTP server's
 // 554, or one that does not speak protocol.
-func startTLSGreeted(protocol, hostPort string, greeting []byte) error {
+func StartTLSGreeted(protocol, hostPort string, greeting []byte) error {
 	var want string
 	switch protocol {
-	case startTLSSMTP, startTLSFTP:
+	case StartTLSSMTP, StartTLSFTP:
 		want = "220"
 		if replyCode(greeting) == want {
 			return nil
 		}
-	case startTLSIMAP:
+	case StartTLSIMAP:
 		want = "* OK"
 		if hasPrefixFold(greeting, "* OK ") || hasPrefixFold(greeting, "* OK\r") || hasPrefixFold(greeting, "* OK\n") {
 			return nil
 		}
-	case startTLSPOP3:
+	case StartTLSPOP3:
 		want = "+OK"
 		if bytes.HasPrefix(greeting, []byte(want)) {
 			return nil
@@ -179,7 +177,7 @@ func hasPrefixFold(b []byte, prefix string) bool {
 	return len(b) >= len(prefix) && strings.EqualFold(string(b[:len(prefix)]), prefix)
 }
 
-// startTLS asks a server of protocol, which has greeted, to begin TLS. Once
+// StartTLS asks a server of protocol, which has greeted, to begin TLS. Once
 // the server has said yes, it returns the commands sent and the server's
 // answers. The caller makes the handshake next, on the connection reader
 // reads. conn is what the commands are written to. local is the
@@ -191,17 +189,17 @@ func hasPrefixFold(b []byte, prefix string) bool {
 // came in plaintext, where anyone on the path could have put them, and would
 // be read as if they had come over TLS (CVE-2011-0411 is the server's side
 // of the same).
-func startTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64, limitKeys string) ([]startTLSStep, error) {
+func StartTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64, limitKeys string) ([]startTLSStep, error) {
 	d := startTLSDialogue{ctx: ctx, conn: conn, reader: reader, protocol: protocol, hostPort: hostPort, limit: limit, limitKeys: limitKeys}
 	var err error
 	switch protocol {
-	case startTLSSMTP:
+	case StartTLSSMTP:
 		err = d.smtp(local)
-	case startTLSIMAP:
+	case StartTLSIMAP:
 		err = d.imap()
-	case startTLSPOP3:
+	case StartTLSPOP3:
 		err = d.expect("STLS\r\n", readReply, func(reply []byte) bool { return bytes.HasPrefix(reply, []byte("+OK")) }, "+OK")
-	case startTLSFTP:
+	case StartTLSFTP:
 		err = d.expect("AUTH TLS\r\n", readReply, func(reply []byte) bool { return replyCode(reply) == "234" }, "234")
 	default:
 		err = fmt.Errorf("request.starttls %q is not a protocol the exchange begins TLS in", protocol)
@@ -373,31 +371,31 @@ func smtpOffersStartTLS(reply []byte) bool {
 	return false
 }
 
-// startTLSShown is how a debug report tells the steps of a request for TLS:
+// StartTLSShown is how a debug report tells the steps of a request for TLS:
 // each command sent and what the server answered, quoted, so that a line
 // end or a control character is seen and does not act on a terminal.
-func startTLSShown(steps []startTLSStep) string {
+func StartTLSShown(steps []startTLSStep) string {
 	var b strings.Builder
 	for i, step := range steps {
 		if i > 0 {
 			b.WriteString("; ")
 		}
-		fmt.Fprintf(&b, "sent %s, answered %s", tcpShown(step.command), tcpShown(string(step.reply)))
+		fmt.Fprintf(&b, "sent %s, answered %s", TCPShown(step.command), TCPShown(string(step.reply)))
 	}
 	return b.String()
 }
 
-// readStartTLSGreeting reads the greeting of a server of protocol
+// ReadStartTLSGreeting reads the greeting of a server of protocol
 // (readGreeting). Before its 220, an FTP server may first say when it will
 // be ready: 120 "Service ready in nnn minutes", a reply of one line or
 // several (RFC 959, sections 4.2 and 5.4). Those replies are read and
 // returned separately, in before. The greeting is the reply after them,
-// which startTLSGreeted and a tcp collector's request.greeting check. All of
+// which StartTLSGreeted and a tcp collector's request.greeting check. All of
 // it is held to limit together, and to the connection's deadline.
-func readStartTLSGreeting(ctx context.Context, reader *bufio.Reader, protocol, hostPort string, limit int64, limitKeys, key string) (before, greeting []byte, err error) {
+func ReadStartTLSGreeting(ctx context.Context, reader *bufio.Reader, protocol, hostPort string, limit int64, limitKeys, key string) (before, greeting []byte, err error) {
 	for {
 		greeting, err = readGreeting(ctx, reader, hostPort, limit, int64(len(before)), limitKeys, key)
-		if err != nil || protocol != startTLSFTP || replyCode(greeting) != "120" {
+		if err != nil || protocol != StartTLSFTP || replyCode(greeting) != "120" {
 			return before, greeting, err
 		}
 		before = append(before, greeting...)
@@ -427,10 +425,10 @@ func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, li
 	return nil, tcpFailure(ctx, fmt.Errorf("waiting for the greeting of %s, as %s expects, %d bytes read: %w", hostPort, key, len(greeting), err))
 }
 
-// tcpShown is what a debug report shows of the bytes sent or read: quoted,
+// TCPShown is what a debug report shows of the bytes sent or read: quoted,
 // so a carriage return and a line feed are seen, and no longer than a
 // failure.
-func tcpShown(send string) string {
+func TCPShown(send string) string {
 	return model.CutTo(strconv.Quote(send), model.MaxFailureBytes, false)
 }
 

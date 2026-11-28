@@ -106,7 +106,7 @@ func init() {
 		},
 		CheckTargetRequest: checkNetTargetLogin,
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			return append(accountFileWarnings(c, t), xoauth2FileWarnings(c, t)...)
+			return append(AccountFileWarnings(c, t), xoauth2FileWarnings(c, t)...)
 		},
 	})
 }
@@ -116,7 +116,7 @@ type pop3Requester struct{}
 
 // Validate checks a pop3 collector's request.
 func (pop3Requester) Validate(x *model.Collector) error {
-	if err := checkNetAccount(x); err != nil {
+	if err := CheckNetAccount(x); err != nil {
 		return err
 	}
 	if err := checkNetLogin(x, "a login sends both", pop3AuthUser, pop3AuthAPOP); err != nil {
@@ -133,24 +133,24 @@ func (pop3Requester) Validate(x *model.Collector) error {
 
 // CheckTarget checks a pop3 collector's target.
 func (pop3Requester) CheckTarget(_ *model.Collector, target string, _ bool) error {
-	_, err := parseNetTarget("pop3", target, pop3Ports, false)
+	_, err := ParseNetTarget("pop3", target, pop3Ports, false)
 	return err
 }
 
 // Label is the url label of a pop3 request: pop3://host:port, or pop3s://.
 func (pop3Requester) Label(target string, _ *model.Collector, _ RequestOverrides) (string, error) {
-	a, err := parseNetTarget("pop3", target, pop3Ports, false)
+	a, err := ParseNetTarget("pop3", target, pop3Ports, false)
 	if err != nil {
 		return "", err
 	}
 	return pop3URL(a), nil
 }
 
-func pop3URL(a netAddress) string {
-	if a.scheme == "pop3s" {
-		return "pop3s://" + a.hostPort
+func pop3URL(a NetAddress) string {
+	if a.Scheme == "pop3s" {
+		return "pop3s://" + a.HostPort
 	}
-	return "pop3://" + a.hostPort
+	return "pop3://" + a.HostPort
 }
 
 // Method is the http_method label of a pop3 request: how far the session
@@ -164,7 +164,7 @@ func (pop3Requester) Method(c *model.Collector, _ RequestOverrides) string {
 
 // Display renders a pop3 target for logs and labels.
 func (pop3Requester) Display(target string) string {
-	return netDisplay("pop3", target, pop3Ports, false)
+	return NetDisplay("pop3", target, pop3Ports, false)
 }
 
 // pop3Document is what a scrape hands the transforms. auth, messages and
@@ -188,7 +188,7 @@ type pop3Document struct {
 // pop3Session is one conversation with a server.
 type pop3Session struct {
 	ctx   context.Context
-	conn  *netConn
+	conn  *NetConn
 	label string
 	// left is what the responses may still take of the response limit.
 	left int64
@@ -219,18 +219,18 @@ func pop3TooLarge() error {
 
 // line reads one line of a response, without its line ending.
 func (s *pop3Session) line() (string, error) {
-	line, err := netLine(s.conn.r, pop3LineLimit)
+	line, err := NetLine(s.conn.Reader, pop3LineLimit)
 	if s.left -= int64(len(line)); s.left < 0 {
 		return "", pop3TooLarge()
 	}
-	if errors.Is(err, errNetLineTooLong) {
+	if errors.Is(err, ErrNetLineTooLong) {
 		return "", fmt.Errorf("a line of the response is longer than %d bytes, which no answer to these commands is", pop3LineLimit)
 	}
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			err = errors.New("the server closed the connection")
 		}
-		return "", netFailure(s.ctx, err)
+		return "", NetFailure(s.ctx, err)
 	}
 	return strings.TrimRight(line, "\r\n"), nil
 }
@@ -249,12 +249,12 @@ func (s *pop3Session) read() (pop3Answer, error) {
 		// A refusal may say back what it refuses, a command with the
 		// password in it, and goes to an error and the log: it is shown
 		// as any server's text is, with what reads as a credential masked.
-		return pop3Answer{text: netShown(text)}, nil
+		return pop3Answer{text: NetShown(text)}, nil
 	case indicator == "+":
 		// A challenge is base64, read as it came; it is shown nowhere.
 		return pop3Answer{continued: true, text: strings.TrimSpace(text)}, nil
 	}
-	return pop3Answer{}, model.Errorf("the server answered %s, which is no POP3 response; is the target a POP3 server?", model.Quoted(netShown(line)))
+	return pop3Answer{}, model.Errorf("the server answered %s, which is no POP3 response; is the target a POP3 server?", model.Quoted(NetShown(line)))
 }
 
 // send writes one command and reads the answer to it. shown is the command
@@ -276,23 +276,23 @@ func (s *pop3Session) answer(line, shown string) (pop3Answer, error) {
 
 // exchange writes one line and reads the answer to it.
 func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
-	traceRequest(s.ctx, verb, s.label, http.Header{"Pop3-Command": {shown}}, "", false)
+	TraceRequest(s.ctx, verb, s.label, http.Header{"Pop3-Command": {shown}}, "", false)
 	failed := func(err error) (pop3Answer, error) {
 		err = fmt.Errorf("%s: %w", verb, err)
-		traceFailedOutcome(s.ctx, "error: "+err.Error())
+		TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return pop3Answer{}, err
 	}
 	if _, err := io.WriteString(s.conn, line+"\r\n"); err != nil {
-		return failed(netFailure(s.ctx, err))
+		return failed(NetFailure(s.ctx, err))
 	}
 	answer, err := s.read()
 	if err != nil {
 		return failed(err)
 	}
 	if answer.continued {
-		traceOutcome(s.ctx, "+ (a challenge)")
+		TraceOutcome(s.ctx, "+ (a challenge)")
 	} else {
-		traceOutcome(s.ctx, answer.status()+" "+answer.text)
+		TraceOutcome(s.ctx, answer.status()+" "+answer.text)
 	}
 	return answer, nil
 }
@@ -300,7 +300,7 @@ func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
 // pop3Text returns a server's text as the document, an error and a debug
 // report show it: control characters written as ?, and cut where any
 // failure's text is cut. Unlike a refusal (read), it is not searched for
-// credentials as netShown does. A greeting and a +OK hold nothing the
+// credentials as NetShown does. A greeting and a +OK hold nothing the
 // scrape sent, and the numbers of a STAT are read from one.
 func pop3Text(text string) string {
 	text = strings.Map(func(r rune) rune {
@@ -422,23 +422,23 @@ func pop3Timestamp(greeting string) string {
 // Fetch performs one conversation of a pop3 collector.
 func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
 	start := time.Now()
-	c = withTargetAccount(c, overrides)
-	address, err := parseNetTarget("pop3", target, pop3Ports, false)
+	c = WithTargetAccount(c, overrides)
+	address, err := ParseNetTarget("pop3", target, pop3Ports, false)
 	if err != nil {
 		return nil, err
 	}
-	implicit := address.scheme == "pop3s"
-	ctx, cancel := netBudget(ctx, overrides, pop3Timeout)
+	implicit := address.Scheme == "pop3s"
+	ctx, cancel := NetBudget(ctx, overrides, pop3Timeout)
 	defer cancel()
-	password, err := netPassword(c)
+	password, err := NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := netTLSConfig(c, true)
+	cfg, err := NetTLSConfig(c, true)
 	if err != nil {
 		return nil, err
 	}
-	if ctx, err = netGuard(ctx, c, "pop3", address.hostPort); err != nil {
+	if ctx, err = NetGuard(ctx, c, "pop3", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := pop3URL(address)
@@ -446,25 +446,25 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if implicit {
 		first = cfg
 	}
-	traceRequest(ctx, "CONNECT", label, nil, "", false)
-	conn, err := netDial(ctx, address, first)
+	TraceRequest(ctx, "CONNECT", label, nil, "", false)
+	conn, err := NetDial(ctx, address, first)
 	if err != nil {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
-	defer conn.close()
-	s := &pop3Session{ctx: ctx, conn: conn, label: label, left: responseLimit(c)}
+	defer conn.End()
+	s := &pop3Session{ctx: ctx, conn: conn, label: label, left: ResponseLimit(c)}
 	doc := pop3Document{TLS: implicit}
 	greeting, err := s.line()
 	if err != nil {
-		err = fmt.Errorf("reading the greeting of %s: %w", address.hostPort, err)
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		err = fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
-	traceOutcome(ctx, pop3Text(greeting))
+	TraceOutcome(ctx, pop3Text(greeting))
 	indicator, text, _ := strings.Cut(greeting, " ")
 	if !strings.EqualFold(indicator, "+OK") {
-		return nil, model.Errorf("the server %s greeted with %s, not +OK: it is no POP3 server, or does not serve this client", address.hostPort, model.Quoted(netShown(greeting)))
+		return nil, model.Errorf("the server %s greeted with %s, not +OK: it is no POP3 server, or does not serve this client", address.HostPort, model.Quoted(NetShown(greeting)))
 	}
 	doc.Greeting = pop3Text(text)
 	timestamp := pop3Timestamp(text)
@@ -479,9 +479,9 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return nil, err
 		}
 		if !answer.ok {
-			return nil, pop3Refused("STLS", address.hostPort, answer)
+			return nil, pop3Refused("STLS", address.HostPort, answer)
 		}
-		if err := conn.secure(ctx, cfg, address.host, address.hostPort); err != nil {
+		if err := conn.Secure(ctx, cfg, address.Host, address.HostPort); err != nil {
 			return nil, err
 		}
 		doc.TLS, doc.StartTLS = true, true
@@ -492,9 +492,9 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	if c.Request.Username != "" {
 		if !doc.TLS && !c.Request.AllowPlaintext {
-			return nil, fmt.Errorf("the server %s offers no STLS, and the account's credential is not sent over a connection that is not TLS; use pop3s://, or request.allow_plaintext for a server that has none", address.hostPort)
+			return nil, fmt.Errorf("the server %s offers no STLS, and the account's credential is not sent over a connection that is not TLS; use pop3s://, or request.allow_plaintext for a server that has none", address.HostPort)
 		}
-		mechanism, err := s.login(c, password, timestamp, doc.Capabilities, doc.SASL, known, address.hostPort)
+		mechanism, err := s.login(c, password, timestamp, doc.Capabilities, doc.SASL, known, address.HostPort)
 		if err != nil {
 			return nil, err
 		}
@@ -504,20 +504,20 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return nil, err
 		}
 		if !answer.ok {
-			return nil, pop3Refused("STAT", address.hostPort, answer)
+			return nil, pop3Refused("STAT", address.HostPort, answer)
 		}
 		fields := strings.Fields(answer.text)
 		if len(fields) < 2 {
-			return nil, model.Errorf("the server %s answered STAT with %s, which is no count of messages and their size", address.hostPort, model.Quoted(answer.text))
+			return nil, model.Errorf("the server %s answered STAT with %s, which is no count of messages and their size", address.HostPort, model.Quoted(answer.text))
 		}
 		messages, errMessages := strconv.ParseInt(fields[0], 10, 64)
 		size, errSize := strconv.ParseInt(fields[1], 10, 64)
 		if errMessages != nil || errSize != nil || messages < 0 || size < 0 {
-			return nil, model.Errorf("the server %s answered STAT with %s, which is no count of messages and their size", address.hostPort, model.Quoted(answer.text))
+			return nil, model.Errorf("the server %s answered STAT with %s, which is no count of messages and their size", address.HostPort, model.Quoted(answer.text))
 		}
 		doc.Messages, doc.SizeBytes = &messages, &size
 		if pop3Request(c).List {
-			if doc.LargestBytes, err = s.largest(address.hostPort); err != nil {
+			if doc.LargestBytes, err = s.largest(address.HostPort); err != nil {
 				return nil, err
 			}
 		}
@@ -527,9 +527,9 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if err != nil {
 		return nil, err
 	}
-	resp := jsonBody(body, target, c, start)
-	if state := conn.tlsState(); state != nil {
-		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: tlsConnectionOf(state)}
+	resp := JSONBody(body, target, c, start)
+	if state := conn.TLSState(); state != nil {
+		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: TLSConnectionOf(state)}
 	}
 	return resp, nil
 }

@@ -30,14 +30,6 @@ import (
 
 const getStats = grpctest.Service + "/GetStats"
 
-// A grpc collector's placeholders are in its message and its metadata
-// values.
-func init() {
-	ownPlaceholders[RequestTypeGRPC] = func(c *model.Collector) {
-		c.Request.Own = GRPCConfig{Message: `{"a": {{param_message:x|json}}}`, Metadata: map[string]string{"x-set": "{{param_metadata:x}}"}}
-	}
-}
-
 // editGRPC edits a grpc collector's own keys.
 func editGRPC(c *model.Collector, edit func(*GRPCConfig)) {
 	r := grpcRequest(c)

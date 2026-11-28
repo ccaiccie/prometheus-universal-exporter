@@ -521,7 +521,7 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 	if err != nil {
 		return nil, fmt.Errorf("the API server's CA or the client certificate: %w", err)
 	}
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	l := &kubernetesListing{c: c, conn: conn, client: client, token: token, limit: limit, maxObjects: kubernetesMaxObjects(c), items: make([][]json.RawMessage, len(namespaces))}
 	err = kubernetesEach(ctx, len(namespaces), func(ctx context.Context, i int) error {
 		if err := l.list(ctx, i, namespaces[i]); err != nil {
@@ -544,7 +544,7 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 	if int64(len(body)) > limit {
 		return nil, model.MarkError(fmt.Errorf("the document of the listing of %s is %d bytes, more than the response limit, %d bytes; narrow the listing, or raise max_response_bytes", kubernetesRequest(c).Resource, len(body), limit), model.ErrLimitExceeded)
 	}
-	return jsonBody(body, target, c, start), nil
+	return JSONBody(body, target, c, start), nil
 }
 
 // kubernetesEach runs do for 0 to n-1, kubernetesConcurrency at a time. The
@@ -563,7 +563,7 @@ func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i i
 	)
 	turns := make(chan struct{}, kubernetesConcurrency)
 	started := 0
-	var panicked goroutinePanics
+	var panicked GoroutinePanics
 	for i := range n {
 		select {
 		case turns <- struct{}{}:
@@ -577,7 +577,7 @@ func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i i
 		go func() {
 			defer wg.Done()
 			defer func() { <-turns }()
-			defer panicked.keep()
+			defer panicked.Keep()
 			if err := do(ctx, i); err != nil {
 				mu.Lock()
 				if first == nil {
@@ -589,7 +589,7 @@ func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i i
 		}()
 	}
 	wg.Wait()
-	panicked.raise()
+	panicked.Raise()
 	if first == nil && started < n {
 		// The scrape's own context ended before every one was begun.
 		return context.Cause(ctx)
@@ -1132,7 +1132,7 @@ func checkKubernetesFiles(c *model.Collector, t *model.StaticTarget) []string {
 	}
 	var warnings []string
 	if file := kubernetesRequest(c).KubeletCAFile; file != "" {
-		if _, err := tlsConfig(model.TLSConfig{CAFile: file}); err != nil {
+		if _, err := TLSConfigOf(model.TLSConfig{CAFile: file}); err != nil {
 			warnings = append(warnings, fmt.Sprintf("collector %q: request.kubelet_ca_file: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
 		}
 	}
@@ -1144,7 +1144,7 @@ func checkKubernetesFiles(c *model.Collector, t *model.StaticTarget) []string {
 			warnings = append(warnings, fmt.Sprintf("collector %q: request.bearer_token_file: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
 		}
 	}
-	if _, err := tlsConfig(c.Request.TLS); err != nil {
+	if _, err := TLSConfigOf(c.Request.TLS); err != nil {
 		warnings = append(warnings, fmt.Sprintf("collector %q: request.tls: %v; a scrape would fail on it now (the files are read at each scrape, so one put in place later is used then)", c.Name, err))
 	}
 	return warnings

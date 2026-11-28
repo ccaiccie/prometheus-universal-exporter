@@ -277,8 +277,8 @@ func checkRequestParamsBeforeLabels(c *model.Collector, overrides RequestOverrid
 			return nil, err
 		}
 	}
-	for _, f := range requestTemplates(c, overrides) {
-		if _, err := f.render(overrides.Params); err != nil {
+	for _, f := range RequestTemplates(c, overrides) {
+		if _, err := f.Render(overrides.Params); err != nil {
 			return nil, err
 		}
 	}
@@ -305,8 +305,8 @@ func requestParamNamesBefore(c *model.Collector, overrides RequestOverrides) (ma
 			used[p.Name] = true
 		}
 	}
-	for _, f := range requestTemplates(c, overrides) {
-		placeholders, err := f.parse()
+	for _, f := range RequestTemplates(c, overrides) {
+		placeholders, err := f.Parse()
 		if err != nil {
 			return nil, err
 		}

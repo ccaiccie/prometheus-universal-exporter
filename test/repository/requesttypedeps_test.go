@@ -187,7 +187,7 @@ func TestCIBuildsEveryOptInRequestType(t *testing.T) {
 				t.Errorf("%s builds the opt-in request types %v, but the tree's are %v", c.file, listed, want)
 			}
 		}
-		for _, run := range []string{`go vet -tags "` + c.dollar + `tags"`, `go test -count=1 -tags "` + c.dollar + `tags" ./test/repository/ ./internal/fetch/`, `golangci-lint run --build-tags "` + c.dollar + `tags"`} {
+		for _, run := range []string{`go vet -tags "` + c.dollar + `tags"`, `go test -count=1 -tags "` + c.dollar + `tags" ./test/repository/ ./internal/fetch/...`, `golangci-lint run --build-tags "` + c.dollar + `tags"`} {
 			guarded := false
 			for _, line := range strings.Split(text, "\n") {
 				if optInTypeBuild.MatchString(line) && strings.Contains(line, run) && strings.Contains(line, strings.ReplaceAll(optInTypesNone, "$", c.dollar)) {

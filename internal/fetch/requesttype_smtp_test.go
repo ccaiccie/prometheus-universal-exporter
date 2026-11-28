@@ -22,13 +22,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// An smtp collector's placeholders are in its addresses.
-func init() {
-	ownPlaceholders[RequestTypeSMTP] = func(c *model.Collector) {
-		c.Request.Own = SMTPConfig{MailFrom: "{{param_from:a}}@example.com", RcptTo: []string{"{{param_to:b}}@example.com"}}
-	}
-}
-
 // smtpStub is a mail server as the tests need one: it greets, answers EHLO
 // with its extensions, begins TLS on STARTTLS, takes the account user and
 // pass by PLAIN and LOGIN and the token by XOAUTH2, takes any sender and
@@ -283,7 +276,7 @@ func TestAnSMTPChallengeIsAnsweredAsItWasWritten(t *testing.T) {
 		"reads as a credential": "xxpassword==",
 		"longer than a failure": base64.StdEncoding.EncodeToString([]byte("<" + strings.Repeat("9", 2400) + "@mail.test>")),
 	} {
-		if name == "reads as a credential" && netShown(challenge) == challenge {
+		if name == "reads as a credential" && NetShown(challenge) == challenge {
 			t.Fatalf("%q is shown as it is, and tests nothing", challenge)
 		}
 		s := newSMTPStub(t, func(s *smtpStub) { s.mechanisms, s.challenge = "CRAM-MD5", challenge })

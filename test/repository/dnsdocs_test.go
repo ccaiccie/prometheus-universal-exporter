@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/dns"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -23,8 +23,8 @@ func TestDNSDocumentationExamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, conf)
 	}
-	recordType := func(c int) string { return cfg.Collectors[c].Request.Own.(fetch.DNSConfig).RecordType }
-	if len(cfg.Collectors) != 7 || recordType(0) != "MX" || recordType(2) != "TXT" || recordType(4) != "SOA" || recordType(5) != "RRSIG" || cfg.Collectors[6].Request.Own.(fetch.DNSConfig).Transport != "tls" {
+	recordType := func(c int) string { return cfg.Collectors[c].Request.Own.(dns.DNSConfig).RecordType }
+	if len(cfg.Collectors) != 7 || recordType(0) != "MX" || recordType(2) != "TXT" || recordType(4) != "SOA" || recordType(5) != "RRSIG" || cfg.Collectors[6].Request.Own.(dns.DNSConfig).Transport != "tls" {
 		t.Errorf("collectors %+v", cfg.Collectors)
 	}
 	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 5m\ntargets:\n")))

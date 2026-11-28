@@ -56,8 +56,8 @@ func checkRequestParamsBefore(c *model.Collector, overrides RequestOverrides) (u
 			return nil, err
 		}
 	}
-	for _, f := range requestTemplates(c, overrides) {
-		if _, err := f.render(overrides.Params); err != nil {
+	for _, f := range RequestTemplates(c, overrides) {
+		if _, err := f.Render(overrides.Params); err != nil {
 			return nil, err
 		}
 	}

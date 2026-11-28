@@ -175,9 +175,9 @@ func spanTraced(ctx context.Context) bool {
 	return ok && t.spans
 }
 
-// tracePhases records phases on the last request recorded, the one being
+// TracePhases records phases on the last request recorded, the one being
 // sent, unless it has them already.
-func tracePhases(ctx context.Context, phases []TracedPhase) {
+func TracePhases(ctx context.Context, phases []TracedPhase) {
 	if len(phases) == 0 {
 		return
 	}
@@ -217,8 +217,8 @@ func (t *RequestTrace) Requests() []TracedRequest {
 	return append([]TracedRequest(nil), t.requests...)
 }
 
-// traceRequest records a request about to be sent.
-func traceRequest(ctx context.Context, method, url string, header http.Header, host string, redirect bool) {
+// TraceRequest records a request about to be sent.
+func TraceRequest(ctx context.Context, method, url string, header http.Header, host string, redirect bool) {
 	TraceRequestAt(ctx, method, url, header, host, redirect)
 }
 
@@ -232,7 +232,7 @@ type TracedAt struct {
 	i int
 }
 
-// TraceRequestAt records a request about to be sent, as traceRequest does,
+// TraceRequestAt records a request about to be sent, as TraceRequest does,
 // and returns where it is recorded.
 func TraceRequestAt(ctx context.Context, method, url string, header http.Header, host string, redirect bool) TracedAt {
 	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
@@ -282,7 +282,7 @@ func (a TracedAt) edit(edit func(r *TracedRequest)) {
 }
 
 // phases records the request's phases, unless it has them already
-// (tracePhases).
+// (TracePhases).
 func (a TracedAt) phases(phases []TracedPhase) {
 	if len(phases) > 0 {
 		a.edit(func(r *TracedRequest) {
@@ -340,9 +340,9 @@ func traceWait(ctx context.Context, wait string) {
 	}
 }
 
-// traceOutcome records how the last request recorded ended, unless its end
+// TraceOutcome records how the last request recorded ended, unless its end
 // is recorded already.
-func traceOutcome(ctx context.Context, outcome string) {
+func TraceOutcome(ctx context.Context, outcome string) {
 	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
@@ -358,9 +358,9 @@ func traceOutcome(ctx context.Context, outcome string) {
 	}
 }
 
-// traceFailedOutcome is traceOutcome of a request that failed: it got no
+// TraceFailedOutcome is TraceOutcome of a request that failed: it got no
 // answer, or lost its connection before one (TracedRequest.Failed).
-func traceFailedOutcome(ctx context.Context, outcome string) {
+func TraceFailedOutcome(ctx context.Context, outcome string) {
 	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
@@ -370,10 +370,10 @@ func traceFailedOutcome(ctx context.Context, outcome string) {
 		t.requests[n-1].Failed = true
 	}
 	t.mu.Unlock()
-	traceOutcome(ctx, outcome)
+	TraceOutcome(ctx, outcome)
 }
 
-// traceHTTPOutcome is traceOutcome of an HTTP answer, whose status it
+// traceHTTPOutcome is TraceOutcome of an HTTP answer, whose status it
 // records too.
 func traceHTTPOutcome(ctx context.Context, resp *http.Response) {
 	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
@@ -385,7 +385,7 @@ func traceHTTPOutcome(ctx context.Context, resp *http.Response) {
 		t.requests[n-1].Status = resp.StatusCode
 	}
 	t.mu.Unlock()
-	traceOutcome(ctx, resp.Status)
+	TraceOutcome(ctx, resp.Status)
 }
 
 // traceAttempt records which attempt under request.retry the last request

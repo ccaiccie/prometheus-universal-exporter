@@ -159,10 +159,10 @@ func TestATargetOfATokenCollectorNamesItsMailbox(t *testing.T) {
 			}
 		}
 		overrides := RequestOverrides{Username: "other@example.com"}
-		if got := withTargetAccount(withToken, overrides); got.Request.Username != "other@example.com" || withToken.Request.Username != "me@example.com" {
+		if got := WithTargetAccount(withToken, overrides); got.Request.Username != "other@example.com" || withToken.Request.Username != "me@example.com" {
 			t.Errorf("%s: a scrape of the target logs in to %q, and the collector is left with %q", typ, got.Request.Username, withToken.Request.Username)
 		}
-		if got := withTargetAccount(withPassword, overrides); got.Request.Username != "me@example.com" {
+		if got := WithTargetAccount(withPassword, overrides); got.Request.Username != "me@example.com" {
 			t.Errorf("%s: under a password login the target's name alone logs in to %q", typ, got.Request.Username)
 		}
 	}

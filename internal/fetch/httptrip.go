@@ -172,12 +172,12 @@ type TLSConnection struct {
 	SubjectCN, IssuerCN string
 }
 
-// tlsConnectionOf returns what state says about the connection a request
+// TLSConnectionOf returns what state says about the connection a request
 // was answered on, or nil for a request over plain HTTP. Through an
 // https:// proxy, the state is the target's handshake through the tunnel.
 // There is none for a plain HTTP target: the proxy's own connection is
 // handed to the transport as no TLS connection (proxyTLSDialer).
-func tlsConnectionOf(state *tls.ConnectionState) *TLSConnection {
+func TLSConnectionOf(state *tls.ConnectionState) *TLSConnection {
 	if state == nil {
 		return nil
 	}
@@ -253,7 +253,7 @@ type tripTrace struct {
 	remote net.Addr
 	// ctx is the context of the trip's requests. Its request trace (an
 	// exported trip's spans or a debug run's) is given each request's
-	// phases (tracePhases) once they are known: at the answer's first
+	// phases (TracePhases) once they are known: at the answer's first
 	// byte, or when the request failed before it (recordPhases).
 	ctx context.Context
 	// at, when set, is the request the trace times, recorded by
@@ -310,7 +310,7 @@ func (t *tripTrace) record(phases []TracedPhase) {
 		t.at.phases(phases)
 		return
 	}
-	tracePhases(t.ctx, phases)
+	TracePhases(t.ctx, phases)
 }
 
 // hooks returns the trace's hooks. A phase is recorded only before the
@@ -413,7 +413,7 @@ func (t *tripTrace) trip(resp *http.Response, start, end time.Time) *HTTPTrip {
 		trip.RemoteIP = remoteIP(t.remote)
 		t.mu.Unlock()
 	}
-	trip.TLSConnection = tlsConnectionOf(resp.TLS)
+	trip.TLSConnection = TLSConnectionOf(resp.TLS)
 	if resp.Request != nil {
 		trip.URL, trip.Redirects = resp.Request.URL, redirectsTo(resp.Request)
 	}

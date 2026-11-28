@@ -168,8 +168,8 @@ func TestAClockPlaceholderIsFoundWhereAParameterIs(t *testing.T) {
 	if len(found) != 3 || found[0].Clock == nil || found[0].Filter != "json" || found[1].Clock == nil || found[2].Clock != nil {
 		t.Fatalf("found %+v", found)
 	}
-	f := templateField{where: "request.body", text: `{"day": {{date:-1d|json}}, "at": {{unix|number}}}`, kind: "body"}
-	got, err := f.render(nil)
+	f := TemplateField{Where: "request.body", Text: `{"day": {{date:-1d|json}}, "at": {{unix|number}}}`, Kind: "body"}
+	got, err := f.Render(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -97,7 +97,7 @@ func TestARequestBlockRefusesAnUnknownKeyAndAWrongKind(t *testing.T) {
 		switch {
 		case entry.GoType == "string":
 			document, want = "[x]", "line 4: cannot unmarshal !!seq into string"
-		case strings.HasPrefix(entry.GoType, "[]fetch."):
+		case strings.HasPrefix(entry.GoType, "[]") && strings.Contains(entry.GoType, "."):
 			// An entry of a list of the type's own, such as redis's
 			// commands, named as a build with the type names it.
 			document, want = "[x]", "line 4: cannot unmarshal !!str `x` into "+strings.TrimPrefix(entry.GoType, "[]")

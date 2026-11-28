@@ -156,24 +156,24 @@ func init() {
 		},
 		CheckFiles: checkGRPCFiles,
 	})
-	templateFilterRules[grpcMessageKind] = grpcMessageFilter
+	TemplateFilterRules[grpcMessageKind] = grpcMessageFilter
 	// The message probe parameter replaces request.message whole.
 	templateReplacers[grpcMessageKind] = func(overrides RequestOverrides) bool { return overrides.Message != nil }
 }
 
 // grpcMessageKind is the kind of templated field of a grpc collector's
-// request.message (templateFilterRules): it takes the body's filters and is
+// request.message (TemplateFilterRules): it takes the body's filters and is
 // written as the body is, but only by the filters that write JSON.
 const grpcMessageKind = "message"
 
 // grpcMessageField is a grpc collector's message as a templated field.
-func grpcMessageField(text string) templateField {
-	return templateField{"request.message", text, grpcMessageKind}
+func grpcMessageField(text string) TemplateField {
+	return TemplateField{"request.message", text, grpcMessageKind}
 }
 
 // grpcMessageFilter says why a placeholder of a message may not have its
 // filter: a message is JSON, so only the filters that write JSON apply.
-func grpcMessageFilter(where string, p pathPlaceholder) error {
+func grpcMessageFilter(where string, p PathPlaceholder) error {
 	switch p.Filter {
 	case "", "json", "number", "raw":
 		return nil
@@ -270,7 +270,7 @@ func validateGRPCRequest(x *model.Collector) error {
 		return fmt.Errorf("collector %q request.accept_codes %s", x.Name, strings.Replace(err.Error(), "never retried", "always accepted", 1))
 	}
 	// The placeholders of the message and the metadata values.
-	for _, f := range requestTemplates(x, RequestOverrides{}) {
+	for _, f := range RequestTemplates(x, RequestOverrides{}) {
 		if err := f.check(); err != nil {
 			return fmt.Errorf("collector %q: %w", x.Name, err)
 		}
@@ -361,7 +361,7 @@ func messageForCheck(text string) (message string, typed bool, err error) {
 		return "{}", true, nil
 	}
 	f := grpcMessageField(text)
-	placeholders, err := f.parse()
+	placeholders, err := f.Parse()
 	if err != nil {
 		return "", false, err
 	}
@@ -410,7 +410,7 @@ func checkGRPCMetadata(metadata map[string]string, templated, credentials bool) 
 		if templated && HasPathParams(value) {
 			continue
 		}
-		if err := checkHeaderValue(value); err != nil {
+		if err := CheckHeaderValue(value); err != nil {
 			return fmt.Errorf("%s %w", key, err)
 		}
 	}
@@ -496,7 +496,7 @@ func checkGRPCTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 
 // grpcAddress is a grpc target as it is dialled.
 type grpcAddress struct {
-	// hostPort is the server's host:port, which the connection is made to
+	// HostPort is the server's host:port, which the connection is made to
 	// (grpcConnCache.get) and labels and logs name.
 	hostPort string
 	// tls says grpcs:// asked for TLS; plain says grpc:// asked for
@@ -571,7 +571,7 @@ func checkGRPCTarget(c *model.Collector, target string, _ bool) error {
 // grpcLabel is the url label of a call: grpc://host:port/package.Service/Method,
 // or grpcs:// over TLS.
 func grpcLabel(target string, c *model.Collector, overrides RequestOverrides) (string, error) {
-	c = withTargetAccount(c, overrides)
+	c = WithTargetAccount(c, overrides)
 	a, err := parseGRPCTarget(target)
 	if err != nil {
 		return "", err
@@ -600,7 +600,7 @@ func grpcDisplay(target string) string {
 // block replaces the collector's. Connections are kept by TLS settings
 // (grpcConnKey), so targets with their own blocks share no connection.
 func fetchGRPC(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error) {
-	return callGRPC(ctx, target, withTargetAccount(c, overrides), overrides, forwarded)
+	return callGRPC(ctx, target, WithTargetAccount(c, overrides), overrides, forwarded)
 }
 
 // checkGRPCFiles reads the tls block's files the way a connection reads
@@ -608,7 +608,7 @@ func fetchGRPC(ctx context.Context, target string, c *model.Collector, overrides
 // own. Loading the configuration reads none of them, since a file may be
 // mounted after the exporter starts.
 func checkGRPCFiles(c *model.Collector, t *model.StaticTarget) []string {
-	return accountFileWarnings(c, t)
+	return AccountFileWarnings(c, t)
 }
 
 // grpcSchemaRule is what a grpc collector's request requires, matching the
@@ -644,14 +644,14 @@ func grpcSchemaRule() map[string]any {
 // grpcTemplates are a grpc collector's message, which takes the body's
 // filters that write JSON (grpcMessageKind), unless the probe replaced it,
 // and its metadata values, which take the header rule.
-func grpcTemplates(c *model.Collector, overrides RequestOverrides) []templateField {
-	var out []templateField
+func grpcTemplates(c *model.Collector, overrides RequestOverrides) []TemplateField {
+	var out []TemplateField
 	if overrides.Message == nil && HasPathParams(grpcRequest(c).Message) {
 		out = append(out, grpcMessageField(grpcRequest(c).Message))
 	}
 	for _, name := range model.SortedKeys(grpcRequest(c).Metadata) {
 		if value := grpcRequest(c).Metadata[name]; HasPathParams(value) {
-			out = append(out, templateField{"request.metadata." + name, value, "header"})
+			out = append(out, TemplateField{"request.metadata." + name, value, "header"})
 		}
 	}
 	return out

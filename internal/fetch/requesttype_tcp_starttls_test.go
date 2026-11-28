@@ -352,7 +352,7 @@ func TestATCPSTARTTLSIsCheckedAtLoad(t *testing.T) {
 }
 
 // With starttls: ftp, the 120 replies an FTP server may say before its 220
-// are read past (readStartTLSGreeting): request.greeting is matched against
+// are read past (ReadStartTLSGreeting): request.greeting is matched against
 // the 220 greeting alone, which is also the greeting the answer holds, and
 // the debug report shows all the server said.
 func TestATCPFTPSTARTTLSWaitsThroughA120(t *testing.T) {

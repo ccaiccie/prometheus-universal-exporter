@@ -670,7 +670,7 @@ const maxReflectionFiles = 4096
 // real service's files, so the floor bounds a hostile server as well as the
 // limit does. A collector that raises the limit above it raises this too.
 func reflectionLimit(c *model.Collector) int64 {
-	return max(responseLimit(c), defaultResponseLimit)
+	return max(ResponseLimit(c), defaultResponseLimit)
 }
 
 // files returns the service's files, asking the server when no answer is

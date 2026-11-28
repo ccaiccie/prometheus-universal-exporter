@@ -136,7 +136,7 @@ func init() {
 			"http_exporter_sshexec_limit_waits_total", "http_exporter_sshexec_limit_failures_total",
 		},
 	})
-	templateEscapers[sshExecWordKind] = escapeSSHExecValue
+	TemplateEscapers[sshExecWordKind] = escapeSSHExecValue
 	templateLeadRules[sshExecWordKind] = sshExecLeadRule
 	templateFilledRules[sshExecWordKind] = sshExecDotDotRule
 }
@@ -182,7 +182,7 @@ func (sshExecRequester) Display(target string) string {
 const sshExecMethod = "EXEC"
 
 // sshExecWordKind is the kind of templated field an argument of the
-// command is (templateEscapers).
+// command is (TemplateEscapers).
 const sshExecWordKind = "shell_word"
 
 // sshExecStderrBytes is how much of what a command writes to stderr is
@@ -224,7 +224,7 @@ func validateSSHExecRequest(x *model.Collector) error {
 		if i == 0 {
 			continue
 		}
-		placeholders, err := (templateField{fmt.Sprintf("request.command[%d]", i), word, sshExecWordKind}).parse()
+		placeholders, err := (TemplateField{fmt.Sprintf("request.command[%d]", i), word, sshExecWordKind}).Parse()
 		if err != nil {
 			return fmt.Errorf("collector %q %w", x.Name, err)
 		}
@@ -249,7 +249,7 @@ func validateSSHExecRequest(x *model.Collector) error {
 		// And so are the defaults together (sshExecDotDotRule), where every
 		// placeholder of the argument has one.
 		if defaults > 0 && defaults == len(placeholders) {
-			field := templateField{fmt.Sprintf("request.command[%d], as its placeholders' defaults fill it", i), word, sshExecWordKind}
+			field := TemplateField{fmt.Sprintf("request.command[%d], as its placeholders' defaults fill it", i), word, sshExecWordKind}
 			if _, err := field.renderParsed(placeholders, nil); err != nil {
 				return fmt.Errorf("collector %q %w", x.Name, err)
 			}
@@ -287,11 +287,11 @@ func checkSSHExecProgram(program string) error {
 
 // sshExecTemplates are the arguments of a collector's command that hold a
 // placeholder.
-func sshExecTemplates(c *model.Collector, _ RequestOverrides) []templateField {
-	var out []templateField
+func sshExecTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+	var out []TemplateField
 	for i, word := range sshExecRequest(c).Command {
 		if i > 0 && HasPathParams(word) {
-			out = append(out, templateField{fmt.Sprintf("request.command[%d]", i), word, sshExecWordKind})
+			out = append(out, TemplateField{fmt.Sprintf("request.command[%d]", i), word, sshExecWordKind})
 		}
 	}
 	return out
@@ -323,7 +323,7 @@ func hasDotDot(value string) bool {
 // {{param_a}}{{param_b}}, or . after a dot the configuration wrote, as in
 // .{{param_a}}. A .. the configuration writes itself, as in
 // ../{{param_file}}, is the configuration's own and not refused here.
-func sshExecDotDotRule(where, text string, placeholders []pathPlaceholder, filled string) error {
+func sshExecDotDotRule(where, text string, placeholders []PathPlaceholder, filled string) error {
 	var written strings.Builder
 	previous := 0
 	for _, p := range placeholders {
@@ -371,7 +371,7 @@ func sshExecWords(c *model.Collector, params map[string]string) ([]string, error
 			words[i] = word
 			continue
 		}
-		filled, err := templateField{fmt.Sprintf("request.command[%d]", i), word, sshExecWordKind}.render(params)
+		filled, err := TemplateField{fmt.Sprintf("request.command[%d]", i), word, sshExecWordKind}.Render(params)
 		if err != nil {
 			return nil, err
 		}
@@ -492,9 +492,9 @@ func (r *sshExecRun) outcome() string {
 // and to stderr, never what it wrote, which the outcome quotes.
 func (r *sshExecRun) facts() []TraceFact {
 	return []TraceFact{
-		intFact("process.exit.code", r.status),
-		intFact("sshexec.stdout.bytes", len(r.stdout)),
-		intFact("sshexec.stderr.bytes", len(r.stderr)),
+		IntFact("process.exit.code", r.status),
+		IntFact("sshexec.stdout.bytes", len(r.stdout)),
+		IntFact("sshexec.stderr.bytes", len(r.stderr)),
 	}
 }
 
@@ -527,7 +527,7 @@ func sshExecFailure(c *model.Collector, hostPort string, r *sshExecRun) error {
 // request was written is never sent again, since the host may have run it.
 // shown is what a debug probe's request section shows of the host.
 func (c *sshConnCache) run(ctx context.Context, key sshConnKey, x *model.Collector, line, shown string) (*sshExecRun, error) {
-	limit := responseLimit(x)
+	limit := ResponseLimit(x)
 	for attempt := 0; ; attempt++ {
 		entry, reused, err := c.get(ctx, key, x.Name, x.Request.MaxOpenConnections)
 		traceSSH(ctx, sshExecMethod, key, shown, http.Header{"Ssh-Command": {model.CutTo(line, model.MaxFailureBytes, false)}}, entry, reused, err)
@@ -558,20 +558,20 @@ func (c *sshConnCache) run(ctx context.Context, key sshConnKey, x *model.Collect
 		case <-ctx.Done():
 			c.abandonExec(entry, es, done)
 			err = fmt.Errorf("running the command on %s: %w", key.address, ctx.Err())
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
 		if result.err != nil && !result.started && attempt == 0 && ctx.Err() == nil && entry.lostExec(result.err) {
 			c.drop(entry, "lost")
-			traceFailedOutcome(ctx, "the connection was lost: "+result.err.Error())
+			TraceFailedOutcome(ctx, "the connection was lost: "+result.err.Error())
 			continue
 		}
 		if result.err != nil {
-			traceFailedOutcome(ctx, "error: "+result.err.Error())
+			TraceFailedOutcome(ctx, "error: "+result.err.Error())
 			return nil, result.err
 		}
-		traceOutcome(ctx, result.run.outcome())
-		traceFacts(ctx, result.run.facts()...)
+		TraceOutcome(ctx, result.run.outcome())
+		TraceFacts(ctx, result.run.facts()...)
 		return result.run, nil
 	}
 }

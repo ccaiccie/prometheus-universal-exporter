@@ -206,7 +206,7 @@ func (c *grpcConnCache) get(key grpcConnKey, now time.Time) (*grpcConnEntry, err
 	phases := &grpcPhases{}
 	creds := insecure.NewCredentials()
 	if key.tls {
-		cfg, err := tlsConfig(key.settings)
+		cfg, err := TLSConfigOf(key.settings)
 		if err != nil {
 			return nil, err
 		}
@@ -393,9 +393,9 @@ func grpcPolicyDialer(policy *TargetPolicy, hostPort string, refused *atomic.Poi
 		if !ok {
 			return conn, nil
 		}
-		nameAllowed, err := policy.checkName(host)
+		nameAllowed, err := policy.CheckName(host)
 		if err == nil {
-			err = policy.checkAddr(host, connected, nameAllowed)
+			err = policy.CheckAddr(host, connected, nameAllowed)
 		}
 		if err != nil {
 			_ = conn.Close()

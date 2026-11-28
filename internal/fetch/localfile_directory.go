@@ -293,7 +293,7 @@ func readSourceDirectory(src fileSource, c *model.Collector, dir string, progres
 
 	// Which files are read is decided from their sizes, in name order, before
 	// any is read, so the choice does not depend on which read finishes first.
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	budget := int64(c.Request.MaxTotalBytes)
 	type pick struct {
 		index int
@@ -339,7 +339,7 @@ func readSourceDirectory(src fileSource, c *model.Collector, dir string, progres
 	slack := (budget - reserved) / int64(max(len(picks), 1))
 	work := make(chan pick)
 	var wg sync.WaitGroup
-	var panicked goroutinePanics
+	var panicked GoroutinePanics
 	for range min(localFileDirectoryWorkers, len(picks)) {
 		wg.Add(1)
 		go func() {
@@ -348,7 +348,7 @@ func readSourceDirectory(src fileSource, c *model.Collector, dir string, progres
 			// of the work so that whoever hands it out is not left waiting.
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					panicked.hold(recovered)
+					panicked.Hold(recovered)
 					for range work {
 					}
 				}
@@ -383,7 +383,7 @@ func readSourceDirectory(src fileSource, c *model.Collector, dir string, progres
 	}
 	close(work)
 	wg.Wait()
-	panicked.raise()
+	panicked.Raise()
 	return nil
 }
 

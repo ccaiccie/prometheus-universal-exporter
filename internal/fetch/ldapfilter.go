@@ -396,18 +396,18 @@ func isHexDigit(c byte) bool {
 
 // ldapMarked is text with each of its placeholders replaced with
 // ldapPlaceholderMark, for a check of where they stand.
-func ldapMarked(f templateField) (string, error) {
-	placeholders, err := f.parse()
+func ldapMarked(f TemplateField) (string, error) {
+	placeholders, err := f.Parse()
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	previous := 0
 	for _, p := range placeholders {
-		b.WriteString(f.text[previous:p.start])
+		b.WriteString(f.Text[previous:p.start])
 		b.WriteRune(ldapPlaceholderMark)
 		previous = p.end
 	}
-	b.WriteString(f.text[previous:])
+	b.WriteString(f.Text[previous:])
 	return b.String(), nil
 }

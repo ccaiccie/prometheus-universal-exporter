@@ -130,10 +130,10 @@ func init() {
 		CheckTargetRequest: checkNetTargetLogin,
 		SchemaRule:         netAuthSchemaRule,
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			return append(accountFileWarnings(c, t), xoauth2FileWarnings(c, t)...)
+			return append(AccountFileWarnings(c, t), xoauth2FileWarnings(c, t)...)
 		},
 	})
-	templateEscapers[imapMailboxKind] = func(where, name, value string) (string, error) {
+	TemplateEscapers[imapMailboxKind] = func(where, name, value string) (string, error) {
 		if strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 			return "", fmt.Errorf("%s: the value of %s holds a control character, which a mailbox's name written into a command may not", where, name)
 		}
@@ -143,7 +143,7 @@ func init() {
 	// (Validate). There it is one string whatever it holds, except for what
 	// ends the string and what a search sent without a charset may not hold.
 	// So no probe adds a criterion to a search.
-	templateEscapers[imapSearchKind] = func(where, name, value string) (string, error) {
+	TemplateEscapers[imapSearchKind] = func(where, name, value string) (string, error) {
 		if strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r >= 0x7f || r == '"' || r == '\\' }) {
 			return "", fmt.Errorf("%s: the value of %s holds a double quote, a backslash or a character that is not printable ASCII, which a search's quoted text may not take from a probe", where, name)
 		}
@@ -156,7 +156,7 @@ type imapRequester struct{}
 
 // Validate checks an imap collector's request.
 func (imapRequester) Validate(x *model.Collector) error {
-	if err := checkNetAccount(x); err != nil {
+	if err := CheckNetAccount(x); err != nil {
 		return err
 	}
 	r := &x.Request
@@ -177,7 +177,7 @@ func (imapRequester) Validate(x *model.Collector) error {
 		case strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == 0x7f }):
 			return fmt.Errorf("collector %q request.mailboxes[%d] holds a control character", x.Name, i)
 		}
-		if _, err := (templateField{fmt.Sprintf("request.mailboxes[%d]", i), name, imapMailboxKind}).parse(); err != nil {
+		if _, err := (TemplateField{fmt.Sprintf("request.mailboxes[%d]", i), name, imapMailboxKind}).Parse(); err != nil {
 			return fmt.Errorf("collector %q %w", x.Name, err)
 		}
 	}
@@ -206,13 +206,13 @@ func (imapRequester) Validate(x *model.Collector) error {
 		names[count.Name] = true
 	}
 	for _, field := range imapCountTemplates(own) {
-		placeholders, err := field.parse()
+		placeholders, err := field.Parse()
 		if err != nil {
 			return fmt.Errorf("collector %q %w", x.Name, err)
 		}
 		for _, p := range placeholders {
-			if field.kind == imapSearchKind && p.Clock == nil && !imapWithinQuotes(field.text[:p.start]) {
-				return fmt.Errorf("collector %q %s: {{%s}} is not within double quotes; a probe's value is one quoted string of a search, as in FROM \"{{%s}}\", so that it cannot add a criterion", x.Name, field.where, p.Name, p.Name)
+			if field.Kind == imapSearchKind && p.Clock == nil && !imapWithinQuotes(field.Text[:p.start]) {
+				return fmt.Errorf("collector %q %s: {{%s}} is not within double quotes; a probe's value is one quoted string of a search, as in FROM \"{{%s}}\", so that it cannot add a criterion", x.Name, field.Where, p.Name, p.Name)
 			}
 		}
 	}
@@ -237,51 +237,51 @@ func imapWithinQuotes(before string) bool {
 
 // imapTemplates are the mailboxes of an imap collector and the mailbox and
 // the search of each of its counts, which take placeholders.
-func imapTemplates(c *model.Collector, _ RequestOverrides) []templateField {
+func imapTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
 	own := imapRequest(c)
-	var out []templateField
+	var out []TemplateField
 	for i, name := range own.Mailboxes {
-		out = append(out, templateField{fmt.Sprintf("request.mailboxes[%d]", i), name, imapMailboxKind})
+		out = append(out, TemplateField{fmt.Sprintf("request.mailboxes[%d]", i), name, imapMailboxKind})
 	}
 	return append(out, imapCountTemplates(own)...)
 }
 
 // imapCountTemplates are the templated fields of the counts: of each, its
 // mailbox, INBOX when it names none, and its search, in that order.
-func imapCountTemplates(own IMAPConfig) []templateField {
-	var out []templateField
+func imapCountTemplates(own IMAPConfig) []TemplateField {
+	var out []TemplateField
 	for i, count := range own.Counts {
 		mailbox := count.Mailbox
 		if mailbox == "" {
 			mailbox = "INBOX"
 		}
 		out = append(out,
-			templateField{fmt.Sprintf("request.counts[%d].mailbox", i), mailbox, imapMailboxKind},
-			templateField{fmt.Sprintf("request.counts[%d].search", i), count.Search, imapSearchKind})
+			TemplateField{fmt.Sprintf("request.counts[%d].mailbox", i), mailbox, imapMailboxKind},
+			TemplateField{fmt.Sprintf("request.counts[%d].search", i), count.Search, imapSearchKind})
 	}
 	return out
 }
 
 // CheckTarget checks an imap collector's target.
 func (imapRequester) CheckTarget(_ *model.Collector, target string, _ bool) error {
-	_, err := parseNetTarget("imap", target, imapPorts, false)
+	_, err := ParseNetTarget("imap", target, imapPorts, false)
 	return err
 }
 
 // Label is the url label of an imap request: imap://host:port, or imaps://.
 func (imapRequester) Label(target string, _ *model.Collector, _ RequestOverrides) (string, error) {
-	a, err := parseNetTarget("imap", target, imapPorts, false)
+	a, err := ParseNetTarget("imap", target, imapPorts, false)
 	if err != nil {
 		return "", err
 	}
 	return imapURL(a), nil
 }
 
-func imapURL(a netAddress) string {
-	if a.scheme == "imaps" {
-		return "imaps://" + a.hostPort
+func imapURL(a NetAddress) string {
+	if a.Scheme == "imaps" {
+		return "imaps://" + a.HostPort
 	}
-	return "imap://" + a.hostPort
+	return "imap://" + a.HostPort
 }
 
 // Method is the http_method label of an imap request: how far the session
@@ -295,7 +295,7 @@ func (imapRequester) Method(c *model.Collector, _ RequestOverrides) string {
 
 // Display renders an imap target for logs and labels.
 func (imapRequester) Display(target string) string {
-	return netDisplay("imap", target, imapPorts, false)
+	return NetDisplay("imap", target, imapPorts, false)
 }
 
 // imapMailbox is what the server said of one mailbox. The counts are null
@@ -356,7 +356,7 @@ type imapDocument struct {
 // imapSession is one conversation with a server.
 type imapSession struct {
 	ctx   context.Context
-	conn  *netConn
+	conn  *NetConn
 	label string
 	// left is what the responses may still take of the response limit.
 	left int64
@@ -383,11 +383,11 @@ type imapAnswer struct {
 func (s *imapSession) line() (string, error) {
 	var whole strings.Builder
 	for {
-		part, err := netLine(s.conn.r, s.lineLimit-whole.Len())
+		part, err := NetLine(s.conn.Reader, s.lineLimit-whole.Len())
 		if s.left -= int64(len(part)); s.left < 0 {
 			return "", imapTooLarge()
 		}
-		if errors.Is(err, errNetLineTooLong) {
+		if errors.Is(err, ErrNetLineTooLong) {
 			if s.listed {
 				// The matches of a search, listed past what the responses
 				// may still be.
@@ -399,7 +399,7 @@ func (s *imapSession) line() (string, error) {
 			if errors.Is(err, io.EOF) {
 				err = errors.New("the server closed the connection")
 			}
-			return "", netFailure(s.ctx, err)
+			return "", NetFailure(s.ctx, err)
 		}
 		part = strings.TrimRight(part, "\r\n")
 		open := strings.LastIndexByte(part, '{')
@@ -420,8 +420,8 @@ func (s *imapSession) line() (string, error) {
 			return "", imapTooLarge()
 		}
 		literal := make([]byte, n)
-		if _, err := io.ReadFull(s.conn.r, literal); err != nil {
-			return "", netFailure(s.ctx, err)
+		if _, err := io.ReadFull(s.conn.Reader, literal); err != nil {
+			return "", NetFailure(s.ctx, err)
 		}
 		whole.WriteString(part[:open])
 		whole.WriteString(imapQuoted(string(literal)))
@@ -454,14 +454,14 @@ func (s *imapSession) command(command, shown string) (imapAnswer, error) {
 	s.tag++
 	tag := "a" + strconv.Itoa(s.tag)
 	verb, _, _ := strings.Cut(shown, " ")
-	traceRequest(s.ctx, verb, s.label, http.Header{"Imap-Command": {shown}}, "", false)
+	TraceRequest(s.ctx, verb, s.label, http.Header{"Imap-Command": {shown}}, "", false)
 	failed := func(err error) (imapAnswer, error) {
 		err = fmt.Errorf("%s: %w", verb, err)
-		traceFailedOutcome(s.ctx, "error: "+err.Error())
+		TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return imapAnswer{}, err
 	}
 	if _, err := io.WriteString(s.conn, tag+" "+command+"\r\n"); err != nil {
-		return failed(netFailure(s.ctx, err))
+		return failed(NetFailure(s.ctx, err))
 	}
 	return s.answer(tag, failed)
 }
@@ -488,14 +488,14 @@ func (s *imapSession) answer(tag string, failed func(error) (imapAnswer, error))
 		}
 		rest, ok := strings.CutPrefix(line, tag+" ")
 		if !ok {
-			return failed(model.Errorf("the server answered %s, which is no IMAP response to the command; is the target an IMAP server?", model.Quoted(netShown(line))))
+			return failed(model.Errorf("the server answered %s, which is no IMAP response to the command; is the target an IMAP server?", model.Quoted(NetShown(line))))
 		}
 		answer.status, answer.text, _ = strings.Cut(rest, " ")
-		answer.status, answer.text = strings.ToUpper(answer.status), netShown(answer.text)
+		answer.status, answer.text = strings.ToUpper(answer.status), NetShown(answer.text)
 		if answer.status != "OK" && answer.status != "NO" && answer.status != "BAD" {
-			return failed(model.Errorf("the server answered %s, which is no IMAP response to the command; is the target an IMAP server?", model.Quoted(netShown(line))))
+			return failed(model.Errorf("the server answered %s, which is no IMAP response to the command; is the target an IMAP server?", model.Quoted(NetShown(line))))
 		}
-		traceOutcome(s.ctx, answer.status+" "+answer.text)
+		TraceOutcome(s.ctx, answer.status+" "+answer.text)
 		return answer, nil
 	}
 }
@@ -508,21 +508,21 @@ func imapRefused(what, hostPort string, answer imapAnswer) error {
 // Fetch performs one conversation of an imap collector.
 func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
 	start := time.Now()
-	c = withTargetAccount(c, overrides)
+	c = WithTargetAccount(c, overrides)
 	own := imapRequest(c)
-	address, err := parseNetTarget("imap", target, imapPorts, false)
+	address, err := ParseNetTarget("imap", target, imapPorts, false)
 	if err != nil {
 		return nil, err
 	}
-	implicit := address.scheme == "imaps"
+	implicit := address.Scheme == "imaps"
 	var filled []string
 	for _, field := range imapTemplates(c, overrides) {
-		text, err := field.render(overrides.Params)
+		text, err := field.Render(overrides.Params)
 		if err != nil {
 			return nil, err
 		}
 		if strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("%s is empty once its placeholders are filled", field.where)
+			return nil, fmt.Errorf("%s is empty once its placeholders are filled", field.Where)
 		}
 		filled = append(filled, text)
 	}
@@ -531,17 +531,17 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if len(named) == 0 && c.Request.Username != "" {
 		named = []string{"INBOX"}
 	}
-	ctx, cancel := netBudget(ctx, overrides, imapTimeout)
+	ctx, cancel := NetBudget(ctx, overrides, imapTimeout)
 	defer cancel()
-	password, err := netPassword(c)
+	password, err := NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := netTLSConfig(c, true)
+	cfg, err := NetTLSConfig(c, true)
 	if err != nil {
 		return nil, err
 	}
-	if ctx, err = netGuard(ctx, c, "imap", address.hostPort); err != nil {
+	if ctx, err = NetGuard(ctx, c, "imap", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := imapURL(address)
@@ -549,25 +549,25 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if implicit {
 		first = cfg
 	}
-	traceRequest(ctx, "CONNECT", label, nil, "", false)
-	conn, err := netDial(ctx, address, first)
+	TraceRequest(ctx, "CONNECT", label, nil, "", false)
+	conn, err := NetDial(ctx, address, first)
 	if err != nil {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
-	defer conn.close()
-	s := &imapSession{ctx: ctx, conn: conn, label: label, left: responseLimit(c), lineLimit: imapLineLimit}
+	defer conn.End()
+	s := &imapSession{ctx: ctx, conn: conn, label: label, left: ResponseLimit(c), lineLimit: imapLineLimit}
 	doc := imapDocument{TLS: implicit, Capabilities: []string{}, Mailboxes: []imapMailbox{}, Quota: []imapQuota{}, Counts: []imapCounted{}}
 	greeting, err := s.line()
 	if err != nil {
-		err = fmt.Errorf("reading the greeting of %s: %w", address.hostPort, err)
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		err = fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
-	traceOutcome(ctx, imapText(greeting))
+	TraceOutcome(ctx, imapText(greeting))
 	status, text, _ := strings.Cut(strings.TrimPrefix(greeting, "* "), " ")
 	if !strings.HasPrefix(greeting, "* ") || !strings.EqualFold(status, "OK") {
-		return nil, model.Errorf("the server %s greeted with %s, not * OK: it is no IMAP server, or does not serve this client", address.hostPort, model.Quoted(netShown(greeting)))
+		return nil, model.Errorf("the server %s greeted with %s, not * OK: it is no IMAP server, or does not serve this client", address.HostPort, model.Quoted(NetShown(greeting)))
 	}
 	doc.Greeting = imapText(text)
 	capabilities := func() error {
@@ -576,7 +576,7 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return err
 		}
 		if answer.status != "OK" {
-			return imapRefused("CAPABILITY", address.hostPort, answer)
+			return imapRefused("CAPABILITY", address.HostPort, answer)
 		}
 		doc.Capabilities = imapCapabilities(answer.untagged)
 		return nil
@@ -590,9 +590,9 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return nil, err
 		}
 		if answer.status != "OK" {
-			return nil, imapRefused("STARTTLS", address.hostPort, answer)
+			return nil, imapRefused("STARTTLS", address.HostPort, answer)
 		}
-		if err := conn.secure(ctx, cfg, address.host, address.hostPort); err != nil {
+		if err := conn.Secure(ctx, cfg, address.Host, address.HostPort); err != nil {
 			return nil, err
 		}
 		doc.TLS, doc.StartTLS = true, true
@@ -603,9 +603,9 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	if user := c.Request.Username; user != "" {
 		if !doc.TLS && !c.Request.AllowPlaintext {
-			return nil, fmt.Errorf("the server %s offers no STARTTLS, and the account's password is not sent over a connection that is not TLS; use imaps://, or request.allow_plaintext for a server that has none", address.hostPort)
+			return nil, fmt.Errorf("the server %s offers no STARTTLS, and the account's password is not sent over a connection that is not TLS; use imaps://, or request.allow_plaintext for a server that has none", address.HostPort)
 		}
-		if err := s.login(c, password, doc.Capabilities, address.hostPort); err != nil {
+		if err := s.login(c, password, doc.Capabilities, address.HostPort); err != nil {
 			return nil, err
 		}
 		doc.Authenticated = true
@@ -613,7 +613,7 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		if err := capabilities(); err != nil {
 			return nil, err
 		}
-		if doc.Mailboxes, err = s.mailboxes(named, doc.Capabilities, address.hostPort); err != nil {
+		if doc.Mailboxes, err = s.mailboxes(named, doc.Capabilities, address.HostPort); err != nil {
 			return nil, err
 		}
 		if own.Quota && slices.Contains(doc.Capabilities, "QUOTA") {
@@ -638,16 +638,16 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if err != nil {
 		return nil, err
 	}
-	resp := jsonBody(body, target, c, start)
-	if state := conn.tlsState(); state != nil {
-		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: tlsConnectionOf(state)}
+	resp := JSONBody(body, target, c, start)
+	if state := conn.TLSState(); state != nil {
+		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: TLSConnectionOf(state)}
 	}
 	return resp, nil
 }
 
 // imapText is a greeting as the document and a debug report show it. Its
 // control characters are written as ?, and it is cut where any failure's
-// text is. It is not searched for credentials the way netShown searches,
+// text is. It is not searched for credentials the way NetShown searches,
 // which would read the AUTH=PLAIN of a greeting's capabilities as one. A
 // greeting holds nothing the scrape sent.
 func imapText(text string) string {
@@ -793,13 +793,13 @@ func (s *imapSession) login(c *model.Collector, password string, offered []strin
 // the tagged line of the command it belongs to.
 func (s *imapSession) continued(line, shown string) (imapAnswer, error) {
 	tag := "a" + strconv.Itoa(s.tag)
-	traceRequest(s.ctx, "+", s.label, http.Header{"Imap-Command": {shown}}, "", false)
+	TraceRequest(s.ctx, "+", s.label, http.Header{"Imap-Command": {shown}}, "", false)
 	failed := func(err error) (imapAnswer, error) {
-		traceFailedOutcome(s.ctx, "error: "+err.Error())
+		TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return imapAnswer{}, err
 	}
 	if _, err := io.WriteString(s.conn, line+"\r\n"); err != nil {
-		return failed(netFailure(s.ctx, err))
+		return failed(NetFailure(s.ctx, err))
 	}
 	return s.answer(tag, failed)
 }
@@ -1105,7 +1105,7 @@ func imapListed(line string) (name string, flags []string, ok bool) {
 	}
 	flags = []string{}
 	for _, flag := range imapList(tokens[1]) {
-		flags = append(flags, netShown(flag))
+		flags = append(flags, NetShown(flag))
 	}
 	return imapDecodeName(tokens[3]), flags, true
 }
@@ -1126,7 +1126,7 @@ func imapQuotas(untagged []string) []imapQuota {
 			if err1 != nil || err2 != nil || usage < 0 || limit < 0 {
 				continue
 			}
-			quota := imapQuota{Root: netShown(imapDecodeName(tokens[1])), Resource: netShown(strings.ToUpper(triples[i])), Usage: usage, Limit: limit}
+			quota := imapQuota{Root: NetShown(imapDecodeName(tokens[1])), Resource: NetShown(strings.ToUpper(triples[i])), Usage: usage, Limit: limit}
 			if quota.Resource == "STORAGE" && usage < 1<<52 && limit < 1<<52 {
 				usageBytes, limitBytes := usage*1024, limit*1024
 				quota.UsageBytes, quota.LimitBytes = &usageBytes, &limitBytes

@@ -140,13 +140,14 @@ lint-request-types: lint-version
 		golangci-lint run --enable-only unused --build-tags "$$tags"; \
 	done
 
-# The internal/fetch and repository tests of the build with every opt-in
-# request type, as ci.yml runs them: the opt-in types' tests beside the
+# The tests of internal/fetch, of the request types that are packages
+# within it, and of the repository, of the build with every opt-in request
+# type, as ci.yml runs them: the opt-in types' tests beside the
 # default build's, and their documentation's examples and schema rows,
 # which a build of one type's tests reach only through make. Once and
 # without -race.
 test-opt-in-types:
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/...
 
 # Opt-in: the sql request type against real databases, which the
 # PUE_TEST_POSTGRES, PUE_TEST_MYSQL and PUE_TEST_SQLSERVER variables name

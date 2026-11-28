@@ -135,7 +135,7 @@ func TestAcceptEncodingIsTheExportersOwn(t *testing.T) {
 	if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), `"accept-encoding" may not be set`) {
 		t.Fatalf("err=%v", err)
 	}
-	if err := checkHeaderNames(map[string]string{"Accept-Encoding": "identity"}); err == nil {
+	if err := CheckHeaderNames(map[string]string{"Accept-Encoding": "identity"}); err == nil {
 		t.Fatal("a static target's Accept-Encoding was allowed")
 	}
 

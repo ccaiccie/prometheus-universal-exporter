@@ -30,7 +30,7 @@ import (
 // served stale.
 //
 // Each such goroutine recovers its panic, logs it with its own stack, and
-// hands it to the trip. goroutinePanics keeps it for the goroutine that
+// hands it to the trip. GoroutinePanics keeps it for the goroutine that
 // waits for the others, and raises it there. panicToError turns it into
 // the error of work whose goroutine hands over an error, and
 // FetchCollector raises that on the trip's goroutine. Either way the trip
@@ -46,11 +46,11 @@ func (p *goroutinePanic) Error() string {
 	return "a goroutine of the scrape panicked: " + p.text
 }
 
-// recoveredPanic logs a panic recovered by a goroutine of a trip, with the
+// RecoveredPanic logs a panic recovered by a goroutine of a trip, with the
 // goroutine's stack, which the trip's own recovery no longer has. It
 // returns the panic to be raised on the trip's goroutine. Its text is cut
 // like any failure's, since a panic says whatever its code had at hand.
-func recoveredPanic(recovered any) *goroutinePanic {
+func RecoveredPanic(recovered any) *goroutinePanic {
 	// One raised here already, by a goroutine that waited for others, is
 	// logged and is passed on as it is.
 	if p, ok := recovered.(*goroutinePanic); ok {
@@ -61,25 +61,25 @@ func recoveredPanic(recovered any) *goroutinePanic {
 	return p
 }
 
-// goroutinePanics keeps the first panic of the goroutines a trip waits
+// GoroutinePanics keeps the first panic of the goroutines a trip waits
 // for. Its zero value is ready to use.
-type goroutinePanics struct {
+type GoroutinePanics struct {
 	mu    sync.Mutex
 	first *goroutinePanic
 }
 
-// keep recovers the panic of the goroutine it is deferred in, directly, and
+// Keep recovers the panic of the goroutine it is deferred in, directly, and
 // keeps it for raise.
-func (k *goroutinePanics) keep() {
+func (k *GoroutinePanics) Keep() {
 	if recovered := recover(); recovered != nil {
-		k.hold(recovered)
+		k.Hold(recovered)
 	}
 }
 
-// hold keeps a panic a goroutine recovered itself, when it has more to do
+// Hold keeps a panic a goroutine recovered itself, when it has more to do
 // about it than keep does.
-func (k *goroutinePanics) hold(recovered any) {
-	p := recoveredPanic(recovered)
+func (k *GoroutinePanics) Hold(recovered any) {
+	p := RecoveredPanic(recovered)
 	k.mu.Lock()
 	if k.first == nil {
 		k.first = p
@@ -87,9 +87,9 @@ func (k *goroutinePanics) hold(recovered any) {
 	k.mu.Unlock()
 }
 
-// raise panics, on the goroutine that waited for the others, with the
+// Raise panics, on the goroutine that waited for the others, with the
 // panic kept, if one was.
-func (k *goroutinePanics) raise() {
+func (k *GoroutinePanics) Raise() {
 	k.mu.Lock()
 	p := k.first
 	k.mu.Unlock()
@@ -103,7 +103,7 @@ func (k *goroutinePanics) raise() {
 func panicToError(work func() error) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = recoveredPanic(recovered)
+			err = RecoveredPanic(recovered)
 		}
 	}()
 	return work()

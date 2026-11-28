@@ -48,10 +48,10 @@ const chainParamPrefix = PathParamPrefix + "_"
 // followed by letters, digits and underscores.
 var PathParamName = regexp.MustCompile(`^param_[A-Za-z0-9_]+$`)
 
-// pathPlaceholder is one {{param_name}} or {{param_name:default}} in a path,
+// PathPlaceholder is one {{param_name}} or {{param_name:default}} in a path,
 // or, in a request body, header or query value, the same with a |filter
 // (requesttemplate.go).
-type pathPlaceholder struct {
+type PathPlaceholder struct {
 	Name       string
 	Default    string
 	HasDefault bool
@@ -72,7 +72,7 @@ func HasPathParams(path string) bool {
 // parsePathParams finds the placeholders in a path. The error names the
 // problem precisely because it is reported at startup, against a file someone
 // has to go and edit. In a path, `{{` always opens a placeholder.
-func parsePathParams(path string) ([]pathPlaceholder, error) {
+func parsePathParams(path string) ([]PathPlaceholder, error) {
 	return parsePlaceholders("request.path", path, true, false)
 }
 
@@ -121,7 +121,7 @@ func bindPathParams(path string, params map[string]string) (string, []string, er
 
 // bindParsedPathParams is bindPathParams for a path whose placeholders were
 // found already (parsePathParams).
-func bindParsedPathParams(path string, placeholders []pathPlaceholder, params map[string]string) (string, []string, error) {
+func bindParsedPathParams(path string, placeholders []PathPlaceholder, params map[string]string) (string, []string, error) {
 	var b strings.Builder
 	values := make([]string, 0, len(placeholders))
 	previous := 0
@@ -182,7 +182,7 @@ func applyPathParams(raw string, values []string) string {
 // (labelparams.go).
 //
 // The error names the places where a placeholder of the collector can
-// stand. These are the places of its request type (requestTemplates).
+// stand. These are the places of its request type (RequestTemplates).
 // Otherwise an operator might look in the wrong place: in the body of a
 // graphite collector, which has none, or past the expressions that hold its
 // placeholders.

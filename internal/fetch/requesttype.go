@@ -346,8 +346,8 @@ type RequestType struct {
 	UnusedParams func(c *model.Collector, overrides RequestOverrides, unused string) error
 	// Templates lists the templated parts of a collector's request that are
 	// the type's own, beyond the body, header and query values every type
-	// may hold (requestTemplates). Unset, it has none.
-	Templates func(c *model.Collector, overrides RequestOverrides) []templateField
+	// may hold (RequestTemplates). Unset, it has none.
+	Templates func(c *model.Collector, overrides RequestOverrides) []TemplateField
 	// KeyAdvice maps a key of another type, set on a collector of this type, to
 	// the type's own key that does what the collector meant it for. It is said
 	// after the refusal. For example, ldap's start_tls for the starttls of tcp
@@ -897,7 +897,7 @@ func CheckTargetRequest(t *model.StaticTarget, c *model.Collector) error {
 		return fmt.Errorf("target %q request.accept_status %w", t.Name, err)
 	}
 	if t.Request.IPFamily != nil {
-		if family := *t.Request.IPFamily; family == "" || checkIPFamily(family) != nil {
+		if family := *t.Request.IPFamily; family == "" || CheckIPFamily(family) != nil {
 			return fmt.Errorf("target %q request.ip_family %q is not ip4, ip6, prefer_ip4 or prefer_ip6", t.Name, family)
 		}
 	}
@@ -914,11 +914,11 @@ func CheckTargetRequest(t *model.StaticTarget, c *model.Collector) error {
 			return fmt.Errorf("target %q request.path %w", t.Name, err)
 		}
 	}
-	if err := checkHeaderNames(t.Request.Headers); err != nil {
+	if err := CheckHeaderNames(t.Request.Headers); err != nil {
 		return fmt.Errorf("target %q request.headers %w", t.Name, err)
 	}
 	for _, name := range model.SortedKeys(t.Request.Headers) {
-		if err := checkHeaderValue(t.Request.Headers[name]); err != nil {
+		if err := CheckHeaderValue(t.Request.Headers[name]); err != nil {
 			return fmt.Errorf("target %q request.headers %s %w", t.Name, name, err)
 		}
 	}

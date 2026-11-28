@@ -16,8 +16,8 @@ import "fmt"
 // glob in a Graphite expression, a line break in a header. Such a default
 // could never be sent, so every probe that left the parameter out would fail
 // with a 400 that blames the probe.
-func (f templateField) check() error {
-	placeholders, err := f.parse()
+func (f TemplateField) check() error {
+	placeholders, err := f.Parse()
 	if err != nil {
 		return err
 	}

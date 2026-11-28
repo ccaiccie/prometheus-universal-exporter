@@ -41,7 +41,7 @@ import (
 //
 // A server that starts in plaintext and switches to TLS on request (SMTP on
 // 587, IMAP on 143, POP3 on 110, FTP on 21) is read with starttls. The
-// greeting is read, the protocol's request for TLS is sent (startTLS), and
+// greeting is read, the protocol's request for TLS is sent (StartTLS), and
 // the handshake is made with the tls block's settings, or the defaults
 // without one. Then send is written over TLS.
 //
@@ -153,7 +153,7 @@ func init() {
 			return UnusedParamsIn(c, unused, "its request.send or its label values")
 		},
 		// A target's own tls block, which replaces the collector's whole
-		// (withTargetAccount), is checked as the collector's is.
+		// (WithTargetAccount), is checked as the collector's is.
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return checkTargetTLS(t) },
 		Stage:              "tcp",
 		CheckFiles:         checkTCPFiles,
@@ -167,7 +167,7 @@ func init() {
 			return ""
 		},
 	})
-	templateEscapers["line"] = escapeLineValue
+	TemplateEscapers["line"] = escapeLineValue
 	templateRenderedRules["line"] = refuseEmptySend
 }
 
@@ -257,7 +257,7 @@ func validateTCPRequest(x *model.Collector) error {
 	if err := validateTCPSteps(x.Name, r); err != nil {
 		return err
 	}
-	placeholders, err := (templateField{"request.send", r.Send, "line"}).parse()
+	placeholders, err := (TemplateField{"request.send", r.Send, "line"}).Parse()
 	if err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
@@ -380,7 +380,7 @@ func validateTCPGreeting(name string, r TCPConfig) error {
 }
 
 // validateTCPStartTLS checks request.starttls. It must be a protocol
-// startTLS speaks, and without send there must be no terminator, since
+// StartTLS speaks, and without send there must be no terminator, since
 // nothing is read after the handshake. A tls block gives the handshake's
 // settings, so any tls block may go with it. With no tls block the defaults
 // apply, never plaintext.
@@ -388,7 +388,7 @@ func validateTCPStartTLS(name, protocol string, r TCPConfig) error {
 	if protocol == "" {
 		return nil
 	}
-	if err := validateStartTLS(name, RequestTypeTCP, protocol); err != nil {
+	if err := ValidateStartTLS(name, RequestTypeTCP, protocol); err != nil {
 		return err
 	}
 	if r.Send == "" && r.SendHex == "" && (r.Terminator != "" || r.AnswerBytes > 0) {
@@ -402,7 +402,7 @@ func validateTCPStartTLS(name, protocol string, r TCPConfig) error {
 var tcpGreetingPattern = expr.CompileRegex
 
 // tcpAddress is a target as a scrape reaches it: host as the policy
-// matches it and TLS verifies it, hostPort what is dialed.
+// matches it and TLS verifies it, HostPort what is dialed.
 type tcpAddress struct {
 	host, hostPort string
 }
@@ -487,7 +487,7 @@ func tcpLabel(target string, c *model.Collector, overrides RequestOverrides) (st
 	if err != nil {
 		return "", err
 	}
-	return tcpURL(a, withTargetAccount(c, overrides)), nil
+	return tcpURL(a, WithTargetAccount(c, overrides)), nil
 }
 
 func tcpMethod(c *model.Collector, _ RequestOverrides) string {
@@ -519,12 +519,12 @@ func tcpDisplay(target string) string {
 func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
 	start := time.Now()
 	// A static target's own tls block, in place of the collector's.
-	c = withTargetAccount(c, overrides)
+	c = WithTargetAccount(c, overrides)
 	address, err := parseTCPTargetOf(c, target)
 	if err != nil {
 		return nil, err
 	}
-	send, err := templateField{"request.send", tcpRequest(c).Send, "line"}.render(overrides.Params)
+	send, err := TemplateField{"request.send", tcpRequest(c).Send, "line"}.Render(overrides.Params)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +548,7 @@ func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides 
 	secure := tcpSecure(c)
 	var cfg *tls.Config
 	if secure {
-		if cfg, err = tlsConfig(c.Request.TLS); err != nil {
+		if cfg, err = TLSConfigOf(c.Request.TLS); err != nil {
 			return nil, fmt.Errorf("request.tls: %w", err)
 		}
 		if cfg.ServerName == "" {
@@ -570,7 +570,7 @@ func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides 
 		return fetchTCPConnect(ctx, start, target, address, cfg, c)
 	}
 	label := tcpURL(address, c)
-	traced := http.Header{"Tcp-Send": {tcpShown(send)}}
+	traced := http.Header{"Tcp-Send": {TCPShown(send)}}
 	steps, err := tcpRenderSteps(c, overrides)
 	if err != nil {
 		return nil, err
@@ -581,26 +581,26 @@ func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides 
 	if pattern := tcpRequest(c).Greeting; pattern != "" {
 		// Before Tcp-Send in a report, which lists headers by name, as the
 		// greeting comes before the write.
-		traced.Set("Tcp-Greeting", tcpShown(pattern))
+		traced.Set("Tcp-Greeting", TCPShown(pattern))
 	}
 	if protocol := c.Request.StartTLS; protocol != "" {
 		traced.Set("Tcp-Starttls", protocol)
 	}
-	traceRequest(ctx, tcpMethod(c, overrides), label, traced, "", false)
+	TraceRequest(ctx, tcpMethod(c, overrides), label, traced, "", false)
 	// The connection's lookup, connection and TLS handshake are the
 	// request's phases, whether it went on to an answer or not.
-	timedCtx, timing := withConnTiming(ctx)
+	timedCtx, timing := WithConnTiming(ctx)
 	x, err := tcpExchange(timedCtx, address, cfg, send, steps, c)
-	tracePhases(ctx, timing.phases())
+	TracePhases(ctx, timing.Phases())
 	if err != nil {
-		traceFailedOutcome(ctx, x.begun()+"error: "+err.Error())
+		TraceFailedOutcome(ctx, x.begun()+"error: "+err.Error())
 		return nil, err
 	}
-	traceOutcome(ctx, x.outcome())
-	traceFacts(ctx, x.facts()...)
+	TraceOutcome(ctx, x.outcome())
+	TraceFacts(ctx, x.facts()...)
 	headers, body := x.headers(), x.body
 	if tcpRequest(c).Document {
-		if body, err = x.document(address, responseLimit(c)); err != nil {
+		if body, err = x.document(address, ResponseLimit(c)); err != nil {
 			return nil, err
 		}
 		headers.Set("Content-Type", "application/json")
@@ -628,7 +628,7 @@ type tcpExchanged struct {
 	how      string
 	greeting []byte
 	// before are the 120 replies an FTP server said before its greeting,
-	// for the debug report alone (readStartTLSGreeting).
+	// for the debug report alone (ReadStartTLSGreeting).
 	before []byte
 	// matched is whether request.greeting checked the greeting.
 	matched bool
@@ -776,13 +776,13 @@ func (x *tcpExchanged) outcome() string {
 func (x *tcpExchanged) facts() []TraceFact {
 	var facts []TraceFact
 	if x.greeting != nil {
-		facts = append(facts, intFact("tcp.greeting.bytes", len(x.before)+len(x.greeting)))
+		facts = append(facts, IntFact("tcp.greeting.bytes", len(x.before)+len(x.greeting)))
 		if x.matched {
-			facts = append(facts, boolFact("tcp.greeting.matched", true))
+			facts = append(facts, BoolFact("tcp.greeting.matched", true))
 		}
 	}
 	if x.greeting == nil || x.answered {
-		facts = append(facts, intFact("tcp.answer.bytes", len(x.body)))
+		facts = append(facts, IntFact("tcp.answer.bytes", len(x.body)))
 	}
 	return facts
 }
@@ -790,12 +790,12 @@ func (x *tcpExchanged) facts() []TraceFact {
 // greeted is how a debug report tells the greeting, and the request for TLS
 // that followed it.
 func (x *tcpExchanged) greeted() string {
-	greeted := "greeted with " + tcpShown(string(x.before)+string(x.greeting))
+	greeted := "greeted with " + TCPShown(string(x.before)+string(x.greeting))
 	if x.matched {
 		greeted += ", which matched request.greeting"
 	}
 	if x.starttls != "" {
-		greeted += "; " + startTLSShown(x.steps)
+		greeted += "; " + StartTLSShown(x.steps)
 	}
 	return greeted
 }
@@ -875,7 +875,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	handshake := func() error {
 		began := time.Now()
 		tlsConn := tls.Client(raw, cfg)
-		if err := connTimingOf(ctx).handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
+		if err := connTimingOf(ctx).Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
 			return tcpFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		x.handshake, x.version = time.Since(began), tlsConn.ConnectionState().Version
@@ -890,7 +890,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	// Reads go through one buffer, so what a server wrote after its
 	// greeting in the same packet is the start of the answer.
 	reader := bufio.NewReader(conn)
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	// A document holds the greeting and the answer both, so with
 	// request.document the answer gets what the greeting left of the limit.
 	var shared int64
@@ -912,14 +912,14 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 			x.matched = true
 		}
 		if c.Request.StartTLS != "" {
-			if err := startTLSGreeted(c.Request.StartTLS, address.hostPort, greeting); err != nil {
+			if err := StartTLSGreeted(c.Request.StartTLS, address.hostPort, greeting); err != nil {
 				return nil, err
 			}
 			// Nothing but the protocol's request for TLS is written before
 			// the handshake: send, which a probe's values fill, goes over
 			// TLS alone.
 			began = time.Now()
-			x.steps, err = startTLS(ctx, conn, reader, c.Request.StartTLS, address.hostPort, raw.LocalAddr(), limit, tcpLimitKeys)
+			x.steps, err = StartTLS(ctx, conn, reader, c.Request.StartTLS, address.hostPort, raw.LocalAddr(), limit, tcpLimitKeys)
 			if err != nil {
 				return nil, err
 			}
@@ -967,7 +967,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	return x, nil
 }
 
-// tcpReadGreeting reads the greeting (readStartTLSGreeting). Its failures
+// tcpReadGreeting reads the greeting (ReadStartTLSGreeting). Its failures
 // name the key that expects it: request.greeting, or else request.starttls.
 // With starttls: ftp, the 120 replies an FTP server may send before its 220
 // are returned in before. The greeting is the 220: request.greeting is
@@ -977,7 +977,7 @@ func tcpReadGreeting(ctx context.Context, reader *bufio.Reader, address tcpAddre
 	if tcpRequest(c).Greeting == "" {
 		key = "request.starttls"
 	}
-	return readStartTLSGreeting(ctx, reader, c.Request.StartTLS, address.hostPort, limit, tcpLimitKeys, key)
+	return ReadStartTLSGreeting(ctx, reader, c.Request.StartTLS, address.hostPort, limit, tcpLimitKeys, key)
 }
 
 // tcpLimitKeys are the keys that set a tcp collector's response limit.
@@ -1077,7 +1077,7 @@ func tcpReadBytes(ctx context.Context, reader io.Reader, address tcpAddress, wan
 // Loading the configuration reads none of them, since a file may be mounted
 // after the exporter starts.
 func checkTCPFiles(c *model.Collector, t *model.StaticTarget) []string {
-	return accountFileWarnings(c, t)
+	return AccountFileWarnings(c, t)
 }
 
 // lineValueRule is why a placeholder's value in a tcp collector's send is
@@ -1085,14 +1085,14 @@ func checkTCPFiles(c *model.Collector, t *model.StaticTarget) []string {
 const lineValueRule = "a value written into request.send may hold only letters, digits and . _ - : / @ + = , %, since the server reads send as commands, and a blank, a ';', a quote or a line break could make the value an argument or a command of its own"
 
 // tcpTemplates is a tcp collector's send, the line written to its server.
-func tcpTemplates(c *model.Collector, _ RequestOverrides) []templateField {
-	var out []templateField
+func tcpTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+	var out []TemplateField
 	if send := tcpRequest(c).Send; HasPathParams(send) {
-		out = append(out, templateField{"request.send", send, "line"})
+		out = append(out, TemplateField{"request.send", send, "line"})
 	}
 	for i, step := range tcpRequest(c).Steps {
 		if HasPathParams(step.Send) {
-			out = append(out, templateField{fmt.Sprintf("request.steps[%d].send", i), step.Send, "line"})
+			out = append(out, TemplateField{fmt.Sprintf("request.steps[%d].send", i), step.Send, "line"})
 		}
 	}
 	return out
@@ -1112,7 +1112,7 @@ func escapeLineValue(where, name, value string) (string, error) {
 // that waits for a command would end that read only at the deadline, while
 // the collector's method, its terminator and its debug report say it sends.
 // The probe is refused, naming the parameters, like one missing a value.
-func refuseEmptySend(where string, placeholders []pathPlaceholder, rendered string) error {
+func refuseEmptySend(where string, placeholders []PathPlaceholder, rendered string) error {
 	if rendered != "" {
 		return nil
 	}

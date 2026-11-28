@@ -7,10 +7,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// jsonBody is the answer of a request type whose document is body, already
+// JSONBody is the answer of a request type whose document is body, already
 // JSON: status 200 with no status line of its own, for c's request of target
 // that began at start.
-func jsonBody(body []byte, target string, c *model.Collector, start time.Time) *HTTPResponse {
+func JSONBody(body []byte, target string, c *model.Collector, start time.Time) *HTTPResponse {
 	return &HTTPResponse{
 		StatusCode: http.StatusOK,
 		NoStatus:   true,

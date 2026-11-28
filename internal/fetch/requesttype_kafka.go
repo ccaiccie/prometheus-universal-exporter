@@ -136,7 +136,7 @@ func init() {
 			if t != nil {
 				return nil
 			}
-			warnings := brokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
+			warnings := BrokerFileWarnings(c, c.Request.TLS != (model.TLSConfig{}))
 			if _, err := kafkaToken(c); err != nil {
 				warnings = append(warnings, fmt.Sprintf("collector %q: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
 			}
@@ -153,7 +153,7 @@ type kafkaRequester struct{ ParsedTarget[kafkaTarget] }
 type kafkaTarget struct{}
 
 func (kafkaTarget) Label(target string) (string, error) {
-	address, err := parseNetTarget("kafka", target, kafkaPorts, false)
+	address, err := ParseNetTarget("kafka", target, kafkaPorts, false)
 	if err != nil {
 		return "", err
 	}
@@ -162,11 +162,11 @@ func (kafkaTarget) Label(target string) (string, error) {
 
 // kafkaLabel is the url label of a request to address: kafka:// and the
 // broker, tls:// for a target written so.
-func kafkaLabel(address netAddress) string {
-	if address.scheme == "tls" {
-		return "tls://" + address.hostPort
+func kafkaLabel(address NetAddress) string {
+	if address.Scheme == "tls" {
+		return "tls://" + address.HostPort
 	}
-	return "kafka://" + address.hostPort
+	return "kafka://" + address.HostPort
 }
 
 // Method is the http_method label of a kafka request: what a scrape asks
@@ -240,7 +240,7 @@ func (kafkaRequester) Validate(c *model.Collector) error {
 			return fmt.Errorf("collector %q request.topic_configs names %q twice", c.Name, name)
 		}
 	}
-	return checkBrokerAccount(c)
+	return CheckBrokerAccount(c)
 }
 
 // kafkaConfigName is the name of a topic's setting.
@@ -448,34 +448,34 @@ type (
 // Fetch performs one request of a kafka collector.
 func (kafkaRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
 	start := time.Now()
-	address, err := parseNetTarget("kafka", target, kafkaPorts, false)
+	address, err := ParseNetTarget("kafka", target, kafkaPorts, false)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := netBudget(ctx, overrides, kafkaTimeout)
+	ctx, cancel := NetBudget(ctx, overrides, kafkaTimeout)
 	defer cancel()
-	if ctx, err = netGuard(ctx, c, "kafka", address.hostPort); err != nil {
+	if ctx, err = NetGuard(ctx, c, "kafka", address.HostPort); err != nil {
 		return nil, err
 	}
 	login := kafkaLogin{mechanism: kafkaMechanism(c), username: c.Request.Username}
-	if login.password, err = netPassword(c); err != nil {
+	if login.password, err = NetPassword(c); err != nil {
 		return nil, err
 	}
 	if login.token, err = kafkaToken(c); err != nil {
 		return nil, err
 	}
 	if login.mechanism == kafkaAWSMSKIAM {
-		if address.scheme != "tls" {
+		if address.Scheme != "tls" {
 			return nil, errors.New("an AWS_MSK_IAM login sends a signed token, which MSK takes over TLS only: write the target tls://host:9098")
 		}
-		if login.token, err = kafkaMSKToken(ctx, kafkaAWSRegion(c, address.host)); err != nil {
+		if login.token, err = kafkaMSKToken(ctx, kafkaAWSRegion(c, address.Host)); err != nil {
 			return nil, err
 		}
 	}
-	k := &kafkaCluster{ctx: ctx, c: c, target: kafkaLabel(address), login: login, limit: responseLimit(c), nodes: map[int32]*kafkaNode{}}
+	k := &kafkaCluster{ctx: ctx, c: c, target: kafkaLabel(address), login: login, limit: ResponseLimit(c), nodes: map[int32]*kafkaNode{}}
 	k.budget.left.Store(k.limit)
-	if address.scheme == "tls" {
-		if k.tls, err = brokerTLSConfig(c); err != nil {
+	if address.Scheme == "tls" {
+		if k.tls, err = BrokerTLSConfig(c); err != nil {
 			return nil, err
 		}
 	}
@@ -512,7 +512,7 @@ type kafkaCluster struct {
 // kafkaNode is a broker of the cluster and its connection, made the first
 // time it is asked for. bad says why its address cannot be connected to.
 type kafkaNode struct {
-	address netAddress
+	address NetAddress
 	bad     error
 	once    sync.Once
 	conn    *kafkaConn
@@ -521,7 +521,7 @@ type kafkaNode struct {
 
 // kafkaConn is a connection to a broker.
 type kafkaConn struct {
-	*netConn
+	*NetConn
 	ctx         context.Context
 	broker      string
 	budget      *kafkaBudget
@@ -550,7 +550,7 @@ func (c *kafkaConn) fail(api kafkaAPI, doing string, err error) error {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
 		return fmt.Errorf("%s closed the connection while %s %s", c.broker, doing, api.name)
 	}
-	return netFailure(c.ctx, fmt.Errorf("%s %s to %s: %w", doing, api.name, c.broker, err))
+	return NetFailure(c.ctx, fmt.Errorf("%s %s to %s: %w", doing, api.name, c.broker, err))
 }
 
 // close closes every connection of the scrape.
@@ -558,11 +558,11 @@ func (k *kafkaCluster) close() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.boot != nil {
-		k.boot.close()
+		k.boot.End()
 	}
 	for _, n := range k.nodes {
 		if n.conn != nil {
-			n.conn.close()
+			n.conn.End()
 		}
 	}
 }
@@ -570,19 +570,19 @@ func (k *kafkaCluster) close() {
 // dial connects to a broker through the target policy, which judges its
 // name as it judges the target's, asks which versions it speaks, and logs
 // in.
-func (k *kafkaCluster) dial(address netAddress) (*kafkaConn, error) {
+func (k *kafkaCluster) dial(address NetAddress) (*kafkaConn, error) {
 	if guard, ok := k.ctx.Value(PolicyGuardKey{}).(*PolicyGuard); ok {
-		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.hostPort}); err != nil {
+		if err := guard.Check(k.ctx, &url.URL{Scheme: "kafka", Host: address.HostPort}); err != nil {
 			return nil, err
 		}
 	}
-	plain, err := netDial(k.ctx, address, k.tls)
+	plain, err := NetDial(k.ctx, address, k.tls)
 	if err != nil {
 		return nil, err
 	}
-	conn := &kafkaConn{netConn: plain, ctx: k.ctx, broker: address.hostPort, budget: &k.budget, limit: k.limit}
+	conn := &kafkaConn{NetConn: plain, ctx: k.ctx, broker: address.HostPort, budget: &k.budget, limit: k.limit}
 	if err := k.greet(conn); err != nil {
-		conn.close()
+		conn.End()
 		return nil, err
 	}
 	return conn, nil
@@ -675,11 +675,11 @@ func (k *kafkaCluster) learn(id int32, host string, port int32) {
 	canonical, err := CanonicalHost(host)
 	switch {
 	case err != nil:
-		k.nodes[id] = &kafkaNode{bad: fmt.Errorf("broker %d's address %s: %w", id, brokerSaid(written), err)}
+		k.nodes[id] = &kafkaNode{bad: fmt.Errorf("broker %d's address %s: %w", id, BrokerSaid(written), err)}
 	case host == "" || port < 1 || port > 65535:
-		k.nodes[id] = &kafkaNode{bad: fmt.Errorf("broker %d has the address %s, which no connection can use", id, brokerSaid(written))}
+		k.nodes[id] = &kafkaNode{bad: fmt.Errorf("broker %d has the address %s, which no connection can use", id, BrokerSaid(written))}
 	default:
-		k.nodes[id] = &kafkaNode{address: netAddress{host: canonical, hostPort: net.JoinHostPort(canonical, strconv.Itoa(int(port)))}}
+		k.nodes[id] = &kafkaNode{address: NetAddress{Host: canonical, HostPort: net.JoinHostPort(canonical, strconv.Itoa(int(port)))}}
 	}
 }
 
@@ -688,13 +688,13 @@ func (k *kafkaCluster) learn(id int32, host string, port int32) {
 func (k *kafkaCluster) each(ids []int32, work func(id int32, conn *kafkaConn) error) map[int32]error {
 	var (
 		wg     sync.WaitGroup
-		panics goroutinePanics
+		panics GoroutinePanics
 		mu     sync.Mutex
 		failed = map[int32]error{}
 	)
 	for _, id := range ids {
 		wg.Go(func() {
-			defer panics.keep()
+			defer panics.Keep()
 			conn, err := k.node(id)
 			if err == nil {
 				err = work(id, conn)
@@ -707,7 +707,7 @@ func (k *kafkaCluster) each(ids []int32, work func(id int32, conn *kafkaConn) er
 		})
 	}
 	wg.Wait()
-	panics.raise()
+	panics.Raise()
 	return failed
 }
 
@@ -724,7 +724,7 @@ type kafkaPartitionKey struct {
 }
 
 // scrape asks the cluster what a scrape reports.
-func (k *kafkaCluster) scrape(address netAddress) (*kafkaDocument, error) {
+func (k *kafkaCluster) scrape(address NetAddress) (*kafkaDocument, error) {
 	boot, err := k.dial(address)
 	if err != nil {
 		return nil, err

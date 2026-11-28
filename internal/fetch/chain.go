@@ -75,7 +75,7 @@ func (r *chainRun) ask(ctx context.Context, c *model.Collector, overrides Reques
 	if !ok {
 		return nil, errors.New("no answer was pasted for it")
 	}
-	if limit := responseLimit(c); int64(len(pasted.Body)) > limit {
+	if limit := ResponseLimit(c); int64(len(pasted.Body)) > limit {
 		return nil, model.MarkError(fmt.Errorf("response size %d exceeds limit %d", len(pasted.Body), limit), model.ErrLimitExceeded)
 	}
 	answer := *pasted
@@ -455,7 +455,7 @@ func (r *chainRun) stepRequest(step model.ChainStep, params map[string]string) (
 	if overrides.pageURL != nil && len(query) > 0 {
 		// A link's query is kept, and the step's added to it.
 		u := *overrides.pageURL
-		rendered, err := renderedValues(query, "query", at+" query.", params)
+		rendered, err := RenderedValues(query, "query", at+" query.", params)
 		if err != nil {
 			return nil, overrides, err
 		}
@@ -520,7 +520,7 @@ func stepBody(at string, step model.ChainStep, params map[string]string) (body, 
 		if err != nil {
 			return "", "", err
 		}
-		body, err = templateField{at + " body", rewritten, "body"}.render(params)
+		body, err = TemplateField{at + " body", rewritten, "body"}.Render(params)
 		return body, "", err
 	case step.Form != nil:
 		rendered, err := renderedStepValues(at+" form", step.Form, params)
@@ -553,7 +553,7 @@ func renderedStepValues(where string, values map[string]string, params map[strin
 	if err != nil {
 		return nil, err
 	}
-	return renderedValues(rewritten, "arg", where+".", params)
+	return RenderedValues(rewritten, "arg", where+".", params)
 }
 
 // link is the URL a step's url names: the link a step read, resolved
@@ -717,7 +717,7 @@ func (r *chainRun) document(first *HTTPResponse) (*HTTPResponse, error) {
 		b.Write(answer)
 	}
 	b.WriteByte('}')
-	if limit := responseLimit(r.c); int64(b.Len()) > limit {
+	if limit := ResponseLimit(r.c); int64(b.Len()) > limit {
 		return nil, model.MarkError(model.Errorf("the document of answer: all comes to %d bytes, which exceeds the response limit %d", model.Size(b.Len()), limit), model.ErrLimitExceeded)
 	}
 	response := *first

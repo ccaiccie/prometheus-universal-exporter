@@ -188,7 +188,7 @@ func (call *grpcCall) prepare(forwarded http.Header) error {
 	if overrides.AcceptCodes != nil {
 		call.accepted = overrides.AcceptCodes
 	}
-	call.limit = responseLimit(c)
+	call.limit = ResponseLimit(c)
 	call.reflection = reflectedKey{conn: call.key, service: strings.SplitN(grpcRequest(c).RPC, "/", 2)[0]}
 	call.callCtx = metadata.NewOutgoingContext(call.ctx, call.md)
 	// An operator's traceparent, in request.metadata or forwarded, is sent
@@ -304,7 +304,7 @@ func (call *grpcCall) send() (*HTTPResponse, error) {
 	if !call.operatorTrace {
 		span = propagateGRPC(ctx, call.md)
 	}
-	traceRequest(ctx, "POST", grpcTraceScheme(call.secure)+call.address.hostPort+m.path(), grpcTraceHeader(call.md), "", false)
+	TraceRequest(ctx, "POST", grpcTraceScheme(call.secure)+call.address.hostPort+m.path(), grpcTraceHeader(call.md), "", false)
 	traceSpanID(ctx, span)
 	// The answer's JSON is counted before the answer is decoded, and one
 	// whose JSON is surely over the limit is refused unread (answerCodec).
@@ -332,8 +332,8 @@ func (call *grpcCall) send() (*HTTPResponse, error) {
 	traceAddPhases(ctx, call.entry.phases.take(call.start))
 	if codec.over != nil {
 		// The call was answered OK; the answer is over the limit.
-		traceOutcome(ctx, "grpc "+grpcCodeName(codes.OK))
-		traceFacts(ctx, intFact("rpc.grpc.status_code", int(codes.OK)))
+		TraceOutcome(ctx, "grpc "+grpcCodeName(codes.OK))
+		TraceFacts(ctx, IntFact("rpc.grpc.status_code", int(codes.OK)))
 		return nil, &CallAnswerError{Err: codec.over}
 	}
 	var answerErr *CallAnswerError
@@ -344,11 +344,11 @@ func (call *grpcCall) send() (*HTTPResponse, error) {
 	if m.desc.IsStreamingServer() && err == nil {
 		outcome += fmt.Sprintf(", %d messages", messages)
 	}
-	traceOutcome(ctx, outcome)
+	TraceOutcome(ctx, outcome)
 	// The code as OpenTelemetry's conventions have it, a number; its name is
 	// the stage's, and the message, the server's text, is none of the
 	// span's.
-	traceFacts(ctx, intFact("rpc.grpc.status_code", int(status.Code(err))))
+	TraceFacts(ctx, IntFact("rpc.grpc.status_code", int(status.Code(err))))
 	if err == nil {
 		// The limit applies both to the message as it arrived and to the
 		// JSON made from it. Writing every zero value can make the JSON much
@@ -568,7 +568,7 @@ func grpcMessage(c *model.Collector, overrides RequestOverrides) (string, error)
 	if overrides.Message != nil {
 		message = *overrides.Message
 	} else if HasPathParams(message) {
-		rendered, err := grpcMessageField(message).render(overrides.Params)
+		rendered, err := grpcMessageField(message).Render(overrides.Params)
 		if err != nil {
 			return "", err
 		}
@@ -586,7 +586,7 @@ func grpcMessage(c *model.Collector, overrides RequestOverrides) (string, error)
 // lower-cased. A forwarded header that gRPC or HTTP/2 reserves is not sent.
 func grpcOutgoing(c *model.Collector, overrides RequestOverrides, forwarded http.Header) (metadata.MD, error) {
 	md := metadata.MD{}
-	values, err := renderedValues(grpcRequest(c).Metadata, "header", "request.metadata.", overrides.Params)
+	values, err := RenderedValues(grpcRequest(c).Metadata, "header", "request.metadata.", overrides.Params)
 	if err != nil {
 		return nil, err
 	}

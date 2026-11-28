@@ -692,7 +692,7 @@ func canonicalHostBefore(host string) (string, error) {
 		}
 		name = ascii
 	}
-	if i := strings.IndexFunc(name, notHostCharacter); i >= 0 {
+	if i := strings.IndexFunc(name, NotHostCharacter); i >= 0 {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %q, a character that no host name or address has: a host is an IP address, or a name of letters, digits, '.', '-' and '_'", name[i:i+1])}
 	}
 	return strings.ToLower(strings.TrimSuffix(name, ".")), nil
@@ -708,7 +708,7 @@ func compileTargetPolicyBefore(allowed, denied []string) (*TargetPolicy, error) 
 		names *[]string
 		nets  *[]netip.Prefix
 	}{
-		{"allowed_targets", allowed, &p.allowNames, &p.allowNets},
+		{"allowed_targets", allowed, &p.AllowNames, &p.AllowNets},
 		{"denied_targets", denied, &p.denyNames, &p.denyNets},
 	} {
 		for _, raw := range list.items {
@@ -737,7 +737,7 @@ func compileTargetPolicyBefore(allowed, denied []string) (*TargetPolicy, error) 
 		}
 	}
 	for _, metadata := range metadataAddrs {
-		if _, listed := matchesAddr(p.allowNets, metadata.Addr()); !listed {
+		if _, listed := matchesAddr(p.AllowNets, metadata.Addr()); !listed {
 			p.implicitDeny = append(p.implicitDeny, metadata)
 		}
 	}

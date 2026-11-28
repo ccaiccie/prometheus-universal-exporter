@@ -10,23 +10,23 @@ import (
 
 func TestTemplatePlaceholdersAreParsed(t *testing.T) {
 	for name, tc := range map[string]struct {
-		field templateField
+		field TemplateField
 		want  string // an error fragment, or "" for none
 		count int
 	}{
-		"json body with braces of its own":  {templateField{"request.body", `{"a":{"b":{{param_x|json}}}}`, "body"}, "", 1},
-		"braces that are not a placeholder": {templateField{"request.body", `{{"not": "one"}}`, "body"}, "", 0},
-		"a default and a filter":            {templateField{"request.body", `{{param_x:a b|form}}`, "body"}, "", 1},
-		"spaces":                            {templateField{"request.body", `{{ param_x }}`, "body"}, "a placeholder with a space after {{", 0},
-		"an unknown filter":                 {templateField{"request.body", `{{param_x|yaml}}`, "body"}, `unknown filter "yaml"`, 0},
-		"unclosed":                          {templateField{"request.body", `{{param_x`, "body"}, "unclosed placeholder", 0},
-		"a bad name":                        {templateField{"request.body", `{{param_x-y}}`, "body"}, "is not a path parameter", 0},
-		"a filter in a header":              {templateField{"request.headers.X-Tenant", `{{param_x|json}}`, "header"}, "filters apply only in request.body", 0},
-		"a filter in a query":               {templateField{"request.query.q", `{{param_x|raw}}`, "query"}, "filters apply only in request.body", 0},
-		"an unexpanded environment default": {templateField{"request.body", `{{param_x:${X}}}`, "body"}, "a default containing a brace", 0},
+		"json body with braces of its own":  {TemplateField{"request.body", `{"a":{"b":{{param_x|json}}}}`, "body"}, "", 1},
+		"braces that are not a placeholder": {TemplateField{"request.body", `{{"not": "one"}}`, "body"}, "", 0},
+		"a default and a filter":            {TemplateField{"request.body", `{{param_x:a b|form}}`, "body"}, "", 1},
+		"spaces":                            {TemplateField{"request.body", `{{ param_x }}`, "body"}, "a placeholder with a space after {{", 0},
+		"an unknown filter":                 {TemplateField{"request.body", `{{param_x|yaml}}`, "body"}, `unknown filter "yaml"`, 0},
+		"unclosed":                          {TemplateField{"request.body", `{{param_x`, "body"}, "unclosed placeholder", 0},
+		"a bad name":                        {TemplateField{"request.body", `{{param_x-y}}`, "body"}, "is not a path parameter", 0},
+		"a filter in a header":              {TemplateField{"request.headers.X-Tenant", `{{param_x|json}}`, "header"}, "filters apply only in request.body", 0},
+		"a filter in a query":               {TemplateField{"request.query.q", `{{param_x|raw}}`, "query"}, "filters apply only in request.body", 0},
+		"an unexpanded environment default": {TemplateField{"request.body", `{{param_x:${X}}}`, "body"}, "a default containing a brace", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := tc.field.parse()
+			got, err := tc.field.Parse()
 			if tc.want == "" {
 				if err != nil || len(got) != tc.count {
 					t.Fatalf("got %d placeholders, %v", len(got), err)
@@ -41,9 +41,9 @@ func TestTemplatePlaceholdersAreParsed(t *testing.T) {
 }
 
 func TestTemplateValuesAreEncodedForTheirPlace(t *testing.T) {
-	body := func(text string) templateField { return templateField{"request.body", text, "body"} }
+	body := func(text string) TemplateField { return TemplateField{"request.body", text, "body"} }
 	for _, tc := range []struct {
-		field  templateField
+		field  TemplateField
 		params map[string]string
 		want   string
 	}{
@@ -54,25 +54,25 @@ func TestTemplateValuesAreEncodedForTheirPlace(t *testing.T) {
 		{body(`<t>{{param_x|xml}}</t>`), map[string]string{"param_x": `<a & "b">`}, `<t>&lt;a &amp; &#34;b&#34;&gt;</t>`},
 		{body(`raw {{param_x}} and {{param_x|raw}}`), map[string]string{"param_x": `"q"`}, `raw "q" and "q"`},
 		{body(`{"region": {{param_r:eu|json}}}`), nil, `{"region": "eu"}`},
-		{templateField{"request.headers.X-Tenant", "tenant-{{param_t}}", "header"}, map[string]string{"param_t": "acme"}, "tenant-acme"},
+		{TemplateField{"request.headers.X-Tenant", "tenant-{{param_t}}", "header"}, map[string]string{"param_t": "acme"}, "tenant-acme"},
 	} {
-		got, err := tc.field.render(tc.params)
+		got, err := tc.field.Render(tc.params)
 		if err != nil || got != tc.want {
-			t.Errorf("%s: got %q, %v; want %q", tc.field.text, got, err, tc.want)
+			t.Errorf("%s: got %q, %v; want %q", tc.field.Text, got, err, tc.want)
 		}
 	}
 	for _, tc := range []struct {
-		field  templateField
+		field  TemplateField
 		params map[string]string
 		want   string
 	}{
 		{body(`{{param_n|number}}`), map[string]string{"param_n": "12; DROP"}, "must be a number for its |number filter"},
 		{body(`{{param_n|number}}`), map[string]string{"param_n": "0x10"}, "must be a number"},
-		{templateField{"request.headers.X-Tenant", "{{param_t}}", "header"}, map[string]string{"param_t": "a\r\nX-Admin: 1"}, "contains a control character"},
+		{TemplateField{"request.headers.X-Tenant", "{{param_t}}", "header"}, map[string]string{"param_t": "a\r\nX-Admin: 1"}, "contains a control character"},
 		{body(`{{param_x}}`), nil, "request.body needs param_x"},
 	} {
-		if _, err := tc.field.render(tc.params); err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s with %v: err=%v, want %q", tc.field.text, tc.params, err, tc.want)
+		if _, err := tc.field.Render(tc.params); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s with %v: err=%v, want %q", tc.field.Text, tc.params, err, tc.want)
 		}
 	}
 }

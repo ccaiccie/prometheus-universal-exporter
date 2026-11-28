@@ -243,7 +243,7 @@ func checkLoginSteps(steps []model.LoginStep, allowedSchemes []string, where str
 			if s.OAuth1 != nil && strings.EqualFold(name, "Authorization") {
 				return nil, fmt.Errorf("%s.headers sets Authorization, which oauth1 signs the step with", at)
 			}
-			if text := loginValueRef.ReplaceAllString(s.Headers[name], ""); checkHeaderValue(text) != nil {
+			if text := loginValueRef.ReplaceAllString(s.Headers[name], ""); CheckHeaderValue(text) != nil {
 				return nil, fmt.Errorf("%s.headers.%s holds a control character, which a header may not", at, name)
 			}
 		}
@@ -619,7 +619,7 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 	}
 	for _, name := range model.SortedKeys(s.Headers) {
 		value := fillLoginValues(s.Headers[name], values)
-		if checkHeaderValue(value) != nil {
+		if CheckHeaderValue(value) != nil {
 			return fmt.Errorf("%s.headers.%s holds a control character once its values are filled in, which a header may not", at, name)
 		}
 		req.Header.Set(name, value)
@@ -633,7 +633,7 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 	}
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return fmt.Errorf("%s: %w", at, withAnswerWithheld(RedactURLErrors(err)))
+		return fmt.Errorf("%s: %w", at, WithAnswerWithheld(RedactURLErrors(err)))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()

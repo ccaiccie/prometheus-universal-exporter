@@ -20,13 +20,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
-// An ldap collector's placeholders are in its searches' base and filter.
-func init() {
-	ownPlaceholders[RequestTypeLDAP] = func(c *model.Collector) {
-		c.Request.Own = LDAPConfig{Searches: []LDAPSearch{{Name: "n", Base: "ou={{param_ou:x}},dc=org", Filter: "(uid={{param_uid:x}})"}}}
-	}
-}
-
 // editLDAP edits an ldap collector's own keys.
 func editLDAP(c *model.Collector, edit func(*LDAPConfig)) {
 	r := ldapRequest(c)

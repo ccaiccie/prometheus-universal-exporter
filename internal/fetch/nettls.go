@@ -1,5 +1,3 @@
-//go:build request_type_smtp || request_type_mqtt || request_type_websocket || request_type_ftp || request_type_imap || request_type_pop3
-
 package fetch
 
 import (
@@ -14,8 +12,8 @@ import (
 // nettypes.go, which modbus, with neither TLS nor an account, has no use
 // for.
 
-// tlsState is the connection's TLS state, nil over plaintext.
-func (c *netConn) tlsState() *tls.ConnectionState {
+// TLSState is the connection's TLS state, nil over plaintext.
+func (c *NetConn) TLSState() *tls.ConnectionState {
 	if secured, ok := c.Conn.(*tls.Conn); ok {
 		state := secured.ConnectionState()
 		return &state
@@ -23,24 +21,24 @@ func (c *netConn) tlsState() *tls.ConnectionState {
 	return nil
 }
 
-// netTLSConfig is the tls block's configuration when the scrape goes over
+// NetTLSConfig is the tls block's configuration when the scrape goes over
 // TLS, nil otherwise.
-func netTLSConfig(c *model.Collector, secure bool) (*tls.Config, error) {
+func NetTLSConfig(c *model.Collector, secure bool) (*tls.Config, error) {
 	if !secure {
 		return nil, nil
 	}
-	cfg, err := tlsConfig(c.Request.TLS)
+	cfg, err := TLSConfigOf(c.Request.TLS)
 	if err != nil {
 		return nil, fmt.Errorf("request.tls: %w", err)
 	}
 	return cfg, nil
 }
 
-// checkNetAccount holds a collector's tls block and account to the rules
+// CheckNetAccount holds a collector's tls block and account to the rules
 // all of these types share: a client certificate with both its files, a
 // server_name that is a host's name, and no placeholder in the account,
 // which is used as it is written.
-func checkNetAccount(x *model.Collector) error {
+func CheckNetAccount(x *model.Collector) error {
 	r := &x.Request
 	t := r.TLS
 	if (t.CertFile == "") != (t.KeyFile == "") {
@@ -65,9 +63,9 @@ func checkNetAccount(x *model.Collector) error {
 	return nil
 }
 
-// checkNetTargetAccount holds a static target's own account and tls block
+// CheckNetTargetAccount holds a static target's own account and tls block
 // to the same.
-func checkNetTargetAccount(t *model.StaticTarget) error {
+func CheckNetTargetAccount(t *model.StaticTarget) error {
 	r := &t.Request
 	for _, key := range []struct{ name, value string }{{"request.username", r.Username}, {"request.password_file", r.PasswordFile}} {
 		if strings.Contains(key.value, "{{") {
@@ -80,10 +78,10 @@ func checkNetTargetAccount(t *model.StaticTarget) error {
 	return checkTargetTLS(t)
 }
 
-// netShown is text a server sent, as an error or a debug report shows it:
+// NetShown is text a server sent, as an error or a debug report shows it:
 // control characters written as ?, what reads as a credential masked, and
 // no longer than any failure is shown.
-func netShown(text string) string {
+func NetShown(text string) string {
 	text = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return '?'

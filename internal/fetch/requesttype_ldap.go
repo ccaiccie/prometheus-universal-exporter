@@ -113,11 +113,11 @@ func ldapRequest(c *model.Collector) LDAPConfig {
 	return own
 }
 
-// withLDAPTargetAccount is withTargetAccount with a static target's own
+// withLDAPTargetAccount is WithTargetAccount with a static target's own
 // bind_dn, which comes only with its own password_file, in place of the
 // collector's.
 func withLDAPTargetAccount(c *model.Collector, o RequestOverrides) *model.Collector {
-	x := withTargetAccount(c, o)
+	x := WithTargetAccount(c, o)
 	if o.BindDN == "" {
 		return x
 	}
@@ -157,14 +157,14 @@ func init() {
 		Stage:      "ldap",
 		CheckFiles: checkLDAPFiles,
 	})
-	templateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
+	TemplateEscapers["ldap_dn"] = func(where, name, value string) (string, error) {
 		written, err := ldapEscapeDNValue(value)
 		if err != nil {
 			return "", fmt.Errorf("%s: the value of %s: %w", where, name, err)
 		}
 		return written, nil
 	}
-	templateEscapers["ldap_filter"] = func(_, _, value string) (string, error) { return ldapEscapeFilterValue(value), nil }
+	TemplateEscapers["ldap_filter"] = func(_, _, value string) (string, error) { return ldapEscapeFilterValue(value), nil }
 }
 
 // ldapRequester is the ldap request type's Requester.
@@ -297,7 +297,7 @@ func checkLDAPSearch(s *LDAPSearch, i int, names map[string]bool) error {
 		return fmt.Errorf("request.searches names %s twice; each search's result is put under its own name", s.Name)
 	}
 	names[s.Name] = true
-	marked, err := ldapMarked(templateField{where + ".base", s.Base, "ldap_dn"})
+	marked, err := ldapMarked(TemplateField{where + ".base", s.Base, "ldap_dn"})
 	if err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func checkLDAPSearch(s *LDAPSearch, i int, names map[string]bool) error {
 	}
 	filter := s.Filter
 	if filter != "" {
-		if filter, err = ldapMarked(templateField{where + ".filter", s.Filter, "ldap_filter"}); err != nil {
+		if filter, err = ldapMarked(TemplateField{where + ".filter", s.Filter, "ldap_filter"}); err != nil {
 			return err
 		}
 		if _, err := parseLDAPFilter(filter); err != nil {
@@ -425,7 +425,7 @@ func (a ldapAddress) security(c *model.Collector) (ldapSecurity, error) {
 	return ldapPlain, nil
 }
 
-// hostPort is what a scrape of a dials, port 636 for TLS from the start
+// HostPort is what a scrape of a dials, port 636 for TLS from the start
 // and 389 otherwise when the target names none.
 func (a ldapAddress) hostPort(security ldapSecurity) string {
 	port := a.port
@@ -449,7 +449,7 @@ func (a ldapAddress) url(security ldapSecurity) string {
 }
 
 // checkLDAPTargetRequest checks a static target's own account and tls
-// block, which replace its collector's for that target (withTargetAccount).
+// block, which replace its collector's for that target (WithTargetAccount).
 // They are checked as the collector's are. A bind_dn needs the target's own
 // password_file: a DN without a password is an unauthenticated bind, and
 // the collector's password is not another account's. A password_file alone
@@ -567,13 +567,13 @@ func ldapCalls(c *model.Collector, params map[string]string) ([]ldapCall, error)
 	for i := range searches {
 		s := &searches[i]
 		where := fmt.Sprintf("request.searches[%d]", i)
-		base, err := templateField{where + ".base", s.Base, "ldap_dn"}.render(params)
+		base, err := TemplateField{where + ".base", s.Base, "ldap_dn"}.Render(params)
 		if err != nil {
 			return nil, err
 		}
 		filter := ldapDefaultFilter
 		if s.Filter != "" {
-			if filter, err = (templateField{where + ".filter", s.Filter, "ldap_filter"}).render(params); err != nil {
+			if filter, err = (TemplateField{where + ".filter", s.Filter, "ldap_filter"}).Render(params); err != nil {
 				return nil, err
 			}
 		}
@@ -626,7 +626,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	var cfg *tls.Config
 	if security != ldapPlain {
-		if cfg, err = tlsConfig(c.Request.TLS); err != nil {
+		if cfg, err = TLSConfigOf(c.Request.TLS); err != nil {
 			return nil, fmt.Errorf("request.tls: %w", err)
 		}
 		if cfg.ServerName == "" {
@@ -644,7 +644,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		ctx = context.WithValue(ctx, PolicyGuardKey{}, guard)
 	}
 	label := address.url(security)
-	timedCtx, timing := withConnTiming(ctx)
+	timedCtx, timing := WithConnTiming(ctx)
 	dialer := &net.Dialer{}
 	conn, err := PolicyDialer(dialer.DialContext)(timedCtx, "tcp", hostPort)
 	if err != nil {
@@ -662,15 +662,15 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	defer stop()
 	if security == ldapImplicitTLS {
 		tlsConn := tls.Client(conn, cfg)
-		if err := timing.handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
 			return nil, ldapFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
 		}
 		conn = tlsConn
 	}
 	// The connection's phases are the first operation's, sent on it next:
 	// STARTTLS, whose handshake is added to them, or BIND.
-	traceNextPhases(ctx, timing.phases())
-	session := newLDAPConn(conn, responseLimit(c))
+	traceNextPhases(ctx, timing.Phases())
+	session := newLDAPConn(conn, ResponseLimit(c))
 	if security == ldapStartTLS {
 		if err := ldapStartTLSOn(ctx, session, label, cfg, hostPort); err != nil {
 			return nil, err
@@ -699,33 +699,33 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	// The document is held to the limit the messages were: JSON writes a
 	// control character as six bytes, \u0001, and a quote or backslash as
 	// two, so messages within the limit can make a document past it.
-	if limit := responseLimit(c); int64(len(body)) > limit {
+	if limit := ResponseLimit(c); int64(len(body)) > limit {
 		return nil, model.MarkError(model.Errorf("the document of the searches is %d bytes as JSON, larger than the response limit of %d bytes, the values' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or narrow the searches", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
-	return jsonBody(body, target, c, start), nil
+	return JSONBody(body, target, c, start), nil
 }
 
 // ldapStartTLSOn sends StartTLS and, once the server agrees, makes the TLS
 // handshake on the connection.
 func ldapStartTLSOn(ctx context.Context, session *ldapConn, label string, cfg *tls.Config, hostPort string) error {
-	traceRequest(ctx, "STARTTLS", label, http.Header{"Ldap-Operation": {"STARTTLS"}}, "", false)
+	TraceRequest(ctx, "STARTTLS", label, http.Header{"Ldap-Operation": {"STARTTLS"}}, "", false)
 	result, err := ldapOperation(session, berElement(ldapExtendedRequest, berString(ldapExtendedName, ldapStartTLSOID)), ldapExtendedResponse)
 	if err == nil {
-		traceFacts(ctx, intFact("ldap.result_code", int(result.code)))
+		TraceFacts(ctx, IntFact("ldap.result_code", int(result.code)))
 		if result.code != 0 {
 			err = result.err()
 		}
 	}
 	if err != nil {
 		err = ldapFailure(ctx, fmt.Errorf("STARTTLS: %w", err))
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
 	tlsConn := tls.Client(session.conn, cfg)
 	began := time.Now()
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		err = ldapFailure(ctx, fmt.Errorf("STARTTLS: TLS handshake with %s: %w", hostPort, err))
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
 	if tracing(ctx) {
@@ -733,10 +733,10 @@ func ldapStartTLSOn(ctx context.Context, session *ldapConn, label string, cfg *t
 	}
 	if err := session.startTLS(tlsConn); err != nil {
 		err = fmt.Errorf("STARTTLS: %w", err)
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
-	traceOutcome(ctx, "success, "+tls.VersionName(tlsConn.ConnectionState().Version))
+	TraceOutcome(ctx, "success, "+tls.VersionName(tlsConn.ConnectionState().Version))
 	return nil
 }
 
@@ -753,11 +753,11 @@ func ldapShownBind(dn string) string {
 // neither, which also says the client speaks LDAPv3.
 func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string) error {
 	shown := ldapShownBind(dn)
-	traceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
+	TraceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 	op := berElement(ldapBindRequest, berInt(berInteger, 3), berString(berOctetString, dn), berString(ldapSimpleAuth, password))
 	result, err := ldapOperation(session, op, ldapBindResponse)
 	if err == nil {
-		traceFacts(ctx, intFact("ldap.result_code", int(result.code)))
+		TraceFacts(ctx, IntFact("ldap.result_code", int(result.code)))
 		if result.code != 0 {
 			err = result.err()
 		}
@@ -772,10 +772,10 @@ func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string
 			bind = bind.ForCaller(shown)
 		}
 		err = ldapFailure(ctx, model.Errorf("%s: %w", bind, err))
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
-	traceOutcome(ctx, "success")
+	TraceOutcome(ctx, "success")
 	return nil
 }
 
@@ -784,21 +784,21 @@ func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string
 // authorization identity is asked for.
 func ldapExternalBind(ctx context.Context, session *ldapConn, label string) error {
 	const shown = "BIND SASL EXTERNAL"
-	traceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
+	TraceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 	op := berElement(ldapBindRequest, berInt(berInteger, 3), berString(berOctetString, ""), berElement(ldapSASLAuth, berString(berOctetString, "EXTERNAL")))
 	result, err := ldapOperation(session, op, ldapBindResponse)
 	if err == nil {
-		traceFacts(ctx, intFact("ldap.result_code", int(result.code)))
+		TraceFacts(ctx, IntFact("ldap.result_code", int(result.code)))
 		if result.code != 0 {
 			err = result.err()
 		}
 	}
 	if err != nil {
 		err = ldapFailure(ctx, fmt.Errorf("%s: %w", shown, err))
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return err
 	}
-	traceOutcome(ctx, "success")
+	TraceOutcome(ctx, "success")
 	return nil
 }
 
@@ -857,7 +857,7 @@ func ldapSearch(ctx context.Context, session *ldapConn, label string, call ldapC
 	cookie := ""
 	for page := 1; ; page++ {
 		pageCtx := context.WithValue(ctx, pageKey{}, page)
-		traceRequest(pageCtx, "SEARCH", label, http.Header{"Ldap-Operation": {shown}}, "", false)
+		TraceRequest(pageCtx, "SEARCH", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 		// The server is told how long is left, so it gives up when the
 		// scrape does.
 		timeLimit := int64(math.Ceil(time.Until(deadline).Seconds()))
@@ -878,18 +878,18 @@ func ldapSearch(ctx context.Context, session *ldapConn, label string, call ldapC
 			// A page the server answered with a result code tells it; one
 			// that got no answer has none.
 			if failed := (*ldapResultError)(nil); errors.As(err, &failed) {
-				traceFacts(pageCtx, intFact("ldap.result_code", int(failed.code)))
+				TraceFacts(pageCtx, IntFact("ldap.result_code", int(failed.code)))
 			}
 			err = ldapFailure(ctx, fmt.Errorf("%s: %w", shown, err))
-			traceFailedOutcome(pageCtx, "error: "+err.Error())
+			TraceFailedOutcome(pageCtx, "error: "+err.Error())
 			return nil, err
 		}
-		traceFacts(pageCtx, intFact("ldap.result_code", 0), intFact("ldap.search.entries", result.Count-before))
+		TraceFacts(pageCtx, IntFact("ldap.result_code", 0), IntFact("ldap.search.entries", result.Count-before))
 		outcome := fmt.Sprintf("success, %d entries", result.Count-before)
 		if cookie != "" {
 			outcome += ", more to come"
 		}
-		traceOutcome(pageCtx, outcome)
+		TraceOutcome(pageCtx, outcome)
 		if cookie == "" {
 			break
 		}
@@ -990,7 +990,7 @@ func ldapFollowRanges(ctx context.Context, session *ldapConn, label string, call
 // entry the server answered without.
 func ldapRangeSearch(ctx context.Context, session *ldapConn, label, dn, asked string, deadline time.Time) (map[string][]string, error) {
 	shown := fmt.Sprintf("SEARCH base=%q scope=base attributes=%s", ldapShown(dn), asked)
-	traceRequest(ctx, "SEARCH", label, http.Header{"Ldap-Operation": {shown}}, "", false)
+	TraceRequest(ctx, "SEARCH", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 	present, err := parseLDAPFilter(ldapDefaultFilter)
 	if err != nil {
 		return nil, err
@@ -1008,21 +1008,21 @@ func ldapRangeSearch(ctx context.Context, session *ldapConn, label, dn, asked st
 	)
 	id, err := session.send(op)
 	if err != nil {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	attributes := map[string][]string{}
 	for {
 		m, err := session.await(id)
 		if err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
 		switch m.op {
 		case ldapSearchEntry:
 			entry, err := decodeLDAPEntry(m.content, true)
 			if err != nil {
-				traceFailedOutcome(ctx, "error: "+err.Error())
+				TraceFailedOutcome(ctx, "error: "+err.Error())
 				return nil, err
 			}
 			maps.Copy(attributes, entry.Attributes)
@@ -1033,18 +1033,18 @@ func ldapRangeSearch(ctx context.Context, session *ldapConn, label, dn, asked st
 				err = done.err()
 			}
 			if err != nil {
-				traceFailedOutcome(ctx, "error: "+err.Error())
+				TraceFailedOutcome(ctx, "error: "+err.Error())
 				return nil, err
 			}
 			values := 0
 			for _, v := range attributes {
 				values += len(v)
 			}
-			traceOutcome(ctx, fmt.Sprintf("success, %d values", values))
+			TraceOutcome(ctx, fmt.Sprintf("success, %d values", values))
 			return attributes, nil
 		default:
 			err := fmt.Errorf("%w: a response of the tag 0x%02x to a search", errLDAPProtocol, m.op)
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
 	}
@@ -1113,7 +1113,7 @@ func ldapFailure(ctx context.Context, err error) error {
 // password file, and the tls block's when the collector sets one, or those
 // a static target names of its own.
 func checkLDAPFiles(c *model.Collector, t *model.StaticTarget) []string {
-	return accountFileWarnings(c, t)
+	return AccountFileWarnings(c, t)
 }
 
 // ldapSchemaRule is what an ldap collector's request is held to beyond its
@@ -1133,14 +1133,14 @@ func ldapSchemaRule() map[string]any {
 
 // ldapTemplates are the base and the filter of an ldap collector's
 // searches, each value escaped as its place escapes one (ldapfilter.go).
-func ldapTemplates(c *model.Collector, _ RequestOverrides) []templateField {
-	var out []templateField
+func ldapTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+	var out []TemplateField
 	for i, search := range ldapRequest(c).Searches {
 		if HasPathParams(search.Base) {
-			out = append(out, templateField{fmt.Sprintf("request.searches[%d].base", i), search.Base, "ldap_dn"})
+			out = append(out, TemplateField{fmt.Sprintf("request.searches[%d].base", i), search.Base, "ldap_dn"})
 		}
 		if HasPathParams(search.Filter) {
-			out = append(out, templateField{fmt.Sprintf("request.searches[%d].filter", i), search.Filter, "ldap_filter"})
+			out = append(out, TemplateField{fmt.Sprintf("request.searches[%d].filter", i), search.Filter, "ldap_filter"})
 		}
 	}
 	return out

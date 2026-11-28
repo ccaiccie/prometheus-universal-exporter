@@ -133,7 +133,7 @@ func registerSQLDriver(d *sqlDriver) {
 // it alive.
 type sqlConnectSpec struct {
 	host, port string
-	// hostPort is host:port, what is dialed.
+	// HostPort is host:port, what is dialed.
 	hostPort string
 	// account is a Snowflake target's account identifier.
 	account     string
@@ -172,7 +172,7 @@ const sqlAppName = "prometheus-universal-exporter"
 
 // sqlDial is the dialer of a pool's connections. It connects to address,
 // checks the address it connected to against the collector's policy, as an
-// http request's connections are (checkConnection), and sets TCP keepalives
+// http request's connections are (CheckConnection), and sets TCP keepalives
 // at interval, none at 0. It dials TCP alone. A driver asking for anything
 // else would reach an address checkConnAddr does not see as TCP, so it is
 // refused (go-mssqldb asks the SQL Server Browser over UDP for an instance
@@ -272,11 +272,11 @@ func checkConnAddr(policy *TargetPolicy, host string, conn net.Conn) error {
 	if !ok {
 		return nil
 	}
-	nameAllowed, err := policy.checkName(host)
+	nameAllowed, err := policy.CheckName(host)
 	if err != nil {
 		return err
 	}
-	return policy.checkAddr(host, addr.Unmap(), nameAllowed)
+	return policy.CheckAddr(host, addr.Unmap(), nameAllowed)
 }
 
 // sqlReadOnlyTx runs a statement in a transaction begun read-only through

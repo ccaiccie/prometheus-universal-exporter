@@ -68,7 +68,7 @@ func consumerGroups(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int) erro
 			if said == "" {
 				said = kafkaError(code)
 			}
-			g.Error = fmt.Sprintf("describing group %q: %s", name, brokerSaid(said))
+			g.Error = fmt.Sprintf("describing group %q: %s", name, BrokerSaid(said))
 			continue
 		}
 		g.State, g.Members = &state, &members

@@ -20,7 +20,7 @@ import (
 // request.targets[…] by those places. A rule keyed by a field's place is
 // knowledge of one type in code every build carries, and a new type's rule
 // would have been one more such comparison. Each is now a kind the type
-// registers (templateFilterRules, templateReplacers, templateEscapers), so
+// registers (TemplateFilterRules, templateReplacers, TemplateEscapers), so
 // the files of internal/fetch that every build compiles, those without a
 // request type's build constraint, compare no field's place, a templated
 // field's where, with a literal.

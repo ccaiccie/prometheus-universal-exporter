@@ -15,7 +15,7 @@ import "fmt"
 // the probe. check is the function the request type holds a value to when a
 // probe binds it, so a default is refused at load by exactly the rule that
 // would refuse it at every probe.
-func checkPathParamDefaults(collector string, placeholders []pathPlaceholder, check func(name, value string) error) error {
+func checkPathParamDefaults(collector string, placeholders []PathPlaceholder, check func(name, value string) error) error {
 	for _, p := range placeholders {
 		if !p.HasDefault {
 			continue

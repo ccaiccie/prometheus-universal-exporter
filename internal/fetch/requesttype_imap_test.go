@@ -21,14 +21,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// An imap collector's placeholders are in its mailboxes.
-func init() {
-	ownPlaceholders[RequestTypeIMAP] = func(c *model.Collector) {
-		c.Request.Username, c.Request.PasswordFile = "me", "/password"
-		c.Request.Own = IMAPConfig{Mailboxes: []string{"Archive/{{param_year:2026}}"}}
-	}
-}
-
 // imapStub is a mail server as the tests need one: it greets, answers
 // CAPABILITY, begins TLS on STARTTLS, takes the account user and pass by
 // LOGIN and by AUTHENTICATE PLAIN, answers STATUS and LIST from boxes and

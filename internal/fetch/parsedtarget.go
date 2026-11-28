@@ -32,5 +32,5 @@ func (ParsedTarget[S]) Label(target string, _ *model.Collector, _ RequestOverrid
 func (ParsedTarget[S]) Display(target string) string {
 	var syntax S
 	_, err := syntax.Label(target)
-	return shownTarget(target, err)
+	return ShownTarget(target, err)
 }

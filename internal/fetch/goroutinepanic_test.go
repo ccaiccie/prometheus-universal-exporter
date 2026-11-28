@@ -23,25 +23,25 @@ func caught(fn func()) (recovered any) {
 // one raised, one raised already is passed on as it is, and work that
 // panics nowhere raises nothing.
 func TestAGoroutinesPanicIsTheTripsOwn(t *testing.T) {
-	var panicked goroutinePanics
+	var panicked GoroutinePanics
 	var wg sync.WaitGroup
 	for i := range 4 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer panicked.keep()
+			defer panicked.Keep()
 			if i > 0 {
 				panic(fmt.Sprintf("reading reply %d", i))
 			}
 		}()
 	}
 	wg.Wait()
-	p, ok := caught(panicked.raise).(*goroutinePanic)
+	p, ok := caught(panicked.Raise).(*goroutinePanic)
 	if !ok || !strings.HasPrefix(p.Error(), "a goroutine of the scrape panicked: reading reply ") {
 		t.Fatalf("raised %v", p)
 	}
-	var none goroutinePanics
-	if recovered := caught(none.raise); recovered != nil {
+	var none GoroutinePanics
+	if recovered := caught(none.Raise); recovered != nil {
 		t.Errorf("nothing panicked, and %v was raised", recovered)
 	}
 

@@ -313,7 +313,7 @@ func ParseRequestOverrides(values url.Values) (RequestOverrides, error) {
 		if len(value) > 0 {
 			raw = strings.TrimSpace(value[0])
 		}
-		if raw == "" || checkIPFamily(raw) != nil {
+		if raw == "" || CheckIPFamily(raw) != nil {
 			return overrides, fmt.Errorf("invalid ip_family override %q; want ip4, ip6, prefer_ip4 or prefer_ip6", raw)
 		}
 		overrides.IPFamily = raw
@@ -429,7 +429,7 @@ func buildRequestURL(target string, c *model.Collector, overrides RequestOverrid
 	if bind {
 		// Placeholders in query values are filled in (requesttemplate.go);
 		// the label, built with bind false, drops the query anyway.
-		query, err = renderedValues(query, "query", "request.query.", overrides.Params)
+		query, err = RenderedValues(query, "query", "request.query.", overrides.Params)
 		if err != nil {
 			return nil, err
 		}
@@ -601,10 +601,10 @@ func checkURLPath(p string) error {
 	return nil
 }
 
-// checkHeaderNames refuses a header name Go would refuse to send, failing
+// CheckHeaderNames refuses a header name Go would refuse to send, failing
 // every scrape, and two names that are one header once canonicalised, such
 // as X-Tenant and x-tenant, of which a scrape would send either, by chance.
-func checkHeaderNames(headers map[string]string) error {
+func CheckHeaderNames(headers map[string]string) error {
 	seen := map[string]string{}
 	for _, name := range model.SortedKeys(headers) {
 		if strings.Contains(name, "{{") {
@@ -631,9 +631,9 @@ func checkHeaderNames(headers map[string]string) error {
 	return nil
 }
 
-// checkHeaderValue refuses a header value with a control character other
+// CheckHeaderValue refuses a header value with a control character other
 // than tab, which Go refuses to send, failing every scrape.
-func checkHeaderValue(value string) error {
+func CheckHeaderValue(value string) error {
 	for _, r := range value {
 		if r < 0x20 && r != '\t' || r == 0x7f {
 			return fmt.Errorf("has the control character %q in its value, which a header may not hold", r)
@@ -709,14 +709,14 @@ const lineBreakAdvice = "; a line break at its end is usually one the Secret or 
 // make every scrape fail at the target instead. A username may not hold a
 // colon either (CheckBasicUsername). The value itself is never shown.
 func checkInlineCredentials(bearerToken string, basic *model.BasicAuth) error {
-	if err := checkHeaderValue(bearerToken); err != nil {
+	if err := CheckHeaderValue(bearerToken); err != nil {
 		return fmt.Errorf("request.bearer_token %w%s", err, lineBreakAdvice)
 	}
 	if basic == nil {
 		return nil
 	}
 	for _, field := range []struct{ key, value string }{{"username", basic.Username}, {"password", basic.Password}} {
-		if err := checkHeaderValue(field.value); err != nil {
+		if err := CheckHeaderValue(field.value); err != nil {
 			return fmt.Errorf("request.basic_auth.%s %s, which a Basic credential may not hold%s", field.key, strings.TrimSuffix(err.Error(), ", which a header may not hold"), lineBreakAdvice)
 		}
 	}
@@ -948,11 +948,11 @@ func (t *httpTrip) prepare() error {
 	if t.overrides.Body != nil {
 		t.body = *t.overrides.Body
 	} else if HasPathParams(t.body) {
-		if t.body, err = (templateField{"request.body", t.body, "body"}).render(t.overrides.Params); err != nil {
+		if t.body, err = (TemplateField{"request.body", t.body, "body"}).Render(t.overrides.Params); err != nil {
 			return err
 		}
 	}
-	if t.headers, err = renderedValues(t.c.Request.Headers, "header", "request.headers.", t.overrides.Params); err != nil {
+	if t.headers, err = RenderedValues(t.c.Request.Headers, "header", "request.headers.", t.overrides.Params); err != nil {
 		return err
 	}
 	t.retry = tripRetryOf(t.c, t.overrides)
@@ -988,7 +988,7 @@ func (t *httpTrip) wait(backoff time.Duration, why string) error {
 // send sends the request, and again for each retry, and returns its answer.
 func (t *httpTrip) send() (*HTTPResponse, error) {
 	t.start = time.Now()
-	t.limit = responseLimit(t.c)
+	t.limit = ResponseLimit(t.c)
 	// Timing a request's phases costs a trace of nine hooks per attempt. That
 	// cost is skipped for a collector whose rules read neither $timings nor
 	// $remote_ip, the address the trace sees the connection made to
@@ -1099,7 +1099,7 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	if len(t.forwarded) > 0 {
 		for k, v := range t.forwarded[0] {
 			if strings.EqualFold(k, "Accept-Encoding") {
-				// Never forwarded (checkHeaderNames says why): Prometheus
+				// Never forwarded (CheckHeaderNames says why): Prometheus
 				// asks the exporter for gzip on every scrape, which is no
 				// reason to ask the target.
 				continue
@@ -1132,7 +1132,7 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 			return nil, err
 		}
 	}
-	traceRequest(t.ctx, req.Method, req.URL.String(), req.Header, req.Host, false)
+	TraceRequest(t.ctx, req.Method, req.URL.String(), req.Header, req.Host, false)
 	traceSpanID(t.ctx, span)
 	traceAttempt(t.ctx, attempt)
 	countChainRequest(t.ctx)
@@ -1146,8 +1146,8 @@ func (t *httpTrip) failed(err error, attempt int) error {
 	// Go's error quotes the whole URL, request.query included, and of an
 	// answer that is no HTTP, its first line, which a probe's caller is not
 	// told (answerquoted.go).
-	err = withAnswerWithheld(RedactURLErrors(err))
-	traceFailedOutcome(t.ctx, "error: "+err.Error())
+	err = WithAnswerWithheld(RedactURLErrors(err))
+	TraceFailedOutcome(t.ctx, "error: "+err.Error())
 	// Headers over the bound are over it on every attempt, and Go's own
 	// words for it name neither the limit's reason nor what to do about it.
 	if responseHeadersTooLarge(err) {
@@ -1206,7 +1206,7 @@ func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, er
 	}
 	// The Content-Length is the length of the body as it is read here. Go
 	// removes it from an answer it decompresses itself, the only kind that is
-	// decompressed at all (checkHeaderNames). A HEAD answer's Content-Length is
+	// decompressed at all (CheckHeaderNames). A HEAD answer's Content-Length is
 	// that of a body it does not have.
 	declared := resp.ContentLength
 	if t.method == http.MethodHead {
@@ -1319,7 +1319,7 @@ func hostOverride(headers map[string]string, forwarded ...http.Header) string {
 // limits.max_response_bytes nor request.max_response_bytes.
 const defaultResponseLimit = 10 << 20
 
-// responseLimit is the most a collector reads from its target: the smaller of
+// ResponseLimit is the most a collector reads from its target: the smaller of
 // limits.max_response_bytes and request.max_response_bytes when both are set,
 // the one that is set otherwise, and 10 MiB when neither is. Neither is
 // filled in with the default, so either alone may raise the limit past it.
@@ -1329,7 +1329,7 @@ const defaultResponseLimit = 10 << 20
 // exactly the limit from a longer one. So the limit is at most
 // maxResponseLimit, one under the largest number. Otherwise a limit written
 // as that number, meaning "no limit", would wrap around to a read of nothing.
-func responseLimit(c *model.Collector) int64 {
+func ResponseLimit(c *model.Collector) int64 {
 	limit := c.Limits.MaxResponseBytes
 	if limit <= 0 || c.Request.MaxResponseBytes > 0 && c.Request.MaxResponseBytes < limit {
 		limit = c.Request.MaxResponseBytes
@@ -1340,12 +1340,7 @@ func responseLimit(c *model.Collector) int64 {
 	return min(int64(limit), maxResponseLimit)
 }
 
-// ResponseLimit is responseLimit, for a response that was not fetched: the
-// debug page holds a pasted body to the limit a fetched one would be held to
-// (exporter/debugpage.go).
-func ResponseLimit(c *model.Collector) int64 { return responseLimit(c) }
-
-// maxResponseLimit is the largest response limit there is (responseLimit).
+// maxResponseLimit is the largest response limit there is (ResponseLimit).
 const maxResponseLimit = math.MaxInt64 - 1
 
 // IdempotentMethod reports whether sending a request with method twice has the

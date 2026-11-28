@@ -205,7 +205,7 @@ func validateS3FileRequest(x *model.Collector) error {
 	if err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
-	if len(policy.allowNets)+len(policy.denyNets) > 0 {
+	if len(policy.AllowNets)+len(policy.denyNets) > 0 {
 		return fmt.Errorf("collector %q request.allowed_targets and request.denied_targets of an s3file collector name buckets, by name or by a glob such as metrics-*; an address or a network names none, since the store a request reaches is request.endpoint's", x.Name)
 	}
 	return nil
@@ -318,11 +318,11 @@ func checkBucket(policy *TargetPolicy, bucket string) error {
 	if policy == nil {
 		return nil
 	}
-	allowed, err := policy.checkName(bucket)
+	allowed, err := policy.CheckName(bucket)
 	if err != nil {
 		return err
 	}
-	if !allowed && len(policy.allowNames) > 0 {
+	if !allowed && len(policy.AllowNames) > 0 {
 		return &TargetRefusedError{Host: bucket, Reason: "it is not in request.allowed_targets"}
 	}
 	return nil
@@ -355,7 +355,7 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	src := &s3Source{ctx: ctx, client: client, bucket: bucket, prefix: s3Prefix(c.Request.Root), required: s3FileRequest(c).Checksums == s3ChecksumsRequired}
 	if readsDirectory(c) {
-		traceRequest(ctx, localFileMethod, s3URL(bucket, src.prefix), nil, "", false)
+		TraceRequest(ctx, localFileMethod, s3URL(bucket, src.prefix), nil, "", false)
 		progress := &directoryProgress{}
 		done := make(chan error, 1)
 		go func() {
@@ -363,11 +363,11 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 		}()
 		read, err := awaitDirectory(ctx, c.Request.Root, progress, done, func() {})
 		if err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, onBucket(err, bucket)
 		}
-		traceOutcome(ctx, fmt.Sprintf("read %d files", len(read.Files)))
-		traceFacts(ctx, intFact("s3file.objects", filesRead(read)), intFact("s3file.bytes", int(read.Bytes)))
+		TraceOutcome(ctx, fmt.Sprintf("read %d files", len(read.Files)))
+		TraceFacts(ctx, IntFact("s3file.objects", filesRead(read)), IntFact("s3file.bytes", int(read.Bytes)))
 		for i := range read.Files {
 			if f := read.Files[i].Response; f != nil {
 				f.Target = target
@@ -375,14 +375,14 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 		}
 		return &HTTPResponse{StatusCode: http.StatusOK, NoStatus: true, Target: target, Collector: c.Name, Duration: time.Since(start), Directory: read}, nil
 	}
-	traceRequest(ctx, localFileMethod, s3URL(bucket, src.key(file)), nil, "", false)
-	body, info, err := readSourceFile(src, c.Request.Root, file, responseLimit(c))
+	TraceRequest(ctx, localFileMethod, s3URL(bucket, src.key(file)), nil, "", false)
+	body, info, err := readSourceFile(src, c.Request.Root, file, ResponseLimit(c))
 	if err != nil {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, onBucket(err, bucket)
 	}
-	traceOutcome(ctx, "read")
-	traceFacts(ctx, intFact("s3file.objects", 1), intFact("s3file.bytes", len(body)))
+	TraceOutcome(ctx, "read")
+	TraceFacts(ctx, IntFact("s3file.objects", 1), IntFact("s3file.bytes", len(body)))
 	if err := checkMaxAge(c, path.Join(c.Request.Root, file), info.ModTime()); err != nil {
 		return nil, onBucket(err, bucket)
 	}

@@ -239,9 +239,9 @@ func assertCarried(t *testing.T, name string, got []seenRequest, want ...string)
 func checkRedirectBefore(req *http.Request, via []*http.Request) error {
 	ctx := req.Context()
 	if req.Response != nil {
-		traceOutcome(ctx, req.Response.Status)
+		TraceOutcome(ctx, req.Response.Status)
 	}
-	traceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
+	TraceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
 	}

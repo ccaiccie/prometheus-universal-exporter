@@ -572,12 +572,12 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 	label := "snmp://" + address.hostPort
 	doc := snmpDocument{Version: snmpVersionName(s.version), Address: conn.RemoteAddr().String()}
 	if s.version == 3 {
-		traceRequest(ctx, snmpMethodDiscover, label, http.Header{"Snmp-User": {s.user}}, "", false)
+		TraceRequest(ctx, snmpMethodDiscover, label, http.Header{"Snmp-User": {s.user}}, "", false)
 		if err := s.discover(ctx); err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
-		traceOutcome(ctx, fmt.Sprintf("engine %x, boots %d, time %d", s.engineID, s.boots, s.engineTime))
+		TraceOutcome(ctx, fmt.Sprintf("engine %x, boots %d, time %d", s.engineID, s.boots, s.engineTime))
 		doc.EngineID = hex.EncodeToString(s.engineID)
 	}
 	r := s.r
@@ -591,14 +591,14 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 		for i, name := range names {
 			shown[i] = name + "=" + r.Get[name]
 		}
-		traceRequest(ctx, snmpMethodGet, label, http.Header{"Snmp-Objects": {strings.Join(shown, ", ")}}, "", false)
+		TraceRequest(ctx, snmpMethodGet, label, http.Header{"Snmp-Objects": {strings.Join(shown, ", ")}}, "", false)
 		before := s.requests
 		got, err := s.get(ctx, names, hexNames)
 		if err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
-		traceOutcome(ctx, fmt.Sprintf("%d of %d objects, in %d requests", len(got), len(names), s.requests-before))
+		TraceOutcome(ctx, fmt.Sprintf("%d of %d objects, in %d requests", len(got), len(names), s.requests-before))
 		doc.Get = got
 	}
 	if len(r.Walk) > 0 {
@@ -609,14 +609,14 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 			for i, column := range columns {
 				shown[i] = column + "=" + r.Walk[table][column]
 			}
-			traceRequest(ctx, snmpMethodWalk, label, http.Header{"Snmp-Table": {table}, "Snmp-Columns": {strings.Join(shown, ", ")}}, "", false)
+			TraceRequest(ctx, snmpMethodWalk, label, http.Header{"Snmp-Table": {table}, "Snmp-Columns": {strings.Join(shown, ", ")}}, "", false)
 			before := s.requests
 			rows, err := s.walkTable(ctx, table, hexNames)
 			if err != nil {
-				traceFailedOutcome(ctx, "error: "+err.Error())
+				TraceFailedOutcome(ctx, "error: "+err.Error())
 				return nil, err
 			}
-			traceOutcome(ctx, fmt.Sprintf("%d rows of %d columns, in %d requests", len(rows), len(columns), s.requests-before))
+			TraceOutcome(ctx, fmt.Sprintf("%d rows of %d columns, in %d requests", len(rows), len(columns), s.requests-before))
 			doc.Walk[table] = rows
 		}
 	}
@@ -625,10 +625,10 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	if limit := responseLimit(c); int64(len(body)) > limit {
+	if limit := ResponseLimit(c); int64(len(body)) > limit {
 		return nil, model.MarkError(model.Errorf("the JSON document of what %s answered is %d bytes, larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes, or walk fewer columns", address.hostPort, len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
-	return jsonBody(body, target, c, start), nil
+	return JSONBody(body, target, c, start), nil
 }
 
 // snmpSession is a scrape's requests to its agent: the socket, the

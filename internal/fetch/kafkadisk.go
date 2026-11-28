@@ -200,7 +200,7 @@ func (k *kafkaCluster) configs(boot *kafkaConn, doc *kafkaDocument, failed func(
 			if said == "" {
 				said = kafkaError(code)
 			}
-			refused = append(refused, fmt.Sprintf("describing the settings of topic %q: %s", topic, brokerSaid(said)))
+			refused = append(refused, fmt.Sprintf("describing the settings of topic %q: %s", topic, BrokerSaid(said)))
 			continue
 		}
 		t := &doc.Topics[i]

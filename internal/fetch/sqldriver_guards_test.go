@@ -538,12 +538,12 @@ func TestThePolicyCheckIsWhatItWas(t *testing.T) {
 		if err != nil {
 			return false, err
 		}
-		nameAllowed, err := p.checkName(host)
+		nameAllowed, err := p.CheckName(host)
 		if err != nil || !p.needsAddrs(nameAllowed) {
 			return nameAllowed, err
 		}
-		if addr, literal := literalAddr(host); literal {
-			return nameAllowed, p.checkAddr(host, addr, nameAllowed)
+		if addr, literal := LiteralAddr(host); literal {
+			return nameAllowed, p.CheckAddr(host, addr, nameAllowed)
 		}
 		if !resolve {
 			return nameAllowed, nil
@@ -553,7 +553,7 @@ func TestThePolicyCheckIsWhatItWas(t *testing.T) {
 			return nameAllowed, p.unresolved(host, nameAllowed, err)
 		}
 		for _, addr := range addrs {
-			if err := p.checkAddr(host, addr, nameAllowed); err != nil {
+			if err := p.CheckAddr(host, addr, nameAllowed); err != nil {
 				return nameAllowed, err
 			}
 		}

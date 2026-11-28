@@ -17,13 +17,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// A graphite collector's placeholders are in its targets.
-func init() {
-	ownPlaceholders[RequestTypeGraphite] = func(c *model.Collector) {
-		c.Request.Own = GraphiteConfig{Targets: []string{"app.{{param_target:x}}.cpu"}}
-	}
-}
-
 // editGraphite edits a graphite collector's own keys.
 func editGraphite(c *model.Collector, edit func(*GraphiteConfig)) {
 	r := graphiteRequest(c)

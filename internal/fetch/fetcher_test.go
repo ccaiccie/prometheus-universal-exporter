@@ -178,7 +178,7 @@ func TestResponseLimit(t *testing.T) {
 		{3_000_000, 2_000_000, 2_000_000},
 	} {
 		c := model.Collector{Request: model.RequestConfig{MaxResponseBytes: test.request}, Limits: model.Limits{MaxResponseBytes: test.limits}}
-		if got := responseLimit(&c); got != test.want {
+		if got := ResponseLimit(&c); got != test.want {
 			t.Errorf("request=%d limits=%d: limit %d, want %d", test.request, test.limits, got, test.want)
 		}
 	}

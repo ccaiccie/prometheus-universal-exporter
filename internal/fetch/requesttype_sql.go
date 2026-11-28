@@ -325,11 +325,11 @@ func init() {
 		},
 	})
 	sqlNamedResults = func(c *model.Collector) bool { return len(sqlRequest(c).Statements) > 0 }
-	templateEscapers["database"] = escapeSQLDatabase
+	TemplateEscapers["database"] = escapeSQLDatabase
 	// An arg of a type but text is sent as a value, as one of text is, and
 	// checked against its type once filled.
 	for _, kind := range sqlArgKinds {
-		templateEscapers[kind] = func(_, _, value string) (string, error) { return value, nil }
+		TemplateEscapers[kind] = func(_, _, value string) (string, error) { return value, nil }
 		templateRenderedRules[kind] = sqlArgRule(kind)
 	}
 }
@@ -437,7 +437,7 @@ func validateSQLRequest(x *model.Collector) error {
 	// A default, or a clock placeholder's format, that is no database
 	// name is refused now: every probe that left the parameter out would
 	// be answered 400, for the configuration's mistake.
-	if err := (templateField{"request.database", own.Database, "database"}).check(); err != nil {
+	if err := (TemplateField{"request.database", own.Database, "database"}).check(); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	if err := checkSQLArgs("request.", own.Args, own.ArgTypes); err != nil {
@@ -463,7 +463,7 @@ func checkSQLArgs(prefix string, args, types []string) error {
 	}
 	for i := range args {
 		field := sqlArgFieldOf(prefix, args, types, i)
-		placeholders, err := field.parse()
+		placeholders, err := field.Parse()
 		if err != nil {
 			return err
 		}
@@ -761,7 +761,7 @@ func checkSQLTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 }
 
 // sqlAddress is a target as a sql request reaches it: host is the name or
-// address the policy matches, hostPort what is dialed, and account a
+// address the policy matches, HostPort what is dialed, and account a
 // Snowflake target's account identifier.
 type sqlAddress struct {
 	host, port, hostPort, account string
@@ -916,7 +916,7 @@ func sqlBaseOf(c *model.Collector, overrides RequestOverrides) sqlBase {
 		tls:            r.TLS,
 		conns:          sqlConnSettingsOf(own.Connections, overrides.SQLConnections),
 		policy:         PolicyOf(c),
-		limit:          responseLimit(c),
+		limit:          ResponseLimit(c),
 	}
 	var options strings.Builder
 	for _, name := range model.SortedKeys(own.Options) {
@@ -984,7 +984,7 @@ func sqlDatabase(c *model.Collector, overrides RequestOverrides) (string, error)
 	if !HasPathParams(sqlRequest(c).Database) {
 		return sqlRequest(c).Database, nil
 	}
-	return templateField{"request.database", sqlRequest(c).Database, "database"}.render(overrides.Params)
+	return TemplateField{"request.database", sqlRequest(c).Database, "database"}.Render(overrides.Params)
 }
 
 // sqlRuns are the statements a scrape of c runs: its one statement, or
@@ -1018,11 +1018,11 @@ func sqlArgs(prefix string, list, types []string, overrides RequestOverrides) ([
 		value := arg
 		if HasPathParams(arg) {
 			var err error
-			if value, err = field.render(overrides.Params); err != nil {
+			if value, err = field.Render(overrides.Params); err != nil {
 				return nil, err
 			}
 		}
-		typed, err := sqlTypedArg(field.where, sqlArgTypeOf(types, i), value)
+		typed, err := sqlTypedArg(field.Where, sqlArgTypeOf(types, i), value)
 		if err != nil {
 			return nil, err
 		}
@@ -1064,12 +1064,12 @@ func sqlArgTypeOf(types []string, i int) string {
 
 // sqlArgFieldOf is the arg at i of a statement's args, at prefix, as a
 // templated field, of the kind its type takes.
-func sqlArgFieldOf(prefix string, args, types []string, i int) templateField {
+func sqlArgFieldOf(prefix string, args, types []string, i int) TemplateField {
 	kind := "arg"
 	if k, ok := sqlArgKinds[sqlArgTypeOf(types, i)]; ok {
 		kind = k
 	}
-	return templateField{fmt.Sprintf("%sargs[%d]", prefix, i), args[i], kind}
+	return TemplateField{fmt.Sprintf("%sargs[%d]", prefix, i), args[i], kind}
 }
 
 // sqlTypedArg is value, the arg at where, as its type takes it.
@@ -1126,8 +1126,8 @@ func checkSQLArgTypes(prefix string, args, types []string) error {
 // value as bound without probe parameters is not of its type. This covers
 // an arg with no placeholder, and one whose every placeholder has a
 // default, which a probe that gives none of them binds.
-func checkSQLArgDefaults(field templateField, placeholders []pathPlaceholder) error {
-	if field.kind == "arg" {
+func checkSQLArgDefaults(field TemplateField, placeholders []PathPlaceholder) error {
+	if field.Kind == "arg" {
 		return nil
 	}
 	for _, p := range placeholders {
@@ -1136,24 +1136,24 @@ func checkSQLArgDefaults(field templateField, placeholders []pathPlaceholder) er
 		}
 	}
 	if len(placeholders) == 0 {
-		return sqlArgRule(field.kind)(field.where, nil, field.text)
+		return sqlArgRule(field.Kind)(field.Where, nil, field.Text)
 	}
 	// Filling it checks it against its type (templateRenderedRules).
-	field.where += ", as its placeholders' defaults fill it,"
+	field.Where += ", as its placeholders' defaults fill it,"
 	_, err := field.renderParsed(placeholders, nil)
 	return err
 }
 
 // sqlArgRule is the rule a filled arg of kind is checked by
 // (templateRenderedRules).
-func sqlArgRule(kind string) func(where string, _ []pathPlaceholder, value string) error {
+func sqlArgRule(kind string) func(where string, _ []PathPlaceholder, value string) error {
 	typ := ""
 	for t, k := range sqlArgKinds {
 		if k == kind {
 			typ = t
 		}
 	}
-	return func(where string, _ []pathPlaceholder, value string) error {
+	return func(where string, _ []PathPlaceholder, value string) error {
 		_, err := sqlTypedArg(where, typ, value)
 		return err
 	}
@@ -1303,7 +1303,7 @@ func sqlTLSConfig(d *sqlDriver, base *sqlBase, options map[string]string, host s
 	if mode == sqlTLSOff {
 		return nil, "", nil
 	}
-	cfg, err := tlsConfig(base.tls)
+	cfg, err := TLSConfigOf(base.tls)
 	if err != nil {
 		return nil, "", fmt.Errorf("request.tls: %w", err)
 	}
@@ -1414,10 +1414,10 @@ var sqlDatabaseName = regexp.MustCompile(`^[A-Za-z0-9_.$-]+$`)
 // sqlTemplates are a sql collector's database, which names the database
 // the statement runs on (sqlDatabaseName), and the values bound to its
 // statement, sent as values.
-func sqlTemplates(c *model.Collector, _ RequestOverrides) []templateField {
-	var out []templateField
+func sqlTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+	var out []TemplateField
 	if HasPathParams(sqlRequest(c).Database) {
-		out = append(out, templateField{"request.database", sqlRequest(c).Database, "database"})
+		out = append(out, TemplateField{"request.database", sqlRequest(c).Database, "database"})
 	}
 	own := sqlRequest(c)
 	for i, arg := range own.Args {

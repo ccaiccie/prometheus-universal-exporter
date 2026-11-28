@@ -162,12 +162,12 @@ func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
 	}
 	// What is no address in any form is a name.
 	for _, host := range []string{"1.2.3.4.5", "256.1.1.1", "08.0.0.1", "0x.0.0.1", "1e3", "-1", "1_0", "4294967296", "1.2.3.256", "a.b", "example.0x7f.com", ""} {
-		if addr, literal := literalAddr(host); literal {
+		if addr, literal := LiteralAddr(host); literal {
 			t.Errorf("%q was read as the address %s", host, addr)
 		}
 	}
 	for host, want := range map[string]string{"0": "0.0.0.0", "1.2.3.4": "1.2.3.4", "1.2.772": "1.2.3.4", "1.131844": "1.2.3.4", "16909060": "1.2.3.4", "4294967295": "255.255.255.255", "[::1]": "::1"} {
-		if addr, literal := literalAddr(host); !literal || addr.String() != want {
+		if addr, literal := LiteralAddr(host); !literal || addr.String() != want {
 			t.Errorf("literalAddr(%q) = %s, %v, want %s", host, addr, literal, want)
 		}
 	}
@@ -415,7 +415,7 @@ func TestTheLargestResponseLimitReadsTheAnswer(t *testing.T) {
 		"limits.max_response_bytes":  func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
 	} {
 		c := httpCollector(t, edit)
-		if limit := responseLimit(c); limit != math.MaxInt64-1 {
+		if limit := ResponseLimit(c); limit != math.MaxInt64-1 {
 			t.Errorf("%s: the limit is %d, want one under the largest number", name, limit)
 		}
 		resp, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil)
@@ -423,7 +423,7 @@ func TestTheLargestResponseLimitReadsTheAnswer(t *testing.T) {
 			t.Errorf("%s: resp=%+v err=%v, want the answer whole", name, resp, err)
 		}
 	}
-	if limit := responseLimit(httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 4096 })); limit != 4096 {
+	if limit := ResponseLimit(httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 4096 })); limit != 4096 {
 		t.Fatalf("an ordinary limit became %d", limit)
 	}
 }

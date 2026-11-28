@@ -314,7 +314,7 @@ func fetchLocalFile(ctx context.Context, target string, c *model.Collector, over
 		defer started.done()
 		var read localFileRead
 		read.err = panicToError(func() (err error) {
-			read.body, read.info, err = readLocalFile(c.Request.Root, file, responseLimit(c))
+			read.body, read.info, err = readLocalFile(c.Request.Root, file, ResponseLimit(c))
 			return err
 		})
 		done <- read

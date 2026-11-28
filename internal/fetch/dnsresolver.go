@@ -14,8 +14,8 @@ import (
 // Unlike the request type's own file, this file has no build tag, so the
 // allocator, which builds in every selection of request types, can use it.
 
-// dnsDefaultPort is the port of a server that names none.
-const dnsDefaultPort = "53"
+// DNSDefaultPort is the port of a server that names none.
+const DNSDefaultPort = "53"
 
 // ParseDNSServer reads a DNS server: host, host:port or [v6]:port, port 53
 // when it names none. Nothing else may come with it. It returns the server
@@ -28,7 +28,7 @@ func ParseDNSServer(raw string) (string, error) {
 	if strings.ContainsAny(server, "/?#@") {
 		return "", fmt.Errorf("%q has a scheme, path, query or user in it; write the server as host or host:port, such as 10.0.0.53:53", raw)
 	}
-	host, port := server, dnsDefaultPort
+	host, port := server, DNSDefaultPort
 	if h, p, err := net.SplitHostPort(server); err == nil {
 		host, port = h, p
 	} else if strings.HasPrefix(server, "[") && strings.HasSuffix(server, "]") {

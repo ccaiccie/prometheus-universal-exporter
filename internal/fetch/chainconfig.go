@@ -217,17 +217,17 @@ func validateChainStep(c *model.Collector, step *model.ChainStep, at string, val
 			case "chain":
 				v, ok := values[ref.Name]
 				if !ok {
-					return fmt.Errorf("collector %q %s sends {{chain.%s}}, which no step before it reads; read it with extract in the first request or an earlier step", c.Name, f.where, ref.Name)
+					return fmt.Errorf("collector %q %s sends {{chain.%s}}, which no step before it reads; read it with extract in the first request or an earlier step", c.Name, f.Where, ref.Name)
 				}
 				v.used = true
 			default:
 				if step.ForEach == "" {
-					return fmt.Errorf("collector %q %s sends %s, which only a fan-out step has; set for_each, or send a value with {{chain.<name>}}", c.Name, f.where, refText(ref))
+					return fmt.Errorf("collector %q %s sends %s, which only a fan-out step has; set for_each, or send a value with {{chain.<name>}}", c.Name, f.Where, refText(ref))
 				}
 			}
 		}
-		if strings.Contains(f.text, "{{"+chainParamPrefix) && strings.Count(f.text, "{{"+chainParamPrefix) > len(f.refs) {
-			return fmt.Errorf("collector %q %s has a placeholder named %s…, a name the chain keeps for itself", c.Name, f.where, chainParamPrefix)
+		if strings.Contains(f.Text, "{{"+chainParamPrefix) && strings.Count(f.Text, "{{"+chainParamPrefix) > len(f.refs) {
+			return fmt.Errorf("collector %q %s has a placeholder named %s…, a name the chain keeps for itself", c.Name, f.Where, chainParamPrefix)
 		}
 		if err := f.check(); err != nil {
 			return fmt.Errorf("collector %q %w", c.Name, err)
@@ -314,7 +314,7 @@ func checkStepPath(c *model.Collector, path, at string) error {
 // checkStepHeaders checks a step's header names, and refuses one that
 // carries the collector's credentials, which every step sends as they are.
 func checkStepHeaders(c *model.Collector, headers map[string]string, at string) error {
-	if err := checkHeaderNames(headers); err != nil {
+	if err := CheckHeaderNames(headers); err != nil {
 		return fmt.Errorf("collector %q %s.headers %w", c.Name, at, err)
 	}
 	tokenHeader := ""
@@ -325,7 +325,7 @@ func checkStepHeaders(c *model.Collector, headers map[string]string, at string) 
 		if strings.Contains(name, "{{") {
 			return fmt.Errorf("collector %q %s.headers name %q has a placeholder; placeholders stand only in header values", c.Name, at, name)
 		}
-		if err := checkHeaderValue(headers[name]); err != nil {
+		if err := CheckHeaderValue(headers[name]); err != nil {
 			return fmt.Errorf("collector %q %s.headers %s %w", c.Name, at, name, err)
 		}
 		canonical := http.CanonicalHeaderKey(name)
@@ -375,21 +375,21 @@ func checkStepFanOut(c *model.Collector, step *model.ChainStep, at string, value
 	return nil
 }
 
-// stepField is a templated part of a step: a templateField as the request
+// stepField is a templated part of a step: a TemplateField as the request
 // writes it, the placeholders rewritten, and the chain placeholders it had.
 type stepField struct {
-	templateField
+	TemplateField
 	refs []chainRef
 }
 
 // check finds the field's placeholders, as its place finds them, and
 // checks the default of each of the collector's own placeholders, as every
-// templated field's are checked (templateField.check). A value of the
+// templated field's are checked (TemplateField.check). A value of the
 // chain is checked when it is sent.
 func (f stepField) check() error {
-	placeholders, err := f.parse()
-	if f.kind == "path" || f.kind == "url" {
-		placeholders, err = parsePlaceholders(f.where, f.text, true, false)
+	placeholders, err := f.Parse()
+	if f.Kind == "path" || f.Kind == "url" {
+		placeholders, err = parsePlaceholders(f.Where, f.Text, true, false)
 	}
 	if err != nil {
 		return err
@@ -417,7 +417,7 @@ func stepFields(step model.ChainStep, at string) ([]stepField, error) {
 			return err
 		}
 		if HasPathParams(rewritten) {
-			out = append(out, stepField{templateField{where, rewritten, kind}, refs})
+			out = append(out, stepField{TemplateField{where, rewritten, kind}, refs})
 		}
 		return nil
 	}
@@ -450,15 +450,15 @@ func stepFields(step model.ChainStep, at string) ([]stepField, error) {
 // checks every collector's templated parts get: which probe parameters the
 // collector takes, which it was given and does not use, and whether it
 // reads the clock (RequestType.Templates).
-func chainTemplates(c *model.Collector, _ RequestOverrides) []templateField {
-	var out []templateField
+func chainTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+	var out []TemplateField
 	for i, step := range httpRequest(c).Then {
 		fields, err := stepFields(step, fmt.Sprintf("request.then[%d]", i))
 		if err != nil {
 			continue // refused at load (validateChain)
 		}
 		for _, f := range fields {
-			out = append(out, f.templateField)
+			out = append(out, f.TemplateField)
 		}
 	}
 	return out

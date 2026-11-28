@@ -15,11 +15,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A tcp collector's placeholders are in its send.
-func init() {
-	ownPlaceholders[RequestTypeTCP] = func(c *model.Collector) { c.Request.Own = TCPConfig{Send: "get {{param_key:x}}\r\n"} }
-}
-
 // tcpCollector is a validated tcp collector, as edit makes it.
 func tcpCollector(t *testing.T, edit ...func(*model.Collector)) *model.Collector {
 	t.Helper()

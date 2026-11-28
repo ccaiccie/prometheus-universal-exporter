@@ -18,20 +18,20 @@ func TestANetTargetIsParsed(t *testing.T) {
 		"[2001:db8::1]":          "[2001:db8::1]:25",
 		"smtp://[2001:db8::1]:2": "[2001:db8::1]:2",
 	} {
-		if a, err := parseNetTarget("smtp", target, ports, false); err != nil || a.hostPort != want {
-			t.Errorf("%q: %q, %v; want %s", target, a.hostPort, err, want)
+		if a, err := ParseNetTarget("smtp", target, ports, false); err != nil || a.HostPort != want {
+			t.Errorf("%q: %q, %v; want %s", target, a.HostPort, err, want)
 		}
 	}
 	for _, target := range []string{"", "imap://mail.example", "mail.example/inbox", "user@mail.example", "mail.example:0", "mail.example:port", "mail.example:070", "2001:db8::1:25x", "smtp://", "mail.example#x", "://mail.example"} {
-		if a, err := parseNetTarget("smtp", target, ports, false); err == nil {
+		if a, err := ParseNetTarget("smtp", target, ports, false); err == nil {
 			t.Errorf("%q is taken, as %+v", target, a)
 		}
 	}
 	// Blanks around a target are not part of it.
-	if a, err := parseNetTarget("smtp", "\t192.0.2.7:2525 ", ports, false); err != nil || a.hostPort != "192.0.2.7:2525" {
+	if a, err := ParseNetTarget("smtp", "\t192.0.2.7:2525 ", ports, false); err != nil || a.HostPort != "192.0.2.7:2525" {
 		t.Errorf("%+v, %v", a, err)
 	}
-	if a, err := parseNetTarget("websocket", "ws://host.example:8080/feed?token=x", map[string]int{"ws": 80}, true); err != nil || a.rest != "/feed?token=x" || a.scheme != "ws" {
+	if a, err := ParseNetTarget("websocket", "ws://host.example:8080/feed?token=x", map[string]int{"ws": 80}, true); err != nil || a.Rest != "/feed?token=x" || a.Scheme != "ws" {
 		t.Errorf("%+v, %v", a, err)
 	}
 }

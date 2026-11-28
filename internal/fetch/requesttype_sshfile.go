@@ -237,14 +237,14 @@ func fetchSSHFile(ctx context.Context, target string, c *model.Collector, overri
 	}
 	err = sshConns.session(ctx, key, c.Name, c.Request.MaxOpenConnections, c.Request.Root, pathURL("sftp", address.hostPort, full), func(src *sftpSource) error {
 		var err error
-		read.body, read.info, err = readSourceFile(src, c.Request.Root, file, responseLimit(c))
+		read.body, read.info, err = readSourceFile(src, c.Request.Root, file, ResponseLimit(c))
 		return err
 	})
 	if err != nil {
 		return nil, onSSHHost(err, address.hostPort)
 	}
 	// The last request recorded is the read that went through.
-	traceFacts(ctx, intFact("sshfile.files", 1), intFact("sshfile.bytes", len(read.body)))
+	TraceFacts(ctx, IntFact("sshfile.files", 1), IntFact("sshfile.bytes", len(read.body)))
 	if err := checkMaxAge(c, full, read.info.ModTime()); err != nil {
 		return nil, onSSHHost(err, address.hostPort)
 	}
@@ -264,7 +264,7 @@ func readSSHDirectory(ctx context.Context, key sshConnKey, c *model.Collector, t
 	if err != nil {
 		return nil, onSSHHost(err, key.address)
 	}
-	traceFacts(ctx, intFact("sshfile.files", filesRead(read)), intFact("sshfile.bytes", int(read.Bytes)))
+	TraceFacts(ctx, IntFact("sshfile.files", filesRead(read)), IntFact("sshfile.bytes", int(read.Bytes)))
 	for i := range read.Files {
 		if f := read.Files[i].Response; f != nil {
 			f.Target = target

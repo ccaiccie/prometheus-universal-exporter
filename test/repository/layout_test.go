@@ -174,6 +174,11 @@ var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "
 // type's stand-in cluster.
 var testOnly = map[string]bool{"testutil": true, "grpctest": true, "sshtest": true, "sqltest": true, "kubetest": true, "redistest": true, "ldaptest": true, "kafkatest": true}
 
+// testOnlyWithin are the packages within another that only tests import:
+// fetchtest, what the tests of the request types that are packages of their
+// own share.
+var testOnlyWithin = map[string]bool{"fetch/fetchtest": true}
+
 // The internal packages stay layered, and the test-only ones stay out of the
 // binary.
 func TestInternalPackagesAreLayered(t *testing.T) {
@@ -216,6 +221,9 @@ func TestInternalPackagesAreLayered(t *testing.T) {
 				imported, internal := strings.CutPrefix(path, prefix)
 				if !internal {
 					continue
+				}
+				if testOnlyWithin[imported] && !test {
+					t.Errorf("%s imports internal/%s, which only tests may", file, imported)
 				}
 				imported, _, _ = strings.Cut(imported, "/")
 				if testOnly[imported] {

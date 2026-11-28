@@ -812,7 +812,7 @@ func secretClient(tlsSettings model.TLSConfig, timeout time.Duration) (*http.Cli
 		transport = shared.Clone()
 	}
 	if tlsSettings != (model.TLSConfig{}) {
-		cfg, err := tlsConfig(tlsSettings)
+		cfg, err := TLSConfigOf(tlsSettings)
 		if err != nil {
 			return nil, fmt.Errorf("tls: %w", err)
 		}

@@ -24,8 +24,8 @@ import (
 // that param_ does not follow was passed by both its bytes: in
 // `{{{param_a}}` the scan went from the first brace to the third, found no
 // `{{` there, and never read the placeholder.
-func placeholdersSteppingTwo(where, text string, strict, filters bool, unfiltered string) ([]pathPlaceholder, error) {
-	var out []pathPlaceholder
+func placeholdersSteppingTwo(where, text string, strict, filters bool, unfiltered string) ([]PathPlaceholder, error) {
+	var out []PathPlaceholder
 	for offset := 0; ; {
 		open := strings.Index(text[offset:], "{{")
 		if open < 0 {
@@ -72,7 +72,7 @@ func placeholdersSteppingTwo(where, text string, strict, filters bool, unfiltere
 		if strings.ContainsAny(def, "{}") {
 			return nil, fmt.Errorf("%s placeholder {{%s}} has a default containing a brace; if it is an environment reference, run with --config.expand-env so it is expanded first", where, inner)
 		}
-		out = append(out, pathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, start: open, end: closing + 2})
+		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, start: open, end: closing + 2})
 		offset = closing + 2
 	}
 }
@@ -88,7 +88,7 @@ type placeholderPlace struct {
 
 // placeholderPlaces are the places a placeholder is filled in, each as its
 // reader calls the parser: a header value, a query value, a gRPC metadata
-// value and a Graphite expression (templateField.parse without filters), a
+// value and a Graphite expression (TemplateField.parse without filters), a
 // body and a gRPC message (with them), a label value (ParseLabelParams),
 // and the path, the one place where every `{{` must open a placeholder.
 var placeholderPlaces = []placeholderPlace{
@@ -314,34 +314,34 @@ func TestABraceBeforeAPlaceholderIsABrace(t *testing.T) {
 func TestAValueIsFilledInBetweenTheBracesAroundIt(t *testing.T) {
 	params := map[string]string{"param_x": `a"b`, "param_a": "acme"}
 	for _, tc := range []struct {
-		field templateField
+		field TemplateField
 		want  string
 	}{
-		{templateField{"request.headers.X-Set", "{{{param_x}}}", "header"}, `{a"b}`},
-		{templateField{"request.query.set", "{{{param_x}}}", "query"}, `{a"b}`},
-		{templateField{"request.metadata.x-set", "{{{param_x}}}", "header"}, `{a"b}`},
-		{templateField{"request.body", `{"a":{{{param_x}}}`, "body"}, `{"a":{a"b}`},
-		{templateField{"request.body", `{"a":{{{param_x|json}}}`, "body"}, `{"a":{"a\"b"}`},
-		{templateField{"request.body", `{"filter":{{{param_x|raw}}}`, "body"}, `{"filter":{a"b}`},
-		{templateField{"request.message", `{"a":{{{param_x|json}}}`, "body"}, `{"a":{"a\"b"}`},
-		{templateField{"request.targets[0]", "app.{{{param_a}},db}.cpu", "graphite"}, "app.{acme,db}.cpu"},
-		{templateField{"request.headers.X-Set", "{{ {{param_a}}", "header"}, "{{ acme"},
-		{templateField{"request.headers.X-Set", "{{{{param_a}}}}", "header"}, "{{acme}}"},
-		{templateField{"request.body", "{{{{{param_a}}}}}", "body"}, "{{{acme}}}"},
-		{templateField{"request.body", `{{"not": "one"}} {{{x}}} {{{ }}}`, "body"}, `{{"not": "one"}} {{{x}}} {{{ }}}`},
+		{TemplateField{"request.headers.X-Set", "{{{param_x}}}", "header"}, `{a"b}`},
+		{TemplateField{"request.query.set", "{{{param_x}}}", "query"}, `{a"b}`},
+		{TemplateField{"request.metadata.x-set", "{{{param_x}}}", "header"}, `{a"b}`},
+		{TemplateField{"request.body", `{"a":{{{param_x}}}`, "body"}, `{"a":{a"b}`},
+		{TemplateField{"request.body", `{"a":{{{param_x|json}}}`, "body"}, `{"a":{"a\"b"}`},
+		{TemplateField{"request.body", `{"filter":{{{param_x|raw}}}`, "body"}, `{"filter":{a"b}`},
+		{TemplateField{"request.message", `{"a":{{{param_x|json}}}`, "body"}, `{"a":{"a\"b"}`},
+		{TemplateField{"request.targets[0]", "app.{{{param_a}},db}.cpu", "graphite"}, "app.{acme,db}.cpu"},
+		{TemplateField{"request.headers.X-Set", "{{ {{param_a}}", "header"}, "{{ acme"},
+		{TemplateField{"request.headers.X-Set", "{{{{param_a}}}}", "header"}, "{{acme}}"},
+		{TemplateField{"request.body", "{{{{{param_a}}}}}", "body"}, "{{{acme}}}"},
+		{TemplateField{"request.body", `{{"not": "one"}} {{{x}}} {{{ }}}`, "body"}, `{{"not": "one"}} {{{x}}} {{{ }}}`},
 	} {
-		if got, err := tc.field.render(params); err != nil || got != tc.want {
-			t.Errorf("%s %q: %q, %v\nwant %q", tc.field.where, tc.field.text, got, err, tc.want)
+		if got, err := tc.field.Render(params); err != nil || got != tc.want {
+			t.Errorf("%s %q: %q, %v\nwant %q", tc.field.Where, tc.field.Text, got, err, tc.want)
 		}
 	}
-	for _, field := range []templateField{
+	for _, field := range []TemplateField{
 		{"request.headers.X-Set", "{{ param_x }}", "header"},
 		{"request.query.set", "{{ param_x }}", "query"},
 		{"request.body", "{{ param_x }}", "body"},
 		{"request.body", "{{{ param_x }}}", "body"},
 	} {
-		if _, err := field.render(params); err == nil || err.Error() != field.where+" has a placeholder with a space after {{; write {{param_<name>}} without spaces" {
-			t.Errorf("%s %q: %v", field.where, field.text, err)
+		if _, err := field.Render(params); err == nil || err.Error() != field.Where+" has a placeholder with a space after {{; write {{param_<name>}} without spaces" {
+			t.Errorf("%s %q: %v", field.Where, field.Text, err)
 		}
 	}
 

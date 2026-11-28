@@ -200,7 +200,7 @@ func TestOnlySQLServersLoginOnlyEncryptionChangedItsTLS(t *testing.T) {
 		if mode == sqlTLSOff {
 			return nil, "", nil
 		}
-		cfg, err := tlsConfig(base.tls)
+		cfg, err := TLSConfigOf(base.tls)
 		if err != nil {
 			return nil, "", err
 		}

@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_tcp || request_type_ldap || request_type_redis || request_type_tlscert || request_type_sshexec || request_type_sshfile || request_type_grpc
-
 package fetch
 
 import (
@@ -12,10 +10,10 @@ import (
 // connTiming times the phases of a connection that a request type other
 // than http makes itself, as an http request's are timed (tripTrace). It
 // times the name lookup and the connection from the net package's hooks,
-// which a dial with the context of withConnTiming calls. The type times the
+// which a dial with the context of WithConnTiming calls. The type times the
 // TLS or SSH handshake itself (handshake). The phases are children of a
 // request's span: the request sent when the connection was made
-// (tracePhases), or the first request sent on it once it is
+// (TracePhases), or the first request sent on it once it is
 // (traceNextPhases). A nil connTiming, of a trip whose requests are not
 // recorded, times nothing.
 type connTiming struct {
@@ -30,16 +28,10 @@ type connTiming struct {
 // timed by (connTimingOf).
 type connTimingKey struct{}
 
-// connTimingOf is the connTiming ctx's dials are timed by, nil when none.
-func connTimingOf(ctx context.Context) *connTiming {
-	t, _ := ctx.Value(connTimingKey{}).(*connTiming)
-	return t
-}
-
-// withConnTiming returns a context whose dials are timed by the returned
+// WithConnTiming returns a context whose dials are timed by the returned
 // connTiming, which connTimingOf finds in it; nil and ctx itself when ctx
 // records no request.
-func withConnTiming(ctx context.Context) (context.Context, *connTiming) {
+func WithConnTiming(ctx context.Context) (context.Context, *connTiming) {
 	if !tracing(ctx) {
 		return ctx, nil
 	}
@@ -87,8 +79,8 @@ func timeConns(ctx context.Context) (context.Context, *connTiming) {
 	}), t
 }
 
-// handshake runs a handshake, tls or ssh as name says, timing it.
-func (t *connTiming) handshake(name string, run func() error) error {
+// Handshake runs a handshake, tls or ssh as name says, timing it.
+func (t *connTiming) Handshake(name string, run func() error) error {
 	if t == nil {
 		return run()
 	}
@@ -102,9 +94,9 @@ func (t *connTiming) handshake(name string, run func() error) error {
 	return err
 }
 
-// phases are the phases timed that ended, in the order they began, each
+// Phases are the phases timed that ended, in the order they began, each
 // named connection.<phase>, the name of its span.
-func (t *connTiming) phases() []TracedPhase {
+func (t *connTiming) Phases() []TracedPhase {
 	if t == nil {
 		return nil
 	}
@@ -120,37 +112,6 @@ func (t *connTiming) phases() []TracedPhase {
 	add("connection.connect", t.dialStart, t.dialEnd)
 	add("connection."+t.handshakeName, t.handshakeStart, t.handshakeEnd)
 	return phases
-}
-
-// traceNextPhases holds the phases of a connection just made for the next
-// request recorded, the first sent on it, whose span then begins with them.
-func traceNextPhases(ctx context.Context, phases []TracedPhase) {
-	if len(phases) == 0 {
-		return
-	}
-	if t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace); ok {
-		t.mu.Lock()
-		t.pending = phases
-		t.mu.Unlock()
-	}
-}
-
-// traceAddPhases adds phases to the last request recorded, as a TLS
-// handshake that STARTTLS began on the connection the request was sent
-// on.
-func traceAddPhases(ctx context.Context, phases []TracedPhase) {
-	if len(phases) == 0 {
-		return
-	}
-	if t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace); ok {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		if n := len(t.requests); n > 0 {
-			r := &t.requests[n-1]
-			r.Phases = append(r.Phases, phases...)
-			r.started = earlier(r.started, phases[0].Start)
-		}
-	}
 }
 
 // tracing reports whether ctx records its requests, for a debug run or an

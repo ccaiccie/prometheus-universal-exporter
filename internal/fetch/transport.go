@@ -197,7 +197,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		entry.transport.CloseIdleConnections()
 		delete(c.entries, settings)
 	}
-	tlsCfg, err := tlsConfig(settings.TLS)
+	tlsCfg, err := TLSConfigOf(settings.TLS)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +363,7 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 			}
 			hop := settleRedirect(ctx, req, via)
 			span := propagateTrace(ctx, req.Header, true)
-			traceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
+			TraceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
 			traceSpanID(ctx, span)
 			traceWithheld(ctx, hop.withheld, hop.traceNote())
 			if len(via) >= 10 {
@@ -414,7 +414,8 @@ func onOwnConnection(client *http.Client) *http.Client {
 	return &own
 }
 
-func tlsConfig(t model.TLSConfig) (*tls.Config, error) {
+// TLSConfigOf is the TLS configuration of a request.tls block.
+func TLSConfigOf(t model.TLSConfig) (*tls.Config, error) {
 	// The exporter deliberately exposes request.tls.insecure_skip_verify and the
 	// matching per-scrape override as a documented, opt-in setting for targets
 	// whose certificate cannot be validated. TLS stays enabled and the minimum

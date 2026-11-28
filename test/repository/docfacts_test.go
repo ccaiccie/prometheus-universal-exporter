@@ -129,21 +129,21 @@ func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 		{"docs/TCP.md", "internal/fetch/requesttype_tcp.go"},
 		{"docs/LDAP.md", "internal/fetch/requesttype_ldap.go"},
 		{"docs/SSHEXEC.md", "internal/fetch/requesttype_sshexec.go"},
-		{"docs/NTP.md", "internal/fetch/requesttype_ntp.go"},
-		{"docs/ICMP.md", "internal/fetch/requesttype_icmp.go"},
+		{"docs/NTP.md", "internal/fetch/ntp/ntp.go"},
+		{"docs/ICMP.md", "internal/fetch/icmp/icmp.go"},
 		{"docs/SNMP.md", "internal/fetch/requesttype_snmp.go"},
 		{"docs/SMTP.md", "internal/fetch/requesttype_smtp.go"},
-		{"docs/MODBUS.md", "internal/fetch/requesttype_modbus.go"},
-		{"docs/MQTT.md", "internal/fetch/requesttype_mqtt.go"},
-		{"docs/WEBSOCKET.md", "internal/fetch/requesttype_websocket.go"},
+		{"docs/MODBUS.md", "internal/fetch/modbus/modbus.go"},
+		{"docs/MQTT.md", "internal/fetch/mqtt/mqtt.go"},
+		{"docs/WEBSOCKET.md", "internal/fetch/websocket/websocket.go"},
 		{"docs/FTP.md", "internal/fetch/requesttype_ftp.go"},
 		{"docs/IMAP.md", "internal/fetch/requesttype_imap.go"},
 		{"docs/POP3.md", "internal/fetch/requesttype_pop3.go"},
-		{"docs/RADIUS.md", "internal/fetch/requesttype_radius.go"},
+		{"docs/RADIUS.md", "internal/fetch/radius/radius.go"},
 		{"docs/WHOIS.md", "internal/fetch/whois/whois.go"},
-		{"docs/SIP.md", "internal/fetch/requesttype_sip.go"},
-		{"docs/AMQP.md", "internal/fetch/requesttype_amqp.go"},
-		{"docs/NATS.md", "internal/fetch/requesttype_nats.go"},
+		{"docs/SIP.md", "internal/fetch/sip/sip.go"},
+		{"docs/AMQP.md", "internal/fetch/amqp/amqp.go"},
+		{"docs/NATS.md", "internal/fetch/nats/nats.go"},
 		{"docs/KAFKA.md", "internal/fetch/requesttype_kafka.go"},
 	} {
 		text := read(t, page.doc)
@@ -321,7 +321,12 @@ func TestEveryRequestSpanAttributeIsInTheOTLPDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact := regexp.MustCompile(`\b(?:int|bool|name|double)Fact\("([a-z_.]+)"`)
+	within, err := filepath.Glob("internal/fetch/*/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, within...)
+	fact := regexp.MustCompile(`\b(?:Int|Bool|Name|Double)Fact\("([a-z_.]+)"`)
 	docs := read(t, "docs/OTLP.md")
 	found := 0
 	for _, file := range files {

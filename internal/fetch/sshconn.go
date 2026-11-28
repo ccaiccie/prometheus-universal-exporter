@@ -756,14 +756,14 @@ func traceSSH(ctx context.Context, method string, key sshConnKey, shown string, 
 	for name, values := range extra {
 		header[name] = values
 	}
-	traceRequest(ctx, method, shown, header, "", false)
+	TraceRequest(ctx, method, shown, header, "", false)
 	if trace, _ := ctx.Value(requestTraceKey{}).(*RequestTrace); entry != nil && !reused && trace != nil && trace == entry.trace {
 		// The connection made for the scrape: its lookup, connection and
 		// handshake, and the span from the connection's start.
 		traceAddPhases(ctx, entry.phases)
 	}
 	if err != nil {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 	}
 }
 
@@ -806,7 +806,7 @@ func sshFilesStamp(s sshSettings) string {
 // set to each stage as it starts.
 func dialSSH(ctx context.Context, key sshConnKey, stage *atomic.Int32, attach func(context.Context, sshConnKey, *ssh.Client) (io.Closer, error)) (*ssh.Client, io.Closer, []TracedPhase, error) {
 	client, attached, timing, err := dialSSHTimed(ctx, key, stage, attach)
-	return client, attached, timing.phases(), err
+	return client, attached, timing.Phases(), err
 }
 
 // dialSSHTimed is dialSSH, the lookup, the connection and the handshake
@@ -847,7 +847,7 @@ func dialSSHTimed(ctx context.Context, key sshConnKey, stage *atomic.Int32, atta
 	var clientConn ssh.Conn
 	var channels <-chan ssh.NewChannel
 	var requests <-chan *ssh.Request
-	err = timing.handshake("handshake", func() error {
+	err = timing.Handshake("handshake", func() error {
 		var err error
 		clientConn, channels, requests, err = ssh.NewClientConn(conn, key.address, config)
 		return err

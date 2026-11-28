@@ -941,24 +941,24 @@ func (p *sqlPool) statement(ctx context.Context, conn *sql.Conn, col *model.Coll
 		err = p.driver.sqlServerAnswer(err)
 		err = p.sqlMessageLimit(col, err)
 		err = p.sqlDeadline(ctx, "running the statement", err)
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, stop, err
 	}
 	finish = func() { done(); stop() }
-	result, err = readSQLRows(rows, sqlMaxRows(col), responseLimit(col), used)
+	result, err = readSQLRows(rows, sqlMaxRows(col), ResponseLimit(col), used)
 	if err != nil {
 		// Ended before done closes the rows.
 		stop()
 		err = p.driver.sqlServerAnswer(err)
 		err = p.sqlMessageLimit(col, err)
 		err = p.sqlDeadline(ctx, "reading the rows", err)
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, finish, err
 	}
-	traceOutcome(ctx, fmt.Sprintf("returned %d rows of the columns %s", len(result.rows), strings.Join(result.columns, ", ")))
+	TraceOutcome(ctx, fmt.Sprintf("returned %d rows of the columns %s", len(result.rows), strings.Join(result.columns, ", ")))
 	// The counts alone: the columns' names are the statement's, and the
 	// rows the database's.
-	traceFacts(ctx, intFact("db.response.returned_rows", len(result.rows)), intFact("sql.columns", len(result.columns)))
+	TraceFacts(ctx, IntFact("db.response.returned_rows", len(result.rows)), IntFact("sql.columns", len(result.columns)))
 	return result, finish, nil
 }
 
@@ -971,7 +971,7 @@ func (p *sqlPool) sqlMessageLimit(col *model.Collector, err error) error {
 		return err
 	}
 	return model.MarkError(model.Errorf("the server sent a message larger than the response limit of %d bytes and the %d bytes the protocol is allowed beside it, as a row too large for the limit is; return smaller values, or raise request.max_response_bytes or limits.max_response_bytes: %w",
-		model.Size(responseLimit(col)), sqlMessageSlack, err), model.ErrLimitExceeded)
+		model.Size(ResponseLimit(col)), sqlMessageSlack, err), model.ErrLimitExceeded)
 }
 
 // sqlEndGrace is how long the end of a statement is waited for when the
@@ -1206,12 +1206,12 @@ func traceSQL(ctx context.Context, key sqlPoolKey, run sqlRun, reused bool, err 
 	if run.name != "" {
 		header["Sql-Statement"] = []string{run.name}
 	}
-	traceRequest(ctx, sqlMethod, pathURL(key.base.driver, key.address.hostPort, "/"+database), header, "", false)
+	TraceRequest(ctx, sqlMethod, pathURL(key.base.driver, key.address.hostPort, "/"+database), header, "", false)
 	if err != nil {
-		traceFailedOutcome(ctx, "error: "+err.Error())
+		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return
 	}
-	traceFacts(ctx, boolFact("sql.connection.reused", reused))
+	TraceFacts(ctx, BoolFact("sql.connection.reused", reused))
 }
 
 // follow closes the pools whose collector the configuration in force no

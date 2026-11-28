@@ -131,8 +131,8 @@ func TestHowARequestEndedIsRecordedInNoMoreThanAFailureHolds(t *testing.T) {
 		{"200 OK", "bad chunk " + long, "200 OK, then the body broke off: " + ("bad chunk " + long)[:model.MaxFailureBytes-len(fmt.Sprintf("... (%d bytes)", len(long)+10))] + fmt.Sprintf("... (%d bytes)", len(long)+10)},
 	} {
 		ctx, trace := WithRequestTrace(t.Context())
-		traceRequest(ctx, "GET", "http://db.internal/", nil, "", false)
-		traceOutcome(ctx, tc.outcome)
+		TraceRequest(ctx, "GET", "http://db.internal/", nil, "", false)
+		TraceOutcome(ctx, tc.outcome)
 		if tc.broke != "" {
 			traceBodyError(ctx, errors.New(tc.broke))
 		}

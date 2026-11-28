@@ -299,7 +299,7 @@ func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaR
 		return nil, c.fail(api, "sending", err)
 	}
 	var head [8]byte
-	if _, err := io.ReadFull(c.r, head[:4]); err != nil {
+	if _, err := io.ReadFull(c.Reader, head[:4]); err != nil {
 		return nil, c.fail(api, "reading the answer to", err)
 	}
 	size := int64(binary.BigEndian.Uint32(head[:4]))
@@ -310,7 +310,7 @@ func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaR
 		return nil, kafkaTooLarge(c.limit)
 	}
 	frame := make([]byte, size)
-	if _, err := io.ReadFull(c.r, frame); err != nil {
+	if _, err := io.ReadFull(c.Reader, frame); err != nil {
 		return nil, c.fail(api, "reading the answer to", err)
 	}
 	if got := int32(binary.BigEndian.Uint32(frame[:4])); got != c.correlation { //nolint:gosec // the field's bits

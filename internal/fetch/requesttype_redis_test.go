@@ -18,13 +18,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
-// A redis collector's placeholders are in its commands' arguments.
-func init() {
-	ownPlaceholders[RequestTypeRedis] = func(c *model.Collector) {
-		c.Request.Own = RedisConfig{Commands: []RedisCommand{{Name: "n", Command: []string{"LLEN", "{{param_key:x}}"}}}}
-	}
-}
-
 // editRedis edits a redis collector's own keys.
 func editRedis(c *model.Collector, edit func(*RedisConfig)) {
 	r := redisRequest(c)

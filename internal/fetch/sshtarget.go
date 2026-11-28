@@ -154,7 +154,7 @@ func checkSSHTargetAccount(c *model.Collector, t *model.StaticTarget) error {
 
 // sshAddress is a target as an sshfile request reaches it: host is the
 // name or address as the policy and known_hosts_file match it, and
-// hostPort what is dialed.
+// HostPort what is dialed.
 type sshAddress struct {
 	host     string
 	hostPort string

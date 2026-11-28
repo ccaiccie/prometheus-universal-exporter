@@ -30,13 +30,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// A sql collector's placeholders are in its database and its args.
-func init() {
-	ownPlaceholders[RequestTypeSQL] = func(c *model.Collector) {
-		c.Request.Own = SQLConfig{Database: "{{param_database:x}}", Args: []string{"{{param_arg:x}}"}}
-	}
-}
-
 // sqlOwn edits a sql request's own keys.
 func sqlOwn(r *model.RequestConfig, edit func(*SQLConfig)) {
 	own, _ := r.Own.(SQLConfig)

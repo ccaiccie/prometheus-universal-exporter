@@ -301,7 +301,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	if p.Start != nil {
 		pageURL = withQueryParam(first, p.Param, strconv.Itoa(*p.Start))
 	}
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	read := &PagesRead{}
 	seen := map[string]int{}
 	offset := 0
@@ -431,7 +431,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 // credentials. At the target's address the page stays on the host the
 // policy allowed, at the virtual host the configuration chose.
 func onVirtualHost(c *model.Collector, overrides RequestOverrides, forwarded http.Header, first, next *url.URL) (*url.URL, error) {
-	headers, err := renderedValues(c.Request.Headers, "header", "request.headers.", overrides.Params)
+	headers, err := RenderedValues(c.Request.Headers, "header", "request.headers.", overrides.Params)
 	if err != nil {
 		return nil, err
 	}

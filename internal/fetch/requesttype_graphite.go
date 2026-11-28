@@ -133,7 +133,7 @@ func init() {
 		Logins:           logins.counts,
 		LoginRefreshes:   logins.refreshes,
 	})
-	templateEscapers["graphite"] = escapeGraphiteValue
+	TemplateEscapers["graphite"] = escapeGraphiteValue
 	// A probe's targets replace request.targets whole.
 	templateReplacers["graphite"] = func(overrides RequestOverrides) bool { return overrides.Targets != nil }
 }
@@ -287,7 +287,7 @@ func graphiteQuery(c *model.Collector, overrides RequestOverrides) (url.Values, 
 		targets = make([]string, 0, len(own.Targets))
 		for i, expression := range own.Targets {
 			if HasPathParams(expression) {
-				rendered, err := templateField{fmt.Sprintf("request.targets[%d]", i), expression, "graphite"}.render(overrides.Params)
+				rendered, err := TemplateField{fmt.Sprintf("request.targets[%d]", i), expression, "graphite"}.Render(overrides.Params)
 				if err != nil {
 					return nil, err
 				}
@@ -417,12 +417,12 @@ var graphiteValue = regexp.MustCompile(`^[A-Za-z0-9_.:@%+~-]*$`)
 // graphiteTemplates are a graphite collector's targets, whose placeholders'
 // values land inside Graphite expressions (graphiteValue). A static target's
 // own targets replace the collector's, placeholders and all.
-func graphiteTemplates(c *model.Collector, overrides RequestOverrides) []templateField {
-	var out []templateField
+func graphiteTemplates(c *model.Collector, overrides RequestOverrides) []TemplateField {
+	var out []TemplateField
 	if overrides.Targets == nil {
 		for i, target := range graphiteRequest(c).Targets {
 			if HasPathParams(target) {
-				out = append(out, templateField{fmt.Sprintf("request.targets[%d]", i), target, "graphite"})
+				out = append(out, TemplateField{fmt.Sprintf("request.targets[%d]", i), target, "graphite"})
 			}
 		}
 	}

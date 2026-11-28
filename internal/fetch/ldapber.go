@@ -168,7 +168,7 @@ func newLDAPConn(conn net.Conn, limit int64) *ldapConn {
 	return &ldapConn{conn: conn, r: bufio.NewReader(conn), limit: limit}
 }
 
-// startTLS puts the connection over tlsConn, after StartTLS succeeded: no
+// StartTLS puts the connection over tlsConn, after StartTLS succeeded: no
 // byte of the server's may be waiting, since what came before the
 // handshake would be read as if it came over TLS.
 func (s *ldapConn) startTLS(tlsConn net.Conn) error {

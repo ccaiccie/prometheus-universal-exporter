@@ -95,7 +95,7 @@ func TestStaticTargetsWithTheirOwnCertificatesShareNoConnection(t *testing.T) {
 	}))
 	listener := &countingListener{Listener: server.Listener}
 	server.Listener = listener
-	config, err := tlsConfig(model.TLSConfig{CertFile: certFile, KeyFile: keyFile})
+	config, err := TLSConfigOf(model.TLSConfig{CertFile: certFile, KeyFile: keyFile})
 	if err != nil {
 		t.Fatal(err)
 	}

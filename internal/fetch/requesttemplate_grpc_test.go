@@ -17,7 +17,7 @@ import (
 // message the configuration checks. A probe's message replaces the
 // collector's, whose placeholders are then not checked.
 func TestAMessageTakesOnlyTheFiltersThatWriteJSON(t *testing.T) {
-	if templateFilterRules[grpcMessageKind] == nil || templateReplacers[grpcMessageKind] == nil {
+	if TemplateFilterRules[grpcMessageKind] == nil || templateReplacers[grpcMessageKind] == nil {
 		t.Fatal("the grpc request type registers no rule for its message's kind")
 	}
 	collector := func(message string) *model.Collector {
@@ -27,16 +27,16 @@ func TestAMessageTakesOnlyTheFiltersThatWriteJSON(t *testing.T) {
 	for filter, refused := range map[string]bool{"": false, "|json": false, "|number": false, "|raw": false, "|form": true, "|xml": true} {
 		message := `{"queue": {{param_q` + filter + `}}}`
 		c := collector(message)
-		var fields []templateField
+		var fields []TemplateField
 		for _, f := range grpcTemplates(c, RequestOverrides{}) {
-			if f.where == "request.message" {
+			if f.Where == "request.message" {
 				fields = append(fields, f)
 			}
 		}
-		if len(fields) != 1 || fields[0].kind != grpcMessageKind {
+		if len(fields) != 1 || fields[0].Kind != grpcMessageKind {
 			t.Fatalf("grpcTemplates gives the message as %v, not one field of the kind %q", fields, grpcMessageKind)
 		}
-		_, parseErr := fields[0].parse()
+		_, parseErr := fields[0].Parse()
 		_, sendErr := grpcMessage(c, RequestOverrides{Params: params})
 		_, _, checkErr := messageForCheck(message)
 		for what, err := range map[string]error{"its templated field": parseErr, "the message sent": sendErr, "the message checked": checkErr} {

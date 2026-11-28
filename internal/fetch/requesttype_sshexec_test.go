@@ -19,12 +19,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func init() {
-	ownPlaceholders[RequestTypeSSHExec] = func(c *model.Collector) {
-		c.Request.Own = SSHExecConfig{Command: []string{"systemctl", "is-active", "{{param_unit:x}}"}}
-	}
-}
-
 // execFixture is an SSH server that runs commands with exec, and the
 // exporter's files to reach it with: a private key the server authorizes,
 // a password file of the password it takes, and a known_hosts file of its

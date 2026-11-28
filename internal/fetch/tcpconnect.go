@@ -186,9 +186,9 @@ func (p tcpPort) outcome() string {
 
 // facts are what a span tells of the connection.
 func (p tcpPort) facts() []TraceFact {
-	facts := []TraceFact{boolFact("tcp.open", p.Open)}
+	facts := []TraceFact{BoolFact("tcp.open", p.Open)}
 	if p.Reason != "" {
-		facts = append(facts, nameFact("tcp.closed.reason", p.Reason))
+		facts = append(facts, NameFact("tcp.closed.reason", p.Reason))
 	}
 	return facts
 }
@@ -221,42 +221,42 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 	traced := http.Header{"Tcp-Connect-Timeout": {time.Until(deadline).Round(time.Millisecond).String()}}
 	var doc tcpConnectDocument
 	if len(r.Ports) == 0 {
-		traceRequest(ctx, tcpMethodConnect, tcpURL(address, c), traced, "", false)
-		timedCtx, timing := withConnTiming(ctx)
+		TraceRequest(ctx, tcpMethodConnect, tcpURL(address, c), traced, "", false)
+		timedCtx, timing := WithConnTiming(ctx)
 		port, err := tcpConnect(timedCtx, address.hostPort, cfg, deadline)
-		tracePhases(ctx, timing.phases())
+		TracePhases(ctx, timing.Phases())
 		if err != nil {
-			traceFailedOutcome(ctx, "error: "+err.Error())
+			TraceFailedOutcome(ctx, "error: "+err.Error())
 			return nil, err
 		}
-		traceOutcome(ctx, port.outcome())
-		traceFacts(ctx, port.facts()...)
+		TraceOutcome(ctx, port.outcome())
+		TraceFacts(ctx, port.facts()...)
 		doc.tcpPort = port
 	} else {
 		ports := make([]tcpPort, len(r.Ports))
 		errs := make([]error, len(r.Ports))
 		var wg sync.WaitGroup
-		var panicked goroutinePanics
+		var panicked GoroutinePanics
 		for i, number := range r.Ports {
 			dialed := tcpAddress{host: address.host, hostPort: net.JoinHostPort(address.host, strconv.Itoa(number))}
 			at := TraceRequestAt(ctx, tcpMethodConnect, tcpURL(dialed, c), traced, "", false)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				defer panicked.keep()
-				timedCtx, timing := withConnTiming(ctx)
+				defer panicked.Keep()
+				timedCtx, timing := WithConnTiming(ctx)
 				ports[i], errs[i] = tcpConnect(timedCtx, dialed.hostPort, cfg, deadline)
-				at.phases(timing.phases())
+				at.phases(timing.Phases())
 				if errs[i] != nil {
 					at.Outcome("error: "+errs[i].Error(), true)
 					return
 				}
 				at.Outcome(ports[i].outcome(), false)
-				at.facts(ports[i].facts()...)
+				at.Facts(ports[i].facts()...)
 			}()
 		}
 		wg.Wait()
-		panicked.raise()
+		panicked.Raise()
 		// The first port's failure: a name that does not resolve, or a
 		// host the target lists refuse, fails every port alike.
 		for _, err := range errs {
@@ -278,7 +278,7 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 	return AnswerJSON(doc, target, c, start)
 }
 
-// tcpConnect connects to hostPort through the target policy, makes the TLS
+// tcpConnect connects to HostPort through the target policy, makes the TLS
 // handshake when cfg is set, and closes the connection. Both end at
 // deadline. A port that refuses, does not answer by deadline, or whose
 // handshake fails is not open, with the reason. The error is what fails the
@@ -304,7 +304,7 @@ func tcpConnect(ctx context.Context, hostPort string, cfg *tls.Config, deadline 
 	_ = conn.SetDeadline(deadline)
 	began = time.Now()
 	tlsConn := tls.Client(conn, cfg)
-	if err := connTimingOf(ctx).handshake("tls", func() error { return tlsConn.HandshakeContext(dialCtx) }); err != nil {
+	if err := connTimingOf(ctx).Handshake("tls", func() error { return tlsConn.HandshakeContext(dialCtx) }); err != nil {
 		if ctx.Err() != nil {
 			return tcpPort{}, tcpFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
 		}

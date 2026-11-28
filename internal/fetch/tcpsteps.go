@@ -73,7 +73,7 @@ func validateTCPSteps(name string, r TCPConfig) error {
 				return fmt.Errorf("collector %q %s.until %q is not a regular expression Go reads: %w", name, where, step.Until, err)
 			}
 		}
-		placeholders, err := (templateField{where + ".send", step.Send, "line"}).parse()
+		placeholders, err := (TemplateField{where + ".send", step.Send, "line"}).Parse()
 		if err != nil {
 			return fmt.Errorf("collector %q %w", name, err)
 		}
@@ -97,7 +97,7 @@ func tcpRenderSteps(c *model.Collector, overrides RequestOverrides) ([]tcpStepRe
 	steps := tcpRequest(c).Steps
 	out := make([]tcpStepRendered, len(steps))
 	for i, step := range steps {
-		send, err := templateField{fmt.Sprintf("request.steps[%d].send", i), step.Send, "line"}.render(overrides.Params)
+		send, err := TemplateField{fmt.Sprintf("request.steps[%d].send", i), step.Send, "line"}.Render(overrides.Params)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +111,7 @@ func tcpRenderSteps(c *model.Collector, overrides RequestOverrides) ([]tcpStepRe
 func tcpShownSteps(steps []tcpStepRendered) string {
 	shown := make([]string, len(steps))
 	for i, step := range steps {
-		shown[i] = tcpShown(step.send)
+		shown[i] = TCPShown(step.send)
 	}
 	return strings.Join(shown, " then ")
 }
