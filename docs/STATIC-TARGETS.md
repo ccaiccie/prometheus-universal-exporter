@@ -227,11 +227,11 @@ without overwriting a label that the collector already extracted.
   Give such a label another name, such as `task`.
 - A label's name is a classic Prometheus name (letters, digits and `_`),
   whatever the collector's
-  [`name_escaping`](CONFIGURATION.md#utf-8-names): the labels are added to
+  [`name_escaping`](METRICS.md#utf-8-names): the labels are added to
   what the collector exported, after its names were escaped.
 - Because the labels are added after the collector's series are checked, a
   label name longer than the collector's
-  [`limits.max_label_name_length`](CONFIGURATION.md#long-label-names) is
+  [`limits.max_label_name_length`](METRICS.md#long-label-names) is
   refused when the file is loaded. So is a target of a collector whose limit
   is under 13 bytes, the length of the `static_target` label that the
   endpoint adds, beside `collector` and `target`, on the health series.
@@ -312,7 +312,7 @@ Check a target file together with its configuration before deploying it:
 `prometheus-universal-exporter --dry-run --config.file=config.yaml --static-targets-file=static-targets.yaml`
 reports whether each would load, including whether every target names a
 collector that exists and whether a target exported over OTLP has an OTLP
-export to go to. See [Dry run](CONFIGURATION.md#dry-run).
+export to go to. See [Dry run](DEBUGGING.md#dry-run).
 
 ### Dates and times in a parameter
 
@@ -557,10 +557,10 @@ A target's account and `tls` block are part of the key of everything that
 distinguishes requests:
 
 - the key under which its answers are
-  [cached](CONFIGURATION.md#response-caching);
+  [cached](RUNNING.md#response-caching);
 - the key of the trip that identical scrapes and probes share;
 - the key by which
-  [`failure_backoff`](CONFIGURATION.md#backing-off-from-failing-targets)
+  [`failure_backoff`](FAILURES.md#backing-off-from-failing-targets)
   backs off;
 - for the types that keep connections, the key of the `sql` pool, the
   `grpc` connection, the `sshfile` connection and the `http`
@@ -688,7 +688,7 @@ target that sets only `attempts: 3` keeps the collector's `backoff` and
 
 **The same path as `/probe`.** Scrapes go through the same fetch, decode and
 transform path as `/probe`, so collector limits, the response cache and
-[`error_handling`](CONFIGURATION.md#when-a-stage-of-the-probe-fails) all
+[`error_handling`](FAILURES.md#when-a-stage-of-the-probe-fails) all
 apply.
 
 - A static target scrape and an identical `/probe` request share cache
@@ -697,7 +697,7 @@ apply.
   of the collector's to serve, only its health series, as it answers a probe
   with `200` and an empty exposition.
 - With
-  [`cache.stale_if_error`](CONFIGURATION.md#serving-the-last-good-result-when-the-target-fails),
+  [`cache.stale_if_error`](RUNNING.md#serving-the-last-good-result-when-the-target-fails),
   a failed scrape serves the target's last good result, marked by
   `http_exporter_result_stale` 1, while its `http_exporter_target_up` is
   `0`. Its `http_exporter_result_age_seconds` is the age of the data when
@@ -705,7 +705,7 @@ apply.
   and starts again from `0` at a scrape that contacts the target.
 
 A collector with
-[`failure_backoff`](CONFIGURATION.md#backing-off-from-failing-targets) stops
+[`failure_backoff`](FAILURES.md#backing-off-from-failing-targets) stops
 contacting a target whose scrapes keep failing. Once it is backing off, the
 target's scrape fails immediately, without waiting for a slot, as its fetch
 would have (`up` 0, or its last good result marked stale), until the wait
@@ -772,7 +772,7 @@ environment.
 The latest result of every target is served at `--web.static-targets-path`,
 `/static-targets` by default. It is in OpenMetrics when the scraper asks for
 it, as Prometheus does, and in the text format otherwise (see
-[OpenMetrics](CONFIGURATION.md#openmetrics)):
+[OpenMetrics](RUNNING.md#openmetrics)):
 
 ```text
 # TYPE application_connections gauge
@@ -794,7 +794,7 @@ http_exporter_target_up{collector="legacy_text",region="us",static_target="legac
 - `http_exporter_target_up` and
   `http_exporter_target_scrape_duration_seconds` report each target's last
   scrape, so a failing target is visible instead of simply absent. They are
-  what [`report_failures`](CONFIGURATION.md#reporting-failed-probes-as-metrics)
+  what [`report_failures`](FAILURES.md#reporting-failed-probes-as-metrics)
   gives a probe, so that key changes nothing here: a target of a collector
   that sets it is served like any other.
 - `http_exporter_target_last_success_timestamp_seconds` is when the target
@@ -813,7 +813,7 @@ http_exporter_target_up{collector="legacy_text",region="us",static_target="legac
     longer served, so values that the target did not give are never
     presented as current, and Prometheus marks their series stale.
   - A failed scrape on a collector with
-    [`cache.stale_if_error`](CONFIGURATION.md#serving-the-last-good-result-when-the-target-fails)
+    [`cache.stale_if_error`](RUNNING.md#serving-the-last-good-result-when-the-target-fails)
     leaves the last good result in their place for as long as that setting
     keeps it, marked by `http_exporter_result_stale` 1 and aged by
     `http_exporter_result_age_seconds`, beside `http_exporter_target_up` 0.
@@ -892,9 +892,9 @@ With `--web.debug=full` (the chart's `server.debug: full`),
 `/static-targets?debug=<name>` scrapes the target of that name once, as its
 schedule would (with its own request settings and credential, within its
 interval). It answers with the same plain-text report as a
-[debug probe](CONFIGURATION.md#debug-probes): the requests, the response,
+[debug probe](DEBUGGING.md#debug-probes): the requests, the response,
 each stage, the logs, the advice of the
-[metric lint](CONFIGURATION.md#metric-lint) on the target's collector and on
+[metric lint](DEBUGGING.md#metric-lint) on the target's collector and on
 the series, and the series that the scrape would have published, with the
 target's labels and `static_target`, and whether `http_exporter_target_up`
 would have been `1` or `0`. The report is bounded like a debug probe's: a
@@ -912,13 +912,13 @@ last scheduled result, and nothing is counted in the self-metrics except
 
 - It skips the response cache like a debug probe, and revalidates the
   response that the scrape would revalidate without refreshing it
-  ([Revalidating expired responses](CONFIGURATION.md#revalidating-expired-responses)).
+  ([Revalidating expired responses](RUNNING.md#revalidating-expired-responses)).
   It waits for a slot of the collector's `max_concurrent_probes` as the
   scrape would.
 - A name that no target in force has is answered `404`. `debug` takes one
   name and cannot be combined with `targets` (`400`). Below
   `--web.debug=full` it is answered `403`.
-- The [debug page](CONFIGURATION.md#the-debug-page) makes the same scrape,
+- The [debug page](DEBUGGING.md#the-debug-page) makes the same scrape,
   with the target chosen from a list of the targets of the chosen
   collector, and can run an edited copy of the collector on what it fetched.
   `/debug?static_target=legacy_eu` opens it on that target.
@@ -969,7 +969,7 @@ target, with:
   - The values of the target's answer that it quotes, and what is for the
     operator only, such as what an [`sshexec`](SSHEXEC.md) command wrote to
     stderr, are left out, as for a probe's caller
-    ([What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told)),
+    ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)),
     unless `--web.debug` is `full`: the page is read by whoever may call
     `/probe`.
   - A scrape that panicked shows `the scrape panicked; the exporter's log
@@ -1024,7 +1024,7 @@ of one that is not backing off.
 - `consecutive_failures` counts the target's failed scrapes of every kind
   except those skipped by backoff. `backoff_failures` counts the failed
   trips that `failure_backoff` counts (see
-  [Backing off from failing targets](CONFIGURATION.md#backing-off-from-failing-targets)).
+  [Backing off from failing targets](FAILURES.md#backing-off-from-failing-targets)).
 - `recent` is the strip's scrapes, oldest first, each with when it began,
   how long it took and its result. It is `[]` for a target that has not been
   scraped yet.
@@ -1148,8 +1148,8 @@ export enabled that goes with `configs/static-targets.example.yaml`.
 
 The file is reloaded on the same terms as the exporter configuration: on
 `SIGHUP`, on `POST /-/reload` and, with `--config.watch`, when it changes
-(see [Reloading on demand](CONFIGURATION.md#reloading-on-demand) and
-[Watching the configuration](CONFIGURATION.md#watching-the-configuration)).
+(see [Reloading on demand](RUNNING.md#reloading-on-demand) and
+[Watching the configuration](RUNNING.md#watching-the-configuration)).
 An invalid document, or a configuration change that would disable OTLP
 export while a loaded target sets `export_via_otlp`, is rejected, and the
 last valid pair stays active.
@@ -1189,7 +1189,7 @@ unchanged, when a file that its check opened changes: the descriptor files
 `.proto` files import) of a grpc collector whose target sets a
 `request.message`. A reload that ran while such a file was being replaced
 therefore succeeds at the tick after the file is in place (see
-[Watching the configuration](CONFIGURATION.md#watching-the-configuration)).
+[Watching the configuration](RUNNING.md#watching-the-configuration)).
 
 - A rejected target file is not read for any other descriptor file. One
   rejected because it names a collector that the configuration does not have
@@ -1200,7 +1200,7 @@ therefore succeeds at the tick after the file is in place (see
   configuration, although neither changed. A `request.message` that the new
   descriptors refuse is then a rejected reload of the target file, logged
   with the target and the reason, instead of only failing scrapes (see
-  [Descriptor files](CONFIGURATION.md#descriptor-files)). When the message
+  [Descriptor files](RUNNING.md#descriptor-files)). When the message
   still fits, the reload changes nothing: every target keeps its cadence.
 - A target's credential files are read at each scrape, so a missing one
   fails that target's scrapes, not the reload.

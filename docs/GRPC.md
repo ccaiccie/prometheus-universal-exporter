@@ -288,7 +288,7 @@ The files are compiled again, at the next call and without a reload, when:
   name later in the import paths is never read.
 
 A call sees a file as changed when the watch of the configuration would
-(see [Watching the configuration](CONFIGURATION.md#descriptor-files)): its
+(see [Watching the configuration](RUNNING.md#descriptor-files)): its
 modification time, size or permissions changed, it appeared or disappeared,
 or its path leads to another file, by a symbolic link or by another file
 renamed over it, which its device and inode show.
@@ -307,11 +307,11 @@ renamed over it, which its device and inode show.
   without `use_ino`, once the kernel has dropped the file from its cache, or
   the files mounted again) makes the next call compile the files again and
   the watch reload, once each time the number changes (see
-  [Watching the configuration](CONFIGURATION.md#descriptor-files)).
+  [Watching the configuration](RUNNING.md#descriptor-files)).
 
 A call finds out only when it fails that a changed file no longer fits: the
 method is gone, the request type no longer takes the `message`, or the files
-do not compile. With [`--config.watch`](CONFIGURATION.md#descriptor-files):
+do not compile. With [`--config.watch`](RUNNING.md#descriptor-files):
 
 - The watch follows the descriptor files of the collectors in force: a
   `protoset_file`, the `proto_files` and the files they import.
@@ -633,7 +633,7 @@ and the label is `grpcs://`. The keys say how:
 - `insecure_skip_verify`, which a probe may override, as for `http`.
 
 The files are read when a connection is made, again when one of them
-changes, and by [`--dry-run`](CONFIGURATION.md#dry-run), which warns about
+changes, and by [`--dry-run`](DEBUGGING.md#dry-run), which warns about
 one that a connection would fail on. A [static target](#static-targets) may
 write a block of its own in place of the collector's.
 
@@ -682,7 +682,7 @@ targets:
 
 A target's own message and metadata are sent as written, so they cannot hold
 placeholders; the collector's are filled from the target's `params`. With
-[caching](CONFIGURATION.md#response-caching), each target's own message,
+[caching](RUNNING.md#response-caching), each target's own message,
 metadata and retry codes are part of its cache key, so targets asking one
 server different questions never share a result.
 
@@ -697,7 +697,7 @@ present a client certificate of its own, or trust its own CA.
 - The block is part of the target's cache key, and a connection is kept by
   its TLS settings, so targets with different blocks share neither an answer
   nor a connection.
-- [`--dry-run`](CONFIGURATION.md#dry-run) reads the files of a target's own
+- [`--dry-run`](DEBUGGING.md#dry-run) reads the files of a target's own
   block under the target's name.
 
 ## Self-metrics
@@ -729,7 +729,7 @@ published image. Its code, and the gRPC and protobuf libraries it needs, are
 behind its build tag. A build with
 [`REQUEST_TYPES`](CONFIGURATION.md#choosing-request-types-at-build-time) that
 leaves it out links none of them. It cannot load a `grpc` collector, nor a
-collector with the [`protobuf` decoder](CONFIGURATION.md#protobuf-responses),
+collector with the [`protobuf` decoder](DECODERS.md#protobuf-responses),
 which reads an HTTP answer that is one protobuf message, with the same
 descriptor files:
 

@@ -74,7 +74,7 @@ The document has:
 - `rtt_min_seconds`, `rtt_avg_seconds`, `rtt_max_seconds` and
   `rtt_stddev_seconds` (the population standard deviation), when a reply
   came. They are left out when none did, so that a rule of them gives a
-  [missing value](CONFIGURATION.md#when-a-metric-cannot-be-extracted) for a
+  [missing value](METRICS.md#when-a-metric-cannot-be-extracted) for a
   host that answered nothing;
 - `duplicates`, the replies that came twice;
 - `payload_bytes`;

@@ -167,7 +167,7 @@ one that nobody wrote.
 
 ## Mapping series to metrics
 
-Map the series with [`items`](CONFIGURATION.md#metrics-per-item): each rule
+Map the series with [`items`](METRICS.md#metrics-per-item): each rule
 selects the series it is about and reads `.value`, with labels from the
 segments or the tags, as the example above does. A series no rule selects is
 not exported.
@@ -300,7 +300,7 @@ Each line is `<path> <value> <timestamp>`, the timestamp in Unix seconds.
   seconds) is refused, naming the line, instead of being read as a time
   thousands of years away that no `max_age` would ever call stale.
 - The value and the timestamp are numbers
-  [as a rule reads them](CONFIGURATION.md#what-counts-as-a-number): `1_000`
+  [as a rule reads them](METRICS.md#what-counts-as-a-number): `1_000`
   and `0x1p-2` are not numbers, and a line with one is not a carbon line.
 - Lines of one path, with the same tags in any order, are one series with a
   point per line, so for a file that is appended to, `last` gives its
@@ -354,7 +354,7 @@ targets:
 
 A target's own `targets` are sent as written, so they cannot hold
 placeholders; the collector's are filled from the target's `params`. With
-[caching](CONFIGURATION.md#response-caching), each target's own `targets`,
+[caching](RUNNING.md#response-caching), each target's own `targets`,
 `from` and `until` are part of its cache key, so targets asking one server for
 different series never share a result.
 

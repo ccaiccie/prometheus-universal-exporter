@@ -200,7 +200,7 @@ lists refuse counts in `http_exporter_targets_refused_total` and is answered
 `response.status_code` is `None`) and the header
 `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the request with how it
+A [debug probe](DEBUGGING.md#debug-probes) shows the request with how it
 ended:
 
 ```text

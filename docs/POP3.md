@@ -227,9 +227,9 @@ the server mail.example.com:995 refused PASS for orders@example.com with -ERR [A
 
 That is the exporter's log. Whoever called `/probe` is answered `-ERR` and
 `[withheld; in the exporter's log]` for the server's words, as for
-[any failed probe](CONFIGURATION.md#what-a-failed-probes-caller-is-told). A
+[any failed probe](FAILURES.md#what-a-failed-probes-caller-is-told). A
 password, a digest and a token are in no error, log line or debug report. A
-[debug probe](CONFIGURATION.md#debug-probes) shows each command and its
+[debug probe](DEBUGGING.md#debug-probes) shows each command and its
 answer, with `PASS ***`, `APOP name ***` and `***` for the lines that carry
 them. When a server repeats in its `-ERR` the command that it refuses,
 anything there that reads as a credential is masked, as

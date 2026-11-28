@@ -191,7 +191,7 @@ A host that the target lists refuse counts in
 no status (`$status` is `null`, and Python's `response.status_code` is
 `None`) and the header `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the request with how
+A [debug probe](DEBUGGING.md#debug-probes) shows the request with how
 it ended:
 
 ```text

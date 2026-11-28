@@ -98,7 +98,7 @@ func TestXPathLabelsStartingWithAtAreCheckedAtLoad(t *testing.T) {
 	}
 }
 
-// The namespaces example of CONFIGURATION.md gives the series it says, and
+// The namespaces example of DECODERS.md gives the series it says, and
 // the rest of what that section says holds: a mapped prefix matches by URI,
 // whatever the document's own prefix, or none; a prefix the map does not
 // have is refused at load; and without a map a prefix is the document's own.

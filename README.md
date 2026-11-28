@@ -78,10 +78,10 @@ collectors:
         expression: .requests
 ```
 
-- [`metrics_prefix`](docs/CONFIGURATION.md#prefixing-a-collectors-metrics)
+- [`metrics_prefix`](docs/METRICS.md#prefixing-a-collectors-metrics)
   is optional and is put, with `_`, in front of every metric's name.
 - For a list of servers, rows or components, give a metric `items`
-  ([Metrics per item](docs/CONFIGURATION.md#metrics-per-item)); a paged API
+  ([Metrics per item](docs/METRICS.md#metrics-per-item)); a paged API
   is read into one answer ([Pagination](docs/REQUESTS.md#pagination)).
 - Collectors can live in separate files, such as one per team
   ([Collector files](docs/CONFIGURATION.md#collector-files)); their names
@@ -149,7 +149,7 @@ answers, and [Command-line flags](docs/FLAGS.md) for every flag.
 
 New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to Prometheus scraping your first metric in about 15 minutes. [How do I…](docs/HOW-DO-I.md) finds the page for a task, and [Which request type?](docs/CONFIGURATION.md#which-request-type) has a table of what each request type is for.
 
-- [Configuration](docs/CONFIGURATION.md) — collectors, decoders, transforms, metric rules, caching, serving the last good result while a target is down, environment variables and reloading.
+- [Configuration](docs/CONFIGURATION.md) — collectors, request types, collector files and environment variables, with [decoding responses](docs/DECODERS.md), [writing metrics](docs/METRICS.md), [failed probes](docs/FAILURES.md), [running the exporter](docs/RUNNING.md) (caching, reloads, readiness) and [debugging collectors](docs/DEBUGGING.md).
 - [Endpoints](docs/ENDPOINTS.md) and [command-line flags](docs/FLAGS.md) — every endpoint's parameters and responses, and every flag.
 - [Target requests](docs/REQUESTS.md) — the request URL and `Host` header, redirects, HTTP/2, retries, accepted statuses, timings, pagination, restricting targets, TLS, proxies, per-scrape overrides, and [dates and times](docs/REQUESTS.md#dates-and-times) in a request.
 - [Uptime probes](docs/REQUESTS.md#uptime-probes) — availability, status, request phases, redirects and certificate expiry of HTTP and HTTPS sites from one collector, as blackbox_exporter's `http` prober reports them. See [`configs/config.uptime.example.yaml`](configs/config.uptime.example.yaml).

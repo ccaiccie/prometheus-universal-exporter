@@ -51,7 +51,7 @@ func TestTheReloadPagesNameEveryMethodTheEndpointTakes(t *testing.T) {
 		{"docs/ENDPOINTS.md", "| `/-/reload` |"},
 		{"docs/FLAGS.md", "| `--web.enable-lifecycle` |"},
 		{"charts/prometheus-universal-exporter/README.md", "`server.enableLifecycle` enables"},
-		{"docs/CONFIGURATION.md", "/-/reload` answers:"},
+		{"docs/RUNNING.md", "/-/reload` answers:"},
 	} {
 		var found string
 		for line := range strings.SplitSeq(read(t, page.file), "\n") {

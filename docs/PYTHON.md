@@ -26,7 +26,7 @@ names, and whatever it imports:
 | `params` | The [probe's parameters](REQUESTS.md#in-expressions), a dict of each `param_<name>` that was given, by its name, as text; empty when there is none. jq's `$params`. |
 | `scrape_time` | When the scrape began, in seconds since the epoch, a float as `time.time()` gives one; the same moment the request's [clock placeholders](REQUESTS.md#dates-and-times) were filled from. jq's `$scrape_time`. |
 | `last_success` | When the last scrape of the same collector, target and parameters that succeeded began, in the same seconds; `None` at the first scrape after a start, and for a new target. jq's `$last_success`. |
-| `steps` | Of an `http` collector with [`request.then`](REQUESTS.md#chained-requests), each request of the chain by step name, a dict of its `status`, `headers`, `duration_seconds` and `url`, a fan-out step a list of them; `None` without a chain. jq's `$steps` ([Steps of a chain](CONFIGURATION.md#steps-of-a-chain)). |
+| `steps` | Of an `http` collector with [`request.then`](REQUESTS.md#chained-requests), each request of the chain by step name, a dict of its `status`, `headers`, `duration_seconds` and `url`, a fan-out step a list of them; `None` without a chain. jq's `$steps` ([Steps of a chain](METRICS.md#steps-of-a-chain)). |
 | `state` | With `transform.state: true`, a dict kept between the script's runs ([State between runs](#state-between-runs)). |
 | `metric(...)`, `fail(message)` | Make a series; fail the scrape with a message. |
 | `log(message, level="info")` | Write a line of the exporter's log, at `debug`, `info`, `warning` or `error`. |
@@ -45,8 +45,8 @@ metric(name="app_report_age_seconds", value=scrape_time - parse_time(data["gener
 ```
 
 The last success is kept in memory, so a restart forgets it. A scrape that
-fails, one answered from the [cache](CONFIGURATION.md#response-caching)
-and a [debug probe](CONFIGURATION.md#debug-probes) keep the one before.
+fails, one answered from the [cache](RUNNING.md#response-caching)
+and a [debug probe](DEBUGGING.md#debug-probes) keep the one before.
 
 `response.headers` is a dict of each header's values as a list, by the
 header's canonical name (`Content-Type`, `X-Mode`), as the response carried
@@ -77,7 +77,7 @@ All six are `None` for every other request type.
 credentials included: `https://user:password@host/api?token=abc` reaches the
 script as written, not redacted as the exporter's logs show it. Do not print
 it or put it in a label as it is. What a script prints is logged at debug
-level and shown in [debug reports](CONFIGURATION.md#debug-probes), and a
+level and shown in [debug reports](DEBUGGING.md#debug-probes), and a
 label is kept by Prometheus. When a script needs the host, take it apart
 first, for example `urllib.parse.urlsplit(target).hostname`.
 
@@ -112,12 +112,12 @@ A rule under `metrics` makes no series there. It names a series that the
 script makes, by the `name` that the script gives it, and that is all it
 says.
 
-- A [debug probe](CONFIGURATION.md#debug-probes)'s report lists the rule
+- A [debug probe](DEBUGGING.md#debug-probes)'s report lists the rule
   among those that gave no series when the script made none of that name.
 - The rule has its [`http_exporter_rule_failures_total`](SELF-METRICS.md)
   series, which stays `0`, because a rule that makes no series fails none.
 - Each of its labels names a label of that series to
-  [cut to `limits.max_label_value_length`](CONFIGURATION.md#long-label-values)
+  [cut to `limits.max_label_value_length`](METRICS.md#long-label-values)
   with `truncate: true`. The label's `expression` must be there and is not
   read, and the rule's own is not read either.
 
@@ -128,7 +128,7 @@ itself, so it is refused at startup instead of ignored:
   `metric(..., type="counter", help="...")`;
 - `required` and `error_mode`: a script that cannot do without something
   calls `fail("...")`, and
-  [`error_handling.on_transform_error`](CONFIGURATION.md#when-a-stage-of-the-probe-fails)
+  [`error_handling.on_transform_error`](FAILURES.md#when-a-stage-of-the-probe-fails)
   says what the collector does then;
 - `items`, `scale`, `value_map`, `time_format` and `time_zone`;
 - a label's `value`, `value_map` and `required`;
@@ -139,7 +139,7 @@ A key written `""` is the same as leaving it out.
 A name passed to `metric(...)`, and a label name, that is not a classic
 Prometheus name — `http.server.duration`, `service.name` — fails the scrape
 unless the collector sets `name_escaping`; see
-[UTF-8 names](CONFIGURATION.md#utf-8-names). With `name_escaping:
+[UTF-8 names](METRICS.md#utf-8-names). With `name_escaping:
 underscores` or `values` a rule may name such a series, and such a label of
 it to cut, by the names the script gives them: the names are escaped after
 the rule has found its series. Without it such a rule is refused at startup,
@@ -211,7 +211,7 @@ Other releases may work, untested.
 ### Value-parsing helpers
 
 A script and a pre-script have five functions besides `metric` and `fail`:
-the [value-parsing helpers](CONFIGURATION.md#value-parsing-helpers) that jq
+the [value-parsing helpers](METRICS.md#value-parsing-helpers) that jq
 and yq expressions call as filters.
 
 - `parse_bytes("1.00M")` is `1048576.0`, `parse_duration("1h2m")` is
@@ -247,16 +247,16 @@ for row in data:
 | `json`, `yaml` | The document: dicts, lists, strings, numbers, booleans and `None`. |
 | `ndjson` | The list of the values of the lines, each as `json` gives it. |
 | `logfmt` | The list of the records, a dict per line of its keys and their values as strings, `None` for a key written alone. |
-| `toml` | The document, as for `json`, with each date and time a string ([NDJSON, logfmt, TOML and INI](CONFIGURATION.md#ndjson-logfmt-toml-and-ini)). |
+| `toml` | The document, as for `json`, with each date and time a string ([NDJSON, logfmt, TOML and INI](DECODERS.md#ndjson-logfmt-toml-and-ini)). |
 | `ini` | A dict of each section's dict of strings, and of each key before the first section to its string. |
-| `influx` | The list of the points, a dict per line of its `measurement`, its `tags`, a dict of strings, its `fields`, a dict of floats, ints, booleans and strings, and its `timestamp`, an int or `None` ([InfluxDB line protocol](CONFIGURATION.md#influxdb-line-protocol)). |
-| `protobuf` | A dict of the message's fields by their `.proto` names, as a `grpc` answer is, a 64-bit integer a string ([Protobuf responses](CONFIGURATION.md#protobuf-responses)); `response.body` is the bytes as they came. |
-| `binary` | A dict of each field's name to its int, float, str or list of numbers, as `response.binary` lays them out ([Binary answers](CONFIGURATION.md#binary-answers)); `response.body` is the bytes. |
+| `influx` | The list of the points, a dict per line of its `measurement`, its `tags`, a dict of strings, its `fields`, a dict of floats, ints, booleans and strings, and its `timestamp`, an int or `None` ([InfluxDB line protocol](DECODERS.md#influxdb-line-protocol)). |
+| `protobuf` | A dict of the message's fields by their `.proto` names, as a `grpc` answer is, a 64-bit integer a string ([Protobuf responses](DECODERS.md#protobuf-responses)); `response.body` is the bytes as they came. |
+| `binary` | A dict of each field's name to its int, float, str or list of numbers, as `response.binary` lays them out ([Binary answers](DECODERS.md#binary-answers)); `response.body` is the bytes. |
 | `graphite` | The [series document](GRAPHITE.md#the-series-document), `{"series": [...]}`. |
 | `csv` | A list of rows: a dict per row, by header, or with `response.csv.header: false` a list of the row's fields. |
-| `prometheus` | `{"metrics": [...]}`, a dict per series with `name`, `type`, `help`, `labels` and `value` — or, for a histogram, `buckets` (each `{"le": ..., "count": ...}`, the `+Inf` bucket as `float("inf")`), `sum` and `count`, and for a summary `quantiles` (each `{"quantile": ..., "value": ...}`), `sum` and `count` — and `timestamp`, in milliseconds, when the series has one. A histogram or summary the target wrote without a `_sum` or a `_count` has no `sum` or `count` key: read one with `series.get("sum")`. A histogram's `count` and the `count` of its `+Inf` bucket are each what the target wrote, and [may differ](CONFIGURATION.md#character-encodings) for a target scraped between two of its updates. A `count`, the series' or a bucket's, must stay a whole number from 0: `2.5` fails the scrape. |
+| `prometheus` | `{"metrics": [...]}`, a dict per series with `name`, `type`, `help`, `labels` and `value` — or, for a histogram, `buckets` (each `{"le": ..., "count": ...}`, the `+Inf` bucket as `float("inf")`), `sum` and `count`, and for a summary `quantiles` (each `{"quantile": ..., "value": ...}`), `sum` and `count` — and `timestamp`, in milliseconds, when the series has one. A histogram or summary the target wrote without a `_sum` or a `_count` has no `sum` or `count` key: read one with `series.get("sum")`. A histogram's `count` and the `count` of its `+Inf` bucket are each what the target wrote, and [may differ](DECODERS.md#character-encodings) for a target scraped between two of its updates. A `count`, the series' or a bucket's, must stay a whole number from 0: `2.5` fails the scrape. |
 | `text`, `html`, `xml` | The body as a string; parse HTML and XML with [lxml](#parsing-html-with-lxml). |
-| `none` | `None`; `response.body` and `response.text` are the body as the target sent it, not converted from its encoding ([No decoder](CONFIGURATION.md#no-decoder)). |
+| `none` | `None`; `response.body` and `response.text` are the body as the target sent it, not converted from its encoding ([No decoder](DECODERS.md#no-decoder)). |
 
 `NaN` and the infinities arrive as the floats `float("nan")` and
 `float("inf")`, and may be given back the same way, in `data` from a
@@ -516,9 +516,9 @@ transform:
   else in it, more than that, or `state` bound to something that is no
   dict, fails.
 - What a script that failed left is not kept, and neither is what a
-  [debug probe](CONFIGURATION.md#debug-probes) left, which reads the state
+  [debug probe](DEBUGGING.md#debug-probes) left, which reads the state
   and changes nothing. A scrape answered from the
-  [cache](CONFIGURATION.md#response-caching) runs no script.
+  [cache](RUNNING.md#response-caching) runs no script.
 - **It is memory, not storage.** A restart empties it, and each replica has
   its own, so a target that the [target allocator](ALLOCATOR.md) moves to
   another exporter starts there from an empty state. The exporter keeps the
@@ -527,7 +527,7 @@ transform:
   and no more.
 - Two scrapes of one target at the same moment each read the state as it
   was, and the one that ends last is the one kept.
-- A [reload](CONFIGURATION.md#reloading-on-demand) keeps the states of a collector
+- A [reload](RUNNING.md#reloading-on-demand) keeps the states of a collector
   it keeps, of one whose script it changed too, so an edited script finds
   what the one before it left. It drops those of a collector it removes or
   takes the key from: one added again under the name starts empty.
@@ -563,7 +563,7 @@ start once and then serves scrape after scrape.
     response, which takes longer the larger the response is: a one-line
     script reading a 10 MiB body does not time out because of the body's
     size. Handing the response over is bounded by
-    [the probe's deadline](CONFIGURATION.md#probe-deadlines), as the whole
+    [the probe's deadline](RUNNING.md#probe-deadlines), as the whole
     probe is, and a worker that has not taken a request after 30 seconds is
     given up on.
   - A script that overruns fails the scrape with a timeout error,
@@ -639,7 +639,7 @@ start once and then serves scrape after scrape.
   script, which has no frame, is answered by its type alone; `fail(...)`'s
   message, which names no exception, is answered as
   `[withheld; in the exporter's log]`. See
-  [What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told).
+  [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told).
 
   A traceback of more than 1,500 bytes is shown by what says most, so that
   the error, held to 2,000 bytes like any other
@@ -773,7 +773,7 @@ start once and then serves scrape after scrape.
     for no limit`. A limit under what the bare interpreter holds is refused
     sooner, when the configuration loads and by `--dry-run`, in the same
     words.
-  - A [debug probe](CONFIGURATION.md#debug-probes) says the most address
+  - A [debug probe](DEBUGGING.md#debug-probes) says the most address
     space that the script's worker has had, beside the limit, as
     `python transform memory` with `worker_peak_bytes` and `limit_bytes` (0
     for no limit), which is what to set the limit from.
@@ -943,7 +943,7 @@ transform's rules then read as they read the exposition.
   `labels` to begin with: the decoder leaves it off, with or without a
   pre-script, so a script that passes `data` on as it got it changes nothing
   of what is scraped
-  ([Prometheus input](CONFIGURATION.md#character-encodings)).
+  ([Prometheus input](DECODERS.md#character-encodings)).
 - A histogram or summary left without `sum` or `count`, or with `None` for
   it, is exported without a `_sum` or a `_count`, like one that the target
   wrote without it, and a histogram's count is then its `+Inf` bucket's.
@@ -954,7 +954,7 @@ transform's rules then read as they read the exposition.
   the script left them, and each is exported as it is. A script that changes
   one of the two should change the other as well. Otherwise it leaves a
   histogram whose two numbers differ, which the text format writes as they
-  are and [OpenMetrics](CONFIGURATION.md#openmetrics) as `unknown`
+  are and [OpenMetrics](RUNNING.md#openmetrics) as `unknown`
   families. A histogram left with neither is exported with the buckets that
   it has, without a `+Inf` bucket and without a `_count`.
 - A histogram left with nothing at all (no `buckets`, no `sum` and no
@@ -985,7 +985,7 @@ may drop rows (`data = data[1:]` for a header line of a file read with
 - The rows need not have the same keys. A key that a row lacks, when
   another row has it, is an empty cell in that row, and a column that no row
   has is one that the response does not have
-  ([Reading CSV](CONFIGURATION.md#reading-csv-what-to-expect)).
+  ([Reading CSV](DECODERS.md#reading-csv-what-to-expect)).
 - A CSV row that a pre-script changed may hold numbers and `None`. A label
   read from a number is written as `metric(...)` writes one, `1234567` as
   `1234567`, and `None` leaves the label off.

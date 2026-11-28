@@ -13,7 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The conditional metrics and labels CONFIGURATION.md shows, one per
+// The conditional metrics and labels METRICS.md shows, one per
 // transform, give exactly the series it says: the condition lives in each
 // transform's own language, so no when key is needed.
 func TestConditionalMetricsAsDocumented(t *testing.T) {

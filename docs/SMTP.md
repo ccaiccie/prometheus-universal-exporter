@@ -287,8 +287,8 @@ the server smtp.example.com:587 refused AUTH PLAIN for monitor@example.com with 
 
 That is the exporter's log; whoever called `/probe` is answered the code
 and `[withheld; in the exporter's log]` for the server's words, as for
-[any failed probe](CONFIGURATION.md#what-a-failed-probes-caller-is-told). A password and a token are in no error, log line or debug report: a
-[debug probe](CONFIGURATION.md#debug-probes) shows each command and its reply, with
+[any failed probe](FAILURES.md#what-a-failed-probes-caller-is-told). A password and a token are in no error, log line or debug report: a
+[debug probe](DEBUGGING.md#debug-probes) shows each command and its reply, with
 `AUTH PLAIN ***` for the ones that carry a credential.
 
 With `web.self_metrics.verbose`, a scrape is labelled with

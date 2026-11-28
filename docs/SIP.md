@@ -241,7 +241,7 @@ no status (`$status` is `null`, and Python's `response.status_code` is
 `None`) and the header `Content-Type: application/json`; the response's
 status is the document's `status_code`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows each request with how
+A [debug probe](DEBUGGING.md#debug-probes) shows each request with how
 it ended:
 
 ```text

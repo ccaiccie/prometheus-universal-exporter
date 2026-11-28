@@ -392,7 +392,7 @@ func TestRecoveringAnEnginePanicCostsNoAllocation(t *testing.T) {
 	}
 }
 
-// The failures docs/CONFIGURATION.md quotes read as it quotes them, and the
+// The failures docs/METRICS.md quotes read as it quotes them, and the
 // ways out it gives are ones: contains() with a string for its second
 // argument has a value, a count compared has one where //a compared with
 // true() has none, and number() of text that is no number is the rule's

@@ -422,7 +422,7 @@ Transforms see no status (`$status` is `null`, and Python's
 `response.status_code` is `None`) and the header
 `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the scrape with how it
+A [debug probe](DEBUGGING.md#debug-probes) shows the scrape with how it
 ended:
 
 ```text

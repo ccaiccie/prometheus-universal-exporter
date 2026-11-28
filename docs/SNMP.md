@@ -105,7 +105,7 @@ The scrape reads the objects of `get` with a Get, walks each column of
 - `get` has each object the agent has, by its name: its `type` and its
   `value`. An object the agent does not have (`noSuchObject`,
   `noSuchInstance`, or v1's `noSuchName`) is left out, so a rule of it is a
-  [missing value](CONFIGURATION.md#when-a-metric-cannot-be-extracted)
+  [missing value](METRICS.md#when-a-metric-cannot-be-extracted)
   rather than a failed scrape.
 - `walk` has each table, by its name: its rows, in the order of their
   index, each the `index` and the value of each column the agent has of
@@ -321,7 +321,7 @@ targets:
 The files hold no placeholder, and no probe parameter sets them, so a probe
 can name neither the community nor the user a scrape reads as. A target's
 own account and waits are part of its [cache
-key](CONFIGURATION.md#response-caching), so targets that differ in them
+key](RUNNING.md#response-caching), so targets that differ in them
 never share an answer.
 
 ## Finding an object's number
@@ -381,7 +381,7 @@ check request.auth_protocol and the password of request.auth_password_file`,
 too. An agent the target lists refuse counts in
 `http_exporter_targets_refused_total`, answered `403`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows each step: of v3 the
+A [debug probe](DEBUGGING.md#debug-probes) shows each step: of v3 the
 discovery and the engine it found, the Get with each object's name and
 number, and each table's walk, with what came of each:
 

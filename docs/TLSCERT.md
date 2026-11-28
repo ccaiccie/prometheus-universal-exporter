@@ -84,7 +84,7 @@ anyway.
 
 - Its files are read at every handshake, so a Secret mounted after the
   exporter starts is used.
-- [`--dry-run`](CONFIGURATION.md#dry-run) reads them as a handshake would,
+- [`--dry-run`](DEBUGGING.md#dry-run) reads them as a handshake would,
   and warns about a CA file that is missing or holds no certificate, and
   about a client certificate that does not load.
 - No other request key applies, and setting one is a startup error.
@@ -155,7 +155,7 @@ same key and values:
   `NO`, POP3's `-ERR`, FTP's `534`) or answers anything else fails the
   scrape in the `tls` stage. The error names the step and quotes the
   server's answer, which a probe's caller is told
-  [withheld](CONFIGURATION.md#what-a-failed-probes-caller-is-told) and the
+  [withheld](FAILURES.md#what-a-failed-probes-caller-is-told) and the
   log and a debug probe's report show.
 - The scrape never goes on in plaintext. A server that writes more after its
   yes, before the handshake, fails it, because those bytes came in
@@ -390,7 +390,7 @@ Transforms see no status (`$status` is `null`, Python's
 `response.status_code` `None`) and the header
 `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the handshake in
+A [debug probe](DEBUGGING.md#debug-probes) shows the handshake in
 its request section — the server, the name sent as SNI, whether a client
 certificate was presented, and how it ended:
 

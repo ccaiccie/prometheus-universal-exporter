@@ -78,7 +78,7 @@ loads, as a collector's request is, rather than failing every export:
   needs them from its first request. A reload that finds one missing or
   half replaced, as while a Secret is rotated, is rejected, and with
   `--config.watch` tried again once the file
-  [is in place](CONFIGURATION.md#watching-the-configuration);
+  [is in place](RUNNING.md#watching-the-configuration);
 - `interval` is at least `1s`, and `timeout` is not negative; left out, they
   are `30s` and `5s`;
 - `resource_attributes` may not set `service.name`, which `service_name`
@@ -90,7 +90,7 @@ certificate; it is the only key that does — an `insecure_skip_verify` beside
 `tls` is refused as a key the `otlp` block does not have.
 
 An attribute of `resource_attributes` written `""` is left out, as a
-[`transform.labels`](CONFIGURATION.md#collector-wide-labels) value written
+[`transform.labels`](METRICS.md#collector-wide-labels) value written
 `""` leaves the label out. The resource does not carry it (it used to carry
 an attribute without a value). A static target's empty attribute sets
 nothing, so the exporter-wide attribute of that name stays. A data point
@@ -126,10 +126,10 @@ the target gave it, in whole milliseconds as a Prometheus sample's timestamp
 is, not the time of the export that sends it. A point that waited for the
 next export, or through an outage, is therefore not taken for a newer one.
 
-- An answer from a collector's [cache](CONFIGURATION.md#response-caching)
+- An answer from a collector's [cache](RUNNING.md#response-caching)
   is exported as of the scrape that filled the entry, not as of the answer.
   A cached result served for a minute, or a
-  [stale one](CONFIGURATION.md#serving-the-last-good-result-when-the-target-fails)
+  [stale one](RUNNING.md#serving-the-last-good-result-when-the-target-fails)
   served for as long as the target is down, is one old measurement, not a
   new one each time. The series that the exporter adds about the answer
   itself (`http_exporter_result_stale`, `http_exporter_result_age_seconds`
@@ -237,7 +237,7 @@ kind, by the rule that a series already follows while it waits:
   ```
 
   Rename one of the metrics — a rule's `name`, or the collector's
-  [`metrics_prefix`](CONFIGURATION.md#prefixing-a-collectors-metrics) — or give a static
+  [`metrics_prefix`](METRICS.md#prefixing-a-collectors-metrics) — or give a static
   target a [resource of its own](#static-targets). The line is not followed by
   one that says it is over: a name not written as two kinds for an hour is
   forgotten, and logged in full if it happens again.
@@ -392,7 +392,7 @@ probes, and in Kubernetes a pod that is not ready stops receiving them. For an
 exporter whose job is delivering [static targets](STATIC-TARGETS.md) over
 OTLP, set `otlp.unready_after_failures: 3` to have `/ready` answer `503` after
 three failed exports in a row, until one gets through (see
-[Readiness](CONFIGURATION.md#readiness)). The count is per endpoint: a reload
+[Readiness](RUNNING.md#readiness)). The count is per endpoint: a reload
 that changes `otlp.endpoint` starts it again. It is at most 1000: the status
 page keeps when each failure of a run ended, up to that many, so that it can
 say when the exporter became unready under any count a reload sets.
@@ -404,7 +404,7 @@ targets are not scraped again for it, and their scrapes in flight are cut
 short rather than waited for, so what those would have queued is not in it. An export the shutdown interrupted is not
 lost: its data goes out with that last export; if the last export fails, its
 data points are dropped and counted. A second signal ends the process at once,
-without it (see [Shutting down](CONFIGURATION.md#shutting-down)).
+without it (see [Shutting down](RUNNING.md#shutting-down)).
 
 Metrics keep their type:
 
@@ -436,7 +436,7 @@ Metrics keep their type:
 - A histogram's buckets and a summary's quantiles are sent in ascending
   order, in whatever order the target wrote them.
 - A histogram that a rule counts from the values that it reads
-  ([Histograms from a list of values](CONFIGURATION.md#histograms-from-a-list-of-values))
+  ([Histograms from a list of values](METRICS.md#histograms-from-a-list-of-values))
   is sent like one that the target wrote. It describes the values of one
   response, so its counts fall when the target's list shrinks, which starts
   its series again, as for a cumulative histogram whose count went down. A
@@ -455,7 +455,7 @@ format lets a target write:
   1, or with a negative value for one.
 
 These are the families that the
-[OpenMetrics output](CONFIGURATION.md#openmetrics) writes as `unknown`. None
+[OpenMetrics output](RUNNING.md#openmetrics) writes as `unknown`. None
 of them can be a monotonic sum, a histogram or a summary in OTLP either. A
 bucket's own count would be negative, a histogram point has one count where
 the target wrote two, and OTLP's quantiles are within 0 to 1 and not
@@ -487,7 +487,7 @@ would send of a run's series:
   `otlp.traces`, the run's spans ([below](#traces-of-slow-requests)).
 
 At `full`, it tests each endpoint with one empty export. Nothing of a run is
-exported. See [The debug page](CONFIGURATION.md#the-debug-page).
+exported. See [The debug page](DEBUGGING.md#the-debug-page).
 
 ## Metric names
 
@@ -504,7 +504,7 @@ exported. See [The debug page](CONFIGURATION.md#the-debug-page).
   counter `process_cpu_seconds_total` is `process_cpu` of unit `s`.
 
 A UTF-8 name that a collector keeps
-([`metric_name_validation_scheme: utf8`](CONFIGURATION.md#keeping-utf-8-names)),
+([`metric_name_validation_scheme: utf8`](METRICS.md#keeping-utf-8-names)),
 such as `http.server.duration_seconds`, is sent as it is under `prometheus`,
 and as `http.server.duration` of unit `s` under `otel`, with its labels'
 names as its attributes' keys, dots and all. The units are those that the
@@ -656,7 +656,7 @@ reload, and in allocator mode at each bundle.
   `otlp_exporter_instance_attribute` and `otlp_exporter_instance`.
 - The [status page](ENDPOINTS.md#otlp-export) shows the attribute and the
   value in force.
-- [`--dry-run`](CONFIGURATION.md#dry-run) reports them under
+- [`--dry-run`](DEBUGGING.md#dry-run) reports them under
   `otlp_exporter_instance`.
 
 A host name that cannot be read, with no value written, is refused when the
@@ -956,10 +956,10 @@ keys:
 - `errors: true` also exports the trace of every probe and scrape that
   failed, however long it took. That is a probe answered with an error, one
   answered with a
-  [stale result](CONFIGURATION.md#serving-the-last-good-result-when-the-target-fails)
+  [stale result](RUNNING.md#serving-the-last-good-result-when-the-target-fails)
   instead of a fresh one, one that the concurrency limit turned away, one of
   a collector with
-  [`report_failures`](CONFIGURATION.md#reporting-failed-probes-as-metrics)
+  [`report_failures`](FAILURES.md#reporting-failed-probes-as-metrics)
   that carried on past a failed stage, and a scrape that left its target
   `up` 0.
   - A failed probe of a collector with `report_failures`, answered `200`, has
@@ -991,7 +991,7 @@ What counts as a trace: each `/probe` request, with or without its caller's
 `traceparent`, and each scheduled scrape of a static target.
 
 - A probe that shares an identical probe's trip
-  ([shared](CONFIGURATION.md#identical-probes-share-one-request)) is a trace
+  ([shared](RUNNING.md#identical-probes-share-one-request)) is a trace
   of its own, whose `shared_trip` span is the wait. Under it is a copy of
   the trip's spans, its stages and its requests, with span ids of the
   probe's own. The trip's spans are therefore in the trace of every probe
@@ -1052,7 +1052,7 @@ The spans, by OpenTelemetry's conventions where one applies:
 | `shared_trip` | INTERNAL | the probe | the wait for an identical probe's trip, a copy of the trip's spans under it; `cancelled` when the probe's caller left first |
 | `http`, `dns`, `sql`, … | INTERNAL | the probe or scrape | the fetch, named as the debug report names its stage; `stage.outcome`, `stage.note` |
 | `GET`, `POST`, `SEARCH`, … | CLIENT | the fetch | one for each request sent: each attempt under `request.retry`, each redirect followed, each page of `request.pagination`, each request of a [chain](REQUESTS.md#chained-requests), its fan-out items' up to 100 a step, and each request of `request.login`'s login, each step of a `steps` login, when the probe or scrape began it. `http.request.method`, `url.full`, `server.address`, `server.port`, `http.response.status_code`, `http.request.resend_count` for a retry or a redirect, `retry.attempt`, `pagination.page`, `pue.chain.step` and, of a fan-out item, `pue.chain.item`, and on the last span of a step past 100 items `pue.chain.items_not_traced`, `redirect`, `login`, `error.type`; for dns, `dns.question.type` (the record type), `dns.answer.count`, `dns.response.code` (the response code by name) and `dns.response.not_found` when the name was not found; for sql, `db.response.returned_rows`, `sql.columns` and `sql.connection.reused`; for grpc, `rpc.grpc.status_code`, the code's number; for ntp, `ntp.stratum`, `ntp.offset_seconds` and `ntp.delay_seconds`; for ldap, `ldap.result_code` and, of a `SEARCH` page, `ldap.search.entries`; for tlscert, `tls.protocol.name`, `tls.protocol.version`, `tls.cipher`, `tls.server.not_after`, `tlscert.certificates`, `tlscert.verified`, `tlscert.ocsp.stapled`, `tlscert.ocsp.status` and `tlscert.leaf.days_until_expiry`; for redis, `redis.reply.type` (`integer`, `simple_string`, `bulk_string`, `array`, `nil` or `error`) and `redis.reply.bytes` or `redis.reply.elements`; for sshfile and s3file, `sshfile.files` and `sshfile.bytes`, `s3file.objects` and `s3file.bytes`, of the files read; for tcp, `tcp.greeting.bytes` and `tcp.greeting.matched` when it read a greeting and `tcp.answer.bytes`, and of `connect_only`, `tcp.open`, with `tcp.closed.reason` of a port not open; for icmp, `icmp.sent` and `icmp.received`; for sshexec, `process.exit.code`, `sshexec.stdout.bytes` and `sshexec.stderr.bytes`; and of the opt-in types, for smtp, `smtp.reply.code` of each command; for modbus, `modbus.reads` and `modbus.unit`; for mqtt, `mqtt.messages`; for websocket, `websocket.messages`; for ftp, `ftp.bytes`. A localfile collector's reads are no request and have no span |
-| `http.first_byte` | INTERNAL | an HTTP request's span | of an http, graphite or kubernetes request (a listing's page, a kubelet's summary), from its start, when it asked for a connection, to the answer's first byte: the time `$timings.first_byte` measures (see [Metrics per item](CONFIGURATION.md#metrics-per-item)) |
+| `http.first_byte` | INTERNAL | an HTTP request's span | of an http, graphite or kubernetes request (a listing's page, a kubelet's summary), from its start, when it asked for a connection, to the answer's first byte: the time `$timings.first_byte` measures (see [Metrics per item](METRICS.md#metrics-per-item)) |
 | `http.dns`, `http.connect`, `http.tls` | INTERNAL | `http.first_byte` | the name's lookup, the connection and the TLS handshake the request made, as `$timings.dns`, `connect` and `tls` measure them; each only when the request made it, none on a connection it reused; of a request that failed before its first byte, the phases that went through, under its own span; none of a redirect the trip refused to follow, which was never sent |
 | `connection.dns`, `connection.connect`, `connection.tls`, `connection.handshake` | INTERNAL | a request's span | of a tcp, tlscert, ldap, redis, sshexec, sshfile or grpc request, the connection made for it: the name's lookup, the connection, and the TLS handshake, or the SSH handshake (`connection.handshake`), each only when it was made. A tcp or tlscert request's connection is its own; an ldap or redis connection's phases are those of the first operation or command sent on it, whose span begins with them, a Sentinel's and its primary's each their own, and with StartTLS `connection.tls` is the STARTTLS operation's; an sshexec or sshfile connection's are those of the first request of the scrape that began making it, none of another scrape that came to wait for it and none on a connection kept; a grpc connection's are the call's during which grpc-go made it, `connection.connect` and `connection.tls`, without the name's lookup, which is grpc-go's resolver's, and without `connection.connect` behind a proxy |
 | `rate_limit` | INTERNAL | the fetch | the request's wait for its turn under `request.rate_limit` |
@@ -1411,7 +1411,7 @@ operator and is sent as it is, with no `tracestate` from the exporter.
   provider, often no part of the target, and the token that it fetches
   serves later probes, of other traces.
 - Probes that share a trip
-  ([shared](CONFIGURATION.md#identical-probes-share-one-request)) send the
+  ([shared](RUNNING.md#identical-probes-share-one-request)) send the
   trace context of the probe that started it.
 
 ### On the debug page

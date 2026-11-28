@@ -70,7 +70,7 @@ No other request key applies, and setting one (`method`, `headers`, a
   loads, as the other types read their credential files at a request. A key
   or a `known_hosts` file that is missing or unreadable fails the scrape,
   naming the file, and a Secret mounted after the exporter starts works.
-- [`--dry-run`](CONFIGURATION.md#dry-run) does read them, as a connection
+- [`--dry-run`](DEBUGGING.md#dry-run) does read them, as a connection
   would, and warns, without failing the check, about each one that a scrape
   would fail on now: a file missing or unreadable, a key that is not a key
   or is encrypted without its passphrase, an empty password, or a
@@ -325,7 +325,7 @@ shutdown or the reload that gave it up is counted nowhere.
 Making a connection (the handshake and authentication), the start of the
 SFTP session and the read all happen within the probe's deadline: its
 `timeout` parameter or Prometheus's scrape timeout (see
-[Probe deadlines](CONFIGURATION.md#probe-deadlines)).
+[Probe deadlines](RUNNING.md#probe-deadlines)).
 
 - SFTP reads cannot be cancelled, so a probe whose deadline comes during a
   read returns at once and closes the file. When the read has not returned
@@ -470,7 +470,7 @@ lists refuse counts in `http_exporter_targets_refused_total` and is answered
 is `null`, and Python's `response.status_code` is `None`), `Content-Type`
 from the extension, `Content-Length` and `Last-Modified`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the read in its request
+A [debug probe](DEBUGGING.md#debug-probes) shows the read in its request
 section (the host and the file as an `sftp://` URL, the account, and whether
 the connection was made for the probe or kept from an earlier scrape). It
 never shows a credential:

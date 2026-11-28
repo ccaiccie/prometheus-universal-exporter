@@ -337,7 +337,7 @@ before the deadline, a refusal that the network sent back
 Kiss-o'-Death, and a server that is not synchronised.
 
 What a probe's caller is told about a failure follows
-[the rules of every type](CONFIGURATION.md#what-a-failed-probes-caller-is-told):
+[the rules of every type](FAILURES.md#what-a-failed-probes-caller-is-told):
 a Kiss-o'-Death's code is told when RFC 5905 lists it, and withheld
 otherwise, as a value of the server's answer. A host that the target lists
 refuse counts in `http_exporter_targets_refused_total` and is answered
@@ -345,7 +345,7 @@ refuse counts in `http_exporter_targets_refused_total` and is answered
 `response.status_code` is `None`) and the header
 `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the request in its
+A [debug probe](DEBUGGING.md#debug-probes) shows the request in its
 request section, with how it ended — the stratum, the offset and the
 delay, or the error:
 

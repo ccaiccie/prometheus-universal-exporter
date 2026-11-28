@@ -250,7 +250,7 @@ other type; a client certificate is `cert_file` and `key_file`. `tls` needs
 `server`: the system's resolvers are asked over UDP and TCP, and a `tls`
 block without `transport: tls` is refused. Its files are read at each
 scrape, so one put in place later is used then, and
-[`--dry-run`](CONFIGURATION.md#dry-run) reads them, warning of one a scrape
+[`--dry-run`](DEBUGGING.md#dry-run) reads them, warning of one a scrape
 would fail on.
 
 ```yaml
@@ -376,7 +376,7 @@ A failed lookup is reported in the `dns` stage and follows
 status (`$status` is `null`, Python's `response.status_code` `None`) and the
 header `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the lookup in its
+A [debug probe](DEBUGGING.md#debug-probes) shows the lookup in its
 request section, with how it ended — the number of records, `not found`, a
 response code other than `NOERROR` and `NXDOMAIN`, such as `SERVFAIL`, or
 the error:

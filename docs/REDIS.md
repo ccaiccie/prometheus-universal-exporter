@@ -211,7 +211,7 @@ The answer is a JSON document:
 - A value that `INFO` writes for people, such as `used_memory_human`, has
   the number beside it, `used_memory`, which is the one to read. Where a
   reply has only such text, the
-  [value-parsing helpers](CONFIGURATION.md#value-parsing-helpers) read it:
+  [value-parsing helpers](METRICS.md#value-parsing-helpers) read it:
   `parse_bytes` reads `1.00M` as 1048576, and `parse_percent` reads `55.12%`
   as 0.5512.
 - A value made of `name=value` pairs joined by commas (a keyspace line, a
@@ -404,13 +404,13 @@ own.
   two together are refused when the file loads. A target cannot turn off
   the TLS that its collector asks for.
 - **Files.** Its password and TLS files are read at each scrape, as the
-  collector's are, and by [`--dry-run`](CONFIGURATION.md#dry-run), which
+  collector's are, and by [`--dry-run`](DEBUGGING.md#dry-run), which
   warns about them under the target's name. The debug report shows its
   `AUTH user ***`.
 - None of these keys holds a placeholder, and no probe parameter sets them:
   a probe always logs in as the collector does.
 - A target's account and block are part of its
-  [cache key](CONFIGURATION.md#response-caching), so targets that log in
+  [cache key](RUNNING.md#response-caching), so targets that log in
   differently never share an answer or a trip to the server.
 
 ## Limits
@@ -450,7 +450,7 @@ server the target lists refuse counts in
 status (`$status` is `null`, Python's `response.status_code` `None`) and
 the header `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows each command in its
+A [debug probe](DEBUGGING.md#debug-probes) shows each command in its
 request section — `AUTH` with its password as `***`, `SELECT`, each `INFO`
 and command — and the kind of each reply, or the error:
 

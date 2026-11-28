@@ -109,7 +109,7 @@ func TestGoNumberSyntaxAfterAScript(t *testing.T) {
 // a YAML response is a number by YAML's own syntax, with digit separators,
 // in hexadecimal, octal and binary, to a yq rule and a jq rule alike; a
 // quoted one is text. This pins what the engine and the YAML reader do, so
-// that a change of either is noticed: CONFIGURATION.md tells of both.
+// that a change of either is noticed: METRICS.md tells of both.
 func TestNumbersTheXPathEngineAndYAMLMakeAreNotTextToARule(t *testing.T) {
 	run := func(decoder, transform, contentType, body, expression string) (float64, error) {
 		t.Helper()

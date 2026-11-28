@@ -307,9 +307,9 @@ the server imap.example.com:993 refused AUTHENTICATE PLAIN for support@example.c
 
 That is the exporter's log. Whoever called `/probe` is answered `NO` and
 `[withheld; in the exporter's log]` for the server's words, as for
-[any failed probe](CONFIGURATION.md#what-a-failed-probes-caller-is-told). A
+[any failed probe](FAILURES.md#what-a-failed-probes-caller-is-told). A
 password is in no error, log line or debug report. A
-[debug probe](CONFIGURATION.md#debug-probes) shows each command and its
+[debug probe](DEBUGGING.md#debug-probes) shows each command and its
 answer, with `AUTHENTICATE PLAIN ***` and `LOGIN "name" ***` for the ones
 that carry it, and a token is shown the same way.
 
@@ -344,7 +344,7 @@ With `web.self_metrics.verbose`, a scrape is labelled with
   in double quotes, and `OR` takes exactly two criteria.
 - **A mailbox with `ok` false and `[NONEXISTENT]`**: the name is not the
   server's. List them with `mailboxes: ["*"]` in a
-  [debug run](CONFIGURATION.md#debug-probes), and mind the hierarchy
+  [debug run](DEBUGGING.md#debug-probes), and mind the hierarchy
   separator, `/` or `.`.
 - **`x509: certificate signed by unknown authority`**: name the server's
   authority in `tls.ca_file`.

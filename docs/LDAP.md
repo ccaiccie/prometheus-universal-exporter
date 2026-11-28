@@ -260,7 +260,7 @@ The answer is a JSON document:
   - Attributes are named as the server writes them, which need not be how
     `attributes` asks for them: most servers write the schema's name, such
     as `objectClass` for `objectclass`. A `jq` path is case-sensitive, so
-    read the name that a [debug probe](CONFIGURATION.md#debug-probes) shows
+    read the name that a [debug probe](DEBUGGING.md#debug-probes) shows
     in the document.
   - An attribute that an entry does not have is not in its `attributes`.
     `{}` is an entry with none of the attributes asked for, or a search that
@@ -431,13 +431,13 @@ their own.
   `start_tls` is refused when the file loads. A target cannot turn off the
   TLS that its collector asks for.
 - **Files.** Its password and TLS files are read at each scrape, as the
-  collector's are, and by [`--dry-run`](CONFIGURATION.md#dry-run), which
+  collector's are, and by [`--dry-run`](DEBUGGING.md#dry-run), which
   warns about them under the target's name. The debug report shows its
   `BIND dn ***`.
 - None of these keys holds a placeholder, and no probe parameter sets them:
   a probe always binds as the collector does.
 - A target's account and block are part of its
-  [cache key](CONFIGURATION.md#response-caching), so targets that bind
+  [cache key](RUNNING.md#response-caching), so targets that bind
   differently never share an answer or a trip to the server.
 
 ## Limits
@@ -501,14 +501,14 @@ The bind's DN is the operator's account: a probe's caller is answered the
 failed bind as `BIND [withheld; in the exporter's log] ***: the server
 answered invalidCredentials (49): ...`, and the log and a debug probe's
 report name it. See
-[What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told).
+[What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told).
 
 A server the target lists refuse counts in
 `http_exporter_targets_refused_total`, answered `403`. Transforms see no
 status (`$status` is `null`, Python's `response.status_code` `None`) and the
 header `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows each operation in its
+A [debug probe](DEBUGGING.md#debug-probes) shows each operation in its
 request section (`STARTTLS`; `BIND` with its DN and its password as `***`,
 or `BIND anonymous`; and each page of each `SEARCH` with its base, scope,
 filter and attributes, with a placeholder's value escaped in it) and how

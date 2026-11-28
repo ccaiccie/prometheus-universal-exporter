@@ -73,7 +73,7 @@ No other request key applies, and setting one (`method`, `headers`, a
 - They are read at every request, not when the configuration loads. A file
   that is missing, unreadable or empty fails the scrape, naming it, and a
   key rotated on disk is used by the next scrape.
-- [`--dry-run`](CONFIGURATION.md#dry-run) does read them, as a request
+- [`--dry-run`](DEBUGGING.md#dry-run) does read them, as a request
   would, and warns, without failing the check, about each one that a scrape
   would fail on now.
 
@@ -265,7 +265,7 @@ last modified, and a GetObject.
   scrape tries again.
 - Every request is made within the probe's deadline: its `timeout`
   parameter or Prometheus's scrape timeout (see
-  [Probe deadlines](CONFIGURATION.md#probe-deadlines)). A store that stops
+  [Probe deadlines](RUNNING.md#probe-deadlines)). A store that stops
   answering is given up at the deadline.
 
 Transforms see an object as `localfile`'s file: no status (`$status` is
@@ -340,9 +340,9 @@ collector backups s3 failed: reading /reports/backup/last-run.json: access denie
 
 and, without credentials, `operation error S3: HeadObject, the AWS SDK found
 no credentials it could use; which it tried is in the exporter's log`. See
-[What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told).
+[What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told).
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the read in its
+A [debug probe](DEBUGGING.md#debug-probes) shows the read in its
 request section by the object's `s3://` URL, and never a credential:
 
 ```text
@@ -359,7 +359,7 @@ placeholders, or the prefix's ending in `/`, and `http_method="READ"`.
 - **No limit on connections of its own.** The SDK's client keeps its
   connections to the store, shared by the collectors with the same settings.
   How many scrapes of a collector read at once is set by its
-  [`max_concurrent_probes`](CONFIGURATION.md#limiting-concurrent-probes),
+  [`max_concurrent_probes`](RUNNING.md#limiting-concurrent-probes),
   and a prefix's objects are read four at a time.
 - **No anonymous access.** A public bucket is read with credentials too, any
   the store takes.

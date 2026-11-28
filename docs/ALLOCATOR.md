@@ -36,7 +36,7 @@ has it at `/bin/pue-allocator`, beside the exporter. Run the image with
 `command: ["/bin/pue-allocator"]`. When running it that way under Docker,
 also give it `--no-healthcheck`: the image's `HEALTHCHECK` asks the
 exporter's `/ready` on port 8080
-([Health checks](CONFIGURATION.md#health-checks)), which the allocator does
+([Health checks](RUNNING.md#health-checks)), which the allocator does
 not serve.
 
 It is built with the same request types as the exporter, because it checks

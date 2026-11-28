@@ -13,7 +13,7 @@ from configuration alone:
 - what each Pod uses of its node's ephemeral storage, CPU and memory, from
   the nodes' kubelets ([Kubelet statistics](#kubelet-statistics)), beside
   what its containers request, read with
-  [`parse_quantity`](CONFIGURATION.md#value-parsing-helpers).
+  [`parse_quantity`](METRICS.md#value-parsing-helpers).
 
 It needs no client library and no other program: the exporter lists the
 objects over the API server's REST API with its pod's service account, as
@@ -196,7 +196,7 @@ account may not list them: ...`. The API server's URL is withheld from the
 caller as well: a request that could not reach it is answered `listing
 deployments: the request to the API server failed; why is in the
 exporter's log`. See
-[What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told).
+[What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told).
 
 The Helm chart grants it with `kubernetesAccess`. The rules name each
 resource's `apiGroups` (`""` for the core group) and `resources`, and the
@@ -442,7 +442,7 @@ kubernetesAccess:
 ```
 
 and what each container requests, from the Pods, its quantity read by
-[`parse_quantity`](CONFIGURATION.md#value-parsing-helpers):
+[`parse_quantity`](METRICS.md#value-parsing-helpers):
 
 ```yaml
   - name: ephemeral_storage_requests
@@ -777,7 +777,7 @@ before the path, and `http_method="LIST"`; which namespaces are listed is the
 collector's. A collector has no target to refuse, so no
 `http_exporter_targets_refused_total` series.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows:
+A [debug probe](DEBUGGING.md#debug-probes) shows:
 
 - each page's request: `GET` and its URL, with the `continue` token masked
   and the `limit` and the selectors shown, and the bearer token masked;

@@ -347,23 +347,23 @@ extension.
 | `.csv` | CSV |
 | `.html`, `.htm` | HTML |
 | `.graphite`, `.carbon` | Graphite carbon lines, into [series](GRAPHITE.md#the-series-document) |
-| `.ndjson`, `.jsonl` | [NDJSON](CONFIGURATION.md#ndjson-logfmt-toml-and-ini), one JSON value on each line |
-| `.toml` | [TOML](CONFIGURATION.md#ndjson-logfmt-toml-and-ini) |
+| `.ndjson`, `.jsonl` | [NDJSON](DECODERS.md#ndjson-logfmt-toml-and-ini), one JSON value on each line |
+| `.toml` | [TOML](DECODERS.md#ndjson-logfmt-toml-and-ini) |
 
 A file with another extension whose every line is a carbon line — a path, a
 value and a timestamp, some path with a dot or a tag — is read as Graphite
 series too. A `.ini` file, a logfmt log and a file of [InfluxDB line
-protocol](CONFIGURATION.md#influxdb-line-protocol), as Telegraf's `file`
+protocol](DECODERS.md#influxdb-line-protocol), as Telegraf's `file`
 output writes, are read with `decoder.type: ini`, `logfmt` or `influx`: no
 extension says any of them.
 
 `decoder.type` overrides the choice, as for `http`. A file
 declares no encoding: one in anything but UTF-8 needs `response.charset`, such
 as `windows-1252`, unless it starts with a byte order mark (see
-[Character encodings](CONFIGURATION.md#character-encodings)). A
+[Character encodings](DECODERS.md#character-encodings)). A
 `.prom` file with `transform.type: prometheus` is passed through, and
 `include`, `exclude`, `rename` and the
-[collector-wide labels](CONFIGURATION.md#collector-wide-labels) apply as usual.
+[collector-wide labels](METRICS.md#collector-wide-labels) apply as usual.
 
 Transforms and Python scripts see the file as a response without a status
 (`$status` is `null` in jq and yq, and `response.status_code` is `None` in
@@ -408,7 +408,7 @@ in:
 - **Bounded reads.** A read stops at the collector's response limit, and a
   probe returns when its `timeout` or Prometheus's scrape timeout ends, even
   if the file lives on a network filesystem that has stopped answering (see
-  [Probe deadlines](CONFIGURATION.md#probe-deadlines)). A read cannot be
+  [Probe deadlines](RUNNING.md#probe-deadlines)). A read cannot be
   cancelled, though, so the read itself goes on, abandoned by its probe.
   - A collector may have at most four such abandoned reads. Once four have
     not returned, a probe fails at once (`collector "textfile" already has 4

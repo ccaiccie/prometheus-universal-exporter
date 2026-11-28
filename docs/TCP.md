@@ -77,7 +77,7 @@ collectors:
 memcached ends each line with `\r\n`, so a rule's `$` comes after a `\r`:
 with `(?m)`, `$` matches only before a line feed. memcached counts hits and
 misses, not their ratio, so the ratio is
-[derived](CONFIGURATION.md#derived-series) from the two, over their hidden
+[derived](METRICS.md#derived-series) from the two, over their hidden
 sum; a server that has had no get yet has no ratio.
 
 | Key | Default | Notes |
@@ -353,7 +353,7 @@ withheld.
 ## Binary protocols
 
 `send_hex` writes the bytes of a binary request, and the
-[`binary` decoder](CONFIGURATION.md#binary-answers) reads the answer's
+[`binary` decoder](DECODERS.md#binary-answers) reads the answer's
 fields by a layout. Many binary servers keep the connection open after an
 answer that ends with no terminator; `answer_bytes` ends it at the length
 that the protocol gives. This example is a Modbus TCP read of two holding
@@ -616,7 +616,7 @@ collector smtp tcp failed: the greeting of mx.example.com:25, "554 mx.example.co
 ```
 
 A probe's caller is told the pattern, with the greeting
-[withheld](CONFIGURATION.md#what-a-failed-probes-caller-is-told) because it
+[withheld](FAILURES.md#what-a-failed-probes-caller-is-told) because it
 is what the server said: `the greeting of mx.example.com:25, [withheld; in
 the exporter's log], does not match request.greeting "^220[ -]"`. The log
 and a debug probe's report show it.
@@ -929,7 +929,7 @@ TLS, makes the handshake, and only then writes `send`, over TLS:
   FTP's `534`) or answers anything else fails the scrape in the `tcp`
   stage. The error names the step and quotes the server's answer, which a
   probe's caller is told
-  [withheld](CONFIGURATION.md#what-a-failed-probes-caller-is-told) and the
+  [withheld](FAILURES.md#what-a-failed-probes-caller-is-told) and the
   log and a debug probe's report show. The scrape never goes on in
   plaintext, so a network that strips `STARTTLS` from the server's answers
   causes a failed scrape, not a plaintext one.
@@ -1168,10 +1168,10 @@ file loads, as the collector's is.
   CA or client certificate. A target cannot turn off the TLS that its
   collector asks for.
 - Its files are read at each connection and by
-  [`--dry-run`](CONFIGURATION.md#dry-run), which warns about them under the
+  [`--dry-run`](DEBUGGING.md#dry-run), which warns about them under the
   target's name. They hold no placeholder, and no probe parameter sets them.
 - A target's block is part of its
-  [cache key](CONFIGURATION.md#response-caching), so targets with different
+  [cache key](RUNNING.md#response-caching), so targets with different
   blocks never share an answer or a trip to the service.
 
 ## Limits
@@ -1221,7 +1221,7 @@ example:
 A service that the target lists refuse counts in
 `http_exporter_targets_refused_total` and is answered `403`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows in its request section
+A [debug probe](DEBUGGING.md#debug-probes) shows in its request section
 the bytes sent, quoted so that a carriage return and a line feed can be
 seen, and how many bytes were read and how reading stopped, after the
 greeting step with `greeting` ([Timings as headers](#timings-as-headers)).
@@ -1277,7 +1277,7 @@ a scrape is labelled:
 | The scrape says | Do |
 | --- | --- |
 | `target "..." is not host:port; a tcp target names its port` | Add the port: `memcached-0.cache:11211`. |
-| `the greeting of ..., [withheld; in the exporter's log], does not match request.greeting ...` | The server greeted otherwise: the exporter's log, or a [debug probe](CONFIGURATION.md#debug-probes), shows what it said. Over several lines the pattern is matched against them all: `^220[ -]` takes `220-` on the first. |
+| `the greeting of ..., [withheld; in the exporter's log], does not match request.greeting ...` | The server greeted otherwise: the exporter's log, or a [debug probe](DEBUGGING.md#debug-probes), shows what it said. Over several lines the pattern is matched against them all: `^220[ -]` takes `220-` on the first. |
 | `waiting for the greeting of ..., as request.greeting expects, 0 bytes read` | The server says nothing first: it is not a service that greets, or it greets only over TLS, which `tls` asks for. |
 | `the server ... does not offer STARTTLS in its answer to EHLO, ...` | The server has no TLS on that port: use the port where it speaks TLS from the start, 465, with `tls` and no `starttls`, or configure TLS on the server. |
 | `the server ... did not begin TLS: it answered ... with [withheld; in the exporter's log], not ...` | The server refused: the log, or a debug probe, shows its words. |

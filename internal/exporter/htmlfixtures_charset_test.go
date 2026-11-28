@@ -27,7 +27,7 @@ import (
 // The encoding comes from the first of: a byte order mark, the collector's
 // response.charset, the charset of the Content-Type, and what the page
 // declares: a meta and, without one, the XML declaration it starts with
-// (docs/CONFIGURATION.md, "Character encodings").
+// (docs/DECODERS.md, "Character encodings").
 
 const charsetCollectors = `collectors:
   - name: depots_css

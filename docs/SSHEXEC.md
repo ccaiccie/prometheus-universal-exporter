@@ -71,7 +71,7 @@ each rule reads a column of the line mounted on `/`.
 No other request key applies, and setting one (`method`, `headers`, `root`)
 is a startup error. A key written `""` is the same as leaving it out. The
 file keys are read when a connection is made, and by
-[`--dry-run`](CONFIGURATION.md#dry-run), as `sshfile`'s are.
+[`--dry-run`](DEBUGGING.md#dry-run), as `sshfile`'s are.
 
 The decoder is `decoder.type`, or the one that the transform implies (`text`
 for `regex`, `csv` for `csv`, `prometheus` for `prometheus`), or, for `jq`,
@@ -476,7 +476,7 @@ type's own (see [Self-metrics](SELF-METRICS.md)):
   `http_exporter_sshexec_limit_failures_total`: the scrapes that waited for
   room at `max_open_connections`, and those that failed there.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the command in its
+A [debug probe](DEBUGGING.md#debug-probes) shows the command in its
 request section (the host as an `ssh://` URL, the account, the command line
 as it was sent, quoted, and whether the connection was made for the probe or
 kept) and how it ended: its exit status, the bytes read, and the start of

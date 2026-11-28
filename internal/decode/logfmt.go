@@ -25,7 +25,7 @@ import (
 //     \\ \/ \b \f \n \r \t \uXXXX), and no raw line feed.
 //   - A record maps the line's keys to their values, as text. A number is a
 //     value the rules read as a number (What counts as a number in
-//     docs/CONFIGURATION.md). A key written without = is null, so that
+//     docs/METRICS.md). A key written without = is null, so that
 //     has("key") tells it from a key the line does not write. A key written
 //     with = and nothing after it is the empty string.
 //   - Of a key written twice on one line, the later is kept, as the json

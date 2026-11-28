@@ -56,7 +56,7 @@ collectors:
 may ask, some to a few questions a day, and answer an address that asks
 more with an error, an empty answer or nothing. A registration rarely
 changes. `cache.ttl` keeps one answer for every scrape within it
-([Response caching](CONFIGURATION.md#response-caching)).
+([Response caching](RUNNING.md#response-caching)).
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ answered `403`. Transforms see no status (`$status` is `null`, and Python's
 `response.status_code` is `None`) and the header
 `Content-Type: application/json`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows each question with how
+A [debug probe](DEBUGGING.md#debug-probes) shows each question with how
 it ended:
 
 ```text
@@ -219,7 +219,7 @@ a request is labelled `url="whois://example.com"` and `http_method="QUERY"`.
 ## Troubleshooting
 
 - **`expires_timestamp_seconds` is `null`.** Run a
-  [debug probe](CONFIGURATION.md#debug-probes) and read `text`. The registry
+  [debug probe](DEBUGGING.md#debug-probes) and read `text`. The registry
   publishes no expiry date, limits the exporter's rate, or writes the date
   under a key or in a form that the type does not read; `fields` or `text`
   and a rule of your own can read it then.

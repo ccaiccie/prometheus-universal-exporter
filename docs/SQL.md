@@ -72,7 +72,7 @@ the exporter's own filesystem, such as a mounted Secret, and take no
 placeholders. They are read each time a connection is made, not when the
 configuration loads: the next connection sends a password replaced on disk,
 and a file that is missing or empty fails the scrape with an error that
-names it. [`--dry-run`](CONFIGURATION.md#dry-run) reads them as a connection
+names it. [`--dry-run`](DEBUGGING.md#dry-run) reads them as a connection
 would, and warns about each one that a scrape would fail on now.
 
 ## The target
@@ -209,7 +209,7 @@ only read.
 
 **Deadlines.** The statement runs within the probe's deadline, its `timeout`
 parameter or Prometheus's scrape timeout (see
-[Probe deadlines](CONFIGURATION.md#probe-deadlines)), including the
+[Probe deadlines](RUNNING.md#probe-deadlines)), including the
 connection. When the deadline comes, the scrape fails with `running the
 statement: the scrape's deadline came first`, and the driver stops the
 statement:
@@ -278,12 +278,12 @@ A long statement reads, and is reviewed, better in its own file.
 ```
 
 The file is read when the configuration loads, and again at each reload.
-With [`--config.watch`](CONFIGURATION.md#watching-the-configuration), an edit
+With [`--config.watch`](RUNNING.md#watching-the-configuration), an edit
 of it reloads at the next tick, as an edit of the configuration does, so the
 statement in force is always the one on disk that the configuration was
 checked with. A collector whose statement file changed counts as changed in
 the reload's log line, and its
-[cached results](CONFIGURATION.md#response-caching) are not reused. The file
+[cached results](RUNNING.md#response-caching) are not reused. The file
 is checked as the configuration loads, and a file that does not meet these
 rules fails the load or the reload, with the reason:
 
@@ -312,7 +312,7 @@ written `""` is the same as leaving the key out, as for every key.
 - The [target allocator](ALLOCATOR.md) checks the key but does not open the
   file, which travels as a path. Mount it on every replica at the same path,
   where each reads and checks it when it loads the bundle.
-- The [debug page's playground](CONFIGURATION.md#debugging-collectors) reads
+- The [debug page's playground](DEBUGGING.md#debugging-collectors) reads
   no file of the server's, and a copy of a collector with a statement file
   leaves the key out.
 
@@ -455,7 +455,7 @@ value.
 - A column that is `NULL` in every row is still a column that the statement
   returned. A `csv` rule reads it as it reads one `NULL` in some rows, not as
   a column that the response lacks (see
-  [When a metric cannot be extracted](CONFIGURATION.md#when-a-metric-cannot-be-extracted)).
+  [When a metric cannot be extracted](METRICS.md#when-a-metric-cannot-be-extracted)).
 - A column without a name (`SELECT count(*) FROM jobs` in SQL Server) and two
   columns with one name fail the scrape: name each with `AS`.
 - A statement that returns no row leaves every rule without a value, like a
@@ -673,10 +673,10 @@ key that it leaves out is not taken from the collector's.
 - A written block, even `tls: {}`, requests TLS as the collector's would. A
   target cannot turn off the TLS that its collector requests.
 - Its files are read when a connection is made, and by
-  [`--dry-run`](CONFIGURATION.md#dry-run), under the target's name.
+  [`--dry-run`](DEBUGGING.md#dry-run), under the target's name.
 - A target's account, credential files and block are part of the key of its
   [pool](#connections) and of its
-  [cache key](CONFIGURATION.md#response-caching), so targets that connect
+  [cache key](RUNNING.md#response-caching), so targets that connect
   differently share no connection and no answer.
 
 ## Errors and self-metrics
@@ -733,7 +733,7 @@ Each `sql` collector has these self-metrics, and no per-request series (see
 | `http_exporter_sql_limit_failures_total` | counter | Scrapes that failed at `max_per_target` or `max_targets`. |
 | `http_exporter_sql_rows` | gauge | Rows its last successful statement returned. |
 
-A [debug probe](CONFIGURATION.md#debug-probes) shows the statement in its
+A [debug probe](DEBUGGING.md#debug-probes) shows the statement in its
 request section: the driver, the server and the database, the account,
 whether the connection was made for the probe or kept, and how many values
 were bound. It never shows the password, the values or the statement's

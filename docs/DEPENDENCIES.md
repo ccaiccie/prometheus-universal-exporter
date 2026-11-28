@@ -169,7 +169,7 @@ The exporter's direct dependencies are:
 - **`gojq`** (jq and yq expressions), built from the copy in
   `third_party/gojq` that `go.mod` replaces the module with. It is the
   upstream release with one change, so that a value past
-  [`limits.max_expression_memory`](CONFIGURATION.md#memory) stops its
+  [`limits.max_expression_memory`](RUNNING.md#memory) stops its
   program when it is made.
   - `third_party/gojq/PATCH.md` describes the change and how to move to a
     newer release, which Dependabot does not propose and
@@ -187,12 +187,12 @@ The exporter's direct dependencies are:
 - **`gopkg.in/yaml.v3`**.
 - **`github.com/BurntSushi/toml`**, which the `toml` decoder reads a document
   with (`internal/decode/toml.go`, see
-  [NDJSON, logfmt, TOML and INI](CONFIGURATION.md#ndjson-logfmt-toml-and-ini)),
+  [NDJSON, logfmt, TOML and INI](DECODERS.md#ndjson-logfmt-toml-and-ini)),
   and which `go.mod` already required as another module's dependency.
 - **`golang.org/x/text`** for its character encodings
   (`encoding/htmlindex`, `encoding/unicode`), which convert a response in an
   encoding other than UTF-8 to UTF-8 (`internal/decode/textencoding.go`, see
-  [Character encodings](CONFIGURATION.md#character-encodings)).
+  [Character encodings](DECODERS.md#character-encodings)).
 - **`golang.org/x/net`** for its `http/httpproxy` package, which reads the
   proxy environment variables per transport instead of once per process.
   `golang.org/x/net` was already in the build for goquery's HTML parser.
@@ -253,7 +253,8 @@ finds none of the other types' modules in a build of it:
   library.
 - [`ldap`](LDAP.md) speaks LDAPv3 over `net` and `crypto/tls` with its own
   client: the BER of the few operations that a scrape sends and reads
-  (`internal/fetch/ldapber.go`) and a parser of RFC 4515 filters
+  (`internal/fetch/ldapber.go`, on the encoding it shares with `snmp` in
+  `internal/fetch/ber.go`) and a parser of RFC 4515 filters
   (`internal/fetch/ldapfilter.go`). It uses no LDAP client library
   (`github.com/go-ldap/ldap`), which would bring `go-asn1-ber` and an NTLM
   and GSSAPI stack that a simple bind has no use for, and whose BER reader
