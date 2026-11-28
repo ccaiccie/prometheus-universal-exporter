@@ -1523,6 +1523,13 @@ files and in `staticTargetsSchemaRules` for the target file, both in
 `internal/config/configschema.go`, and, for a key that only one request type
 takes, in that type's `KeyRules`, by the key's path under the request block.
 
+A key's allowed values are a list written once, which both the schema's
+`enum` and the loader's check read: the lists of `internal/model/values.go`
+(such as `model.OTLPMetricNamings`, with `model.Choices` writing a list as
+an error names it, "prometheus or otel"), and the ones beside the code of a
+key that belongs to one package, as `transform.NameEscapings` and
+`model.LintRules`. A new allowed value goes in its list, and nowhere else.
+
 When the exporter starts refusing a value, give the schema the rule too,
 where a schema can express it, and add the value to
 `test/repository/schemaloader_test.go`. That test passes each document of

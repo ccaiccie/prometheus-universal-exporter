@@ -531,9 +531,7 @@ func (s *MetricSet) validate(l Limits, seen *seriesSet, utf8Names bool) error {
 		if len(m.Name) > l.MaxMetricNameLength && l.MaxMetricNameLength > 0 {
 			return nameErrorf("invalid metric name %q: longer than limits.max_metric_name_length %d", shownName(m.Name), l.MaxMetricNameLength)
 		}
-		switch m.Type {
-		case GaugeMetricType, CounterMetricType, HistogramMetricType, SummaryMetricType, UntypedMetricType:
-		default:
+		if !slices.Contains(MetricTypes, string(m.Type)) {
 			return nameErrorf("metric %q has invalid type %q", shownName(m.Name), m.Type)
 		}
 		// A histogram is its buckets and a summary its quantiles: a series

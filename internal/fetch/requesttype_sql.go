@@ -381,8 +381,8 @@ const (
 
 // The ways a kept connection is checked (request.connections.keepalive.check).
 const (
-	sqlCheckTCP  = "tcp"
-	sqlCheckPing = "ping"
+	sqlCheckTCP  = model.SQLKeepaliveCheckTCP
+	sqlCheckPing = model.SQLKeepaliveCheckPing
 )
 
 // sqlMinKeepalive is the shortest keepalive interval but 0, as sshfile's.
@@ -718,7 +718,7 @@ func checkSQLConnections(conns *model.SQLConnections, target bool) error {
 		if k.Interval != nil && *k.Interval > 0 && time.Duration(*k.Interval) < sqlMinKeepalive {
 			return fmt.Errorf("request.connections.keepalive.interval %s is under the least, %s; set 0 to check no connection", time.Duration(*k.Interval), sqlMinKeepalive)
 		}
-		if k.Check != "" && k.Check != sqlCheckTCP && k.Check != sqlCheckPing {
+		if k.Check != "" && !slices.Contains(model.SQLKeepaliveChecks, k.Check) {
 			return fmt.Errorf("request.connections.keepalive.check is %q; want tcp, TCP keepalives on the connection, or ping, a query of the database", k.Check)
 		}
 	}
@@ -1471,6 +1471,6 @@ func sqlKeyRules() map[string]map[string]any {
 		"connections.max_lifetime":        {"description": "How long a connection is used before it is closed and made again. Defaults to 1h; 0 uses it as long as it works."},
 		"connections.keepalive":           {"description": "How a kept connection is found broken."},
 		"connections.keepalive.interval":  {"not": SchemaLeastDuration(sqlMinKeepalive, true), "description": "How often: the TCP keepalive interval, or how often the idle connections are pinged. At least 1s; defaults to 30s; 0 checks none."},
-		"connections.keepalive.check":     {"enum": SchemaOptionalEnum([]string{"tcp", "ping"}), "description": "tcp, the default: TCP keepalives on every connection. ping: every idle connection is pinged every interval."},
+		"connections.keepalive.check":     {"enum": SchemaOptionalEnum(model.SQLKeepaliveChecks), "description": "tcp, the default: TCP keepalives on every connection. ping: every idle connection is pinged every interval."},
 	}
 }

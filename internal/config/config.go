@@ -1232,19 +1232,17 @@ func validateOTLP(o *model.OTLPConfig, options loadOptions) error {
 	case o.UnreadyAfterFailures > model.MaxOTLPUnreadyAfterFailures:
 		return fmt.Errorf("otlp.unready_after_failures is %d, over the most, %d", o.UnreadyAfterFailures, model.MaxOTLPUnreadyAfterFailures)
 	}
-	switch o.Compression {
-	case "":
+	if o.Compression == "" {
 		o.Compression = model.OTLPCompressionGzip
-	case model.OTLPCompressionGzip, model.OTLPCompressionNone:
-	default:
-		return fmt.Errorf("otlp.compression must be %s or %s, not %q", model.OTLPCompressionGzip, model.OTLPCompressionNone, o.Compression)
 	}
-	switch o.MetricNames {
-	case "":
+	if !slices.Contains(model.OTLPCompressions, o.Compression) {
+		return fmt.Errorf("otlp.compression must be %s, not %q", model.Choices(model.OTLPCompressions), o.Compression)
+	}
+	if o.MetricNames == "" {
 		o.MetricNames = model.OTLPMetricNamesPrometheus
-	case model.OTLPMetricNamesPrometheus, model.OTLPMetricNamesOTel:
-	default:
-		return fmt.Errorf("otlp.metric_names must be %s or %s, not %q", model.OTLPMetricNamesPrometheus, model.OTLPMetricNamesOTel, o.MetricNames)
+	}
+	if !slices.Contains(model.OTLPMetricNamings, o.MetricNames) {
+		return fmt.Errorf("otlp.metric_names must be %s, not %q", model.Choices(model.OTLPMetricNamings), o.MetricNames)
 	}
 	if err := checkOTLPScope(o.Scope); err != nil {
 		return err
@@ -2640,11 +2638,10 @@ func undecidedDecoderWarning(x *model.Collector) string {
 // schemas accept. So a file an editor flags is one the exporter refuses, and
 // the other way round.
 func checkErrorPolicy(collector, key, value string) error {
-	switch value {
-	case model.ErrorPolicyFail, model.ErrorPolicyLog, model.ErrorPolicyIgnore:
+	if slices.Contains(model.ErrorPolicies, value) {
 		return nil
 	}
-	return fmt.Errorf("collector %q %s has invalid value %q; want fail, log or ignore, in lower case", collector, key, value)
+	return fmt.Errorf("collector %q %s has invalid value %q; want %s, in lower case", collector, key, value, model.Choices(model.ErrorPolicies))
 }
 
 // validateFailureBackoff checks failure_backoff and fills in its defaults:

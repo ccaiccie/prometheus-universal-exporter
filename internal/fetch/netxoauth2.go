@@ -37,8 +37,8 @@ const (
 	netAuthOAuthBearer = "oauthbearer"
 
 	// The grants request.xoauth2 gets a token with at token_url.
-	netGrantRefreshToken      = "refresh_token"
-	netGrantClientCredentials = "client_credentials"
+	netGrantRefreshToken      = model.XOAuth2GrantRefreshToken
+	netGrantClientCredentials = model.XOAuth2GrantClientCredentials
 
 	// netOAuthAnswerLimit is the most of a token endpoint's answer that is
 	// read: a token and its lifetime are a few kilobytes.
@@ -109,8 +109,8 @@ func checkNetTargetLogin(c *model.Collector, t *model.StaticTarget) error {
 func checkNetXOAuth2(o *model.XOAuth2Config) error {
 	grant := o.Grant != "" || o.TokenURL != "" || o.ClientID != "" || o.ClientIDFile != "" || o.ClientSecretFile != "" || o.RefreshTokenFile != "" || len(o.Scopes) > 0
 	switch {
-	case o.Grant != "" && o.Grant != netGrantRefreshToken && o.Grant != netGrantClientCredentials:
-		return fmt.Errorf("request.xoauth2.grant %q is not refresh_token or client_credentials", o.Grant)
+	case o.Grant != "" && !slices.Contains(model.XOAuth2Grants, o.Grant):
+		return fmt.Errorf("request.xoauth2.grant %q is not %s", o.Grant, model.Choices(model.XOAuth2Grants))
 	case o.TokenFile != "" && grant:
 		return errors.New("request.xoauth2 sets token_file beside the keys of a grant; the token comes from the file or from token_url, not both")
 	case o.TokenFile != "":

@@ -2,6 +2,7 @@ package transform
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -47,6 +48,10 @@ const (
 	NameEscapingAllowUTF8   = "allow-utf-8"
 )
 
+// NameEscapings are the values of name_escaping, which the loader and the
+// configuration schema both read.
+var NameEscapings = []string{NameEscapingFail, NameEscapingUnderscores, NameEscapingValues}
+
 // UTF8Names reports whether the collector's metric_name_validation_scheme is
 // utf8: its names may be any UTF-8, kept as they are until an answer is
 // written.
@@ -87,19 +92,17 @@ func EscapeName(name, scheme string, metric bool) string {
 // metric_name_validation_scheme, and fills in their defaults, fail and
 // legacy.
 func ValidateNameEscaping(c *model.Collector) error {
-	switch c.MetricNameValidationScheme {
-	case "":
+	if c.MetricNameValidationScheme == "" {
 		c.MetricNameValidationScheme = model.NameValidationLegacy
-	case model.NameValidationLegacy, model.NameValidationUTF8:
-	default:
-		return fmt.Errorf("collector %q metric_name_validation_scheme must be %s or %s, not %q", c.Name, model.NameValidationLegacy, model.NameValidationUTF8, c.MetricNameValidationScheme)
 	}
-	switch c.NameEscaping {
-	case "":
+	if !slices.Contains(model.NameValidationSchemes, c.MetricNameValidationScheme) {
+		return fmt.Errorf("collector %q metric_name_validation_scheme must be %s, not %q", c.Name, model.Choices(model.NameValidationSchemes), c.MetricNameValidationScheme)
+	}
+	if c.NameEscaping == "" {
 		c.NameEscaping = NameEscapingFail
-	case NameEscapingFail, NameEscapingUnderscores, NameEscapingValues:
-	default:
-		return fmt.Errorf("collector %q name_escaping must be %s, %s or %s, not %q", c.Name, NameEscapingFail, NameEscapingUnderscores, NameEscapingValues, c.NameEscaping)
+	}
+	if !slices.Contains(NameEscapings, c.NameEscaping) {
+		return fmt.Errorf("collector %q name_escaping must be %s, not %q", c.Name, model.Choices(NameEscapings), c.NameEscaping)
 	}
 	return nil
 }
