@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status · Prometheus Universal Exporter</title>
+@@pageIcon@@
+@@themeHead@@
+<style>@@pageStyle@@
+main { max-width: 1200px; }
+/* A table wider than the page scrolls within its box. The box holds the
+   text kept out of sight for screen readers, absolutely positioned, too:
+   without position: relative such text in a column beyond the page's edge,
+   as an open chain's wider cell pushes the strips there, widens the page. */
+.scroll { overflow-x: auto; position: relative; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--panel); white-space: nowrap; }
+/* The pages break a long word anywhere, which lets a table squeeze its
+   short columns until "success" and "Interval" break mid-word. In the
+   tables only the cells of long text may break anywhere, and they are
+   bounded, so the short columns keep their words whole. */
+td { overflow-wrap: normal; }
+td.what { overflow-wrap: anywhere; min-width: 14em; max-width: 26em; }
+/* A chain's diagram is 560px wide, wider than the cell that holds it: an
+   open one widens its cell, and where the table has no room left it
+   scrolls within the cell rather than run over the next columns. */
+td.what:has(> details.chain[open]) { max-width: none; }
+td.what details.chain { overflow-x: auto; }
+td.err { font-family: ui-monospace, monospace; font-size: 13px; min-width: 18em; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
+table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }
+.bad { color: var(--bad); font-weight: 600; }
+.good { color: var(--good); }
+.muted { color: var(--muted); }
+.recovered-label { display: block; margin-bottom: 2px; color: var(--muted); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; font-weight: 600; }
+.recovered { color: var(--muted); }
+.strip { font-family: ui-monospace, monospace; letter-spacing: 2px; white-space: nowrap; }
+table.facts { width: auto; }
+table.facts th { background: none; font-weight: 600; white-space: nowrap; }
+@@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
+dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+dialog#whole::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog#whole .box { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 34px); padding: 16px; }
+dialog#whole pre { flex: 1 1 auto; min-height: 0; margin: 0; padding: 10px; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 6px; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+dialog#whole button { height: 32px; padding: 0 14px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+dialog#whole button#whole-close { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+</style>
+{{- if .Refresh.Seconds}}
+<noscript><meta http-equiv="refresh" content="{{.Refresh.Seconds}}"></noscript>
+{{- end}}
+</head>
+<body>
+<main>
+{{template "chrome" .Chrome}}
+<h1>Status</h1>
+<form class="refresh" id="refresh" method="get">
+<a class="button" id="refresh-now" href="">Refresh</a>
+<label>Auto-refresh <select name="refresh" id="refresh-every">
+{{- range .Refresh.Choices}}
+<option value="{{.Value}}" data-seconds="{{.Seconds}}"{{if .Selected}} selected{{end}}>{{if eq .Value "off"}}Off{{else}}{{.Value}}{{end}}</option>
+{{- end}}
+</select></label>
+<noscript><button type="submit">Apply</button></noscript>
+<span id="refresh-state" class="muted" role="status" aria-live="polite"></span>
+</form>
+<div id="status-content">
+{{- template "content" .}}
+</div>
+<dialog id="whole" aria-label="The whole text">
+<div class="box">
+<p class="meta" id="whole-as-of"></p>
+<pre id="whole-text"></pre>
+<div class="buttons"><button type="button" id="whole-copy" hidden>Copy</button><button type="button" id="whole-close">Close</button></div>
+</div>
+</dialog>
+<script>
+"use strict";
+// The Refresh button and the auto-refresh fetch this page's content section
+// again, ?format=fragment, and swap it in: one template renders both, and
+// the fetch, same-origin, carries the Basic Auth the page was opened with
+// and passes the cross-site refusal. Without JavaScript the button reloads
+// the page, the form puts the interval chosen in the URL, and the meta
+// refresh above reloads the page on it.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const content = $("status-content"), every = $("refresh-every"), state = $("refresh-state"), whole = $("whole");
+  let timer = 0, inFlight = false, refreshedAt = Date.now(), dataAt = "";
+  const clock = (ms) => new Date(ms).toLocaleTimeString();
+  const seconds = () => Number(every.selectedOptions[0].dataset.seconds) || 0;
+  // The content's own as-of line, in UTC, is what a page without
+  // JavaScript reads. With it, the line beside the controls says the same
+  // in the browser's time, so the content's line is hidden rather than
+  // said twice; its UTC time is the line's tooltip.
+  function asOf() {
+    const line = content.querySelector("#as-of"), time = line && line.querySelector("time");
+    if (!time) return;
+    line.hidden = true;
+    dataAt = time.getAttribute("datetime");
+    state.title = dataAt;
+  }
+  const dataClock = () => clock(Date.parse(dataAt) || refreshedAt);
+  asOf();
+  state.textContent = "As of " + dataClock();
+  // A swap takes away what had focus in the content, such as a long text's
+  // control the dialog gave focus back to; the control at the same place in
+  // the new content takes it.
+  // The static targets table sorts and filters as pagekit.SortableScript
+  // says, its order and filter kept through a swap.
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@
+  const arrangeTargets = sortable(content, "static-targets-table", "static-filter", "static targets");
+  localTimes(content);
+  function swap(fragment) {
+    const summaries = () => [...content.querySelectorAll("details.long > summary")];
+    const focused = summaries().indexOf(document.activeElement);
+    arrangeTargets(() => { content.innerHTML = fragment; });
+    localTimes(content);
+    if (focused >= 0 && summaries()[focused]) summaries()[focused].focus();
+    refreshedAt = Date.now();
+    state.className = "muted";
+    asOf();
+    state.textContent = "As of " + dataClock();
+  }
+  // held is a fragment fetched while the dialog was open, swapped in when
+  // it closes: the content does not change under the dialog, nor is the
+  // control that opened it taken away while it is open.
+  let held = null;
+  async function refresh() {
+    // A refresh still waiting for its answer is not overlapped: a tick
+    // that finds one is skipped. Nor is one started while the dialog shows
+    // a text of the content: its close refreshes, if a tick fell due.
+    if (inFlight || whole.open) return;
+    inFlight = true;
+    const url = new URL(location.href);
+    url.searchParams.set("format", "fragment");
+    url.hash = "";
+    try {
+      const response = await fetch(url, {credentials: "same-origin", cache: "no-store"});
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const fragment = await response.text();
+      // The dialog may have opened while the answer was on its way.
+      if (whole.open) held = fragment;
+      else swap(fragment);
+    } catch (error) {
+      // The last data stays, and the state says how old it is.
+      state.className = "bad";
+      state.textContent = "Refresh failed at " + clock(Date.now()) + " (" + error.message + "); showing the data as of " + dataClock();
+    } finally {
+      inFlight = false;
+    }
+  }
+  // A hidden tab is not refreshed; back in view, it refreshes at once if a
+  // tick fell due meanwhile, and the ticks start again from there.
+  function schedule() {
+    clearInterval(timer);
+    timer = 0;
+    const s = seconds();
+    if (!s || document.visibilityState === "hidden") return;
+    if (Date.now() - refreshedAt >= s * 1000) refresh();
+    timer = setInterval(refresh, s * 1000);
+  }
+  $("refresh-now").addEventListener("click", (event) => {
+    event.preventDefault();
+    refresh();
+  });
+  every.addEventListener("change", () => {
+    // The URL keeps the interval, so a bookmark or a shared link has it.
+    const url = new URL(location.href);
+    url.searchParams.set("refresh", every.value);
+    history.replaceState(null, "", url);
+    schedule();
+  });
+  $("refresh").addEventListener("submit", (event) => event.preventDefault());
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+  // A long text in the content is its start, in a <details> that opens in
+  // place without JavaScript; with it, the whole text opens in the dialog
+  // instead. The listener is on the content element, which a refresh keeps,
+  // so the rows a refresh swaps in open too, and the dialog is outside it,
+  // so a swap cannot take it away. The text is copied with textContent,
+  // never parsed: it is the target's, or quotes it.
+  let opener = null;
+  const copy = $("whole-copy");
+  copy.hidden = !(navigator.clipboard && window.isSecureContext);
+  content.addEventListener("click", (event) => {
+    const summary = event.target.closest("details.long > summary");
+    if (!summary || typeof whole.showModal !== "function") return;
+    event.preventDefault();
+    opener = summary;
+    // The dialog has no heading: the text speaks for itself, and a screen
+    // reader is told what it is by the dialog's label.
+    whole.setAttribute("aria-label", "The whole " + summary.dataset.kind);
+    $("whole-as-of").textContent = "As of " + dataClock();
+    $("whole-text").textContent = summary.parentElement.querySelector("pre.whole").textContent;
+    copy.textContent = "Copy";
+    whole.showModal();
+    $("whole-close").focus();
+  });
+  $("whole-close").addEventListener("click", () => whole.close());
+  // A click on the backdrop lands on the dialog itself, outside its box.
+  whole.addEventListener("click", (event) => { if (event.target === whole) whole.close(); });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("whole-text").textContent);
+      copy.textContent = "Copied";
+    } catch (error) {
+      copy.textContent = "Copy failed";
+    }
+  });
+  // Esc closes the dialog too. Focus goes back to what opened it, a
+  // fragment fetched while it was open is swapped in, focus going to the
+  // control in the opener's place, and the refresh held resumes.
+  whole.addEventListener("close", () => {
+    if (opener && opener.isConnected) opener.focus();
+    opener = null;
+    if (held !== null) {
+      const fragment = held;
+      held = null;
+      swap(fragment);
+    }
+    schedule();
+  });
+})();
+</script>
+</main>
+</body>
+</html>
+{{define "at"}}<time datetime="{{.}}">{{.}}</time>{{end}}
+{{define "lasterror"}}{{if .Recovered}}<span class="recovered-label">Earlier failure, recovered since</span><div class="recovered">{{template "long" (long "error" .Text)}}</div><span class="muted">at {{template "at" .At}} ({{.Age}} ago)</span>{{else}}{{template "long" (long "error" .Text)}}<br><span class="muted">at {{template "at" .At}}</span>{{end}}{{end}}
+{{define "content"}}
+<p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
+{{- with .Bundle}}
+<p>This exporter runs in allocator mode as the member {{if .MemberView}}<a href="{{.MemberView}}" title="the allocator's view of {{.Member}}">{{.Member}}</a>{{else}}{{.Member}}{{end}}: these are the static targets the allocator gave this replica, not every target the allocator holds, and the probes this replica answered.</p>
+<p class="meta" id="bundle">{{if .Generation}}The bundle in force is generation <code>{{.Generation}}</code>{{if .InForceSince}}, in force since {{template "at" .InForceSince}} ({{.InForceAge}} ago){{end}}.{{else}}No bundle from the allocator is in force yet.{{end}}{{if .LastSync}} The allocator was last heard from at {{template "at" .LastSync}} ({{.LastSyncAge}} ago).{{end}}</p>
+{{- end}}
+{{- if .OTLP.Enabled}}{{if .OTLP.Failing}}
+<p class="bad">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>
+{{- end}}{{end}}
+<p>This page is also served as JSON with <code>?format=json</code>.</p>
+
+<h2>Static targets</h2>
+{{- if .Total}}
+<p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}. Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ✗ failed, ~ stale result served, … skipped by backoff).</p>
+<form class="filter table" id="static-filter-form" role="search" hidden>
+<label for="static-filter">Filter: name, collector, target, labels or result</label>
+<input id="static-filter" type="search" autocomplete="off" spellcheck="false">
+</form>
+<p class="note muted" data-rows-of="static-targets-table" role="status" aria-live="polite"></p>
+<div class="scroll">
+<table id="static-targets-table">
+<thead><tr><th data-sort="text">Target</th><th data-sort="num">Interval</th><th data-sort="num">Last scrape</th><th data-sort="text">Result</th><th data-sort="num">Recent</th><th data-sort="num">Failures</th><th data-sort="text">Last error</th></tr></thead>
+<tbody>
+{{- range $i, $row := .Rows}}{{with $row}}
+<tr data-order="{{$i}}" data-match="{{.Match}}">
+<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
+<td data-value="{{.IntervalSeconds}}">{{duration .Interval}}</td>
+<td data-value="{{.ScrapedAt}}">{{if .LastScrape}}{{template "at" .LastScrape}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td>
+<td>{{if .Failing}}<span class="bad">{{.Result}}</span>{{else if eq .Result "success"}}<span class="good">{{.Result}}</span>{{else}}<span class="muted">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
+<td class="strip" data-value="{{.RecentBad}}">{{if .StripText}}<span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Recent}}<span class="{{if .Good}}good{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}">{{.Mark}}</span>{{end}}</span>{{end}}</td>
+<td data-value="{{.Failures}}">{{.Failures}}{{if .Backoff}}<br><span class="bad">{{if .BackoffUntil}}backing off until {{template "at" .BackoffUntil}}{{else}}{{.Backoff}}{{end}}</span>{{end}}</td>
+<td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
+</tr>
+{{- end}}{{end}}
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="muted">No static targets are configured.</p>
+{{- end}}
+
+{{- if .Chains}}
+<h2 id="chains">Chained collectors</h2>
+<p>The last trip of each collector with <code>request.then</code>, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached.</p>
+{{- range .Chains}}
+<section class="chain" id="chain-{{.Collector}}">
+<h3><a href="{{$.CollectorsLink}}#collector-{{.Collector}}">{{.Collector}}</a></h3>
+<p class="muted">{{if .At}}last trip {{template "at" .At}}, {{.Age}} ago; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip{{else}}no trip yet{{end}}</p>
+{{.Diagram}}
+</section>
+{{- end}}
+{{- end}}
+
+<h2>Recent probes</h2>
+{{- if .ProbeKeys}}
+<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Probe</th><th>Last probe</th><th>Result</th><th>Recent</th><th>Last error</th></tr></thead>
+<tbody>
+{{- range .Probes}}
+<tr>
+<td class="what"><span class="muted">collector</span> <strong>{{.Collector}}</strong>{{if .DebugLink}} <a class="muted" href="{{.DebugLink}}" title="probe it once now, and report each stage">debug</a>{{end}}{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .Params}}<br><span class="muted">parameters</span> {{template "long" (long "parameters" .Params)}}{{end}}</td>
+<td>{{template "at" .LastProbe}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span></td>
+<td>{{if .Failing}}<span class="bad">{{.Result}}</span>{{else}}<span class="good">{{.Result}}</span>{{end}}{{if .Shared}} <span class="muted">(shared)</span>{{end}}<br><span class="muted">HTTP {{.Status}}, {{.Series}} series</span></td>
+<td class="strip"><span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Probes}}<span class="{{if .Good}}good{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}{{if .Shared}} (shared){{end}}, HTTP {{.Status}}">{{.Mark}}</span>{{end}}</span></td>
+<td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed.</p>
+{{- end}}
+
+<h2 id="otlp">OTLP export</h2>
+{{- with .OTLP}}
+{{- if .Enabled}}
+<p>Exported {{.Protocol}} every {{duration .Interval}}: the probes' results, {{if .Exported.StaticTargets}}{{.Exported.StaticTargets}} static target{{if ne .Exported.StaticTargets 1}}s{{end}} with <code>export_via_otlp</code>, {{end}}and the exporter's own metrics.{{if .Allocator}} These are the exports of this replica.{{end}}</p>
+<div class="scroll">
+<table class="facts">
+<tbody>
+<tr><th>Endpoint</th><td>{{.Endpoint}}</td></tr>
+{{- with .ExporterInstance}}
+<tr><th>Exporter instance</th><td><code>{{.Attribute}}</code> = {{.Value}}<br><span class="muted">on every resource the export sends</span></td></tr>
+{{- end}}
+<tr><th>Last export</th><td>{{with .LastExport}}{{template "at" .Started}}<br><span class="muted">{{.AgeText}} ago, took {{.DurationText}}</span><br>{{if eq .Result "success"}}<span class="good">{{.Result}}</span>{{else}}<span class="bad">{{.Result}}</span>{{end}}{{if .Rejected}}, {{.Rejected}} data point{{if ne .Rejected 1}}s{{end}} rejected{{end}}<br><span class="muted">{{.Requests}} request{{if ne .Requests 1}}s{{end}}, {{.DataPoints}} data point{{if ne .DataPoints 1}}s{{end}}, {{.Retries}} retr{{if eq .Retries 1}}y{{else}}ies{{end}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td></tr>
+<tr><th>Last success</th><td>{{if .LastSuccess}}{{template "at" .LastSuccess}} <span class="muted">({{.LastSuccessAge}} ago)</span>{{else}}<span class="muted">never</span>{{end}}</td></tr>
+<tr><th>Failures in a row</th><td>{{if .Failing}}<span class="bad">{{.Failures}}</span>{{else}}0{{end}}</td></tr>
+{{- if .UnreadyAfter}}
+<tr><th>Readiness</th><td>{{if eq .Readiness "unready"}}<span class="bad">unready</span>{{if .UnreadySince}} since {{template "at" .UnreadySince}}{{end}}: {{range $i, $r := .UnreadyReasons}}{{if $i}}; {{end}}{{$r}}{{end}}{{else}}<span class="good">ready</span>{{end}} <span class="muted">(unready after {{.UnreadyAfter}} failed export{{if ne .UnreadyAfter 1}}s{{end}} in a row)</span></td></tr>
+{{- end}}
+<tr><th>Last error</th><td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{else}}<span class="muted">none</span>{{end}}</td></tr>
+<tr><th>Pending</th><td>{{.Pending}} data point{{if ne .Pending 1}}s{{end}} of at most {{.MaxPending}}</td></tr>
+<tr><th>Dropped since start</th><td>{{.Dropped}} data point{{if ne .Dropped 1}}s{{end}}{{if .Dropped}}<br><span class="muted">{{.DroppedBy.Refused}} refused, {{.DroppedBy.Rejected}} rejected, {{.DroppedBy.PendingCap}} over the pending bound, {{.DroppedBy.Shutdown}} of the last export at shutdown</span>{{end}}</td></tr>
+<tr><th>Since start</th><td>{{.Succeeded}} export{{if ne .Succeeded 1}}s{{end}} succeeded, {{.FailedAll}} failed, {{.Retries}} retr{{if eq .Retries 1}}y{{else}}ies{{end}}</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="otlp-logs">Log export</h3>
+{{- with .Logs}}
+{{- if .Enabled}}
+<p>The exporter's own log lines at {{.Level}} and above, exported every {{duration .Interval}}. Failing log exports do not make the exporter unready.</p>
+<div class="scroll">
+<table class="facts">
+<tbody>
+<tr><th>Endpoint</th><td>{{.Endpoint}}</td></tr>
+<tr><th>Last export</th><td>{{if .LastExport}}{{template "at" .LastExport}}<br>{{if eq .LastResult "success"}}<span class="good">{{.LastResult}}</span>{{else}}<span class="bad">{{.LastResult}}</span>{{end}}<br><span class="muted">{{.LastRecords}} log record{{if ne .LastRecords 1}}s{{end}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td></tr>
+<tr><th>Last success</th><td>{{if .LastSuccess}}{{template "at" .LastSuccess}}{{else}}<span class="muted">never</span>{{end}}</td></tr>
+<tr><th>Failures in a row</th><td>{{if .Failing}}<span class="bad">{{.Failures}}</span>{{else}}0{{end}}</td></tr>
+<tr><th>Last error</th><td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{else}}<span class="muted">none</span>{{end}}</td></tr>
+<tr><th>Pending</th><td>{{.Pending}} log record{{if ne .Pending 1}}s{{end}} of at most {{.MaxPending}}</td></tr>
+<tr><th>Dropped since start</th><td>{{.Dropped}} log record{{if ne .Dropped 1}}s{{end}}{{if .Dropped}}<br><span class="muted">{{.DroppedBy.PendingCap}} over the pending bound, {{.DroppedBy.Refused}} refused or rejected, {{.DroppedBy.Shutdown}} of the last export at shutdown</span>{{end}}</td></tr>
+<tr><th>Since start</th><td>{{.Sent}} log record{{if ne .Sent 1}}s{{end}} sent; {{.Succeeded}} export{{if ne .Succeeded 1}}s{{end}} succeeded, {{.FailedAll}} failed</td></tr>
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="muted">Log export is off.</p>
+{{- end}}
+{{- end}}
+<h3 id="otlp-traces">Trace export</h3>
+{{- with .Traces}}
+{{- if .Enabled}}
+<p>The traces of the probes and static target scrapes that took {{duration .Threshold}} or longer{{if .Errors}}, and of every one that failed{{end}}{{if .ParentBased}}, and of every probe whose caller sampled it{{end}}{{if .SampleRatio}}, and {{.SampleRatioText}} of the others by their trace ids{{end}}, exported every {{duration .Interval}}{{if .MaxPerSecond}}, at most {{.MaxPerSecond}} trace{{if ne .MaxPerSecond 1}}s{{end}} a second{{end}}. Failing trace exports do not make the exporter unready.</p>
+<div class="scroll">
+<table class="facts">
+<tbody>
+<tr><th>Endpoint</th><td>{{.Endpoint}}</td></tr>
+<tr><th>Last export</th><td>{{if .LastExport}}{{template "at" .LastExport}}<br>{{if eq .LastResult "success"}}<span class="good">{{.LastResult}}</span>{{else}}<span class="bad">{{.LastResult}}</span>{{end}}<br><span class="muted">{{.LastSpans}} span{{if ne .LastSpans 1}}s{{end}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td></tr>
+<tr><th>Last success</th><td>{{if .LastSuccess}}{{template "at" .LastSuccess}}{{else}}<span class="muted">never</span>{{end}}</td></tr>
+<tr><th>Failures in a row</th><td>{{if .Failing}}<span class="bad">{{.Failures}}</span>{{else}}0{{end}}</td></tr>
+<tr><th>Last error</th><td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{else}}<span class="muted">none</span>{{end}}</td></tr>
+<tr><th>Sampling rules</th><td>threshold {{duration .Threshold}}; errors {{.Errors}}; parent_based {{.ParentBased}}; sample_ratio {{.SampleRatioText}}; max_per_second {{if .MaxPerSecond}}{{.MaxPerSecond}}{{else}}no cap{{end}}</td></tr>
+<tr><th>Traces kept</th><td>{{.TracesKept.Slow}} slow, {{.TracesKept.Error}} failed, {{.TracesKept.Parent}} sampled by the caller, {{.TracesKept.Ratio}} sampled by the ratio</td></tr>
+<tr><th>Traces dropped</th><td>{{.TracesDropped.NotSampled}} not sampled, {{.TracesDropped.Rate}} over the rate cap, {{.TracesDropped.Queue}} with no room in the queue</td></tr>
+<tr><th>Pending</th><td>{{.Pending}} span{{if ne .Pending 1}}s{{end}} of at most {{.MaxPending}}</td></tr>
+<tr><th>Dropped since start</th><td>{{.Dropped}} span{{if ne .Dropped 1}}s{{end}}{{if .Dropped}}<br><span class="muted">{{.DroppedBy.PendingCap}} over the pending bound, {{.DroppedBy.Refused}} refused or rejected, {{.DroppedBy.Shutdown}} of the last export at shutdown</span>{{end}}</td></tr>
+<tr><th>Since start</th><td>{{.Sent}} span{{if ne .Sent 1}}s{{end}} sent; {{.Succeeded}} export{{if ne .Succeeded 1}}s{{end}} succeeded, {{.FailedAll}} failed</td></tr>
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="muted">Trace export is off.</p>
+{{- end}}
+{{- end}}
+{{- else}}
+<p class="muted">OTLP export is off.</p>
+{{- end}}
+{{- end}}
+{{end}}

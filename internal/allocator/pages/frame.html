@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .Member}}Member {{.Member}}{{else}}{{with .Job}}Probe job {{.Job}}{{else}}{{with .Entry}}Entry {{.Entry}}{{else}}Status{{end}}{{end}}{{end}} · pue-allocator</title>
+@@pagekit.Icon@@
+@@pagekit.ThemeHead@@
+<style>@@pagekit.Style@@@@pagekit.RefreshStyle@@@@statusStyle@@@@memberStyle@@</style>
+{{- if .Refresh.Seconds}}
+<noscript><meta http-equiv="refresh" content="{{.Refresh.Seconds}}"></noscript>
+{{- end}}
+</head>
+<body>
+<main>
+@@statusChrome@@
+{{- if .Member}}
+<p class="back"><a href="./">← Allocator status</a></p>
+<h1>Member <span class="member-id">{{.Member.Member}}</span></h1>
+{{- else if .Job}}
+<p class="back"><a href="./">← Allocator status</a></p>
+<h1>Probe job <span class="member-id">{{.Job.Job}}</span></h1>
+{{- else if .Entry}}
+<p class="back"><a href="./">← Allocator status</a></p>
+<h1>Entry <span class="member-id">{{.Entry.Entry}}</span> <span class="muted kind">discovered_targets</span></h1>
+{{- else}}
+<h1>Allocator status</h1>
+{{- end}}
+<p class="meta">Version {{.Version}}, revision {{.Revision}}</p>
+<form class="refresh" id="refresh" method="get">
+<a class="button" id="refresh-now" href="">Refresh</a>
+<label>Auto-refresh <select name="refresh" id="refresh-every">
+{{- range .Refresh.Choices}}
+<option value="{{.Value}}" data-seconds="{{.Seconds}}"{{if .Selected}} selected{{end}}>{{if eq .Value "off"}}Off{{else}}{{.Value}}{{end}}</option>
+{{- end}}
+</select></label>
+<noscript><button type="submit">Apply</button></noscript>
+<span id="refresh-state" class="muted" role="status" aria-live="polite"></span>
+</form>
+{{- with .Filter}}
+<form class="filter" id="filter" method="get" role="search"{{if .Hidden}} hidden{{end}}>
+<input type="hidden" name="{{.Param}}" value="{{.Value}}">
+{{- if $.Refresh.Seconds}}
+<input type="hidden" name="refresh" value="{{$.Refresh.Interval}}">
+{{- end}}
+{{- if eq .Param "member"}}
+<label for="target-filter">Filter: name, target, collector, label or job</label>
+{{- else if eq .Param "entry"}}
+<label for="target-filter">Filter: name, target, collector, label or member</label>
+{{- else}}
+<label for="target-filter">Filter: target, member or label</label>
+{{- end}}
+<span class="filter-row"><input id="target-filter" name="filter" type="search" value="{{.Text}}" autocomplete="off" spellcheck="false"><button type="submit">Search all</button></span>
+{{- if .SourceLabelsBox}}
+<label class="check" for="source-labels"><input id="source-labels" name="meta" value="1" type="checkbox"{{if .SourceLabels}} checked{{end}}>Show source labels <span class="muted">(names starting with <code>__</code>)</span></label>
+{{- end}}
+<span class="muted" id="filter-hint">Typing filters the rows shown; Search all asks the allocator, which looks through every target of the {{.Param}}{{if gt .Limit 0}}, beyond the {{.Limit}} a list shows{{end}}. {{if eq .Param "member"}}Both match a target's name, target, collector, labels, probe job and the member it moved to.{{else if eq .Param "entry"}}Both match a target's name, target, collector, labels and the member that owns it.{{else}}Both match a target, the member it is routed to and the labels shown.{{end}}</span>
+</form>
+{{- end}}
+<div id="status-content">
+{{- template "content" .Content}}
+</div>
+<script>
+"use strict";
+// Refresh and the auto-refresh fetch the content again, ?format=fragment,
+// and swap it in, as the exporter's status page does: the fetch is
+// same-origin, so it carries the credentials the page was opened with. A
+// hidden tab is not refreshed, and a refresh still waiting for the URL as
+// it is is not overlapped (refresh). Without JavaScript the button reloads
+// the page, the form puts the interval in the URL, and the meta refresh
+// reloads it.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const content = $("status-content"), every = $("refresh-every"), state = $("refresh-state");
+  let timer = 0, inFlight = null, refreshedAt = Date.now(), dataAt = "";
+  const clock = (ms) => new Date(ms).toLocaleTimeString();
+  const seconds = () => Number(every.selectedOptions[0].dataset.seconds) || 0;
+  function asOf() {
+    const line = content.querySelector("#as-of"), time = line && line.querySelector("time");
+    if (!time) return;
+    line.hidden = true;
+    dataAt = time.getAttribute("datetime");
+    state.title = dataAt;
+    state.className = "muted";
+    state.textContent = "As of " + clock(Date.parse(dataAt) || refreshedAt);
+  }
+  asOf();
+  // A member's or a probe job's view filters its tables' rows as the
+  // filter is typed,
+  // matching in any case the texts the allocator's filter matches, which
+  // each row carries in data-match, one a line, and counts the rows left;
+  // the filter is outside the content, so a refresh keeps what was typed
+  // and filters the new rows again. Search all asks the allocator, which
+  // filters every target, those beyond a list's bound included. The
+  // filter is hidden while the allocator knows no such member or job.
+  const filter = $("target-filter");
+  function filterRows() {
+    if (!filter) return;
+    const needle = filter.value.trim().toLowerCase();
+    for (const table of content.querySelectorAll("table.targets")) {
+      let shown = 0;
+      const rows = table.tBodies[0].rows;
+      for (const row of rows) {
+        const hit = needle === "" || (row.dataset.match || "").toLowerCase().includes(needle);
+        row.hidden = !hit;
+        if (hit) shown++;
+      }
+      const count = content.querySelector('[data-rows-of="' + table.id + '"]');
+      if (count) count.textContent = shown === rows.length || shown === 0 ? "" : shown + " of the " + rows.length + " rows below match.";
+      const none = content.querySelector('[data-none-of="' + table.id + '"]');
+      if (none) none.hidden = shown > 0;
+      table.hidden = shown === 0;
+    }
+    $("filter").hidden = content.querySelector("#unknown-member, #unknown-job") !== null;
+  }
+  // A job's view's Show source labels box puts ?meta=1 in the URL, or
+  // takes it out, and refreshes the content at once: the allocator writes
+  // the rows with or without the targets' source labels, and their
+  // data-match with them, so the filter matches what is shown. A refresh
+  // fetches the URL's fragment, so it keeps the choice, as a bookmark does.
+  // Without JavaScript the box goes with Search all.
+  const sourceLabels = $("source-labels");
+  if (sourceLabels) {
+    sourceLabels.addEventListener("change", () => {
+      const url = new URL(location.href);
+      if (sourceLabels.checked) url.searchParams.set("meta", "1");
+      else url.searchParams.delete("meta");
+      history.replaceState(null, "", url);
+      refresh();
+    });
+  }
+  if (filter) {
+    filter.addEventListener("input", filterRows);
+    $("filter").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const url = new URL(location.href);
+      if (filter.value.trim() === "") url.searchParams.delete("filter");
+      else url.searchParams.set("filter", filter.value.trim());
+      location.assign(url);
+    });
+    filterRows();
+  }
+  // The status page's probe jobs table sorts and filters as
+  // pagekit.SortableScript says.
+@@pagekit.SortableScript@@@@pagekit.LocalTimesScript@@
+  const arrangeJobs = sortable(content, "probe-jobs", "jobs-filter", "probe jobs");
+  localTimes(content);
+  // The status page's diagram is drawn in a window that scrolls. Its
+  // buttons, which the page hides without JavaScript, zoom it a step in or
+  // out, from half its size to twice, and Ctrl with the mouse wheel, or a
+  // trackpad's pinch, zooms it around the pointer. Browsers send a pinch as
+  // the wheel with Ctrl, and Safari as gesture events. A zoom keeps the
+  // point under the pointer, or the window's middle, where it is. The SVG
+  // is drawn at its size times the zoom; its viewBox keeps the drawing
+  // sharp. The diagram first drawn, and Reset, put the leader's box in the
+  // window's middle, as far as the window scrolls (onLeader). A refresh
+  // swaps the diagram, so the zoom and where the window was scrolled to are
+  // drawn again on the new one (keepDiagram).
+  const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
+  let zoom = 1;
+  function zoomDiagram(to, x, y) {
+    const svg = content.querySelector("figure.topology svg");
+    if (!svg) return;
+    const box = svg.parentElement, bar = content.querySelector(".topology-zoom");
+    to = Math.min(zoomSteps[zoomSteps.length - 1], Math.max(zoomSteps[0], to));
+    if (x === undefined) [x, y] = [box.clientWidth / 2, box.clientHeight / 2];
+    const at = [(box.scrollLeft + x) / zoom, (box.scrollTop + y) / zoom];
+    zoom = to;
+    svg.setAttribute("width", Number(svg.getAttribute("data-width")) * zoom);
+    svg.setAttribute("height", Number(svg.getAttribute("data-height")) * zoom);
+    box.scrollLeft = at[0] * zoom - x;
+    box.scrollTop = at[1] * zoom - y;
+    bar.hidden = false;
+    bar.querySelector("output").textContent = Math.round(zoom * 100) + "%";
+    bar.querySelector('[data-zoom="out"]').disabled = zoom <= zoomSteps[0];
+    bar.querySelector('[data-zoom="in"]').disabled = zoom >= zoomSteps[zoomSteps.length - 1];
+  }
+  function onLeader(box) {
+    const svg = box.querySelector("svg");
+    box.scrollLeft = Number(svg.getAttribute("data-focus-x")) * zoom - box.clientWidth / 2;
+    box.scrollTop = Number(svg.getAttribute("data-focus-y")) * zoom - box.clientHeight / 2;
+  }
+  content.addEventListener("click", (event) => {
+    const button = event.target.closest(".topology-zoom button");
+    if (!button) return;
+    const step = button.dataset.zoom;
+    if (step === "reset") {
+      zoomDiagram(1);
+      onLeader(content.querySelector(".topology-window"));
+    } else if (step === "in") zoomDiagram(zoomSteps.find((z) => z > zoom + 0.001) || zoom);
+    else zoomDiagram(zoomSteps.findLast((z) => z < zoom - 0.001) || zoom);
+  });
+  // A wheel's delta is in pixels, lines or pages (deltaMode 0, 1 or 2);
+  // Firefox gives a mouse's in lines.
+  const wheelPixels = (event, box) => event.deltaY * [1, 16, box.clientHeight][event.deltaMode];
+  let pinchFrom = 0;
+  content.addEventListener("wheel", (event) => {
+    const box = event.ctrlKey && event.target.closest(".topology-window");
+    if (!box) return;
+    event.preventDefault();
+    // A pinch Safari sends as gesture events is zoomed by them alone.
+    if (pinchFrom) return;
+    const edge = box.getBoundingClientRect();
+    zoomDiagram(zoom * Math.exp(-wheelPixels(event, box) * 0.002), event.clientX - edge.left, event.clientY - edge.top);
+  }, {passive: false});
+  content.addEventListener("gesturestart", (event) => {
+    if (!event.target.closest(".topology-window")) return;
+    event.preventDefault();
+    pinchFrom = zoom;
+  });
+  content.addEventListener("gesturechange", (event) => {
+    const box = pinchFrom && event.target.closest(".topology-window");
+    if (!box) return;
+    event.preventDefault();
+    const edge = box.getBoundingClientRect();
+    zoomDiagram(pinchFrom * event.scale, event.clientX - edge.left, event.clientY - edge.top);
+  });
+  content.addEventListener("gestureend", () => { pinchFrom = 0; });
+  function keepDiagram(swap) {
+    const before = content.querySelector(".topology-window");
+    const at = before && [before.scrollLeft, before.scrollTop];
+    swap();
+    const after = content.querySelector(".topology-window");
+    if (!after) return;
+    const kept = zoom;
+    zoom = 1;
+    zoomDiagram(kept, 0, 0);
+    if (!at) return onLeader(after);
+    after.scrollLeft = at[0];
+    after.scrollTop = at[1];
+  }
+  const first = content.querySelector(".topology-window");
+  if (first) {
+    zoomDiagram(1);
+    onLeader(first);
+  }
+  // A refresh asked while another waits for the URL as it is now is that
+  // one: the answer coming is the one asked for, and a slow allocator is
+  // not asked again at every tick of the auto-refresh. One asked after the
+  // URL changed, as the Show source labels box changes it, aborts the one
+  // waiting, whose answer is to the URL before, and asks again, so the
+  // latest wins and an answer to a URL left is never swapped in.
+  async function refresh() {
+    const url = new URL(location.href);
+    url.searchParams.set("format", "fragment");
+    url.hash = "";
+    if (inFlight && inFlight.url === url.href) return;
+    if (inFlight) inFlight.abort();
+    const mine = new AbortController();
+    mine.url = url.href;
+    inFlight = mine;
+    try {
+      const response = await fetch(url, {credentials: "same-origin", cache: "no-store", signal: mine.signal});
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const text = await response.text();
+      if (inFlight !== mine) return;
+      arrangeJobs(() => keepDiagram(() => {
+        content.innerHTML = text;
+        refreshedAt = Date.now();
+        asOf();
+        filterRows();
+        localTimes(content);
+      }));
+    } catch (error) {
+      // A refresh aborted for a later one says nothing: the later one says
+      // how it went.
+      if (inFlight !== mine) return;
+      state.className = "bad";
+      state.textContent = "Refresh failed at " + clock(Date.now()) + " (" + error.message + "); showing the data as of " + clock(Date.parse(dataAt) || refreshedAt);
+    } finally {
+      if (inFlight === mine) inFlight = null;
+    }
+  }
+  function schedule() {
+    clearInterval(timer);
+    timer = 0;
+    const s = seconds();
+    if (!s || document.visibilityState === "hidden") return;
+    if (Date.now() - refreshedAt >= s * 1000) refresh();
+    timer = setInterval(refresh, s * 1000);
+  }
+  $("refresh-now").addEventListener("click", (event) => {
+    event.preventDefault();
+    refresh();
+  });
+  every.addEventListener("change", () => {
+    const url = new URL(location.href);
+    url.searchParams.set("refresh", every.value);
+    history.replaceState(null, "", url);
+    schedule();
+  });
+  $("refresh").addEventListener("submit", (event) => event.preventDefault());
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+})();
+</script>
+</main>
+</body>
+</html>

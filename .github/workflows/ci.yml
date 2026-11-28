@@ -43,6 +43,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -707,6 +709,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -973,6 +977,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1224,6 +1230,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1402,6 +1410,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1627,6 +1637,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1846,6 +1858,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -2098,6 +2112,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -2351,6 +2367,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
