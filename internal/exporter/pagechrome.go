@@ -74,12 +74,7 @@ func (s *Server) chromeFor(path string) pageChrome {
 
 // chromeTemplate is the bar, which each page's template places first in its
 // main element as {{template "chrome" .Chrome}}.
-const chromeTemplate = `{{define "chrome"}}<header class="site"><nav aria-label="The exporter's pages">
-{{- if .Home}}<a class="home" href="{{.Home}}">← Prometheus Universal Exporter</a>{{else}}<span class="home" aria-current="page">Prometheus Universal Exporter</span>{{end}}
-<span class="pages">
-{{- if .Dangerous}}<span class="danger-badge" title="--web.debug.dangerous: the debug page's playground runs Python and reads the server's files">Dangerous debug mode</span>{{end}}
-{{- range .Links}}{{if .Current}}<span aria-current="page">{{.Label}}</span>{{else}}<a href="{{.Href}}">{{.Label}}</a>{{end}}{{end}}<a href="{{.Docs}}">Documentation</a>` + themePicker + `</span>
-</nav></header>{{end}}`
+var chromeTemplate = pagekit.Fill(pageFile("chrome.html"), map[string]string{"themePicker": themePicker})
 
 // The theme is chosen in the bar of every page, as on the allocator's pages
 // (pagekit). themeHead applies the stored choice before the page is first

@@ -23,11 +23,15 @@ var pageParts = map[string]string{
 	"pagekit.LocalTimesScript": pagekit.LocalTimesScript,
 }
 
-// page is the page file name of pages/, its parts placed.
-func page(name string) string {
+// pageFile is the file name of pages/ as it is written: a part of the
+// pages, such as a stylesheet, which places nothing.
+func pageFile(name string) string {
 	text, err := pageFiles.ReadFile("pages/" + name)
 	if err != nil {
 		panic(err)
 	}
-	return pagekit.Fill(string(text), pageParts)
+	return string(text)
 }
+
+// page is the page file name of pages/, its parts placed.
+func page(name string) string { return pagekit.Fill(pageFile(name), pageParts) }

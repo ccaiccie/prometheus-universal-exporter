@@ -23,7 +23,7 @@ const landingDocs = "https://github.com/eenchev/prometheus-universal-exporter"
 
 // pageStyle is the pages' shared stylesheet (pagekit.Style), with the
 // style of a cell's long text (longtext.go).
-const pageStyle = pagekit.Style + longStyle
+var pageStyle = pagekit.Style + longStyle
 
 // landingChanges is a row of the landing page's table of what the last
 // reload changed: what of, how, how many, the names it gives and how many
@@ -36,16 +36,7 @@ type landingChanges struct {
 
 // landingStyle is the landing page's own: the table of what the last reload
 // changed, a list a row, laid out as the status page's tables are.
-const landingStyle = `
-.scroll { overflow-x: auto; }
-table.changes { border-collapse: collapse; width: 100%; font-size: 14px; }
-table.changes th, table.changes td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-table.changes th { background: var(--panel); white-space: nowrap; }
-table.changes td.num, table.changes th.num { text-align: right; }
-table.changes td.what { white-space: nowrap; }
-table.changes td.names code { display: inline-block; margin: 0 4px 4px 0; }
-table.changes .more { color: var(--muted); white-space: nowrap; }
-`
+var landingStyle = pageFile("landing.css")
 
 // pagePolicy is the pages' Content-Security-Policy (pagekit.Policy).
 const pagePolicy = pagekit.Policy

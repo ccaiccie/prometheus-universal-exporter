@@ -374,10 +374,7 @@ var statusStyle = pagekit.Fill(statusFile("style.css"), map[string]string{"pagek
 
 // statusChrome is the page's bar, the exporter's in its shape (pagekit),
 // with the allocator's own links.
-const statusChrome = `<header class="site"><nav aria-label="The allocator's pages">
-{{if or .Member .Job .Entry}}<a class="home" href="./">Prometheus Universal Exporter · Target Allocator</a>{{else}}<span class="home" aria-current="page">Prometheus Universal Exporter · Target Allocator</span>{{end}}
-<span class="pages"><a href="{{.JSON}}">JSON</a><a href="metrics">Metrics</a><a href="{{.Docs}}">Documentation</a>` + pagekit.ThemePicker + `</span>
-</nav></header>`
+var statusChrome = pagekit.Fill(statusFile("chrome.html"), map[string]string{"pagekit.ThemePicker": pagekit.ThemePicker})
 
 // statusTemplate is a page of the frame and the content content
 // defines, and contentTemplate its content alone, which a refresh fetches.

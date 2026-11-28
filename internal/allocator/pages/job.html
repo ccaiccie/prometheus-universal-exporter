@@ -1,0 +1,60 @@
+{{define "content"}}
+<p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
+{{- if .Partial}}
+<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members and the probe jobs' targets are on the leader's page, this job's at <code>/?job=…</code> there.</p>
+{{- else if not .Known}}
+<p class="notice" id="unknown-job">The probe targets file has no probe job <strong>{{.Job}}</strong>: it was renamed or taken out, or the allocator has no probe targets file.</p>
+{{- else}}
+{{- $sp := .Spread}}
+
+<h2>This probe job</h2>
+<table class="facts">
+<tr><th>Collector</th><td>{{$sp.Collector}}</td></tr>
+<tr><th>Targets</th><td>{{$sp.Targets}}{{if .Sources}} <span class="muted">(those discovered included)</span>{{end}}</td></tr>
+<tr><th>Weight</th><td>{{weight $sp.Weight}}{{if .WeightLabel}} <span class="muted">(each target's from its label <code>{{.WeightLabel}}</code>, else the job's {{weight .JobWeight}})</span>{{else}} <span class="muted">({{weight .JobWeight}} a target)</span>{{end}}</td></tr>
+<tr><th>Shard key</th><td>{{.ShardKey}}</td></tr>
+<tr><th>Labels</th><td>{{template "labels" .Labels}}</td></tr>
+<tr><th>Params</th><td>{{template "labels" .Params}}</td></tr>
+<tr><th>Discovery</th><td>{{range .Sources}}<span class="source"><strong>{{.Name}}</strong> <span class="muted">{{.Type}}</span> {{template "result" .Result}}, refreshed every {{interval .RefreshIntervalSeconds}}</span><br>{{if eq .Result "failing"}}<span class="muted">{{.Error}}</span><br>{{end}}{{else}}<span class="muted">none: the probe targets file lists every target</span>{{end}}</td></tr>
+</table>
+
+<h2>Members <span class="count">{{len $sp.Members}}</span></h2>
+{{- if $sp.Members}}
+<p>The job's probes are routed among {{len $sp.Members}} member{{if ne (len $sp.Members) 1}}s{{end}}: {{$sp.Min}} to {{$sp.Max}} targets each, {{average $sp.Average}} on average, the most {{if $sp.Uneven}}<span class="bad" title="the most is further above the average than hashing puts a member's targets by chance">{{imbalance $sp.Imbalance}}</span>{{else}}{{imbalance $sp.Imbalance}}{{end}} the average.</p>
+<div class="scroll">
+<table class="spread job-members">
+<thead><tr><th>Member</th><th class="num">Targets</th><th class="num">Weight</th><th>Share</th></tr></thead>
+<tbody>
+{{- $avg := .AveragePct}}
+{{- range .Bars}}
+<tr>
+<td class="id"><a href="?member={{.Member}}" title="the targets of {{.Member}}"><strong>{{.Member}}</strong></a></td>
+<td class="num">{{.Targets}}</td>
+<td class="num">{{weight .Weight}}</td>
+<td class="bar"><div class="bar-track" role="img" aria-label="{{.Text}}">{{if .Targets}}<span class="seg-probe" style="width: {{.Pct}}%" title="{{.Text}}"></span>{{end}}<i class="avg" style="left: {{$avg}}%" title="the average per member"></i></div></td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+<p class="legend"><span><b class="seg-probe"></b>probe targets of the job, routed</span><span><b class="avg"></b>average per member</span><span>Bars run to the most of a member.</span></p>
+{{- else}}
+<p class="muted">No member to route the job's probes to yet: the member list has not formed, or no member is live.</p>
+{{- end}}
+
+<h2><b class="swatch seg-probe"></b>Probe targets <span class="count">{{.Targets.Total}}</span></h2>
+{{- with .Targets}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "job-targets")}}{{end}}
+{{- if .Targets.List}}
+<div class="scroll">
+<table class="targets" id="job-targets">
+<thead><tr><th>Target</th><th>Member</th><th>Labels</th><th class="num">Weight</th></tr></thead>
+<tbody>
+{{- range .Targets.List}}
+<tr data-match="{{match .}}"><td class="target id">{{template "target" .Target}}</td><td class="moved" data-label="Member"><span class="v">{{if .Member}}<a href="?member={{.Member}}">{{.Member}}</a>{{else}}<span class="muted">none yet</span>{{end}}</span></td><td class="labels" data-label="Labels"><span class="v">{{template "labels" .Labels}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+{{- end}}
+{{end}}

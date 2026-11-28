@@ -1,0 +1,1 @@
+{{define "long"}}{{if .Long}}<details class="long"><summary aria-label="Show the whole {{.Kind}}" data-kind="{{.Kind}}"><span class="preview">{{.Preview}}</span></summary><pre class="whole">{{.Text}}</pre></details>{{else}}{{.Text}}{{end}}{{end}}
