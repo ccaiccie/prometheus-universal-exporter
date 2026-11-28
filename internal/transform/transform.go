@@ -547,6 +547,53 @@ func ruleFailure(c *model.Collector, rule model.MetricRule, err error) error {
 	return &MetricFailure{Collector: collectorName(c), Metric: rule.Name, Err: err}
 }
 
+// ruleError is what a rule's failure to give its value, err, does to the
+// scrape: nil when the rule's error mode carries on past it, after it is
+// logged or counted as the mode says (handleMetricError), and else the
+// failure the scrape fails with (ruleFailure).
+func ruleError(ctx context.Context, c *model.Collector, rule model.MetricRule, err error) error {
+	if handleMetricError(ctx, c, rule, err) {
+		return nil
+	}
+	return ruleFailure(c, rule, err)
+}
+
+// ruleProblem is a rule's failure to give its value, which a step of
+// forEachRule returns for the rule's error mode to decide (problem).
+// failure, when set, is what the scrape fails with in place of err.
+type ruleProblem struct{ err, failure error }
+
+func (p *ruleProblem) Error() string { return p.err.Error() }
+
+// problem is err as the failure of the rule a step of forEachRule is on.
+func problem(err error) error { return &ruleProblem{err: err} }
+
+// forEachRule runs step for each rule in order, the loop each transform's
+// rules share. A problem step returns is the rule's error mode's to decide
+// (ruleError): the next rule follows when the mode carries on, and the
+// scrape fails when it does not. Any other error, such as a rule's failure
+// already decided or the scrape's deadline, ends the loop as it is.
+func forEachRule(ctx context.Context, c *model.Collector, rules []model.MetricRule, step func(rule model.MetricRule) error) error {
+	for _, rule := range rules {
+		err := step(rule)
+		p, isProblem := err.(*ruleProblem) //nolint:errorlint // a step's own problem, never one it wrapped
+		if !isProblem {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		if handleMetricError(ctx, c, rule, p.err) {
+			continue
+		}
+		if p.failure != nil {
+			return ruleFailure(c, rule, p.failure)
+		}
+		return ruleFailure(c, rule, p.err)
+	}
+	return nil
+}
+
 // collectorName keeps a logging path from panicking on an absent collector,
 // which would turn a reported metric failure into a crashed scrape.
 func collectorName(c *model.Collector) string {

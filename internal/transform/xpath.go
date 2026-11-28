@@ -563,31 +563,19 @@ func addComputedXPathSeries[N comparable](ctx context.Context, out *model.Metric
 		if errors.Is(problem, model.ErrMissingValue) && !requiredRule(rule, c) {
 			return nil
 		}
-		if handleMetricError(ctx, c, rule, problem) {
-			return nil
-		}
-		return ruleFailure(c, rule, problem)
+		return ruleError(ctx, c, rule, problem)
 	}
 	if unreadable := unreadableXPathLabel(nodes, rule, plan); unreadable != nil {
-		if handleMetricError(ctx, c, rule, unreadable) {
-			return nil
-		}
-		return ruleFailure(c, rule, unreadable)
+		return ruleError(ctx, c, rule, unreadable)
 	}
 	labels := xpathLabels(nodes, root, plan)
 	if summed := summedXPathLabels(plan); summed != nil {
 		if unreadable := readSummedXPathLabels(nodes, root, rule, plan, summed, -1, labels); unreadable != nil {
-			if handleMetricError(ctx, c, rule, unreadable) {
-				return nil
-			}
-			return ruleFailure(c, rule, unreadable)
+			return ruleError(ctx, c, rule, unreadable)
 		}
 	}
 	if missing := missingRequiredLabel(rule, labels); missing != nil {
-		if handleMetricError(ctx, c, rule, missing) {
-			return nil
-		}
-		return ruleFailure(c, rule, missing)
+		return ruleError(ctx, c, rule, missing)
 	}
 	if rule.Histogram != nil {
 		return observeValue(ctx, out, &rule, number, labels)
@@ -601,20 +589,17 @@ func addComputedXPathSeries[N comparable](ctx context.Context, out *model.Metric
 
 func transformXPathNodes[N comparable](ctx context.Context, root N, nodes xpathNodes[N], rules []model.MetricRule, c *model.Collector, namespaces map[string]string) (*model.MetricSet, error) {
 	out := &model.MetricSet{}
-	for _, rule := range rules {
+	err := forEachRule(ctx, c, rules, func(rule model.MetricRule) error {
 		program, err := expr.CompileXPath(rule.Expression, namespaces)
 		if err != nil {
-			err = fmt.Errorf("metric %q %s %q: %w", rule.Name, nodes.kind, rule.Expression, err)
-			if handleMetricError(ctx, c, rule, err) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, err)
+			return problem(fmt.Errorf("metric %q %s %q: %w", rule.Name, nodes.kind, rule.Expression, err))
 		}
 		// A panic of the engine while the rule is evaluated is the rule's
 		// failure (xpathfailure.go).
-		if err := evaluateXPathRule(ctx, out, root, nodes, rule, c, namespaces, program); err != nil {
-			return nil, err
-		}
+		return evaluateXPathRule(ctx, out, root, nodes, rule, c, namespaces, program)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return noSeriesIsNil(out), nil
 }
@@ -642,20 +627,14 @@ func xpathRule[N comparable](ctx context.Context, out *model.MetricSet, root N, 
 	if len(selected) == 0 {
 		if requiredRule(rule, c) {
 			missing := model.MarkError(fmt.Errorf("metric %q %s %q matched no nodes", rule.Name, nodes.kind, rule.Expression), model.ErrMissingValue)
-			if handleMetricError(ctx, c, rule, missing) {
-				return nil
-			}
-			return ruleFailure(c, rule, missing)
+			return ruleError(ctx, c, rule, missing)
 		}
 		return nil
 	}
 	// A label that cannot be read in this kind of document is the rule's
 	// failure, once, rather than a label left off each of its series.
 	if unreadable := unreadableXPathLabel(nodes, rule, plan); unreadable != nil {
-		if handleMetricError(ctx, c, rule, unreadable) {
-			return nil
-		}
-		return ruleFailure(c, rule, unreadable)
+		return ruleError(ctx, c, rule, unreadable)
 	}
 	out.Metrics = growRuleSeries(ctx, out.Metrics, &rule, len(selected))
 	texts := selectedTexts[N]{nodes: nodes, selected: selected}

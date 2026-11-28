@@ -25,66 +25,40 @@ func transformCSS(ctx context.Context, doc *goquery.Document, rules []model.Metr
 		}
 	}
 	out.Metrics = growSeries(ctx, out.Metrics, single)
-	for _, rule := range rules {
+	err := forEachRule(ctx, c, rules, func(rule model.MetricRule) error {
 		if rule.Items != "" {
-			if err := transformCSSItems(ctx, out, doc, rule, c); err != nil {
-				return nil, err
-			}
-			continue
+			return transformCSSItems(ctx, out, doc, rule, c)
 		}
 		matcher, err := expr.CompileCSS(rule.Expression)
 		if err != nil {
-			err = fmt.Errorf("metric %q CSS selector %q: %w", rule.Name, rule.Expression, err)
-			if handleMetricError(ctx, c, rule, err) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, err)
+			return problem(fmt.Errorf("metric %q CSS selector %q: %w", rule.Name, rule.Expression, err))
 		}
 		selection := doc.FindMatcher(matcher)
 		if rule.Histogram != nil {
-			if err := cssHistogram(ctx, out, selection.Nodes, rule, c); err != nil {
-				return nil, err
-			}
-			continue
+			return cssHistogram(ctx, out, selection.Nodes, rule, c)
 		}
 		if selection.Length() == 0 {
 			if requiredRule(rule, c) {
-				missing := model.MarkError(fmt.Errorf("metric %q CSS selector %q matched no nodes", rule.Name, rule.Expression), model.ErrMissingValue)
-				if handleMetricError(ctx, c, rule, missing) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, missing)
+				return problem(model.MarkError(fmt.Errorf("metric %q CSS selector %q matched no nodes", rule.Name, rule.Expression), model.ErrMissingValue))
 			}
-			continue
+			return nil
 		}
 		// Without items a rule is one series, whose labels are static:
 		// validation refuses expression labels, which need items. Several
 		// elements would be several series no label tells apart.
 		if selection.Length() > 1 {
-			err := model.Errorf("metric %q CSS selector %q matched %d elements, but without items a css metric is one value; set items to the elements, such as '#servers tr:has(td)', and select the value and each label within one", rule.Name, rule.Expression, model.Size(selection.Length()))
-			if handleMetricError(ctx, c, rule, err) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, err)
+			return problem(model.Errorf("metric %q CSS selector %q matched %d elements, but without items a css metric is one value; set items to the elements, such as '#servers tr:has(td)', and select the value and each label within one", rule.Name, rule.Expression, model.Size(selection.Length())))
 		}
 		text := strings.TrimSpace(htmlText(selection.Nodes[0]))
 		if isBlank(text) {
 			if requiredRule(rule, c) {
-				missing := model.MarkError(fmt.Errorf("metric %q value is missing: CSS selector %q matched an element without a value", rule.Name, rule.Expression), model.ErrMissingValue)
-				if handleMetricError(ctx, c, rule, missing) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, missing)
+				return problem(model.MarkError(fmt.Errorf("metric %q value is missing: CSS selector %q matched an element without a value", rule.Name, rule.Expression), model.ErrMissingValue))
 			}
-			continue
+			return nil
 		}
 		value, err := ruleTextValue(rule, text)
 		if err != nil {
-			err = fmt.Errorf("metric %q: %w", rule.Name, err)
-			if handleMetricError(ctx, c, rule, err) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, err)
+			return problem(fmt.Errorf("metric %q: %w", rule.Name, err))
 		}
 		labels := make(map[string]string, len(rule.Labels))
 		for _, label := range rule.Labels {
@@ -93,9 +67,13 @@ func transformCSS(ctx context.Context, doc *goquery.Document, rules []model.Metr
 			}
 		}
 		if err := takeSeries(ctx); err != nil {
-			return nil, err
+			return err
 		}
 		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return noSeriesIsNil(out), nil
 }

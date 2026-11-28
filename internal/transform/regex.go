@@ -15,31 +15,21 @@ import (
 
 func transformRegex(ctx context.Context, text string, rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {
 	out := &model.MetricSet{}
-	for _, rule := range rules {
+	err := forEachRule(ctx, c, rules, func(rule model.MetricRule) error {
 		re, err := expr.CompileRegex(rule.Expression)
 		if err != nil {
-			if handleMetricError(ctx, c, rule, err) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, fmt.Errorf("metric %q regex: %w", rule.Name, err))
+			return &ruleProblem{err: err, failure: fmt.Errorf("metric %q regex: %w", rule.Name, err)}
 		}
 		matches, found := regexMatches(ctx, re, text)
 		match, ok := matches()
 		if !ok && rule.Histogram != nil {
-			if err := emptyHistogram(ctx, out, &rule); err != nil {
-				return nil, err
-			}
-			continue
+			return emptyHistogram(ctx, out, &rule)
 		}
 		if !ok {
 			if requiredRule(rule, c) {
-				missing := model.MarkError(fmt.Errorf("regex for metric %q matched no text", rule.Name), model.ErrMissingValue)
-				if handleMetricError(ctx, c, rule, missing) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, missing)
+				return problem(model.MarkError(fmt.Errorf("regex for metric %q matched no text", rule.Name), model.ErrMissingValue))
 			}
-			continue
+			return nil
 		}
 		// Which capture group is the value and which each label reads is the
 		// same for every match, so it is looked up once for the rule and not
@@ -49,12 +39,16 @@ func transformRegex(ctx context.Context, text string, rules []model.MetricRule, 
 		out.Metrics = growRuleSeries(ctx, out.Metrics, &rule, found)
 		for ; ok; match, ok = matches() {
 			if err := interrupted(ctx, rule); err != nil {
-				return nil, err
+				return err
 			}
 			if err := regexSeries(ctx, out, text, match, value, captures, rule, c); err != nil {
-				return nil, err
+				return err
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return noSeriesIsNil(out), nil
 }
@@ -137,10 +131,7 @@ func regexSeries(ctx context.Context, out *model.MetricSet, text string, match [
 				group = "capture group named " + regexValueName
 			}
 			missing := model.MarkError(fmt.Errorf("regex for metric %q matched, but its %s captured no value", rule.Name, group), model.ErrMissingValue)
-			if handleMetricError(ctx, c, rule, missing) {
-				return nil
-			}
-			return ruleFailure(c, rule, missing)
+			return ruleError(ctx, c, rule, missing)
 		}
 		return nil
 	}
@@ -163,10 +154,7 @@ func regexSeries(ctx context.Context, out *model.MetricSet, text string, match [
 		}
 	}
 	if missing := missingRequiredLabel(rule, labels); missing != nil {
-		if handleMetricError(ctx, c, rule, missing) {
-			return nil
-		}
-		return ruleFailure(c, rule, missing)
+		return ruleError(ctx, c, rule, missing)
 	}
 	if rule.Histogram != nil {
 		return observeValue(ctx, out, &rule, n, labels)
