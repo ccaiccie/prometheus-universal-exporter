@@ -812,9 +812,9 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, a, b int, oids []s
 func snmpPDUBytes(tag byte, requestID int64, a, b int, oids []snmpOID) []byte {
 	varbinds := make([][]byte, len(oids))
 	for i, oid := range oids {
-		varbinds[i] = snmpSeq(snmpSequence, snmpOIDBytes(oid), []byte{snmpNull, 0})
+		varbinds[i] = berElement(snmpSequence, snmpOIDBytes(oid), []byte{snmpNull, 0})
 	}
-	return snmpSeq(tag, snmpInt(requestID), snmpInt(int64(a)), snmpInt(int64(b)), snmpSeq(snmpSequence, varbinds...))
+	return berElement(tag, berInt(snmpInteger, requestID), berInt(snmpInteger, int64(a)), berInt(snmpInteger, int64(b)), berElement(snmpSequence, varbinds...))
 }
 
 // encode makes the message of a PDU: v1's and v2c's of the community, or
@@ -822,7 +822,7 @@ func snmpPDUBytes(tag byte, requestID int64, a, b int, oids []snmpOID) []byte {
 // but of v3.
 func (s *snmpSession) encode(pdu []byte) ([]byte, int64, error) {
 	if s.version != 3 {
-		return snmpSeq(snmpSequence, snmpInt(int64(s.version-1)), snmpTLV(snmpOctetString, s.community), pdu), 0, nil
+		return berElement(snmpSequence, berInt(snmpInteger, int64(s.version-1)), berElement(snmpOctetString, s.community), pdu), 0, nil
 	}
 	msgID := snmpRequestID()
 	var flags byte = 0x04 // reportable
@@ -840,7 +840,7 @@ func (s *snmpSession) encode(pdu []byte) ([]byte, int64, error) {
 		engineTime = s.engineTime + uint32(min(time.Since(s.timeRead)/time.Second, math.MaxUint32/2)) //nolint:gosec // G115: bounded
 		user = s.user
 	}
-	scoped := snmpSeq(snmpSequence, snmpTLV(snmpOctetString, s.engineID), snmpTLV(snmpOctetString, []byte(s.r.ContextName)), pdu)
+	scoped := berElement(snmpSequence, berElement(snmpOctetString, s.engineID), berElement(snmpOctetString, []byte(s.r.ContextName)), pdu)
 	data := scoped
 	var privParams []byte
 	if s.priv != nil {
@@ -856,7 +856,7 @@ func (s *snmpSession) encode(pdu []byte) ([]byte, int64, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		data = snmpTLV(snmpOctetString, sealed)
+		data = berElement(snmpOctetString, sealed)
 	}
 	var authParams []byte
 	if s.auth != nil {
@@ -872,18 +872,18 @@ func (s *snmpSession) encode(pdu []byte) ([]byte, int64, error) {
 // snmpV3Message is a v3 message, and where in it its authentication
 // parameters' content is, which the signature is written over.
 func snmpV3Message(msgID int64, flags byte, engineID []byte, boots, engineTime uint32, user string, authParams, privParams, data []byte) ([]byte, int) {
-	global := snmpSeq(snmpSequence, snmpInt(msgID), snmpInt(snmpMaxMessage), snmpTLV(snmpOctetString, []byte{flags}), snmpInt(3))
-	head := slices.Concat(snmpTLV(snmpOctetString, engineID), snmpInt(int64(boots)), snmpInt(int64(engineTime)), snmpTLV(snmpOctetString, []byte(user)))
-	authTLV := snmpTLV(snmpOctetString, authParams)
-	usm := snmpSeq(snmpSequence, head, authTLV, snmpTLV(snmpOctetString, privParams))
-	security := snmpTLV(snmpOctetString, usm)
-	body := slices.Concat(snmpInt(3), global, security, data)
-	message := snmpTLV(snmpSequence, body)
+	global := berElement(snmpSequence, berInt(snmpInteger, msgID), berInt(snmpInteger, snmpMaxMessage), berElement(snmpOctetString, []byte{flags}), berInt(snmpInteger, 3))
+	head := slices.Concat(berElement(snmpOctetString, engineID), berInt(snmpInteger, int64(boots)), berInt(snmpInteger, int64(engineTime)), berElement(snmpOctetString, []byte(user)))
+	authTLV := berElement(snmpOctetString, authParams)
+	usm := berElement(snmpSequence, head, authTLV, berElement(snmpOctetString, privParams))
+	security := berElement(snmpOctetString, usm)
+	body := slices.Concat(berInt(snmpInteger, 3), global, security, data)
+	message := berElement(snmpSequence, body)
 	// The authentication parameters' content is after the message's
 	// header, the version, the global data, the security parameters'
 	// header, the USM sequence's header, what comes before it in the
 	// sequence, and its own header.
-	at := (len(message) - len(body)) + len(snmpInt(3)) + len(global) + (len(security) - len(usm)) + (len(usm) - (len(head) + len(authTLV) + len(snmpTLV(snmpOctetString, privParams)))) + len(head) + (len(authTLV) - len(authParams))
+	at := (len(message) - len(body)) + len(berInt(snmpInteger, 3)) + len(global) + (len(security) - len(usm)) + (len(usm) - (len(head) + len(authTLV) + len(berElement(snmpOctetString, privParams)))) + len(head) + (len(authTLV) - len(authParams))
 	return message, at
 }
 
@@ -995,11 +995,11 @@ func (s *snmpSession) decodeV3(msg []byte, pos, end int, msgIDs []int64, request
 		fields[i], at = [2]int{fs, fe}, fe
 	}
 	engineID := msg[fields[0][0]:fields[0][1]]
-	boots, err := snmpIntValue(msg[fields[1][0]:fields[1][1]])
+	boots, err := berIntValue(msg[fields[1][0]:fields[1][1]])
 	if err != nil {
 		return snmpPDU{}, s.malformed(err)
 	}
-	engineTime, err := snmpIntValue(msg[fields[2][0]:fields[2][1]])
+	engineTime, err := berIntValue(msg[fields[2][0]:fields[2][1]])
 	if err != nil {
 		return snmpPDU{}, s.malformed(err)
 	}
@@ -1296,7 +1296,7 @@ func snmpValue(vb snmpVarbind, asHex bool) (string, any, bool, error) {
 	c := vb.content
 	switch vb.tag {
 	case snmpInteger:
-		v, err := snmpIntValue(c)
+		v, err := berIntValue(c)
 		return "Integer", json.Number(strconv.FormatInt(v, 10)), true, err
 	case snmpCounter32, snmpGauge32, snmpTimeTicks, snmpUinteger32, snmpCounter64:
 		v, err := snmpUintValue(c)

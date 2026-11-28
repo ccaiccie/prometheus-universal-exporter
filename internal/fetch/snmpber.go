@@ -10,10 +10,11 @@ import (
 )
 
 // The Basic Encoding Rules of ASN.1 as SNMP writes its messages (RFC 3416,
-// RFC 3417): a tag, a length and the content. A constructed value's content
-// is the values it holds. encoding/asn1 reads DER, but not the application
-// tags of SNMP's types, nor values a lax agent writes longer than needed.
-// So the type reads and writes them itself.
+// RFC 3417), with the encoding LDAP shares (ber.go): a tag, a length and the
+// content. A constructed value's content is the values it holds.
+// encoding/asn1 reads DER, but not the application tags of SNMP's types, nor
+// values a lax agent writes longer than needed. So the type reads and writes
+// them itself.
 
 // The tags of the values SNMP sends.
 const (
@@ -47,64 +48,6 @@ const (
 	pduReport         = 0xa8
 )
 
-// snmpTLV is a value: its tag, its length and its content.
-func snmpTLV(tag byte, content []byte) []byte {
-	out := make([]byte, 0, len(content)+6)
-	out = append(out, tag)
-	out = append(out, snmpLength(len(content))...)
-	return append(out, content...)
-}
-
-// snmpLength is a length, in the short form below 128 and the long one
-// above it.
-func snmpLength(n int) []byte {
-	if n < 0x80 {
-		return []byte{byte(n)} //nolint:gosec // G115: below 128
-	}
-	var digits []byte
-	for v := n; v > 0; v >>= 8 {
-		digits = append([]byte{byte(v)}, digits...)
-	}
-	return append([]byte{0x80 | byte(len(digits))}, digits...) //nolint:gosec // G115: at most 8 digits
-}
-
-// snmpInt is an integer in the fewest bytes of two's complement.
-func snmpInt(v int64) []byte {
-	var content []byte
-	for {
-		content = append([]byte{byte(v)}, content...) //nolint:gosec // G115: the low byte, as two's complement is cut
-		if (v >= -128 && v < 128) || len(content) == 8 {
-			break
-		}
-		v >>= 8
-	}
-	// v was cut a byte at a time, the sign held by the shift; the bytes
-	// written are its fewest.
-	return snmpTLV(snmpInteger, snmpMinimal(content))
-}
-
-// snmpMinimal drops the leading bytes of two's complement that repeat the
-// sign of the next.
-func snmpMinimal(b []byte) []byte {
-	for len(b) > 1 && ((b[0] == 0 && b[1]&0x80 == 0) || (b[0] == 0xff && b[1]&0x80 != 0)) {
-		b = b[1:]
-	}
-	return b
-}
-
-// snmpSeq is a SEQUENCE of parts.
-func snmpSeq(tag byte, parts ...[]byte) []byte {
-	n := 0
-	for _, p := range parts {
-		n += len(p)
-	}
-	content := make([]byte, 0, n)
-	for _, p := range parts {
-		content = append(content, p...)
-	}
-	return snmpTLV(tag, content)
-}
-
 // snmpOIDBytes is an OBJECT IDENTIFIER: its first two arcs one number,
 // each arc in base 128, the high bit of every byte but its last set.
 func snmpOIDBytes(oid snmpOID) []byte {
@@ -112,7 +55,7 @@ func snmpOIDBytes(oid snmpOID) []byte {
 	for _, arc := range oid[2:] {
 		content = snmpArc(content, arc)
 	}
-	return snmpTLV(snmpTagOID, content)
+	return berElement(snmpTagOID, content)
 }
 
 // snmpArc appends an arc in base 128.
@@ -143,26 +86,18 @@ func snmpNext(buf []byte, pos, end int) (tag byte, start, stop int, err error) {
 		// Opaque's content may, and is read by snmpOpaqueFloat.
 		return 0, 0, 0, fmt.Errorf("the tag 0x%02x at byte %d has more bytes, which SNMP does not send", tag, pos)
 	}
-	n := int(buf[pos+1])
-	pos += 2
-	if n&0x80 != 0 {
-		digits := n & 0x7f
-		if digits == 0 {
-			return 0, 0, 0, fmt.Errorf("the value at byte %d has an indefinite length, which SNMP does not send", pos-2)
-		}
-		if digits > 4 || pos+digits > end {
-			return 0, 0, 0, errSNMPShort
-		}
-		n = 0
-		for _, d := range buf[pos : pos+digits] {
-			n = n<<8 | int(d)
-		}
-		pos += digits
+	n, size, err := berReadLength(buf[pos+1:end], 4)
+	if errors.Is(err, errBERIndefinite) {
+		return 0, 0, 0, fmt.Errorf("the value at byte %d has an indefinite length, which SNMP does not send", pos)
 	}
-	if n < 0 || pos+n > end {
+	if err != nil {
 		return 0, 0, 0, errSNMPShort
 	}
-	return tag, pos, pos + n, nil
+	pos += 1 + size
+	if n > int64(end-pos) {
+		return 0, 0, 0, errSNMPShort
+	}
+	return tag, pos, pos + int(n), nil
 }
 
 // snmpExpect reads the value at pos, which must be of tag.
@@ -175,19 +110,6 @@ func snmpExpect(buf []byte, pos, end int, tag byte, what string) (start, stop in
 		return 0, 0, fmt.Errorf("%s has the tag 0x%02x, not 0x%02x", what, got, tag)
 	}
 	return start, stop, nil
-}
-
-// snmpIntValue reads an INTEGER's content, of at most 8 bytes, sign
-// extended.
-func snmpIntValue(content []byte) (int64, error) {
-	if len(content) == 0 || len(content) > 8 {
-		return 0, fmt.Errorf("an integer of %d bytes", len(content))
-	}
-	v := int64(int8(content[0])) //nolint:gosec // G115: the first byte's sign, as two's complement reads it
-	for _, b := range content[1:] {
-		v = v<<8 | int64(b)
-	}
-	return v, nil
 }
 
 // snmpUintValue reads the content of an unsigned type, Counter32 and the
@@ -212,7 +134,7 @@ func snmpIntAt(buf []byte, pos, end int, what string) (int64, int, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	v, err := snmpIntValue(buf[start:stop])
+	v, err := berIntValue(buf[start:stop])
 	if err != nil {
 		return 0, 0, fmt.Errorf("%s: %w", what, err)
 	}

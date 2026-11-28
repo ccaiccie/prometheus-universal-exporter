@@ -20,8 +20,8 @@ import (
 // the standard library. It covers the few operations a scrape needs,
 // encoded and decoded in BER (the Basic Encoding Rules LDAP messages are
 // written in) with the restrictions of RFC 4511 § 5.1: definite lengths
-// only, and primitive strings. An element is a tag, a length and that many
-// bytes of content:
+// only, and primitive strings (ber.go). An element is a tag, a length and
+// that many bytes of content:
 //
 //	30 0c                 SEQUENCE of 12 bytes: an LDAPMessage
 //	   02 01 01           INTEGER 1: its messageID
@@ -74,45 +74,6 @@ const (
 	ldapControls         = 0xa0 // [0] constructed, after a message's operation
 	ldapReferral         = 0xa3 // [3] constructed, in an LDAPResult
 )
-
-// berLength writes the length of an element's content.
-func berLength(n int) []byte {
-	if n < 0x80 {
-		return []byte{byte(n)} //nolint:gosec // a length below 0x80 here
-	}
-	var digits []byte
-	for v := n; v > 0; v >>= 8 {
-		digits = append([]byte{byte(v)}, digits...)
-	}
-	return append([]byte{0x80 | byte(len(digits))}, digits...) //nolint:gosec // an int has at most 8 bytes
-}
-
-// berElement writes an element of the tag holding the contents given.
-func berElement(tag byte, contents ...[]byte) []byte {
-	n := 0
-	for _, c := range contents {
-		n += len(c)
-	}
-	out := append([]byte{tag}, berLength(n)...)
-	for _, c := range contents {
-		out = append(out, c...)
-	}
-	return out
-}
-
-// berInt writes an INTEGER or ENUMERATED, in the fewest bytes of two's
-// complement.
-func berInt(tag byte, v int64) []byte {
-	var digits []byte
-	for {
-		digits = append([]byte{byte(v)}, digits...) //nolint:gosec // the low byte, as two's complement writes it
-		if (v < 0x80 && v >= -0x80) || len(digits) == 8 {
-			break
-		}
-		v >>= 8
-	}
-	return berElement(tag, digits)
-}
 
 // berString writes an OCTET STRING, or another primitive of the tag.
 func berString(tag byte, s string) []byte { return berElement(tag, []byte(s)) }
@@ -167,40 +128,28 @@ func (r *berReader) expect(tag byte, what string) ([]byte, error) {
 // more says whether elements are left.
 func (r *berReader) more() bool { return len(r.data) > 0 }
 
-// berDecodeLength reads a length, and how many bytes it took.
+// berDecodeLength reads a length, and how many bytes it took
+// (berReadLength), in the words of what LDAP allows.
 func berDecodeLength(b []byte) (int64, int, error) {
-	if len(b) == 0 {
-		return 0, 0, fmt.Errorf("%w: an element is cut short", errLDAPProtocol)
-	}
-	first := b[0]
+	n, size, err := berReadLength(b, ldapMaxLengthBytes)
+	var count berLengthBytesError
 	switch {
-	case first < 0x80:
-		return int64(first), 1, nil
-	case first == 0x80:
-		return 0, 0, fmt.Errorf("%w: an indefinite length, which LDAP does not allow", errLDAPProtocol)
-	}
-	count := int(first & 0x7f)
-	if count > ldapMaxLengthBytes {
-		return 0, 0, fmt.Errorf("%w: a length of %d bytes, more than the %d any LDAP message needs", errLDAPProtocol, count, ldapMaxLengthBytes)
-	}
-	if len(b) < 1+count {
+	case errors.Is(err, errBERShort):
 		return 0, 0, fmt.Errorf("%w: an element is cut short", errLDAPProtocol)
+	case errors.Is(err, errBERIndefinite):
+		return 0, 0, fmt.Errorf("%w: an indefinite length, which LDAP does not allow", errLDAPProtocol)
+	case errors.As(err, &count):
+		return 0, 0, fmt.Errorf("%w: a length of %d bytes, more than the %d any LDAP message needs", errLDAPProtocol, int(count), ldapMaxLengthBytes)
 	}
-	var n int64
-	for _, digit := range b[1 : 1+count] {
-		n = n<<8 | int64(digit)
-	}
-	return n, 1 + count, nil
+	return n, size, nil
 }
 
-// berDecodeInt reads the content of an INTEGER or ENUMERATED.
+// berDecodeInt reads the content of an INTEGER or ENUMERATED
+// (berIntValue).
 func berDecodeInt(content []byte) (int64, error) {
-	if len(content) == 0 || len(content) > 8 {
-		return 0, fmt.Errorf("%w: an integer of %d bytes", errLDAPProtocol, len(content))
-	}
-	v := int64(int8(content[0])) //nolint:gosec // the first byte carries the sign
-	for _, digit := range content[1:] {
-		v = v<<8 | int64(digit)
+	v, err := berIntValue(content)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", errLDAPProtocol, err)
 	}
 	return v, nil
 }
