@@ -125,16 +125,19 @@ build-opt-in-types:
 lint-opt-in-types: lint-version
 	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$$tags"
 
-# golangci-lint over each request type's build on its own, as ci.yml's
-# request-types matrix runs it, a job for each type: a helper a one-type
-# build leaves unused, such as one in an untagged file only another type's
-# tests call, is reported by no lint of a build with every type. A test
-# keeps the loop naming every type in the tree.
+# golangci-lint's unused check over each request type's build on its own, as
+# ci.yml's request-types matrix runs it, a job for each type: a helper a
+# one-type build leaves unused, such as one in an untagged file only another
+# type's tests call, is reported by no lint of a build with every type. The
+# other linters see the same code in the lint of the builds with every type,
+# so each type's build is checked for what only it can show: that it
+# compiles, and what it leaves unused. A test keeps the loop naming every
+# type in the tree.
 lint-request-types: lint-version
 	@set -e; for type in amqp dns ftp graphite grpc http icmp imap kafka kubernetes ldap localfile modbus mqtt nats ntp pop3 radius redis s3file sip smtp snmp sql sshexec sshfile tcp tlscert websocket whois; do \
 		tags="$$(sh tools/request-type-tags.sh "$$type")"; \
-		echo "golangci-lint run --build-tags $$tags"; \
-		golangci-lint run --build-tags "$$tags"; \
+		echo "golangci-lint run --enable-only unused --build-tags $$tags"; \
+		golangci-lint run --enable-only unused --build-tags "$$tags"; \
 	done
 
 # The internal/fetch and repository tests of the build with every opt-in

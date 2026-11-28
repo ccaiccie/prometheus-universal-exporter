@@ -17,7 +17,7 @@ make run EXAMPLE=open-meteo  # make build, then bin/prometheus-universal-exporte
                 #   that, any opt-in types the example needs are added, and EXAMPLE= alone lists the examples
 make build-request-types  # go build ./..., then go vet and go build for each request type on its own
 make test-request-types  # go test once for each request type built on its own
-make lint-request-types  # golangci-lint for each request type built on its own
+make lint-request-types  # golangci-lint's unused check for each request type built on its own
 make build-opt-in-types test-opt-in-types lint-opt-in-types  # vet, build, test and lint the build with every opt-in request type
 make helm-test  # helm lint and the template scenarios CI renders, with the pinned helm
 make vulncheck  # govulncheck, for reference; not part of make ci
@@ -1308,9 +1308,11 @@ constraint, so every build runs them.
   http, `helpers_http_or_localfile_test.go` for a build with either.
 - A helper compiled into a build in which nothing calls it is reported as
   unused by the linter when it runs with that build's tags
-  (`golangci-lint run --build-tags "$(sh tools/request-type-tags.sh grpc)"`),
-  which `make lint-request-types` does for every type, and CI in each type's
-  job.
+  (`golangci-lint run --enable-only unused --build-tags "$(sh
+  tools/request-type-tags.sh grpc)"`), which `make lint-request-types` does
+  for every type, and CI in each type's job. Only the unused check runs
+  there: the other linters see the same code in the builds with every
+  type, which `make lint` and the opt-in lints check.
 
 ### Opt-in request types
 

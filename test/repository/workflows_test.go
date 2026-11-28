@@ -533,7 +533,7 @@ func TestCIAndMakeLintEveryRequestTypeOnItsOwn(t *testing.T) {
 			t.Errorf("ci.yml's job %s reads the tags of its type under the condition %v, not %q", name, step["if"], sideCondition("go"))
 		}
 		id, _ := step["id"].(string)
-		want := "--build-tags ${{ steps." + id + ".outputs.tags }}"
+		want := "--enable-only unused --build-tags ${{ steps." + id + ".outputs.tags }}"
 		linted := false
 		for _, lint := range steps[at+1:] {
 			if lint["uses"] != action {
@@ -560,7 +560,7 @@ func TestCIAndMakeLintEveryRequestTypeOnItsOwn(t *testing.T) {
 	}
 	prerequisites, recipes := makefileRules(t)
 	recipe := recipes["lint-request-types"]
-	for _, want := range []string{tags, `golangci-lint run --build-tags "$tags"`} {
+	for _, want := range []string{tags, `golangci-lint run --enable-only unused --build-tags "$tags"`} {
 		if !strings.Contains(recipe, want) {
 			t.Errorf("make lint-request-types does not run %s:\n%s", want, recipe)
 		}

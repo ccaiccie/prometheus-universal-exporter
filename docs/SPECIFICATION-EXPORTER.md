@@ -9752,12 +9752,13 @@ that side, each package once, and each
 single-type selection's vet and build in that selection's job of the
 single-type matrix, not in a loop in one job: the job that runs the
 repository's checks and the exporter's tests MUST NOT also run them. Each job
-of that matrix MUST also lint its selection's build alone with golangci-lint,
-at the version and action pin of the linters' job, with the tags
-`tools/request-type-tags.sh` prints for the type, under the `go` output: the
-linters' job lints builds that carry every type, in which a helper only
-another type's code or tests call is used, so a helper a single-type build
-leaves unused is reported nowhere else. `make lint-request-types`, which
+of that matrix MUST also lint its selection's build alone with golangci-lint's
+`unused` check (`--enable-only unused`), at the version and action pin of the
+linters' job, with the tags `tools/request-type-tags.sh` prints for the type,
+under the `go` output: the linters' job lints builds that carry every type,
+in which a helper only another type's code or tests call is used, so a helper
+a single-type build leaves unused is reported nowhere else, while every other
+linter sees the same code there. `make lint-request-types`, which
 `make ci` includes, MUST lint the same builds, and a test MUST keep its loop
 naming every request type of the tree. The scaffold test, which builds a
 copy of the tree with new request types (§ 5.1), MUST run in a job of its own
