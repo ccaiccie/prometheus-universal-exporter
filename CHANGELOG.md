@@ -16,7 +16,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- Building the image yourself needs BuildKit, `docker build`'s builder since
+  Docker 23; the legacy builder (`DOCKER_BUILDKIT=0`) can no longer build it.
+  A rebuild after a change to the sources recompiles only the packages that
+  changed, and a change outside them (the docs, the tests, the chart)
+  rebuilds nothing.
 
 ### New
 

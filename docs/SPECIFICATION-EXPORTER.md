@@ -9312,6 +9312,26 @@ The runtime image MUST keep its known vulnerabilities to those without a fix:
 Findings in Debian packages that have no fixed version yet cannot be fixed by
 the image; they are resolved by rebuilding once Debian publishes a fix.
 
+The image's build MUST keep what it can of its layers from one build to the
+next:
+
+- The build context MUST be the files the binaries are built from: the Go
+  sources but the tests and the packages only tests import, the embedded
+  pages, `go.mod`, `go.sum`, `third_party` and
+  `tools/request-type-tags.sh`. A change to anything else then rebuilds no
+  layer.
+- The modules MUST be downloaded in a layer of `go.mod` and `go.sum` alone,
+  before any build argument of the build stage is declared.
+- `go build` MUST keep Go's build cache in a BuildKit cache mount, so a build
+  recompiles the packages that changed and relinks, the link alone reading
+  `REVISION`.
+- Debian's updates MUST be installed in a layer of the `python` image alone,
+  and the bundled libraries in one after it, so the update workflow's bump of
+  a library (§42.16) installs nothing from Debian again.
+
+Building the image therefore needs BuildKit, `docker build`'s builder since
+Docker 23.
+
 ---
 
 # 32. Dependency strategy for Python

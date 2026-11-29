@@ -14,6 +14,9 @@ COPY go.mod go.sum ./
 COPY third_party/gojq/go.mod third_party/gojq/go.mod
 RUN go mod download
 
+# The build context holds only what the binaries are built from
+# (.dockerignore): a change to the docs, the tests, the chart or the
+# workflows leaves this layer, and every one after it, cached.
 COPY . .
 
 # The build arguments are declared here, after the module download, not at the
@@ -42,7 +45,13 @@ ARG VERSION
 # cannot stamp it itself; the release workflow passes the tag's commit.
 ARG REVISION
 
-RUN tags="$(sh tools/request-type-tags.sh "${REQUEST_TYPES}" "${SQL_DRIVERS}" "${OPT_IN_REQUEST_TYPES}")" || exit 1; \
+# Go's build cache is a cache mount, kept by the builder from one build to
+# the next: a change to some packages recompiles those alone, and a new
+# REVISION, which the link alone reads, only relinks. The mount is never part
+# of the image, and with -trimpath the binaries are the same with or without
+# it. The linux/amd64 and linux/arm64 builds share it, as Go's cache allows.
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    tags="$(sh tools/request-type-tags.sh "${REQUEST_TYPES}" "${SQL_DRIVERS}" "${OPT_IN_REQUEST_TYPES}")" || exit 1; \
     CGO_ENABLED=0 \
     GOOS=${TARGETOS} \
     GOARCH=${TARGETARCH} \
@@ -60,29 +69,35 @@ LABEL org.opencontainers.image.source="https://github.com/eenchev/prometheus-uni
 LABEL org.opencontainers.image.description="Prometheus Universal Exporter"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
+# Debian security fixes are applied at build time rather than waiting for the
+# next python image, so a rebuild picks them up as soon as Debian ships them.
+# tzdata gives Python scripts the named time zones zoneinfo and dateutil.tz
+# read, the one kind of file the Python sandbox lets a script open. This
+# layer depends on the python image alone, so the update workflow's bump of
+# a library below reuses it.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata \
+    && groupadd --system --gid 65532 exporter \
+    && useradd --system --uid 65532 --gid exporter exporter \
+    && rm -rf /var/lib/apt/lists/*
+
+# The library versions are declared after the system layer, not before it:
+# every RUN after an ARG depends on its value, so declared earlier a new
+# version would run apt-get again too.
 ARG LXML_VERSION
 ARG PYYAML_VERSION
 ARG PYTHON_DATEUTIL_VERSION
 
-# Debian security fixes are applied at build time rather than waiting for the
-# next python image, so a rebuild picks them up as soon as Debian ships them.
 # pip is removed once the libraries are in: the exporter never installs a
 # package at runtime, so pip would only be attack surface, and its CVEs would
 # be reported against the image.
-# tzdata gives Python scripts the named time zones zoneinfo and dateutil.tz
-# read, the one kind of file the Python sandbox lets a script open.
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata \
-    && pip install --no-cache-dir \
+RUN pip install --no-cache-dir \
     lxml==${LXML_VERSION} \
     PyYAML==${PYYAML_VERSION} \
     python-dateutil==${PYTHON_DATEUTIL_VERSION} \
     && python -m pip uninstall -y pip \
-    && rm -rf /usr/local/lib/python3*/ensurepip/_bundled \
-    && groupadd --system --gid 65532 exporter \
-    && useradd --system --uid 65532 --gid exporter exporter \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /usr/local/lib/python3*/ensurepip/_bundled
 
 COPY --from=build /out/prometheus-universal-exporter /bin/prometheus-universal-exporter
 # The target allocator, run from the same image with its own entrypoint,

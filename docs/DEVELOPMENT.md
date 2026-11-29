@@ -2215,7 +2215,14 @@ longest job:
 - `image` builds the image, with its layers read from and written to the
   GitHub Actions cache (`type=gha`, `mode=max`) through buildx, so a change
   to the sources alone downloads no module and installs nothing in the
-  runtime stage again.
+  runtime stage again. The build context is the files the binaries are
+  built from and nothing more (`.dockerignore` leaves everything out and
+  lets those back in): a change to the tests, the docs, the chart or the
+  workflows leaves every layer cached.
+  `TestTheImagesBuildContextIsTheSourcesItBuilds` holds the list to the
+  files `go list` says the two binaries are built from, with every request
+  type and sql driver; a new top-level directory of packages is let in
+  there.
 - `race` runs the race suite of `internal/exporter`, which has by far the
   most tests, and `race-rest` that of every other package of the exporter's
   side (`tools/ci-packages.sh exporter-core` and `exporter-rest`, which

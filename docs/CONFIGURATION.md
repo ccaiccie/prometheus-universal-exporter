@@ -862,7 +862,9 @@ go build -tags "$(sh tools/request-type-tags.sh http)" .
 ```
 
 `make build` writes the binary to `bin/prometheus-universal-exporter`. Plain
-`go build .` writes it to the current directory.
+`go build .` writes it to the current directory. `docker build` needs
+BuildKit, its builder since Docker 23, which keeps Go's build cache between
+builds: building a second set of types recompiles only what differs.
 
 Three features that are not request types come with one, because they share
 its libraries:

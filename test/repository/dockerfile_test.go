@@ -2,10 +2,14 @@ package repository
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -333,5 +337,195 @@ func TestDockerfileBuildArgumentsFollowTheModuleDownload(t *testing.T) {
 		if !declared[name] {
 			t.Errorf("the build stage no longer declares ARG %s", name)
 		}
+	}
+}
+
+// dockerignoreRule is a line of .dockerignore: a pattern, and whether it
+// lets back in what it matches.
+type dockerignoreRule struct {
+	pattern string
+	include bool
+}
+
+// inBuildContext says whether .dockerignore's rules keep file, a path from
+// the repository's root, in the image's build context: the last rule that
+// matches the file or a directory above it decides, as Docker reads the
+// file. Only the forms .dockerignore writes are read: a path or a pattern of
+// one path's segments, and **/ before one, which matches at any depth.
+func inBuildContext(t *testing.T, rules []dockerignoreRule, file string) bool {
+	t.Helper()
+	segments := strings.Split(file, "/")
+	matches := func(pattern string) bool {
+		anyDepth := strings.HasPrefix(pattern, "**/")
+		pattern = strings.TrimPrefix(pattern, "**/")
+		if strings.Contains(pattern, "**") {
+			t.Fatalf(".dockerignore: %q has a ** this test does not read; add the form here", pattern)
+		}
+		for end := 1; end <= len(segments); end++ {
+			for start := 0; start < end; start++ {
+				if start > 0 && !anyDepth {
+					break
+				}
+				if ok, err := filepath.Match(pattern, strings.Join(segments[start:end], "/")); err != nil {
+					t.Fatalf(".dockerignore: %q: %v", pattern, err)
+				} else if ok {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	in := true
+	for _, rule := range rules {
+		if matches(rule.pattern) {
+			in = rule.include
+		}
+	}
+	return in
+}
+
+// The image's build context is the files its binaries are built from and no
+// more: .dockerignore leaves everything out and lets those back in, so a
+// change to the docs, the tests, the chart or the workflows leaves the
+// context, and with it every layer of the image's build, as it was. Every
+// file the two binaries are built from, whatever request types and sql
+// drivers a build selects, is in it, with the embedded pages and the build
+// tags' script; nothing else of the repository is, but third_party's module.
+func TestTheImagesBuildContextIsTheSourcesItBuilds(t *testing.T) {
+	raw, err := os.ReadFile(".dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules []dockerignoreRule
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		include := strings.HasPrefix(line, "!")
+		rules = append(rules, dockerignoreRule{pattern: filepath.ToSlash(filepath.Clean(strings.TrimPrefix(line, "!"))), include: include})
+	}
+	listing, err := exec.Command("git", "ls-files", "-z").Output()
+	if err != nil {
+		t.Skipf("git ls-files: %v", err)
+	}
+	tracked := strings.Split(strings.TrimRight(string(listing), "\x00"), "\x00")
+
+	// Every request type and sql driver, so the packages only some builds
+	// have are listed too.
+	tags := []string{"select_request_types"}
+	types, _ := filepath.Glob("internal/requesttypes/*.go")
+	for _, file := range types {
+		if name := strings.TrimSuffix(filepath.Base(file), ".go"); name != "doc" {
+			tags = append(tags, "request_type_"+name)
+		}
+	}
+	drivers, _ := filepath.Glob("internal/fetch/sql/sqldriver_*.go")
+	for _, file := range drivers {
+		if name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "sqldriver_"), ".go"); !strings.HasSuffix(name, "_test") {
+			tags = append(tags, "sql_driver_"+name)
+		}
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	needed := map[string]bool{"go.mod": true, "go.sum": true, "tools/request-type-tags.sh": true}
+	for _, build := range [][]string{nil, {"-tags", strings.Join(tags, ",")}} {
+		args := slices.Concat([]string{"list", "-deps", "-json"}, build, []string{".", "./cmd/pue-allocator"})
+		cmd := exec.Command("go", args...) // #nosec G204 -- the test's own command
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		listed, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go %s: %v: %s", strings.Join(args, " "), err, stderr.String())
+		}
+		decoder := json.NewDecoder(bytes.NewReader(listed))
+		for {
+			var p listedPackage
+			if err := decoder.Decode(&p); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			dir, err := filepath.Rel(root, p.Dir)
+			if p.Module == nil || err != nil || !filepath.IsLocal(dir) {
+				continue
+			}
+			for _, name := range slices.Concat(p.GoFiles, p.CgoFiles, p.IgnoredGoFiles, p.EmbedFiles) {
+				if !strings.HasSuffix(name, "_test.go") {
+					needed[filepath.ToSlash(filepath.Join(dir, name))] = true
+				}
+			}
+			if !p.Module.Main {
+				needed[filepath.ToSlash(filepath.Join(dir, "go.mod"))] = true
+			}
+		}
+	}
+	if len(needed) < 300 {
+		t.Fatalf("%d files found that the image is built from; the listing has stopped working", len(needed))
+	}
+	in := 0
+	for _, file := range tracked {
+		kept := inBuildContext(t, rules, file)
+		switch {
+		case needed[file] && !kept:
+			t.Errorf("%s, which the image's binaries are built from, is left out of the build context", file)
+		case kept && !needed[file] && !strings.HasPrefix(file, "third_party/"):
+			t.Errorf("%s is in the image's build context, which the binaries are not built from, so a change to it would rebuild the image", file)
+		}
+		if kept {
+			in++
+		}
+	}
+	if in*2 > len(tracked) {
+		t.Errorf("%d of the repository's %d files are in the build context", in, len(tracked))
+	}
+}
+
+// Go's build cache is kept from one image build to the next, in a cache
+// mount, so a commit recompiles the packages it changed and relinks; and the
+// runtime stage installs Debian's updates in a layer of the python image's
+// alone, before the libraries' versions are declared, so the update
+// workflow's bump of a library reinstalls the libraries alone.
+func TestTheImageBuildKeepsItsCaches(t *testing.T) {
+	raw, err := os.ReadFile("Dockerfile")
+	if err != nil {
+		t.Skipf("no Dockerfile to check: %v", err)
+	}
+	// The instructions, each with its continuation lines.
+	var instructions []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if n := len(instructions); n > 0 && strings.HasSuffix(instructions[n-1], "\\") {
+			instructions[n-1] = strings.TrimSuffix(instructions[n-1], "\\") + " " + trimmed
+			continue
+		}
+		instructions = append(instructions, trimmed)
+	}
+	built, upgraded := false, -1
+	for i, instruction := range instructions {
+		switch {
+		case strings.HasPrefix(instruction, "RUN ") && strings.Contains(instruction, "go build"):
+			built = true
+			if !strings.HasPrefix(instruction, "RUN --mount=type=cache,target=/root/.cache/go-build ") {
+				t.Errorf("the go build does not keep Go's build cache in a cache mount: %.80s", instruction)
+			}
+		case strings.HasPrefix(instruction, "RUN ") && strings.Contains(instruction, "apt-get upgrade"):
+			upgraded = i
+			if strings.Contains(instruction, "pip install") || strings.Contains(instruction, "_VERSION") {
+				t.Error("the RUN that installs Debian's updates also installs the Python libraries, so a library's update runs it again")
+			}
+		case strings.HasPrefix(instruction, "ARG ") && strings.HasSuffix(instruction, "_VERSION") && !strings.Contains(instruction, "="):
+			if upgraded < 0 || i < upgraded {
+				t.Errorf("%s is declared before the RUN that installs Debian's updates, which then depends on it", instruction)
+			}
+		}
+	}
+	if !built || upgraded < 0 {
+		t.Fatalf("the Dockerfile no longer runs go build (%t) or apt-get upgrade (%t)", built, upgraded >= 0)
 	}
 }
