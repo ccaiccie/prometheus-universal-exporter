@@ -113,6 +113,9 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 
 	// A name that is no new type's is refused before anything is written.
 	refused(`the request type "http" is in the tree already`, "http")
+	refused(`the request type "dns" is in the tree already: internal/requesttypes/dns.go`, "dns")
+	refused(`internal/fetch/fastcgi exists already`, "fastcgi")
+	refused(`"func" is a Go keyword`, "func")
 	refused(`lowercase letters and digits only`, "Zz-demo")
 	refused(`it starts with a letter`, "9zz")
 	refused(`usage:`)
@@ -148,9 +151,9 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 		}
 	}
 	for _, file := range []string{
-		"internal/fetch/requesttype_zzdemo.go", "internal/fetch/requesttype_zzdemo_test.go", "internal/exporter/requesttype_zzdemo_test.go",
+		"internal/fetch/zzdemo/zzdemo.go", "internal/fetch/zzdemo/zzdemo_test.go", "internal/requesttypes/zzdemo.go", "internal/exporter/requesttype_zzdemo_test.go",
 		"test/repository/schemakeys_zzdemorows_test.go", "test/repository/schemakeys_zzdemo_test.go", "docs/ZZDEMO.md",
-		"internal/fetch/requesttype_ozdefault.go", "internal/fetch/requesttype_ozdefault_test.go", "internal/exporter/requesttype_ozdefault_test.go",
+		"internal/fetch/ozdefault/ozdefault.go", "internal/fetch/ozdefault/ozdefault_test.go", "internal/requesttypes/ozdefault.go", "internal/exporter/requesttype_ozdefault_test.go",
 		"test/repository/schemakeys_ozdefault_test.go", "docs/OZDEFAULT.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
@@ -165,11 +168,13 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 	}
 	// "an ozdefault", read as a word, and "a ZZDemo", an initialism.
 	for file, want := range map[string][]string{
-		"internal/fetch/requesttype_ozdefault.go":         {"is an ozdefault collector's own request keys", "a scrape of an ozdefault collector"},
-		"internal/fetch/requesttype_ozdefault_test.go":    {"func TestAnOzdefaultCollectorIsNotImplementedYet("},
+		"internal/fetch/ozdefault/ozdefault.go":           {"package ozdefault\n", "is an ozdefault collector's own request keys", "a scrape of an ozdefault collector"},
+		"internal/fetch/ozdefault/ozdefault_test.go":      {"func TestAnOzdefaultCollectorIsNotImplementedYet("},
+		"internal/requesttypes/ozdefault.go":              {"//go:build !select_request_types || request_type_ozdefault\n", `import _ "github.com/eenchev/prometheus-universal-exporter/internal/fetch/ozdefault"`},
+		"internal/requesttypes/zzdemo.go":                 {"//go:build request_type_zzdemo\n"},
 		"internal/exporter/requesttype_ozdefault_test.go": {"func TestAProbeOfAnOzdefaultCollectorFailsUntilTheTypeIsWritten("},
 		"docs/OZDEFAULT.md":                               {"of an `ozdefault` collector may set"},
-		"internal/fetch/requesttype_zzdemo.go":            {"is a zzdemo collector's own request keys"},
+		"internal/fetch/zzdemo/zzdemo.go":                 {"is a zzdemo collector's own request keys"},
 		"docs/ZZDEMO.md":                                  {"configuration with a `zzdemo` collector", "of a `zzdemo` collector may set"},
 	} {
 		text := read(t, filepath.Join(dir, file))
@@ -209,7 +214,7 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 		t.Error("spec § 35's list was given a TODO, not the types in their places")
 	}
 
-	if pages := read(t, filepath.Join(dir, "test/repository/docfacts_test.go")); !strings.Contains(pages, `{"docs/ZZDEMO.md", "internal/fetch/requesttype_zzdemo.go"},`) || !strings.Contains(pages, `{"docs/OZDEFAULT.md", "internal/fetch/requesttype_ozdefault.go"},`) {
+	if pages := read(t, filepath.Join(dir, "test/repository/docfacts_test.go")); !strings.Contains(pages, `{"docs/ZZDEMO.md", "internal/fetch/zzdemo/zzdemo.go"},`) || !strings.Contains(pages, `{"docs/OZDEFAULT.md", "internal/fetch/ozdefault/ozdefault.go"},`) {
 		t.Error("the new types' pages are not among those whose Static targets section is read")
 	}
 
@@ -236,10 +241,10 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 			article := map[string]string{"zzdemo": "A", "ozdefault": "An"}[name]
 			tests = append(tests, "Test"+article+title+"CollectorIsNotImplementedYet", "TestAProbeOf"+article+title+"CollectorFailsUntilTheTypeIsWritten", "TestSchemaAndExporterAgreeOn"+title+"KeysWrittenEmpty")
 			if name == "zzdemo" {
-				tests = append(tests, "TestTheZZDemoTypesOptInKeysAreListed")
+				tests = append(tests, "TestTheOptInTypesKeysAreListed")
 			}
 		}
-		out := run("go", "test", "-count=1", "-v", "-tags", build, "-run", "^("+strings.Join(tests, "|")+")$", "./internal/fetch/", "./internal/exporter/", "./test/repository/")
+		out := run("go", "test", "-count=1", "-v", "-tags", build, "-run", "^("+strings.Join(tests, "|")+")$", "./internal/fetch/...", "./internal/exporter/", "./test/repository/")
 		for _, test := range tests {
 			if !strings.Contains(out, "--- PASS: "+test+" ") && !strings.Contains(out, "--- SKIP: "+test+" ") {
 				t.Errorf("the generated %s did not pass with -tags %q:\n%s", test, build, out)
@@ -255,7 +260,7 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 	cmd.Dir = dir
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
-	for _, want := range []string{"docs/OZDEFAULT.md: TODO(ozdefault)", "internal/fetch/requesttype_zzdemo.go: the zzdemo request type is not implemented yet", "README.md: TODO(zzdemo)"} {
+	for _, want := range []string{"docs/OZDEFAULT.md: TODO(ozdefault)", "internal/fetch/zzdemo/zzdemo.go: the zzdemo request type is not implemented yet", "README.md: TODO(zzdemo)"} {
 		if err == nil || !strings.Contains(string(out), want) {
 			t.Errorf("the check of placeholders did not find %q in the copy: %v\n%s", want, err, out)
 		}

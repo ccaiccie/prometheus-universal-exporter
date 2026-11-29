@@ -13,8 +13,9 @@
 # make new-request-type NAME=<name> [OPT_IN=1] [GO_NAME=<GoName>]
 # [ARTICLE=a|an] runs it. --article prints the article the script would
 # write before the name, "a" or "an", and changes nothing.
-# The name is lowercase letters and digits, starting with a letter, and no
-# type of the tree already. The Go name is how the type's identifiers spell
+# The name is lowercase letters and digits, starting with a letter, no
+# type of the tree already, no Go keyword and no package within
+# internal/fetch already, since the type's package takes the name. The Go name is how the type's identifiers spell
 # it, RequestType<GoName> and <GoName>Config: the name with its first letter
 # in capitals when it is not given, and otherwise the name with the letters
 # of an initialism in capitals, as Go writes them (SSHExec for sshexec), the
@@ -25,11 +26,12 @@
 # sound (f, h, l, m, n, r, s, x as well as a, e, i, o), and a word by its
 # first letter, "an" before a, e, i, o and u; ARTICLE, the fourth argument,
 # says it when that reading is wrong, as "a uuid" read as a word would be.
-# It writes
-# internal/fetch/requesttype_<name>.go, its tests in internal/fetch and
+# It writes the type as a package of its own, internal/fetch/<name>, with
+# no build tag, and internal/requesttypes/<name>.go, which imports it under
+# the type's build constraint; its tests in internal/fetch/<name> and
 # internal/exporter, its table of schema rows in test/repository and
-# docs/<NAME>.md, its specification the page's last section; adds the type to the lists of
-# internal/fetch/requesttype.go, the guard of requesttype_none.go, the loops
+# docs/<NAME>.md, its specification the page's last section; adds the type
+# to the lists of internal/fetch/requesttype.go, the guard of requesttype_none.go, the loops
 # and the opt-in lists of the Makefile and .github/workflows/ci.yml, the
 # lists the documentation marks <!-- request-types -->, the indexes of the
 # README and docs/CONFIGURATION.md, spec § 35's list of pages and § 5.1's of
@@ -88,10 +90,15 @@ case "$name" in
 *[!a-z0-9]*) fail "\"$name\" is not a request type's name: lowercase letters and digits only" ;;
 [!a-z]*) fail "\"$name\" is not a request type's name: it starts with a letter" ;;
 none) fail "\"none\" is the name of the guard of a build without types, internal/fetch/requesttype_none.go" ;;
+break | case | chan | const | continue | default | defer | else | fallthrough | for | func | go | goto | if | import | interface | map | package | range | return | select | struct | switch | type | var)
+	fail "\"$name\" is a Go keyword, which the type's package, internal/fetch/$name, cannot be named" ;;
 esac
 
 [ -f internal/fetch/requesttype.go ] && [ -f tools/request-type-tags.sh ] || fail "run it from the repository root"
-[ ! -e "internal/fetch/requesttype_${name}.go" ] || fail "the request type \"$name\" is in the tree already: internal/fetch/requesttype_${name}.go"
+for file in "internal/fetch/requesttype_${name}.go" "internal/requesttypes/${name}.go"; do
+	[ ! -e "$file" ] || fail "the request type \"$name\" is in the tree already: $file"
+done
+[ ! -e "internal/fetch/${name}" ] || fail "internal/fetch/${name} exists already, a package the type's would be"
 
 first=$(printf '%s' "$name" | cut -c1 | tr 'a-z' 'A-Z')
 rest=$(printf '%s' "$name" | cut -c2-)
@@ -111,7 +118,7 @@ a | an) a="$articleGiven" ;;
 *) fail "the article is \"a\" or \"an\", not \"$articleGiven\"" ;;
 esac
 A=$(printf '%s' "$a" | sed 's/^a/A/')
-for file in "docs/${NAME}.md" "internal/fetch/requesttype_${name}_test.go" "internal/exporter/requesttype_${name}_test.go" \
+for file in "docs/${NAME}.md" "internal/exporter/requesttype_${name}_test.go" \
 	"test/repository/schemakeys_${name}_test.go" "test/repository/schemakeys_${name}rows_test.go"; do
 	[ ! -e "$file" ] || fail "$file exists already"
 done
@@ -173,40 +180,50 @@ else
 	constraint="//go:build !select_request_types || request_type_${name}"
 fi
 
-# --- internal/fetch/requesttype_<name>.go -----------------------------------
+# --- internal/fetch/<name>/<name>.go and internal/requesttypes/<name>.go ----
 
+mkdir -p "internal/fetch/${name}"
 {
 	printf '%s\n\n' "$constraint"
 	fill <<'EOF'
-package fetch
+package requesttypes
+
+import _ "github.com/eenchev/prometheus-universal-exporter/internal/fetch/@name@"
+EOF
+} >"internal/requesttypes/${name}.go"
+
+{
+	fill <<'EOF'
+package @name@
 
 import (
 	"context"
 	"errors"
 	"net/http"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // The @name@ request type reads TODO(@name@): say what the type reads, what
 // a collector writes, what its target is, what a scrape sends and what the
 // answer handed to the decoder is, and why the type does what it does, as
-// the comment opening each other requesttype_<name>.go does.
+// the comment opening each other request type's file does.
 //
 //	request:
 //	  type: @name@
 
 // @Title@Config is @a@ @name@ collector's own request keys, those no other type
 // takes, each a field with its yaml key, which a collector's request holds
-// in Own (requestkeys.go); a key several types take is one of
+// in Own (model.RequestConfig); a key several types take is one of
 // model.RequestConfig's common part, and goes in Fields instead.
 // TODO(@name@): the keys, and, once there are any, an accessor reading them
 // from a collector, as tcpRequest reads TCPConfig's.
 type @Title@Config struct{}
 
 func init() {
-	RegisterRequestType(&RequestType{
-		Name: RequestType@Title@,
+	fetch.RegisterRequestType(&fetch.RequestType{
+		Name: fetch.RequestType@Title@,
 		// Fields are the keys of model.RequestConfig's common part the
 		// type takes, such as tls, max_response_bytes, allowed_targets and
 		// denied_targets. TODO(@name@)
@@ -217,7 +234,7 @@ func init() {
 		// and TargetFields the keys a static target's request may set: the
 		// timeout and the param_<name> parameters, which every type takes,
 		// until the type has more. TODO(@name@)
-		Overrides:    []string{"timeout", PathParamPrefix},
+		Overrides:    []string{"timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout"},
 		Requester:    @name@Requester{},
 		// TargetHint names what a target of the type is and shows its
@@ -230,12 +247,12 @@ func init() {
 		// uses, naming where a placeholder can stand: the label values
 		// alone until a key of the type takes one, which joins them here
 		// and in Templates. TODO(@name@)
-		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return UnusedParamsIn(c, unused, "its label values")
+		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
+			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},
 		// The optional hooks and the settings of what the rest of the
 		// exporter knows of the type are left at their zero values, which
-		// say the type has none of them (RequestType): Stage, the stage
+		// say the type has none of them (fetch.RequestType): Stage, the stage
 		// named in logs, "http" unset; JSONAnswer, Decoder, Rows and
 		// FileExtensions, how its answer is decoded; Families, its own
 		// self-metric families; SchemaRule, its required keys in the
@@ -263,7 +280,7 @@ func (@name@Requester) Validate(*model.Collector) error { return nil }
 // Fetch performs one request of @a@ @name@ collector. TODO(@name@): reach the
 // target through the target policy, within ctx's deadline, and hand the
 // answer back as an HTTPResponse, held to the response limit.
-func (@name@Requester) Fetch(_ context.Context, _ string, _ *model.Collector, _ RequestOverrides, _ http.Header) (*HTTPResponse, error) {
+func (@name@Requester) Fetch(_ context.Context, _ string, _ *model.Collector, _ fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	return nil, errNotImplemented@Title@
 }
 
@@ -274,13 +291,13 @@ func (@name@Requester) CheckTarget(*model.Collector, string, bool) error { retur
 
 // Label is the url label of @a@ @name@ request. TODO(@name@): the target as
 // the verbose self-metrics label it, without credentials.
-func (@name@Requester) Label(target string, _ *model.Collector, _ RequestOverrides) (string, error) {
+func (@name@Requester) Label(target string, _ *model.Collector, _ fetch.RequestOverrides) (string, error) {
 	return target, nil
 }
 
 // Method is the http_method label of @a@ @name@ request. TODO(@name@): what a
 // scrape does, in capitals, as tlscert's HANDSHAKE.
-func (@name@Requester) Method(*model.Collector, RequestOverrides) string { return "" }
+func (@name@Requester) Method(*model.Collector, fetch.RequestOverrides) string { return "" }
 
 // Display renders @a@ @name@ target for logs and labels. TODO(@name@): without
 // credentials.
@@ -288,26 +305,26 @@ func (@name@Requester) Display(target string) string { return target }
 
 // @name@KeyRules is what the configuration schema says of the type's own
 // keys beyond their Go types, by the path of each under the request block
-// (RequestType.KeyRules). TODO(@name@): each key's description, and its
+// (fetch.RequestType.KeyRules). TODO(@name@): each key's description, and its
 // pattern, bounds or allowed values.
 func @name@KeyRules() map[string]map[string]any {
 	return map[string]map[string]any{}
 }
 EOF
-} >"internal/fetch/requesttype_${name}.go"
+} >"internal/fetch/${name}/${name}.go"
 
-# --- internal/fetch/requesttype_<name>_test.go ------------------------------
+# --- internal/fetch/<name>/<name>_test.go -----------------------------------
 
 {
-	printf '%s\n\n' "$constraint"
 	fill <<'EOF'
-package fetch
+package @name@
 
 import (
 	"context"
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -318,27 +335,17 @@ import (
 // Until the @name@ type is written, a collector of it validates, and its
 // scrape fails, saying the type is not implemented yet.
 func Test@A@@Title@CollectorIsNotImplementedYet(t *testing.T) {
-	c := &model.Collector{Name: "@name@", Request: model.RequestConfig{Type: RequestType@Title@}}
-	if err := ValidateRequest(c); err != nil {
+	c := &model.Collector{Name: "@name@", Request: model.RequestConfig{Type: fetch.RequestType@Title@}}
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
-	_, err := FetchCollector(context.Background(), "target", c, RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), "target", c, fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), errNotImplemented@Title@.Error()) {
 		t.Fatalf("err=%v, want %v", err, errNotImplemented@Title@)
 	}
 }
 EOF
-	if [ -n "$optin" ]; then
-		fill <<'EOF'
-
-// The keys the opt-in @name@ type takes that no type of a default build does
-// are listed (optInRequestKeys, optInTargetKeys).
-func TestThe@Title@TypesOptInKeysAreListed(t *testing.T) {
-	checkOptInRequestKeys(t, RequestType@Title@)
-}
-EOF
-	fi
-} >"internal/fetch/requesttype_${name}_test.go"
+} >"internal/fetch/${name}/${name}_test.go"
 
 # --- internal/exporter/requesttype_<name>_test.go ---------------------------
 
@@ -803,7 +810,7 @@ done
 
 # The pages whose Static targets section names the keys a target of the type
 # may set.
-rewrite test/repository/docfacts_test.go awk -v entry="		{\"docs/${NAME}.md\", \"internal/fetch/requesttype_${name}.go\"}," '
+rewrite test/repository/docfacts_test.go awk -v entry="		{\"docs/${NAME}.md\", \"internal/fetch/${name}/${name}.go\"}," '
 	/^func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet\(/ { inTest = 1 }
 	inTest && $0 == "	} {" { print entry; inTest = 0 }
 	{ print }
@@ -835,11 +842,11 @@ The ${name} request type is in the tree$([ -n "$optin" ] && printf ', opt-in'), 
 marked TODO(${name}) (grep -rn 'TODO(${name})' .), which
 TestNoScaffoldPlaceholderIsLeftInTheTree fails on until it is gone:
 
-  1. The logic: internal/fetch/requesttype_${name}.go, its keys in ${Title}Config
+  1. The logic: internal/fetch/${name}/${name}.go, its keys in ${Title}Config
      with their KeyRules, Fields, Overrides, TargetFields, the Requester's
      methods and the hooks the type has; then make schemas again.
   2. Its tests, in place of the not-implemented ones in
-     internal/fetch/requesttype_${name}_test.go and
+     internal/fetch/${name}/${name}_test.go and
      internal/exporter/requesttype_${name}_test.go, against a stand-in of what
      it reads, and a row of ${name}SchemaKeys (test/repository/schemakeys_${name}*)
      for each key the schema holds to allowed values, a pattern or a length.

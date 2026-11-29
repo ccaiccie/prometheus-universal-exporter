@@ -170,8 +170,11 @@ even when what it checks is a transform or a request type.
 ### How a request type is registered
 
 A request type registers a `fetch.RequestType` from the `init` function of
-its `internal/fetch/requesttype_<name>.go`, under the build constraint that
-decides whether a build includes it. The registration holds everything that
+its package, `internal/fetch/<name>`, whose files carry no build tag;
+`internal/requesttypes/<name>.go` imports the package under the build
+constraint that decides whether a build includes it. A type that is not yet
+a package of its own registers from its `internal/fetch/requesttype_<name>.go`,
+under that constraint. The registration holds everything that
 the exporter knows about the type. The rest of the exporter reads it from
 the registry, `fetch.RequestTypes`, instead of naming the type: nothing in
 package `main`, `internal/config`, `internal/decode`, `internal/exporter` or
@@ -517,8 +520,10 @@ make new-request-type NAME=uuid GO_NAME=UUID ARTICLE=a        # its article give
 
 runs `tools/new-request-type.sh`, written in POSIX `sh`, `sed` and `awk` as
 macOS has them. Before it writes anything, it refuses a name that is not
-lowercase letters and digits starting with a letter, or that is already a
-type in the tree.
+lowercase letters and digits starting with a letter, that is already a
+type in the tree, that is a Go keyword, or that is the name of a package
+within `internal/fetch` already, as `fastcgi` is: the type's package takes
+the name.
 
 - **`GO_NAME`** is how the type's Go identifiers spell the name:
   `RequestType<GoName>`, `<GoName>Config` and its tests' names. It is the
@@ -542,8 +547,10 @@ type in the tree.
 
 For a new name it writes:
 
-- `internal/fetch/requesttype_<name>.go`, under the type's build constraint
-  (only the tag of an opt-in type), with the registration: a
+- the type's package, `internal/fetch/<name>/<name>.go`, with no build tag,
+  and `internal/requesttypes/<name>.go`, which imports it under the type's
+  build constraint (only the tag of an opt-in type). The package holds the
+  registration: a
   `<name>Requester` whose `Validate` and `CheckTarget` accept anything and
   whose `Fetch` answers `the <name> request type is not implemented yet`; an
   empty `<Name>Config` given as `Config`, with its `KeyRules`; empty
@@ -551,12 +558,13 @@ For a new name it writes:
   `Overrides`, and `timeout` as `TargetFields`; an `UnusedParams` that names
   only the label values; and every other hook and setting at its zero value,
   each with a comment saying what it is.
-- The tests, under the same constraint:
-  - `internal/fetch/requesttype_<name>_test.go`, whose test checks that a
+- The tests:
+  - `internal/fetch/<name>/<name>_test.go`, whose test checks that a
     collector of the type validates and that its scrape fails as not
-    implemented, and, for an opt-in type, checks its `optInRequestKeys`;
-  - `internal/exporter/requesttype_<name>_test.go`, a probe of a collector
-    with a python transform that fails in the same way;
+    implemented (an opt-in type's `optInRequestKeys` are checked by
+    `TestTheOptInTypesKeysAreListed`, of every opt-in type of a build);
+  - under the type's constraint, `internal/exporter/requesttype_<name>_test.go`,
+    a probe of a collector with a python transform that fails in the same way;
   - the type's table of schema rows, empty, with its check
     (`test/repository/schemakeys_<name>_test.go`, and for an opt-in type its
     rows in `schemakeys_<name>rows_test.go`, which the default build
@@ -1322,14 +1330,15 @@ constraint, so every build runs them.
 
 Every request type in the tree is in the default build. A type may instead
 be opt-in, for a type whose libraries few deployments want in the binary.
-`make new-request-type NAME=<name> OPT_IN=1` makes one, which lives in its
-`internal/fetch/requesttype_<name>.go` under its own tag only,
+`make new-request-type NAME=<name> OPT_IN=1` makes one, whose package
+`internal/requesttypes/<name>.go` imports under its own tag only,
 
 ```go
 //go:build request_type_<name>
 ```
 
-as do the files that only it needs and its tests. A build therefore includes
+as an opt-in type still within `internal/fetch` has its
+`requesttype_<name>.go`, the files that only it needs and its tests. A build therefore includes
 it only when its tag is given.
 
 - `sh tools/request-type-tags.sh '' '' <name>`, from the third argument,
