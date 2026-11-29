@@ -1,8 +1,10 @@
-//go:build request_type_kafka
+package kafka
 
-package fetch
+import (
+	"fmt"
 
-import "fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+)
 
 // consumerGroups asks a coordinator, by ConsumerGroupDescribe v0 (Kafka 3.7
 // on), the state and members of the groups at indexes that DescribeGroups
@@ -68,7 +70,7 @@ func consumerGroups(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int) erro
 			if said == "" {
 				said = kafkaError(code)
 			}
-			g.Error = fmt.Sprintf("describing group %q: %s", name, BrokerSaid(said))
+			g.Error = fmt.Sprintf("describing group %q: %s", name, fetch.BrokerSaid(said))
 			continue
 		}
 		g.State, g.Members = &state, &members

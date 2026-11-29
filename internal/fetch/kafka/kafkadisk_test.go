@@ -1,6 +1,4 @@
-//go:build request_type_kafka
-
-package fetch
+package kafka
 
 import (
 	"slices"

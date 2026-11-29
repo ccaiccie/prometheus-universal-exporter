@@ -1,4 +1,4 @@
-//go:build request_type_kafka && (!select_request_types || request_type_s3file)
+//go:build !select_request_types || request_type_s3file
 
 package fetch
 
@@ -29,12 +29,13 @@ import (
 // signers make it; a scrape makes one and uses it at once.
 const kafkaMSKExpiry = "900"
 
-// kafkaAWSBuilt says this build has the AWS_MSK_IAM login.
-func kafkaAWSBuilt() error { return nil }
+// KafkaAWSBuilt says this build has the AWS_MSK_IAM login of a kafka
+// collector: nil, as the build has the AWS SDK (s3file's).
+func KafkaAWSBuilt() error { return nil }
 
-// kafkaMSKToken is the token of an AWS_MSK_IAM login for region, "" for
-// the one the SDK's configuration says.
-func kafkaMSKToken(ctx context.Context, region string) (string, error) {
+// KafkaMSKToken is the token of an AWS_MSK_IAM login for region, "" for
+// the one the SDK's configuration says, made by the client userAgent names.
+func KafkaMSKToken(ctx context.Context, region, userAgent string) (string, error) {
 	cfg, err := sigV4Configuration(ctx, region)
 	if errors.Is(err, errNoAWSRegion) {
 		return "", errors.New("no AWS region is known for the AWS_MSK_IAM login; set request.aws_region, or AWS_REGION")
@@ -53,7 +54,7 @@ func kafkaMSKToken(ctx context.Context, region string) (string, error) {
 		return "", fmt.Errorf("the AWS_MSK_IAM login's region %q: %w", cfg.Region, err)
 	}
 	empty := sha256.Sum256(nil)
-	signed, _, err := v4.NewSigner().PresignHTTP(ctx, credentials, req, hex.EncodeToString(empty[:]), "kafka-cluster", cfg.Region, sigV4Now().UTC())
+	signed, _, err := v4.NewSigner().PresignHTTP(ctx, credentials, req, hex.EncodeToString(empty[:]), "kafka-cluster", cfg.Region, SigV4Now().UTC())
 	if err != nil {
 		return "", fmt.Errorf("signing the AWS_MSK_IAM login's token: %w", err)
 	}
@@ -64,7 +65,7 @@ func kafkaMSKToken(ctx context.Context, region string) (string, error) {
 	// The broker logs the client that made the token by its User-Agent,
 	// which is not signed.
 	params := presigned.Query()
-	params.Set("User-Agent", kafkaClientID)
+	params.Set("User-Agent", userAgent)
 	presigned.RawQuery = params.Encode()
 	return base64.RawURLEncoding.EncodeToString([]byte(presigned.String())), nil
 }

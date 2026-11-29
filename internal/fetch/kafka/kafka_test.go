@@ -1,6 +1,4 @@
-//go:build request_type_kafka
-
-package fetch
+package kafka
 
 import (
 	"context"
@@ -16,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -54,12 +53,12 @@ func kafkaCluster3(t *testing.T, secure bool) *kafkatest.Cluster {
 // kafkaCollector is a validated kafka collector, changed by edit first.
 func kafkaCollector(t *testing.T, edit func(*model.Collector, *KafkaConfig)) *model.Collector {
 	t.Helper()
-	c, own := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: RequestTypeKafka}}, KafkaConfig{}
+	c, own := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: fetch.RequestTypeKafka}}, KafkaConfig{}
 	if edit != nil {
 		edit(c, &own)
 	}
 	c.Request.Own = own
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -78,7 +77,7 @@ func kafkaDoc(t *testing.T, c *model.Collector, target string) (kafkaDocument, e
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := FetchCollector(ctx, target, c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		return kafkaDocument{}, err
 	}
@@ -115,9 +114,9 @@ func kafkaJSON(t *testing.T, v any) string {
 // negative.
 func TestAKafkaScrapeReadsTheCluster(t *testing.T) {
 	k := kafkaCluster3(t, false)
-	ctx, trace := WithRequestTrace(context.Background())
+	ctx, trace := fetch.WithRequestTrace(context.Background())
 	c := kafkaCollector(t, nil)
-	resp, err := FetchCollector(ctx, k.Brokers[0].Addr, c, RequestOverrides{Timeout: 10 * time.Second}, nil)
+	resp, err := fetch.FetchCollector(ctx, k.Brokers[0].Addr, c, fetch.RequestOverrides{Timeout: 10 * time.Second}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +159,7 @@ func TestAKafkaScrapeReadsTheCluster(t *testing.T) {
 	if len(requests) != 1 || requests[0].Method != "METADATA" || requests[0].URL != "kafka://"+k.Brokers[0].Addr || requests[0].Outcome != "3 brokers, 2 topics, 3 groups" {
 		t.Errorf("traced %+v", requests)
 	}
-	if method, stage := RequestMethodFor(c, RequestOverrides{}), FetchStage(c); method != "METADATA" || stage != "kafka" {
+	if method, stage := fetch.RequestMethodFor(c, fetch.RequestOverrides{}), fetch.FetchStage(c); method != "METADATA" || stage != "kafka" {
 		t.Errorf("method %q, stage %q", method, stage)
 	}
 	asked := k.Asked()
@@ -376,7 +375,7 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 		}
 	}
 	denied := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
-	if _, err := kafkaDoc(t, denied, k.Brokers[0].Addr); !errors.Is(err, ErrTargetRefused) {
+	if _, err := kafkaDoc(t, denied, k.Brokers[0].Addr); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("a refused target: %v", err)
 	}
 	if _, err := kafkaDoc(t, kafkaCollector(t, nil), k.Brokers[2].Addr); err == nil || !strings.Contains(err.Error(), "connecting to "+k.Brokers[2].Addr) {
@@ -419,7 +418,7 @@ func TestAKafkaScrapeRefusesWhatIsNotKafka21(t *testing.T) {
 	mute := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if _, err := FetchCollector(ctx, mute.Addr, kafkaCollector(t, nil), RequestOverrides{}, nil); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := fetch.FetchCollector(ctx, mute.Addr, kafkaCollector(t, nil), fetch.RequestOverrides{}, nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a broker that says nothing: %v", err)
 	}
 }
@@ -477,12 +476,12 @@ func TestAKafkaScrapeIsBounded(t *testing.T) {
 func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 	c := kafkaCollector(t, nil)
 	for _, target := range []string{"", "http://kafka.example.com", "kafka.example.com/path", "user@kafka.example.com", "kafka.example.com:0"} {
-		if err := CheckTarget(c, target, false); err == nil {
+		if err := fetch.CheckTarget(c, target, false); err == nil {
 			t.Errorf("target %q was taken", target)
 		}
 	}
 	for target, label := range map[string]string{"Kafka.example.com": "kafka://kafka.example.com:9092", "kafka://10.0.0.1:9094": "kafka://10.0.0.1:9094", "tls://b1.example.com:9093": "tls://b1.example.com:9093"} {
-		if got, err := RequestLabelFor(target, c, RequestOverrides{}); err != nil || got != label {
+		if got, err := fetch.RequestLabelFor(target, c, fetch.RequestOverrides{}); err != nil || got != label {
 			t.Errorf("target %q: label %q, %v; want %q", target, got, err, label)
 		}
 	}
@@ -514,21 +513,21 @@ func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 		},
 	} {
 		own := KafkaConfig{}
-		c := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: RequestTypeKafka}}
+		c := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: fetch.RequestTypeKafka}}
 		edit(c, &own)
 		c.Request.Own = own
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), want) {
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err=%v, want %q", err, want)
 		}
 	}
 	// The cloud metadata service is refused with neither list set.
-	if _, err := kafkaDoc(t, kafkaCollector(t, nil), "169.254.169.254:9092"); !errors.Is(err, ErrTargetRefused) {
+	if _, err := kafkaDoc(t, kafkaCollector(t, nil), "169.254.169.254:9092"); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("the metadata service: %v", err)
 	}
 	missing := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) {
 		c.Request.BearerTokenFile = filepath.Join(t.TempDir(), "none")
 	})
-	if warnings := FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.bearer_token_file") {
+	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.bearer_token_file") {
 		t.Errorf("warnings %v", warnings)
 	}
 }

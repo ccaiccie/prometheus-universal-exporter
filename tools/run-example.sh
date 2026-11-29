@@ -23,7 +23,8 @@
 # keeps from being shipped.
 #
 # The opt-in request types an example needs are those of the tree,
-# internal/fetch/requesttype_<name>.go built under request_type_<name> alone,
+# internal/requesttypes/<name>.go, or internal/fetch/requesttype_<name>.go,
+# built under request_type_<name> alone,
 # that a YAML file of the example names on a line `type: <name>`: no decoder,
 # transform or metric type shares a name with a request type, so the line is
 # a request's. Run it from the repository root.
@@ -207,8 +208,9 @@ opt-in-types)
 	config=$(printf '%s\n' "$line" | cut -f2)
 	files=$(config_files "$config")
 	types=$(printf '%s' "${3:-}" | tr ',' ' ')
-	for source in internal/fetch/requesttype_*.go; do
-		name=${source#internal/fetch/requesttype_}
+	for source in internal/fetch/requesttype_*.go internal/requesttypes/*.go; do
+		name=${source##*/}
+		name=${name#requesttype_}
 		name=${name%.go}
 		case "$name" in *_test) continue ;; esac
 		grep -qx "//go:build request_type_${name}" "$source" || continue

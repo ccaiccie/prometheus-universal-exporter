@@ -1,6 +1,6 @@
-//go:build request_type_kafka && (!select_request_types || request_type_s3file)
+//go:build !select_request_types || request_type_s3file
 
-package fetch
+package kafka
 
 import (
 	"crypto/hmac"
@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -32,15 +32,13 @@ func kafkaAWSEnvironment(t *testing.T, region string) {
 		t.Setenv(name, value)
 	}
 	reset := func() {
-		sigV4Configs.Lock()
-		sigV4Configs.loaded = map[string]*aws.Config{}
-		sigV4Configs.Unlock()
+		fetch.ForgetSigV4Configs()
 	}
 	reset()
 	at := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	sigV4Now = func() time.Time { return at }
+	fetch.SigV4Now = func() time.Time { return at }
 	t.Cleanup(func() {
-		sigV4Now = time.Now
+		fetch.SigV4Now = time.Now
 		reset()
 	})
 }
@@ -187,10 +185,10 @@ func TestTheRegionOfAnMSKLogin(t *testing.T) {
 		},
 	} {
 		own := KafkaConfig{}
-		c := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: RequestTypeKafka}}
+		c := &model.Collector{Name: "kafka", Request: model.RequestConfig{Type: fetch.RequestTypeKafka}}
 		edit(c, &own)
 		c.Request.Own = own
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), want) {
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err=%v, want %q", err, want)
 		}
 	}

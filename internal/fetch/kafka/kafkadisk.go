@@ -1,6 +1,4 @@
-//go:build request_type_kafka
-
-package fetch
+package kafka
 
 import (
 	"errors"
@@ -8,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The disk a cluster takes and its topics' settings, each asked only when
@@ -200,7 +200,7 @@ func (k *kafkaCluster) configs(boot *kafkaConn, doc *kafkaDocument, failed func(
 			if said == "" {
 				said = kafkaError(code)
 			}
-			refused = append(refused, fmt.Sprintf("describing the settings of topic %q: %s", topic, BrokerSaid(said)))
+			refused = append(refused, fmt.Sprintf("describing the settings of topic %q: %s", topic, fetch.BrokerSaid(said)))
 			continue
 		}
 		t := &doc.Topics[i]

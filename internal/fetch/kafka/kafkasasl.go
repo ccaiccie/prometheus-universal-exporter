@@ -1,6 +1,4 @@
-//go:build request_type_kafka
-
-package fetch
+package kafka
 
 import (
 	"crypto/hmac"
@@ -13,6 +11,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The SASL logins of a kafka scrape. After ApiVersions, a connection asks
@@ -25,7 +25,7 @@ import (
 //     it, and check that the broker knows it too (RFC 5802, RFC 7677);
 //   - OAUTHBEARER sends a token (RFC 7628), read from bearer_token_file;
 //   - AWS_MSK_IAM sends, as OAUTHBEARER, a token signed with the AWS
-//     credentials the SDK finds, as Amazon MSK takes (kafkaawsiam.go).
+//     credentials the SDK finds, as Amazon MSK takes (internal/fetch/kafkaawsiam.go).
 
 // The mechanisms, as request.sasl_mechanism and Kafka write them.
 const (
@@ -89,9 +89,9 @@ func (c *kafkaConn) login(l kafkaLogin, authenticateVersion int16) error {
 		return fmt.Errorf("%s takes no SASL login on this listener (%s): leave request.username, password_file and bearer_token_file out, or reach a listener that takes one", c.broker, kafkaError(code))
 	case code != 0:
 		if wire != l.mechanism {
-			return fmt.Errorf("%s does not take the SASL mechanism %s, which %s logs in with (%s); it takes %s: reach the listener of IAM's logins, port 9098 on MSK", c.broker, wire, l.mechanism, kafkaError(code), BrokerSaid(strings.Join(enabled, ", ")))
+			return fmt.Errorf("%s does not take the SASL mechanism %s, which %s logs in with (%s); it takes %s: reach the listener of IAM's logins, port 9098 on MSK", c.broker, wire, l.mechanism, kafkaError(code), fetch.BrokerSaid(strings.Join(enabled, ", ")))
 		}
-		return fmt.Errorf("%s does not take the SASL mechanism %s (%s); it takes %s: set request.sasl_mechanism to one of them", c.broker, l.mechanism, kafkaError(code), BrokerSaid(strings.Join(enabled, ", ")))
+		return fmt.Errorf("%s does not take the SASL mechanism %s (%s); it takes %s: set request.sasl_mechanism to one of them", c.broker, l.mechanism, kafkaError(code), fetch.BrokerSaid(strings.Join(enabled, ", ")))
 	}
 	authenticate := func(message []byte) ([]byte, error) {
 		w := kafkaWriter{}
@@ -113,7 +113,7 @@ func (c *kafkaConn) login(l kafkaLogin, authenticateVersion int16) error {
 			if said == "" {
 				said = kafkaError(code)
 			}
-			return nil, fmt.Errorf("%s refused the %s login of %s: %s", c.broker, l.mechanism, kafkaLoginName(l), BrokerSaid(said))
+			return nil, fmt.Errorf("%s refused the %s login of %s: %s", c.broker, l.mechanism, kafkaLoginName(l), fetch.BrokerSaid(said))
 		}
 		return answer, nil
 	}
@@ -131,7 +131,7 @@ func (c *kafkaConn) login(l kafkaLogin, authenticateVersion int16) error {
 		// 3.2.2); the client ends the exchange with %x01, which the broker
 		// then fails.
 		_, _ = authenticate([]byte{1})
-		return fmt.Errorf("%s refused the %s login of %s: %s", c.broker, l.mechanism, kafkaLoginName(l), BrokerSaid(string(answer)))
+		return fmt.Errorf("%s refused the %s login of %s: %s", c.broker, l.mechanism, kafkaLoginName(l), fetch.BrokerSaid(string(answer)))
 	}
 	return c.scram(l, authenticate)
 }
@@ -169,7 +169,7 @@ func (c *kafkaConn) scram(l kafkaLogin, authenticate func([]byte) ([]byte, error
 	iterations, roundsErr := strconv.Atoi(rounds)
 	switch {
 	case fields["e"] != "":
-		return fmt.Errorf("%s refused the %s login of %q: %s", c.broker, l.mechanism, l.username, BrokerSaid(fields["e"]))
+		return fmt.Errorf("%s refused the %s login of %q: %s", c.broker, l.mechanism, l.username, fetch.BrokerSaid(fields["e"]))
 	case !strings.HasPrefix(serverNonce, clientNonce) || len(serverNonce) == len(clientNonce):
 		return fmt.Errorf("%s answered the %s login with a nonce that does not extend the client's, which SCRAM requires", c.broker, l.mechanism)
 	case saltErr != nil || len(salt) == 0 || roundsErr != nil || iterations < 1:
@@ -201,7 +201,7 @@ func (c *kafkaConn) scram(l kafkaLogin, authenticate func([]byte) ([]byte, error
 	}
 	final := kafkaScramFields(string(serverFinal))
 	if final["e"] != "" {
-		return fmt.Errorf("%s refused the %s login of %q: %s", c.broker, l.mechanism, l.username, BrokerSaid(final["e"]))
+		return fmt.Errorf("%s refused the %s login of %q: %s", c.broker, l.mechanism, l.username, fetch.BrokerSaid(final["e"]))
 	}
 	signature, err := base64.StdEncoding.DecodeString(final["v"])
 	if err != nil || subtle.ConstantTimeCompare(signature, mac(mac(salted, "Server Key"), authMessage)) != 1 {

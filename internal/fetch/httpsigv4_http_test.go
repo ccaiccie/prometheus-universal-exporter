@@ -57,8 +57,8 @@ func sigV4Expected(r *http.Request, body []byte, signedHeaders, secret, region, 
 // included; a session token is sent beside it.
 func TestARequestIsSignedForAWS(t *testing.T) {
 	at := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
-	sigV4Now = func() time.Time { return at }
-	t.Cleanup(func() { sigV4Now = time.Now })
+	SigV4Now = func() time.Time { return at }
+	t.Cleanup(func() { SigV4Now = time.Now })
 	var problem atomic.Value
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
