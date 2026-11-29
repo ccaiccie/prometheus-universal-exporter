@@ -169,9 +169,9 @@ func WithSpanTrace(ctx context.Context) (context.Context, *RequestTrace) {
 	return context.WithValue(ctx, RequestTraceKey{}, t), t
 }
 
-// spanTraced reports whether ctx is an exported trip's (WithSpanTrace),
+// SpanTraced reports whether ctx is an exported trip's (WithSpanTrace),
 // whose requests' spans show their phases (TracedRequest.Phases).
-func spanTraced(ctx context.Context) bool {
+func SpanTraced(ctx context.Context) bool {
 	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	return ok && t.spans
 }

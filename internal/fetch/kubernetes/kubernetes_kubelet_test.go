@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_kubernetes
-
-package fetch
+package kubernetes
 
 import (
 	"context"
@@ -21,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -70,7 +69,7 @@ func kubeletDoc(t *testing.T, c *model.Collector) (kubeletDocument, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	resp, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		return kubeletDocument{}, err
 	}
@@ -226,7 +225,7 @@ func TestAKubeletThatDoesNotAnswerIsAmongTheFailed(t *testing.T) {
 	s.Serve("/api/v1/nodes", kubetest.List{Kind: "NodeList", APIVersion: "v1", Items: []map[string]any{kubeletNodeObject(t, "node-0", answering.URL), kubeletNodeObject(t, "node-1", silent.URL)}})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	resp, err := FetchCollector(ctx, "", kubeletCollector(t), RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(ctx, "", kubeletCollector(t), fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

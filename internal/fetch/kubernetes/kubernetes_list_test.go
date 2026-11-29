@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_kubernetes
-
-package fetch
+package kubernetes
 
 import (
 	"context"
@@ -12,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -95,8 +94,8 @@ func TestAThrottledKubernetesListingIsAskedForAgain(t *testing.T) {
 	s.Serve("/apis/apps/v1/namespaces/monitoring/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("monitoring", 3)})
 	c := kubernetesCollector(t, "apps", "deployments")
 	s.Throttle("/apis/apps/v1/namespaces/monitoring/deployments", 2, "0")
-	ctx, trace := WithRequestTrace(context.Background())
-	resp, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +159,7 @@ func TestAKubernetesCollectorsNamespacesAreListedAtOnce(t *testing.T) {
 	})
 	s.HoldFrom(1)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	_, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	cancel()
 	if !errors.Is(err, context.DeadlineExceeded) || len(s.Requests()) != 4 {
 		t.Errorf("with every answer held: %v, %d requests sent, want 4", err, len(s.Requests()))
@@ -191,8 +190,8 @@ func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
 		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	})
-	ctx, trace := WithSpanTrace(context.Background())
-	if _, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil); err != nil {
+	ctx, trace := fetch.WithSpanTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range s.Requests() {
@@ -219,7 +218,7 @@ func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
 			t.Errorf("%s ended %q", r.URL, r.Outcome)
 		}
 	}
-	if !slices.ContainsFunc(requests, func(r TracedRequest) bool { return len(r.Phases) == 3 }) {
+	if !slices.ContainsFunc(requests, func(r fetch.TracedRequest) bool { return len(r.Phases) == 3 }) {
 		t.Errorf("no request made its connection: %+v", requests)
 	}
 }

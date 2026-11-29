@@ -362,7 +362,7 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 				traceHTTPOutcome(ctx, req.Response)
 			}
 			hop := settleRedirect(ctx, req, via)
-			span := propagateTrace(ctx, req.Header, true)
+			span := PropagateTrace(ctx, req.Header, true)
 			TraceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
 			traceSpanID(ctx, span)
 			traceWithheld(ctx, hop.withheld, hop.traceNote())

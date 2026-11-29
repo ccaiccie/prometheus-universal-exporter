@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_kubernetes
-
-package fetch
+package kubernetes
 
 import (
 	"context"
@@ -16,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -66,11 +66,11 @@ func editKubernetes(c *model.Collector, edit func(*KubernetesConfig)) {
 // group.
 func kubernetesCollector(t *testing.T, group, resource string, edit ...func(*model.Collector)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "kube", Request: model.RequestConfig{Type: RequestTypeKubernetes, Own: KubernetesConfig{Group: group, Resource: resource}}}
+	c := &model.Collector{Name: "kube", Request: model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: KubernetesConfig{Group: group, Resource: resource}}}
 	for _, e := range edit {
 		e(c)
 	}
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -81,7 +81,7 @@ func listDoc(t *testing.T, c *model.Collector) (kubernetesDocument, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	resp, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		return kubernetesDocument{}, err
 	}
@@ -281,8 +281,8 @@ func TestAKubernetesPageOverTheLimitIsAskedForAgainSmaller(t *testing.T) {
 		c.Request.MaxResponseBytes = 5000
 		editKubernetes(c, func(r *KubernetesConfig) { r.MaxObjects = 30 })
 	})
-	ctx, trace := WithRequestTrace(context.Background())
-	resp, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,8 +360,8 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 		c.Request.BearerTokenFile = filepath.Join(s.Dir, "token")
 		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
 	})
-	ctx, trace := WithRequestTrace(context.Background())
-	resp, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,16 +372,16 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 	if len(requests) != 1 || requests[0].Method != http.MethodGet || !strings.HasPrefix(requests[0].URL, s.URL+"/apis/cert-manager.io/v1/namespaces/shop/certificates?limit=100") || requests[0].Header.Get("Authorization") != "Bearer token-1" || requests[0].Outcome != "200 OK" {
 		t.Errorf("traced %+v", requests)
 	}
-	if got := RedactHeaderValue("Authorization", requests[0].Header.Get("Authorization")); strings.Contains(got, "token-1") {
+	if got := fetch.RedactHeaderValue("Authorization", requests[0].Header.Get("Authorization")); strings.Contains(got, "token-1") {
 		t.Errorf("a debug report shows the token: %q", got)
 	}
-	if label, err := RequestLabelFor("", c, RequestOverrides{}); err != nil || label != s.URL+"/apis/cert-manager.io/v1/certificates" {
+	if label, err := fetch.RequestLabelFor("", c, fetch.RequestOverrides{}); err != nil || label != s.URL+"/apis/cert-manager.io/v1/certificates" {
 		t.Errorf("label %q, %v", label, err)
 	}
-	if method, stage := RequestMethodFor(c, RequestOverrides{}), FetchStage(c); method != "LIST" || stage != "kubernetes" {
+	if method, stage := fetch.RequestMethodFor(c, fetch.RequestOverrides{}), fetch.FetchStage(c); method != "LIST" || stage != "kubernetes" {
 		t.Errorf("method %q, stage %q", method, stage)
 	}
-	if warnings := FileWarnings(c, nil); len(warnings) != 0 {
+	if warnings := fetch.FileWarnings(c, nil); len(warnings) != 0 {
 		t.Errorf("warnings %v", warnings)
 	}
 	missing := kubernetesCollector(t, "", "pods", func(c *model.Collector) {
@@ -390,13 +390,13 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 		c.Request.TLS.CAFile = filepath.Join(t.TempDir(), "ca.crt")
 		c.Request.BearerTokenFile = filepath.Join(t.TempDir(), "token")
 	})
-	if warnings := FileWarnings(missing, nil); len(warnings) != 2 || !strings.Contains(warnings[0], "request.bearer_token_file") || !strings.Contains(warnings[1], "request.tls") {
+	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 2 || !strings.Contains(warnings[0], "request.bearer_token_file") || !strings.Contains(warnings[1], "request.tls") {
 		t.Errorf("warnings %v", warnings)
 	}
 	if _, err := listDoc(t, missing); err == nil || !strings.Contains(err.Error(), "the token to list pods with") {
 		t.Errorf("a missing token file: %v", err)
 	}
-	if label, _ := RequestLabelFor("", kubernetesCollector(t, "", "pods"), RequestOverrides{}); label != "kubernetes:/api/v1/pods" {
+	if label, _ := fetch.RequestLabelFor("", kubernetesCollector(t, "", "pods"), fetch.RequestOverrides{}); label != "kubernetes:/api/v1/pods" {
 		t.Errorf("the in-cluster label is %q", label)
 	}
 }
@@ -405,18 +405,18 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 // target: it lists what its configuration names.
 func TestAKubernetesCollectorTakesNoTarget(t *testing.T) {
 	c := kubernetesCollector(t, "", "pods")
-	if err := CheckTarget(c, "", false); err != nil {
+	if err := fetch.CheckTarget(c, "", false); err != nil {
 		t.Errorf("no target: %v", err)
 	}
-	if err := CheckTarget(c, " ", true); err != nil {
+	if err := fetch.CheckTarget(c, " ", true); err != nil {
 		t.Errorf("a static target of blanks: %v", err)
 	}
 	for _, static := range []bool{false, true} {
-		if err := CheckTarget(c, "kube-system", static); err == nil || !strings.Contains(err.Error(), "leave") {
+		if err := fetch.CheckTarget(c, "kube-system", static); err == nil || !strings.Contains(err.Error(), "leave") {
 			t.Errorf("static %v: a target taken: %v", static, err)
 		}
 	}
-	if _, err := FetchCollector(context.Background(), "kube-system", c, RequestOverrides{}, nil); err == nil {
+	if _, err := fetch.FetchCollector(context.Background(), "kube-system", c, fetch.RequestOverrides{}, nil); err == nil {
 		t.Error("a scrape with a target listed")
 	}
 }
@@ -511,9 +511,9 @@ func TestAKubernetesCollectorsKeysAreCheckedAtLoad(t *testing.T) {
 		"a path":          {func(r *model.RequestConfig) { r.Path = "/x" }, "request.path, which does not apply"},
 		"allowed_targets": {func(r *model.RequestConfig) { r.AllowedTargets = []string{"10.0.0.0/8"} }, "request.allowed_targets, which does not apply"},
 	} {
-		collector := &model.Collector{Name: "kube", Request: model.RequestConfig{Type: RequestTypeKubernetes, Own: KubernetesConfig{Resource: "pods"}}}
+		collector := &model.Collector{Name: "kube", Request: model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: KubernetesConfig{Resource: "pods"}}}
 		c.edit(&collector.Request)
-		if err := ValidateRequest(collector); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := fetch.ValidateRequest(collector); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want it to say %q", name, err, c.want)
 		}
 	}
@@ -542,9 +542,9 @@ func TestAKubernetesCollectorsKeysAreCheckedAtLoad(t *testing.T) {
 			})
 		},
 	} {
-		collector := &model.Collector{Name: "kube", Request: model.RequestConfig{Type: RequestTypeKubernetes, Own: KubernetesConfig{Resource: "pods"}}}
+		collector := &model.Collector{Name: "kube", Request: model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: KubernetesConfig{Resource: "pods"}}}
 		edit(&collector.Request)
-		if err := ValidateRequest(collector); err != nil {
+		if err := fetch.ValidateRequest(collector); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -562,10 +562,10 @@ func TestADebugReportShowsAKubernetesListingsOwnQuery(t *testing.T) {
 	})
 	raw := "https://10.0.0.1/api/v1/pods?continue=eyJ0b2tlbiI6MX0&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dshop&limit=50"
 	want := "https://10.0.0.1/api/v1/pods?continue=<redacted>&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dshop&limit=50"
-	if got := RedactRequestURL(raw, ConfiguredQuery(c)); got != want {
+	if got := fetch.RedactRequestURL(raw, fetch.ConfiguredQuery(c)); got != want {
 		t.Errorf("shown\n%s\nwant\n%s", got, want)
 	}
-	if got := RedactRequestURL(strings.Replace(raw, "app%3Dshop", "app%3Dother", 1), ConfiguredQuery(c)); !strings.Contains(got, "labelSelector=<redacted>") {
+	if got := fetch.RedactRequestURL(strings.Replace(raw, "app%3Dshop", "app%3Dother", 1), fetch.ConfiguredQuery(c)); !strings.Contains(got, "labelSelector=<redacted>") {
 		t.Errorf("a selector the collector does not write is shown: %s", got)
 	}
 }
@@ -580,8 +580,8 @@ func TestAKubernetesListingCarriesItsTraceparent(t *testing.T) {
 	s.Serve("/apis/apps/v1/namespaces/monitoring/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("monitoring", 150)})
 	c := kubernetesCollector(t, "apps", "deployments")
 	trip := [16]byte{0x0a, 0xf7, 0x65, 0x19, 0x16, 0xcd, 0x43, 0xdd, 0x84, 0x48, 0xeb, 0x21, 0x1c, 0x80, 0x31, 0x9c}
-	ctx, trace := WithSpanTrace(WithTracePropagation(context.Background(), TracePropagation{TraceID: trip, Sampled: true, State: "ot=th:0"}))
-	if _, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil); err != nil {
+	ctx, trace := fetch.WithSpanTrace(fetch.WithTracePropagation(context.Background(), fetch.TracePropagation{TraceID: trip, Sampled: true, State: "ot=th:0"}))
+	if _, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	sent, recorded := s.Requests(), trace.Requests()
@@ -600,14 +600,14 @@ func TestAKubernetesListingCarriesItsTraceparent(t *testing.T) {
 	}
 
 	caller := "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
-	passed := WithTracePropagation(context.Background(), TracePropagation{Parent: caller, ParentState: "vendor=x"})
-	if _, err := FetchCollector(passed, "", c, RequestOverrides{}, nil); err != nil {
+	passed := fetch.WithTracePropagation(context.Background(), fetch.TracePropagation{Parent: caller, ParentState: "vendor=x"})
+	if _, err := fetch.FetchCollector(passed, "", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Requests()[2]; got.Traceparent != caller || got.Tracestate != "vendor=x" {
 		t.Errorf("the caller's context arrives as %q and %q", got.Traceparent, got.Tracestate)
 	}
-	if _, err := FetchCollector(context.Background(), "", c, RequestOverrides{}, nil); err != nil {
+	if _, err := fetch.FetchCollector(context.Background(), "", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Requests()[4]; got.Traceparent != "" || got.Tracestate != "" {
@@ -621,27 +621,24 @@ func TestAKubernetesListingCarriesItsTraceparent(t *testing.T) {
 func TestAKubernetesCollectorReadsItsTokenFromASecretStore(t *testing.T) {
 	s := kubetest.New(t)
 	s.Serve("/api/v1/namespaces/shop/pods", kubetest.List{Kind: "PodList", APIVersion: "v1"})
-	store := &memoryStore{secrets: map[string]SecretDocument{"kube": {Text: " token-1\n"}, "none": {Text: "\n"}}}
-	registerSecretStoreType(&SecretStoreType{Name: "memory", New: func(model.SecretStore, time.Duration) (SecretBackend, error) { return store, nil }})
-	t.Cleanup(func() { delete(secretStoreTypes, "memory") })
-	storesInForce(t, model.SecretStore{Name: "m", Type: "memory"})
+	fetchtest.MemorySecrets(t, "m", map[string]string{"kube": " token-1\n", "none": "\n"})
 	c := kubernetesCollector(t, "", "pods", func(c *model.Collector) {
 		editKubernetes(c, func(r *KubernetesConfig) { r.APIServer, r.Namespaces = s.URL, []string{"shop"} })
 		c.Request.TLS.CAFile = filepath.Join(s.Dir, "ca.crt")
 		c.Request.BearerTokenFile = "secret://m/kube"
 	})
-	ctx, trace := WithRequestTrace(context.Background())
-	if _, err := FetchCollector(ctx, "", c, RequestOverrides{}, nil); err != nil {
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if requests := trace.Requests(); len(requests) != 1 || requests[0].Header.Get("Authorization") != "Bearer token-1" {
 		t.Errorf("traced %+v", requests)
 	}
-	if warnings := FileWarnings(c, nil); len(warnings) != 0 {
+	if warnings := fetch.FileWarnings(c, nil); len(warnings) != 0 {
 		t.Errorf("warnings %v", warnings)
 	}
 	c.Request.BearerTokenFile = "secret://m/none"
-	if _, err := FetchCollector(context.Background(), "", c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "secret://m/none is empty") {
+	if _, err := fetch.FetchCollector(context.Background(), "", c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "secret://m/none is empty") {
 		t.Errorf("an empty secret: %v", err)
 	}
 }

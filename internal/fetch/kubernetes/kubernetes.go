@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_kubernetes
-
-package fetch
+package kubernetes
 
 import (
 	"bytes"
@@ -22,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -118,25 +117,25 @@ func kubernetesShownQuery(c *model.Collector, name, value string) bool {
 		_, err := strconv.ParseUint(value, 10, 31)
 		return err == nil
 	case "labelSelector":
-		return value == own.LabelSelector && writtenAsSent(c, value, "label_selector")
+		return value == own.LabelSelector && fetch.WrittenAsSent(c, value, "label_selector")
 	case "fieldSelector":
-		return value == own.FieldSelector && writtenAsSent(c, value, "field_selector")
+		return value == own.FieldSelector && fetch.WrittenAsSent(c, value, "field_selector")
 	}
 	return false
 }
 
 func init() {
-	RegisterRequestType(&RequestType{
-		Name:         RequestTypeKubernetes,
+	fetch.RegisterRequestType(&fetch.RequestType{
+		Name:         fetch.RequestTypeKubernetes,
 		Fields:       []string{"tls", "bearer_token_file", "max_response_bytes"},
 		Config:       KubernetesConfig{},
 		KeyRules:     kubernetesKeyRules,
-		Overrides:    []string{"timeout", PathParamPrefix},
+		Overrides:    []string{"timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout"},
 		Requester:    kubernetesRequester{},
 		ShownQuery:   kubernetesShownQuery,
-		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return UnusedParamsIn(c, unused, "its label values")
+		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
+			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},
 		SchemaRule:     kubernetesSchemaRule,
 		OptionalTarget: true,
@@ -159,7 +158,7 @@ func (kubernetesRequester) Validate(c *model.Collector) error {
 }
 
 // Fetch performs one request of a kubernetes collector.
-func (kubernetesRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error) {
+func (kubernetesRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error) {
 	return fetchKubernetes(ctx, target, c, overrides, forwarded)
 }
 
@@ -175,12 +174,14 @@ func (kubernetesRequester) CheckTarget(c *model.Collector, target string, static
 }
 
 // Label is the url label of a kubernetes request.
-func (kubernetesRequester) Label(_ string, c *model.Collector, _ RequestOverrides) (string, error) {
+func (kubernetesRequester) Label(_ string, c *model.Collector, _ fetch.RequestOverrides) (string, error) {
 	return kubernetesLabel(c), nil
 }
 
 // Method is the http_method label of a kubernetes request.
-func (kubernetesRequester) Method(*model.Collector, RequestOverrides) string { return kubernetesMethod }
+func (kubernetesRequester) Method(*model.Collector, fetch.RequestOverrides) string {
+	return kubernetesMethod
+}
 
 // Display renders a kubernetes target for logs and labels.
 func (kubernetesRequester) Display(target string) string {
@@ -398,10 +399,10 @@ type kubernetesConnection struct {
 // the secret's when the key holds a reference to a secret store, as every
 // credential file may (secretstore.go). An empty one is refused either way.
 func kubernetesToken(file string) (string, error) {
-	if !IsSecretReference(file) {
+	if !fetch.IsSecretReference(file) {
 		return kubeapi.ReadToken(file)
 	}
-	token, err := ReadCredentialFile(file)
+	token, err := fetch.ReadCredentialFile(file)
 	if err == nil && token == "" {
 		err = fmt.Errorf("%s is empty", strings.TrimSpace(file))
 	}
@@ -487,7 +488,7 @@ const kubernetesThrottleWait = time.Second
 const lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
 
 // fetchKubernetes lists a scrape's objects and answers them as JSON.
-func fetchKubernetes(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
+func fetchKubernetes(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
 	if strings.TrimSpace(target) != "" {
 		return nil, fmt.Errorf("target %q is not taken: a kubernetes collector lists what its configuration names", target)
@@ -517,11 +518,11 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 		}
 	}
 	// The deadline of the scrape bounds the listing, every page of it.
-	client, err := HTTPClient(TransportSettings{TLS: conn.tls}, false, 0)
+	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: conn.tls}, false, 0)
 	if err != nil {
 		return nil, fmt.Errorf("the API server's CA or the client certificate: %w", err)
 	}
-	limit := ResponseLimit(c)
+	limit := fetch.ResponseLimit(c)
 	l := &kubernetesListing{c: c, conn: conn, client: client, token: token, limit: limit, maxObjects: kubernetesMaxObjects(c), items: make([][]json.RawMessage, len(namespaces))}
 	err = kubernetesEach(ctx, len(namespaces), func(ctx context.Context, i int) error {
 		if err := l.list(ctx, i, namespaces[i]); err != nil {
@@ -544,7 +545,7 @@ func fetchKubernetes(ctx context.Context, target string, c *model.Collector, ove
 	if int64(len(body)) > limit {
 		return nil, model.MarkError(fmt.Errorf("the document of the listing of %s is %d bytes, more than the response limit, %d bytes; narrow the listing, or raise max_response_bytes", kubernetesRequest(c).Resource, len(body), limit), model.ErrLimitExceeded)
 	}
-	return JSONBody(body, target, c, start), nil
+	return fetch.JSONBody(body, target, c, start), nil
 }
 
 // kubernetesEach runs do for 0 to n-1, kubernetesConcurrency at a time. The
@@ -563,7 +564,7 @@ func kubernetesEach(ctx context.Context, n int, do func(ctx context.Context, i i
 	)
 	turns := make(chan struct{}, kubernetesConcurrency)
 	started := 0
-	var panicked GoroutinePanics
+	var panicked fetch.GoroutinePanics
 	for i := range n {
 		select {
 		case turns <- struct{}{}:
@@ -706,14 +707,14 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 		// traceparent (its APIServerTracing), so its spans become children
 		// of the request's. No header of the request comes from the
 		// operator, so there is none to leave unchanged.
-		span := propagateTrace(ctx, req.Header, false)
-		at := TraceRequestAt(ctx, req.Method, req.URL.String(), req.Header, "", false)
-		at.spanID(span)
-		var trip *tripTrace
-		if at.t != nil && spanTraced(ctx) {
-			trip = newTripTrace(ctx, time.Now())
-			trip.at = &at
-			req = req.WithContext(httptrace.WithClientTrace(req.Context(), trip.hooks()))
+		span := fetch.PropagateTrace(ctx, req.Header, false)
+		at := fetch.TraceRequestAt(ctx, req.Method, req.URL.String(), req.Header, "", false)
+		at.RecordSpanID(span)
+		var trip *fetch.TripTrace
+		if at.Traced() && fetch.SpanTraced(ctx) {
+			trip = fetch.NewTripTrace(ctx, time.Now())
+			trip.At = &at
+			req = req.WithContext(httptrace.WithClientTrace(req.Context(), trip.Hooks()))
 		}
 		return req, kubeapi.Sent{
 			// kubeapi tells a request that got no answer by this
@@ -721,12 +722,12 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 			Answered: func(outcome string) {
 				failed := strings.HasPrefix(outcome, "error: ")
 				if failed {
-					trip.recordPhases()
+					trip.RecordPhases()
 				}
 				at.Outcome(outcome, failed)
 			},
 			Waiting: func(wait time.Duration, why string) {
-				at.wait(fmt.Sprintf("then waited %s, as the answer's Retry-After asked", shownWait(wait)))
+				at.RecordWait(fmt.Sprintf("then waited %s, as the answer's Retry-After asked", fetch.ShownWait(wait)))
 			},
 		}
 	}
@@ -743,7 +744,7 @@ func kubernetesRetry(ctx context.Context, answer *kubeapi.StatusError, header ht
 	}
 	wait := kubernetesThrottleWait
 	if value := strings.TrimSpace(header.Get("Retry-After")); value != "" {
-		if asked, ok := parseRetryAfter(value, time.Now()); ok {
+		if asked, ok := fetch.ParseRetryAfter(value, time.Now()); ok {
 			wait = asked
 		}
 	}
@@ -905,7 +906,7 @@ func (l *kubernetesListing) kubeletDocument(ctx context.Context) ([]byte, error)
 	client := l.client
 	if !own.KubeletViaAPIServer {
 		var err error
-		if client, err = HTTPClient(TransportSettings{TLS: kubeletTLS(l.c, l.conn)}, false, 0); err != nil {
+		if client, err = fetch.HTTPClient(fetch.TransportSettings{TLS: kubeletTLS(l.c, l.conn)}, false, 0); err != nil {
 			return nil, fmt.Errorf("the kubelets' CA or the client certificate: %w", err)
 		}
 	}
@@ -1132,7 +1133,7 @@ func checkKubernetesFiles(c *model.Collector, t *model.StaticTarget) []string {
 	}
 	var warnings []string
 	if file := kubernetesRequest(c).KubeletCAFile; file != "" {
-		if _, err := TLSConfigOf(model.TLSConfig{CAFile: file}); err != nil {
+		if _, err := fetch.TLSConfigOf(model.TLSConfig{CAFile: file}); err != nil {
 			warnings = append(warnings, fmt.Sprintf("collector %q: request.kubelet_ca_file: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
 		}
 	}
@@ -1144,7 +1145,7 @@ func checkKubernetesFiles(c *model.Collector, t *model.StaticTarget) []string {
 			warnings = append(warnings, fmt.Sprintf("collector %q: request.bearer_token_file: %v; a scrape would fail on it now (the file is read at each scrape, so one put in place later is used then)", c.Name, err))
 		}
 	}
-	if _, err := TLSConfigOf(c.Request.TLS); err != nil {
+	if _, err := fetch.TLSConfigOf(c.Request.TLS); err != nil {
 		warnings = append(warnings, fmt.Sprintf("collector %q: request.tls: %v; a scrape would fail on it now (the files are read at each scrape, so one put in place later is used then)", c.Name, err))
 	}
 	return warnings
@@ -1164,28 +1165,28 @@ func checkKubernetesFiles(c *model.Collector, t *model.StaticTarget) []string {
 // "" counts as a key left to the exporter, so each key is "written" when it
 // is something else (SchemaWrittenKey).
 func kubernetesSchemaRule() map[string]any {
-	rule := SchemaWrittenKey("resource")
+	rule := fetch.SchemaWrittenKey("resource")
 	coreGroup := map[string]any{"anyOf": []any{map[string]any{"not": map[string]any{"required": []string{"group"}}}, map[string]any{"properties": map[string]any{"group": map[string]any{"const": ""}}}}}
 	rule["allOf"] = []any{
 		map[string]any{"if": map[string]any{"allOf": []any{coreGroup, map[string]any{"properties": map[string]any{"resource": map[string]any{"const": "secrets"}}}}}, "then": map[string]any{"properties": map[string]any{"metadata_only": map[string]any{"const": true}}, "required": []string{"metadata_only"}}},
-		map[string]any{"if": SchemaWrittenKey("kubelet"), "then": map[string]any{
+		map[string]any{"if": fetch.SchemaWrittenKey("kubelet"), "then": map[string]any{
 			"allOf": []any{coreGroup},
 			"properties": map[string]any{
 				"resource": map[string]any{"const": "nodes"}, "all_namespaces": map[string]any{"const": true}, "metadata_only": map[string]any{"not": map[string]any{"const": true}},
 			},
 			"required": []string{"all_namespaces"},
-			"not":      map[string]any{"allOf": []any{map[string]any{"properties": map[string]any{"kubelet_via_api_server": map[string]any{"const": true}}, "required": []string{"kubelet_via_api_server"}}, SchemaWrittenKey("kubelet_ca_file")}},
+			"not":      map[string]any{"allOf": []any{map[string]any{"properties": map[string]any{"kubelet_via_api_server": map[string]any{"const": true}}, "required": []string{"kubelet_via_api_server"}}, fetch.SchemaWrittenKey("kubelet_ca_file")}},
 		}, "else": map[string]any{
 			"properties": map[string]any{"kubelet_via_api_server": map[string]any{"not": map[string]any{"const": true}}},
-			"not":        SchemaWrittenKey("kubelet_ca_file"),
+			"not":        fetch.SchemaWrittenKey("kubelet_ca_file"),
 		}},
 		map[string]any{
 			"if":   map[string]any{"properties": map[string]any{"all_namespaces": map[string]any{"const": true}}, "required": []string{"all_namespaces"}},
 			"then": map[string]any{"not": map[string]any{"properties": map[string]any{"namespaces": map[string]any{"minItems": 1}}, "required": []string{"namespaces"}}},
 		},
-		map[string]any{"if": map[string]any{"not": SchemaWrittenKey("api_server")}, "then": map[string]any{"not": SchemaWrittenKey("bearer_token_file")}},
-		map[string]any{"if": SchemaWrittenKey("api_server"), "then": map[string]any{
-			"anyOf":      []any{SchemaWrittenKey("bearer_token_file"), map[string]any{"properties": map[string]any{"tls": SchemaWrittenKey("cert_file")}, "required": []string{"tls"}}},
+		map[string]any{"if": map[string]any{"not": fetch.SchemaWrittenKey("api_server")}, "then": map[string]any{"not": fetch.SchemaWrittenKey("bearer_token_file")}},
+		map[string]any{"if": fetch.SchemaWrittenKey("api_server"), "then": map[string]any{
+			"anyOf":      []any{fetch.SchemaWrittenKey("bearer_token_file"), map[string]any{"properties": map[string]any{"tls": fetch.SchemaWrittenKey("cert_file")}, "required": []string{"tls"}}},
 			"properties": map[string]any{"tls": map[string]any{"properties": map[string]any{"insecure_skip_verify": map[string]any{"not": map[string]any{"const": true}}}}},
 		}},
 	}
@@ -1196,18 +1197,18 @@ func kubernetesSchemaRule() map[string]any {
 // collector's own keys.
 func kubernetesKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"resource":               {"type": "string", "pattern": SchemaOptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes, required: the plural name of the resource listed, as kubectl api-resources lists it, such as pods, deployments or certificates. The core group's secrets are refused. See docs/KUBERNETES.md."},
-		"group":                  {"type": "string", "pattern": SchemaOptionalPattern(kubernetesGroupPattern), "maxLength": 253, "not": map[string]any{"enum": []string{"core", "v1"}}, "description": "kubernetes: the resource's API group, such as apps or cert-manager.io; left out for the core group, of pods, services and nodes, which has no name."},
-		"version":                {"type": "string", "pattern": SchemaOptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes: the resource's API version, such as v1 or v1beta1. Defaults to v1."},
+		"resource":               {"type": "string", "pattern": fetch.SchemaOptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes, required: the plural name of the resource listed, as kubectl api-resources lists it, such as pods, deployments or certificates. The core group's secrets are refused. See docs/KUBERNETES.md."},
+		"group":                  {"type": "string", "pattern": fetch.SchemaOptionalPattern(kubernetesGroupPattern), "maxLength": 253, "not": map[string]any{"enum": []string{"core", "v1"}}, "description": "kubernetes: the resource's API group, such as apps or cert-manager.io; left out for the core group, of pods, services and nodes, which has no name."},
+		"version":                {"type": "string", "pattern": fetch.SchemaOptionalPattern(kubernetesNamePattern), "maxLength": 63, "description": "kubernetes: the resource's API version, such as v1 or v1beta1. Defaults to v1."},
 		"namespaces":             {"items": map[string]any{"type": "string", "pattern": kubernetesNamePattern, "maxLength": 63}, "description": "kubernetes: the namespaces listed, each at its own path, in this order. Left out, with all_namespaces false, the exporter's own namespace, from its service account."},
 		"all_namespaces":         {"description": "kubernetes: list the resource across the cluster, every namespace's objects, or a cluster-scoped resource's, such as nodes. Not with namespaces. Defaults to false."},
-		"label_selector":         {"not": SchemaOnlyBlanks(), "description": "kubernetes: the label selector sent with the listing, such as app.kubernetes.io/part-of=shop,tier!=cache; every object when left out."},
-		"field_selector":         {"not": SchemaOnlyBlanks(), "description": "kubernetes: the field selector sent with the listing, such as status.phase=Running, of the fields the resource can be selected by; every object when left out."},
+		"label_selector":         {"not": fetch.SchemaOnlyBlanks(), "description": "kubernetes: the label selector sent with the listing, such as app.kubernetes.io/part-of=shop,tier!=cache; every object when left out."},
+		"field_selector":         {"not": fetch.SchemaOnlyBlanks(), "description": "kubernetes: the field selector sent with the listing, such as status.phase=Running, of the fields the resource can be selected by; every object when left out."},
 		"max_objects":            {"minimum": 0, "description": "kubernetes: the most objects a listing may hold; one more fails the scrape. Defaults to 10000."},
 		"metadata_only":          {"description": "kubernetes: list the objects' metadata alone, their names, namespaces, labels, annotations and times, as a PartialObjectMetadataList, without kubectl's last-applied-configuration annotation: smaller pages, and the one way to list the core group's secrets. Not with kubelet. Defaults to false. See docs/KUBERNETES.md#metadata-alone."},
 		"kubelet":                {"enum": []string{"", kubeletSummary}, "description": "kubernetes: with resource nodes, all_namespaces and the core group, ask each node's kubelet for its Summary API, stats/summary, what each pod, container and volume uses of CPU, memory and file systems, ephemeral storage among them; the document is the summaries, and the nodes whose kubelet answered none. Needs get on nodes/stats (nodes/proxy with kubelet_via_api_server). See docs/KUBERNETES.md#kubelet-statistics."},
 		"kubelet_via_api_server": {"description": "kubernetes, with kubelet: ask the kubelets through the API server's proxy of each node, for a cluster whose kubelets' certificates no CA the exporter has signs; needs get on nodes/proxy, which lets its holder do all a kubelet does. Not with kubelet_ca_file. Defaults to false."},
 		"kubelet_ca_file":        {"type": "string", "description": "kubernetes, with kubelet: the CA the kubelets' serving certificates are verified against when each is asked directly, read at every scrape; the CA the API server is verified against when left out, the cluster's in its own cluster."},
-		"api_server":             {"type": "string", "pattern": SchemaOptionalPattern(`^https://[^/?#@]+(/[^?#]*)?$`), "description": "kubernetes: the URL of an API server other than the one of the cluster the exporter runs in, https, with a path when it is behind one; reached with tls.ca_file and bearer_token_file, or tls.cert_file and tls.key_file, each read at every scrape. Left out, the exporter's own cluster's, with its pod's service account. See docs/KUBERNETES.md#outside-the-cluster."},
+		"api_server":             {"type": "string", "pattern": fetch.SchemaOptionalPattern(`^https://[^/?#@]+(/[^?#]*)?$`), "description": "kubernetes: the URL of an API server other than the one of the cluster the exporter runs in, https, with a path when it is behind one; reached with tls.ca_file and bearer_token_file, or tls.cert_file and tls.key_file, each read at every scrape. Left out, the exporter's own cluster's, with its pod's service account. See docs/KUBERNETES.md#outside-the-cluster."},
 	}
 }

@@ -233,14 +233,14 @@ func tripSeconds(d *time.Duration) any {
 	return d.Seconds()
 }
 
-// tripTrace times the phases of one attempt's requests through
+// TripTrace times the phases of one attempt's requests through
 // net/http/httptrace, and keeps the address of the connection each was
 // sent on. A redirect is its own request and asks for a connection again
 // (GetConn). So each GetConn restarts the timings, and what is left at the
 // end belongs to the last request, the one answered. The hooks may be
 // called from the transport's own goroutines, including a dial that tries
 // several addresses, hence the lock.
-type tripTrace struct {
+type TripTrace struct {
 	mu                  sync.Mutex
 	start               time.Time
 	dnsStart, dialStart time.Time
@@ -254,25 +254,27 @@ type tripTrace struct {
 	// ctx is the context of the trip's requests. Its request trace (an
 	// exported trip's spans or a debug run's) is given each request's
 	// phases (TracePhases) once they are known: at the answer's first
-	// byte, or when the request failed before it (recordPhases).
+	// byte, or when the request failed before it (RecordPhases).
 	ctx context.Context
 	// at, when set, is the request the trace times, recorded by
 	// TraceRequestAt, which is given the phases in place of the last
 	// request recorded: a kubernetes collector's requests are sent at once.
-	at *TracedAt
+	At *TracedAt
 	// given says the phases held are given already, to the request that
 	// was answered: a redirect the trip then refused, recorded but never
 	// sent, asked for no connection (GetConn), and has none of them.
 	given bool
 }
 
-func newTripTrace(ctx context.Context, start time.Time) *tripTrace {
-	return &tripTrace{ctx: ctx, start: start}
+// NewTripTrace is the timing of a trip begun at start, whose requests are
+// recorded in ctx's trace.
+func NewTripTrace(ctx context.Context, start time.Time) *TripTrace {
+	return &TripTrace{ctx: ctx, start: start}
 }
 
 // phasesLocked are the phases timed of the request being sent, each with
 // its start and end, in the order they began; under t.mu.
-func (t *tripTrace) phasesLocked() []TracedPhase {
+func (t *TripTrace) phasesLocked() []TracedPhase {
 	var phases []TracedPhase
 	add := func(name string, start time.Time, d *time.Duration) {
 		if d != nil && !start.IsZero() {
@@ -286,12 +288,12 @@ func (t *tripTrace) phasesLocked() []TracedPhase {
 	return phases
 }
 
-// recordPhases gives the request being sent its phases timed so far, as a
+// RecordPhases gives the request being sent its phases timed so far, as a
 // request that failed before its first byte has them: a lookup or a
 // connection that succeeded before the failure. The phases given for an
 // answered request are its own, not those of a redirect from it that the
 // trip refused.
-func (t *tripTrace) recordPhases() {
+func (t *TripTrace) RecordPhases() {
 	if t == nil {
 		return
 	}
@@ -305,19 +307,19 @@ func (t *tripTrace) recordPhases() {
 }
 
 // record gives the request timed its phases.
-func (t *tripTrace) record(phases []TracedPhase) {
-	if t.at != nil {
-		t.at.Phases(phases)
+func (t *TripTrace) record(phases []TracedPhase) {
+	if t.At != nil {
+		t.At.Phases(phases)
 		return
 	}
 	TracePhases(t.ctx, phases)
 }
 
-// hooks returns the trace's hooks. A phase is recorded only before the
+// Hooks returns the trace's hooks. A phase is recorded only before the
 // request has its connection (GotConn). A dial still running for an
 // earlier request, or one the transport began but did not use, says
 // nothing about the connection this request was sent on.
-func (t *tripTrace) hooks() *httptrace.ClientTrace {
+func (t *TripTrace) Hooks() *httptrace.ClientTrace {
 	since := func(start time.Time) *time.Duration {
 		d := time.Since(start)
 		return &d
@@ -405,7 +407,7 @@ func (t *tripTrace) hooks() *httptrace.ClientTrace {
 // t is an attempt that was not timed (fetch says when), begun at start.
 // Its trip has no phases and no remote address, and its total covers the
 // whole attempt, including its redirects.
-func (t *tripTrace) trip(resp *http.Response, start, end time.Time) *HTTPTrip {
+func (t *TripTrace) trip(resp *http.Response, start, end time.Time) *HTTPTrip {
 	trip := &HTTPTrip{Total: end.Sub(start), ProtoMajor: resp.ProtoMajor, ProtoMinor: resp.ProtoMinor}
 	if t != nil {
 		t.mu.Lock()

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -222,4 +223,48 @@ func Caught(fn func()) (recovered any) {
 	defer func() { recovered = recover() }()
 	fn()
 	return nil
+}
+
+// memorySecrets are the secrets of the store MemorySecrets puts in force,
+// by path.
+var memorySecrets struct {
+	once    sync.Once
+	mu      sync.Mutex
+	secrets map[string]string
+}
+
+// memoryBackend reads memorySecrets.
+type memoryBackend struct{}
+
+// Read is the secret at ref's path.
+func (memoryBackend) Read(_ context.Context, ref fetch.SecretReference) (fetch.SecretDocument, error) {
+	memorySecrets.mu.Lock()
+	defer memorySecrets.mu.Unlock()
+	text, ok := memorySecrets.secrets[ref.Path+ref.Version]
+	if !ok {
+		return fetch.SecretDocument{}, errors.New("no such secret")
+	}
+	return fetch.SecretDocument{Text: text}, nil
+}
+
+// MemorySecrets puts a secret store named name in force for the rest of the
+// test, whose secrets are secrets, by path. Its type, fetchtest-memory, is
+// registered once.
+func MemorySecrets(t *testing.T, name string, secrets map[string]string) {
+	t.Helper()
+	memorySecrets.once.Do(func() {
+		fetch.RegisterSecretStoreType(&fetch.SecretStoreType{Name: "fetchtest-memory", New: func(model.SecretStore, time.Duration) (fetch.SecretBackend, error) {
+			return memoryBackend{}, nil
+		}})
+	})
+	memorySecrets.mu.Lock()
+	memorySecrets.secrets = secrets
+	memorySecrets.mu.Unlock()
+	entries := []model.SecretStore{{Name: name, Type: "fetchtest-memory"}}
+	if err := fetch.ValidateSecretStores(entries); err != nil {
+		t.Fatal(err)
+	}
+	fetch.FollowSecretStores(nil)
+	fetch.FollowSecretStores(entries)
+	t.Cleanup(func() { fetch.FollowSecretStores(nil) })
 }

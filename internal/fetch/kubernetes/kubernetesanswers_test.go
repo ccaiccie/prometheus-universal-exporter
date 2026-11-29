@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_kubernetes
-
-package fetch
+package kubernetes
 
 import (
 	"context"
@@ -9,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -51,7 +50,7 @@ func TestAKubernetesListingsCallerIsNotToldWhatTheAPIServerSaid(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err = FetchCollector(ctx, "", c, RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), refusing) {
 		t.Fatalf("unreachable: %v, want the server's address in the error", err)
 	}

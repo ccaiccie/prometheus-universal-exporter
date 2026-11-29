@@ -473,7 +473,7 @@ func TestAFurtherSecretStoreTypeIsARegistration(t *testing.T) {
 		"token2": {Text: "tok-2"},
 		"json":   {Text: `{"key":"abc","on":true}`},
 	}}
-	registerSecretStoreType(&SecretStoreType{
+	RegisterSecretStoreType(&SecretStoreType{
 		Name: "memory",
 		Keys: []string{"endpoint"},
 		Check: func(e *model.SecretStore) error {
@@ -484,7 +484,7 @@ func TestAFurtherSecretStoreTypeIsARegistration(t *testing.T) {
 		},
 		New: func(model.SecretStore, time.Duration) (SecretBackend, error) { return store, nil },
 	})
-	registerSecretStoreType(&SecretStoreType{
+	RegisterSecretStoreType(&SecretStoreType{
 		Name:          "fields",
 		New:           func(model.SecretStore, time.Duration) (SecretBackend, error) { return store, nil },
 		FieldRequired: true,

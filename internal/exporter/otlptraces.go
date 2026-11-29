@@ -307,7 +307,7 @@ type spanRoot struct {
 	// parent is the span of a caller that sent a traceparent, whose trace
 	// the probe's continues.
 	parent traceParent
-	// traceID is the trace's id, which the spans then belong to, and spanID
+	// traceID is the trace's id, which the spans then belong to, and RecordSpanID
 	// is the root span's id. Both are made when the trace began (traceLink);
 	// if they are zero, buildSpans makes them. traceState is the spans'
 	// tracestate, and reason, when set, is the root's sampling.reason.

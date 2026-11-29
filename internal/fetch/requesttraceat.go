@@ -20,3 +20,7 @@ func (a TracedAt) Outcome(outcome string, failed bool) {
 		}
 	})
 }
+
+// Traced says whether the request is recorded: false when the trip records
+// none.
+func (a TracedAt) Traced() bool { return a.t != nil }

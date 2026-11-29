@@ -321,12 +321,12 @@ func graphiteShownQuery(c *model.Collector, name, value string) bool {
 	case "format":
 		return value == "json"
 	case "from":
-		return value == own.From && writtenAsSent(c, value, "from")
+		return value == own.From && WrittenAsSent(c, value, "from")
 	case "until":
-		return value == own.Until && writtenAsSent(c, value, "until")
+		return value == own.Until && WrittenAsSent(c, value, "until")
 	case "target":
 		for i, expression := range own.Targets {
-			if expression == value && !HasPathParams(expression) && writtenAsSent(c, value, "targets", strconv.Itoa(i)) {
+			if expression == value && !HasPathParams(expression) && WrittenAsSent(c, value, "targets", strconv.Itoa(i)) {
 				return true
 			}
 		}

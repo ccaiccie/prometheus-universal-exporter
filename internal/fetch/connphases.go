@@ -8,7 +8,7 @@ import (
 )
 
 // ConnTiming times the phases of a connection that a request type other
-// than http makes itself, as an http request's are timed (tripTrace). It
+// than http makes itself, as an http request's are timed (TripTrace). It
 // times the name lookup and the connection from the net package's hooks,
 // which a dial with the context of WithConnTiming calls. The type times the
 // TLS or SSH handshake itself (handshake). The phases are children of a

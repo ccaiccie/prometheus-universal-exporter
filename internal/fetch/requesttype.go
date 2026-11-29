@@ -199,7 +199,7 @@ type RequestType struct {
 	// ShownQuery is given a query pair the type sets itself on a request, with
 	// its name and value as a server reads them. It says whether the pair was
 	// set from the collector's configuration as its file writes it
-	// (writtenAsSent), or is the exporter's own, such as graphite's
+	// (WrittenAsSent), or is the exporter's own, such as graphite's
 	// format=json, so that a debug report shows its value (ConfiguredQuery).
 	// Unset, the type sets none, or none that is shown.
 	ShownQuery func(c *model.Collector, name, value string) bool

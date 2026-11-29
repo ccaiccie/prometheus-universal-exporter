@@ -39,21 +39,21 @@ func retryAfterWait(ctx context.Context, header string, backoff time.Duration, n
 	if value == "" {
 		return retryWait{wait: backoff, why: "retry.backoff; the answer has no Retry-After"}
 	}
-	wait, ok := parseRetryAfter(value, now)
+	wait, ok := ParseRetryAfter(value, now)
 	if !ok {
 		return retryWait{wait: backoff, why: fmt.Sprintf("retry.backoff; its Retry-After %q is neither a number of seconds nor an HTTP date", shownRetryAfter(value))}
 	}
 	if deadline, has := ctx.Deadline(); has && wait > 0 {
 		if left := deadline.Sub(now); wait >= left {
-			return retryWait{giveUp: fmt.Sprintf("its Retry-After asks for %s, longer than the %s left of the probe's time", shownWait(wait), max(left, 0).Round(time.Millisecond))}
+			return retryWait{giveUp: fmt.Sprintf("its Retry-After asks for %s, longer than the %s left of the probe's time", ShownWait(wait), max(left, 0).Round(time.Millisecond))}
 		}
 	}
 	return retryWait{wait: wait, why: "as Retry-After asked"}
 }
 
-// parseRetryAfter reads a Retry-After value (RFC 9110, section 10.2.3):
+// ParseRetryAfter reads a Retry-After value (RFC 9110, section 10.2.3):
 // delta-seconds, one or more digits, or an HTTP date.
-func parseRetryAfter(value string, now time.Time) (time.Duration, bool) {
+func ParseRetryAfter(value string, now time.Time) (time.Duration, bool) {
 	if strings.Trim(value, "0123456789") == "" {
 		seconds, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || seconds > maxRetryAfterSeconds {
@@ -69,10 +69,10 @@ func parseRetryAfter(value string, now time.Time) (time.Duration, bool) {
 	return max(at.Sub(now), 0), true
 }
 
-// shownWait is a Retry-After's wait for a message: a whole number of
+// ShownWait is a Retry-After's wait for a message: a whole number of
 // seconds as Go writes a duration, or "longer than a year" for one only a
 // target that means "never" sends.
-func shownWait(wait time.Duration) string {
+func ShownWait(wait time.Duration) string {
 	if wait > 365*24*time.Hour {
 		return "longer than a year"
 	}

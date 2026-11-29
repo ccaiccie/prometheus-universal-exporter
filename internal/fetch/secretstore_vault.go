@@ -40,7 +40,7 @@ const (
 )
 
 func init() {
-	registerSecretStoreType(&SecretStoreType{
+	RegisterSecretStoreType(&SecretStoreType{
 		Name:  "vault",
 		Keys:  []string{"address", "namespace", "auth", "tls"},
 		Check: checkVaultStore,

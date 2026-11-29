@@ -79,14 +79,14 @@ func (p *TracePropagation) values() (parent, state string, span [8]byte, ok bool
 	return p.traceparent(span), p.State, span, true
 }
 
-// propagateTrace sets the trace context of ctx on header, the header of an
+// PropagateTrace sets the trace context of ctx on header, the header of an
 // HTTP request about to be sent, unless it already sets a traceparent. It
 // returns the span id the request was sent under, or zero if it carries no
 // span id of the exporter's own. redirect says the request follows a redirect, which
 // carries the headers of the previous request. In that case an exporter
 // traceparent is replaced by one with the redirect's own span id, and an
 // operator traceparent is left unchanged.
-func propagateTrace(ctx context.Context, header http.Header, redirect bool) [8]byte {
+func PropagateTrace(ctx context.Context, header http.Header, redirect bool) [8]byte {
 	p := tracePropagationFrom(ctx)
 	if p == nil {
 		return [8]byte{}

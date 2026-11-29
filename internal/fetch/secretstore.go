@@ -178,7 +178,7 @@ type SecretBackend interface {
 
 // SecretStoreType is a kind of secret store: a value of secret_stores[].type.
 // Each type registers itself from its own secretstore_<name>.go file
-// (registerSecretStoreType). Everything else is the same for every type: the
+// (RegisterSecretStoreType). Everything else is the same for every type: the
 // references, the cache, the use of a secret past its time, the counts, and
 // the checks of a configuration and the schema. That code asks the type only
 // what follows.
@@ -223,8 +223,8 @@ var secretStoreTypes = map[string]*SecretStoreType{}
 // secretCommonKeys are the keys of an entry that every type takes.
 var secretCommonKeys = []string{"name", "type", "cache_ttl", "max_stale", "timeout"}
 
-// registerSecretStoreType adds a type; its file's init calls it.
-func registerSecretStoreType(t *SecretStoreType) {
+// RegisterSecretStoreType adds a type; its file's init calls it.
+func RegisterSecretStoreType(t *SecretStoreType) {
 	if t.Name == "" || t.New == nil || secretStoreTypes[t.Name] != nil {
 		panic("fetch: a secret store type without a name or a constructor, or registered twice: " + t.Name)
 	}

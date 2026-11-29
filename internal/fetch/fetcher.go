@@ -995,16 +995,16 @@ func (t *httpTrip) send() (*HTTPResponse, error) {
 	// (model.Collector.TimingsUnread). A debug run times them regardless of the
 	// rules, since its report shows them. So does a trip exported as a trace,
 	// whose requests' spans show them (TracedRequest.Phases).
-	timed := !t.c.TimingsUnread || debugRun(t.ctx) || spanTraced(t.ctx)
+	timed := !t.c.TimingsUnread || debugRun(t.ctx) || SpanTraced(t.ctx)
 	for attempt := 0; attempt <= t.retry.attempts; attempt++ {
 		// Each attempt times its own requests: what the answer carries is
 		// of the attempt that brought it (HTTPTrip).
 		attemptStart := time.Now()
 		attemptContext := t.ctx
-		var timing *tripTrace
+		var timing *TripTrace
 		if timed {
-			timing = newTripTrace(t.ctx, attemptStart)
-			attemptContext = httptrace.WithClientTrace(t.ctx, timing.hooks())
+			timing = NewTripTrace(t.ctx, attemptStart)
+			attemptContext = httptrace.WithClientTrace(t.ctx, timing.Hooks())
 		}
 		req, err := t.request(attemptContext, attempt)
 		if err != nil {
@@ -1012,7 +1012,7 @@ func (t *httpTrip) send() (*HTTPResponse, error) {
 		}
 		resp, err := t.client.Do(req)
 		if err != nil {
-			timing.recordPhases()
+			timing.RecordPhases()
 			if err := t.failed(err, attempt); err != nil {
 				return nil, err
 			}
@@ -1125,7 +1125,7 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	if err != nil {
 		return nil, err
 	}
-	span := propagateTrace(t.ctx, req.Header, false)
+	span := PropagateTrace(t.ctx, req.Header, false)
 	// Signed last, over the request as it is sent (httpsign.go).
 	if signHTTPRequest != nil {
 		if err := signHTTPRequest(t.ctx, t.c, req, t.body); err != nil {
