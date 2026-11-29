@@ -273,7 +273,7 @@ func fetchHTTP(ctx context.Context, target string, c *model.Collector, overrides
 		return fetchChain(ctx, target, c, overrides, forwarded)
 	}
 	if httpRequest(c).Pagination == nil {
-		return fetch(ctx, target, c, overrides, forwarded)
+		return FetchOverHTTP(ctx, target, c, overrides, forwarded)
 	}
 	return fetchPages(ctx, target, c, overrides, forwarded)
 }
@@ -293,7 +293,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	// What request.pagination.items and request.pagination.next may take on
 	// a page is what a transform's expressions may.
 	ctx = expr.WithMemoryLimit(ctx, c.Limits.MaxExpressionMemory)
-	first, err := resolveRequestURL(target, c, overrides)
+	first, err := ResolveRequestURL(target, c, overrides)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +319,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 		if n > 1 || p.Start != nil {
 			pageOverrides.pageURL = pageURL
 		}
-		response, err := fetch(withPage(ctx, n), target, c, pageOverrides, forwarded)
+		response, err := FetchOverHTTP(withPage(ctx, n), target, c, pageOverrides, forwarded)
 		if err != nil {
 			if n == 1 {
 				return nil, err

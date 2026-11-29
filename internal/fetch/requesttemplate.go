@@ -63,14 +63,14 @@ var bodyFilters = []string{"json", "number", "form", "xml", "raw"}
 
 var jsonNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
-// parsePlaceholders finds the placeholders of text, reported as where. strict
+// ParsePlaceholders finds the placeholders of text, reported as where. strict
 // makes every `{{` a placeholder; otherwise only `{{param_`. filters allows a
 // |filter.
-func parsePlaceholders(where, text string, strict, filters bool) ([]PathPlaceholder, error) {
+func ParsePlaceholders(where, text string, strict, filters bool) ([]PathPlaceholder, error) {
 	return parsePlaceholdersOf(where, text, strict, filters, "filters apply only in request.body, and a path, header or query value is always encoded one way")
 }
 
-// parsePlaceholdersOf is parsePlaceholders for a place that says in its own
+// parsePlaceholdersOf is ParsePlaceholders for a place that says in its own
 // words, unfiltered, why a placeholder of it takes no filter: a label value
 // is no part of the request (labelparams.go).
 func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered string) ([]PathPlaceholder, error) {
@@ -220,7 +220,7 @@ var TemplateReplacers = map[string]func(overrides RequestOverrides) bool{}
 // Parse finds the placeholders of a field.
 func (f TemplateField) Parse() ([]PathPlaceholder, error) {
 	rule := TemplateFilterRules[f.Kind]
-	placeholders, err := parsePlaceholders(f.Where, f.Text, false, f.Kind == "body" || rule != nil)
+	placeholders, err := ParsePlaceholders(f.Where, f.Text, false, f.Kind == "body" || rule != nil)
 	if err != nil || rule == nil {
 		return placeholders, err
 	}

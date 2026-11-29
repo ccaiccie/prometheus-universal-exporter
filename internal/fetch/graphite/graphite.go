@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_graphite
-
-package fetch
+package graphite
 
 import (
 	"context"
@@ -13,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -85,8 +84,8 @@ func graphiteRequest(c *model.Collector) GraphiteConfig {
 }
 
 func init() {
-	RegisterRequestType(&RequestType{
-		Name: RequestTypeGraphite,
+	fetch.RegisterRequestType(&fetch.RequestType{
+		Name: fetch.RequestTypeGraphite,
 		Fields: []string{
 			"path", "query", "headers",
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
@@ -101,7 +100,7 @@ func init() {
 		Overrides: []string{
 			"path", "timeout", "insecure_skip_verify",
 			"follow_redirects", "enable_http2", "new_connection", "ip_family", "retry_attempts", "retry_backoff",
-			"header_", PathParamPrefix, "from", "until",
+			"header_", fetch.PathParamPrefix, "from", "until",
 		},
 		TargetFields: []string{
 			"path", "timeout", "insecure_skip_verify",
@@ -115,8 +114,8 @@ func init() {
 		Revalidates: true,
 		Decoder:     "graphite",
 		Templates:   graphiteTemplates,
-		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return UnusedParamsIn(c, unused, fmt.Sprintf("its request.targets, its request.path (%q), its header or query values or its label values", c.Request.Path))
+		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
+			return fetch.UnusedParamsIn(c, unused, fmt.Sprintf("its request.targets, its request.path (%q), its header or query values or its label values", c.Request.Path))
 		},
 		SchemaRule:         func() map[string]any { return map[string]any{"required": []string{"targets"}} },
 		TargetHint:         func(*model.Collector) (string, string) { return "Graphite URL", "https://graphite:8080" },
@@ -124,23 +123,23 @@ func init() {
 		Query:              graphiteQuery,
 		ShownQuery:         graphiteShownQuery,
 		CheckTargetRequest: checkGraphiteTargetRequest,
-		CheckOverride:      checkIPFamilyOverride,
+		CheckOverride:      fetch.HTTP.CheckIPFamilyOverride,
 		// The files of a login and of a target's own tls block; the
 		// tokens request.login keeps, and its counts (login.go).
-		CheckFiles:       checkHTTPFiles,
-		Follow:           logins.follow,
-		CloseConnections: logins.reset,
-		Logins:           logins.counts,
-		LoginRefreshes:   logins.refreshes,
+		CheckFiles:       fetch.HTTP.CheckFiles,
+		Follow:           fetch.HTTP.FollowLogins,
+		CloseConnections: fetch.HTTP.ResetLogins,
+		Logins:           fetch.HTTP.Logins,
+		LoginRefreshes:   fetch.HTTP.LoginRefreshes,
 	})
-	TemplateEscapers["graphite"] = escapeGraphiteValue
+	fetch.TemplateEscapers["graphite"] = escapeGraphiteValue
 	// A probe's targets replace request.targets whole.
-	TemplateReplacers["graphite"] = func(overrides RequestOverrides) bool { return overrides.Targets != nil }
+	fetch.TemplateReplacers["graphite"] = func(overrides fetch.RequestOverrides) bool { return overrides.Targets != nil }
 }
 
 // graphiteRequester is the graphite request type's Requester. Its target is a URL
 // (URLTarget).
-type graphiteRequester struct{ URLTarget }
+type graphiteRequester struct{ fetch.URLTarget }
 
 // Validate checks a graphite collector's request and fills in its defaults.
 func (graphiteRequester) Validate(c *model.Collector) error {
@@ -148,18 +147,18 @@ func (graphiteRequester) Validate(c *model.Collector) error {
 }
 
 // Fetch performs one request of a graphite collector.
-func (graphiteRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error) {
-	overrides.formPost = graphiteMethod(c, overrides) == http.MethodPost
-	return fetch(ctx, target, c, overrides, forwarded)
+func (graphiteRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error) {
+	overrides.FormPost = graphiteMethod(c, overrides) == http.MethodPost
+	return fetch.FetchOverHTTP(ctx, target, c, overrides, forwarded)
 }
 
 // CheckTarget checks a graphite collector's target.
 func (graphiteRequester) CheckTarget(c *model.Collector, target string, static bool) error {
-	return checkHTTPTarget(c, target, static)
+	return fetch.HTTP.CheckTarget(c, target, static)
 }
 
 // Method is the http_method label of a graphite request.
-func (graphiteRequester) Method(c *model.Collector, overrides RequestOverrides) string {
+func (graphiteRequester) Method(c *model.Collector, overrides fetch.RequestOverrides) string {
 	return graphiteMethod(c, overrides)
 }
 
@@ -203,7 +202,7 @@ func validateGraphiteRequest(x *model.Collector) error {
 	x.Request.Own = own
 	// The connection's rules, and the placeholders of the path, the headers,
 	// the query and the targets, are http's.
-	if err := validateHTTPRequest(x); err != nil {
+	if err := fetch.HTTP.ValidateRequest(x); err != nil {
 		return err
 	}
 	for i, expression := range own.Targets {
@@ -235,10 +234,10 @@ func refuseRepeatedExpressions(targets []string) error {
 // a graphite collector: its own expressions, window, login and tls block,
 // which replace the collector's.
 func checkGraphiteTargetRequest(c *model.Collector, t *model.StaticTarget) error {
-	if err := checkTargetLogin(c, t); err != nil {
+	if err := fetch.HTTP.CheckTargetLogin(c, t); err != nil {
 		return err
 	}
-	if err := checkHTTPTargetTLS(t); err != nil {
+	if err := fetch.HTTP.CheckTargetTLS(t); err != nil {
 		return err
 	}
 	for i, expression := range t.Request.Targets {
@@ -261,7 +260,7 @@ func checkGraphiteTargetRequest(c *model.Collector, t *model.StaticTarget) error
 // expressions are longer than graphitePostAbove. It is decided from the
 // expressions as configured, with placeholders unfilled, so one collector
 // or target always uses one method, which the http_method label shows.
-func graphiteMethod(c *model.Collector, overrides RequestOverrides) string {
+func graphiteMethod(c *model.Collector, overrides fetch.RequestOverrides) string {
 	targets := overrides.Targets
 	if targets == nil {
 		targets = graphiteRequest(c).Targets
@@ -280,14 +279,14 @@ func graphiteMethod(c *model.Collector, overrides RequestOverrides) string {
 // expression as a target, the window, and format=json. A static target's
 // targets, from and until replace the collector's. The collector's targets
 // have their placeholders filled in.
-func graphiteQuery(c *model.Collector, overrides RequestOverrides) (url.Values, error) {
+func graphiteQuery(c *model.Collector, overrides fetch.RequestOverrides) (url.Values, error) {
 	own := graphiteRequest(c)
 	targets := overrides.Targets
 	if targets == nil {
 		targets = make([]string, 0, len(own.Targets))
 		for i, expression := range own.Targets {
-			if HasPathParams(expression) {
-				rendered, err := TemplateField{fmt.Sprintf("request.targets[%d]", i), expression, "graphite"}.Render(overrides.Params)
+			if fetch.HasPathParams(expression) {
+				rendered, err := fetch.TemplateField{Where: fmt.Sprintf("request.targets[%d]", i), Text: expression, Kind: "graphite"}.Render(overrides.Params)
 				if err != nil {
 					return nil, err
 				}
@@ -321,12 +320,12 @@ func graphiteShownQuery(c *model.Collector, name, value string) bool {
 	case "format":
 		return value == "json"
 	case "from":
-		return value == own.From && WrittenAsSent(c, value, "from")
+		return value == own.From && fetch.WrittenAsSent(c, value, "from")
 	case "until":
-		return value == own.Until && WrittenAsSent(c, value, "until")
+		return value == own.Until && fetch.WrittenAsSent(c, value, "until")
 	case "target":
 		for i, expression := range own.Targets {
-			if expression == value && !HasPathParams(expression) && WrittenAsSent(c, value, "targets", strconv.Itoa(i)) {
+			if expression == value && !fetch.HasPathParams(expression) && fetch.WrittenAsSent(c, value, "targets", strconv.Itoa(i)) {
 				return true
 			}
 		}
@@ -338,7 +337,7 @@ func graphiteShownQuery(c *model.Collector, name, value string) bool {
 // placeholder, so an expression is checked as it will be sent: a value may
 // hold nothing that changes the expression's structure.
 func withoutPlaceholders(expression string) string {
-	placeholders, err := parsePlaceholders("", expression, false, false)
+	placeholders, err := fetch.ParsePlaceholders("", expression, false, false)
 	if err != nil || len(placeholders) == 0 {
 		return expression
 	}
@@ -417,12 +416,12 @@ var graphiteValue = regexp.MustCompile(`^[A-Za-z0-9_.:@%+~-]*$`)
 // graphiteTemplates are a graphite collector's targets, whose placeholders'
 // values land inside Graphite expressions (graphiteValue). A static target's
 // own targets replace the collector's, placeholders and all.
-func graphiteTemplates(c *model.Collector, overrides RequestOverrides) []TemplateField {
-	var out []TemplateField
+func graphiteTemplates(c *model.Collector, overrides fetch.RequestOverrides) []fetch.TemplateField {
+	var out []fetch.TemplateField
 	if overrides.Targets == nil {
 		for i, target := range graphiteRequest(c).Targets {
-			if HasPathParams(target) {
-				out = append(out, TemplateField{fmt.Sprintf("request.targets[%d]", i), target, "graphite"})
+			if fetch.HasPathParams(target) {
+				out = append(out, fetch.TemplateField{Where: fmt.Sprintf("request.targets[%d]", i), Text: target, Kind: "graphite"})
 			}
 		}
 	}

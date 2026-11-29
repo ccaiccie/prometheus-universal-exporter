@@ -201,10 +201,10 @@ type RequestOverrides struct {
 	// SQLConnections is a static target's request.connections, whose keys
 	// replace a sql collector's; no probe parameter sets it.
 	SQLConnections *model.SQLConnections
-	// formPost sends the query as a form body with POST instead of in the
+	// FormPost sends the query as a form body with POST instead of in the
 	// URL, for a graphite request whose expressions are too long for a URL
-	// (requesttype_graphite.go). Only the type's own fetch sets it.
-	formPost bool
+	// (internal/fetch/graphite). Only the type's own fetch sets it.
+	FormPost bool
 	// Params are the param_<name> probe parameters, bound into the
 	// {{param_<name>}} placeholders of the collector's request.path.
 	Params map[string]string
@@ -365,25 +365,25 @@ func ParseRequestOverrides(values url.Values) (RequestOverrides, error) {
 	return overrides, nil
 }
 
-// resolveRequestURL builds the URL a scrape actually requests. Both fetch and
+// ResolveRequestURL builds the URL a scrape actually requests. Both fetch and
 // the verbose self-metric label go through it, so a label can never describe a
 // different URL than the one that was fetched.
-func resolveRequestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
+func ResolveRequestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
 	return buildRequestURL(target, c, overrides, true)
 }
 
 // requestURL is the URL a request is sent to: the page request.pagination
-// asks for, when it is one after the first, and resolveRequestURL's
+// asks for, when it is one after the first, and ResolveRequestURL's
 // otherwise.
 func requestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
 	if overrides.pageURL != nil {
 		u := *overrides.pageURL
 		return &u, nil
 	}
-	return resolveRequestURL(target, c, overrides)
+	return ResolveRequestURL(target, c, overrides)
 }
 
-// buildRequestURL is resolveRequestURL with the choice of whether to bind path
+// buildRequestURL is ResolveRequestURL with the choice of whether to bind path
 // parameters. The self-metric label is built with bind false, so it shows the
 // placeholder rather than the value; everything else is identical, which keeps
 // the label describing the URL that was fetched.
@@ -763,7 +763,10 @@ func withTargetTLS(c *model.Collector, o RequestOverrides) *model.Collector {
 	return &x
 }
 
-func fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded ...http.Header) (*HTTPResponse, error) {
+// FetchOverHTTP performs one HTTP request of c to target: the request of
+// an http collector, and of a graphite one, whose requests are HTTP
+// requests (internal/fetch/graphite).
+func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded ...http.Header) (*HTTPResponse, error) {
 	// A static target's own tls block replaces the collector's for every
 	// request of the trip: its pages, its redirects, which are judged by
 	// the client certificate it presents, and its login.
@@ -956,7 +959,7 @@ func (t *httpTrip) prepare() error {
 		return err
 	}
 	t.retry = tripRetryOf(t.c, t.overrides)
-	if t.overrides.formPost {
+	if t.overrides.FormPost {
 		// The query, the type's own parameters and request.query alike,
 		// goes in the body. The request only reads, so it is retried as a
 		// GET would be.

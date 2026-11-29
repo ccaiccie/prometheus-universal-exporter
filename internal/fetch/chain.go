@@ -67,7 +67,7 @@ type chainRun struct {
 // answer: the target's, or the one pasted for the step.
 func (r *chainRun) ask(ctx context.Context, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error) {
 	if r.pasted == nil {
-		return fetch(ctx, r.target, c, overrides, forwarded)
+		return FetchOverHTTP(ctx, r.target, c, overrides, forwarded)
 	}
 	countChainRequest(ctx)
 	step := chainStepOf(ctx).name
@@ -113,7 +113,7 @@ func fetchChain(ctx context.Context, target string, c *model.Collector, override
 // runChain makes a chain's requests, or reads the answers pasted for them.
 func runChain(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header, pasted map[string]*HTTPResponse) (*HTTPResponse, error) {
 	own := httpRequest(c)
-	origin, err := resolveRequestURL(target, c, overrides)
+	origin, err := ResolveRequestURL(target, c, overrides)
 	if err != nil {
 		return nil, err
 	}

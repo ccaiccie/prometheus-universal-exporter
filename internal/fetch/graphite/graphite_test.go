@@ -1,6 +1,4 @@
-//go:build !select_request_types || request_type_graphite
-
-package fetch
+package graphite
 
 import (
 	"context"
@@ -13,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -28,14 +27,14 @@ func editGraphite(c *model.Collector, edit func(*GraphiteConfig)) {
 func graphiteCollector(targets ...string) model.Collector {
 	return model.Collector{
 		Name:      "graphite",
-		Request:   model.RequestConfig{Type: RequestTypeGraphite, Own: GraphiteConfig{Targets: targets}},
+		Request:   model.RequestConfig{Type: fetch.RequestTypeGraphite, Own: GraphiteConfig{Targets: targets}},
 		Transform: model.TransformConfig{Type: "jq"},
 	}
 }
 
-func graphiteURL(t *testing.T, c *model.Collector, overrides RequestOverrides) *url.URL {
+func graphiteURL(t *testing.T, c *model.Collector, overrides fetch.RequestOverrides) *url.URL {
 	t.Helper()
-	u, err := resolveRequestURL("graphite.example:8080", c, overrides)
+	u, err := fetch.ResolveRequestURL("graphite.example:8080", c, overrides)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,13 +46,13 @@ func graphiteURL(t *testing.T, c *model.Collector, overrides RequestOverrides) *
 func TestGraphiteRequestURL(t *testing.T) {
 	c := graphiteCollector("app.*.requests.count", "sumSeries(app.*.errors)")
 	c.Request.Query = map[string]string{"maxDataPoints": "10"}
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Request.Path != "/render" || graphiteRequest(&c).From != "-15min" || graphiteRequest(&c).Until != "now" || RequestMethodFor(&c, RequestOverrides{}) != http.MethodGet {
+	if c.Request.Path != "/render" || graphiteRequest(&c).From != "-15min" || graphiteRequest(&c).Until != "now" || fetch.RequestMethodFor(&c, fetch.RequestOverrides{}) != http.MethodGet {
 		t.Fatalf("defaults: %+v", c.Request)
 	}
-	u := graphiteURL(t, &c, RequestOverrides{})
+	u := graphiteURL(t, &c, fetch.RequestOverrides{})
 	if u.Scheme != "http" || u.Host != "graphite.example:8080" || u.Path != "/render" {
 		t.Fatalf("url=%s", u)
 	}
@@ -65,17 +64,17 @@ func TestGraphiteRequestURL(t *testing.T) {
 		t.Fatalf("query %v, want %v", got, want)
 	}
 	// The verbose url label is the render URL without its query.
-	if label, err := RequestLabelFor("graphite.example:8080", &c, RequestOverrides{}); err != nil || label != "http://graphite.example:8080/render" {
+	if label, err := fetch.RequestLabelFor("graphite.example:8080", &c, fetch.RequestOverrides{}); err != nil || label != "http://graphite.example:8080/render" {
 		t.Fatalf("label %q, %v", label, err)
 	}
 
 	c = graphiteCollector("a.b")
 	c.Request.Path = "/graphite/render"
 	editGraphite(&c, func(r *GraphiteConfig) { r.From, r.Until = " -1h ", "-5min" })
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	u = graphiteURL(t, &c, RequestOverrides{})
+	u = graphiteURL(t, &c, fetch.RequestOverrides{})
 	if u.Path != "/graphite/render" || u.Query().Get("from") != "-1h" || u.Query().Get("until") != "-5min" {
 		t.Fatalf("url=%s", u)
 	}
@@ -85,31 +84,31 @@ func TestGraphiteRequestURL(t *testing.T) {
 // node or tag value is made of, so a value cannot rewrite the expression.
 func TestGraphiteTargetPlaceholders(t *testing.T) {
 	c := graphiteCollector("seriesByTag('name=cpu.load', 'env={{param_env:prod}}')", "app.{{param_host}}.requests")
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	u := graphiteURL(t, &c, RequestOverrides{Params: map[string]string{"param_host": "web-01"}})
+	u := graphiteURL(t, &c, fetch.RequestOverrides{Params: map[string]string{"param_host": "web-01"}})
 	if got := u.Query()["target"]; !reflect.DeepEqual(got, []string{"seriesByTag('name=cpu.load', 'env=prod')", "app.web-01.requests"}) {
 		t.Fatalf("targets %q", got)
 	}
-	u = graphiteURL(t, &c, RequestOverrides{Params: map[string]string{"param_host": "web-01", "param_env": "staging"}})
+	u = graphiteURL(t, &c, fetch.RequestOverrides{Params: map[string]string{"param_host": "web-01", "param_env": "staging"}})
 	if got := u.Query()["target"][0]; got != "seriesByTag('name=cpu.load', 'env=staging')" {
 		t.Fatalf("target %q", got)
 	}
-	if _, err := resolveRequestURL("graphite:8080", &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "request.targets[1] needs param_host") {
+	if _, err := fetch.ResolveRequestURL("graphite:8080", &c, fetch.RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "request.targets[1] needs param_host") {
 		t.Fatalf("a missing parameter: err=%v", err)
 	}
 	for _, value := range []string{"x')", "a,b", "*", "a b", "x'"} {
-		_, err := resolveRequestURL("graphite:8080", &c, RequestOverrides{Params: map[string]string{"param_host": value}})
+		_, err := fetch.ResolveRequestURL("graphite:8080", &c, fetch.RequestOverrides{Params: map[string]string{"param_host": value}})
 		if err == nil || !strings.Contains(err.Error(), "lands inside a Graphite expression") {
 			t.Errorf("%q: err=%v", value, err)
 		}
 	}
 	// A probe parameter no placeholder uses is still a mistake.
-	if unused, err := CheckRequestParams(&c, RequestOverrides{Params: map[string]string{"param_host": "a", "param_hots": "b"}}); err != nil || !reflect.DeepEqual(unused, []string{"param_hots"}) {
+	if unused, err := fetch.CheckRequestParams(&c, fetch.RequestOverrides{Params: map[string]string{"param_host": "a", "param_hots": "b"}}); err != nil || !reflect.DeepEqual(unused, []string{"param_hots"}) {
 		t.Fatalf("unused=%v err=%v", unused, err)
 	}
-	if params := RequestParams(&c); len(params) != 2 || params[0].Name != "param_env" || params[0].Default != "prod" || params[1].Name != "param_host" || !params[1].Required {
+	if params := fetch.RequestParams(&c); len(params) != 2 || params[0].Name != "param_env" || params[0].Default != "prod" || params[1].Name != "param_host" || !params[1].Required {
 		t.Fatalf("params %+v", params)
 	}
 }
@@ -126,10 +125,10 @@ func TestGraphiteFetch(t *testing.T) {
 	c := graphiteCollector("a.b")
 	c.Request.BearerToken = "secret"
 	c.Request.Headers = map[string]string{"X-Grafana-Org-Id": "1"}
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := FetchCollector(context.Background(), server.URL, &c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(context.Background(), server.URL, &c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,10 +141,10 @@ func TestGraphiteFetch(t *testing.T) {
 	if got.Header.Get("Authorization") != "Bearer secret" || got.Header.Get("X-Grafana-Org-Id") != "1" {
 		t.Fatalf("headers %v", got.Header)
 	}
-	if err := CheckTarget(&c, "", false); !errors.Is(err, ErrMissingTarget) {
+	if err := fetch.CheckTarget(&c, "", false); !errors.Is(err, fetch.ErrMissingTarget) {
 		t.Fatalf("a probe without a target: err=%v", err)
 	}
-	if err := CheckTarget(&c, "graphite:8080", true); err == nil {
+	if err := fetch.CheckTarget(&c, "graphite:8080", true); err == nil {
 		t.Fatal("a static target's address must be an absolute URL")
 	}
 }
@@ -168,15 +167,15 @@ func TestGraphiteEscapedQuotes(t *testing.T) {
 // An expression listed twice asks for every one of its series twice.
 func TestGraphiteRepeatedExpressions(t *testing.T) {
 	c := graphiteCollector("a.b", "c.d", " a.b ")
-	if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), `collector "graphite" request.targets[2] repeats request.targets[0], "a.b"; list each expression once`) {
+	if err := fetch.ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), `collector "graphite" request.targets[2] repeats request.targets[0], "a.b"; list each expression once`) {
 		t.Fatalf("err=%v", err)
 	}
 	c = graphiteCollector("a.b")
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
 	target := &model.StaticTarget{Name: "t", Request: model.TargetRequestConfig{Targets: []string{"x.y", "x.y"}}}
-	if err := CheckTargetRequest(target, &c); err == nil || !strings.Contains(err.Error(), `target "t": request.targets[1] repeats request.targets[0]`) {
+	if err := fetch.CheckTargetRequest(target, &c); err == nil || !strings.Contains(err.Error(), `target "t": request.targets[1] repeats request.targets[0]`) {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -204,13 +203,13 @@ func TestLongGraphiteRequestsArePosted(t *testing.T) {
 	c := graphiteCollector(long...)
 	c.Request.Query = map[string]string{"maxDataPoints": "5"}
 	c.Request.Retry = model.RetryConfig{Attempts: 1}
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	if method := RequestMethodFor(&c, RequestOverrides{}); method != http.MethodPost {
+	if method := fetch.RequestMethodFor(&c, fetch.RequestOverrides{}); method != http.MethodPost {
 		t.Fatalf("method %s", method)
 	}
-	if _, err := FetchCollector(context.Background(), server.URL, &c, RequestOverrides{}, nil); err != nil {
+	if _, err := fetch.FetchCollector(context.Background(), server.URL, &c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 {
@@ -224,7 +223,7 @@ func TestLongGraphiteRequestsArePosted(t *testing.T) {
 		t.Fatalf("form %v", form)
 	}
 	// A static target's own short targets are a GET again.
-	if method := RequestMethodFor(&c, RequestOverrides{Targets: []string{"a.b"}}); method != http.MethodGet {
+	if method := fetch.RequestMethodFor(&c, fetch.RequestOverrides{Targets: []string{"a.b"}}); method != http.MethodGet {
 		t.Fatalf("method %s", method)
 	}
 }
@@ -274,18 +273,18 @@ func TestGraphiteRequestValidation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := graphiteCollector("a.b")
 			test.edit(&c)
-			if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), test.want) {
+			if err := fetch.ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("err=%v, want %q", err, test.want)
 			}
 		})
 	}
 	// Quoted brackets, globs and nested functions are Graphite's own.
 	c := graphiteCollector(`aliasSub(sumSeries(app.{web,api}[0-9].x), '(\w+)', "\1")`, "seriesByTag('name=a', 'env=~(prod|staging)')")
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
 	// timeout and path are probe parameters of a graphite collector's.
-	if err := CheckOverrideParams(&c, url.Values{"timeout": {"1s"}, "path": {"/x"}}); err != nil {
+	if err := fetch.CheckOverrideParams(&c, url.Values{"timeout": {"1s"}, "path": {"/x"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -293,19 +292,19 @@ func TestGraphiteRequestValidation(t *testing.T) {
 // A static target may bring its own expressions and window, written out.
 func TestGraphiteStaticTargetRequest(t *testing.T) {
 	c := graphiteCollector("app.{{param_host:web}}.x")
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
 	target := &model.StaticTarget{Name: "t", Collector: c.Name, Target: "http://graphite:8080", Request: model.TargetRequestConfig{Targets: []string{"db.*.x", "db.*.y"}, From: "-1h", Until: "-1min"}}
-	if err := CheckTargetRequest(target, &c); err != nil {
+	if err := fetch.CheckTargetRequest(target, &c); err != nil {
 		t.Fatal(err)
 	}
-	u := graphiteURL(t, &c, TargetOverrides(target))
+	u := graphiteURL(t, &c, fetch.TargetOverrides(target))
 	if got := u.Query(); !reflect.DeepEqual(got["target"], []string{"db.*.x", "db.*.y"}) || got.Get("from") != "-1h" || got.Get("until") != "-1min" {
 		t.Fatalf("query %v", got)
 	}
 	// Its own targets replace the collector's placeholders too.
-	if unused, err := CheckRequestParams(&c, TargetOverrides(target)); err != nil || len(unused) != 0 {
+	if unused, err := fetch.CheckRequestParams(&c, fetch.TargetOverrides(target)); err != nil || len(unused) != 0 {
 		t.Fatalf("unused=%v err=%v", unused, err)
 	}
 	for request, want := range map[*model.TargetRequestConfig]string{
@@ -315,7 +314,7 @@ func TestGraphiteStaticTargetRequest(t *testing.T) {
 		{Body: "x", BodySet: true}: `sets request.body, which does not apply`,
 	} {
 		target.Request = *request
-		if err := CheckTargetRequest(target, &c); err == nil || !strings.Contains(err.Error(), want) {
+		if err := fetch.CheckTargetRequest(target, &c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: err=%v, want %q", request, err, want)
 		}
 	}
@@ -326,14 +325,14 @@ func TestGraphiteStaticTargetRequest(t *testing.T) {
 // collector of another type, which refuses them.
 func TestGraphiteWindowProbeParameters(t *testing.T) {
 	c := graphiteCollector("a.b")
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
 	values := url.Values{"from": {" -1h "}, "until": {"-10min"}}
-	if err := CheckOverrideParams(&c, values); err != nil {
+	if err := fetch.CheckOverrideParams(&c, values); err != nil {
 		t.Fatal(err)
 	}
-	overrides, err := ParseRequestOverrides(values)
+	overrides, err := fetch.ParseRequestOverrides(values)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +340,7 @@ func TestGraphiteWindowProbeParameters(t *testing.T) {
 		t.Fatalf("query %v", q)
 	}
 	for _, bad := range []url.Values{{"from": {""}}, {"until": {"now - 1h"}}} {
-		if _, err := ParseRequestOverrides(bad); err == nil || !strings.Contains(err.Error(), "want a Graphite time") {
+		if _, err := fetch.ParseRequestOverrides(bad); err == nil || !strings.Contains(err.Error(), "want a Graphite time") {
 			t.Errorf("%v: err=%v", bad, err)
 		}
 	}
@@ -350,10 +349,10 @@ func TestGraphiteWindowProbeParameters(t *testing.T) {
 // A negative request.max_response_bytes is refused for a graphite collector
 // as it is for an http one (TestRequestMaxResponseBytesCanRaiseTheLimit).
 func TestANegativeMaxResponseBytesIsRefusedForAGraphiteCollector(t *testing.T) {
-	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: RequestTypeGraphite, MaxResponseBytes: -1}}
+	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: fetch.RequestTypeGraphite, MaxResponseBytes: -1}}
 	editGraphite(&negative, func(r *GraphiteConfig) { r.Targets = []string{"a.b"} })
-	if err := ValidateRequest(&negative); err == nil || !strings.Contains(err.Error(), "max_response_bytes must not be negative") {
-		t.Errorf("%s: %v", RequestTypeGraphite, err)
+	if err := fetch.ValidateRequest(&negative); err == nil || !strings.Contains(err.Error(), "max_response_bytes must not be negative") {
+		t.Errorf("%s: %v", fetch.RequestTypeGraphite, err)
 	}
 }
 
@@ -368,10 +367,10 @@ func TestGraphiteRetriesTheStatusesRetryStatusesLists(t *testing.T) {
 		}))
 		c := graphiteCollector("a.b")
 		c.Request.Retry = model.RetryConfig{Attempts: 1, Statuses: []string{"404", "503"}}
-		if err := ValidateRequest(&c); err != nil {
+		if err := fetch.ValidateRequest(&c); err != nil {
 			t.Fatal(err)
 		}
-		_, err := FetchCollector(context.Background(), server.URL, &c, RequestOverrides{}, nil)
+		_, err := fetch.FetchCollector(context.Background(), server.URL, &c, fetch.RequestOverrides{}, nil)
 		server.Close()
 		if err != nil || hits != want {
 			t.Errorf("a %d answer was sent %d times, want %d: %v", status, hits, want, err)
@@ -387,18 +386,18 @@ func TestGraphiteRetriesTheStatusesRetryStatusesLists(t *testing.T) {
 // the target's own query stay masked.
 func TestADebugReportShowsAGraphiteCollectorsOwnQuery(t *testing.T) {
 	c := graphiteCollector("app.*.requests.count", "app.{{param_host}}.cpu")
-	if err := ValidateRequest(&c); err != nil {
+	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	overrides := RequestOverrides{Params: map[string]string{"param_host": "web1"}}
+	overrides := fetch.RequestOverrides{Params: map[string]string{"param_host": "web1"}}
 	u := graphiteURL(t, &c, overrides)
 	u.RawQuery = "own=1&" + u.RawQuery
-	got := RedactRequestURL(u.String(), ConfiguredQuery(&c))
+	got := fetch.RedactRequestURL(u.String(), fetch.ConfiguredQuery(&c))
 	if want := "http://graphite.example:8080/render?own=<redacted>&format=json&from=-15min&target=app.%2A.requests.count&target=<redacted>&until=now"; got != want {
 		t.Errorf("shown\n%s\nwant\n%s", got, want)
 	}
 	overrides.From = "-2h"
-	if got := RedactRequestURL(graphiteURL(t, &c, overrides).String(), ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "until=now") {
+	if got := fetch.RedactRequestURL(graphiteURL(t, &c, overrides).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "until=now") {
 		t.Errorf("a window of the probe's is shown: %s", got)
 	}
 	// Written from: ${GRAPHITE_FROM}, which expanded to -5min.
@@ -408,7 +407,7 @@ func TestADebugReportShowsAGraphiteCollectorsOwnQuery(t *testing.T) {
 			{Kind: yaml.ScalarNode, Value: "from"}, {Kind: yaml.ScalarNode, Value: "${GRAPHITE_FROM}"},
 		}},
 	}}
-	if got := RedactRequestURL(graphiteURL(t, &c, RequestOverrides{Params: overrides.Params}).String(), ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "target=app.%2A.requests.count") {
+	if got := fetch.RedactRequestURL(graphiteURL(t, &c, fetch.RequestOverrides{Params: overrides.Params}).String(), fetch.ConfiguredQuery(&c)); !strings.Contains(got, "from=<redacted>") || !strings.Contains(got, "target=app.%2A.requests.count") {
 		t.Errorf("a window the environment gave is shown: %s", got)
 	}
 }

@@ -73,7 +73,7 @@ func HasPathParams(path string) bool {
 // problem precisely because it is reported at startup, against a file someone
 // has to go and edit. In a path, `{{` always opens a placeholder.
 func parsePathParams(path string) ([]PathPlaceholder, error) {
-	return parsePlaceholders("request.path", path, true, false)
+	return ParsePlaceholders("request.path", path, true, false)
 }
 
 // pathParamValues reads the path parameters from a probe's query string. A

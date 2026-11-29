@@ -70,7 +70,7 @@ func TestARootPathIsOneSlash(t *testing.T) {
 		if err := ValidateRequest(&c); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := fetch(context.Background(), test.target, &c, RequestOverrides{}); err != nil {
+		if _, err := FetchOverHTTP(context.Background(), test.target, &c, RequestOverrides{}); err != nil {
 			t.Fatal(err)
 		}
 		if len(got) != 1 || got[0] != test.want {
@@ -98,7 +98,7 @@ func TestATargetsEscapedPathIsKept(t *testing.T) {
 		if err := ValidateRequest(&c); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := fetch(context.Background(), server.URL+"/a%2Fb", &c, RequestOverrides{Params: map[string]string{"param_t": "c/d"}}); err != nil {
+		if _, err := FetchOverHTTP(context.Background(), server.URL+"/a%2Fb", &c, RequestOverrides{Params: map[string]string{"param_t": "c/d"}}); err != nil {
 			t.Fatal(err)
 		}
 		if len(got) != 1 || got[0] != test.want {

@@ -232,3 +232,19 @@ func checkAllowedSchemes(schemes []string) error {
 	}
 	return nil
 }
+
+// The parts graphite builds on are this build's (HTTPParts).
+func init() {
+	HTTP = HTTPParts{
+		ValidateRequest:       validateHTTPRequest,
+		CheckTarget:           checkHTTPTarget,
+		CheckTargetTLS:        checkHTTPTargetTLS,
+		CheckTargetLogin:      checkTargetLogin,
+		CheckFiles:            checkHTTPFiles,
+		CheckIPFamilyOverride: checkIPFamilyOverride,
+		FollowLogins:          logins.follow,
+		ResetLogins:           logins.reset,
+		Logins:                logins.counts,
+		LoginRefreshes:        logins.refreshes,
+	}
+}

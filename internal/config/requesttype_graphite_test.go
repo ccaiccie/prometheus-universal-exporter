@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/graphite"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -41,7 +41,7 @@ func TestAGraphiteCollectorLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := cfg.Collectors[0]
-	window := c.Request.Own.(fetch.GraphiteConfig)
+	window := c.Request.Own.(graphite.GraphiteConfig)
 	if c.Decoder.Type != "graphite" || c.Request.Path != "/render" || window.From != "-15min" || window.Until != "now" || time.Duration(c.Response.Graphite.MaxAge) != 2*time.Minute {
 		t.Fatalf("collector %+v", c)
 	}

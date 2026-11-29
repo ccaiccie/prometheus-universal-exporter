@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	// The graphite type registers its probe parameters when it is imported.
+	_ "github.com/eenchev/prometheus-universal-exporter/internal/fetch/graphite"
 )
 
 // The probe parameters a grpc collector refuses: those of http and of

@@ -389,7 +389,7 @@ type stepField struct {
 func (f stepField) check() error {
 	placeholders, err := f.Parse()
 	if f.Kind == "path" || f.Kind == "url" {
-		placeholders, err = parsePlaceholders(f.Where, f.Text, true, false)
+		placeholders, err = ParsePlaceholders(f.Where, f.Text, true, false)
 	}
 	if err != nil {
 		return err

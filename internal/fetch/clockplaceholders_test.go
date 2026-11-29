@@ -161,7 +161,7 @@ func TestAClockPlaceholderWrittenWrongIsRefused(t *testing.T) {
 // are text, and so is a name with a space before it.
 func TestAClockPlaceholderIsFoundWhereAParameterIs(t *testing.T) {
 	atClock(t, time.Date(2026, time.November, 9, 8, 0, 0, 0, time.UTC))
-	found, err := parsePlaceholders("request.body", `{"day": {{date:-1d|json}}, "at": {{unix|number}}, "other": "{{dates}} {{ date }} {{param_x:1}}"}`, false, true)
+	found, err := ParsePlaceholders("request.body", `{"day": {{date:-1d|json}}, "at": {{unix|number}}, "other": "{{dates}} {{ date }} {{param_x:1}}"}`, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}

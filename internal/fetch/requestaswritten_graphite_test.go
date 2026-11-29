@@ -26,7 +26,7 @@ func TestAGraphiteTargetsQueryCannotSetTheTypesParameters(t *testing.T) {
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
-	u, err := resolveRequestURL("graphite.example:8080/graphite?tenant=a%20b&target=secret.*&debug&Format=csv&from=-1y&x=1;until=-1d", &c, RequestOverrides{})
+	u, err := ResolveRequestURL("graphite.example:8080/graphite?tenant=a%20b&target=secret.*&debug&Format=csv&from=-1y&x=1;until=-1d", &c, RequestOverrides{})
 	if err != nil {
 		t.Fatal(err)
 	}

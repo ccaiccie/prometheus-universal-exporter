@@ -341,7 +341,7 @@ func TestASchemeIsLookedForBeforeThePath(t *testing.T) {
 		}
 	}
 	c := httpCollector(t, nil)
-	u, err := resolveRequestURL("h:8080/login?next=http://other/", c, RequestOverrides{})
+	u, err := ResolveRequestURL("h:8080/login?next=http://other/", c, RequestOverrides{})
 	if err != nil || u.Scheme != "http" || u.Host != "h:8080" || u.Path != "/login" || u.RawQuery != "next=http://other/" {
 		t.Fatalf("url=%v err=%v", u, err)
 	}
@@ -481,7 +481,7 @@ func TestAllowedSchemesAreCheckedAtLoad(t *testing.T) {
 		}
 	}
 	upper := httpCollector(t, func(c *model.Collector) { c.Request.AllowedSchemes = []string{"HTTPS"} })
-	if _, err := resolveRequestURL("https://h/x", upper, RequestOverrides{}); err != nil {
+	if _, err := ResolveRequestURL("https://h/x", upper, RequestOverrides{}); err != nil {
 		t.Fatalf("an https target under allowed_schemes [HTTPS]: %v", err)
 	}
 }

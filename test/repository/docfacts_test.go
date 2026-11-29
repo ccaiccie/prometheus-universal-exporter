@@ -120,7 +120,7 @@ func firstLine(text string) string {
 // request block may set: the request type's TargetFields.
 func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 	for _, page := range []struct{ doc, code string }{
-		{"docs/GRAPHITE.md", "internal/fetch/requesttype_graphite.go"},
+		{"docs/GRAPHITE.md", "internal/fetch/graphite/graphite.go"},
 		{"docs/GRPC.md", "internal/fetch/grpc/grpc.go"},
 		{"docs/LOCALFILE.md", "internal/fetch/localfile/localfile.go"},
 		{"docs/SSHFILE.md", "internal/fetch/sshfile/sshfile.go"},

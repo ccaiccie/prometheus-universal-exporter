@@ -124,7 +124,7 @@ func TestALabelPlaceholderThatIsNotWellFormedIsRefused(t *testing.T) {
 		t.Errorf("two values that are not well formed: %v", err)
 	}
 	// What the request's own placeholders say of a filter is as it was.
-	if _, err := parsePlaceholders("request.headers.X", "{{param_x|json}}", false, false); err == nil || err.Error() != "request.headers.X placeholder {{param_x|json}} has a filter; filters apply only in request.body, and a path, header or query value is always encoded one way" {
+	if _, err := ParsePlaceholders("request.headers.X", "{{param_x|json}}", false, false); err == nil || err.Error() != "request.headers.X placeholder {{param_x|json}} has a filter; filters apply only in request.body, and a path, header or query value is always encoded one way" {
 		t.Errorf("a filter in a header: %v", err)
 	}
 }
