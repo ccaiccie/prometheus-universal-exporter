@@ -347,7 +347,7 @@ func withoutPlaceholders(expression string) string {
 	for _, p := range placeholders {
 		b.WriteString(expression[previous:p.Start])
 		b.WriteString("x")
-		previous = p.end
+		previous = p.End
 	}
 	b.WriteString(expression[previous:])
 	return b.String()

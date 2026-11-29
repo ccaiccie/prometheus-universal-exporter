@@ -385,7 +385,7 @@ func messageForCheck(text string) (message string, typed bool, err error) {
 		}
 		b.WriteString(text[previous:p.Start])
 		b.WriteString(written)
-		previous = p.end
+		previous = p.End
 	}
 	b.WriteString(text[previous:])
 	message = b.String()
@@ -470,7 +470,7 @@ func checkGRPCTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 	if err := normalizeRetryCodes(slices.Clone(t.Request.AcceptCodes)); err != nil {
 		return fmt.Errorf("request.accept_codes %s", strings.Replace(err.Error(), "never retried", "always accepted", 1))
 	}
-	if err := checkTargetTLS(t); err != nil {
+	if err := CheckTargetTLS(t); err != nil {
 		return err
 	}
 	if a, err := parseGRPCTarget(t.Target); err == nil && a.plain && t.Request.TLS != nil {

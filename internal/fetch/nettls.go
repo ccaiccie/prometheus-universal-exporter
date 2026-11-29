@@ -75,7 +75,7 @@ func CheckNetTargetAccount(t *model.StaticTarget) error {
 			return fmt.Errorf("%s is blanks alone; write it, or take the key out", key.name)
 		}
 	}
-	return checkTargetTLS(t)
+	return CheckTargetTLS(t)
 }
 
 // NetShown is text a server sent, as an error or a debug report shows it:

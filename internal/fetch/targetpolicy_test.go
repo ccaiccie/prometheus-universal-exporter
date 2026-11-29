@@ -220,7 +220,7 @@ func TestEveryConnectionIsChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	// As if localhost had resolved into 10.0.0.0/8 when it was checked.
-	guard := &PolicyGuard{policy: policy, hosts: map[string]bool{"localhost": false}}
+	guard := &PolicyGuard{Policy: policy, Hosts: map[string]bool{"localhost": false}}
 	ctx := context.WithValue(context.Background(), PolicyGuardKey{}, guard)
 	dial := PolicyDialer((&net.Dialer{}).DialContext)
 	if _, err := dial(ctx, "tcp", "localhost:"+port); !errors.Is(err, ErrTargetRefused) {

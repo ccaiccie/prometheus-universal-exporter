@@ -236,7 +236,7 @@ func validateSSHExecRequest(x *model.Collector) error {
 				continue
 			}
 			defaults++
-			if character, refused := lineValueRefused(p.Default); refused {
+			if character, refused := LineValueRefused(p.Default); refused {
 				return fmt.Errorf("collector %q request.command[%d]: the default of %s holds %s; %s", x.Name, i, p.Name, character, sshExecValueRule)
 			}
 			if hasDotDot(p.Default) {
@@ -301,7 +301,7 @@ func sshExecTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
 // has .. as a path component. The value is not quoted here: the whole
 // argument is, once it is filled in (sshExecLine).
 func escapeSSHExecValue(where, name, value string) (string, error) {
-	if character, refused := lineValueRefused(value); refused {
+	if character, refused := LineValueRefused(value); refused {
 		return "", fmt.Errorf("%s: the value of %s holds %s; %s", where, name, character, sshExecValueRule)
 	}
 	if hasDotDot(value) {
@@ -329,7 +329,7 @@ func sshExecDotDotRule(where, text string, placeholders []PathPlaceholder, fille
 	for _, p := range placeholders {
 		written.WriteString(text[previous:p.Start])
 		written.WriteByte('x')
-		previous = p.end
+		previous = p.End
 	}
 	written.WriteString(text[previous:])
 	if dotDots(filled) > dotDots(written.String()) {

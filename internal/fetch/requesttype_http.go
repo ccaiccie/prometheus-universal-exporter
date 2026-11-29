@@ -146,7 +146,7 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	own.Method = method
 	c.Request.Own = own
-	if err := validateUnixSocket(c, c.Request.UnixSocket); err != nil {
+	if err := ValidateUnixSocket(c, c.Request.UnixSocket); err != nil {
 		return err
 	}
 	if err := validatePagination(c); err != nil {

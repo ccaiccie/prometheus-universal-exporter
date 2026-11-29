@@ -54,7 +54,7 @@ func checkHTTPTarget(c *model.Collector, target string, static bool) error {
 }
 
 // checkHTTPTargetTLS checks a static target's own tls block the same way
-// the collector's is checked (checkTargetTLS). The block replaces the
+// the collector's is checked (CheckTargetTLS). The block replaces the
 // collector's entirely for every request of the target's trips
 // (withTargetTLS). The target's insecure_skip_verify, which overrides the
 // block's, cannot be set beside it, since that would give two answers to
@@ -62,7 +62,7 @@ func checkHTTPTarget(c *model.Collector, target string, static bool) error {
 // is accepted, as the collector's is. It is used by the trip's https
 // requests, such as a redirect's or a login's.
 func checkHTTPTargetTLS(t *model.StaticTarget) error {
-	if err := checkTargetTLS(t); err != nil {
+	if err := CheckTargetTLS(t); err != nil {
 		return err
 	}
 	if t.Request.TLS != nil && t.Request.InsecureSkipVerify != nil {

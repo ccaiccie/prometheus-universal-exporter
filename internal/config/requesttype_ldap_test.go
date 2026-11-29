@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/ldap"
 	"github.com/eenchev/prometheus-universal-exporter/internal/ldaptest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -42,7 +43,7 @@ func TestAnLDAPCollectorDecodesJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := cfg.Collectors[0]
-	own := c.Request.Own.(fetch.LDAPConfig)
+	own := c.Request.Own.(ldap.LDAPConfig)
 	s := own.Searches[0]
 	if c.Decoder.Type != "json" || !own.StartTLS || s.Scope != "" || s.Filter != "" || s.Attributes != nil || s.MaxEntries != 0 || len(cfg.Warnings) != 0 {
 		t.Errorf("decoder %q, request %+v, warnings %q", c.Decoder.Type, c.Request, cfg.Warnings)

@@ -329,7 +329,7 @@ func (call *grpcCall) send() (*HTTPResponse, error) {
 	}
 	// A connection grpc-go made for the call: its dial and handshake, not
 	// one it made before the call began, reconnecting on its own.
-	traceAddPhases(ctx, call.entry.phases.take(call.start))
+	TraceAddPhases(ctx, call.entry.phases.take(call.start))
 	if codec.over != nil {
 		// The call was answered OK; the answer is over the limit.
 		TraceOutcome(ctx, "grpc "+grpcCodeName(codes.OK))

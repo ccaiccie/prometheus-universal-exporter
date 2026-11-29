@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_tcp || request_type_sshexec
-
 package fetch
 
 import (
@@ -22,11 +20,11 @@ import (
 // value stays one argument and adds none.
 var lineValue = regexp.MustCompile(`^[A-Za-z0-9._\-:/@+=,%]*$`)
 
-// lineValueRefused names the first character of value that lineValue does
+// LineValueRefused names the first character of value that lineValue does
 // not take, and says whether there is one. A blank, a line break and a
 // control character are named, since a quoted glyph would not show them.
 // Any other character is shown with its code point.
-func lineValueRefused(value string) (string, bool) {
+func LineValueRefused(value string) (string, bool) {
 	if lineValue.MatchString(value) {
 		return "", false
 	}

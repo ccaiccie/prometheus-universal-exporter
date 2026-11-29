@@ -33,7 +33,7 @@ type RequestTrace struct {
 	spans    bool
 	// pending are the phases of a connection made before the request sent
 	// on it was recorded, which the next request recorded is given
-	// (traceNextPhases).
+	// (TraceNextPhases).
 	pending []TracedPhase
 }
 
@@ -149,9 +149,9 @@ func (r TracedRequest) Start() time.Time { return r.started }
 
 type requestTraceKey struct{}
 
-// pageKey holds, in the context of a request request.pagination makes, the
+// PageKey holds, in the context of a request request.pagination makes, the
 // page it asks for, which the trace records with it.
-type pageKey struct{}
+type PageKey struct{}
 
 // WithRequestTrace returns a context whose trips record their requests in
 // the returned trace.
@@ -256,7 +256,7 @@ func TraceRequestAt(ctx context.Context, method, url string, header http.Header,
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	page, _ := ctx.Value(pageKey{}).(int)
+	page, _ := ctx.Value(PageKey{}).(int)
 	request := TracedRequest{Method: method, URL: url, Header: header, Redirect: redirect, Page: page, started: time.Now()}
 	if step := chainStepOf(ctx); step != nil {
 		request.Step, request.Item = step.name, step.item
@@ -281,9 +281,9 @@ func (a TracedAt) edit(edit func(r *TracedRequest)) {
 	edit(&a.t.requests[a.i])
 }
 
-// phases records the request's phases, unless it has them already
+// Phases records the request's phases, unless it has them already
 // (TracePhases).
-func (a TracedAt) phases(phases []TracedPhase) {
+func (a TracedAt) Phases(phases []TracedPhase) {
 	if len(phases) > 0 {
 		a.edit(func(r *TracedRequest) {
 			if r.Phases == nil {

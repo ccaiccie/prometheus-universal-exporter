@@ -238,7 +238,7 @@ finds none of the other types' modules in a build of it:
   token do.
 - [`redis`](REDIS.md) speaks RESP2, the protocol of Redis and Valkey, over
   `net` and `crypto/tls` with its own client of some two hundred lines
-  (`internal/fetch/redisresp.go`). It uses no Redis client library
+  (`internal/fetch/redis/redisresp.go`). It uses no Redis client library
   (`github.com/redis/go-redis`, `github.com/gomodule/redigo`): a scrape of a
   few read-only commands has no use for their pools, cluster routing and
   pub/sub, and their readers allocate whatever a reply's length declares.
@@ -253,9 +253,9 @@ finds none of the other types' modules in a build of it:
   library.
 - [`ldap`](LDAP.md) speaks LDAPv3 over `net` and `crypto/tls` with its own
   client: the BER of the few operations that a scrape sends and reads
-  (`internal/fetch/ldapber.go`, on the encoding it shares with `snmp` in
-  `internal/fetch/ber.go`) and a parser of RFC 4515 filters
-  (`internal/fetch/ldapfilter.go`). It uses no LDAP client library
+  (`internal/fetch/ldap/ldapber.go`, on the encoding it shares with `snmp` in
+  `internal/fetch/ber`) and a parser of RFC 4515 filters
+  (`internal/fetch/ldap/ldapfilter.go`). It uses no LDAP client library
   (`github.com/go-ldap/ldap`), which would bring `go-asn1-ber` and an NTLM
   and GSSAPI stack that a simple bind has no use for, and whose BER reader
   allocates whatever a message's length declares. The stand-in server of its

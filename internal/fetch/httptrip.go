@@ -307,7 +307,7 @@ func (t *tripTrace) recordPhases() {
 // record gives the request timed its phases.
 func (t *tripTrace) record(phases []TracedPhase) {
 	if t.at != nil {
-		t.at.phases(phases)
+		t.at.Phases(phases)
 		return
 	}
 	TracePhases(t.ctx, phases)

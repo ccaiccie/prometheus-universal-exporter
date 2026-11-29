@@ -1,4 +1,4 @@
-//go:build !select_request_types || request_type_tcp || request_type_ldap || request_type_redis || request_type_sshexec || request_type_sshfile || request_type_grpc
+//go:build !select_request_types || request_type_sshexec || request_type_sshfile || request_type_grpc
 
 package fetch
 
@@ -42,7 +42,7 @@ func spanTracedRequests(t *testing.T, c *model.Collector, target string) []Trace
 // its phases are none.
 func TestAConnectionOfAnUntracedTripIsNotTimed(t *testing.T) {
 	ctx, timing := WithConnTiming(context.Background())
-	if timing != nil || connTimingOf(ctx) != nil || timing.Phases() != nil {
+	if timing != nil || ConnTimingOf(ctx) != nil || timing.Phases() != nil {
 		t.Errorf("timing %+v", timing)
 	}
 	if err := timing.Handshake("tls", func() error { return nil }); err != nil {
@@ -55,9 +55,9 @@ func TestAConnectionOfAnUntracedTripIsNotTimed(t *testing.T) {
 func TestHeldPhasesAreTheNextRequestsAndAddedOnesTheLasts(t *testing.T) {
 	ctx, trace := WithSpanTrace(context.Background())
 	began := time.Now().Add(-time.Second)
-	traceNextPhases(ctx, []TracedPhase{{Name: "connection.connect", Start: began, End: began.Add(time.Millisecond)}})
+	TraceNextPhases(ctx, []TracedPhase{{Name: "connection.connect", Start: began, End: began.Add(time.Millisecond)}})
 	TraceRequest(ctx, "AUTH", "redis://x", nil, "", false)
-	traceAddPhases(ctx, []TracedPhase{{Name: "connection.tls", Start: began.Add(time.Millisecond), End: began.Add(2 * time.Millisecond)}})
+	TraceAddPhases(ctx, []TracedPhase{{Name: "connection.tls", Start: began.Add(time.Millisecond), End: began.Add(2 * time.Millisecond)}})
 	TraceRequest(ctx, "INFO", "redis://x", nil, "", false)
 	requests := trace.Requests()
 	if got := phaseNames(t, requests[0]); got != "connection.connect,connection.tls" || !requests[0].Start().Equal(began) {

@@ -760,7 +760,7 @@ func traceSSH(ctx context.Context, method string, key sshConnKey, shown string, 
 	if trace, _ := ctx.Value(requestTraceKey{}).(*RequestTrace); entry != nil && !reused && trace != nil && trace == entry.trace {
 		// The connection made for the scrape: its lookup, connection and
 		// handshake, and the span from the connection's start.
-		traceAddPhases(ctx, entry.phases)
+		TraceAddPhases(ctx, entry.phases)
 	}
 	if err != nil {
 		TraceFailedOutcome(ctx, "error: "+err.Error())
@@ -823,7 +823,7 @@ func dialSSHTimed(ctx context.Context, key sshConnKey, stage *atomic.Int32, atta
 		defer cancel()
 	}
 	if key.policy != nil {
-		guard := &PolicyGuard{policy: key.policy, hosts: map[string]bool{}}
+		guard := &PolicyGuard{Policy: key.policy, Hosts: map[string]bool{}}
 		if err := guard.Check(ctx, &url.URL{Scheme: "ssh", Host: key.address}); err != nil {
 			return nil, nil, nil, err
 		}

@@ -330,7 +330,7 @@ func init() {
 	// checked against its type once filled.
 	for _, kind := range sqlArgKinds {
 		TemplateEscapers[kind] = func(_, _, value string) (string, error) { return value, nil }
-		templateRenderedRules[kind] = sqlArgRule(kind)
+		TemplateRenderedRules[kind] = sqlArgRule(kind)
 	}
 }
 
@@ -750,7 +750,7 @@ func checkSQLTargetRequest(c *model.Collector, t *model.StaticTarget) error {
 		return err
 	}
 	if r.TLS != nil {
-		if err := checkTargetTLS(t); err != nil {
+		if err := CheckTargetTLS(t); err != nil {
 			return err
 		}
 		if err := checkSQLTLS(d, sqlRequest(c).Options, *r.TLS); err != nil {
@@ -1138,14 +1138,14 @@ func checkSQLArgDefaults(field TemplateField, placeholders []PathPlaceholder) er
 	if len(placeholders) == 0 {
 		return sqlArgRule(field.Kind)(field.Where, nil, field.Text)
 	}
-	// Filling it checks it against its type (templateRenderedRules).
+	// Filling it checks it against its type (TemplateRenderedRules).
 	field.Where += ", as its placeholders' defaults fill it,"
 	_, err := field.renderParsed(placeholders, nil)
 	return err
 }
 
 // sqlArgRule is the rule a filled arg of kind is checked by
-// (templateRenderedRules).
+// (TemplateRenderedRules).
 func sqlArgRule(kind string) func(where string, _ []PathPlaceholder, value string) error {
 	typ := ""
 	for t, k := range sqlArgKinds {

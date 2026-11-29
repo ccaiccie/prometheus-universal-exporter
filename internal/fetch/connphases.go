@@ -14,7 +14,7 @@ import (
 // TLS or SSH handshake itself (handshake). The phases are children of a
 // request's span: the request sent when the connection was made
 // (TracePhases), or the first request sent on it once it is
-// (traceNextPhases). A nil connTiming, of a trip whose requests are not
+// (TraceNextPhases). A nil connTiming, of a trip whose requests are not
 // recorded, times nothing.
 type connTiming struct {
 	mu                           sync.Mutex
@@ -25,14 +25,14 @@ type connTiming struct {
 }
 
 // connTimingKey holds a context's connTiming, which its handshakes are
-// timed by (connTimingOf).
+// timed by (ConnTimingOf).
 type connTimingKey struct{}
 
 // WithConnTiming returns a context whose dials are timed by the returned
-// connTiming, which connTimingOf finds in it; nil and ctx itself when ctx
+// connTiming, which ConnTimingOf finds in it; nil and ctx itself when ctx
 // records no request.
 func WithConnTiming(ctx context.Context) (context.Context, *connTiming) {
-	if !tracing(ctx) {
+	if !Tracing(ctx) {
 		return ctx, nil
 	}
 	return timeConns(ctx)
@@ -114,9 +114,9 @@ func (t *connTiming) Phases() []TracedPhase {
 	return phases
 }
 
-// tracing reports whether ctx records its requests, for a debug run or an
+// Tracing reports whether ctx records its requests, for a debug run or an
 // exported trip's spans.
-func tracing(ctx context.Context) bool {
+func Tracing(ctx context.Context) bool {
 	_, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
 	return ok
 }

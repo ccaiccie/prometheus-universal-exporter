@@ -1,18 +1,16 @@
-//go:build !select_request_types || request_type_tcp || request_type_ldap || request_type_redis || request_type_sshexec || request_type_sshfile || request_type_grpc
-
 package fetch
 
 import "context"
 
-// connTimingOf is the connTiming ctx's dials are timed by, nil when none.
-func connTimingOf(ctx context.Context) *connTiming {
+// ConnTimingOf is the connTiming ctx's dials are timed by, nil when none.
+func ConnTimingOf(ctx context.Context) *connTiming {
 	t, _ := ctx.Value(connTimingKey{}).(*connTiming)
 	return t
 }
 
-// traceNextPhases holds the phases of a connection just made for the next
+// TraceNextPhases holds the phases of a connection just made for the next
 // request recorded, the first sent on it, whose span then begins with them.
-func traceNextPhases(ctx context.Context, phases []TracedPhase) {
+func TraceNextPhases(ctx context.Context, phases []TracedPhase) {
 	if len(phases) == 0 {
 		return
 	}
@@ -23,10 +21,10 @@ func traceNextPhases(ctx context.Context, phases []TracedPhase) {
 	}
 }
 
-// traceAddPhases adds phases to the last request recorded, as a TLS
+// TraceAddPhases adds phases to the last request recorded, as a TLS
 // handshake that STARTTLS began on the connection the request was sent
 // on.
-func traceAddPhases(ctx context.Context, phases []TracedPhase) {
+func TraceAddPhases(ctx context.Context, phases []TracedPhase) {
 	if len(phases) == 0 {
 		return
 	}

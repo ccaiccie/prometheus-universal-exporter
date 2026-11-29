@@ -119,7 +119,7 @@ func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered st
 			// A clock placeholder always has a value, and stands, wherever
 			// a default is checked when the configuration loads, for the
 			// value it writes at clockSample.
-			out = append(out, PathPlaceholder{Name: inner, Default: clock.sample(), HasDefault: true, Filter: filter, Clock: clock, Start: open, end: closing + 2})
+			out = append(out, PathPlaceholder{Name: inner, Default: clock.sample(), HasDefault: true, Filter: filter, Clock: clock, Start: open, End: closing + 2})
 			offset = closing + 2
 			continue
 		}
@@ -138,7 +138,7 @@ func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered st
 		if strings.ContainsAny(def, "{}") {
 			return nil, fmt.Errorf("%s placeholder {{%s}} has a default containing a brace; if it is an environment reference, run with --config.expand-env so it is expanded first", where, inner)
 		}
-		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, Start: open, end: closing + 2})
+		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, Start: open, End: closing + 2})
 		offset = closing + 2
 	}
 }
@@ -266,10 +266,10 @@ func (f TemplateField) renderParsed(placeholders []PathPlaceholder, params map[s
 		}
 		b.WriteString(f.Text[previous:p.Start])
 		b.WriteString(written)
-		previous = p.end
+		previous = p.End
 	}
 	b.WriteString(f.Text[previous:])
-	if rule := templateRenderedRules[f.Kind]; rule != nil {
+	if rule := TemplateRenderedRules[f.Kind]; rule != nil {
 		if err := rule(f.Where, placeholders, b.String()); err != nil {
 			return "", err
 		}
@@ -294,11 +294,11 @@ var TemplateEscapers = map[string]func(where, name, value string) (string, error
 // its program, whatever the placeholder was meant to name.
 var templateLeadRules = map[string]func(where, name, written string) error{}
 
-// templateRenderedRules are the rules a request type registers, by kind,
+// TemplateRenderedRules are the rules a request type registers, by kind,
 // for a field once its placeholders are filled in. A rule is given the
 // placeholders and what they made of the field: a tcp collector's send may
 // not come out empty.
-var templateRenderedRules = map[string]func(where string, placeholders []PathPlaceholder, rendered string) error{}
+var TemplateRenderedRules = map[string]func(where string, placeholders []PathPlaceholder, rendered string) error{}
 
 // templateFilledRules are the rules a request type registers, by kind, for
 // a field once filled in, read against the field as written: the values of

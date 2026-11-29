@@ -37,7 +37,7 @@ import (
 // with send, and tlscert, which reads the certificate the handshake
 // presents. The file is built with either. It holds what both need of a
 // plain connection: reading the greeting and a reply, and the failure of a
-// connection the scrape's deadline ended (tcpFailure).
+// connection the scrape's deadline ended (TCPFailure).
 
 // The protocols whose request for TLS the exchange speaks.
 const (
@@ -65,9 +65,9 @@ func ValidateStartTLS(name, requestType, protocol string) error {
 // sent before TLS, so any tag is unique.
 const startTLSIMAPTag = "a1"
 
-// startTLSStep is one command the client sent to begin TLS and what the
+// StartTLSStep is one command the client sent to begin TLS and what the
 // server answered it.
-type startTLSStep struct {
+type StartTLSStep struct {
 	command string
 	reply   []byte
 }
@@ -184,12 +184,12 @@ func hasPrefixFold(b []byte, prefix string) bool {
 // connection's own address, which names the client to an SMTP server. Each
 // answer is held to limit, and an error says to raise it by limitKeys, the
 // keys that set it for the type. The connection's deadline ends a server
-// that does not answer, as ctx's cancellation does (tcpFailure). A server
+// that does not answer, as ctx's cancellation does (TCPFailure). A server
 // that wrote more than its yes before the handshake fails it. Those bytes
 // came in plaintext, where anyone on the path could have put them, and would
 // be read as if they had come over TLS (CVE-2011-0411 is the server's side
 // of the same).
-func StartTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64, limitKeys string) ([]startTLSStep, error) {
+func StartTLS(ctx context.Context, conn io.Writer, reader *bufio.Reader, protocol, hostPort string, local net.Addr, limit int64, limitKeys string) ([]StartTLSStep, error) {
 	d := startTLSDialogue{ctx: ctx, conn: conn, reader: reader, protocol: protocol, hostPort: hostPort, limit: limit, limitKeys: limitKeys}
 	var err error
 	switch protocol {
@@ -223,7 +223,7 @@ type startTLSDialogue struct {
 	limit    int64
 	// limitKeys are the keys an error says to raise limit by.
 	limitKeys string
-	steps     []startTLSStep
+	steps     []StartTLSStep
 }
 
 // smtp sends EHLO. When the server's answer lists STARTTLS among its
@@ -310,10 +310,10 @@ func (d *startTLSDialogue) expect(command string, read func(*bufio.Reader, int64
 func (d *startTLSDialogue) ask(command string, read func(*bufio.Reader, int64) ([]byte, error)) ([]byte, error) {
 	verb := startTLSVerb(command)
 	if _, err := io.WriteString(d.conn, command); err != nil {
-		return nil, tcpFailure(d.ctx, fmt.Errorf("sending %s to %s, as request.starttls %s asks: %w", verb, d.hostPort, d.protocol, err))
+		return nil, TCPFailure(d.ctx, fmt.Errorf("sending %s to %s, as request.starttls %s asks: %w", verb, d.hostPort, d.protocol, err))
 	}
 	reply, err := read(d.reader, d.limit)
-	d.steps = append(d.steps, startTLSStep{command: command, reply: reply})
+	d.steps = append(d.steps, StartTLSStep{command: command, reply: reply})
 	switch {
 	case err == nil:
 		return reply, nil
@@ -324,7 +324,7 @@ func (d *startTLSDialogue) ask(command string, read func(*bufio.Reader, int64) (
 	case errors.Is(err, io.EOF):
 		return nil, model.Errorf("the server %s closed the connection before its answer to %s ended, after %d bytes: %s", d.hostPort, verb, len(reply), model.Quoted(reply))
 	}
-	return nil, tcpFailure(d.ctx, fmt.Errorf("waiting for the answer of %s to %s, which request.starttls %s sends, %d bytes read: %w", d.hostPort, verb, d.protocol, len(reply), err))
+	return nil, TCPFailure(d.ctx, fmt.Errorf("waiting for the answer of %s to %s, which request.starttls %s sends, %d bytes read: %w", d.hostPort, verb, d.protocol, len(reply), err))
 }
 
 // startTLSVerb is a command as an error names it: without its line end, and
@@ -374,7 +374,7 @@ func smtpOffersStartTLS(reply []byte) bool {
 // StartTLSShown is how a debug report tells the steps of a request for TLS:
 // each command sent and what the server answered, quoted, so that a line
 // end or a control character is seen and does not act on a terminal.
-func StartTLSShown(steps []startTLSStep) string {
+func StartTLSShown(steps []StartTLSStep) string {
 	var b strings.Builder
 	for i, step := range steps {
 		if i > 0 {
@@ -422,7 +422,7 @@ func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, li
 	case errors.Is(err, io.EOF):
 		return nil, model.Errorf("the server %s closed the connection before its greeting ended, after %d bytes: %s", hostPort, len(greeting), model.Quoted(greeting))
 	}
-	return nil, tcpFailure(ctx, fmt.Errorf("waiting for the greeting of %s, as %s expects, %d bytes read: %w", hostPort, key, len(greeting), err))
+	return nil, TCPFailure(ctx, fmt.Errorf("waiting for the greeting of %s, as %s expects, %d bytes read: %w", hostPort, key, len(greeting), err))
 }
 
 // TCPShown is what a debug report shows of the bytes sent or read: quoted,
@@ -432,13 +432,13 @@ func TCPShown(send string) string {
 	return model.CutTo(strconv.Quote(send), model.MaxFailureBytes, false)
 }
 
-// tcpFailure is the failure of a connection, a handshake, the write or a
+// TCPFailure is the failure of a connection, a handshake, the write or a
 // read. When the scrape's deadline or cancellation ended it, the failure is
 // that deadline or cancellation, since the connection's deadline is set to
 // make it end. The connection's deadline is the scrape's, and its timer can
 // fire before the context's own. So a connection that timed out is the
 // deadline's failure, whether or not the context says so yet.
-func tcpFailure(ctx context.Context, err error) error {
+func TCPFailure(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
 		return fmt.Errorf("%w (%w)", ctxErr, err)
 	}

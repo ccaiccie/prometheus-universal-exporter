@@ -381,13 +381,13 @@ var resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 // PolicyGuard carries a request's policy to the connections it makes: the
 // hosts it checked, and whether each one's name allowed it.
 type PolicyGuard struct {
-	policy *TargetPolicy
+	Policy *TargetPolicy
 	// proxy is the proxy function of the transport sending the request, so
 	// the guard decides what goes through a proxy exactly as the transport
 	// does, from the environment as the transport read it.
 	proxy func(*http.Request) (*url.URL, error)
 	mu    sync.Mutex
-	hosts map[string]bool
+	Hosts map[string]bool
 	// proxied is set once a host the request checked goes through a proxy,
 	// whose own address a connection is then made to.
 	proxied bool
@@ -408,10 +408,10 @@ type PolicyGuard struct {
 	// target's, so the refusal can say so.
 	clientCertificate bool
 	targetCertificate bool
-	// socket says the request goes to the collector's request.unix_socket
+	// Socket says the request goes to the collector's request.unix_socket
 	// (unixsocket.go), so no connection is made to an address of the hosts
 	// it checks.
-	socket bool
+	Socket bool
 	// ipFamily is the request's ip_family, "" for none (ipfamily.go). A host
 	// reached through a proxy or over the socket is connected to by
 	// something that chooses the family itself. Such a host is refused
@@ -430,7 +430,7 @@ func (g *PolicyGuard) certificateOwner() string {
 // NewPolicyGuard is a guard of the requests of one fetch to the target
 // policy p, which a request type's connections are checked by.
 func NewPolicyGuard(p *TargetPolicy) *PolicyGuard {
-	return &PolicyGuard{policy: p, hosts: map[string]bool{}}
+	return &PolicyGuard{Policy: p, Hosts: map[string]bool{}}
 }
 
 // PolicyGuardKey is the context key of a fetch's PolicyGuard, which the
@@ -444,7 +444,7 @@ type PolicyGuardKey struct{}
 // the client certificate the request actually presents. ownTLS says that
 // block is the target's. ipFamily is the request's ip_family, "" for none.
 func withTargetPolicy(ctx context.Context, c *model.Collector, u *url.URL, proxy func(*http.Request) (*url.URL, error), ownTLS bool, ipFamily string) (context.Context, error) {
-	guard := &PolicyGuard{policy: PolicyOf(c), proxy: proxy, hosts: map[string]bool{}, schemes: c.Request.AllowedSchemes, trusted: c.Request.RedirectTrustedHosts, clientCertificate: c.Request.TLS.CertFile != "", targetCertificate: ownTLS, socket: CollectorPolicy(c).UnixSocket != "", ipFamily: ipFamily}
+	guard := &PolicyGuard{Policy: PolicyOf(c), proxy: proxy, Hosts: map[string]bool{}, schemes: c.Request.AllowedSchemes, trusted: c.Request.RedirectTrustedHosts, clientCertificate: c.Request.TLS.CertFile != "", targetCertificate: ownTLS, Socket: CollectorPolicy(c).UnixSocket != "", ipFamily: ipFamily}
 	if err := guard.Check(ctx, u); err != nil {
 		return ctx, err
 	}
@@ -456,7 +456,7 @@ func withTargetPolicy(ctx context.Context, c *model.Collector, u *url.URL, proxy
 // connections. Its addresses are resolved here only when a proxy is in
 // between. Otherwise the connection checks the address it is made to.
 func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
-	if g.policy == nil {
+	if g.Policy == nil {
 		// The lists were refused at load, so this cannot happen.
 		return nil
 	}
@@ -465,20 +465,20 @@ func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
 		return err
 	}
 	proxied := viaProxy(g.proxy, u)
-	if g.ipFamily != "" && (proxied || g.socket) {
+	if g.ipFamily != "" && (proxied || g.Socket) {
 		return fmt.Errorf("request.ip_family is %s, and the request to %s goes through a proxy, which looks the name up and chooses the family it connects over itself; leave ip_family out, or reach the target without a proxy (NO_PROXY, or proxy_url: direct)", g.ipFamily, host)
 	}
-	nameAllowed, err := g.policy.check(ctx, host, proxied)
+	nameAllowed, err := g.Policy.check(ctx, host, proxied)
 	if err != nil {
 		return err
 	}
-	if g.socket {
-		if err := g.policy.overSocket(host, nameAllowed); err != nil {
+	if g.Socket {
+		if err := g.Policy.overSocket(host, nameAllowed); err != nil {
 			return err
 		}
 	}
 	g.mu.Lock()
-	g.hosts[host] = nameAllowed
+	g.Hosts[host] = nameAllowed
 	g.proxied = g.proxied || proxied
 	g.mu.Unlock()
 	return nil
@@ -609,7 +609,7 @@ var proxyOverride func(*url.URL) bool
 // goes through a proxy is refused, since what it reaches was never checked.
 func CheckConnection(ctx context.Context, dialed string, conn net.Conn) error {
 	guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard)
-	if !ok || guard.policy == nil {
+	if !ok || guard.Policy == nil {
 		return nil
 	}
 	host, _, err := net.SplitHostPort(dialed)
@@ -621,7 +621,7 @@ func CheckConnection(ctx context.Context, dialed string, conn net.Conn) error {
 		return err
 	}
 	guard.mu.Lock()
-	nameAllowed, checked := guard.hosts[host]
+	nameAllowed, checked := guard.Hosts[host]
 	proxied := guard.proxied
 	guard.mu.Unlock()
 	if !checked {
@@ -645,7 +645,7 @@ func CheckConnection(ctx context.Context, dialed string, conn net.Conn) error {
 	if !ok {
 		return nil
 	}
-	return guard.policy.CheckAddr(host, addr, nameAllowed)
+	return guard.Policy.CheckAddr(host, addr, nameAllowed)
 }
 
 // PolicyDialer wraps dial so every connection is checked against the policy

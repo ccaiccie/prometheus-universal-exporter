@@ -426,7 +426,7 @@ func renderTargetParams(params map[string]string, clock ScrapeClock) (map[string
 			}
 			b.WriteString(value[previous:p.Start])
 			b.WriteString(p.Clock.at(clock))
-			previous = p.end
+			previous = p.End
 		}
 		b.WriteString(value[previous:])
 		out[name] = b.String()
