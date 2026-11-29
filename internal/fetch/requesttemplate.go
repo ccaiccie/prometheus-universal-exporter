@@ -239,12 +239,12 @@ func (f TemplateField) Render(params map[string]string) (string, error) {
 	if err != nil {
 		return f.Text, err
 	}
-	return f.renderParsed(placeholders, params)
+	return f.RenderParsed(placeholders, params)
 }
 
-// renderParsed is render for a field whose placeholders were found already
+// RenderParsed is render for a field whose placeholders were found already
 // (parse).
-func (f TemplateField) renderParsed(placeholders []PathPlaceholder, params map[string]string) (string, error) {
+func (f TemplateField) RenderParsed(placeholders []PathPlaceholder, params map[string]string) (string, error) {
 	if len(placeholders) == 0 {
 		return f.Text, nil
 	}
@@ -259,7 +259,7 @@ func (f TemplateField) renderParsed(placeholders []PathPlaceholder, params map[s
 		if err != nil {
 			return "", err
 		}
-		if rule := templateLeadRules[f.Kind]; rule != nil && b.Len() == 0 && p.Start == previous {
+		if rule := TemplateLeadRules[f.Kind]; rule != nil && b.Len() == 0 && p.Start == previous {
 			if err := rule(f.Where, p.Name, written); err != nil {
 				return "", err
 			}
@@ -274,7 +274,7 @@ func (f TemplateField) renderParsed(placeholders []PathPlaceholder, params map[s
 			return "", err
 		}
 	}
-	if rule := templateFilledRules[f.Kind]; rule != nil {
+	if rule := TemplateFilledRules[f.Kind]; rule != nil {
 		if err := rule(f.Where, f.Text, placeholders, b.String()); err != nil {
 			return "", err
 		}
@@ -288,11 +288,11 @@ func (f TemplateField) renderParsed(placeholders []PathPlaceholder, params map[s
 // into its place in the field where, or says why it cannot.
 var TemplateEscapers = map[string]func(where, name, value string) (string, error){}
 
-// templateLeadRules are the rules a request type registers, by kind, for a
+// TemplateLeadRules are the rules a request type registers, by kind, for a
 // value that begins the field it is written into, with nothing of the
 // field before it: an sshexec argument that begins with a - is an option to
 // its program, whatever the placeholder was meant to name.
-var templateLeadRules = map[string]func(where, name, written string) error{}
+var TemplateLeadRules = map[string]func(where, name, written string) error{}
 
 // TemplateRenderedRules are the rules a request type registers, by kind,
 // for a field once its placeholders are filled in. A rule is given the
@@ -300,11 +300,11 @@ var templateLeadRules = map[string]func(where, name, written string) error{}
 // not come out empty.
 var TemplateRenderedRules = map[string]func(where string, placeholders []PathPlaceholder, rendered string) error{}
 
-// templateFilledRules are the rules a request type registers, by kind, for
+// TemplateFilledRules are the rules a request type registers, by kind, for
 // a field once filled in, read against the field as written: the values of
 // an sshexec argument may not together make a .. that the configuration did
 // not write.
-var templateFilledRules = map[string]func(where, text string, placeholders []PathPlaceholder, filled string) error{}
+var TemplateFilledRules = map[string]func(where, text string, placeholders []PathPlaceholder, filled string) error{}
 
 // write encodes a value for its place.
 func (f TemplateField) write(p PathPlaceholder, value string) (string, error) {
@@ -572,7 +572,7 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 		if f.field.replacedBy(overrides) {
 			continue
 		}
-		if _, err := f.field.renderParsed(f.placeholders, overrides.Params); err != nil {
+		if _, err := f.field.RenderParsed(f.placeholders, overrides.Params); err != nil {
 			return nil, err
 		}
 	}

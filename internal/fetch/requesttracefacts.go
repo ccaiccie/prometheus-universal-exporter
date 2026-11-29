@@ -10,7 +10,7 @@ import "context"
 // (TracedRequest.Facts). A debug run keeps them too, for the spans its
 // debug page shows.
 func TraceFacts(ctx context.Context, facts ...TraceFact) {
-	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
 	}

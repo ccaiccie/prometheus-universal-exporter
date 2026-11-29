@@ -36,7 +36,7 @@ func TestAGoroutinesPanicIsTheTripsOwn(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	p, ok := caught(panicked.Raise).(*goroutinePanic)
+	p, ok := caught(panicked.Raise).(*GoroutinePanic)
 	if !ok || !strings.HasPrefix(p.Error(), "a goroutine of the scrape panicked: reading reply ") {
 		t.Fatalf("raised %v", p)
 	}
@@ -46,7 +46,7 @@ func TestAGoroutinesPanicIsTheTripsOwn(t *testing.T) {
 	}
 
 	short := []int{1}
-	err := panicToError(func() error { _ = short[len(short)+2]; return nil })
+	err := PanicToError(func() error { _ = short[len(short)+2]; return nil })
 	if err == nil || !strings.Contains(err.Error(), "index out of range") {
 		t.Fatalf("a panic as an error: %v", err)
 	}
@@ -57,10 +57,10 @@ func TestAGoroutinesPanicIsTheTripsOwn(t *testing.T) {
 	if recovered := caught(func() { raiseGoroutinePanic(errors.New("connection refused")) }); recovered != nil {
 		t.Errorf("an error that carries no panic raised %v", recovered)
 	}
-	if again := panicToError(func() error { panic(err) }); !errors.Is(again, err) || !errors.Is(err, again) {
+	if again := PanicToError(func() error { panic(err) }); !errors.Is(again, err) || !errors.Is(err, again) {
 		t.Errorf("a panic raised already became %v", again)
 	}
-	if err := panicToError(func() error { return context.Canceled }); !errors.Is(err, context.Canceled) {
+	if err := PanicToError(func() error { return context.Canceled }); !errors.Is(err, context.Canceled) {
 		t.Errorf("work's own error became %v", err)
 	}
 }

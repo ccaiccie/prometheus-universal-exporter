@@ -28,7 +28,7 @@ import (
 // not sent.
 func TestAPostgresStatementWhoseContextEndsIsCancelledAtTheServer(t *testing.T) {
 	port, statements, cancels := postgresStandIn(t)
-	policy, err := compileTargetPolicy([]string{"127.0.0.0/8", "::1/128"}, nil)
+	policy, err := CompileTargetPolicy([]string{"127.0.0.0/8", "::1/128"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

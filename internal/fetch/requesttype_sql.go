@@ -1140,7 +1140,7 @@ func checkSQLArgDefaults(field TemplateField, placeholders []PathPlaceholder) er
 	}
 	// Filling it checks it against its type (TemplateRenderedRules).
 	field.Where += ", as its placeholders' defaults fill it,"
-	_, err := field.renderParsed(placeholders, nil)
+	_, err := field.RenderParsed(placeholders, nil)
 	return err
 }
 
@@ -1197,7 +1197,7 @@ func fetchSQL(ctx context.Context, target string, c *model.Collector, overrides 
 		if d.ownDial {
 			err = base.policy.checkOwnDial(ctx, address.host)
 		} else {
-			_, err = base.policy.check(ctx, address.host, false)
+			_, err = base.policy.Check(ctx, address.host, false)
 		}
 		if err != nil {
 			return nil, err

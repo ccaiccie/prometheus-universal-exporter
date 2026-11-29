@@ -144,7 +144,7 @@ func (call *grpcCall) connectTo(ctx context.Context) error {
 		// and a refused one is reported as the refusal (refusal below).
 		proxied = viaProxy(http.ProxyFromEnvironment, &url.URL{Scheme: "https", Host: call.address.hostPort})
 		host, _, _ := net.SplitHostPort(call.address.hostPort)
-		if _, err := policy.check(ctx, host, proxied); err != nil {
+		if _, err := policy.Check(ctx, host, proxied); err != nil {
 			return err
 		}
 	}

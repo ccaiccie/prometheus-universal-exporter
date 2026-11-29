@@ -87,7 +87,7 @@ var bodyBytes = sync.OnceValue(func() []byte {
 	return b
 })
 
-// checkBodyRead holds readBody against io.ReadAll(io.LimitReader(r, limit+1)),
+// checkBodyRead holds ReadBody against io.ReadAll(io.LimitReader(r, limit+1)),
 // which it replaced, for one body: the same bytes, the same error, never nil,
 // and not a byte more taken from the source.
 func checkBodyRead(t *testing.T, c bodyCase) {
@@ -108,7 +108,7 @@ func checkBodyRead(t *testing.T, c bodyCase) {
 		hint.Store(c.first)
 		got, err = readHintedBody(is, c.limit, &hint)
 	default:
-		got, err = readBody(is, c.limit, c.declared)
+		got, err = ReadBody(is, c.limit, c.declared)
 	}
 	switch {
 	case !errors.Is(err, wantErr):
@@ -297,7 +297,7 @@ func TestABodyOfDeclaredLengthIsAllocatedOnce(t *testing.T) {
 	source := bytes.NewReader(data)
 	size, allocations := allocatedPerRun(func() {
 		source.Reset(data)
-		if body, err := readBody(source, 10<<20, int64(len(data))); err != nil || len(body) != len(data) {
+		if body, err := ReadBody(source, 10<<20, int64(len(data))); err != nil || len(body) != len(data) {
 			t.Fatalf("%d bytes, err=%v", len(body), err)
 		}
 	})

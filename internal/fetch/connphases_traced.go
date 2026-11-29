@@ -2,9 +2,9 @@ package fetch
 
 import "context"
 
-// ConnTimingOf is the connTiming ctx's dials are timed by, nil when none.
-func ConnTimingOf(ctx context.Context) *connTiming {
-	t, _ := ctx.Value(connTimingKey{}).(*connTiming)
+// ConnTimingOf is the ConnTiming ctx's dials are timed by, nil when none.
+func ConnTimingOf(ctx context.Context) *ConnTiming {
+	t, _ := ctx.Value(connTimingKey{}).(*ConnTiming)
 	return t
 }
 
@@ -14,7 +14,7 @@ func TraceNextPhases(ctx context.Context, phases []TracedPhase) {
 	if len(phases) == 0 {
 		return
 	}
-	if t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace); ok {
+	if t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace); ok {
 		t.mu.Lock()
 		t.pending = phases
 		t.mu.Unlock()
@@ -28,7 +28,7 @@ func TraceAddPhases(ctx context.Context, phases []TracedPhase) {
 	if len(phases) == 0 {
 		return
 	}
-	if t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace); ok {
+	if t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace); ok {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if n := len(t.requests); n > 0 {

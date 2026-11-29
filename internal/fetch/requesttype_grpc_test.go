@@ -858,7 +858,7 @@ func TestGRPCTargetPolicy(t *testing.T) {
 
 func mustPolicy(t *testing.T, allowed, denied []string) *TargetPolicy {
 	t.Helper()
-	p, err := compileTargetPolicy(allowed, denied)
+	p, err := CompileTargetPolicy(allowed, denied)
 	if err != nil {
 		t.Fatal(err)
 	}

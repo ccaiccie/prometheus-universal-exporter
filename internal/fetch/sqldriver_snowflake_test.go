@@ -189,7 +189,7 @@ func newSnowflakeStandIn(t *testing.T) *snowflakeStandIn {
 }
 
 // closeSnowflakePools closes every pool and waits for their connections to
-// be closed. closeAll closes a pool's DB apart, and the driver's Close of a
+// be closed. CloseAll closes a pool's DB apart, and the driver's Close of a
 // connection asks the account to end its session: left behind, that request
 // can fail after the test, against a stand-in told to refuse or already
 // closed, and the driver's error for it is logged into the next test's

@@ -131,7 +131,7 @@ func traceSpanID(ctx context.Context, span [8]byte) {
 	if span == [8]byte{} {
 		return
 	}
-	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
 	}

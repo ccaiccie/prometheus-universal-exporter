@@ -90,7 +90,7 @@ import (
 // password or certificate replaced on disk is used by the next connection. A
 // reload closes the pools of collectors it removes and of those whose
 // settings it changes (follow). The exporter's shutdown closes all of them
-// (closeAll). A closed pool is forgotten at once, so the next scrape makes a
+// (CloseAll). A closed pool is forgotten at once, so the next scrape makes a
 // new one. But the scrapes using it at that moment, with a statement in
 // progress or waiting at its max_per_target, finish on it. Its database/sql
 // DB is closed when the last of them is done. A driver's Close of a
@@ -1264,7 +1264,7 @@ func (c *sqlPoolCache) follow(collectors []model.Collector, targets []model.Stat
 	}
 }
 
-// closeAll closes every pool, for the exporter's shutdown, and forgets
+// CloseAll closes every pool, for the exporter's shutdown, and forgets
 // every count: the counts are of the exporter's life, as every other
 // self-metric's, and a test's exporter is a new life.
 func (c *sqlPoolCache) closeAll() {
@@ -1282,7 +1282,7 @@ func (c *sqlPoolCache) closeAll() {
 	c.rows = map[string]int{}
 }
 
-// collectorConnections reports the connections a collector's pools have
+// CollectorConnections reports the connections a collector's pools have
 // open now, those a reload closed while scrapes were using them among them,
 // and how many it has made.
 func (c *sqlPoolCache) collectorConnections(collector string) (open int, made uint64) {
@@ -1301,7 +1301,7 @@ func (c *sqlPoolCache) collectorConnections(collector string) (open int, made ui
 	return open, c.connects[collector]
 }
 
-// limitCounts reports how many of a collector's scrapes waited at its
+// LimitCounts reports how many of a collector's scrapes waited at its
 // max_per_target, and how many failed there or at its max_targets.
 func (c *sqlPoolCache) limitCounts(collector string) (waited, failed uint64) {
 	c.mu.Lock()

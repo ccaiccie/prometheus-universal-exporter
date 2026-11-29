@@ -341,7 +341,7 @@ They were already in `go.mod`, at the same versions, as indirect
 dependencies of the `snowflake` driver.
 
 - Only the type's two files, built under its tag alone
-  (`internal/fetch/requesttype_s3file.go` and `s3source.go`), import them.
+  (`internal/fetch/s3file/s3file.go` and `s3source.go`), import them.
   The default build and the published image therefore link none of the AWS
   SDK. A test (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps it so,
   finding the S3 client in a build with the type and no AWS module in one

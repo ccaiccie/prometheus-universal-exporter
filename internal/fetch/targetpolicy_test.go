@@ -101,11 +101,11 @@ func TestTargetPolicyDecisions(t *testing.T) {
 		"a name allowed by name needs no allowed address": {allowed: []string{"private.example"}, host: "private.example"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, err := compileTargetPolicy(tc.allowed, tc.denied)
+			policy, err := CompileTargetPolicy(tc.allowed, tc.denied)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = policy.check(context.Background(), tc.host, true)
+			_, err = policy.Check(context.Background(), tc.host, true)
 			if refused := errors.Is(err, ErrTargetRefused); refused != tc.refused || (err != nil && !refused) {
 				t.Fatalf("err=%v, want refused=%v", err, tc.refused)
 			}
@@ -215,7 +215,7 @@ func TestEveryConnectionIsChecked(t *testing.T) {
 		}
 	}()
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	policy, err := compileTargetPolicy([]string{"10.0.0.0/8"}, nil)
+	policy, err := CompileTargetPolicy([]string{"10.0.0.0/8"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,11 +378,11 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 		"an ordinary target":                   {host: "public.example", resolve: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, err := compileTargetPolicy(tc.allowed, tc.denied)
+			policy, err := CompileTargetPolicy(tc.allowed, tc.denied)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = policy.check(context.Background(), tc.host, tc.resolve)
+			_, err = policy.Check(context.Background(), tc.host, tc.resolve)
 			if refused := errors.Is(err, ErrTargetRefused); refused != tc.refused || (err != nil && !refused) {
 				t.Fatalf("err=%v, want refused=%v", err, tc.refused)
 			}
@@ -403,25 +403,25 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 // as the address itself: a zone names the interface, not the address, and
 // a network never contains a zoned address as Go compares them.
 func TestAZonedAddressIsCheckedAsItsAddress(t *testing.T) {
-	denied, err := compileTargetPolicy(nil, []string{"fe80::/10"})
+	denied, err := CompileTargetPolicy(nil, []string{"fe80::/10"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := denied.check(context.Background(), "fe80::1%eth0", false); !errors.Is(err, ErrTargetRefused) {
+	if _, err := denied.Check(context.Background(), "fe80::1%eth0", false); !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("denied: %v", err)
 	}
-	metadata, err := compileTargetPolicy(nil, nil)
+	metadata, err := CompileTargetPolicy(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := metadata.check(context.Background(), "fd00:ec2::254%eth0", false); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "metadata") {
+	if _, err := metadata.Check(context.Background(), "fd00:ec2::254%eth0", false); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "metadata") {
 		t.Fatalf("metadata: %v", err)
 	}
-	allowed, err := compileTargetPolicy([]string{"fe80::/10"}, nil)
+	allowed, err := CompileTargetPolicy([]string{"fe80::/10"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := allowed.check(context.Background(), "fe80::1%eth0", false); err != nil {
+	if _, err := allowed.Check(context.Background(), "fe80::1%eth0", false); err != nil {
 		t.Fatalf("allowed: %v", err)
 	}
 	// So is a target naming one, refused before anything is sent.
@@ -437,25 +437,25 @@ func TestAZonedAddressIsCheckedAsItsAddress(t *testing.T) {
 // address the gateway sends elsewhere, and the prefix allowed as the IPv6
 // network it is, are not.
 func TestAnAddressANAT64GatewayTranslatesIsDeniedAsItsIPv4(t *testing.T) {
-	denied, err := compileTargetPolicy(nil, []string{"10.0.0.0/8"})
+	denied, err := CompileTargetPolicy(nil, []string{"10.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"64:ff9b::a00:1", "64:ff9b::10.1.2.3", "64:ff9b::a9fe:a9fe"} {
-		if _, err := denied.check(context.Background(), host, false); !errors.Is(err, ErrTargetRefused) {
+		if _, err := denied.Check(context.Background(), host, false); !errors.Is(err, ErrTargetRefused) {
 			t.Errorf("%s: %v, want it refused", host, err)
 		}
 	}
 	for _, host := range []string{"64:ff9b::c000:201", "64:ff9b:1::a00:1", "2001:db8::a00:1"} {
-		if _, err := denied.check(context.Background(), host, false); err != nil {
+		if _, err := denied.Check(context.Background(), host, false); err != nil {
 			t.Errorf("%s: %v, want it taken", host, err)
 		}
 	}
-	allowed, err := compileTargetPolicy([]string{"64:ff9b::/96"}, nil)
+	allowed, err := CompileTargetPolicy([]string{"64:ff9b::/96"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := allowed.check(context.Background(), "64:ff9b::c000:201", false); err != nil {
+	if _, err := allowed.Check(context.Background(), "64:ff9b::c000:201", false); err != nil {
 		t.Errorf("the prefix allowed: %v", err)
 	}
 	c := policyCollector(t, nil, []string{"10.0.0.0/8"}, false)

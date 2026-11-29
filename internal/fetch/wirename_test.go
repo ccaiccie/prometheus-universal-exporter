@@ -110,7 +110,7 @@ type dialRecord struct {
 	// limit, when set, fails every dial after that many.
 	limit int
 	// made are the connections dialed, and closed says that they have been
-	// closed and no other is made (closeAll).
+	// closed and no other is made (CloseAll).
 	made   []net.Conn
 	closed bool
 }
@@ -136,7 +136,7 @@ func (d *dialRecord) to(backend string) func(context.Context, string, string) (n
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		// A dial that was under way when the connections were closed has
-		// its own closed too, and is known to the caller of closeAll that
+		// its own closed too, and is known to the caller of CloseAll that
 		// comes after it; one that ends later still gives none.
 		if d.closed {
 			_ = conn.Close()
@@ -147,7 +147,7 @@ func (d *dialRecord) to(backend string) func(context.Context, string, string) (n
 	}
 }
 
-// closeAll closes the connections d has made, makes every dial from now on
+// CloseAll closes the connections d has made, makes every dial from now on
 // fail, and returns the addresses the connections were made from, by which
 // a server knows them.
 func (d *dialRecord) closeAll() []string {
@@ -698,7 +698,7 @@ func canonicalHostBefore(host string) (string, error) {
 	return strings.ToLower(strings.TrimSuffix(name, ".")), nil
 }
 
-// compileTargetPolicyBefore is compileTargetPolicy as it was when an entry
+// compileTargetPolicyBefore is CompileTargetPolicy as it was when an entry
 // outside ASCII was read like any other, copied here.
 func compileTargetPolicyBefore(allowed, denied []string) (*TargetPolicy, error) {
 	p := &TargetPolicy{}
@@ -709,7 +709,7 @@ func compileTargetPolicyBefore(allowed, denied []string) (*TargetPolicy, error) 
 		nets  *[]netip.Prefix
 	}{
 		{"allowed_targets", allowed, &p.AllowNames, &p.AllowNets},
-		{"denied_targets", denied, &p.denyNames, &p.denyNets},
+		{"denied_targets", denied, &p.denyNames, &p.DenyNets},
 	} {
 		for _, raw := range list.items {
 			entry := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
@@ -831,7 +831,7 @@ func TestOnlyWhatIsOutsideASCIIIsJudgedOtherwise(t *testing.T) {
 		}
 		for _, entry := range entries {
 			allowed, denied := lists(entry)
-			got, err := compileTargetPolicy(allowed, denied)
+			got, err := CompileTargetPolicy(allowed, denied)
 			before, errBefore := compileTargetPolicyBefore(allowed, denied)
 			if !sameError(err, errBefore) || !reflect.DeepEqual(got, before) {
 				t.Errorf("%s: entry %q compiles to %+v, %v, and did to %+v, %v", key, entry, got, err, before, errBefore)
@@ -841,7 +841,7 @@ func TestOnlyWhatIsOutsideASCIIIsJudgedOtherwise(t *testing.T) {
 			allowed, denied := lists(entry)
 			r, _ := firstOutsideASCII(entry)
 			want := fmt.Sprintf("request.%s entry %q has %#U, a character outside ASCII: write an internationalised name in its ASCII form, as xn--bcher-kva.example for bücher.example", key, entry, r)
-			if got, err := compileTargetPolicy(allowed, denied); got != nil || err == nil || err.Error() != want {
+			if got, err := CompileTargetPolicy(allowed, denied); got != nil || err == nil || err.Error() != want {
 				t.Errorf("%s: entry %q compiles to %+v, %v, want the error %q", key, entry, got, err, want)
 			}
 		}

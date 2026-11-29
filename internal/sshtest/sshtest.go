@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_sshfile || request_type_sshexec
-
 // Package sshtest is an in-process SSH server for tests:
 //   - an SFTP subsystem for the sshfile request type's tests. It serves the
 //     exporter's own filesystem, so a test writes files to a temporary

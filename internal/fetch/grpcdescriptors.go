@@ -670,7 +670,7 @@ const maxReflectionFiles = 4096
 // real service's files, so the floor bounds a hostile server as well as the
 // limit does. A collector that raises the limit above it raises this too.
 func reflectionLimit(c *model.Collector) int64 {
-	return max(ResponseLimit(c), defaultResponseLimit)
+	return max(ResponseLimit(c), DefaultResponseLimit)
 }
 
 // files returns the service's files, asking the server when no answer is
@@ -703,7 +703,7 @@ func (r *reflected) files(ctx context.Context, held *grpcConnEntry, key reflecte
 			defer cancel()
 			var files *protoregistry.Files
 			var size int64
-			err := panicToError(func() (err error) {
+			err := PanicToError(func() (err error) {
 				files, size, err = askReflection(detached, conn, key.service, limit)
 				return err
 			})

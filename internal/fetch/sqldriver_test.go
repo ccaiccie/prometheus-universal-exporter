@@ -18,7 +18,7 @@ import (
 // through it and is refused.
 func sqlSpec(t *testing.T, port string, tlsConfig *tls.Config, options map[string]string) *sqlConnectSpec {
 	t.Helper()
-	deny, err := compileTargetPolicy(nil, []string{"127.0.0.0/8"})
+	deny, err := CompileTargetPolicy(nil, []string{"127.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
 	}

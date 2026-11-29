@@ -138,25 +138,25 @@ func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
 	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, errors.New("no such host: " + host)
 	}
-	loopback, err := compileTargetPolicy(nil, []string{"127.0.0.0/8"})
+	loopback, err := CompileTargetPolicy(nil, []string{"127.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"127.0.0.1", "127.0.0.1.", "2130706433", "127.1", "127.0.1", "0x7f.0.0.1", "0X7F.0.0.1", "0177.0.0.1", "0x7f000001", "017700000001", "0x7f.1"} {
 		for _, resolve := range []bool{false, true} {
-			if _, err := loopback.check(context.Background(), host, resolve); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "127.0.0.0/8") {
+			if _, err := loopback.Check(context.Background(), host, resolve); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "127.0.0.0/8") {
 				t.Errorf("%s (resolve=%v) was not refused as a loopback address: %v", host, resolve, err)
 			}
 		}
 	}
 	// The cloud metadata address, refused with no lists at all, and behind
 	// a proxy too, where a name that does not resolve here is the proxy's.
-	none, err := compileTargetPolicy(nil, nil)
+	none, err := CompileTargetPolicy(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"2852039166", "169.254.43518", "169.16689662", "0xa9.0xfe.0xa9.0xfe", "0251.0376.0251.0376", "0xa9fea9fe"} {
-		if _, err := none.check(context.Background(), host, true); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "cloud metadata") {
+		if _, err := none.Check(context.Background(), host, true); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "cloud metadata") {
 			t.Errorf("%s was not refused as the cloud metadata address: %v", host, err)
 		}
 	}
@@ -208,11 +208,11 @@ func TestBehindAProxyANameTheExporterCannotResolveIsTheProxys(t *testing.T) {
 		"the metadata address allowed by its name": {allowed: []string{"metadata.partner.example"}, host: "metadata.partner.example", refused: true, nameAllowed: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, err := compileTargetPolicy(tc.allowed, tc.denied)
+			policy, err := CompileTargetPolicy(tc.allowed, tc.denied)
 			if err != nil {
 				t.Fatal(err)
 			}
-			nameAllowed, err := policy.check(context.Background(), tc.host, true)
+			nameAllowed, err := policy.Check(context.Background(), tc.host, true)
 			switch {
 			case tc.refused:
 				if !errors.Is(err, ErrTargetRefused) {

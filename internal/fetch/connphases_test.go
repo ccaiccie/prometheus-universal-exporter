@@ -1,4 +1,4 @@
-//go:build !select_request_types || request_type_sshexec || request_type_sshfile || request_type_grpc
+//go:build !select_request_types || request_type_grpc
 
 package fetch
 

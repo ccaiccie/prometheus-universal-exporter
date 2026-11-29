@@ -1056,7 +1056,7 @@ func (cache *mqttConnCache) follow(collectors []model.Collector, _ []model.Stati
 	cache.mu.Unlock()
 }
 
-// closeAll closes every kept connection, at shutdown.
+// CloseAll closes every kept connection, at shutdown.
 func (cache *mqttConnCache) closeAll() {
 	cache.closeWhere(func(mqttKeptKey) bool { return true })
 	cache.mu.Lock()

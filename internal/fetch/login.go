@@ -800,7 +800,7 @@ func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 // traceLogin records a login request about to be sent in a debug probe's
 // trace (requesttrace.go).
 func traceLogin(ctx context.Context, method string, u *url.URL, header http.Header, host string) {
-	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
 	}
@@ -1355,7 +1355,7 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 			defer cancel()
 			start := loginNow()
 			var token loginToken
-			err := panicToError(func() (err error) {
+			err := PanicToError(func() (err error) {
 				token, err = login(detached)
 				return err
 			})

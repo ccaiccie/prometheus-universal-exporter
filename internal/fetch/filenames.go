@@ -14,7 +14,7 @@ import (
 // the file a scrape reads, and the checks it must pass before it is read:
 // the rules of request.root and request.path, the path a probe names,
 // max_age, and the decoder a file's extension implies. How the first three
-// types read the file is in filereads.go.
+// types read the file is in filesource/reads.go.
 
 // ValidateFileRequest holds the rules localfile, sshfile and s3file share:
 //   - root is required, absolute, not localfile's filesystem root, and
@@ -56,15 +56,15 @@ func ValidateFileRequest(x *model.Collector, typeName string, ownFilesystem bool
 			return err
 		}
 	}
-	if err := checkLocalFileName("request.path", x.Request.Path); err != nil {
+	if err := CheckLocalFileName("request.path", x.Request.Path); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	return nil
 }
 
-// checkLocalFileName requires a path under root: relative, and without ".."
+// CheckLocalFileName requires a path under root: relative, and without ".."
 // reaching above it. Empty is allowed; the target may name the file.
-func checkLocalFileName(what, name string) error {
+func CheckLocalFileName(what, name string) error {
 	if name == "" {
 		return nil
 	}
@@ -109,7 +109,7 @@ func FileUnderRoot(dir string, c *model.Collector, overrides RequestOverrides, b
 	name := c.Request.Path
 	if overrides.PathSet {
 		name = overrides.Path
-		if err := checkLocalFileName("path", name); err != nil {
+		if err := CheckLocalFileName("path", name); err != nil {
 			return "", err
 		}
 	} else if bind && HasPathParams(name) {

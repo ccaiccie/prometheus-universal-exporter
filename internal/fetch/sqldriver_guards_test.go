@@ -301,7 +301,7 @@ func TestThePreloginEncryptionIsWhatItWasButForAnEmptyOption(t *testing.T) {
 // without one, before anything is sent; TCP of either family still
 // connects.
 func TestTheSQLDialerMakesTCPConnectionsAlone(t *testing.T) {
-	allow, err := compileTargetPolicy(nil, nil)
+	allow, err := CompileTargetPolicy(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +505,7 @@ func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
 	resolveHost = func(context.Context, string) ([]netip.Addr, error) {
 		return nil, errors.New("lookup timed out")
 	}
-	policy, err := compileTargetPolicy(nil, nil)
+	policy, err := CompileTargetPolicy(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,7 +513,7 @@ func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
 		err.Error() != "db.example.com has to be looked up here to hold its addresses to the target lists before the driver, which dials by itself, connects, and the lookup failed: lookup timed out" {
 		t.Errorf("%v", err)
 	}
-	if _, err := policy.check(context.Background(), "db.example.com", true); err != nil {
+	if _, err := policy.Check(context.Background(), "db.example.com", true); err != nil {
 		t.Errorf("behind a proxy: %v", err)
 	}
 	if err := policy.checkOwnDial(context.Background(), "127.0.0.1"); err != nil {
@@ -574,7 +574,7 @@ func TestThePolicyCheckIsWhatItWas(t *testing.T) {
 	lists := [][2][]string{{nil, nil}, {{"db.example.com"}, nil}, {{"192.0.2.0/24"}, nil}, {nil, {"127.0.0.0/8"}}, {{"*.example.com"}, {"192.0.2.7"}}}
 	compared := 0
 	for _, list := range lists {
-		policy, err := compileTargetPolicy(list[0], list[1])
+		policy, err := CompileTargetPolicy(list[0], list[1])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -582,7 +582,7 @@ func TestThePolicyCheckIsWhatItWas(t *testing.T) {
 			resolveHost = lookup
 			for _, host := range []string{"db.example.com", "other.test", "127.0.0.1", "192.0.2.7", "[::1]", "0x7f.1", "DB.Example.COM."} {
 				for _, resolve := range []bool{false, true} {
-					gotAllowed, gotErr := policy.check(context.Background(), host, resolve)
+					gotAllowed, gotErr := policy.Check(context.Background(), host, resolve)
 					wantAllowed, wantErr := before(policy, context.Background(), host, resolve)
 					if gotAllowed != wantAllowed || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
 						t.Errorf("%v %s %s %t: %t %v, before %t %v", list, name, host, resolve, gotAllowed, gotErr, wantAllowed, wantErr)

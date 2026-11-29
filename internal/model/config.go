@@ -321,7 +321,7 @@ type RequestConfig struct {
 	MaxAge Duration `yaml:"max_age"`
 	// Files, MaxFiles and MaxTotalBytes turn such a collector into a
 	// directory reader: every file of the directory whose name matches one of
-	// the patterns is read and checked on its own (fetch/localfile_directory.go).
+	// the patterns is read and checked on its own (fetch/filesource/directory.go).
 	Files         []string `yaml:"files"`
 	MaxFiles      int      `yaml:"max_files"`
 	MaxTotalBytes ByteSize `yaml:"max_total_bytes"`
@@ -333,7 +333,7 @@ type RequestConfig struct {
 	PrivateKeyFile string `yaml:"private_key_file"`
 	PasswordFile   string `yaml:"password_file"`
 	// The other SSH keys belong to sshfile and sshexec, which share how they
-	// connect (fetch/sshconn.go): the file of the private key's passphrase;
+	// connect (fetch/sshclient/conn.go): the file of the private key's passphrase;
 	// the known_hosts file for the host key; the keepalive settings and idle
 	// timeout of the connection kept to a host (nil for the default, 0 to
 	// switch each off); and the maximum number of connections the collector

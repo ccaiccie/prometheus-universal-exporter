@@ -743,11 +743,11 @@ func TestTheSQLDialerHoldsEachConnectionToThePolicy(t *testing.T) {
 		}
 	}()
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	allow, err := compileTargetPolicy([]string{"127.0.0.1"}, nil)
+	allow, err := CompileTargetPolicy([]string{"127.0.0.1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deny, err := compileTargetPolicy(nil, []string{"127.0.0.0/8"})
+	deny, err := CompileTargetPolicy(nil, []string{"127.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
 	}

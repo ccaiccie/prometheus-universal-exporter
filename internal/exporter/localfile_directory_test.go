@@ -296,7 +296,7 @@ func TestLocalDirectoryStaticTargets(t *testing.T) {
 }
 
 // Listing stops at its bound, saying so. With max_files 1 the bound is its
-// floor of 1000 entries (fetch/localfile_directory.go).
+// floor of 1000 entries (fetch/filesource/directory.go).
 func TestLocalDirectoryListingIsBounded(t *testing.T) {
 	root := t.TempDir()
 	c := dirCollector("dir", root, "*.prom")

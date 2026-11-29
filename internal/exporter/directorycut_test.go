@@ -15,7 +15,7 @@ import (
 )
 
 // A directory read the deadline or the shutdown cut short
-// (fetch/localfile_directory.go) answers with what it read, but is neither
+// (fetch/filesource/directory.go) answers with what it read, but is neither
 // cached, which would serve the files it did not reach as failed, nor, at
 // shutdown, published or logged.
 

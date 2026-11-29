@@ -7,11 +7,14 @@ import (
 	"crypto/hmac"
 	"crypto/md5" //nolint:gosec // G501: CRAM-MD5's digest
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -184,4 +187,39 @@ func CheckTargetRequests(t *testing.T, c *model.Collector, cases map[string]Targ
 			t.Errorf("%s: %v, want %q", name, err, tc.Want)
 		}
 	}
+}
+
+// BodyBytes is what the bodies of the tests are cut from: 5 MiB that do not
+// repeat.
+var BodyBytes = sync.OnceValue(func() []byte {
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a test body, the same every run
+	b := make([]byte, 5<<20)
+	for i := 0; i < len(b); i += 8 {
+		binary.LittleEndian.PutUint64(b[i:], r.Uint64())
+	}
+	return b
+})
+
+// BodyStep is a size around which the bodies of the tests are taken, so that
+// they end just before, at and just after a round number of bytes.
+const BodyStep = 32 << 10
+
+// MegabyteBody is the size of a body whose reading the tests measure: a
+// megabyte, all but a few bytes, as an answer is of no round size.
+const MegabyteBody = 1<<20 - 1234
+
+// AtClock makes the clock of the placeholders read now for the rest of the
+// test.
+func AtClock(t *testing.T, now time.Time) {
+	t.Helper()
+	previous := fetch.ClockNow
+	fetch.ClockNow = func() time.Time { return now }
+	t.Cleanup(func() { fetch.ClockNow = previous })
+}
+
+// Caught is what fn panicked with, nil when it did not.
+func Caught(fn func()) (recovered any) {
+	defer func() { recovered = recover() }()
+	fn()
+	return nil
 }

@@ -279,7 +279,7 @@ func onlyBlanks() map[string]any { return fetch.SchemaOnlyBlanks() }
 // blanksOrPlaceholder is onlyBlanks, or text containing {{. A static
 // target's account and credential files may be neither, because a
 // placeholder there is used as written (fetch's checkSQLTargetRequest and
-// checkSSHTargetAccount).
+// CheckTargetAccount).
 // placeholder is the rule of a value holding a {{param_...}} placeholder,
 // for a key a static target writes out in full.
 func placeholder() map[string]any {

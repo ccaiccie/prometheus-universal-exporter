@@ -7,16 +7,16 @@ import (
 	"time"
 )
 
-// connTiming times the phases of a connection that a request type other
+// ConnTiming times the phases of a connection that a request type other
 // than http makes itself, as an http request's are timed (tripTrace). It
 // times the name lookup and the connection from the net package's hooks,
 // which a dial with the context of WithConnTiming calls. The type times the
 // TLS or SSH handshake itself (handshake). The phases are children of a
 // request's span: the request sent when the connection was made
 // (TracePhases), or the first request sent on it once it is
-// (TraceNextPhases). A nil connTiming, of a trip whose requests are not
+// (TraceNextPhases). A nil ConnTiming, of a trip whose requests are not
 // recorded, times nothing.
-type connTiming struct {
+type ConnTiming struct {
 	mu                           sync.Mutex
 	dnsStart, dnsEnd             time.Time
 	dialStart, dialEnd           time.Time
@@ -24,25 +24,25 @@ type connTiming struct {
 	handshakeName                string
 }
 
-// connTimingKey holds a context's connTiming, which its handshakes are
+// connTimingKey holds a context's ConnTiming, which its handshakes are
 // timed by (ConnTimingOf).
 type connTimingKey struct{}
 
 // WithConnTiming returns a context whose dials are timed by the returned
-// connTiming, which ConnTimingOf finds in it; nil and ctx itself when ctx
+// ConnTiming, which ConnTimingOf finds in it; nil and ctx itself when ctx
 // records no request.
-func WithConnTiming(ctx context.Context) (context.Context, *connTiming) {
+func WithConnTiming(ctx context.Context) (context.Context, *ConnTiming) {
 	if !Tracing(ctx) {
 		return ctx, nil
 	}
-	return timeConns(ctx)
+	return TimeConns(ctx)
 }
 
-// timeConns returns a context whose dials are timed by the returned
-// connTiming, whether ctx records requests or not: a connection kept for
+// TimeConns returns a context whose dials are timed by the returned
+// ConnTiming, whether ctx records requests or not: a connection kept for
 // other scrapes is timed for whichever of them is waiting for it.
-func timeConns(ctx context.Context) (context.Context, *connTiming) {
-	t := &connTiming{}
+func TimeConns(ctx context.Context) (context.Context, *ConnTiming) {
+	t := &ConnTiming{}
 	ctx = context.WithValue(ctx, connTimingKey{}, t)
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		DNSStart: func(httptrace.DNSStartInfo) {
@@ -80,7 +80,7 @@ func timeConns(ctx context.Context) (context.Context, *connTiming) {
 }
 
 // Handshake runs a handshake, tls or ssh as name says, timing it.
-func (t *connTiming) Handshake(name string, run func() error) error {
+func (t *ConnTiming) Handshake(name string, run func() error) error {
 	if t == nil {
 		return run()
 	}
@@ -96,7 +96,7 @@ func (t *connTiming) Handshake(name string, run func() error) error {
 
 // Phases are the phases timed that ended, in the order they began, each
 // named connection.<phase>, the name of its span.
-func (t *connTiming) Phases() []TracedPhase {
+func (t *ConnTiming) Phases() []TracedPhase {
 	if t == nil {
 		return nil
 	}
@@ -117,6 +117,6 @@ func (t *connTiming) Phases() []TracedPhase {
 // Tracing reports whether ctx records its requests, for a debug run or an
 // exported trip's spans.
 func Tracing(ctx context.Context) bool {
-	_, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	_, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	return ok
 }

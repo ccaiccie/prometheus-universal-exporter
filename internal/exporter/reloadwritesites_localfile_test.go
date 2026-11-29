@@ -39,7 +39,7 @@ func TestALateScrapeWritesNothingToTheFailureLogOfAFileRead(t *testing.T) {
 	}
 
 	// A thousand entries are listed whole, and one more is one too many
-	// (fetch/localfile_directory.go).
+	// (fetch/filesource/directory.go).
 	crowded := t.TempDir()
 	testutil.WriteIn(t, crowded, "a.prom", promFile)
 	for i := range 999 {

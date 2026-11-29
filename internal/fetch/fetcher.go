@@ -1222,7 +1222,7 @@ func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, er
 		// until its deadline.
 		body = []byte{}
 	case declared > 0:
-		body, readErr = readBody(resp.Body, t.limit, declared)
+		body, readErr = ReadBody(resp.Body, t.limit, declared)
 	case t.method == http.MethodHead || resp.ContentLength == 0:
 		// An answer that has no body, or says it has none, is read without
 		// the hint of the last answer's size: a buffer of that size would be
@@ -1315,9 +1315,9 @@ func hostOverride(headers map[string]string, forwarded ...http.Header) string {
 	return host
 }
 
-// defaultResponseLimit is the response limit of a collector that sets neither
+// DefaultResponseLimit is the response limit of a collector that sets neither
 // limits.max_response_bytes nor request.max_response_bytes.
-const defaultResponseLimit = 10 << 20
+const DefaultResponseLimit = 10 << 20
 
 // ResponseLimit is the most a collector reads from its target: the smaller of
 // limits.max_response_bytes and request.max_response_bytes when both are set,
@@ -1335,7 +1335,7 @@ func ResponseLimit(c *model.Collector) int64 {
 		limit = c.Request.MaxResponseBytes
 	}
 	if limit <= 0 {
-		limit = defaultResponseLimit
+		limit = DefaultResponseLimit
 	}
 	return min(int64(limit), maxResponseLimit)
 }

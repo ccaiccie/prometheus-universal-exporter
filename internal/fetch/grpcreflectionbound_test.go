@@ -114,10 +114,10 @@ func TestAReflectionQuestionTakesNoMoreBytesThanTheResponseLimit(t *testing.T) {
 	hostile := &endlessReflection{batch: 1, padding: 1 << 20}
 	addr := startEndless(t, hostile)
 	sent := int64(0)
-	for _, limit := range []model.ByteSize{1024, 1024, defaultResponseLimit + 2<<20} {
+	for _, limit := range []model.ByteSize{1024, 1024, DefaultResponseLimit + 2<<20} {
 		c := grpcCollector()
 		c.Request.MaxResponseBytes = limit
-		bound := max(int64(limit), defaultResponseLimit)
+		bound := max(int64(limit), DefaultResponseLimit)
 		_, err := FetchCollector(context.Background(), addr, validGRPC(t, c), RequestOverrides{}, nil)
 		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("come to more than %d bytes, the most a reflection question takes: the collector's response limit, or 10 MiB when that is smaller; raise request.max_response_bytes or limits.max_response_bytes past it, or use descriptors: protoset or proto", bound)) {
 			t.Fatalf("limit %d: got %v, want the failure at %d bytes", limit, err, bound)
@@ -413,7 +413,7 @@ func TestAReflectionQuestionGivesWhatItGaveWithinItsBounds(t *testing.T) {
 		return func(service string) (want, got map[string]string) {
 			files, err := oldAskReflection(context.Background(), conn, service)
 			want = registryOutcome(t, files, err)
-			files, _, err = askReflection(context.Background(), conn, service, defaultResponseLimit)
+			files, _, err = askReflection(context.Background(), conn, service, DefaultResponseLimit)
 			got = registryOutcome(t, files, err)
 			return want, got
 		}, func() { _ = conn.Close() }

@@ -15,7 +15,7 @@ import (
 )
 
 // A localfile collector reading a directory with request.files
-// (fetch/localfile_directory.go, filebatch.go).
+// (fetch/filesource/directory.go, filebatch.go).
 
 // dirCollector reads the files matching patterns under root, passing
 // Prometheus text through.
@@ -44,7 +44,7 @@ func mtime(t *testing.T, path string, at time.Time) {
 }
 
 // The localfile request type reads a file under request.root
-// (fetch/requesttype_localfile.go).
+// (fetch/localfile/localfile.go).
 
 const promFile = "# HELP app_jobs_total Jobs run.\n# TYPE app_jobs_total counter\napp_jobs_total{queue=\"default\"} 7\n"
 

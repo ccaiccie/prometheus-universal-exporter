@@ -95,7 +95,7 @@ func TestLocalFileDocumentationExamples(t *testing.T) {
 }
 
 // The localfile request type reads a file under request.root
-// (fetch/requesttype_localfile.go).
+// (fetch/localfile/localfile.go).
 
 const promFile = "# HELP app_jobs_total Jobs run.\n# TYPE app_jobs_total counter\napp_jobs_total{queue=\"default\"} 7\n"
 
