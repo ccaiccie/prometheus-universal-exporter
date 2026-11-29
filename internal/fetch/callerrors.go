@@ -71,7 +71,7 @@ func FetchErrorStage(c *model.Collector, err error) string {
 // whether the collector is a grpc one at all, that is, of a type whose
 // answers carry gRPC status codes (RequestType.StatusCodes).
 func GRPCStatusCode(c *model.Collector, err error) (code int, ok bool) {
-	if rt := requestTypeOf(c); rt == nil || !rt.StatusCodes {
+	if rt := RequestTypeOf(c); rt == nil || !rt.StatusCodes {
 		return 0, false
 	}
 	if err == nil {

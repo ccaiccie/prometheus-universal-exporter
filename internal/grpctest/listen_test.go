@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_grpc
-
 package grpctest
 
 import (

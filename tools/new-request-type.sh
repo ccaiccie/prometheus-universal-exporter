@@ -129,7 +129,7 @@ done
 need() {
 	grep -q -e "$2" "$1" 2>/dev/null || fail "$1 has no line matching \"$2\", where the type is added; the file has moved, so add the type there by hand"
 }
-need internal/fetch/requesttype.go '^var knownRequestTypes = \[\]string{.*}$'
+need internal/fetch/requesttype.go '^var KnownRequestTypes = \[\]string{.*}$'
 need internal/fetch/requesttype.go '^var optInRequestTypes = \[\]string{.*}$'
 need internal/fetch/requesttype.go '^// The request types in the source tree\.$'
 need internal/fetch/requesttype_none.go '^//go:build select_request_types'
@@ -581,12 +581,12 @@ defaultCommas=$(printf '%s' "$defaultTypes" | paste -s -d , -)
 newOptIn="$oldOptIn"
 [ -z "$optin" ] || newOptIn="${oldOptIn:+${oldOptIn},}${name}"
 
-# internal/fetch/requesttype.go: the constant, knownRequestTypes and, of an
+# internal/fetch/requesttype.go: the constant, KnownRequestTypes and, of an
 # opt-in type, optInRequestTypes; gofmt aligns the constants.
 rewrite internal/fetch/requesttype.go awk -v name="$name" -v Title="$Title" -v optin="$optin" '
 	prev ~ /^\/\/ The request types in the source tree\.$/ && $0 == "const (" { inConst = 1 }
 	inConst && $0 == ")" { printf "\tRequestType%s = \"%s\"\n", Title, name; inConst = 0 }
-	/^var knownRequestTypes = \[\]string\{.*\}$/ { sub(/\}$/, ", RequestType" Title "}") }
+	/^var KnownRequestTypes = \[\]string\{.*\}$/ { sub(/\}$/, ", RequestType" Title "}") }
 	optin != "" && /^var optInRequestTypes = \[\]string\{\}$/ { sub(/\{\}$/, "{RequestType" Title "}"); first = 1 }
 	optin != "" && !first && /^var optInRequestTypes = \[\]string\{.+\}$/ { sub(/\}$/, ", RequestType" Title "}") }
 	{ print; prev = $0 }

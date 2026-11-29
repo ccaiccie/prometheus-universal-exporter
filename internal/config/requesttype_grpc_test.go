@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/grpc"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -101,7 +102,7 @@ func TestGRPCDecoderAndTransform(t *testing.T) {
 	base := func() model.Collector {
 		return model.Collector{
 			Name:      "health",
-			Request:   model.RequestConfig{Type: fetch.RequestTypeGRPC, Own: fetch.GRPCConfig{RPC: "grpc.health.v1.Health/Check"}},
+			Request:   model.RequestConfig{Type: fetch.RequestTypeGRPC, Own: grpc.GRPCConfig{RPC: "grpc.health.v1.Health/Check"}},
 			Transform: model.TransformConfig{Type: "jq"},
 			Metrics:   []model.MetricRule{{Name: "v", Expression: ".status"}},
 		}

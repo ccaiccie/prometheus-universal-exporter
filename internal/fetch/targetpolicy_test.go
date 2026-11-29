@@ -168,12 +168,12 @@ func TestARedirectIsCheckedToo(t *testing.T) {
 
 // Behind a proxy the connection is the proxy's, so the check at dial time
 // cannot catch a redirect: the redirect's host is refused by the redirect
-// check itself, before anything is sent to it. proxyOverride stands in for
+// check itself, before anything is sent to it. ProxyOverride stands in for
 // the proxy, which the environment's proxy settings would never use for
 // the loopback addresses a test can serve on.
 func TestARedirectBehindAProxyIsChecked(t *testing.T) {
-	t.Cleanup(func() { proxyOverride = nil })
-	proxyOverride = func(*url.URL) bool { return true }
+	t.Cleanup(func() { ProxyOverride = nil })
+	ProxyOverride = func(*url.URL) bool { return true }
 	var reached atomic.Bool
 	forbidden := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached.Store(true)
@@ -280,7 +280,7 @@ func TestAcceptStatus(t *testing.T) {
 func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	var lookups atomic.Int64
 	restoreResolve := ResolveHost
-	t.Cleanup(func() { ResolveHost, proxyOverride = restoreResolve, nil })
+	t.Cleanup(func() { ResolveHost, ProxyOverride = restoreResolve, nil })
 	ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
 		return restoreResolve(ctx, host)
@@ -335,7 +335,7 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	if n := connections.Load(); n != 1 {
 		t.Fatalf("%d connections for a refused target, want the one refused, not retried", n)
 	}
-	proxyOverride = func(*url.URL) bool { return true }
+	ProxyOverride = func(*url.URL) bool { return true }
 	if err := fetchRefused(t, byName, c); !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("err=%v", err)
 	}

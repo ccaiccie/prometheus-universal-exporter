@@ -198,7 +198,7 @@ func RequestTemplates(c *model.Collector, overrides RequestOverrides) []Template
 		}
 	}
 	// The parts of the request that are its type's own.
-	if rt := requestTypeOf(c); rt != nil && rt.Templates != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.Templates != nil {
 		out = append(out, rt.Templates(c, overrides)...)
 	}
 	return out
@@ -212,10 +212,10 @@ func RequestTemplates(c *model.Collector, overrides RequestOverrides) []Template
 // knows no field of one type.
 var TemplateFilterRules = map[string]func(where string, p PathPlaceholder) error{}
 
-// templateReplacers are the kinds of templated field a request type
+// TemplateReplacers are the kinds of templated field a request type
 // registers that a probe's overrides can replace, each saying whether these
-// do (replacedBy).
-var templateReplacers = map[string]func(overrides RequestOverrides) bool{}
+// do (ReplacedBy).
+var TemplateReplacers = map[string]func(overrides RequestOverrides) bool{}
 
 // Parse finds the placeholders of a field.
 func (f TemplateField) Parse() ([]PathPlaceholder, error) {
@@ -255,7 +255,7 @@ func (f TemplateField) RenderParsed(placeholders []PathPlaceholder, params map[s
 		if err != nil {
 			return "", err
 		}
-		written, err := f.write(p, value)
+		written, err := f.Write(p, value)
 		if err != nil {
 			return "", err
 		}
@@ -306,8 +306,8 @@ var TemplateRenderedRules = map[string]func(where string, placeholders []PathPla
 // not write.
 var TemplateFilledRules = map[string]func(where, text string, placeholders []PathPlaceholder, filled string) error{}
 
-// write encodes a value for its place.
-func (f TemplateField) write(p PathPlaceholder, value string) (string, error) {
+// Write encodes a value for its place.
+func (f TemplateField) Write(p PathPlaceholder, value string) (string, error) {
 	if escape, ok := TemplateEscapers[f.Kind]; ok {
 		return escape(f.Where, p.Name, value)
 	}
@@ -400,15 +400,15 @@ func parseRequestPlaceholders(c *model.Collector, overrides RequestOverrides) re
 	return parsed
 }
 
-// replacedBy reports whether the overrides replace the field, in which case
+// ReplacedBy reports whether the overrides replace the field, in which case
 // RequestTemplates leaves it out. That is the body, and the fields of the
-// kinds a request type registers as replaceable (templateReplacers), such as
+// kinds a request type registers as replaceable (TemplateReplacers), such as
 // a grpc collector's message and a graphite collector's targets.
-func (f TemplateField) replacedBy(overrides RequestOverrides) bool {
+func (f TemplateField) ReplacedBy(overrides RequestOverrides) bool {
 	if f.Kind == "body" {
 		return overrides.Body != nil
 	}
-	if replaced, ok := templateReplacers[f.Kind]; ok {
+	if replaced, ok := TemplateReplacers[f.Kind]; ok {
 		return replaced(overrides)
 	}
 	return false
@@ -548,7 +548,7 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 	}
 	for i := range parsed.fields {
 		f := &parsed.fields[i]
-		if f.field.replacedBy(overrides) {
+		if f.field.ReplacedBy(overrides) {
 			continue
 		}
 		if f.err != nil {
@@ -569,7 +569,7 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 	}
 	for i := range parsed.fields {
 		f := &parsed.fields[i]
-		if f.field.replacedBy(overrides) {
+		if f.field.ReplacedBy(overrides) {
 			continue
 		}
 		if _, err := f.field.RenderParsed(f.placeholders, overrides.Params); err != nil {

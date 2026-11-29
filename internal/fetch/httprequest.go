@@ -98,16 +98,16 @@ func checkHTTPFiles(c *model.Collector, t *model.StaticTarget) []string {
 // required: path may be empty, since the target URL can carry the whole path,
 // and method defaults to GET.
 func validateHTTPRequest(x *model.Collector) error {
-	if err := validateCredentials(x); err != nil {
+	if err := ValidateCredentials(x); err != nil {
 		return err
 	}
-	if err := checkTLSSettings(x.Request.TLS); err != nil {
+	if err := CheckTLSSettings(x.Request.TLS); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	if err := validateCollectorLogin(x); err != nil {
 		return err
 	}
-	if err := checkForwardHeaders(x.Request.ForwardHeaders); err != nil {
+	if err := CheckForwardHeaders(x.Request.ForwardHeaders); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	if err := checkQueryNames(x.Request.Query); err != nil {

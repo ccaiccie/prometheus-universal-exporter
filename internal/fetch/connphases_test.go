@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_grpc
-
 package fetch
 
 import (
@@ -7,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // phaseNames are the names of a request's phases, joined by commas, each
@@ -23,19 +19,6 @@ func phaseNames(t *testing.T, r TracedRequest) string {
 		names = append(names, phase.Name)
 	}
 	return strings.Join(names, ",")
-}
-
-// spanTracedRequests is a fetch of target through c whose requests are
-// recorded as an exported trip's spans need them, and the requests.
-func spanTracedRequests(t *testing.T, c *model.Collector, target string) []TracedRequest {
-	t.Helper()
-	ctx, trace := WithSpanTrace(context.Background())
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if _, err := FetchCollector(ctx, target, c, RequestOverrides{}, nil); err != nil {
-		t.Fatal(err)
-	}
-	return trace.Requests()
 }
 
 // A connection's timing of a trip that records nothing times nothing, and

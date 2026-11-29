@@ -209,6 +209,7 @@ opt-in-types)
 	files=$(config_files "$config")
 	types=$(printf '%s' "${3:-}" | tr ',' ' ')
 	for source in internal/fetch/requesttype_*.go internal/requesttypes/*.go; do
+		[ -f "$source" ] || continue
 		name=${source##*/}
 		name=${name#requesttype_}
 		name=${name%.go}

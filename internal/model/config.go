@@ -837,7 +837,7 @@ type ResponseConfig struct {
 
 // ProtobufConfig is response.protobuf: the message the protobuf decoder
 // reads a body as, and the files that describe it, a descriptor set or
-// .proto files, as a grpc request names them (fetch/protobufdecoder.go).
+// .proto files, as a grpc request names them (fetch/grpc/protobufdecoder.go).
 type ProtobufConfig struct {
 	// Message is the full name of the message, such as metrics.v1.Report.
 	Message string `yaml:"message"`

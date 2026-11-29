@@ -5,7 +5,7 @@ package fetch
 // once. The phases, which an HTTP trip records too, are in requesttrace.go,
 // and how a request ended is in requesttraceat.go.
 
-// RecordSpanID records the span id the request was sent under (traceSpanID).
+// RecordSpanID records the span id the request was sent under (TraceSpanID).
 func (a TracedAt) RecordSpanID(span [8]byte) {
 	if span != [8]byte{} {
 		a.edit(func(r *TracedRequest) { r.SpanID = span })

@@ -84,7 +84,7 @@ func revalidationFrom(ctx context.Context) *CachedResponse {
 func Revalidable(c *model.Collector, overrides RequestOverrides) bool {
 	// One answer's validators cannot speak for the pages of a paginated
 	// answer, nor for the answers of a chain.
-	if rt := requestTypeOf(c); rt == nil || !rt.Revalidates || CollectorPolicy(c).Pagination != nil || CollectorPolicy(c).Chain != nil {
+	if rt := RequestTypeOf(c); rt == nil || !rt.Revalidates || CollectorPolicy(c).Pagination != nil || CollectorPolicy(c).Chain != nil {
 		return false
 	}
 	// A request with a clock placeholder asks for something else as the

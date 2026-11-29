@@ -28,7 +28,7 @@ func checkOptInKeys(t *testing.T, name, list string, listed []string, keys func(
 	t.Helper()
 	own := RequestTypes[name]
 	everyDefault := true
-	for _, other := range knownRequestTypes {
+	for _, other := range KnownRequestTypes {
 		if !slices.Contains(optInRequestTypes, other) && RequestTypes[other] == nil {
 			everyDefault = false
 		}

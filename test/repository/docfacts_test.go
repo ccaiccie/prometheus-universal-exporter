@@ -121,7 +121,7 @@ func firstLine(text string) string {
 func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 	for _, page := range []struct{ doc, code string }{
 		{"docs/GRAPHITE.md", "internal/fetch/requesttype_graphite.go"},
-		{"docs/GRPC.md", "internal/fetch/requesttype_grpc.go"},
+		{"docs/GRPC.md", "internal/fetch/grpc/grpc.go"},
 		{"docs/LOCALFILE.md", "internal/fetch/localfile/localfile.go"},
 		{"docs/SSHFILE.md", "internal/fetch/sshfile/sshfile.go"},
 		{"docs/S3FILE.md", "internal/fetch/s3file/s3file.go"},

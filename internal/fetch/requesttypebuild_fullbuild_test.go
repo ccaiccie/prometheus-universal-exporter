@@ -15,7 +15,7 @@ import (
 // type that is not opt-in, whichever opt-in types it has.
 func TestADefaultBuildRegistersEveryRequestType(t *testing.T) {
 	var known, built []string
-	for _, name := range knownRequestTypes {
+	for _, name := range KnownRequestTypes {
 		if !slices.Contains(optInRequestTypes, name) {
 			known = append(known, name)
 		}

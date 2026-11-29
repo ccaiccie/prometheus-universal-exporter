@@ -140,8 +140,8 @@ ones above them in this list:
 | `internal/allocapi` | What the target allocator and an exporter in allocator mode say to each other: the heartbeat, the bundle, the API's paths and timings, the rendezvous hash (`Score`) the allocator's weighted placement ranks the members by, and the bounds of a replica's capacity. |
 | `internal/kubeapi` | Listing objects from a Kubernetes API server over its REST API, with the standard library alone: the in-cluster address, token, CA and namespace of a pod's service account, and a listing of a path page by page with continue tokens, a bound on each page and the API server's refusals as errors; the `kubernetes` request type and the target allocator's Kubernetes discovery list with it. |
 | `internal/expr` | jq, regex, CSS and XPath compilation, with bounded caches. |
-| `internal/fetch` | Request types — `http`, `graphite` and `grpc`, each in its own build-tagged `requesttype_<name>.go`, what the network types share in `nettypes.go`, `nettls.go`, `netbroker.go` and `netpassword.go`, `kafka`'s AWS_MSK_IAM token in `kafkaawsiam.go`, behind `s3file`'s tag, `http`'s `request.fastcgi` checks in `fastcgi.go`, `request.unix_socket`'s checks, of `http` and `tcp`, in `unixsocketpath.go`, with `grpc`'s descriptors, connections and calls in `grpc*.go`, the value rule of `tcp`'s and `sshexec`'s placeholders in `linevalue.go` — probe parameters, path parameters, request templates and the HTTP transports. |
-| `internal/fetch/dns`, `internal/fetch/tlscert`, `internal/fetch/ntp`, `internal/fetch/icmp`, `internal/fetch/modbus`, `internal/fetch/mqtt`, `internal/fetch/websocket`, `internal/fetch/radius`, `internal/fetch/whois`, `internal/fetch/sip`, `internal/fetch/amqp`, `internal/fetch/nats`, `internal/fetch/smtp`, `internal/fetch/imap`, `internal/fetch/pop3`, `internal/fetch/ftp`, `internal/fetch/snmp`, `internal/fetch/redis`, `internal/fetch/tcp`, `internal/fetch/ldap`, `internal/fetch/localfile`, `internal/fetch/s3file`, `internal/fetch/sshfile`, `internal/fetch/sshexec`, `internal/fetch/kubernetes`, `internal/fetch/sql`, `internal/fetch/kafka` | The request types that are packages of their own, each registering its type with `fetch.RegisterRequestType` when it is imported; `icmp`'s unprivileged ICMP socket is in `icmp/icmpsocket.go` and `icmp/icmpsocket_unix.go`, `dns`'s wire format in `dns/dnswire.go`. |
+| `internal/fetch` | Request types — `http` and `graphite`, each in its own build-tagged `requesttype_<name>.go`, what the network types share in `nettypes.go`, `nettls.go`, `netbroker.go` and `netpassword.go`, `kafka`'s AWS_MSK_IAM token in `kafkaawsiam.go`, behind `s3file`'s tag, `http`'s `request.fastcgi` checks in `fastcgi.go`, `request.unix_socket`'s checks, of `http` and `tcp`, in `unixsocketpath.go`, the value rule of `tcp`'s and `sshexec`'s placeholders in `linevalue.go` — probe parameters, path parameters, request templates and the HTTP transports. |
+| `internal/fetch/dns`, `internal/fetch/tlscert`, `internal/fetch/ntp`, `internal/fetch/icmp`, `internal/fetch/modbus`, `internal/fetch/mqtt`, `internal/fetch/websocket`, `internal/fetch/radius`, `internal/fetch/whois`, `internal/fetch/sip`, `internal/fetch/amqp`, `internal/fetch/nats`, `internal/fetch/smtp`, `internal/fetch/imap`, `internal/fetch/pop3`, `internal/fetch/ftp`, `internal/fetch/snmp`, `internal/fetch/redis`, `internal/fetch/tcp`, `internal/fetch/ldap`, `internal/fetch/localfile`, `internal/fetch/s3file`, `internal/fetch/sshfile`, `internal/fetch/sshexec`, `internal/fetch/kubernetes`, `internal/fetch/sql`, `internal/fetch/kafka`, `internal/fetch/grpc` | The request types that are packages of their own, each registering its type with `fetch.RegisterRequestType` when it is imported; `icmp`'s unprivileged ICMP socket is in `icmp/icmpsocket.go` and `icmp/icmpsocket_unix.go`, `dns`'s wire format in `dns/dnswire.go`. |
 | `internal/fetch/sshclient` | The SSH connections, keys, known hosts and targets that `sshfile` and `sshexec` share, with the connections each keeps to a host. |
 | `internal/fetch/filesource` | The file reading that `localfile`, `sshfile` and `s3file` share: a file or a directory under `request.root`, from an `os.Root`, an SFTP session or a bucket. |
 | `internal/fetch/ber` | The Basic Encoding Rules of ASN.1 that `ldap` and `snmp` share: lengths, elements and integers, written and read. |
@@ -150,7 +150,7 @@ ones above them in this list:
 | `internal/fetch/fetchtest` | What the tests of those packages share. Only tests import it. |
 | `internal/requesttypes` | The imports of the request types that are packages of their own, one file a type under the build constraint that decides whether a build has it; `internal/config` imports it, so every program and test that reads a configuration knows its build's types. |
 | `internal/discovery` | What the target allocator and the exporter's static target file share of discovering targets: the `dns_sd` source, which both run, and the names, targets and labels a `discovered_targets` entry makes of what a source found. The exporter's reading and running of an entry is in `internal/config` (`staticdiscovery.go`, `staticdiscoveryrun.go`). |
-| `internal/decode` | Decoders for every response format, the Prometheus text parser, and charset conversion. The `protobuf` decoder's descriptors are read in `internal/fetch` (`protobufdecoder.go`), with the `grpc` type's, behind its tag. |
+| `internal/decode` | Decoders for every response format, the Prometheus text parser, and charset conversion. The `protobuf` decoder's descriptors are read in `internal/fetch/grpc` (`protobufdecoder.go`), with the `grpc` type's, which registers the decoder with `internal/fetch`. |
 | `internal/transform` | The transforms and metric rules, each transform in a file of its own (`jq.go`, `regex.go`, `xpath.go`, `css.go`, `csv.go`, `prometheus.go`) beside what they share (`transform.go`), the Python worker pool, the states scripts keep between runs (`pythonstate.go`), the checks run on rules and scripts at load, and the metric lint (`lint.go`), the advice on the series a collector makes that `--dry-run` and the debug report give. |
 | `internal/config` | Loading, validating and reloading the configuration, collector and target files, and their JSON Schemas. |
 | `internal/allocclient` | The exporter's side of the target allocator in allocator mode (`--allocator.url`): the heartbeats to every instance of the allocator, the long poll for its bundle, and the cache directory a bundle is written into, checked in and put in force by swapping one symbolic link, for the configuration manager to reload ([Target allocator](ALLOCATOR.md)). |
@@ -303,7 +303,7 @@ lists, each checked by a test), the catalogue that `make schemas` writes, and
 nothing in the core. `make new-request-type` writes the files and the wiring
 ([Adding a request type](#adding-a-request-type)). Only `requesttype.go` in
 `internal/fetch` names every type in the tree, built or not, in
-`knownRequestTypes` and `optInRequestTypes`, so that a configuration that
+`KnownRequestTypes` and `optInRequestTypes`, so that a configuration that
 names a type the build left out is told so.
 
 **Errors that name a position.** An error whose text names where in the
@@ -585,7 +585,7 @@ For a new name it writes:
 
 It also adds the type to every list that names each type:
 
-- its `RequestType<Name>` constant, `knownRequestTypes` and, for an opt-in
+- its `RequestType<Name>` constant, `KnownRequestTypes` and, for an opt-in
   type, `optInRequestTypes` in `internal/fetch/requesttype.go`;
 - the guard of `requesttype_none.go`;
 - the Makefile's loops over the types and its builds of every opt-in type,
@@ -626,7 +626,7 @@ It also adds the type to every list that names each type:
   to move it beside the types it is like.
 - The sentences in a marked list get the type last, with a `TODO(<name>)` to
   write it in its place.
-- `knownRequestTypes` and the opt-in lists of the Makefile and ci.yml are in
+- `KnownRequestTypes` and the opt-in lists of the Makefile and ci.yml are in
   the order the types were added, with the new one last.
 
 Then it runs `make schemas`, because the committed schemas list the types of
@@ -1009,7 +1009,7 @@ the child process of the main package's tests set the second
   (`TestOnlyTestsGiveScriptsALeastTime`).
 
 **gRPC connect.** The twenty seconds that an attempt to connect to a grpc
-target has (`grpcConnectTimeout` in `internal/fetch/grpcconn.go`: the TCP
+target has (`grpcConnectTimeout` in `internal/fetch/grpc/grpcconn.go`: the TCP
 connection, the TLS handshake and the server's answer to the HTTP/2
 preface) are such a limit too, for every test that calls a grpc server: 22
 tests of `internal/fetch` and 6 of `internal/exporter` fail or hang when an
@@ -1317,8 +1317,8 @@ constraint, so every build runs them.
 
 - Where a file's tests are of both kinds, those that need a type are in a
   file next to it named for the type: `cache_test.go` and
-  `cache_http_test.go`, `requesttype_grpc_test.go` and
-  `requesttype_grpc_http_test.go`.
+  `cache_http_test.go`, `retryafter_test.go` and
+  `retryafter_graphite_test.go`.
 - A helper lives where everything that calls it is compiled:
   `helpers_test.go` for every build, `helpers_http_test.go` for a build with
   http, `helpers_http_or_localfile_test.go` for a build with either.

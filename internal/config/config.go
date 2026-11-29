@@ -310,7 +310,7 @@ func applyLimitDefaults(l *model.Limits) {
 	}
 }
 
-// requestTypeOf returns the registration of a collector's request type. It
+// RequestTypeOf returns the registration of a collector's request type. It
 // says what the configuration requires of the collector beyond its request
 // block: its decoder and transform. A collector whose type is not built has
 // an empty one; validating its request refuses that collector first.
@@ -451,7 +451,7 @@ func checkSQLFormats(x *model.Collector) error {
 }
 
 // checkProtobufResponse checks response.protobuf and the protobuf decoder,
-// which reads a body as the message it names (fetch/protobufdecoder.go).
+// which reads a body as the message it names (fetch/grpc/protobufdecoder.go).
 // The decoder needs a message and the files that describe it: a descriptor
 // set or .proto files, not both. The block is for the decoder, chosen by
 // decoder.type. A build without the grpc request type has neither. The files
@@ -464,7 +464,7 @@ func checkProtobufResponse(x *model.Collector) error {
 		return fmt.Errorf("collector %q sets response.protobuf, the message of the protobuf decoder, but its decoder is %s; set decoder.type to protobuf", x.Name, cmp.Or(x.Decoder.Type, "chosen by the transform or the answer"))
 	case x.Decoder.Type != "protobuf":
 		return nil
-	case !fetch.ProtobufDecoder:
+	case !fetch.HasProtobufDecoder():
 		return fmt.Errorf("collector %q decodes with protobuf: %w", x.Name, fetch.CheckProtobufDecoder(x))
 	case strings.TrimSpace(p.Message) == "":
 		return fmt.Errorf("collector %q decodes with protobuf and has no response.protobuf.message; name the message the body is, by its full name, such as metrics.v1.Report", x.Name)

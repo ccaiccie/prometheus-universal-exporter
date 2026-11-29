@@ -105,10 +105,10 @@ func TestUnusedTransportsAreForgotten(t *testing.T) {
 	if _, err := cache.get(TransportSettings{}, start); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cache.get(TransportSettings{EnableHTTP2: true}, start.Add(transportIdleTTL/2)); err != nil {
+	if _, err := cache.get(TransportSettings{EnableHTTP2: true}, start.Add(TransportIdleTTL/2)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cache.get(TransportSettings{EnableHTTP2: true}, start.Add(transportIdleTTL+time.Second)); err != nil {
+	if _, err := cache.get(TransportSettings{EnableHTTP2: true}, start.Add(TransportIdleTTL+time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if got := cache.size(); got != 1 {

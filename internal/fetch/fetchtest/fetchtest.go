@@ -4,13 +4,21 @@ package fetchtest
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/md5" //nolint:gosec // G501: CRAM-MD5's digest
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"math/rand/v2"
+	"math/big"
+	mathrand "math/rand/v2"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -193,7 +201,7 @@ func CheckTargetRequests(t *testing.T, c *model.Collector, cases map[string]Targ
 // BodyBytes is what the bodies of the tests are cut from: 5 MiB that do not
 // repeat.
 var BodyBytes = sync.OnceValue(func() []byte {
-	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a test body, the same every run
+	r := mathrand.New(mathrand.NewPCG(1, 2)) //nolint:gosec // G404: a test body, the same every run
 	b := make([]byte, 5<<20)
 	for i := 0; i < len(b); i += 8 {
 		binary.LittleEndian.PutUint64(b[i:], r.Uint64())
@@ -267,4 +275,85 @@ func MemorySecrets(t *testing.T, name string, secrets map[string]string) {
 	fetch.FollowSecretStores(nil)
 	fetch.FollowSecretStores(entries)
 	t.Cleanup(func() { fetch.FollowSecretStores(nil) })
+}
+
+// ConnectionTarget hands every connection made to it to serve, and returns
+// its address.
+func ConnectionTarget(t *testing.T, serve func(net.Conn)) string {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go serve(conn)
+		}
+	}()
+	return listener.Addr().String()
+}
+
+// ResettingTarget is the address of a target that resets every connection
+// made to it once it has been sent something: a request, or the start of a
+// TLS handshake.
+func ResettingTarget(t *testing.T) string {
+	t.Helper()
+	return ConnectionTarget(t, func(conn net.Conn) {
+		_, _ = conn.Read(make([]byte, 16))
+		if tcp, ok := conn.(*net.TCPConn); ok {
+			_ = tcp.SetLinger(0)
+		}
+		_ = conn.Close()
+	})
+}
+
+// FetchFailures fetches target twice, with a connection of its own each
+// time, and returns the two errors.
+func FetchFailures(t *testing.T, c *model.Collector, target string) (first, second error) {
+	t.Helper()
+	failure := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
+		if err == nil {
+			t.Fatalf("the fetch of %s did not fail", target)
+		}
+		return err
+	}
+	return failure(), failure()
+}
+
+// ExpiredCertificate is a certificate for 127.0.0.1 that expired a day ago.
+func ExpiredCertificate(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "expired.test"},
+		NotBefore: time.Now().Add(-48 * time.Hour), NotAfter: time.Now().Add(-24 * time.Hour),
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+// Main runs a package's tests as internal/fetch's run: every TLS handshake
+// and every attempt to connect to a grpc target is given half a minute, the
+// bound of a hang, where the exporter gives ten and twenty seconds, which a
+// test that is not about the limit would fail by on a busy machine.
+func Main(m *testing.M) int {
+	fetch.SetTLSHandshakeTimeout(30 * time.Second)
+	fetch.SetGRPCConnectTimeout(30 * time.Second)
+	return m.Run()
 }

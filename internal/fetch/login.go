@@ -210,7 +210,7 @@ func validateLogin(l *model.LoginConfig, allowedSchemes []string, where string, 
 		}
 	}
 	if l.TLS != nil {
-		if err := checkTLSSettings(*l.TLS); err != nil {
+		if err := CheckTLSSettings(*l.TLS); err != nil {
 			return fmt.Errorf("%s: %w", where, err)
 		}
 	}

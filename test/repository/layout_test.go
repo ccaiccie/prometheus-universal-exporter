@@ -103,7 +103,9 @@ func TestOnlyTestsGiveScriptsALeastTime(t *testing.T) {
 					continue
 				}
 				calls++
-				if !strings.HasSuffix(path, "_test.go") {
+				// fetchtest, which only tests import (testOnlyWithin), is
+				// the tests' own.
+				if !strings.HasSuffix(path, "_test.go") && filepath.ToSlash(filepath.Dir(path)) != "internal/fetch/fetchtest" {
 					t.Errorf("%s calls %s), which %s; only the tests may", path, call, setter.gives)
 				}
 			}

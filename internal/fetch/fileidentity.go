@@ -20,9 +20,9 @@ import "os"
 // compiles the files again and the next tick of the watch reloads, once for
 // each time the number changes.
 func FileIdentity(st os.FileInfo) (dev, ino uint64, ok bool) {
-	return statIdentity(st)
+	return StatIdentity(st)
 }
 
-// statIdentity is FileIdentity, set where the system gives the identity, and
+// StatIdentity is FileIdentity, set where the system gives the identity, and
 // by a test.
-var statIdentity = func(os.FileInfo) (dev, ino uint64, ok bool) { return 0, 0, false }
+var StatIdentity = func(os.FileInfo) (dev, ino uint64, ok bool) { return 0, 0, false }

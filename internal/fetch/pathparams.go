@@ -195,7 +195,7 @@ func CheckPathParams(c *model.Collector, overrides RequestOverrides) error {
 		return fmt.Errorf("probe parameters %s are not used: the path probe parameter replaces request.path, and nothing else in the request and no label value of the collector names them", strings.Join(unused, ", "))
 	}
 	joined := strings.Join(unused, ", ")
-	if rt := requestTypeOf(c); rt != nil && rt.UnusedParams != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.UnusedParams != nil {
 		return rt.UnusedParams(c, overrides, joined)
 	}
 	return UnusedParamsIn(c, joined, fmt.Sprintf("its request.path (%q), body, header or query values or its label values", c.Request.Path))

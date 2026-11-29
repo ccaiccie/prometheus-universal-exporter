@@ -446,7 +446,7 @@ func buildRequestURL(target string, c *model.Collector, overrides RequestOverrid
 	rawQuery := joinQuery(sendableQuery(u.RawQuery), added.Encode())
 	// What the type builds itself goes last, and alone: the label drops the
 	// query, so it is built only for the request.
-	if rt := requestTypeOf(c); bind && rt != nil && rt.Query != nil {
+	if rt := RequestTypeOf(c); bind && rt != nil && rt.Query != nil {
 		own, err := rt.Query(c, overrides)
 		if err != nil {
 			return nil, err
@@ -675,7 +675,7 @@ const UnforwardablePrefix = "Proxy-"
 // UnforwardableReason says why the canonical header name is never forwarded
 // from a probe, or returns "" when it may be. Both the probe's forwarding
 // (the exporter's forwardableHeaders) and the load-time check of
-// request.forward_headers (checkForwardHeaders) use it.
+// request.forward_headers (CheckForwardHeaders) use it.
 func UnforwardableReason(name string) string {
 	if reason, ok := unforwardableHeaders[name]; ok {
 		return reason
@@ -825,7 +825,7 @@ func fetch(ctx context.Context, target string, c *model.Collector, overrides Req
 	if !t.login.sends("Authorization") {
 		// A static target's login sent in Authorization replaces the
 		// collector's credential, as the target's own credential does.
-		if t.authorization, err = collectorAuthorization(c, forwarded...); err != nil {
+		if t.authorization, err = CollectorAuthorization(c, forwarded...); err != nil {
 			return nil, err
 		}
 	}
@@ -974,7 +974,7 @@ func (t *httpTrip) prepare() error {
 // with. Under retry.retry_after the debug report shows each wait, so one
 // Retry-After set can be told from the backoff.
 func (t *httpTrip) wait(backoff time.Duration, why string) error {
-	err := waitRetry(t.ctx, backoff)
+	err := WaitRetry(t.ctx, backoff)
 	if t.retry.after {
 		if err != nil {
 			traceWait(t.ctx, fmt.Sprintf("then the wait of %s, %s, was cut short: %v", backoff, why, err))
@@ -1026,7 +1026,7 @@ func (t *httpTrip) send() (*HTTPResponse, error) {
 		trip := timing.trip(resp, attemptStart, time.Now())
 		// A connection through a proxy is to the proxy, whose address is
 		// not the target's: $remote_ip is null then.
-		if trip.RemoteIP.IsValid() && resp.Request != nil && viaProxy(t.proxy, resp.Request.URL) {
+		if trip.RemoteIP.IsValid() && resp.Request != nil && ViaProxy(t.proxy, resp.Request.URL) {
 			trip.RemoteIP = netip.Addr{}
 		}
 		if readErr != nil {
@@ -1133,7 +1133,7 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 		}
 	}
 	TraceRequest(t.ctx, req.Method, req.URL.String(), req.Header, req.Host, false)
-	traceSpanID(t.ctx, span)
+	TraceSpanID(t.ctx, span)
 	traceAttempt(t.ctx, attempt)
 	countChainRequest(t.ctx)
 	traceRateLimitWait(t.ctx, waited, false)
@@ -1151,7 +1151,7 @@ func (t *httpTrip) failed(err error, attempt int) error {
 	// Headers over the bound are over it on every attempt, and Go's own
 	// words for it name neither the limit's reason nor what to do about it.
 	if responseHeadersTooLarge(err) {
-		return model.MarkError(fmt.Errorf("the response headers are larger than %d bytes, the most the exporter reads of a response's headers, whatever max_response_bytes allows its body; the target has to send fewer or smaller headers", maxResponseHeaderBytes), model.ErrLimitExceeded)
+		return model.MarkError(fmt.Errorf("the response headers are larger than %d bytes, the most the exporter reads of a response's headers, whatever max_response_bytes allows its body; the target has to send fewer or smaller headers", MaxResponseHeaderBytes), model.ErrLimitExceeded)
 	}
 	// Over HTTP/2, the same answer usually ends as a connection the client
 	// closed for a protocol error. That error says nothing about headers and
@@ -1177,7 +1177,7 @@ func (t *httpTrip) failed(err error, attempt int) error {
 		if t.protocolErrors > 1 {
 			closed = "as the connection before it was, so the request is not retried again"
 		}
-		return fmt.Errorf("HTTP request failed: %w: the HTTP/2 connection was closed over what the target sent, %s; an answer whose headers are larger than %d bytes, the most the exporter reads of a response's headers, ends this way over HTTP/2, so look at the size of the target's response headers first", err, closed, maxResponseHeaderBytes)
+		return fmt.Errorf("HTTP request failed: %w: the HTTP/2 connection was closed over what the target sent, %s; an answer whose headers are larger than %d bytes, the most the exporter reads of a response's headers, ends this way over HTTP/2, so look at the size of the target's response headers first", err, closed, MaxResponseHeaderBytes)
 	}
 	// Each of these is refused again on every attempt: a refused target, a
 	// redirect that would send the body or show the client certificate to a
@@ -1382,7 +1382,7 @@ func RetryStatuses(c *model.Collector, overrides RequestOverrides) []string {
 // also "" for a type that is not retried by HTTP status: one without
 // request.retry, and grpc, which retries by code.
 func RetriesOf(c *model.Collector, overrides RequestOverrides) string {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	if rt == nil || rt.StatusCodes || !rt.Takes("retry") {
 		return ""
 	}
@@ -1425,7 +1425,9 @@ func retriedStatus(c *model.Collector, overrides RequestOverrides, status int) b
 	return statusListed(RetryStatuses(c, overrides), status)
 }
 
-func waitRetry(ctx context.Context, backoff time.Duration) error {
+// WaitRetry waits backoff before a request is sent again, or until ctx
+// ends, whose error it returns.
+func WaitRetry(ctx context.Context, backoff time.Duration) error {
 	if backoff <= 0 {
 		select {
 		case <-ctx.Done():

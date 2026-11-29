@@ -787,7 +787,7 @@ func TestSchemaAndExporterAgreeOnAPaginationKeyOfAnotherType(t *testing.T) {
 	}
 }
 
-// A request holds one credential, to the exporter (validateCredentials,
+// A request holds one credential, to the exporter (ValidateCredentials,
 // validateStaticTargets) and to the schemas, which took a collector's and a
 // static target's with two: bearer_token beside bearer_token_file,
 // basic_auth beside basic_auth_file, and a Basic credential beside a bearer

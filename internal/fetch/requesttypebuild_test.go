@@ -91,17 +91,17 @@ func selectionConstraint(name string) string {
 }
 
 // Every type's file carries exactly the constraint that makes the scheme work,
-// and knownRequestTypes names exactly the types that have a file. The
+// and KnownRequestTypes names exactly the types that have a file. The
 // opt-in types are among them.
 func TestEveryRequestTypeFileHasItsSelectionConstraint(t *testing.T) {
 	names := requestTypeFiles(t)
-	known := append([]string(nil), knownRequestTypes...)
+	known := append([]string(nil), KnownRequestTypes...)
 	sort.Strings(known)
 	if !reflect.DeepEqual(names, known) {
 		t.Fatalf("request type files %v, but knownRequestTypes is %v", names, known)
 	}
 	for _, name := range optInRequestTypes {
-		if !slices.Contains(knownRequestTypes, name) {
+		if !slices.Contains(KnownRequestTypes, name) {
 			t.Errorf("the opt-in type %s is not in knownRequestTypes", name)
 		}
 	}
@@ -137,7 +137,7 @@ func TestBuildTagsSelectTheRequestTypeFiles(t *testing.T) {
 		ctx.BuildTags = tags
 		out := map[string]bool{}
 		files, _ := filepath.Glob("requesttype_*.go")
-		for _, name := range knownRequestTypes {
+		for _, name := range KnownRequestTypes {
 			if file := typeFile(name); !slices.Contains(files, file) {
 				files = append(files, file)
 			}
@@ -156,7 +156,7 @@ func TestBuildTagsSelectTheRequestTypeFiles(t *testing.T) {
 		return out
 	}
 	all := included()
-	for _, name := range knownRequestTypes {
+	for _, name := range KnownRequestTypes {
 		if got, want := all["requesttype_"+name+".go"], !slices.Contains(optInRequestTypes, name); got != want {
 			t.Errorf("a default build compiles %s: %v, want %v (an opt-in type is left out)", name, got, want)
 		}
@@ -221,7 +221,7 @@ func TestAMissingRequestTypeIsToldATypeThisBuildHas(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "(add `type: "+want+"` to its request block)") {
 		t.Fatalf("err=%v, want it to show type: %s", err, want)
 	}
-	for _, name := range knownRequestTypes {
+	for _, name := range KnownRequestTypes {
 		if RequestTypes[name] == nil && strings.Contains(err.Error(), "type: "+name) {
 			t.Errorf("the message shows %s, which this build does not include: %v", name, err)
 		}
@@ -244,7 +244,7 @@ func TestATypeLeftOutOfTheBuildIsToldHowToBuildWithIt(t *testing.T) {
 			t.Errorf("an opt-in type: %v, want %q", err, want)
 		}
 	}
-	for _, name := range knownRequestTypes {
+	for _, name := range KnownRequestTypes {
 		if RequestTypes[name] != nil {
 			continue
 		}

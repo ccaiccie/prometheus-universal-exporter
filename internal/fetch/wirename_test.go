@@ -649,7 +649,7 @@ func TestAnASCIIHostIsSentUnderTheNameThePolicyJudged(t *testing.T) {
 			host += "]"
 		}
 		// Go sends nothing for this machine itself through a proxy.
-		if u, err := url.Parse("http://" + written + ":8080/metrics"); err != nil || !viaProxy(environmentProxy(), u) {
+		if u, err := url.Parse("http://" + written + ":8080/metrics"); err != nil || !ViaProxy(environmentProxy(), u) {
 			continue
 		}
 		proxied++

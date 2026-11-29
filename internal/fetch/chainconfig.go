@@ -398,7 +398,7 @@ func (f stepField) check() error {
 		if !p.HasDefault || strings.HasPrefix(p.Name, chainParamPrefix) {
 			continue
 		}
-		if _, err := f.write(p, p.Default); err != nil {
+		if _, err := f.Write(p, p.Default); err != nil {
 			return fmt.Errorf("%w; that value is the placeholder's default, so every probe that leaves %s out would fail — change the default", err, p.Name)
 		}
 	}

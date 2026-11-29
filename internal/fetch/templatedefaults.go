@@ -23,7 +23,7 @@ func (f TemplateField) Check() error {
 		if !p.HasDefault {
 			continue
 		}
-		if _, err := f.write(p, p.Default); err != nil {
+		if _, err := f.Write(p, p.Default); err != nil {
 			if p.Clock != nil {
 				return fmt.Errorf("%w; the clock placeholder writes values such as that one, so every probe would fail — choose another format or filter", err)
 			}

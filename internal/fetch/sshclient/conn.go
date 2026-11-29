@@ -25,7 +25,7 @@ import (
 )
 
 // sshfile reads and sshexec commands reuse their connections, as grpc calls
-// do (grpcconn.go). There is one SSH connection per host and port, account,
+// do (internal/fetch/grpc/grpcconn.go). There is one SSH connection per host and port, account,
 // credential files, known_hosts file, keepalive settings and target policy.
 // It is kept across scrapes and shared by concurrent scrapes that reach it.
 // An sshfile connection has one SFTP session on it. Each type keeps its

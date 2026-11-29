@@ -464,7 +464,7 @@ func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
 	if err != nil {
 		return err
 	}
-	proxied := viaProxy(g.proxy, u)
+	proxied := ViaProxy(g.proxy, u)
 	if g.ipFamily != "" && (proxied || g.Socket) {
 		return fmt.Errorf("request.ip_family is %s, and the request to %s goes through a proxy, which looks the name up and chooses the family it connects over itself; leave ip_family out, or reach the target without a proxy (NO_PROXY, or proxy_url: direct)", g.ipFamily, host)
 	}
@@ -586,11 +586,11 @@ func checkRedirect(ctx context.Context, u *url.URL) error {
 	return guard.Check(ctx, u)
 }
 
-// viaProxy says whether proxy, a transport's proxy function, sends a
+// ViaProxy says whether proxy, a transport's proxy function, sends a
 // request to u through a proxy.
-func viaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
-	if proxyOverride != nil {
-		return proxyOverride(u)
+func ViaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
+	if ProxyOverride != nil {
+		return ProxyOverride(u)
 	}
 	if proxy == nil {
 		return false
@@ -599,8 +599,9 @@ func viaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
 	return err == nil && through != nil
 }
 
-// proxyOverride, set by tests, decides what goes through a proxy instead.
-var proxyOverride func(*url.URL) bool
+// ProxyOverride is set by tests to decide what goes through a proxy
+// instead.
+var ProxyOverride func(*url.URL) bool
 
 // CheckConnection applies a request's policy to the address that a
 // connection to dialed, host:port, was made to. A dial to a host the request

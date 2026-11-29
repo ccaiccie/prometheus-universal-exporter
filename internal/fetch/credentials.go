@@ -14,13 +14,13 @@ import (
 // bearer_token_file, mean the same for every type that sends them: an
 // Authorization header over HTTP, the authorization metadata over gRPC.
 
-// collectorAuthorization is RequestAuthorization for a request that also
+// CollectorAuthorization is RequestAuthorization for a request that also
 // carries forwarded headers: a static target's own, or those a probe
 // forwards. An Authorization among them is sent instead of the collector's,
 // so the collector's is not built at all. A static target with its own
 // credential must not fail because the collector's credential file, which
 // it never sends, is missing or empty.
-func collectorAuthorization(c *model.Collector, forwarded ...http.Header) (string, error) {
+func CollectorAuthorization(c *model.Collector, forwarded ...http.Header) (string, error) {
 	for _, headers := range forwarded {
 		for name, values := range headers {
 			if len(values) > 0 && strings.EqualFold(name, "Authorization") {

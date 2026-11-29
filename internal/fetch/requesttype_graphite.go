@@ -135,7 +135,7 @@ func init() {
 	})
 	TemplateEscapers["graphite"] = escapeGraphiteValue
 	// A probe's targets replace request.targets whole.
-	templateReplacers["graphite"] = func(overrides RequestOverrides) bool { return overrides.Targets != nil }
+	TemplateReplacers["graphite"] = func(overrides RequestOverrides) bool { return overrides.Targets != nil }
 }
 
 // graphiteRequester is the graphite request type's Requester. Its target is a URL
