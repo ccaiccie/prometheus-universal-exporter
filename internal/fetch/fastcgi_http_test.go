@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fastcgi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -154,10 +155,10 @@ func TestFastCGIStderrAndWhatIsNoFastCGI(t *testing.T) {
 			return
 		}
 		params <- readTestPairs(pairs)
-		writeTestRecord(conn, fcgiStderr, "Primary script unknown\n")
-		writeTestRecord(conn, fcgiStdout, "Status: 404 Not Found\r\nContent-Type: text/plain\r\n\r\nFile not found.\n")
-		writeTestRecord(conn, fcgiStdout, "")
-		writeTestRecord(conn, fcgiEndRequest, "\x00\x00\x00\x00\x00\x00\x00\x00")
+		writeTestRecord(conn, fastcgi.TypeStderr, "Primary script unknown\n")
+		writeTestRecord(conn, fastcgi.TypeStdout, "Status: 404 Not Found\r\nContent-Type: text/plain\r\n\r\nFile not found.\n")
+		writeTestRecord(conn, fastcgi.TypeStdout, "")
+		writeTestRecord(conn, fastcgi.TypeEndRequest, "\x00\x00\x00\x00\x00\x00\x00\x00")
 	})
 	c := fastcgiCollector(t, &FastCGIConfig{}, func(c *model.Collector) { c.Request.AcceptStatus = []string{"404"} })
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -206,10 +207,10 @@ func readTestRequest(conn net.Conn) ([]byte, bool) {
 		if _, err := io.ReadFull(r, content); err != nil {
 			return nil, false
 		}
-		if header[1] == fcgiParams {
+		if header[1] == fastcgi.TypeParams {
 			pairs = append(pairs, content[:length]...)
 		}
-		if header[1] == fcgiStdin && length == 0 {
+		if header[1] == fastcgi.TypeStdin && length == 0 {
 			return pairs, true
 		}
 	}

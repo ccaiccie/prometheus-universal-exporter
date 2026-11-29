@@ -238,10 +238,13 @@ func TestInternalPackagesAreLayered(t *testing.T) {
 					}
 					continue
 				}
-				// A package within one, as a request type's within
-				// internal/fetch, builds on the one it is within, and a
-				// test may know every request type of its build.
-				if imported == name && filepath.Dir(file) != filepath.Join("internal", name) || test && imported == "requesttypes" {
+				// A package within one and the one it is within may
+				// import each other, one way, as the compiler holds them
+				// to: a request type's package within internal/fetch
+				// builds on it, and internal/fetch builds on
+				// internal/fetch/fastcgi. A test may know every request
+				// type of its build.
+				if imported == name || test && imported == "requesttypes" {
 					continue
 				}
 				if rank[imported] >= own {
