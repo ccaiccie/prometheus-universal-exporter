@@ -13,6 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	fetchsql "github.com/eenchev/prometheus-universal-exporter/internal/fetch/sql"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sqltest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -41,7 +42,7 @@ func TestSQLDocumentationExamples(t *testing.T) {
 	db := &sqltest.DB{Results: map[string]sqltest.Result{
 		"SELECT state, count(*) AS jobs FROM jobs WHERE queue = $1 GROUP BY state": {Columns: []string{"state", "jobs"}, Types: []string{"TEXT", "INT8"}, Rows: [][]driver.Value{{"open", int64(3)}, {"done", int64(40)}}},
 	}}
-	t.Cleanup(fetch.UseSQLTestDriver(func(ctx context.Context, _ fetch.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
+	t.Cleanup(fetchsql.UseSQLTestDriver(func(ctx context.Context, _ fetchsql.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
 	t.Cleanup(fetch.CloseConnections)
 	dir := t.TempDir()
 	password := testutil.WriteIn(t, dir, "password", "pw\n")

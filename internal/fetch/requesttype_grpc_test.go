@@ -880,9 +880,9 @@ func TestGRPCStatusOfAnAnswerIsZero(t *testing.T) {
 func TestGRPCARefusedConnectionIsARefusal(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: statsAnswer})
 	_, port, _ := net.SplitHostPort(server.Addr)
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
-	resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
+	ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 		if host == "localhost" {
 			return []netip.Addr{netip.MustParseAddr("203.0.113.1")}, nil
 		}

@@ -1204,7 +1204,7 @@ jobs:
       - name: Build and test with every opt-in sql driver
         run: |
           tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
-          tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$tags" ./internal/fetch/
+          tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$tags" ./internal/fetch/sql/
         if: steps.changes.outputs.go == 'true'
       # The opt-in request types are compiled beside the default build's by
       # no build above, as a build with OPT_IN_REQUEST_TYPES has them: vet,
@@ -2599,7 +2599,7 @@ jobs:
   # (docs/DEVELOPMENT.md). Uncomment the job to run them in CI again.
   ## The sql request type against real databases: PostgreSQL, MySQL and SQL
   ## Server in service containers, and the live tests, which the default suite
-  ## skips without the variables that name them (internal/fetch, TestLiveSQL).
+  ## skips without the variables that name them (internal/fetch/sql, TestLiveSQL).
   #sql-live:
   #  runs-on: ubuntu-latest
   #  services:

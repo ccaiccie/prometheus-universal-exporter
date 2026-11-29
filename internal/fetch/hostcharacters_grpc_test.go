@@ -23,10 +23,10 @@ import (
 // no address rule and a proxy in between, such a host was left to the proxy
 // to resolve.
 func TestGRPCAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
-	restoreProxy, restoreResolve := proxyOverride, resolveHost
-	t.Cleanup(func() { proxyOverride, resolveHost = restoreProxy, restoreResolve })
+	restoreProxy, restoreResolve := proxyOverride, ResolveHost
+	t.Cleanup(func() { proxyOverride, ResolveHost = restoreProxy, restoreResolve })
 	proxyOverride = func(*url.URL) bool { return true }
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
 	none := grpcCollector()
@@ -69,9 +69,9 @@ func TestGRPCAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 // its xn-- form is judged as it is written, and refused by a list that
 // names it.
 func TestGRPCAHostOutsideASCIIIsRefused(t *testing.T) {
-	restoreProxy, restoreResolve := proxyOverride, resolveHost
-	t.Cleanup(func() { proxyOverride, resolveHost = restoreProxy, restoreResolve })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	restoreProxy, restoreResolve := proxyOverride, ResolveHost
+	t.Cleanup(func() { proxyOverride, ResolveHost = restoreProxy, restoreResolve })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
 	none := grpcCollector()

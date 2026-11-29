@@ -140,8 +140,8 @@ ones above them in this list:
 | `internal/allocapi` | What the target allocator and an exporter in allocator mode say to each other: the heartbeat, the bundle, the API's paths and timings, the rendezvous hash (`Score`) the allocator's weighted placement ranks the members by, and the bounds of a replica's capacity. |
 | `internal/kubeapi` | Listing objects from a Kubernetes API server over its REST API, with the standard library alone: the in-cluster address, token, CA and namespace of a pod's service account, and a listing of a path page by page with continue tokens, a bound on each page and the API server's refusals as errors; the `kubernetes` request type and the target allocator's Kubernetes discovery list with it. |
 | `internal/expr` | jq, regex, CSS and XPath compilation, with bounded caches. |
-| `internal/fetch` | Request types — `http`, `graphite`, `grpc` and `sql`, and the opt-in `kafka`, each in its own build-tagged `requesttype_<name>.go`, what the network types share in `nettypes.go`, `nettls.go`, `netbroker.go` and `netpassword.go`, `kafka`'s protocol and SASL logins in `kafkaproto.go` and `kafkasasl.go`, `http`'s `request.fastcgi` checks in `fastcgi.go`, `request.unix_socket`'s checks, of `http` and `tcp`, in `unixsocketpath.go`, with `grpc`'s descriptors, connections and calls in `grpc*.go`, the value rule of `tcp`'s and `sshexec`'s placeholders in `linevalue.go`, `sql`'s pools, rows and drivers in `sql*.go` behind their tags — probe parameters, path parameters, request templates and the HTTP transports. |
-| `internal/fetch/dns`, `internal/fetch/tlscert`, `internal/fetch/ntp`, `internal/fetch/icmp`, `internal/fetch/modbus`, `internal/fetch/mqtt`, `internal/fetch/websocket`, `internal/fetch/radius`, `internal/fetch/whois`, `internal/fetch/sip`, `internal/fetch/amqp`, `internal/fetch/nats`, `internal/fetch/smtp`, `internal/fetch/imap`, `internal/fetch/pop3`, `internal/fetch/ftp`, `internal/fetch/snmp`, `internal/fetch/redis`, `internal/fetch/tcp`, `internal/fetch/ldap`, `internal/fetch/localfile`, `internal/fetch/s3file`, `internal/fetch/sshfile`, `internal/fetch/sshexec`, `internal/fetch/kubernetes` | The request types that are packages of their own, each registering its type with `fetch.RegisterRequestType` when it is imported; `icmp`'s unprivileged ICMP socket is in `icmp/icmpsocket.go` and `icmp/icmpsocket_unix.go`, `dns`'s wire format in `dns/dnswire.go`. |
+| `internal/fetch` | Request types — `http`, `graphite` and `grpc`, and the opt-in `kafka`, each in its own build-tagged `requesttype_<name>.go`, what the network types share in `nettypes.go`, `nettls.go`, `netbroker.go` and `netpassword.go`, `kafka`'s protocol and SASL logins in `kafkaproto.go` and `kafkasasl.go`, `http`'s `request.fastcgi` checks in `fastcgi.go`, `request.unix_socket`'s checks, of `http` and `tcp`, in `unixsocketpath.go`, with `grpc`'s descriptors, connections and calls in `grpc*.go`, the value rule of `tcp`'s and `sshexec`'s placeholders in `linevalue.go` — probe parameters, path parameters, request templates and the HTTP transports. |
+| `internal/fetch/dns`, `internal/fetch/tlscert`, `internal/fetch/ntp`, `internal/fetch/icmp`, `internal/fetch/modbus`, `internal/fetch/mqtt`, `internal/fetch/websocket`, `internal/fetch/radius`, `internal/fetch/whois`, `internal/fetch/sip`, `internal/fetch/amqp`, `internal/fetch/nats`, `internal/fetch/smtp`, `internal/fetch/imap`, `internal/fetch/pop3`, `internal/fetch/ftp`, `internal/fetch/snmp`, `internal/fetch/redis`, `internal/fetch/tcp`, `internal/fetch/ldap`, `internal/fetch/localfile`, `internal/fetch/s3file`, `internal/fetch/sshfile`, `internal/fetch/sshexec`, `internal/fetch/kubernetes`, `internal/fetch/sql` | The request types that are packages of their own, each registering its type with `fetch.RegisterRequestType` when it is imported; `icmp`'s unprivileged ICMP socket is in `icmp/icmpsocket.go` and `icmp/icmpsocket_unix.go`, `dns`'s wire format in `dns/dnswire.go`. |
 | `internal/fetch/sshclient` | The SSH connections, keys, known hosts and targets that `sshfile` and `sshexec` share, with the connections each keeps to a host. |
 | `internal/fetch/filesource` | The file reading that `localfile`, `sshfile` and `s3file` share: a file or a directory under `request.root`, from an `os.Root`, an SFTP session or a bucket. |
 | `internal/fetch/ber` | The Basic Encoding Rules of ASN.1 that `ldap` and `snmp` share: lengths, elements and integers, written and read. |
@@ -1400,7 +1400,7 @@ through the type's pools and connectors, with only the driver replaced
 (`sqlConnectHook` in the package, `fetch.UseSQLTestDriver` from others), and
 wait for the pools' events (`sqlPoolEvent`), not for time.
 
-The tests against real databases (`TestLiveSQL`, `internal/fetch`) are
+The tests against real databases (`TestLiveSQL`, `internal/fetch/sql`) are
 skipped unless a variable names a database (`PUE_TEST_POSTGRES`,
 `PUE_TEST_MYSQL`, `PUE_TEST_SQLSERVER` as `host:port`, each with `_USER` and
 `_PASSWORD`), and `make test-sql-live` runs them. CI does not run them: its
@@ -1413,7 +1413,7 @@ docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=pw postgres:17
 PUE_TEST_POSTGRES=127.0.0.1:5432 PUE_TEST_POSTGRES_USER=postgres PUE_TEST_POSTGRES_PASSWORD=pw make test-sql-live
 ```
 
-`FuzzVerticaStatementSplitting` (`internal/fetch`, under the vertica tag)
+`FuzzVerticaStatementSplitting` (`internal/fetch/sql`, under the vertica tag)
 checks the refusal of a `vertica` statement with several parts against the
 driver's splitting, against `verticaParts`, and against a separate reading
 of the server's rules written in the test, on any text and on two statements
@@ -1423,7 +1423,7 @@ runs as a test in the build with every opt-in driver, as the run of
 
 ```sh
 go test -tags "$(sh tools/request-type-tags.sh '' vertica)" -run '^$' \
-  -fuzz FuzzVerticaStatementSplitting -fuzztime 60s ./internal/fetch/
+  -fuzz FuzzVerticaStatementSplitting -fuzztime 60s ./internal/fetch/sql/
 ```
 
 A failing input is written under `internal/fetch/testdata/fuzz/`. Add it to

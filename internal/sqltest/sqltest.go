@@ -4,7 +4,7 @@
 // of it: the transactions it began and how, the statements it ran before the
 // query, the values it bound, the connections it opened and closed, and the
 // pings. The exporter reaches it through the same pools and connectors as a
-// real driver (fetch.UseSQLTestDriver). Only making a connection is up to
+// real driver (internal/fetch/sql.UseSQLTestDriver). Only making a connection is up to
 // the test.
 package sqltest
 

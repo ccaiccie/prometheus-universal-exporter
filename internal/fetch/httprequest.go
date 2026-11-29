@@ -194,7 +194,7 @@ func validateRequestTemplates(c *model.Collector) error {
 		}
 	}
 	for _, f := range RequestTemplates(c, RequestOverrides{}) {
-		if err := f.check(); err != nil {
+		if err := f.Check(); err != nil {
 			return fmt.Errorf("collector %q: %w", c.Name, err)
 		}
 	}

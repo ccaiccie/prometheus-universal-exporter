@@ -186,13 +186,14 @@ func TestRequestTypeTagsScript(t *testing.T) {
 	// http and sql of every build and the snowflake and oracle drivers.
 	fixture := t.TempDir()
 	for name, content := range map[string]string{
-		"tools/request-type-tags.sh":            read(t, "tools/request-type-tags.sh"),
-		"internal/fetch/requesttype_http.go":    "//go:build !select_request_types || request_type_http\n",
-		"internal/fetch/requesttype_sql.go":     "//go:build !select_request_types || request_type_sql\n",
-		"internal/fetch/requesttype_zzopt.go":   "//go:build request_type_zzopt\n",
-		"internal/fetch/requesttype_zzother.go": "//go:build request_type_zzother\n",
-		"internal/fetch/sqldriver_oracle.go":    "//go:build (!select_request_types || request_type_sql) && sql_driver_oracle\n",
-		"internal/fetch/sqldriver_snowflake.go": "//go:build (!select_request_types || request_type_sql) && sql_driver_snowflake\n",
+		"tools/request-type-tags.sh":                read(t, "tools/request-type-tags.sh"),
+		"internal/fetch/requesttype_http.go":        "//go:build !select_request_types || request_type_http\n",
+		"internal/requesttypes/sql.go":              "//go:build !select_request_types || request_type_sql\n",
+		"internal/fetch/requesttype_zzopt.go":       "//go:build request_type_zzopt\n",
+		"internal/fetch/requesttype_zzother.go":     "//go:build request_type_zzother\n",
+		"internal/fetch/sql/sqldriver_oracle.go":    "//go:build sql_driver_oracle\n",
+		"internal/fetch/sql/sqldriver_snowflake.go": "//go:build sql_driver_snowflake\n",
+		"internal/fetch/sql/sqldriver_mysql.go":     "package sql\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(fixture, name)), 0o750); err != nil {
 			t.Fatal(err)

@@ -1,4 +1,4 @@
-//go:build !select_request_types || request_type_grpc || request_type_sql
+//go:build !select_request_types || request_type_grpc
 
 package fetch
 

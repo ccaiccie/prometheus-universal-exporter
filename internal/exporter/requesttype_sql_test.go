@@ -16,6 +16,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	fetchsql "github.com/eenchev/prometheus-universal-exporter/internal/fetch/sql"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sqltest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/go-sql-driver/mysql"
@@ -74,7 +75,7 @@ type sqlExporter struct {
 	dir     string
 	written string
 	mu      sync.Mutex
-	made    []fetch.SQLConnectInfo
+	made    []fetchsql.SQLConnectInfo
 }
 
 func newSQLExporter(t *testing.T) *sqlExporter {
@@ -89,7 +90,7 @@ func newSQLExporterLogging(t *testing.T, logger *slog.Logger) *sqlExporter {
 	e := &sqlExporter{db: &sqltest.DB{Results: map[string]sqltest.Result{
 		"SELECT state, n FROM jobs WHERE queue = $1": {Columns: []string{"state", "n", "note"}, Types: []string{"TEXT", "INT8", "TEXT"}, Rows: [][]driver.Value{{"open", int64(3), nil}, {"done", int64(40), "x"}}},
 	}}}
-	t.Cleanup(fetch.UseSQLTestDriver(func(ctx context.Context, info fetch.SQLConnectInfo) (driver.Conn, error) {
+	t.Cleanup(fetchsql.UseSQLTestDriver(func(ctx context.Context, info fetchsql.SQLConnectInfo) (driver.Conn, error) {
 		e.mu.Lock()
 		e.made = append(e.made, info)
 		e.mu.Unlock()
@@ -379,7 +380,7 @@ func TestASQLStatementFileAndTypedArgsThroughAProbe(t *testing.T) {
 		"SELECT n FROM jobs WHERE queue = $1 LIMIT $2":  {Columns: []string{"n"}, Rows: [][]driver.Value{{int64(3)}}},
 		"SELECT n + 1 AS n FROM jobs LIMIT $2 OFFSET 0": {Columns: []string{"n"}, Rows: [][]driver.Value{{int64(4)}}},
 	}}
-	t.Cleanup(fetch.UseSQLTestDriver(func(ctx context.Context, _ fetch.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
+	t.Cleanup(fetchsql.UseSQLTestDriver(func(ctx context.Context, _ fetchsql.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
 	t.Cleanup(fetch.CloseConnections)
 	dir := t.TempDir()
 	statement := testutil.WriteIn(t, dir, "jobs.sql", "SELECT n FROM jobs WHERE queue = $1 LIMIT $2\n")
@@ -434,7 +435,7 @@ func TestASQLCollectorOfSeveralStatements(t *testing.T) {
 		"SELECT name, size FROM queues LIMIT $1":          {Columns: []string{"name", "size"}, Rows: [][]driver.Value{{"mail", int64(7)}, {"sms", int64(2)}}},
 		"SELECT broken":                                   {Err: errors.New("relation does not exist")},
 	}}
-	t.Cleanup(fetch.UseSQLTestDriver(func(ctx context.Context, _ fetch.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
+	t.Cleanup(fetchsql.UseSQLTestDriver(func(ctx context.Context, _ fetchsql.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
 	t.Cleanup(fetch.CloseConnections)
 	request := `    request:
       type: sql

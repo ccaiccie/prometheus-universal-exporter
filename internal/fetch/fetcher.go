@@ -58,7 +58,7 @@ type HTTPResponse struct {
 	// row is a map of its columns to their values. A column whose value is NULL
 	// is left out. Body holds the same rows as JSON, for whatever shows an
 	// answer. The decoder passes Rows to the transforms unchanged
-	// (requesttype_sql.go).
+	// (internal/fetch/sql).
 	Rows []any
 	// NamedRows is, of a sql collector of several statements
 	// (request.statements), each one's rows, as Rows are, by its name; Rows
@@ -1327,7 +1327,7 @@ const DefaultResponseLimit = 10 << 20
 //
 // Each request type reads one byte past the limit to tell an answer of
 // exactly the limit from a longer one. So the limit is at most
-// maxResponseLimit, one under the largest number. Otherwise a limit written
+// MaxResponseLimit, one under the largest number. Otherwise a limit written
 // as that number, meaning "no limit", would wrap around to a read of nothing.
 func ResponseLimit(c *model.Collector) int64 {
 	limit := c.Limits.MaxResponseBytes
@@ -1337,11 +1337,11 @@ func ResponseLimit(c *model.Collector) int64 {
 	if limit <= 0 {
 		limit = DefaultResponseLimit
 	}
-	return min(int64(limit), maxResponseLimit)
+	return min(int64(limit), MaxResponseLimit)
 }
 
-// maxResponseLimit is the largest response limit there is (ResponseLimit).
-const maxResponseLimit = math.MaxInt64 - 1
+// MaxResponseLimit is the largest response limit there is (ResponseLimit).
+const MaxResponseLimit = math.MaxInt64 - 1
 
 // IdempotentMethod reports whether sending a request with method twice has the
 // effect of sending it once, so a failed one may be retried without asking:

@@ -249,8 +249,8 @@ func (p *TargetPolicy) CheckAddr(host string, addr netip.Addr, nameAllowed bool)
 	return nil
 }
 
-// needsAddrs says whether host's addresses have to be looked at.
-func (p *TargetPolicy) needsAddrs(nameAllowed bool) bool {
+// NeedsAddrs says whether host's addresses have to be looked at.
+func (p *TargetPolicy) NeedsAddrs(nameAllowed bool) bool {
 	return len(p.DenyNets)+len(p.implicitDeny) > 0 || (!nameAllowed && len(p.AllowNames)+len(p.AllowNets) > 0)
 }
 
@@ -266,18 +266,18 @@ func (p *TargetPolicy) hasAddressRules() bool {
 // allowed it. Without resolve the addresses are left to the connection
 // (CheckConnection).
 func (p *TargetPolicy) Check(ctx context.Context, host string, resolve bool) (bool, error) {
-	return p.checkHost(ctx, host, resolve, false)
+	return p.CheckHost(ctx, host, resolve, false)
 }
 
-// checkHost is check, and with ownDial the check of a driver that dials by
+// CheckHost is check, and with ownDial the check of a driver that dials by
 // itself (checkOwnDial), for which a failed lookup fails.
-func (p *TargetPolicy) checkHost(ctx context.Context, host string, resolve, ownDial bool) (bool, error) {
+func (p *TargetPolicy) CheckHost(ctx context.Context, host string, resolve, ownDial bool) (bool, error) {
 	host, err := CanonicalHost(host)
 	if err != nil {
 		return false, err
 	}
 	nameAllowed, err := p.CheckName(host)
-	if err != nil || !p.needsAddrs(nameAllowed) {
+	if err != nil || !p.NeedsAddrs(nameAllowed) {
 		return nameAllowed, err
 	}
 	// An address written as the target needs no lookup, so it is checked
@@ -288,12 +288,12 @@ func (p *TargetPolicy) checkHost(ctx context.Context, host string, resolve, ownD
 	if !resolve {
 		return nameAllowed, nil
 	}
-	addrs, err := resolveHost(ctx, host)
+	addrs, err := ResolveHost(ctx, host)
 	if err != nil && ownDial {
 		return nameAllowed, fmt.Errorf("%s has to be looked up here to hold its addresses to the target lists before the driver, which dials by itself, connects, and the lookup failed: %w", host, err)
 	}
 	if err != nil {
-		return nameAllowed, p.unresolved(host, nameAllowed, err)
+		return nameAllowed, p.Unresolved(host, nameAllowed, err)
 	}
 	for _, addr := range addrs {
 		if err := p.CheckAddr(host, addr, nameAllowed); err != nil {
@@ -303,7 +303,7 @@ func (p *TargetPolicy) checkHost(ctx context.Context, host string, resolve, ownD
 	return nameAllowed, nil
 }
 
-// unresolved decides for a host behind a proxy when the exporter could not
+// Unresolved decides for a host behind a proxy when the exporter could not
 // look up its name itself. That is normal for a host with no outside DNS,
 // whose proxy resolves every name it is given. So it fails the request only
 // when the collector's own lists name addresses or networks, because those
@@ -311,7 +311,7 @@ func (p *TargetPolicy) checkHost(ctx context.Context, host string, resolve, ownD
 // name rules, already applied, are all there is, and the proxy resolves the
 // name. The cloud metadata addresses are then refused by name and by address
 // as written, not by what the proxy resolves a name to.
-func (p *TargetPolicy) unresolved(host string, nameAllowed bool, lookupErr error) error {
+func (p *TargetPolicy) Unresolved(host string, nameAllowed bool, lookupErr error) error {
 	if p.hasAddressRules() {
 		return fmt.Errorf("the request goes through a proxy, so %s has to be looked up here to hold it to the addresses and networks in request.allowed_targets and denied_targets, and the lookup failed: %w", host, lookupErr)
 	}
@@ -370,8 +370,8 @@ func LiteralAddr(host string) (netip.Addr, bool) {
 	return netip.AddrFrom4([4]byte{byte(value >> 24), byte(value >> 16), byte(value >> 8), byte(value)}), true
 }
 
-// resolveHost is host's addresses: the address itself for an IP literal.
-var resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+// ResolveHost is host's addresses: the address itself for an IP literal.
+var ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 	if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 		return []netip.Addr{addr}, nil
 	}

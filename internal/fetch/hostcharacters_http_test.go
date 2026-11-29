@@ -132,10 +132,10 @@ func behindProxy(t *testing.T, proxy string) {
 		t.Setenv(name, "")
 	}
 	// Transports read the environment when they are built.
-	previous, restore := transports, resolveHost
+	previous, restore := transports, ResolveHost
 	transports = newTransportCache()
-	t.Cleanup(func() { transports, resolveHost = previous, restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(func() { transports, ResolveHost = previous, restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 			return []netip.Addr{addr}, nil
 		}

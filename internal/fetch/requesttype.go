@@ -443,7 +443,7 @@ func ConfiguredMethod(c *model.Collector) string {
 // idle in them, how many targets they are open to, how many keepalive checks
 // of a connection failed, and the rows the last statement returned. Rows is
 // set only once a statement has returned rows (a sql collector's,
-// requesttype_sql.go).
+// internal/fetch/sql).
 type PoolStats struct {
 	Idle              int
 	Targets           int

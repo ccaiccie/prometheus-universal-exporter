@@ -271,7 +271,7 @@ func validateGRPCRequest(x *model.Collector) error {
 	}
 	// The placeholders of the message and the metadata values.
 	for _, f := range RequestTemplates(x, RequestOverrides{}) {
-		if err := f.check(); err != nil {
+		if err := f.Check(); err != nil {
 			return fmt.Errorf("collector %q: %w", x.Name, err)
 		}
 	}

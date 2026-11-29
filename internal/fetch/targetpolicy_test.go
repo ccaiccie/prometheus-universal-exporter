@@ -74,9 +74,9 @@ func fakeResolve(host string) ([]netip.Addr, error) {
 
 // Which hosts and addresses a policy lets through.
 func TestTargetPolicyDecisions(t *testing.T) {
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) { return fakeResolve(host) }
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) { return fakeResolve(host) }
 	for name, tc := range map[string]struct {
 		allowed, denied []string
 		host            string
@@ -279,9 +279,9 @@ func TestAcceptStatus(t *testing.T) {
 // connection is not retried.
 func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	var lookups atomic.Int64
-	restoreResolve := resolveHost
-	t.Cleanup(func() { resolveHost, proxyOverride = restoreResolve, nil })
-	resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	restoreResolve := ResolveHost
+	t.Cleanup(func() { ResolveHost, proxyOverride = restoreResolve, nil })
+	ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
 		return restoreResolve(ctx, host)
 	}
@@ -351,9 +351,9 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 // or resolved from a name, unless its allowed_targets lists them by address
 // or network; an address target is refused before anything is sent.
 func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		if host == "metadata.google.internal" {
 			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
 		}

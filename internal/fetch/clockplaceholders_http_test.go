@@ -19,10 +19,10 @@ import (
 // configuration loads, as a default is: a date is no number.
 func TestAClockPlaceholderItsPlaceCannotWriteIsRefusedAtLoad(t *testing.T) {
 	f := TemplateField{Where: "request.body", Text: `{"day": {{date|number}}}`, Kind: "body"}
-	if err := f.check(); err == nil || !strings.Contains(err.Error(), "the clock placeholder writes values such as that one") {
+	if err := f.Check(); err == nil || !strings.Contains(err.Error(), "the clock placeholder writes values such as that one") {
 		t.Fatalf("got %v", err)
 	}
-	if err := (TemplateField{Where: "request.body", Text: `{"at": {{unix|number}}}`, Kind: "body"}).check(); err != nil {
+	if err := (TemplateField{Where: "request.body", Text: `{"at": {{unix|number}}}`, Kind: "body"}).Check(); err != nil {
 		t.Fatal(err)
 	}
 }

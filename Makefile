@@ -108,7 +108,7 @@ lint-sql-drivers: lint-version
 # the drivers' own tests of how a connection is configured are in files
 # built only with them. Once and without -race.
 test-sql-drivers:
-	tags="$$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$$tags" ./internal/fetch/
+	tags="$$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$$tags" ./internal/fetch/sql/
 
 # What ci.yml's build step of the opt-in request types runs: every package
 # vetted and built with every type of the default build and every opt-in
@@ -155,7 +155,7 @@ test-opt-in-types:
 # variable is skipped. ci.yml's sql-live job, which ran it against service
 # containers, is commented out for now. See docs/DEVELOPMENT.md.
 test-sql-live:
-	go test -count=1 -run TestLiveSQL -v ./internal/fetch/
+	go test -count=1 -run TestLiveSQL -v ./internal/fetch/sql/
 
 # The quick tier, for while a change is being written: one run, without the
 # race detector, and without the tests tier.Slow marks (a second or more

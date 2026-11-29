@@ -31,7 +31,7 @@ var (
 // default drivers and none of the opt-in ones, the default build included,
 // whose AWS SDK is its s3file type's, and a build with an opt-in driver, as SQL_DRIVERS names it, links that
 // driver's modules and no other's. sqlOptInModules names every opt-in
-// driver of the tree, a sqldriver_<name>.go built only with its
+// driver of the tree, an internal/fetch/sql/sqldriver_<name>.go built only with its
 // sql_driver_<name> tag.
 func TestOnlyTheBuildsWithASQLDriverLinkIt(t *testing.T) {
 	var optIn []string
@@ -74,14 +74,14 @@ func TestOnlyTheBuildsWithASQLDriverLinkIt(t *testing.T) {
 			}
 		}
 	}
-	files, err := filepath.Glob("internal/fetch/sqldriver_*.go")
+	files, err := filepath.Glob("internal/fetch/sql/sqldriver_*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var inTree []string
 	for _, file := range files {
 		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "sqldriver_"), ".go")
-		if !strings.HasSuffix(file, "_test.go") && strings.HasPrefix(read(t, file), "//go:build (!select_request_types || request_type_sql) && sql_driver_"+name+"\n") {
+		if !strings.HasSuffix(file, "_test.go") && strings.HasPrefix(read(t, file), "//go:build sql_driver_"+name+"\n") {
 			inTree = append(inTree, name)
 		}
 	}
