@@ -191,7 +191,7 @@ func (call *grpcCall) prepare(forwarded http.Header) error {
 	call.reflection = reflectedKey{conn: call.key, service: strings.SplitN(grpcRequest(c).RPC, "/", 2)[0]}
 	call.callCtx = metadata.NewOutgoingContext(call.ctx, call.md)
 	// An operator's traceparent, in request.metadata or forwarded, is sent
-	// unchanged (tracepropagation.go). Otherwise each attempt sets the
+	// unchanged (internal/fetch/tracepropagation.go). Otherwise each attempt sets the
 	// trip's own traceparent, under a span id for that attempt, in md (the
 	// map callCtx carries).
 	call.operatorTrace = len(call.md.Get("traceparent")) > 0
@@ -510,7 +510,7 @@ func grpcTraceScheme(secure bool) string {
 // propagateGRPC writes the trace context of ctx into md, the call's
 // metadata (whose names are lower case), as otlp.traces.propagate says. It
 // returns the span id the call is sent under, or zero when it is sent under
-// none of the exporter's own (tracepropagation.go). As for an HTTP request, a
+// none of the exporter's own (internal/fetch/tracepropagation.go). As for an HTTP request, a
 // tracestate the operator set without a traceparent is dropped. It was not
 // written for the exporter's trace, and a tracestate belongs with its
 // traceparent.

@@ -216,8 +216,9 @@ The [`grpc`](GRPC.md) request type has three direct dependencies of its own:
 - `github.com/bufbuild/protocompile`, the pure-Go `.proto` compiler behind
   `descriptors: proto`.
 
-Only the type's build-tagged files import them, so a build without the type
-does not link them, and a test
+Only the type's package (`internal/fetch/grpc`) imports them, and only a
+build with the type links it, so a build without the type does not link
+them, and a test
 (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps it so. Measured with
 `-trimpath -ldflags="-s -w"` as the image builds, they add about 6 MB:
 23.7 MB for `REQUEST_TYPES=http,localfile,graphite,grpc,sshfile,dns,tlscert,ntp,kubernetes`
@@ -282,18 +283,19 @@ dependencies of its own: `golang.org/x/crypto`, for its SSH client (`ssh`)
 and the check of a host's key against a known_hosts file (`ssh/knownhosts`),
 and `github.com/pkg/sftp`, the SFTP client that it reads files with.
 
-- As for `grpc`, only the type's build-tagged files import them, including
-  the in-process SSH server of its tests (`internal/sshtest`). A build
-  without the type therefore links neither the SSH packages nor the SFTP
-  client, and a test (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps
+- As for `grpc`, only the type's packages import them: `ssh` in
+  `internal/fetch/sshclient`, which only `sshfile` and `sshexec` import, and
+  `sftp` in `internal/fetch/sshfile`, besides the in-process SSH server of
+  their tests (`internal/sshtest`), which only tests import. A build without
+  the types therefore links neither the SSH packages nor the SFTP client, and a test (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps
   it so.
 - The rest of `golang.org/x/crypto` is not used by `sshfile` alone: the
   `sql` type's `sqlserver` driver links its MD4, for NTLM.
 - They add about 1 MB to the binary.
 
 **SQL drivers.** The [`sql`](SQL.md) request type has a direct dependency
-for each of its database drivers, each imported by one build-tagged file
-(`internal/fetch/sqldriver_<name>.go`) and by nothing else:
+for each of its database drivers, each imported by one file
+(`internal/fetch/sql/sqldriver_<name>.go`) and by nothing else:
 
 - built in with the type: `github.com/go-sql-driver/mysql`, for MySQL and
   MariaDB; `github.com/jackc/pgx/v5`, for PostgreSQL, through its

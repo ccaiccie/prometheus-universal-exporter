@@ -125,7 +125,7 @@ func init() {
 		CheckTargetRequest: checkGraphiteTargetRequest,
 		CheckOverride:      fetch.HTTP.CheckIPFamilyOverride,
 		// The files of a login and of a target's own tls block; the
-		// tokens request.login keeps, and its counts (login.go).
+		// tokens request.login keeps, and its counts (internal/fetch/login.go).
 		CheckFiles:       fetch.HTTP.CheckFiles,
 		Follow:           fetch.HTTP.FollowLogins,
 		CloseConnections: fetch.HTTP.ResetLogins,

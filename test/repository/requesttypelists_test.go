@@ -18,7 +18,7 @@ import (
 // five types out of ten, the static targets page left four out of what a
 // target takes, the build_info example showed a build from before dns. A
 // list that stands for every type is marked in the markdown, and these
-// tests keep each marked list naming every internal/fetch/requesttype_<name>.go
+// tests keep each marked list naming every internal/requesttypes/<name>.go
 // of the tree, so a new type fails here until the lists name it (spec § 35).
 
 // treeRequestTypes are the request types of the tree, opt-in ones included:

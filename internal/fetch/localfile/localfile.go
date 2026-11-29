@@ -75,7 +75,7 @@ func init() {
 		Stage:          "file",
 		CheckOverride: func(c *model.Collector, key string) error {
 			// A param_ parameter can still fill a label value of the
-			// collector (labelparams.go). When its labels hold a
+			// collector (internal/fetch/labelparams.go). When its labels hold a
 			// placeholder, the check of the placeholders decides which
 			// parameters are used (CheckPathParams).
 			if filesource.ReadsDirectory(c) && (key == "path" || strings.HasPrefix(key, fetch.PathParamPrefix) && c.LabelParams == nil) {

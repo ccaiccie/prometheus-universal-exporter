@@ -397,7 +397,7 @@ type kubernetesConnection struct {
 
 // kubernetesToken is the token of request.bearer_token_file: the file's, or
 // the secret's when the key holds a reference to a secret store, as every
-// credential file may (secretstore.go). An empty one is refused either way.
+// credential file may (internal/fetch/secretstore.go). An empty one is refused either way.
 func kubernetesToken(file string) (string, error) {
 	if !fetch.IsSecretReference(file) {
 		return kubeapi.ReadToken(file)

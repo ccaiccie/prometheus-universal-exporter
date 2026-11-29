@@ -142,7 +142,7 @@ func TestLocalDirectoryMaxFiles(t *testing.T) {
 }
 
 // A file over the per-file limit, or past the scrape's total, fails alone
-// (fetch/localfile_reads_test.go checks it is not read).
+// (fetch/localfile/localfile_reads_test.go checks it is not read).
 func TestLocalDirectorySizeLimits(t *testing.T) {
 	root := t.TempDir()
 	small := "# TYPE v gauge\nv 1\n"

@@ -344,7 +344,7 @@ var requestTypeLoop = regexp.MustCompile(`(?m)\bfor type in ([a-z0-9 ]+); do\b`)
 // keeps the matrix whole), under the go filter, so no build of one type is
 // left to a loop in one job, which took most of test's time; and
 // `make build-request-types` runs the same commands in a loop that names
-// every internal/fetch/requesttype_<name>.go.
+// every internal/requesttypes/<name>.go.
 func TestCIBuildsEveryRequestTypeOnItsOwn(t *testing.T) {
 	const tags, vet, build = `tags="$(sh tools/request-type-tags.sh "$type")"`, `go vet -tags "$tags" ./...`, `go build -tags "$tags" ./...`
 	ci := read(t, ".github/workflows/ci.yml")

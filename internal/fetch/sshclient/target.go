@@ -15,7 +15,7 @@ import (
 // This file holds the configuration and target handling shared by the
 // sshfile and sshexec request types: the target (host or host:port), the
 // account and its credential files (including a static target's), the keys
-// of the connection kept to a host (sshconn.go), and the --dry-run check of
+// of the connection kept to a host (conn.go), and the --dry-run check of
 // the files. It builds with either type, so each builds without the other.
 
 // The defaults of the connection settings.

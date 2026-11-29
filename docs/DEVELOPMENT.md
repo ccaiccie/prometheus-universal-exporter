@@ -158,13 +158,13 @@ ones above them in this list:
 | `internal/exporter` | The HTTP server and the one pipeline probes and static targets share (`pipeline.go`): cache, shared probes, limits, self-metrics, readiness, static targets and OTLP export. Its pages' HTML is in `pages/`, embedded (`pages.go`), each placing what the pages share, written once in Go, by its name, `@@name@@` (`pagekit.Fill`). |
 | `internal/allocator` | The target allocator, whose command line is `cmd/pue-allocator`: its input files and the probe targets file, the member list from heartbeats, allocation and handover, bundles, service discovery and its HTTP API, its status page's HTML and stylesheet in `pages/`, embedded as the exporter's are. Its time goes through a `Clock`, so its tests move a clock of their own by hand ([Target allocator](ALLOCATOR.md)). |
 | `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
-| `internal/grpctest` | An in-process gRPC server for the `grpc` type's tests, with a queue service compiled from `.proto` sources at run time, reflection and TLS; imported only by tests, and behind the type's build tag. |
+| `internal/grpctest` | An in-process gRPC server for the `grpc` type's tests, with a queue service compiled from `.proto` sources at run time, reflection and TLS; imported only by tests, so no build links it. |
 | `internal/sqltest` | A stand-in database for the `sql` type's tests: a `database/sql/driver` that answers each statement with the rows the test gave it, holds a query until its context ends, fails pings or connections, and records the transactions begun and how, the statements run before the query, the values bound and the connections opened and closed. It imports `database/sql/driver` alone, and the exporter reaches it through the type's own pools (`fetch.UseSQLTestDriver`). |
 | `internal/kubetest` | A stand-in Kubernetes API server for the tests of `internal/kubeapi` and of the `kubernetes` type: an HTTPS server answering a listing of the objects a test gave it a page at a time, as the limit asks, with continue tokens, refusing a request without the token of its service account directory with `401`, answering `403` and `404` as the API server does, slow to answer when told to, and recording the requests; it writes the service account directory and sets the environment of a pod. It imports nothing but the standard library. |
 | `internal/redistest` | A stand-in Redis server for the `redis` type's tests: a TCP or TLS server, its self-signed certificate written to a file, answering RESP2 commands as Redis and Valkey do — AUTH with or without a username against the password it was given, NOAUTH before it, SELECT of the databases 0 to 15, INFO of the sections a test gave it, all or one by name, and any other command with the raw reply the test set — with a hook that answers a command with any bytes, to play a broken, hostile or silent server, and the commands it was sent recorded. It imports the standard library alone; imported only by tests. |
 | `internal/ldaptest` | A stand-in LDAP server for the `ldap` type's tests: a TCP server, or a TLS one for `ldaps://`, its self-signed certificate written to a file, answering LDAPv3 messages in BER as a directory server does — a simple bind, anonymous or as an account it was given, `invalidCredentials` to a wrong password, StartTLS unless told to refuse it, and a search of the entries a test gave it by base, scope and filter, with the attributes asked for, a page at a time with the Simple Paged Results control unless told to ignore it, and continuation references — with a hook that answers a request with any bytes, to play a broken, hostile or silent server, and the requests it was sent recorded, each filter written back as RFC 4515 text. It imports the standard library alone; imported only by tests. |
 | `internal/kafkatest` | A stand-in Kafka cluster for the `kafka` type's tests: brokers over TCP, or TLS with httptest's certificate, whose file it writes, answering Kafka's protocol at the versions the type sends — ApiVersions, with versions a test may narrow to play an old broker, SaslHandshake and SaslAuthenticate for PLAIN, SCRAM and OAUTHBEARER against the users and token it was given, every other request refused before a login, Metadata of the brokers, topics and partitions a test gave it, ListGroups, DescribeGroups and OffsetFetch of its groups, and ListOffsets of the partitions each broker leads — with a hook that answers a request with any bytes, brokers a test may stop, and the requests each broker was sent recorded. It imports the standard library alone; imported only by tests. |
-| `internal/sshtest` | An in-process SSH server with an SFTP subsystem for the `sshfile` type's tests, and commands for the `sshexec` type's, run by the test's own function or by `/bin/sh`, with their exit statuses, signals and stderr, serving the test's own temporary directories, with host keys, key and password authentication, encrypted client keys, a switch that makes it stop answering, a limit on the sessions of a connection, counts of the sessions open and of the directory entries listed, and a hook that serves SFTP sessions in the test's place; imported only by tests, and behind the two types' build tags, so a build without them compiles no SSH code even for its tests. |
+| `internal/sshtest` | An in-process SSH server with an SFTP subsystem for the `sshfile` type's tests, and commands for the `sshexec` type's, run by the test's own function or by `/bin/sh`, with their exit statuses, signals and stderr, serving the test's own temporary directories, with host keys, key and password authentication, encrypted client keys, a switch that makes it stop answering, a limit on the sessions of a connection, counts of the sessions open and of the directory entries listed, and a hook that serves SFTP sessions in the test's place; imported only by tests, so no build links it. |
 
 A package's tests live next to it, unless they need more than it can import.
 A test that validates a whole configuration lives in `internal/config`, and
@@ -1371,13 +1371,13 @@ includes it only when its tag is given.
 
 ### The sql request type
 
-The `sql` type's drivers each live in their own file,
-`internal/fetch/sqldriver_<name>.go`: `mysql`, `postgres` and `sqlserver`
-under the type's constraint, and `oracle`, `clickhouse`, `snowflake` and
-`vertica` under the type's constraint and their own tag,
+The `sql` type's drivers each live in their own file of its package,
+`internal/fetch/sql/sqldriver_<name>.go`: `mysql`, `postgres` and
+`sqlserver` with no tag, built whenever the type is, and `oracle`,
+`clickhouse`, `snowflake` and `vertica` under their own tag alone,
 
 ```go
-//go:build (!select_request_types || request_type_sql) && sql_driver_oracle
+//go:build sql_driver_oracle
 ```
 
 which `tools/request-type-tags.sh` produces from its second argument, the
@@ -1427,7 +1427,7 @@ go test -tags "$(sh tools/request-type-tags.sh '' vertica)" -run '^$' \
   -fuzz FuzzVerticaStatementSplitting -fuzztime 60s ./internal/fetch/sql/
 ```
 
-A failing input is written under `internal/fetch/testdata/fuzz/`. Add it to
+A failing input is written under `internal/fetch/sql/testdata/fuzz/`. Add it to
 the seeds in the test (`verticaFuzzSeeds`) instead of committing that file.
 
 ## Test data
@@ -1685,7 +1685,7 @@ here, as they hold only for the code they measured.
 | `OTLPPoints` | `internal/exporter/otlpkeys_bench_test.go` | The key built for every point of an OTLP export, as the queue and the start times use it. |
 | `ValidateStaticTargetsAgainst`, `TargetsChecked` | `internal/config/targetcheck_bench_http_test.go` | Checking a static target file against a configuration. |
 | `RefusedPairReload` | `internal/config/refusedpair_http_test.go` | A reload at 10,000 static targets whose files agree, or do not. |
-| `DescriptorFilesCheck` | `internal/fetch/grpcdescriptors_bench_test.go` | Checking a `grpc` collector's descriptor files, as the configuration's watch does. |
+| `DescriptorFilesCheck` | `internal/fetch/grpc/grpcdescriptors_bench_test.go` | Checking a `grpc` collector's descriptor files, as the configuration's watch does. |
 
 Run one with `-run '^$'`, which runs no test, and its name:
 

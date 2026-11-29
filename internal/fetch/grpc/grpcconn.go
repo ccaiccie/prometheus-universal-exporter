@@ -20,7 +20,7 @@ import (
 )
 
 // grpc calls reuse their connections, as HTTP requests reuse their
-// transports (transport.go). There is one grpc.ClientConn per target and TLS
+// transports (internal/fetch/transport.go). There is one grpc.ClientConn per target and TLS
 // settings, kept across probes, and it multiplexes every call to that target
 // over one HTTP/2 connection. A certificate or key replaced on disk gets a
 // new connection at the next call.

@@ -999,8 +999,8 @@ of objects, one a row, of its columns by name. Its keys:
   the type. `oracle` (go-ora), `clickhouse` (clickhouse-go), `snowflake`
   (gosnowflake) and `vertica` (vertica-sql-go) MUST be built in only with
   their `sql_driver_<name>` tag as well as the type's. Each driver MUST live
-  in `internal/fetch/sqldriver_<name>.go`, the one file that imports its
-  module, under the type's constraint and, for an opt-in driver, its tag. A
+  in `internal/fetch/sql/sqldriver_<name>.go`, the one file that imports its
+  module, in the type's package and, for an opt-in driver, under its tag. A
   collector naming a driver the build left out MUST be refused at load:
   `collector "x" uses sql driver "oracle", which this build does not include;
   it was built with: mysql, postgres, sqlserver. Build with SQL_DRIVERS=oracle

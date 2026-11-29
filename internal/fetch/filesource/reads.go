@@ -23,7 +23,7 @@ import (
 // What they read from is a FileSource: an os.Root for localfile
 // (rootSource), an SFTP session for sshfile, a bucket for s3file
 // (internal/fetch/s3file/s3source.go). A directory is read by the same code too
-// (localfile_directory.go).
+// (directory.go).
 
 // FileSource is a tree of files that every read is confined to. Names are
 // relative to its root.

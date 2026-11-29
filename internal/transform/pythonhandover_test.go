@@ -623,7 +623,7 @@ for i in range(100):
 // the script counts the calls by putting a counter in its place. Asking for
 // every label made a third of what a call of metric(...) costs. The label
 // given as the empty string is one of those taken as it is, and is left off
-// the series where the answer is read (pythonemptylabel_test.go).
+// the series where the answer is read (scriptemptylabel_test.go).
 func TestPythonMetricTakesAStringLabelAsItIs(t *testing.T) {
 	requirePython(t)
 	c := workerCollector("labels", `
