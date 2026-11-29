@@ -783,14 +783,22 @@ in the binary, for the libraries it links or for what it speaks: `smtp`, `modbus
 MAY carry an opt-in type unless asked for it by its tag, and the source MUST
 list the opt-in types.
 
-- Each type MUST live in its own `internal/fetch/requesttype_<name>.go`, which registers it
-  from `init` and carries exactly the constraint
+- Each type MUST live in a package of its own, `internal/fetch/<name>`,
+  which registers it from `init` when it is imported, and whose files carry
+  no request-type constraint. The one file that decides whether a build has
+  the type MUST be `internal/requesttypes/<name>.go`, which imports the
+  package and carries exactly the constraint
   `//go:build !select_request_types || request_type_<name>`, or, for an
   opt-in type, exactly `//go:build request_type_<name>`, so that its tag
-  adds it to a default build and to a selective one alike. Code and imports
-  that only that type needs MUST live behind the same constraint, and so MUST
-  `requesttype_<name>_test.go`, the tests that only that type needs, so that
-  vetting a single-type selection compiles its tests too.
+  adds it to a default build and to a selective one alike. `http`, the type
+  `internal/fetch`'s pipeline is built around, is the one exception: it
+  registers from `internal/fetch/requesttype_http.go`, which MUST carry the
+  same constraint as its `internal/requesttypes/http.go`. Code and imports
+  that only some types need, and that `internal/fetch` holds, MUST live
+  behind the constraint naming those types; code that a type package shares
+  with others but `internal/fetch` does not need MUST live in a package of
+  its own that only those types import, so that a build without them links
+  none of it.
 - What the rest of the exporter knows of a type MUST be part of the type's
   registration (`fetch.RequestType`): what every type does as its
   `Requester` interface (validating a request, fetching, checking,
@@ -822,24 +830,29 @@ list the opt-in types.
   set under another type, MUST be rejected as a key the type does not accept,
   in the same words as in a build with every type, and the configuration
   schema MUST describe it as that build's does.
-- Code that some types share and others do not, such as the rules of a
-  request made over HTTP, which `http` and `graphite` share, or the credential
-  keys' rules, which `http`, `graphite` and `grpc` share, MUST live behind a
-  constraint naming each type that uses it, so no selection compiles code it
-  does not use.
-- A library only one type uses MUST be imported only by files behind that
-  type's constraint, so a build without the type does not link it; a test
+- Code that some types share and others do not MUST be linked only by the
+  builds that have one of them: in a package of its own that only those
+  types import, such as what `smtp`, `imap` and `pop3` share of a login
+  (`internal/fetch/mailauth`), or, in `internal/fetch`, behind a constraint
+  naming each type that uses it, such as the rules and the logins of a
+  request made over HTTP, which `http` and `graphite` share and `graphite`
+  reaches through `fetch.HTTPParts`, set only in a build with either.
+- A library only one type uses MUST be imported only by its package, or by
+  files behind that type's constraint, so a build without the type does not
+  link it; a test
   MUST list the packages a build of each other type links and find none of
   it. The gRPC and protobuf modules are `grpc`'s alone,
   `golang.org/x/crypto/ssh` is `sshfile`'s and `sshexec`'s, and
-  `github.com/pkg/sftp` `sshfile`'s alone: only files behind a constraint
-  naming the types that use one MAY import it, the stand-in SSH server of
-  their tests (`internal/sshtest`) included, and the test MUST also find
+  `github.com/pkg/sftp` `sshfile`'s alone: only those types' packages and
+  the packages only they import MAY import one, and the stand-in SSH server
+  of their tests (`internal/sshtest`) only tests, and the test MUST also find
   each type's modules in a build of that type and in the default build. What
   `sshfile` and `sshexec` share — the SSH connection, its keys and its
-  target — MUST live in files built with either, which import no SFTP, so
+  target — MUST live in a package only the two import
+  (`internal/fetch/sshclient`), which imports no SFTP, so
   that a build of one carries none of the other's own code. The
-  database drivers are `sql`'s, each imported only by its own file (§ 5.1,
+  database drivers are `sql`'s, each imported only by its own file of
+  `internal/fetch/sql`, an opt-in one behind its `sql_driver_<name>` tag (§ 5.1,
   `sql`), and the test MUST find none of them in a build without `sql`, the
   three default drivers and none of the opt-in ones in a build with it, the
   default build included, and an opt-in driver's modules — Snowflake's AWS
@@ -9845,7 +9858,7 @@ The repository MUST include documentation covering:
     `docs/S3FILE.md`, `redis` in `docs/REDIS.md`, `tcp` in `docs/TCP.md`,
     `ldap` in `docs/LDAP.md`, `sshexec` in `docs/SSHEXEC.md`, `icmp` in `docs/ICMP.md` and `snmp` in `docs/SNMP.md`, and the opt-in `smtp` in `docs/SMTP.md`, `modbus` in `docs/MODBUS.md`, `mqtt` in `docs/MQTT.md`, `websocket` in `docs/WEBSOCKET.md`, `ftp` in `docs/FTP.md`, `imap` in `docs/IMAP.md`, `pop3` in `docs/POP3.md`, `radius` in `docs/RADIUS.md`, `whois` in `docs/WHOIS.md`, `sip` in `docs/SIP.md`, `amqp` in `docs/AMQP.md`, `nats` in `docs/NATS.md`, `kafka` in `docs/KAFKA.md`, with `localfile` and `grpc` above and `http` in
     `docs/CONFIGURATION.md` and `docs/REQUESTS.md`. A test MUST find, for
-    each `internal/fetch/requesttype_<name>.go` but `http`'s, the page
+    each `internal/requesttypes/<name>.go` but `http`'s, the page
     `docs/<NAME>.md`, named in this list and linked from the README's index
     and from the related pages of `docs/CONFIGURATION.md`
 26. The target allocator, `pue-allocator`, in `docs/ALLOCATOR.md`
@@ -9920,7 +9933,7 @@ What the exporter is MUST cover every source it reads, not the first one it
 learned. The README's opening MUST have a table of the sources it reads, with
 one column for the default build and one for the opt-in build, and the table
 MUST name every request type in the tree, in the column of the build that
-includes it. A test MUST find each `internal/fetch/requesttype_<name>.go`
+includes it. A test MUST find each `internal/requesttypes/<name>.go`
 named in the opening, and MUST fail for a request type it has no README name
 for, so that a new type cannot ship while the README describes the exporter
 without it.

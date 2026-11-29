@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // An ldap static target's own account and tls block are checked as the
@@ -23,7 +23,7 @@ func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 	})
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
-	fetchtest.CheckTargetRequests(t, c, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, c.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, c) }, map[string]testutil.TargetCase{
 		"an account and a tls block": {Target: "ldaps://dir.internal", Request: model.TargetRequestConfig{BindDN: "cn=tenant,dc=example,dc=org", PasswordFile: "/secrets/tenant", TLS: ca}, Want: ""},
 		"a tls block alone":          {Target: "dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"a bind_dn alone":            {Target: "dir.internal", Request: model.TargetRequestConfig{BindDN: "cn=tenant,dc=example,dc=org"}, Want: "sets request.bind_dn without request.password_file"},
@@ -37,7 +37,7 @@ func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 		"a redis account":            {Target: "dir.internal", Request: model.TargetRequestConfig{Username: "tenant", PasswordFile: "/p"}, Want: "sets request.username, which does not apply"},
 	})
 	startTLS := ldapCollector(t, func(c *model.Collector) { editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true }) })
-	fetchtest.CheckTargetRequests(t, startTLS, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, startTLS.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, startTLS) }, map[string]testutil.TargetCase{
 		"ldap:// with its own tls and start_tls":     {Target: "ldap://dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"a password file alone, binding anonymously": {Target: "dir.internal", Request: model.TargetRequestConfig{PasswordFile: "/secrets/tenant"}, Want: `sets request.password_file without request.bind_dn, and collector "directory" binds anonymously`},
 	})
@@ -50,8 +50,11 @@ func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 // --dry-run reads an ldap static target's own password and tls files, as
 // a scrape of it would, under the target's name.
 func TestAnLDAPStaticTargetsFilesAreReadByTheDryRun(t *testing.T) {
-	fetchtest.CheckTargetFilesAreRead(t, ldapCollector(t, func(c *model.Collector) {
+	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = "/missing/collector"
 		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
-	}), true)
+	})
+	testutil.CheckTargetFilesAreRead(t, c.Name, true, func(file string) model.TargetRequestConfig {
+		return model.TargetRequestConfig{BindDN: "cn=x", PasswordFile: file}
+	}, func(s *model.StaticTarget) []string { return fetch.FileWarnings(c, s) })
 }

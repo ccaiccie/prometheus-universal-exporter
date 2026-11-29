@@ -99,7 +99,7 @@ func TestAResetConnectionIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
 	previous := transports
 	transports = newTransportCache()
 	t.Cleanup(func() { transports = previous })
-	instead := resettingTarget(t)
+	instead := testutil.ResettingTarget(t)
 	// The client has read the head and the start of the body when the
 	// connection is reset: the target waits for the client's side of the
 	// connection to have read them. On Linux a reset that arrives first
@@ -111,13 +111,13 @@ func TestAResetConnectionIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
 	const start = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nvalue 1\n"
 	reads := &startRead{size: len(start)}
 	var startsRead atomic.Int64
-	midBody := connectionTarget(t, func(conn net.Conn) {
+	midBody := testutil.ConnectionTarget(t, func(conn net.Conn) {
 		readRequestHead(conn)
 		_, _ = conn.Write([]byte(start))
 		if reads.wait(conn.RemoteAddr().String()) {
 			startsRead.Add(1)
 		}
-		resetConnection(conn)
+		testutil.ResetConnection(conn)
 	})
 	// Every collector of the test has the settings of this one, and so its
 	// pool, whose connections note what the client reads.
@@ -126,7 +126,7 @@ func TestAResetConnectionIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool.DialContext = PolicyDialer(reads.dial)
-	handshake := resettingTarget(t)
+	handshake := testutil.ResettingTarget(t)
 	for name, tc := range map[string]struct {
 		target, same string
 	}{
@@ -271,7 +271,7 @@ func TestAnExpiredCertificateIsRecognisedWhateverTheTime(t *testing.T) {
 	transports = newTransportCache()
 	t.Cleanup(func() { transports = previous })
 	server := httptest.NewUnstartedServer(http.NotFoundHandler())
-	certificate := expiredCertificate(t)
+	certificate := testutil.ExpiredCertificate(t)
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
 	server.StartTLS()
@@ -321,9 +321,9 @@ func TestCorruptCompressedDataIsRecognisedWhateverItsOffset(t *testing.T) {
 // port the exporter reached the proxy from differs between two fetches, and
 // both are recognised by one text.
 func TestAProxysResetIsRecognisedWhateverPortItWasReachedFrom(t *testing.T) {
-	proxy := connectionTarget(t, func(conn net.Conn) {
+	proxy := testutil.ConnectionTarget(t, func(conn net.Conn) {
 		_, _ = io.ReadFull(conn, make([]byte, 3))
-		resetConnection(conn)
+		testutil.ResetConnection(conn)
 	})
 	t.Setenv("HTTP_PROXY", "socks5://"+proxy)
 	t.Setenv("http_proxy", "socks5://"+proxy)

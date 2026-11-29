@@ -1282,7 +1282,7 @@ The Helm chart README MUST document:
   an opt-in one as needing a build that asks for it, and every decoder;
   `Chart.yaml`'s `description`, which Artifact Hub shows on the search card,
   MUST name every request type of the image the chart deploys, a default
-  build. A test MUST find each `internal/fetch/requesttype_<name>.go` named
+  build. A test MUST find each `internal/requesttypes/<name>.go` named
   in both, an opt-in one in the README alone, and each decoder in the
   README's opening, so a new request type or decoder fails it until the
   chart describes it

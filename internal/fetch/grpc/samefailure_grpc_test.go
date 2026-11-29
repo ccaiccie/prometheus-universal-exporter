@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -35,9 +35,9 @@ import (
 func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testing.T) {
 	tier.Slow(t)
 	t.Run("a reset during the TLS handshake", func(t *testing.T) {
-		target := fetchtest.ResettingTarget(t)
+		target := testutil.ResettingTarget(t)
 		c := validGRPC(t, protosetCollector(t))
-		a, b := fetchtest.FetchFailures(t, c, "grpcs://"+target)
+		a, b := fetchFailures(t, c, "grpcs://"+target)
 		// A call made while the channel waits to connect again is answered
 		// with the failure of the connection before it.
 		for range 100 {
@@ -45,7 +45,7 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 				break
 			}
 			time.Sleep(50 * time.Millisecond)
-			_, b = fetchtest.FetchFailures(t, c, "grpcs://"+target)
+			_, b = fetchFailures(t, c, "grpcs://"+target)
 		}
 		if a.Error() == b.Error() || !strings.Contains(a.Error(), "read tcp 127.0.0.1:") {
 			t.Fatalf("the failures read\n%v\n%v\nwant each with the port its connection was made from", a, b)
@@ -66,7 +66,7 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 		}})
 		c := protosetCollector(t)
 		c.Request.MaxResponseBytes = 1000
-		a, b := fetchtest.FetchFailures(t, validGRPC(t, c), server.Addr)
+		a, b := fetchFailures(t, validGRPC(t, c), server.Addr)
 		if a.Error() == b.Error() || !strings.HasPrefix(a.Error(), "gRPC call failed: RESOURCE_EXHAUSTED: grpc: received message larger than max (50") || !errors.Is(a, model.ErrLimitExceeded) {
 			t.Fatalf("the failures read\n%v\n%v\nwant each with the size of its answer, as a limit", a, b)
 		}
@@ -76,7 +76,7 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 		}
 	})
 	t.Run("an expired certificate", func(t *testing.T) {
-		certificate := fetchtest.ExpiredCertificate(t)
+		certificate := testutil.ExpiredCertificate(t)
 		listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{certificate}, NextProtos: []string{"h2"}, MinVersion: tls.VersionTLS12})
 		if err != nil {
 			t.Fatal(err)
@@ -98,7 +98,7 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-		a, _ := fetchtest.FetchFailures(t, validGRPC(t, protosetCollector(t)), "grpcs://"+listener.Addr().String())
+		a, _ := fetchFailures(t, validGRPC(t, protosetCollector(t)), "grpcs://"+listener.Addr().String())
 		said := `gRPC call failed: UNAVAILABLE: connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time `
 		validTo := " is after " + leaf.NotAfter.Format(time.RFC3339) + `"`
 		if !strings.HasPrefix(a.Error(), said+time.Now().Format("2006-01-02T")) || !strings.HasSuffix(a.Error(), validTo) {
@@ -113,7 +113,7 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 		server := grpctest.Start(t, grpctest.Options{Answer: func(context.Context, string, string) (string, error) {
 			return "", status.Errorf(codes.Internal, "replica 10.0.0.%d:5432->10.0.0.9:5432 is lagging", calls.Add(1))
 		}})
-		a, b := fetchtest.FetchFailures(t, validGRPC(t, protosetCollector(t)), server.Addr)
+		a, b := fetchFailures(t, validGRPC(t, protosetCollector(t)), server.Addr)
 		for i, err := range []error{a, b} {
 			want := "gRPC call failed: INTERNAL: replica 10.0.0." + string(rune('1'+i)) + ":5432->10.0.0.9:5432 is lagging"
 			if err.Error() != want || model.SameFailureText(err) != want {
@@ -125,10 +125,20 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 		listener := grpctest.Listen(t)
 		nobody := listener.Addr().String()
 		_ = listener.Close()
-		a, _ := fetchtest.FetchFailures(t, validGRPC(t, protosetCollector(t)), nobody)
+		a, _ := fetchFailures(t, validGRPC(t, protosetCollector(t)), nobody)
 		want := `gRPC call failed: UNAVAILABLE: connection error: desc = "transport: Error while dialing: dial tcp ` + nobody + `: connect: connection refused"`
 		if a.Error() != want || model.SameFailureText(a) != want {
 			t.Errorf("a refused connection fails with\n%v\nrecognised by\n%s\nwant both\n%s", a, model.SameFailureText(a), want)
 		}
+	})
+}
+
+// fetchFailures fetches target twice, with a connection of its own each
+// time, and returns the two errors.
+func fetchFailures(t *testing.T, c *model.Collector, target string) (first, second error) {
+	t.Helper()
+	return testutil.Failures(t, func(ctx context.Context) error {
+		_, err := fetch.FetchCollector(ctx, target, c, fetch.RequestOverrides{}, nil)
+		return err
 	})
 }

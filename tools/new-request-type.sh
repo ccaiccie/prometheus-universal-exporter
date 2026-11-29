@@ -95,9 +95,7 @@ break | case | chan | const | continue | default | defer | else | fallthrough | 
 esac
 
 [ -f internal/fetch/requesttype.go ] && [ -f tools/request-type-tags.sh ] || fail "run it from the repository root"
-for file in "internal/fetch/requesttype_${name}.go" "internal/requesttypes/${name}.go"; do
-	[ ! -e "$file" ] || fail "the request type \"$name\" is in the tree already: $file"
-done
+[ ! -e "internal/requesttypes/${name}.go" ] || fail "the request type \"$name\" is in the tree already: internal/requesttypes/${name}.go"
 [ ! -e "internal/fetch/${name}" ] || fail "internal/fetch/${name} exists already, a package the type's would be"
 
 first=$(printf '%s' "$name" | cut -c1 | tr 'a-z' 'A-Z')
@@ -553,19 +551,13 @@ rewrite docs/SPECIFICATION-EXPORTER.md awk -v item="- [\`${name}\`](${NAME}.md#s
 '
 
 # The types of the tree, this one among them, and the opt-in ones, sorted:
-# each internal/fetch/requesttype_<name>.go, and each type that is a package
-# of its own, which internal/requesttypes/<name>.go imports (typeFile).
+# each internal/requesttypes/<name>.go (typeFile).
 typeFile() {
-	if [ -f "internal/requesttypes/$1.go" ]; then
-		printf '%s\n' "internal/requesttypes/$1.go"
-	else
-		printf '%s\n' "internal/fetch/requesttype_$1.go"
-	fi
+	printf '%s\n' "internal/requesttypes/$1.go"
 }
-types=$(for f in internal/fetch/requesttype_*.go internal/requesttypes/*.go; do
-	case "$f" in *_test.go | */requesttype_none.go | */requesttypes/doc.go) continue ;; esac
+types=$(for f in internal/requesttypes/*.go; do
+	case "$f" in *_test.go | */requesttypes/doc.go) continue ;; esac
 	f=${f##*/}
-	f=${f#requesttype_}
 	printf '%s\n' "${f%.go}"
 done | sort)
 optInTypes=$(for t in $types; do

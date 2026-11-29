@@ -2,7 +2,6 @@ package fetch
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -10,10 +9,10 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
@@ -76,24 +75,13 @@ func (c bodyCase) String() string {
 
 var errBodyBroke = errors.New("the connection broke")
 
-// bodyBytes is what the bodies of the tests below are cut from: 5 MiB that
-// do not repeat.
-var bodyBytes = sync.OnceValue(func() []byte {
-	r := rand.New(rand.NewPCG(1, 2))
-	b := make([]byte, 5<<20)
-	for i := 0; i < len(b); i += 8 {
-		binary.LittleEndian.PutUint64(b[i:], r.Uint64())
-	}
-	return b
-})
-
 // checkBodyRead holds ReadBody against io.ReadAll(io.LimitReader(r, limit+1)),
 // which it replaced, for one body: the same bytes, the same error, never nil,
 // and not a byte more taken from the source.
 func checkBodyRead(t *testing.T, c bodyCase) {
 	t.Helper()
 	source := func() *bodySource {
-		return &bodySource{data: bodyBytes()[:c.size], pieces: c.pieces, failAfter: c.failAfter, err: errBodyBroke, eofAtOnce: c.eofAtOnce}
+		return &bodySource{data: testutil.BodyBytes()[:c.size], pieces: c.pieces, failAfter: c.failAfter, err: errBodyBroke, eofAtOnce: c.eofAtOnce}
 	}
 	was := source()
 	want, wantErr := io.ReadAll(io.LimitReader(was, c.limit+1))
@@ -136,7 +124,7 @@ func checkBodyRead(t *testing.T, c bodyCase) {
 // byte are left to a run without it.
 func TestABodyIsReadAsBefore(t *testing.T) {
 	const unlimited = math.MaxInt64 - 1
-	pooled := testBodyStep * 32
+	pooled := testutil.BodyStep * 32
 	cases := 0
 	check := func(c bodyCase) {
 		// As the exporter reads it, unless that would take 64 MiB.
@@ -169,7 +157,7 @@ func TestABodyIsReadAsBefore(t *testing.T) {
 		}
 	}
 	// Bodies of a round size or a few, to the byte or all but.
-	for _, size := range []int{testBodyStep - 1, testBodyStep, testBodyStep + 1, 3*testBodyStep + 7} {
+	for _, size := range []int{testutil.BodyStep - 1, testutil.BodyStep, testutil.BodyStep + 1, 3*testutil.BodyStep + 7} {
 		for _, limit := range []int64{int64(size) - 1, int64(size), int64(size) + 1, unlimited} {
 			for _, declared := range []int64{-1, int64(size), int64(size) / 2, 1 << 50} {
 				for _, pieces := range [][]int{nil, {70000, 0, 1, 33000}} {
@@ -182,7 +170,7 @@ func TestABodyIsReadAsBefore(t *testing.T) {
 		check(bodyCase{size, unlimited, int64(size), 0, []int{4096}, size, true})
 	}
 	// Bodies of a megabyte and more: fewer of these.
-	large := []int{pooled - 1, pooled, pooled + 1, pooled + 16*testBodyStep + 1, 4<<20 + 3}
+	large := []int{pooled - 1, pooled, pooled + 1, pooled + 16*testutil.BodyStep + 1, 4<<20 + 3}
 	if alloctest.RaceDetector {
 		large = large[:3]
 	}
@@ -207,11 +195,11 @@ func TestARandomBodyIsReadAsBefore(t *testing.T) {
 		var size int
 		switch n := r.IntN(200); {
 		case n == 0:
-			size = r.IntN(len(bodyBytes()) + 1)
+			size = r.IntN(len(testutil.BodyBytes()) + 1)
 		case n < 3:
-			size = int(near(32 * testBodyStep))
+			size = int(near(32 * testutil.BodyStep))
 		case n < 40:
-			size = int(near(int64(testBodyStep * (1 + r.IntN(3)))))
+			size = int(near(int64(testutil.BodyStep * (1 + r.IntN(3)))))
 		case n < 60:
 			size = r.IntN(300000)
 		default:
@@ -271,31 +259,14 @@ func TestADeclaredLengthIsOnlyAHint(t *testing.T) {
 	}
 }
 
-// allocatedPerRun is how many bytes and how many allocations one call of f
-// takes, over several calls after a first one: the least of the measurements
-// alloctest makes, since what the goroutines of the tests before this one
-// allocate meanwhile is counted with it.
-func allocatedPerRun(f func()) (bytesPerRun uint64, allocations float64) {
-	allocations, bytesPerRun = alloctest.Allocations(8, f)
-	return bytesPerRun, allocations
-}
-
-// testBodyStep is a size around which the bodies of the tests are taken, so
-// that they end just before, at and just after a round number of bytes.
-const testBodyStep = 32 << 10
-
-// megabyteBody is the size of the body whose reading the tests below
-// measure: a megabyte, all but a few bytes, as an answer is of no round size.
-const megabyteBody = 1<<20 - 1234
-
 // A megabyte with a declared length is read into one buffer: one allocation,
 // of the megabyte. io.ReadAll took 2.1 MiB in 25 allocations for it, reading
 // into buffers of growing size and copying them into one. The bounds are
 // between the two.
 func TestABodyOfDeclaredLengthIsAllocatedOnce(t *testing.T) {
-	data := bodyBytes()[:megabyteBody]
+	data := testutil.BodyBytes()[:testutil.MegabyteBody]
 	source := bytes.NewReader(data)
-	size, allocations := allocatedPerRun(func() {
+	size, allocations := alloctest.PerRun(func() {
 		source.Reset(data)
 		if body, err := ReadBody(source, 10<<20, int64(len(data))); err != nil || len(body) != len(data) {
 			t.Fatalf("%d bytes, err=%v", len(body), err)
@@ -348,20 +319,20 @@ func TestABodySizeHintIsKeptPerCollectorAndTarget(t *testing.T) {
 // megabyte, where io.ReadAll took 2.1 MiB in 25 allocations; and the size of
 // each answer is the next one's hint.
 func TestAnUnsizedBodyIsReadIntoABufferTheSizeOfTheLast(t *testing.T) {
-	data := bodyBytes()[:megabyteBody]
+	data := testutil.BodyBytes()[:testutil.MegabyteBody]
 	var hint atomic.Int64
 	source := &bodySource{data: data, pieces: []int{16 << 10}, failAfter: -1}
-	size, allocations := allocatedPerRun(func() {
+	size, allocations := alloctest.PerRun(func() {
 		*source = bodySource{data: data, pieces: []int{16 << 10}, failAfter: -1}
 		if body, err := readHintedBody(source, 10<<20, &hint); err != nil || !bytes.Equal(body, data) {
 			t.Fatalf("%d bytes, err=%v", len(body), err)
 		}
 	})
-	if size > megabyteBody+megabyteBody/4 || allocations > 2 {
+	if size > testutil.MegabyteBody+testutil.MegabyteBody/4 || allocations > 2 {
 		t.Errorf("reading %d bytes without a length after as many allocated %d bytes in %v allocations, want one buffer of little more than the body", len(data), size, allocations)
 	}
-	if hint.Load() != nextBodySizeHint(megabyteBody, 10<<20) {
-		t.Errorf("a hint of %d after a body of %d", hint.Load(), megabyteBody)
+	if hint.Load() != nextBodySizeHint(testutil.MegabyteBody, 10<<20) {
+		t.Errorf("a hint of %d after a body of %d", hint.Load(), testutil.MegabyteBody)
 	}
 }
 
@@ -370,15 +341,15 @@ func TestAnUnsizedBodyIsReadIntoABufferTheSizeOfTheLast(t *testing.T) {
 // is.
 func TestAShorterBodyDoesNotKeepTheLastOnesBuffer(t *testing.T) {
 	var hint atomic.Int64
-	hint.Store(nextBodySizeHint(megabyteBody, 10<<20))
-	body, err := readHintedBody(bytes.NewReader(bodyBytes()[:1000]), 10<<20, &hint)
-	if err != nil || !bytes.Equal(body, bodyBytes()[:1000]) || cap(body) > 2*1000+4096 {
+	hint.Store(nextBodySizeHint(testutil.MegabyteBody, 10<<20))
+	body, err := readHintedBody(bytes.NewReader(testutil.BodyBytes()[:1000]), 10<<20, &hint)
+	if err != nil || !bytes.Equal(body, testutil.BodyBytes()[:1000]) || cap(body) > 2*1000+4096 {
 		t.Fatalf("%d bytes in a buffer of %d, err=%v", len(body), cap(body), err)
 	}
 	if hint.Load() != nextBodySizeHint(1000, 10<<20) {
 		t.Errorf("a hint of %d after a body of 1000", hint.Load())
 	}
-	body, err = readHintedBody(bytes.NewReader(bodyBytes()[:900]), 10<<20, &hint)
+	body, err = readHintedBody(bytes.NewReader(testutil.BodyBytes()[:900]), 10<<20, &hint)
 	if err != nil || len(body) != 900 || cap(body) != int(nextBodySizeHint(1000, 10<<20))+1 {
 		t.Errorf("900 bytes after 1000: %d bytes in a buffer of %d, err=%v", len(body), cap(body), err)
 	}

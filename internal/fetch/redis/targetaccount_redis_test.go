@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A redis static target's own account and tls block are checked as the
@@ -18,7 +18,7 @@ import (
 func TestARedisStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 	c := redisCollector(t, func(c *model.Collector) { c.Request.Username, c.Request.PasswordFile = "exporter", "/secrets/exporter" })
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
-	fetchtest.CheckTargetRequests(t, c, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, c.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, c) }, map[string]testutil.TargetCase{
 		"an account and a tls block":      {Target: "rediss://cache.internal", Request: model.TargetRequestConfig{Username: "tenant", PasswordFile: "/secrets/tenant", TLS: ca}, Want: ""},
 		"the collector's user's password": {Target: "cache.internal", Request: model.TargetRequestConfig{PasswordFile: "/secrets/tenant"}, Want: ""},
 		"an empty tls block":              {Target: "cache.internal", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}}, Want: ""},
@@ -45,5 +45,6 @@ func TestARedisStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 // name; a target that names none of its own leaves the collector's to be
 // warned of as the collector's.
 func TestARedisStaticTargetsFilesAreReadByTheDryRun(t *testing.T) {
-	fetchtest.CheckTargetFilesAreRead(t, redisCollector(t, func(c *model.Collector) { c.Request.PasswordFile = "/missing/collector" }), true)
+	c := redisCollector(t, func(c *model.Collector) { c.Request.PasswordFile = "/missing/collector" })
+	testutil.CheckTargetFilesAreRead(t, c.Name, true, func(file string) model.TargetRequestConfig { return model.TargetRequestConfig{PasswordFile: file} }, func(s *model.StaticTarget) []string { return fetch.FileWarnings(c, s) })
 }

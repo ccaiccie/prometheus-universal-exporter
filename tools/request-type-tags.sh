@@ -13,9 +13,8 @@
 #   go build -tags "$(tools/request-type-tags.sh '' oracle,snowflake)" .
 #
 # Each name must be a request type in this tree: an
-# internal/requesttypes/<name>.go, for a type that is a package of its own,
-# or an internal/fetch/requesttype_<name>.go, whose build constraint includes
-# it under request_type_<name>, an opt-in type's under that tag alone. Each opt-in type must be one: a type of every build
+# internal/requesttypes/<name>.go, whose build constraint includes it under
+# request_type_<name>, an opt-in type's under that tag alone. Each opt-in type must be one: a type of every build
 # needs no entry, and naming it is an error. Each driver must be
 # an opt-in driver in this tree: an internal/fetch/sql/sqldriver_<name>.go
 # built under sql_driver_<name>; a default driver needs no tag. A misspelt name is
@@ -31,14 +30,9 @@ drivers="${2:-}"
 optin="${3:-}"
 
 # typefile is the file whose build constraint decides whether a build has a
-# request type: its import in internal/requesttypes, for a type that is a
-# package of its own, or else its file of internal/fetch.
+# request type, in internal/requesttypes.
 typefile() {
-	if [ -f "internal/requesttypes/$1.go" ]; then
-		printf '%s\n' "internal/requesttypes/$1.go"
-	else
-		printf '%s\n' "internal/fetch/requesttype_$1.go"
-	fi
+	printf '%s\n' "internal/requesttypes/$1.go"
 }
 
 tags=""

@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A grpc static target's own tls block replaces the collector's: a
@@ -57,7 +57,7 @@ func TestAGRPCStaticTargetCallsWithItsOwnTLS(t *testing.T) {
 func TestAGRPCStaticTargetsTLSIsChecked(t *testing.T) {
 	c := validGRPC(t, grpcCollector())
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
-	fetchtest.CheckTargetRequests(t, c, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, c.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, c) }, map[string]testutil.TargetCase{
 		"a tls block":               {Target: "queue.internal:443", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"grpcs:// with a tls block": {Target: "grpcs://queue.internal:443", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"grpc:// with its own tls":  {Target: "grpc://queue.internal:443", Request: model.TargetRequestConfig{TLS: ca}, Want: "asks for plaintext with grpc://, but sets request.tls of its own"},
@@ -65,7 +65,7 @@ func TestAGRPCStaticTargetsTLSIsChecked(t *testing.T) {
 		"a placeholder in the tls":  {Target: "queue.internal:443", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{CAFile: "{{param_ca}}", Set: true}}, Want: "has a placeholder"},
 		"a password":                {Target: "queue.internal:443", Request: model.TargetRequestConfig{PasswordFile: "/p"}, Want: "sets request.password_file, which does not apply"},
 	})
-	fetchtest.CheckTargetFilesAreRead(t, c, false)
+	testutil.CheckTargetFilesAreRead(t, c.Name, false, func(file string) model.TargetRequestConfig { return model.TargetRequestConfig{PasswordFile: file} }, func(s *model.StaticTarget) []string { return fetch.FileWarnings(c, s) })
 	missing := grpcCollector()
 	missing.Request.TLS = model.TLSConfig{CAFile: filepath.Join(t.TempDir(), "ca.pem")}
 	if warnings := fetch.FileWarnings(validGRPC(t, missing), nil); len(warnings) != 1 || !strings.Contains(warnings[0], `collector "queue": request.tls: open `) {

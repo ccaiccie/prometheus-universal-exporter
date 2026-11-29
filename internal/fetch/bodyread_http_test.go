@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // rawTarget answers every connection with answer, byte for byte, and closes
@@ -92,7 +94,7 @@ func lengthTarget(t *testing.T, body []byte, declared, gzipped bool) string {
 // declared.
 func TestAnAnswerIsReadWholeWithOrWithoutALength(t *testing.T) {
 	text := []byte(strings.Repeat("value 1\n", 5000))
-	large := bodyBytes()[:3<<20+17]
+	large := testutil.BodyBytes()[:3<<20+17]
 	for name, test := range map[string]struct {
 		target   string
 		limit    int64
@@ -165,7 +167,7 @@ func TestAnAnswerIsReadWholeWithOrWithoutALength(t *testing.T) {
 // megabyteTarget answers with a megabyte, with or without its length.
 func megabyteTarget(t *testing.T, declared bool) (string, []byte) {
 	t.Helper()
-	body := bodyBytes()[:megabyteBody]
+	body := testutil.BodyBytes()[:testutil.MegabyteBody]
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if declared {
 			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
@@ -188,7 +190,7 @@ func TestFetchingAMegabyteOfDeclaredLengthAllocatesItOnce(t *testing.T) {
 	for name, declared := range map[string]bool{"with a length": true, "chunked": false} {
 		target, body := megabyteTarget(t, declared)
 		c := httpCollector(t, nil)
-		size, _ := allocatedPerRun(func() {
+		size, _ := alloctest.PerRun(func() {
 			response, err := FetchCollector(context.Background(), target, c, RequestOverrides{}, nil)
 			if err != nil || !bytes.Equal(response.Body, body) {
 				t.Fatalf("%s: err=%v", name, err)

@@ -4,14 +4,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // atClock makes ClockNow return now for the rest of the test.
 func atClock(t *testing.T, now time.Time) {
 	t.Helper()
-	previous := ClockNow
-	ClockNow = func() time.Time { return now }
-	t.Cleanup(func() { ClockNow = previous })
+	testutil.Swap(t, &ClockNow, func() time.Time { return now })
 }
 
 // Every format writes the moment as it is named, an offset moves it, by

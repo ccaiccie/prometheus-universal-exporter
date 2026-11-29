@@ -1,31 +1,19 @@
-package fetch
+package fetch_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
-)
 
-// phaseNames are the names of a request's phases, joined by commas, each
-// checked to end after it began, and to begin no earlier than the request.
-func phaseNames(t *testing.T, r TracedRequest) string {
-	t.Helper()
-	names := make([]string, 0, len(r.Phases))
-	for _, phase := range r.Phases {
-		if phase.End.Before(phase.Start) || phase.Start.Before(r.Start()) {
-			t.Errorf("%s %s: the phase %s is from %v to %v, the request from %v", r.Method, r.URL, phase.Name, phase.Start, phase.End, r.Start())
-		}
-		names = append(names, phase.Name)
-	}
-	return strings.Join(names, ",")
-}
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+)
 
 // A connection's timing of a trip that records nothing times nothing, and
 // its phases are none.
 func TestAConnectionOfAnUntracedTripIsNotTimed(t *testing.T) {
-	ctx, timing := WithConnTiming(context.Background())
-	if timing != nil || ConnTimingOf(ctx) != nil || timing.Phases() != nil {
+	ctx, timing := fetch.WithConnTiming(context.Background())
+	if timing != nil || fetch.ConnTimingOf(ctx) != nil || timing.Phases() != nil {
 		t.Errorf("timing %+v", timing)
 	}
 	if err := timing.Handshake("tls", func() error { return nil }); err != nil {
@@ -36,14 +24,14 @@ func TestAConnectionOfAnUntracedTripIsNotTimed(t *testing.T) {
 // The next request recorded takes the phases held for it, its span begun
 // with them; one added to the last request recorded is appended to its own.
 func TestHeldPhasesAreTheNextRequestsAndAddedOnesTheLasts(t *testing.T) {
-	ctx, trace := WithSpanTrace(context.Background())
+	ctx, trace := fetch.WithSpanTrace(context.Background())
 	began := time.Now().Add(-time.Second)
-	TraceNextPhases(ctx, []TracedPhase{{Name: "connection.connect", Start: began, End: began.Add(time.Millisecond)}})
-	TraceRequest(ctx, "AUTH", "redis://x", nil, "", false)
-	TraceAddPhases(ctx, []TracedPhase{{Name: "connection.tls", Start: began.Add(time.Millisecond), End: began.Add(2 * time.Millisecond)}})
-	TraceRequest(ctx, "INFO", "redis://x", nil, "", false)
+	fetch.TraceNextPhases(ctx, []fetch.TracedPhase{{Name: "connection.connect", Start: began, End: began.Add(time.Millisecond)}})
+	fetch.TraceRequest(ctx, "AUTH", "redis://x", nil, "", false)
+	fetch.TraceAddPhases(ctx, []fetch.TracedPhase{{Name: "connection.tls", Start: began.Add(time.Millisecond), End: began.Add(2 * time.Millisecond)}})
+	fetch.TraceRequest(ctx, "INFO", "redis://x", nil, "", false)
 	requests := trace.Requests()
-	if got := phaseNames(t, requests[0]); got != "connection.connect,connection.tls" || !requests[0].Start().Equal(began) {
+	if got := fetchtest.PhaseNames(t, requests[0]); got != "connection.connect,connection.tls" || !requests[0].Start().Equal(began) {
 		t.Errorf("the first request: %s from %v", got, requests[0].Start())
 	}
 	if len(requests[1].Phases) != 0 {

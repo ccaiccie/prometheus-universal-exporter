@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -246,7 +245,7 @@ func TestAnFTPScrapeOverExplicitTLS(t *testing.T) {
 	s.set(func() { s.user, s.pass = "exporter", "s3cret" })
 	s.files["/exports/berlin/meters.csv"] = "a,1\n"
 	password := testutil.WriteFile(t, "password", "s3cret\n")
-	c := ftpCollector(t, fetchtest.WithAccount("exporter", password), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
+	c := ftpCollector(t, testutil.WithAccount("exporter", password), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
 	for _, target := range []string{"ftpes://" + s.Addr, s.Addr} {
 		s.mu.Lock()
 		s.commands, s.dataResumed = nil, false
@@ -262,7 +261,7 @@ func TestAnFTPScrapeOverExplicitTLS(t *testing.T) {
 			t.Errorf("%s: the data connection did not resume the control connection's TLS session", target)
 		}
 	}
-	wrong := ftpCollector(t, fetchtest.WithAccount("exporter", testutil.WriteFile(t, "wrong", "hunter2\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
+	wrong := ftpCollector(t, testutil.WithAccount("exporter", testutil.WriteFile(t, "wrong", "hunter2\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
 	ctx, trace := fetch.WithRequestTrace(context.Background())
 	_, err := fetch.FetchCollector(ctx, s.Addr, wrong, berlin, nil)
 	if err == nil || !strings.Contains(err.Error(), "the server answered PASS *** with 530 Login incorrect.") {

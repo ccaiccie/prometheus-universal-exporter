@@ -176,9 +176,11 @@ even when what it checks is a transform or a request type.
 A request type registers a `fetch.RequestType` from the `init` function of
 its package, `internal/fetch/<name>`, whose files carry no build tag;
 `internal/requesttypes/<name>.go` imports the package under the build
-constraint that decides whether a build includes it. A type that is not yet
-a package of its own registers from its `internal/fetch/requesttype_<name>.go`,
-under that constraint. The registration holds everything that
+constraint that decides whether a build includes it. `http`, the type
+`internal/fetch`'s pipeline is built around, registers from
+`internal/fetch/requesttype_http.go`, under the constraint of its
+`internal/requesttypes/http.go`, which names it with the other types for
+the build tools and the tests. The registration holds everything that
 the exporter knows about the type. The rest of the exporter reads it from
 the registry, `fetch.RequestTypes`, instead of naming the type: nothing in
 package `main`, `internal/config`, `internal/decode`, `internal/exporter` or
@@ -631,7 +633,7 @@ It also adds the type to every list that names each type:
 
 Then it runs `make schemas`, because the committed schemas list the types of
 a default build. The lists that the tests read from the tree, the types of
-`internal/fetch/requesttype_*.go`, need no edit: `tools/request-type-tags.sh`
+`internal/requesttypes/*.go`, need no edit: `tools/request-type-tags.sh`
 finds a type by its file and its constraint, and so do the tests of the
 opt-in builds and of the modules that each type links.
 
@@ -1341,9 +1343,8 @@ be opt-in, for a type whose libraries few deployments want in the binary.
 //go:build request_type_<name>
 ```
 
-as an opt-in type still within `internal/fetch` has its
-`requesttype_<name>.go`, the files that only it needs and its tests. A build therefore includes
-it only when its tag is given.
+and nothing else of it carries a request-type tag. A build therefore
+includes it only when its tag is given.
 
 - `sh tools/request-type-tags.sh '' '' <name>`, from the third argument,
   `OPT_IN_REQUEST_TYPES`, adds it to the default build's types, and

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A graphite static target's own tls block replaces the collector's whole,
@@ -40,14 +41,10 @@ func TestAGraphiteStaticTargetsOwnTLSBlockIsTheOneItsRequestIsMadeWith(t *testin
 		t.Fatalf("with the target's own block: %+v, %v; want the target's certificate presented", response, err)
 	}
 	skip := true
-	checkTargetRequests(t, &c, map[string]struct {
-		target  string
-		request model.TargetRequestConfig
-		want    string
-	}{
-		"an empty tls block":          {server, model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}}, ""},
-		"half a client certificate":   {server, model.TargetRequestConfig{TLS: &model.TLSConfig{CertFile: targetCert, Set: true}}, "only one of cert_file and key_file"},
-		"insecure_skip_verify beside": {server, model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}, InsecureSkipVerify: &skip}, "beside a request.tls block of its own"},
+	checkTargetRequests(t, &c, map[string]testutil.TargetCase{
+		"an empty tls block":          {Target: server, Request: model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}}, Want: ""},
+		"half a client certificate":   {Target: server, Request: model.TargetRequestConfig{TLS: &model.TLSConfig{CertFile: targetCert, Set: true}}, Want: "only one of cert_file and key_file"},
+		"insecure_skip_verify beside": {Target: server, Request: model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}, InsecureSkipVerify: &skip}, Want: "beside a request.tls block of its own"},
 	})
 }
 

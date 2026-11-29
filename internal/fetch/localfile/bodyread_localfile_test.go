@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
@@ -25,7 +24,7 @@ import (
 func TestAFileIsReadWholeIntoABufferOfItsSize(t *testing.T) {
 	root := t.TempDir()
 	text := strings.Repeat("value 1\n", 5000)
-	large := string(fetchtest.BodyBytes()[:3<<20+17])
+	large := string(testutil.BodyBytes()[:3<<20+17])
 	testutil.WriteIn(t, root, "text.prom", text)
 	testutil.WriteIn(t, root, "large.bin", large)
 	testutil.WriteIn(t, root, "empty.prom", "")
@@ -95,8 +94,8 @@ func TestAFileOfNoStatedSizeIsReadToItsEnd(t *testing.T) {
 func TestTheFilesOfADirectoryAreReadIntoBuffersOfTheirSizes(t *testing.T) {
 	root := t.TempDir()
 	want := map[string]string{"empty.prom": ""}
-	for i, size := range []int{1, 100, fetchtest.BodyStep, fetchtest.BodyStep + 1, 300000} {
-		want[fmt.Sprintf("f%d.prom", i)] = string(fetchtest.BodyBytes()[:size])
+	for i, size := range []int{1, 100, testutil.BodyStep, testutil.BodyStep + 1, 300000} {
+		want[fmt.Sprintf("f%d.prom", i)] = string(testutil.BodyBytes()[:size])
 	}
 	for name, body := range want {
 		testutil.WriteIn(t, root, name, body)
@@ -124,9 +123,9 @@ func TestTheFilesOfADirectoryAreReadIntoBuffersOfTheirSizes(t *testing.T) {
 // the race detector changes.
 func TestReadingAMegabyteFileAllocatesItOnce(t *testing.T) {
 	root := t.TempDir()
-	body := fetchtest.BodyBytes()[:fetchtest.MegabyteBody]
+	body := testutil.BodyBytes()[:testutil.MegabyteBody]
 	testutil.WriteIn(t, root, "large.bin", string(body))
-	size, _ := allocatedPerRun(func() {
+	size, _ := alloctest.PerRun(func() {
 		read, _, err := readLocalFile(root, "large.bin", fetch.DefaultResponseLimit)
 		if err != nil || len(read) != len(body) {
 			t.Fatalf("%d bytes, err=%v", len(read), err)
@@ -135,13 +134,4 @@ func TestReadingAMegabyteFileAllocatesItOnce(t *testing.T) {
 	if size > 3<<19 {
 		t.Errorf("reading a file of %d bytes allocated %d bytes, want little more than the file", len(body), size)
 	}
-}
-
-// allocatedPerRun is how many bytes and how many allocations one call of f
-// takes, over several calls after a first one: the least of the
-// measurements alloctest makes, since what the goroutines of the tests
-// before this one allocate meanwhile is counted with it.
-func allocatedPerRun(f func()) (bytesPerRun uint64, allocations float64) {
-	allocations, bytesPerRun = alloctest.Allocations(8, f)
-	return bytesPerRun, allocations
 }

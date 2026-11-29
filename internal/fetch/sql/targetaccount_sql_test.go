@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sqltest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -56,7 +55,7 @@ func TestASQLStaticTargetsTLSIsChecked(t *testing.T) {
 	f := newSQLFixture(t)
 	postgres := f.collector(t, "db", fetch.SQLDriverPostgres, "q")
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
-	fetchtest.CheckTargetRequests(t, postgres, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, postgres.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, postgres) }, map[string]testutil.TargetCase{
 		"a tls block":               {Target: "db.example", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"an account and a block":    {Target: "db.example", Request: model.TargetRequestConfig{Username: "backup", PasswordFile: "/p", TLS: ca}, Want: ""},
 		"half a client certificate": {Target: "db.example", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{KeyFile: "/k", Set: true}}, Want: "only one of cert_file and key_file"},
@@ -65,13 +64,13 @@ func TestASQLStaticTargetsTLSIsChecked(t *testing.T) {
 	disabled := f.collector(t, "off", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
 		sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "disable"} })
 	})
-	fetchtest.CheckTargetRequests(t, disabled, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, disabled.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, disabled) }, map[string]testutil.TargetCase{
 		"TLS the options switch off": {Target: "db.example", Request: model.TargetRequestConfig{TLS: ca}, Want: `sets request.tls, but request.options.sslmode is "disable"`},
 	})
 	unverified := f.collector(t, "require", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
 		sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "require"} })
 	})
-	fetchtest.CheckTargetRequests(t, unverified, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, unverified.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, unverified) }, map[string]testutil.TargetCase{
 		"a CA a mode that verifies nothing ignores": {Target: "db.example", Request: model.TargetRequestConfig{TLS: ca}, Want: "sets request.tls.ca_file or server_name"},
 		"a client certificate alone":                {Target: "db.example", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{CertFile: "/c", KeyFile: "/k", Set: true}}, Want: ""},
 	})

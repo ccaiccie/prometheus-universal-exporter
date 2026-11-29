@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -24,7 +23,7 @@ func TestAPanicWhileAFileIsReadIsTheFetchsOwn(t *testing.T) {
 		"a file":      validated(t, fileCollector("files", root, "app.prom")),
 		"a directory": validated(t, dirCollector("dir", root, "*.prom")),
 	} {
-		recovered := fetchtest.Caught(func() {
+		recovered := testutil.Caught(func() {
 			_, err := fetch.FetchCollector(context.Background(), "", c, fetch.RequestOverrides{}, nil)
 			t.Errorf("%s: the fetch returned %v", name, err)
 		})

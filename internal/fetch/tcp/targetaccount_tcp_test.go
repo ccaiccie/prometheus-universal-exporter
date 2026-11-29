@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A tcp static target's own tls block is checked as the collector's is: a
@@ -15,7 +15,7 @@ import (
 func TestATCPStaticTargetsTLSIsChecked(t *testing.T) {
 	c := tcpCollector(t)
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
-	fetchtest.CheckTargetRequests(t, c, map[string]fetchtest.TargetCase{
+	testutil.CheckTargetRequests(t, c.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, c) }, map[string]testutil.TargetCase{
 		"a tls block":                   {Target: "cache.internal:11211", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"an empty tls block":            {Target: "cache.internal:11211", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}}, Want: ""},
 		"half a client certificate":     {Target: "cache.internal:11211", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{CertFile: "/c.pem", Set: true}}, Want: "only one of cert_file and key_file"},
@@ -32,5 +32,6 @@ func TestATCPStaticTargetsTLSIsChecked(t *testing.T) {
 // --dry-run reads a tcp static target's own tls files, as a scrape of it
 // would, under the target's name.
 func TestATCPStaticTargetsFilesAreReadByTheDryRun(t *testing.T) {
-	fetchtest.CheckTargetFilesAreRead(t, tcpCollector(t), false)
+	c := tcpCollector(t)
+	testutil.CheckTargetFilesAreRead(t, c.Name, false, func(file string) model.TargetRequestConfig { return model.TargetRequestConfig{PasswordFile: file} }, func(s *model.StaticTarget) []string { return fetch.FileWarnings(c, s) })
 }

@@ -26,40 +26,26 @@ import (
 const requestTypeGuardFile = "requesttype_none.go"
 
 // typeFile is the file of a request type whose constraint decides whether a
-// build has it: its import in internal/requesttypes, for a type that is a
-// package of its own, or else requesttype_<name>.go.
+// build has it: internal/requesttypes/<name>.go.
 func typeFile(name string) string {
-	if own := filepath.Join("..", "requesttypes", name+".go"); fileExists(own) {
-		return own
-	}
-	return "requesttype_" + name + ".go"
+	return filepath.Join("..", "requesttypes", name+".go")
 }
 
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
-// requestTypeFiles returns the type name of every requesttype_<name>.go and
-// of every type that is a package of its own, imported by
+// requestTypeFiles returns the type name of every
 // internal/requesttypes/<name>.go.
 func requestTypeFiles(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	own, err := filepath.Glob(filepath.Join("..", "requesttypes", "*.go"))
+	files, err := filepath.Glob(filepath.Join("..", "requesttypes", "*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var names []string
-	for _, file := range append(files, own...) {
+	for _, file := range files {
 		base := filepath.Base(file)
-		if strings.HasSuffix(file, "_test.go") || file == requestTypeGuardFile || base == "doc.go" {
+		if strings.HasSuffix(file, "_test.go") || base == "doc.go" {
 			continue
 		}
-		names = append(names, strings.TrimSuffix(strings.TrimPrefix(base, "requesttype_"), ".go"))
+		names = append(names, strings.TrimSuffix(base, ".go"))
 	}
 	sort.Strings(names)
 	return names
@@ -111,6 +97,11 @@ func TestEveryRequestTypeFileHasItsSelectionConstraint(t *testing.T) {
 			t.Errorf("%s: constraint %q, want %q", file, got, want)
 		}
 	}
+	// http, internal/fetch's own type, registers from requesttype_http.go,
+	// under the constraint its file of internal/requesttypes carries.
+	if got, want := buildConstraint(t, "requesttype_http.go"), selectionConstraint(RequestTypeHTTP); got != want {
+		t.Errorf("requesttype_http.go: constraint %q, want %q", got, want)
+	}
 }
 
 // The guard must exclude itself as soon as any one type is selected, so its
@@ -135,29 +126,24 @@ func TestBuildTagsSelectTheRequestTypeFiles(t *testing.T) {
 	included := func(tags ...string) map[string]bool {
 		ctx := build.Default
 		ctx.BuildTags = tags
-		out := map[string]bool{}
-		files, _ := filepath.Glob("requesttype_*.go")
+		// Keyed by the type's name, and the guard by its file's.
+		files := map[string]string{requestTypeGuardFile: requestTypeGuardFile}
 		for _, name := range KnownRequestTypes {
-			if file := typeFile(name); !slices.Contains(files, file) {
-				files = append(files, file)
-			}
+			files[name] = typeFile(name)
 		}
-		for _, file := range files {
-			if strings.HasSuffix(file, "_test.go") {
-				continue
-			}
+		out := map[string]bool{}
+		for key, file := range files {
 			ok, err := ctx.MatchFile(filepath.Dir(file), filepath.Base(file))
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Keyed as requesttype_<name>.go whichever file it is.
-			out["requesttype_"+strings.TrimPrefix(filepath.Base(file), "requesttype_")] = ok
+			out[key] = ok
 		}
 		return out
 	}
 	all := included()
 	for _, name := range KnownRequestTypes {
-		if got, want := all["requesttype_"+name+".go"], !slices.Contains(optInRequestTypes, name); got != want {
+		if got, want := all[name], !slices.Contains(optInRequestTypes, name); got != want {
 			t.Errorf("a default build compiles %s: %v, want %v (an opt-in type is left out)", name, got, want)
 		}
 	}
@@ -165,11 +151,11 @@ func TestBuildTagsSelectTheRequestTypeFiles(t *testing.T) {
 	// one, as any type's does.
 	for _, name := range optInRequestTypes {
 		withIt := included("request_type_" + name)
-		if !withIt["requesttype_"+name+".go"] || !withIt["requesttype_http.go"] || withIt[requestTypeGuardFile] {
+		if !withIt[name] || !withIt[RequestTypeHTTP] || withIt[requestTypeGuardFile] {
 			t.Errorf("-tags request_type_%s compiles %v", name, withIt)
 		}
 		alone := included("select_request_types", "request_type_"+name)
-		if !alone["requesttype_"+name+".go"] || alone["requesttype_http.go"] || alone[requestTypeGuardFile] {
+		if !alone[name] || alone[RequestTypeHTTP] || alone[requestTypeGuardFile] {
 			t.Errorf("-tags select_request_types,request_type_%s compiles %v", name, alone)
 		}
 	}
@@ -177,19 +163,19 @@ func TestBuildTagsSelectTheRequestTypeFiles(t *testing.T) {
 		t.Error("a default build compiles the guard, so it cannot build")
 	}
 	onlyHTTP := included("select_request_types", "request_type_http")
-	if !onlyHTTP["requesttype_http.go"] || onlyHTTP["requesttype_localfile.go"] || onlyHTTP[requestTypeGuardFile] {
+	if !onlyHTTP[RequestTypeHTTP] || onlyHTTP[RequestTypeLocalFile] || onlyHTTP[requestTypeGuardFile] {
 		t.Errorf("-tags select_request_types,request_type_http compiles %v", onlyHTTP)
 	}
 	onlyFiles := included("select_request_types", "request_type_localfile")
-	if !onlyFiles["requesttype_localfile.go"] || onlyFiles["requesttype_http.go"] || onlyFiles[requestTypeGuardFile] {
+	if !onlyFiles[RequestTypeLocalFile] || onlyFiles[RequestTypeHTTP] || onlyFiles[requestTypeGuardFile] {
 		t.Errorf("-tags select_request_types,request_type_localfile compiles %v", onlyFiles)
 	}
 	onlyGraphite := included("select_request_types", "request_type_graphite")
-	if !onlyGraphite["requesttype_graphite.go"] || onlyGraphite["requesttype_http.go"] || onlyGraphite["requesttype_localfile.go"] || onlyGraphite[requestTypeGuardFile] {
+	if !onlyGraphite[RequestTypeGraphite] || onlyGraphite[RequestTypeHTTP] || onlyGraphite[RequestTypeLocalFile] || onlyGraphite[requestTypeGuardFile] {
 		t.Errorf("-tags select_request_types,request_type_graphite compiles %v", onlyGraphite)
 	}
 	none := included("select_request_types")
-	if !none[requestTypeGuardFile] || none["requesttype_http.go"] {
+	if !none[requestTypeGuardFile] || none[RequestTypeHTTP] {
 		t.Errorf("-tags select_request_types alone compiles %v; it should compile only the guard", none)
 	}
 }

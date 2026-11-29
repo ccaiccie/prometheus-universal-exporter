@@ -18,3 +18,12 @@ func UnlessRaced[T any](plain, raced T) T {
 	}
 	return plain
 }
+
+// PerRun is how many bytes and how many allocations one call of f takes,
+// over several calls after a first one: the least of the measurements
+// Allocations makes, since what the goroutines of the tests before this one
+// allocate meanwhile is counted with it.
+func PerRun(f func()) (bytesPerRun uint64, allocations float64) {
+	allocations, bytesPerRun = Allocations(8, f)
+	return bytesPerRun, allocations
+}

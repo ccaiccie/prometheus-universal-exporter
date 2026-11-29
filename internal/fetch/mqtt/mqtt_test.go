@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -224,7 +223,7 @@ func TestAnMQTTScrapeReadsTheRetainedMessages(t *testing.T) {
 		}
 	})
 	password := testutil.WriteFile(t, "password", "s3cret\n")
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"sites/{{param_site}}/#", "plant/status"}}, fetchtest.WithAccount("exporter", password))
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"sites/{{param_site}}/#", "plant/status"}}, testutil.WithAccount("exporter", password))
 	doc := mqttDoc(t, c, b.Addr, map[string]string{"param_site": "berlin"})
 	if len(doc.Messages) != 3 || doc.Connection.Kept || !doc.Connection.New || doc.Connection.Received != 3 {
 		t.Fatalf("the document is %+v", doc)
@@ -449,7 +448,7 @@ func TestAnMQTTScrapePingsThroughALongWindow(t *testing.T) {
 // scrape, saying which and why, and never with the password.
 func TestAnMQTTScrapeFailsOnARefusal(t *testing.T) {
 	password := testutil.WriteFile(t, "password", "hunter2\n")
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"secret/#"}}, fetchtest.WithAccount("exporter", password))
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"secret/#"}}, testutil.WithAccount("exporter", password))
 	b := newMQTTBroker(t, false)
 	b.seen(func() { b.refuse = 5 })
 	ctx, trace := fetch.WithRequestTrace(context.Background())
@@ -475,7 +474,7 @@ func TestAnMQTTScrapeFailsOnARefusal(t *testing.T) {
 		t.Errorf("err=%v, want the subscription's refusal", err)
 	}
 	// A text MQTT cannot say the length of is not sent cut short.
-	long := mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, fetchtest.WithAccount(strings.Repeat("u", 70000), password))
+	long := mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, testutil.WithAccount(strings.Repeat("u", 70000), password))
 	b = newMQTTBroker(t, false)
 	_, err = fetch.FetchCollector(context.Background(), b.Addr, long, fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "longer than 65535 bytes") {
