@@ -345,6 +345,23 @@ func Test@A@@Title@CollectorIsNotImplementedYet(t *testing.T) {
 EOF
 } >"internal/fetch/${name}/${name}_test.go"
 
+# The package's tests run with internal/fetch's bounds (fetchtest.Main).
+fill <<'EOF' >"internal/fetch/${name}/main_test.go"
+package @name@
+
+import (
+	"os"
+	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+)
+
+// TestMain runs the tests as internal/fetch's run (fetchtest.Main).
+func TestMain(m *testing.M) {
+	os.Exit(fetchtest.Main(m))
+}
+EOF
+
 # --- internal/exporter/requesttype_<name>_test.go ---------------------------
 
 {

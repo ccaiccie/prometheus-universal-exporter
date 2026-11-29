@@ -245,3 +245,20 @@ func TestATypeLeftOutOfTheBuildIsToldHowToBuildWithIt(t *testing.T) {
 		}
 	}
 }
+
+// The tests of every request type that is a package of its own run as
+// internal/fetch's do, with its bounds on a TLS handshake and on connecting
+// to a grpc target (fetchtest.Main), so a test that is not about the bound
+// does not fail by the exporter's own on a busy machine.
+func TestEveryTypePackagesTestsRunWithFetchsBounds(t *testing.T) {
+	for _, name := range requestTypeFiles(t) {
+		if name == RequestTypeHTTP {
+			continue
+		}
+		file := filepath.Join("..", "fetch", name, "main_test.go")
+		raw, err := os.ReadFile(file)
+		if err != nil || !strings.Contains(string(raw), "os.Exit(fetchtest.Main(m))") {
+			t.Errorf("%s: %v; the package's TestMain is to run os.Exit(fetchtest.Main(m))", file, err)
+		}
+	}
+}

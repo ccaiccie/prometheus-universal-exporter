@@ -151,9 +151,9 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 		}
 	}
 	for _, file := range []string{
-		"internal/fetch/zzdemo/zzdemo.go", "internal/fetch/zzdemo/zzdemo_test.go", "internal/requesttypes/zzdemo.go", "internal/exporter/requesttype_zzdemo_test.go",
+		"internal/fetch/zzdemo/zzdemo.go", "internal/fetch/zzdemo/zzdemo_test.go", "internal/fetch/zzdemo/main_test.go", "internal/requesttypes/zzdemo.go", "internal/exporter/requesttype_zzdemo_test.go",
 		"test/repository/schemakeys_zzdemorows_test.go", "test/repository/schemakeys_zzdemo_test.go", "docs/ZZDEMO.md",
-		"internal/fetch/ozdefault/ozdefault.go", "internal/fetch/ozdefault/ozdefault_test.go", "internal/requesttypes/ozdefault.go", "internal/exporter/requesttype_ozdefault_test.go",
+		"internal/fetch/ozdefault/ozdefault.go", "internal/fetch/ozdefault/ozdefault_test.go", "internal/fetch/ozdefault/main_test.go", "internal/requesttypes/ozdefault.go", "internal/exporter/requesttype_ozdefault_test.go",
 		"test/repository/schemakeys_ozdefault_test.go", "docs/OZDEFAULT.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {

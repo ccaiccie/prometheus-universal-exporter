@@ -569,6 +569,9 @@ For a new name it writes:
     collector of the type validates and that its scrape fails as not
     implemented (an opt-in type's `optInRequestKeys` are checked by
     `TestTheOptInTypesKeysAreListed`, of every opt-in type of a build);
+  - `internal/fetch/<name>/main_test.go`, which runs the package's tests with
+    `internal/fetch`'s bounds on a TLS handshake and a grpc connection
+    (`fetchtest.Main`), as every type package's are;
   - under the type's constraint, `internal/exporter/requesttype_<name>_test.go`,
     a probe of a collector with a python transform that fails in the same way;
   - the type's table of schema rows, empty, with its check
