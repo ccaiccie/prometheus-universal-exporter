@@ -1,6 +1,4 @@
-//go:build request_type_smtp
-
-package fetch
+package smtp
 
 import (
 	"bufio"
@@ -18,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/mailauth"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -115,7 +116,7 @@ func (s *smtpStub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 				say("334 " + challenge)
 				answer, _ := read()
 				raw, _ := base64.StdEncoding.DecodeString(challenge)
-				accepted = answer == netTestCRAMMD5(s.user, s.pass, string(raw))
+				accepted = answer == fetchtest.CRAMMD5(s.user, s.pass, string(raw))
 			case "OAUTHBEARER":
 				host, port, _ := net.SplitHostPort(s.Addr)
 				accepted = initial == b64("n,a="+s.user+",\x01host="+host+"\x01port="+port+"\x01auth=Bearer "+s.token+"\x01\x01")
@@ -165,22 +166,22 @@ func newSMTPStub(t *testing.T, configure ...func(*smtpStub)) *smtpStub {
 // change first, which verifies the stub's certificate.
 func smtpCollector(t *testing.T, s *smtpStub, own SMTPConfig, change ...func(*model.RequestConfig)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeSMTP, Own: own}}
+	c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeSMTP, Own: own}}
 	if s != nil {
 		c.Request.TLS = model.TLSConfig{CAFile: s.CAFile}
 	}
 	for _, fn := range change {
 		fn(&c.Request)
 	}
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
 
-func smtpDoc(t *testing.T, c *model.Collector, target string, overrides RequestOverrides) smtpDocument {
+func smtpDoc(t *testing.T, c *model.Collector, target string, overrides fetch.RequestOverrides) smtpDocument {
 	t.Helper()
-	resp, err := FetchCollector(context.Background(), target, c, overrides, nil)
+	resp, err := fetch.FetchCollector(context.Background(), target, c, overrides, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +199,7 @@ func smtpDoc(t *testing.T, c *model.Collector, target string, overrides RequestO
 // transaction the collector did not ask for.
 func TestAnSMTPScrapeReadsTheGreetingAndTheExtensions(t *testing.T) {
 	s := newSMTPStub(t)
-	doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{Hello: "probe.example"}), s.Addr, RequestOverrides{})
+	doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{Hello: "probe.example"}), s.Addr, fetch.RequestOverrides{})
 	if doc.Greeting.Code != 220 || doc.Greeting.Text != "mail.test ESMTP ready" || !doc.TLS || !doc.StartTLS {
 		t.Errorf("the document is %+v", doc)
 	}
@@ -231,15 +232,15 @@ func TestAnSMTPScrapeLogsInWithPlainLoginAndXOAuth2(t *testing.T) {
 		change     func(*model.RequestConfig)
 		want       string
 	}{
-		"plain by default":      {SMTPConfig{}, "LOGIN PLAIN", withAccount("me@example.com", password), "PLAIN"},
-		"login where it is all": {SMTPConfig{}, "LOGIN", withAccount("me@example.com", password), "LOGIN"},
-		"login when named":      {SMTPConfig{}, "LOGIN PLAIN", withLogin("login", nil, withAccount("me@example.com", password)), "LOGIN"},
-		"xoauth2 from a file":   {SMTPConfig{}, "PLAIN XOAUTH2", withLogin("", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "XOAUTH2"},
-		"cram-md5 when named":   {SMTPConfig{}, "CRAM-MD5 PLAIN", withLogin("cram-md5", nil, withAccount("me@example.com", password)), "CRAM-MD5"},
-		"oauthbearer":           {SMTPConfig{}, "OAUTHBEARER XOAUTH2", withLogin("oauthbearer", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "OAUTHBEARER"},
+		"plain by default":      {SMTPConfig{}, "LOGIN PLAIN", fetchtest.WithAccount("me@example.com", password), "PLAIN"},
+		"login where it is all": {SMTPConfig{}, "LOGIN", fetchtest.WithAccount("me@example.com", password), "LOGIN"},
+		"login when named":      {SMTPConfig{}, "LOGIN PLAIN", fetchtest.WithLogin("login", nil, fetchtest.WithAccount("me@example.com", password)), "LOGIN"},
+		"xoauth2 from a file":   {SMTPConfig{}, "PLAIN XOAUTH2", fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "XOAUTH2"},
+		"cram-md5 when named":   {SMTPConfig{}, "CRAM-MD5 PLAIN", fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", password)), "CRAM-MD5"},
+		"oauthbearer":           {SMTPConfig{}, "OAUTHBEARER XOAUTH2", fetchtest.WithLogin("oauthbearer", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "OAUTHBEARER"},
 	} {
 		s := newSMTPStub(t, func(s *smtpStub) { s.mechanisms = tc.mechanisms })
-		doc := smtpDoc(t, smtpCollector(t, s, tc.own, tc.change), s.Addr, RequestOverrides{})
+		doc := smtpDoc(t, smtpCollector(t, s, tc.own, tc.change), s.Addr, fetch.RequestOverrides{})
 		if doc.Auth == nil || doc.Auth.Mechanism != tc.want || doc.Auth.Code != 235 {
 			t.Errorf("%s: auth is %+v, want %s accepted", name, doc.Auth, tc.want)
 		}
@@ -247,12 +248,12 @@ func TestAnSMTPScrapeLogsInWithPlainLoginAndXOAuth2(t *testing.T) {
 	stale := testutil.WriteFile(t, "stale", "ya29.stale-token\n")
 	wrong := testutil.WriteFile(t, "wrong", "hunter2-wrong\n")
 	for how, change := range map[string]func(*model.RequestConfig){
-		"AUTH OAUTHBEARER": withLogin("oauthbearer", &model.XOAuth2Config{TokenFile: stale}, withAccount("me@example.com", "")),
-		"AUTH CRAM-MD5":    withLogin("cram-md5", nil, withAccount("me@example.com", wrong)),
+		"AUTH OAUTHBEARER": fetchtest.WithLogin("oauthbearer", &model.XOAuth2Config{TokenFile: stale}, fetchtest.WithAccount("me@example.com", "")),
+		"AUTH CRAM-MD5":    fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", wrong)),
 	} {
 		s := newSMTPStub(t, func(s *smtpStub) { s.mechanisms = "CRAM-MD5 OAUTHBEARER" })
-		ctx, trace := WithRequestTrace(context.Background())
-		_, err := FetchCollector(ctx, s.Addr, smtpCollector(t, s, SMTPConfig{}, change), RequestOverrides{}, nil)
+		ctx, trace := fetch.WithRequestTrace(context.Background())
+		_, err := fetch.FetchCollector(ctx, s.Addr, smtpCollector(t, s, SMTPConfig{}, change), fetch.RequestOverrides{}, nil)
 		sent := s.sent()
 		if err == nil || !strings.Contains(err.Error(), "refused "+how+" for me@example.com with 535") {
 			t.Errorf("%s: err=%v", how, err)
@@ -260,7 +261,7 @@ func TestAnSMTPScrapeLogsInWithPlainLoginAndXOAuth2(t *testing.T) {
 		if how == "AUTH OAUTHBEARER" && !slices.Contains(sent, "AQ==") {
 			t.Errorf("a refused OAUTHBEARER was not ended with its one byte: %q", sent)
 		}
-		if shown := fmt.Sprint(err, trace.Requests()); strings.Contains(shown, "ya29.stale") || strings.Contains(shown, "hunter2") || strings.Contains(shown, netTestCRAMMD5("me@example.com", "hunter2-wrong", "<1896.697170952@postoffice.reston.mci.net>")) || !strings.Contains(shown, "***") {
+		if shown := fmt.Sprint(err, trace.Requests()); strings.Contains(shown, "ya29.stale") || strings.Contains(shown, "hunter2") || strings.Contains(shown, fetchtest.CRAMMD5("me@example.com", "hunter2-wrong", "<1896.697170952@postoffice.reston.mci.net>")) || !strings.Contains(shown, "***") {
 			t.Errorf("%s: the error or the trace holds a secret, or masks nothing: %s", how, shown)
 		}
 	}
@@ -276,11 +277,11 @@ func TestAnSMTPChallengeIsAnsweredAsItWasWritten(t *testing.T) {
 		"reads as a credential": "xxpassword==",
 		"longer than a failure": base64.StdEncoding.EncodeToString([]byte("<" + strings.Repeat("9", 2400) + "@mail.test>")),
 	} {
-		if name == "reads as a credential" && NetShown(challenge) == challenge {
+		if name == "reads as a credential" && fetch.NetShown(challenge) == challenge {
 			t.Fatalf("%q is shown as it is, and tests nothing", challenge)
 		}
 		s := newSMTPStub(t, func(s *smtpStub) { s.mechanisms, s.challenge = "CRAM-MD5", challenge })
-		doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{}, withLogin("cram-md5", nil, withAccount("me@example.com", password))), s.Addr, RequestOverrides{})
+		doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{}, fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", password))), s.Addr, fetch.RequestOverrides{})
 		if doc.Auth == nil || doc.Auth.Mechanism != "CRAM-MD5" || doc.Auth.Code != 235 {
 			t.Errorf("%s: auth is %+v, want CRAM-MD5 accepted", name, doc.Auth)
 		}
@@ -304,14 +305,14 @@ func TestAnSMTPScrapeTradesARefreshTokenForItsAccessToken(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"access_token":"ya29.token","expires_in":3599,"token_type":"Bearer"}`)
 	}))
 	defer endpoint.Close()
-	saved := netOAuthClient
-	netOAuthClient = endpoint.Client()
-	t.Cleanup(func() { netOAuthClient = saved })
+	saved := mailauth.OAuthClient
+	mailauth.OAuthClient = endpoint.Client()
+	t.Cleanup(func() { mailauth.OAuthClient = saved })
 	grant := &model.XOAuth2Config{TokenURL: endpoint.URL + "/token", ClientID: "client", ClientSecretFile: testutil.WriteFile(t, "secret", "secret\n"), RefreshTokenFile: testutil.WriteFile(t, "refresh", "1//refresh\n"), Scopes: []string{"https://mail.google.com/"}}
-	c := smtpCollector(t, s, SMTPConfig{}, withLogin("", grant, withAccount("me@example.com", "")))
-	t.Cleanup(func() { netTokens.forget(c.Name, grant) })
+	c := smtpCollector(t, s, SMTPConfig{}, fetchtest.WithLogin("", grant, fetchtest.WithAccount("me@example.com", "")))
+	t.Cleanup(func() { mailauth.Tokens.Forget(c.Name, grant) })
 	for range 2 {
-		if doc := smtpDoc(t, c, s.Addr, RequestOverrides{}); doc.Auth == nil || doc.Auth.Mechanism != "XOAUTH2" {
+		if doc := smtpDoc(t, c, s.Addr, fetch.RequestOverrides{}); doc.Auth == nil || doc.Auth.Mechanism != "XOAUTH2" {
 			t.Fatalf("auth is %+v", doc.Auth)
 		}
 	}
@@ -322,7 +323,7 @@ func TestAnSMTPScrapeTradesARefreshTokenForItsAccessToken(t *testing.T) {
 	// nothing of the secrets.
 	bad := *grant
 	bad.RefreshTokenFile = testutil.WriteFile(t, "stale", "1//stale\n")
-	_, err := FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{}, withLogin("", &bad, withAccount("me@example.com", ""))), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{}, fetchtest.WithLogin("", &bad, fetchtest.WithAccount("me@example.com", ""))), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "answered HTTP status 400, invalid_grant: Bad Request") || strings.Contains(err.Error(), "1//stale") || strings.Contains(err.Error(), "secret") {
 		t.Errorf("err=%v, want the endpoint's refusal without the secrets", err)
 	}
@@ -334,9 +335,9 @@ func TestAnSMTPScrapeTradesARefreshTokenForItsAccessToken(t *testing.T) {
 func TestAnSMTPScrapeFailsOnARefusedLoginWithoutItsSecrets(t *testing.T) {
 	s := newSMTPStub(t)
 	wrong := testutil.WriteFile(t, "password", "hunter2-wrong\n")
-	c := smtpCollector(t, s, SMTPConfig{}, withAccount("me@example.com", wrong))
-	ctx, trace := WithRequestTrace(context.Background())
-	_, err := FetchCollector(ctx, s.Addr, c, RequestOverrides{}, nil)
+	c := smtpCollector(t, s, SMTPConfig{}, fetchtest.WithAccount("me@example.com", wrong))
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	_, err := fetch.FetchCollector(ctx, s.Addr, c, fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "refused AUTH PLAIN for me@example.com with 535 5.7.8 Username and Password not accepted. 5.7.8 see the help") {
 		t.Fatalf("err=%v, want the refusal", err)
 	}
@@ -364,7 +365,7 @@ func TestAnSMTPScrapeFailsOnARefusedLoginWithoutItsSecrets(t *testing.T) {
 func TestAnSMTPScrapeAsksAboutRecipientsAndSendsNothing(t *testing.T) {
 	s := newSMTPStub(t, func(s *smtpStub) { s.refuse["nobody@example.com"] = true })
 	c := smtpCollector(t, s, SMTPConfig{MailFrom: "probe@example.com", RcptTo: []string{"postmaster@example.com", "{{param_user}}@example.com"}})
-	doc := smtpDoc(t, c, s.Addr, RequestOverrides{Params: map[string]string{"param_user": "nobody"}})
+	doc := smtpDoc(t, c, s.Addr, fetch.RequestOverrides{Params: map[string]string{"param_user": "nobody"}})
 	if doc.MailFrom == nil || !doc.MailFrom.Accepted || doc.MailFrom.Code != 250 || len(doc.RcptTo) != 2 {
 		t.Fatalf("the document is %+v", doc)
 	}
@@ -376,7 +377,7 @@ func TestAnSMTPScrapeAsksAboutRecipientsAndSendsNothing(t *testing.T) {
 		t.Errorf("the server was sent %s", sent)
 	}
 	before := s.Accepted()
-	_, err := FetchCollector(context.Background(), s.Addr, c, RequestOverrides{Params: map[string]string{"param_user": "x>\r\nDATA"}}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{Params: map[string]string{"param_user": "x>\r\nDATA"}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "request.rcpt_to[1]: the value of param_user holds a blank, an angle bracket or a control character") || s.Accepted() != before {
 		t.Errorf("err=%v, connections %d to %d; want the value refused before anything is sent", err, before, s.Accepted())
 	}
@@ -390,19 +391,19 @@ func TestAnSMTPScrapeAsksAboutRecipientsAndSendsNothing(t *testing.T) {
 func TestAnSMTPScrapeHoldsTheSessionToTLS(t *testing.T) {
 	password := testutil.WriteFile(t, "password", "app pass word\n")
 	s := newSMTPStub(t, func(s *smtpStub) { s.startTLS = false })
-	_, err := FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{}, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{}, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "the account's credential is not sent over a connection that is not TLS") || strings.Contains(strings.Join(s.sent(), "|"), "AUTH") {
 		t.Errorf("err=%v, sent %v; want no AUTH in plaintext", err, s.sent())
 	}
-	if doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{StartTLS: "never"}, withAccount("me@example.com", password)), s.Addr, RequestOverrides{}); doc.Auth == nil || doc.TLS {
+	if doc := smtpDoc(t, smtpCollector(t, s, SMTPConfig{StartTLS: "never"}, fetchtest.WithAccount("me@example.com", password)), s.Addr, fetch.RequestOverrides{}); doc.Auth == nil || doc.TLS {
 		t.Errorf("starttls never: %+v", doc)
 	}
-	_, err = FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{StartTLS: "required"}), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), s.Addr, smtpCollector(t, s, SMTPConfig{StartTLS: "required"}), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "does not offer STARTTLS, which request.starttls_mode: required asks for") {
 		t.Errorf("required: err=%v", err)
 	}
 	busy := newSMTPStub(t, func(s *smtpStub) { s.greeting = "554 no service for you" })
-	_, err = FetchCollector(context.Background(), busy.Addr, smtpCollector(t, busy, SMTPConfig{}), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), busy.Addr, smtpCollector(t, busy, SMTPConfig{}), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "greeted with 554 no service for you, not 220") || strings.Contains(model.CallerText(err), "no service") {
 		t.Errorf("greeting: err=%v", err)
 	}
@@ -414,7 +415,7 @@ func TestAnSMTPSTargetIsTLSFromTheFirstByte(t *testing.T) {
 	s := newSMTPStub(t, func(s *smtpStub) { s.startTLS = false })
 	s.TCPStub = testutil.NewTLSTCPStub(t, func(conn net.Conn) { s.serve(conn, nil) })
 	c := smtpCollector(t, s, SMTPConfig{})
-	resp, err := FetchCollector(context.Background(), "smtps://"+s.Addr, c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(context.Background(), "smtps://"+s.Addr, c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,33 +438,33 @@ func TestSMTPConfigurationRules(t *testing.T) {
 		want   string
 	}{
 		"starttls":           {SMTPConfig{StartTLS: "maybe"}, nil, `request.starttls_mode "maybe" is not auto, required or never`},
-		"auth":               {SMTPConfig{}, withLogin("apop", nil, nil), `request.auth "apop" is not plain, login, cram-md5, xoauth2 or oauthbearer`},
-		"no username":        {SMTPConfig{}, withLogin("plain", nil, nil), "logs in without request.username"},
-		"no password":        {SMTPConfig{}, withAccount("me@example.com", ""), "sets request.username without request.password_file"},
-		"xoauth2 no source":  {SMTPConfig{}, withLogin("xoauth2", nil, withAccount("me@example.com", "")), "request.auth is xoauth2 without request.xoauth2"},
-		"xoauth2 both":       {SMTPConfig{}, withLogin("", &model.XOAuth2Config{TokenFile: "/t", TokenURL: "https://x/t"}, withAccount("me@example.com", "")), "token_file beside the keys of a grant"},
-		"xoauth2 http":       {SMTPConfig{}, withLogin("", &model.XOAuth2Config{TokenURL: "http://x/t", ClientID: "c", RefreshTokenFile: "/r"}, withAccount("me@example.com", "")), "is not an https:// URL"},
-		"xoauth2 no refresh": {SMTPConfig{}, withLogin("", &model.XOAuth2Config{TokenURL: "https://x/t", ClientID: "c"}, withAccount("me@example.com", "")), "without refresh_token_file"},
-		"password beside":    {SMTPConfig{}, withLogin("", &model.XOAuth2Config{TokenFile: "/t"}, withAccount("me@example.com", "/p")), "request.password_file beside xoauth2"},
+		"auth":               {SMTPConfig{}, fetchtest.WithLogin("apop", nil, nil), `request.auth "apop" is not plain, login, cram-md5, xoauth2 or oauthbearer`},
+		"no username":        {SMTPConfig{}, fetchtest.WithLogin("plain", nil, nil), "logs in without request.username"},
+		"no password":        {SMTPConfig{}, fetchtest.WithAccount("me@example.com", ""), "sets request.username without request.password_file"},
+		"xoauth2 no source":  {SMTPConfig{}, fetchtest.WithLogin("xoauth2", nil, fetchtest.WithAccount("me@example.com", "")), "request.auth is xoauth2 without request.xoauth2"},
+		"xoauth2 both":       {SMTPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: "/t", TokenURL: "https://x/t"}, fetchtest.WithAccount("me@example.com", "")), "token_file beside the keys of a grant"},
+		"xoauth2 http":       {SMTPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenURL: "http://x/t", ClientID: "c", RefreshTokenFile: "/r"}, fetchtest.WithAccount("me@example.com", "")), "is not an https:// URL"},
+		"xoauth2 no refresh": {SMTPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenURL: "https://x/t", ClientID: "c"}, fetchtest.WithAccount("me@example.com", "")), "without refresh_token_file"},
+		"password beside":    {SMTPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: "/t"}, fetchtest.WithAccount("me@example.com", "/p")), "request.password_file beside xoauth2"},
 		"rcpt alone":         {SMTPConfig{RcptTo: []string{"a@example.com"}}, nil, "request.rcpt_to without request.mail_from"},
 		"no address":         {SMTPConfig{MailFrom: "nobody"}, nil, `request.mail_from "nobody" is not an address`},
 		"null recipient":     {SMTPConfig{MailFrom: "<>", RcptTo: []string{"<>"}}, nil, "request.rcpt_to[0] is <>"},
 		"hello":              {SMTPConfig{Hello: "two words"}, nil, `request.hello "two words" is not a name`},
 	} {
-		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeSMTP, Own: tc.own}}
+		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeSMTP, Own: tc.own}}
 		if tc.change != nil {
 			tc.change(&c.Request)
 		}
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
 	c := smtpCollector(t, nil, SMTPConfig{StartTLS: "required"})
-	if _, err := FetchCollector(context.Background(), "smtps://mail.example:465", c, RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "is smtps://, TLS from the first byte, but the collector sets request.starttls_mode: required") {
+	if _, err := fetch.FetchCollector(context.Background(), "smtps://mail.example:465", c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "is smtps://, TLS from the first byte, but the collector sets request.starttls_mode: required") {
 		t.Errorf("smtps beside required: err=%v", err)
 	}
 	for _, target := range []string{"imap://mail.example", "mail.example/inbox", "user@mail.example", "mail.example:0", ""} {
-		if _, err := FetchCollector(context.Background(), target, smtpCollector(t, nil, SMTPConfig{}), RequestOverrides{}, nil); err == nil {
+		if _, err := fetch.FetchCollector(context.Background(), target, smtpCollector(t, nil, SMTPConfig{}), fetch.RequestOverrides{}, nil); err == nil {
 			t.Errorf("the target %q is taken", target)
 		}
 	}
@@ -473,13 +474,13 @@ func TestSMTPConfigurationRules(t *testing.T) {
 // request.xoauth2 that are not there or are empty, by their keys.
 func TestAnSMTPCollectorsFilesAreCheckedForADryRun(t *testing.T) {
 	grant := &model.XOAuth2Config{TokenURL: "https://oauth2.example/token", ClientID: "client", ClientSecretFile: testutil.WriteFile(t, "secret", "\n"), RefreshTokenFile: "/nonexistent/refresh"}
-	c := smtpCollector(t, nil, SMTPConfig{}, withLogin("", grant, withAccount("me@example.com", "")))
-	warnings := strings.Join(RequestTypes[RequestTypeSMTP].CheckFiles(c, nil), "\n")
+	c := smtpCollector(t, nil, SMTPConfig{}, fetchtest.WithLogin("", grant, fetchtest.WithAccount("me@example.com", "")))
+	warnings := strings.Join(fetch.RequestTypes[fetch.RequestTypeSMTP].CheckFiles(c, nil), "\n")
 	if !strings.Contains(warnings, `collector "mail": request.xoauth2.refresh_token_file:`) || !strings.Contains(warnings, "request.xoauth2.client_secret_file") || !strings.Contains(warnings, "is empty") {
 		t.Errorf("the warnings are %q", warnings)
 	}
 	grant.ClientSecretFile, grant.RefreshTokenFile = "", testutil.WriteFile(t, "refresh", "1//r\n")
-	if warnings := RequestTypes[RequestTypeSMTP].CheckFiles(smtpCollector(t, nil, SMTPConfig{}, withLogin("", grant, withAccount("me@example.com", ""))), nil); len(warnings) != 0 {
+	if warnings := fetch.RequestTypes[fetch.RequestTypeSMTP].CheckFiles(smtpCollector(t, nil, SMTPConfig{}, fetchtest.WithLogin("", grant, fetchtest.WithAccount("me@example.com", ""))), nil); len(warnings) != 0 {
 		t.Errorf("files that are there are warned of: %q", warnings)
 	}
 }
@@ -499,7 +500,7 @@ func TestAnSMTPScrapeGivesUpOnALineWithoutEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	start := time.Now()
-	_, err := FetchCollector(ctx, stub.Addr, smtpCollector(t, nil, SMTPConfig{}), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(ctx, stub.Addr, smtpCollector(t, nil, SMTPConfig{}), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "a reply is longer than 65536 bytes") || time.Since(start) > 30*time.Second {
 		t.Errorf("err=%v after %s, want the length refused at once", err, time.Since(start))
 	}
@@ -510,7 +511,7 @@ func TestAnSMTPScrapeGivesUpOnALineWithoutEnd(t *testing.T) {
 func TestAnSMTPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	s := newSMTPStub(t)
 	c := smtpCollector(t, s, SMTPConfig{}, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
-	if _, err := FetchCollector(context.Background(), s.Addr, c, RequestOverrides{}, nil); !errors.Is(err, ErrTargetRefused) || s.Accepted() != 0 {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }

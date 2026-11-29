@@ -119,7 +119,7 @@ func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered st
 			// A clock placeholder always has a value, and stands, wherever
 			// a default is checked when the configuration loads, for the
 			// value it writes at clockSample.
-			out = append(out, PathPlaceholder{Name: inner, Default: clock.sample(), HasDefault: true, Filter: filter, Clock: clock, start: open, end: closing + 2})
+			out = append(out, PathPlaceholder{Name: inner, Default: clock.sample(), HasDefault: true, Filter: filter, Clock: clock, Start: open, end: closing + 2})
 			offset = closing + 2
 			continue
 		}
@@ -138,7 +138,7 @@ func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered st
 		if strings.ContainsAny(def, "{}") {
 			return nil, fmt.Errorf("%s placeholder {{%s}} has a default containing a brace; if it is an environment reference, run with --config.expand-env so it is expanded first", where, inner)
 		}
-		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, start: open, end: closing + 2})
+		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, Start: open, end: closing + 2})
 		offset = closing + 2
 	}
 }
@@ -259,12 +259,12 @@ func (f TemplateField) renderParsed(placeholders []PathPlaceholder, params map[s
 		if err != nil {
 			return "", err
 		}
-		if rule := templateLeadRules[f.Kind]; rule != nil && b.Len() == 0 && p.start == previous {
+		if rule := templateLeadRules[f.Kind]; rule != nil && b.Len() == 0 && p.Start == previous {
 			if err := rule(f.Where, p.Name, written); err != nil {
 				return "", err
 			}
 		}
-		b.WriteString(f.Text[previous:p.start])
+		b.WriteString(f.Text[previous:p.Start])
 		b.WriteString(written)
 		previous = p.end
 	}

@@ -60,7 +60,7 @@ type PathPlaceholder struct {
 	// Clock is set for a clock placeholder, {{date}} and the rest
 	// (clockplaceholders.go), whose Name is its text between the braces.
 	Clock      *clockPlaceholder
-	start, end int // byte offsets of the whole placeholder, braces included
+	Start, end int // byte offsets of the whole placeholder, braces included
 }
 
 // HasPathParams is the cheap test every caller makes first, so a path with no
@@ -133,7 +133,7 @@ func bindParsedPathParams(path string, placeholders []PathPlaceholder, params ma
 		if err := checkPathParamValue(p.Name, value); err != nil {
 			return "", nil, err
 		}
-		b.WriteString(path[previous:p.start])
+		b.WriteString(path[previous:p.Start])
 		b.WriteString(pathToken(i))
 		values = append(values, value)
 		previous = p.end

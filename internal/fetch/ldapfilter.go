@@ -404,7 +404,7 @@ func ldapMarked(f TemplateField) (string, error) {
 	var b strings.Builder
 	previous := 0
 	for _, p := range placeholders {
-		b.WriteString(f.Text[previous:p.start])
+		b.WriteString(f.Text[previous:p.Start])
 		b.WriteRune(ldapPlaceholderMark)
 		previous = p.end
 	}

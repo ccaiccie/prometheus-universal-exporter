@@ -117,7 +117,7 @@ func (localFileRequester) Method(*model.Collector, RequestOverrides) string { re
 func (localFileRequester) Display(target string) string { return target }
 
 func validateLocalFileRequest(x *model.Collector) error {
-	if err := validateFileRequest(x, RequestTypeLocalFile, true); err != nil {
+	if err := ValidateFileRequest(x, RequestTypeLocalFile, true); err != nil {
 		return err
 	}
 	return validateLocalDirectory(x)
@@ -183,24 +183,24 @@ func resolveLocalFile(target string, c *model.Collector, overrides RequestOverri
 	if err != nil {
 		return "", err
 	}
-	return fileUnderRoot(dir, c, overrides, bind, "no file to read: set request.path, or give the probe a target naming a file under request.root")
+	return FileUnderRoot(dir, c, overrides, bind, "no file to read: set request.path, or give the probe a target naming a file under request.root")
 }
 
 // localFileLabel is the url label of a file read: its file:// URL, escaped as
-// a URL is (pathURL), with path parameters as their placeholders.
+// a URL is (PathURL), with path parameters as their placeholders.
 func localFileLabel(target string, c *model.Collector, overrides RequestOverrides) (string, error) {
 	if readsDirectory(c) {
 		dir, err := localFileTargetDir(c, target)
 		if err != nil {
 			return "", err
 		}
-		return pathURL("file", "", filepath.ToSlash(filepath.Join(c.Request.Root, dir))+"/"), nil
+		return PathURL("file", "", filepath.ToSlash(filepath.Join(c.Request.Root, dir))+"/"), nil
 	}
 	file, err := resolveLocalFile(target, c, overrides, false)
 	if err != nil {
 		return "", err
 	}
-	return pathURL("file", "", filepath.ToSlash(filepath.Join(c.Request.Root, file))), nil
+	return PathURL("file", "", filepath.ToSlash(filepath.Join(c.Request.Root, file))), nil
 }
 
 // localFileMaxAbandonedReads is how many reads of one collector may be left
@@ -329,7 +329,7 @@ func fetchLocalFile(ctx context.Context, target string, c *model.Collector, over
 	if read.err != nil {
 		return nil, read.err
 	}
-	if err := checkMaxAge(c, full, read.info.ModTime()); err != nil {
+	if err := CheckMaxAge(c, full, read.info.ModTime()); err != nil {
 		return nil, err
 	}
 	resp := localFileResponse(file, read.body, read.info, c)

@@ -4,6 +4,10 @@ package fetchtest
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/md5" //nolint:gosec // G501: CRAM-MD5's digest
+	"encoding/base64"
+	"encoding/hex"
 	"strconv"
 	"strings"
 	"testing"
@@ -83,4 +87,23 @@ func SpanTracedRequests(t *testing.T, c *model.Collector, target string) []fetch
 // WithAccount gives a collector of a test its account.
 func WithAccount(user, passwordFile string) func(*model.RequestConfig) {
 	return func(r *model.RequestConfig) { r.Username, r.PasswordFile = user, passwordFile }
+}
+
+// WithLogin sets how a collector logs in, auth and xoauth2, after account
+// has set its account, if it sets one.
+func WithLogin(auth string, xoauth2 *model.XOAuth2Config, account func(*model.RequestConfig)) func(*model.RequestConfig) {
+	return func(r *model.RequestConfig) {
+		if account != nil {
+			account(r)
+		}
+		r.Auth, r.XOAuth2 = auth, xoauth2
+	}
+}
+
+// CRAMMD5 is the answer to a CRAM-MD5 challenge as a server works it out,
+// apart from the code under test.
+func CRAMMD5(user, password, challenge string) string {
+	mac := hmac.New(md5.New, []byte(password))
+	_, _ = mac.Write([]byte(challenge))
+	return base64.StdEncoding.EncodeToString([]byte(user + " " + hex.EncodeToString(mac.Sum(nil))))
 }

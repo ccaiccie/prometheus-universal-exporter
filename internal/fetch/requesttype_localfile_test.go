@@ -85,7 +85,7 @@ func TestLocalFileResponseHeaders(t *testing.T) {
 		"a.graphite": GraphiteContentType, "a.CARBON": GraphiteContentType,
 		"a.ndjson": "application/x-ndjson", "a.JSONL": "application/x-ndjson", "a.toml": "application/toml", "a.ini": "", "a.logfmt": "",
 	} {
-		if got := localFileContentType(name); got != want {
+		if got := LocalFileContentType(name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}

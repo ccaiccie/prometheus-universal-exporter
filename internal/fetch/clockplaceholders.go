@@ -87,8 +87,8 @@ func clockFormatNames() []string {
 	return names
 }
 
-// clockNow is the clock a placeholder reads, set by tests.
-var clockNow = time.Now
+// ClockNow is the clock a placeholder reads, set by tests.
+var ClockNow = time.Now
 
 // clockSample is the moment a clock placeholder stands for when the
 // configuration is checked (clockPlaceholder.sample). It gives a value of
@@ -106,7 +106,7 @@ type ScrapeClock struct {
 // NewScrapeClock is a trip's clock, read now, with since the last success
 // known, zero for none.
 func NewScrapeClock(since time.Time) ScrapeClock {
-	return ScrapeClock{Now: clockNow(), Since: since}
+	return ScrapeClock{Now: ClockNow(), Since: since}
 }
 
 type scrapeClockKey struct{}
@@ -167,7 +167,7 @@ func scrapeClockOf(params map[string]string) ScrapeClock {
 	}
 	clock := ScrapeClock{Now: read(clockNowParam), Since: read(clockSinceParam)}
 	if clock.Now.IsZero() {
-		clock.Now = clockNow()
+		clock.Now = ClockNow()
 	}
 	return clock
 }
@@ -424,7 +424,7 @@ func renderTargetParams(params map[string]string, clock ScrapeClock) (map[string
 			if p.Clock == nil {
 				continue
 			}
-			b.WriteString(value[previous:p.start])
+			b.WriteString(value[previous:p.Start])
 			b.WriteString(p.Clock.at(clock))
 			previous = p.end
 		}

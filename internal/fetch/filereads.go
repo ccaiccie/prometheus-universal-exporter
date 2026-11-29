@@ -76,7 +76,7 @@ const localFileAttempts = 2
 // Content-Length and Last-Modified.
 func localFileResponse(name string, body []byte, info fs.FileInfo, c *model.Collector) *HTTPResponse {
 	headers := http.Header{}
-	if contentType := localFileContentType(name); contentType != "" {
+	if contentType := LocalFileContentType(name); contentType != "" {
 		headers.Set("Content-Type", contentType)
 	}
 	headers.Set("Content-Length", strconv.Itoa(len(body)))

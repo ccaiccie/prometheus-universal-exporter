@@ -66,7 +66,7 @@ func s3Prefix(root string) string {
 }
 
 // key is the object key of name, a name under root that the read has
-// checked lexically already (fileUnderRoot); "." is root itself.
+// checked lexically already (FileUnderRoot); "." is root itself.
 func (s *s3Source) key(name string) string {
 	if name = path.Clean(name); name == "." {
 		return s.prefix

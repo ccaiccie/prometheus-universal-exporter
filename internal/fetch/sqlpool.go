@@ -1206,7 +1206,7 @@ func traceSQL(ctx context.Context, key sqlPoolKey, run sqlRun, reused bool, err 
 	if run.name != "" {
 		header["Sql-Statement"] = []string{run.name}
 	}
-	TraceRequest(ctx, sqlMethod, pathURL(key.base.driver, key.address.hostPort, "/"+database), header, "", false)
+	TraceRequest(ctx, sqlMethod, PathURL(key.base.driver, key.address.hostPort, "/"+database), header, "", false)
 	if err != nil {
 		TraceFailedOutcome(ctx, "error: "+err.Error())
 		return

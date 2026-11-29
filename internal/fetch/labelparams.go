@@ -81,7 +81,7 @@ func ParseLabelParams(c *model.Collector, ruleName func(index int) string) (*mod
 				errs = append(errs, fmt.Errorf("collector %q %s: the default of %s is not valid UTF-8, which a label value must be; change the default", c.Name, t.Where, p.Name))
 				return t, false
 			}
-			t.Placeholders = append(t.Placeholders, model.LabelPlaceholder{Param: p.Name, Default: p.Default, HasDefault: p.HasDefault, Start: p.start, End: p.end})
+			t.Placeholders = append(t.Placeholders, model.LabelPlaceholder{Param: p.Name, Default: p.Default, HasDefault: p.HasDefault, Start: p.Start, End: p.end})
 		}
 		return t, len(t.Placeholders) > 0
 	}

@@ -383,7 +383,7 @@ func messageForCheck(text string) (message string, typed bool, err error) {
 		if err != nil {
 			return "", false, err
 		}
-		b.WriteString(text[previous:p.start])
+		b.WriteString(text[previous:p.Start])
 		b.WriteString(written)
 		previous = p.end
 	}

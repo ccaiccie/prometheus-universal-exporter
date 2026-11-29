@@ -1,6 +1,4 @@
-//go:build request_type_imap
-
-package fetch
+package imap
 
 import (
 	"bufio"
@@ -17,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -142,7 +142,7 @@ func (s *imapStub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 				}
 				say("+ " + b64(challenge))
 				answer, _ := read()
-				login(answer == netTestCRAMMD5(s.user, s.pass, challenge))
+				login(answer == fetchtest.CRAMMD5(s.user, s.pass, challenge))
 			default:
 				login(false)
 			}
@@ -271,22 +271,22 @@ func newIMAPStub(t *testing.T, configure ...func(*imapStub)) *imapStub {
 // change first, which verifies the stub's certificate.
 func imapCollector(t *testing.T, s *imapStub, own IMAPConfig, change ...func(*model.RequestConfig)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeIMAP, Own: own}}
+	c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeIMAP, Own: own}}
 	if s != nil {
 		c.Request.TLS = model.TLSConfig{CAFile: s.CAFile}
 	}
 	for _, fn := range change {
 		fn(&c.Request)
 	}
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
 
-func imapDoc(t *testing.T, c *model.Collector, target string, overrides RequestOverrides) imapDocument {
+func imapDoc(t *testing.T, c *model.Collector, target string, overrides fetch.RequestOverrides) imapDocument {
 	t.Helper()
-	resp, err := FetchCollector(context.Background(), target, c, overrides, nil)
+	resp, err := fetch.FetchCollector(context.Background(), target, c, overrides, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func imapPassword(t *testing.T) string {
 // the capabilities, in upper case and sorted, and no mailbox.
 func TestAnIMAPScrapeReadsTheGreetingAndTheCapabilities(t *testing.T) {
 	s := newIMAPStub(t)
-	doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}), s.Addr, RequestOverrides{})
+	doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}), s.Addr, fetch.RequestOverrides{})
 	if doc.Greeting != "[CAPABILITY IMAP4rev1 AUTH=PLAIN] mail.test ready" || !doc.TLS || !doc.StartTLS || doc.Authenticated || len(doc.Mailboxes) != 0 || len(doc.Quota) != 0 {
 		t.Errorf("the document is %+v", doc)
 	}
@@ -334,7 +334,7 @@ func TestAnIMAPScrapeLogsInAndCountsTheInbox(t *testing.T) {
 		"login":                {"AUTH=XOAUTH2", `a4 LOGIN "me@example.com" "app \"pass\" word"`},
 	} {
 		s := newIMAPStub(t, func(s *imapStub) { s.offers = tc.offers })
-		doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}, withAccount("me@example.com", password)), s.Addr, RequestOverrides{})
+		doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}, fetchtest.WithAccount("me@example.com", password)), s.Addr, fetch.RequestOverrides{})
 		sent := strings.Join(s.sent(), "|")
 		if !doc.Authenticated || !strings.Contains(sent, tc.how) || !strings.HasSuffix(sent, `CAPABILITY|a6 STATUS "INBOX" (MESSAGES UNSEEN RECENT UIDNEXT UIDVALIDITY SIZE)|a7 LOGOUT`) {
 			t.Errorf("%s: authenticated %v, sent %s", name, doc.Authenticated, sent)
@@ -367,23 +367,23 @@ func TestAnIMAPScrapeLogsInWithTheMechanismItNames(t *testing.T) {
 		change func(*model.RequestConfig)
 		sent   string
 	}{
-		"xoauth2 in the command":     {"SASL-IR AUTH=PLAIN AUTH=XOAUTH2", withLogin("", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "a4 AUTHENTICATE XOAUTH2 dXNlcj1tZUBleGFtcGxlLmNvbQFhdXRoPUJlYXJlciB5YTI5LnRva2VuAQE=|a5 CAPABILITY"},
-		"xoauth2 in a line":          {"AUTH=XOAUTH2", withLogin("xoauth2", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "a4 AUTHENTICATE XOAUTH2|dXNlcj1tZUBleGFtcGxlLmNvbQFhdXRoPUJlYXJlciB5YTI5LnRva2VuAQE=|a5 CAPABILITY"},
-		"login when named":           {"SASL-IR AUTH=PLAIN", withLogin("login", nil, withAccount("me@example.com", password)), `a4 LOGIN "me@example.com" "app \"pass\" word"|a5 CAPABILITY`},
-		"plain when named":           {"SASL-IR AUTH=PLAIN AUTH=XOAUTH2", withLogin("plain", nil, withAccount("me@example.com", password)), "a4 AUTHENTICATE PLAIN "},
-		"cram-md5, the server first": {"SASL-IR AUTH=PLAIN AUTH=CRAM-MD5", withLogin("cram-md5", nil, withAccount("me@example.com", password)), "a4 AUTHENTICATE CRAM-MD5|" + netTestCRAMMD5("me@example.com", `app "pass" word`, "<1896.697170952@postoffice.reston.mci.net>") + "|a5 CAPABILITY"},
-		"oauthbearer":                {"SASL-IR AUTH=OAUTHBEARER", withLogin("oauthbearer", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "a4 AUTHENTICATE OAUTHBEARER bixh"},
+		"xoauth2 in the command":     {"SASL-IR AUTH=PLAIN AUTH=XOAUTH2", fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "a4 AUTHENTICATE XOAUTH2 dXNlcj1tZUBleGFtcGxlLmNvbQFhdXRoPUJlYXJlciB5YTI5LnRva2VuAQE=|a5 CAPABILITY"},
+		"xoauth2 in a line":          {"AUTH=XOAUTH2", fetchtest.WithLogin("xoauth2", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "a4 AUTHENTICATE XOAUTH2|dXNlcj1tZUBleGFtcGxlLmNvbQFhdXRoPUJlYXJlciB5YTI5LnRva2VuAQE=|a5 CAPABILITY"},
+		"login when named":           {"SASL-IR AUTH=PLAIN", fetchtest.WithLogin("login", nil, fetchtest.WithAccount("me@example.com", password)), `a4 LOGIN "me@example.com" "app \"pass\" word"|a5 CAPABILITY`},
+		"plain when named":           {"SASL-IR AUTH=PLAIN AUTH=XOAUTH2", fetchtest.WithLogin("plain", nil, fetchtest.WithAccount("me@example.com", password)), "a4 AUTHENTICATE PLAIN "},
+		"cram-md5, the server first": {"SASL-IR AUTH=PLAIN AUTH=CRAM-MD5", fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", password)), "a4 AUTHENTICATE CRAM-MD5|" + fetchtest.CRAMMD5("me@example.com", `app "pass" word`, "<1896.697170952@postoffice.reston.mci.net>") + "|a5 CAPABILITY"},
+		"oauthbearer":                {"SASL-IR AUTH=OAUTHBEARER", fetchtest.WithLogin("oauthbearer", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "a4 AUTHENTICATE OAUTHBEARER bixh"},
 	} {
 		s := newIMAPStub(t, func(s *imapStub) { s.offers = tc.offers })
-		doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}, tc.change), s.Addr, RequestOverrides{})
+		doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}, tc.change), s.Addr, fetch.RequestOverrides{})
 		if sent := strings.Join(s.sent(), "|"); !doc.Authenticated || len(doc.Mailboxes) != 1 || !strings.Contains(sent, tc.sent) {
 			t.Errorf("%s: authenticated %v, sent %s", name, doc.Authenticated, sent)
 		}
 	}
 	stale := testutil.WriteFile(t, "stale", "ya29.stale\n")
 	s := newIMAPStub(t, func(s *imapStub) { s.offers = "SASL-IR AUTH=XOAUTH2" })
-	ctx, trace := WithRequestTrace(context.Background())
-	_, err := FetchCollector(ctx, s.Addr, imapCollector(t, s, IMAPConfig{}, withLogin("", &model.XOAuth2Config{TokenFile: stale}, withAccount("me@example.com", ""))), RequestOverrides{}, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	_, err := fetch.FetchCollector(ctx, s.Addr, imapCollector(t, s, IMAPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: stale}, fetchtest.WithAccount("me@example.com", ""))), fetch.RequestOverrides{}, nil)
 	sent := strings.Join(s.sent(), "|")
 	if err == nil || !strings.Contains(err.Error(), "refused AUTHENTICATE XOAUTH2 for me@example.com with NO [AUTHENTICATIONFAILED]") || !strings.HasSuffix(sent, "|") {
 		t.Errorf("a refused token: err=%v, sent %s", err, sent)
@@ -392,7 +392,7 @@ func TestAnIMAPScrapeLogsInWithTheMechanismItNames(t *testing.T) {
 		t.Errorf("the error or the trace holds the token, or does not mask it: %s", shown)
 	}
 	plain := newIMAPStub(t, func(s *imapStub) { s.offers = "AUTH=PLAIN" })
-	_, err = FetchCollector(context.Background(), plain.Addr, imapCollector(t, plain, IMAPConfig{}, withLogin("", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", ""))), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), plain.Addr, imapCollector(t, plain, IMAPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", ""))), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "does not offer AUTH=XOAUTH2, which request.auth asks for") || strings.Contains(strings.Join(plain.sent(), "|"), "AUTHENTICATE") {
 		t.Errorf("a mechanism that is not offered: err=%v, sent %v", err, plain.sent())
 	}
@@ -407,8 +407,8 @@ func TestAnIMAPScrapeLogsInWithTheMechanismItNames(t *testing.T) {
 // is filled from the probe. The quota is read where the collector asks.
 func TestAnIMAPScrapeListsAndCountsMailboxes(t *testing.T) {
 	s := newIMAPStub(t)
-	c := imapCollector(t, s, IMAPConfig{Mailboxes: []string{"INBOX", "*", "{{param_box}}"}, Quota: true}, withAccount("me@example.com", imapPassword(t)))
-	doc := imapDoc(t, c, s.Addr, RequestOverrides{Params: map[string]string{"param_box": "Entwürfe"}})
+	c := imapCollector(t, s, IMAPConfig{Mailboxes: []string{"INBOX", "*", "{{param_box}}"}, Quota: true}, fetchtest.WithAccount("me@example.com", imapPassword(t)))
+	doc := imapDoc(t, c, s.Addr, fetch.RequestOverrides{Params: map[string]string{"param_box": "Entwürfe"}})
 	var names []string
 	for _, box := range doc.Mailboxes {
 		names = append(names, box.Name)
@@ -435,7 +435,7 @@ func TestAnIMAPScrapeListsAndCountsMailboxes(t *testing.T) {
 		t.Errorf("the quota is %+v", doc.Quota)
 	}
 	before := s.Accepted()
-	_, err := FetchCollector(context.Background(), s.Addr, c, RequestOverrides{Params: map[string]string{"param_box": "x\"\r\na9 DELETE INBOX"}}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{Params: map[string]string{"param_box": "x\"\r\na9 DELETE INBOX"}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "request.mailboxes[2]: the value of param_box holds a control character") || s.Accepted() != before {
 		t.Errorf("err=%v, connections %d to %d; want the value refused before anything is sent", err, before, s.Accepted())
 	}
@@ -449,8 +449,8 @@ func TestAnIMAPScrapeFailsOnARefusedLoginWithoutItsSecrets(t *testing.T) {
 	wrong := testutil.WriteFile(t, "password", "hunter2-wrong\n")
 	for name, offers := range map[string]string{"AUTHENTICATE PLAIN": "SASL-IR AUTH=PLAIN", "LOGIN": ""} {
 		s := newIMAPStub(t, func(s *imapStub) { s.offers = offers })
-		ctx, trace := WithRequestTrace(context.Background())
-		_, err := FetchCollector(ctx, s.Addr, imapCollector(t, s, IMAPConfig{}, withAccount("me@example.com", wrong)), RequestOverrides{}, nil)
+		ctx, trace := fetch.WithRequestTrace(context.Background())
+		_, err := fetch.FetchCollector(ctx, s.Addr, imapCollector(t, s, IMAPConfig{}, fetchtest.WithAccount("me@example.com", wrong)), fetch.RequestOverrides{}, nil)
 		if err == nil || !strings.Contains(err.Error(), "refused "+name+" for me@example.com with NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)") {
 			t.Fatalf("%s: err=%v, want the refusal", name, err)
 		}
@@ -481,17 +481,17 @@ func TestAnIMAPScrapeFailsOnARefusedLoginWithoutItsSecrets(t *testing.T) {
 func TestAnIMAPScrapeHoldsTheSessionToTLS(t *testing.T) {
 	password := imapPassword(t)
 	s := newIMAPStub(t, func(s *imapStub) { s.startTLS = false })
-	_, err := FetchCollector(context.Background(), s.Addr, imapCollector(t, s, IMAPConfig{}, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, imapCollector(t, s, IMAPConfig{}, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 	if sent := strings.Join(s.sent(), "|"); err == nil || !strings.Contains(err.Error(), "the account's password is not sent over a connection that is not TLS") || strings.Contains(sent, "AUTHENTICATE") || strings.Contains(sent, "LOGIN") {
 		t.Errorf("err=%v, sent %v; want no login in plaintext", err, sent)
 	}
-	if doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}, withAccount("me@example.com", password), func(r *model.RequestConfig) { r.AllowPlaintext = true }), s.Addr, RequestOverrides{}); !doc.Authenticated || doc.TLS || len(doc.Mailboxes) != 1 {
+	if doc := imapDoc(t, imapCollector(t, s, IMAPConfig{}, fetchtest.WithAccount("me@example.com", password), func(r *model.RequestConfig) { r.AllowPlaintext = true }), s.Addr, fetch.RequestOverrides{}); !doc.Authenticated || doc.TLS || len(doc.Mailboxes) != 1 {
 		t.Errorf("allow_plaintext: %+v", doc)
 	}
 
 	implicit := newIMAPStub(t, func(s *imapStub) { s.startTLS = false })
 	implicit.TCPStub = testutil.NewTLSTCPStub(t, func(conn net.Conn) { implicit.serve(conn, nil) })
-	resp, err := FetchCollector(context.Background(), "imaps://"+implicit.Addr, imapCollector(t, implicit, IMAPConfig{}, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(context.Background(), "imaps://"+implicit.Addr, imapCollector(t, implicit, IMAPConfig{}, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,12 +501,12 @@ func TestAnIMAPScrapeHoldsTheSessionToTLS(t *testing.T) {
 	}
 
 	busy := newIMAPStub(t, func(s *imapStub) { s.greeting = "* BYE no service for you" })
-	_, err = FetchCollector(context.Background(), busy.Addr, imapCollector(t, busy, IMAPConfig{}), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), busy.Addr, imapCollector(t, busy, IMAPConfig{}), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), `greeted with "* BYE no service for you", not * OK`) || strings.Contains(model.CallerText(err), "no service") {
 		t.Errorf("a greeting that is no OK: err=%v, the caller is told %q", err, model.CallerText(err))
 	}
 	disabled := newIMAPStub(t, func(s *imapStub) { s.offers = "LOGINDISABLED AUTH=GSSAPI" })
-	_, err = FetchCollector(context.Background(), disabled.Addr, imapCollector(t, disabled, IMAPConfig{}, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), disabled.Addr, imapCollector(t, disabled, IMAPConfig{}, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "takes no LOGIN (LOGINDISABLED) and offers no AUTH=PLAIN") {
 		t.Errorf("LOGINDISABLED: err=%v", err)
 	}
@@ -526,23 +526,23 @@ func TestIMAPConfigurationRules(t *testing.T) {
 		change func(*model.RequestConfig)
 		want   string
 	}{
-		"a name without a password":    {IMAPConfig{}, withAccount("me", ""), "sets request.username without request.password_file"},
-		"a password without a name":    {IMAPConfig{}, withAccount("", "/password"), "logs in without request.username"},
-		"a mechanism there is none of": {IMAPConfig{}, withLogin("apop", nil, withAccount("me", "/password")), `request.auth "apop" is not plain, login, cram-md5, xoauth2 or oauthbearer`},
-		"xoauth2 without its source":   {IMAPConfig{}, withLogin("xoauth2", nil, withAccount("me", "")), "request.auth is xoauth2 without request.xoauth2"},
-		"a password beside a token":    {IMAPConfig{}, withLogin("", &model.XOAuth2Config{TokenFile: "/t"}, withAccount("me", "/password")), "request.password_file beside xoauth2"},
+		"a name without a password":    {IMAPConfig{}, fetchtest.WithAccount("me", ""), "sets request.username without request.password_file"},
+		"a password without a name":    {IMAPConfig{}, fetchtest.WithAccount("", "/password"), "logs in without request.username"},
+		"a mechanism there is none of": {IMAPConfig{}, fetchtest.WithLogin("apop", nil, fetchtest.WithAccount("me", "/password")), `request.auth "apop" is not plain, login, cram-md5, xoauth2 or oauthbearer`},
+		"xoauth2 without its source":   {IMAPConfig{}, fetchtest.WithLogin("xoauth2", nil, fetchtest.WithAccount("me", "")), "request.auth is xoauth2 without request.xoauth2"},
+		"a password beside a token":    {IMAPConfig{}, fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: "/t"}, fetchtest.WithAccount("me", "/password")), "request.password_file beside xoauth2"},
 		"mailboxes without an account": {IMAPConfig{Mailboxes: []string{"INBOX"}}, nil, "asks about mailboxes without an account"},
 		"a quota without an account":   {IMAPConfig{Quota: true}, nil, "asks about mailboxes without an account"},
-		"an empty mailbox":             {IMAPConfig{Mailboxes: []string{"INBOX", " "}}, withAccount("me", "/password"), "request.mailboxes[1] is empty"},
-		"a control character":          {IMAPConfig{Mailboxes: []string{"a\r\nb"}}, withAccount("me", "/password"), "request.mailboxes[0] holds a control character"},
-		"too many":                     {IMAPConfig{Mailboxes: many}, withAccount("me", "/password"), "request.mailboxes has 51 entries, more than 50"},
-		"a placeholder in the account": {IMAPConfig{}, withAccount("{{param_user}}", "/password"), "has a placeholder; the account is used as it is written"},
+		"an empty mailbox":             {IMAPConfig{Mailboxes: []string{"INBOX", " "}}, fetchtest.WithAccount("me", "/password"), "request.mailboxes[1] is empty"},
+		"a control character":          {IMAPConfig{Mailboxes: []string{"a\r\nb"}}, fetchtest.WithAccount("me", "/password"), "request.mailboxes[0] holds a control character"},
+		"too many":                     {IMAPConfig{Mailboxes: many}, fetchtest.WithAccount("me", "/password"), "request.mailboxes has 51 entries, more than 50"},
+		"a placeholder in the account": {IMAPConfig{}, fetchtest.WithAccount("{{param_user}}", "/password"), "has a placeholder; the account is used as it is written"},
 	} {
-		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeIMAP, Own: tc.own}}
+		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeIMAP, Own: tc.own}}
 		if tc.change != nil {
 			tc.change(&c.Request)
 		}
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
@@ -553,12 +553,12 @@ func TestIMAPConfigurationRules(t *testing.T) {
 		"imap://mail.example/in": "an imap target is",
 		"imap://me@mail.example": "has a user in it; the account is request.username",
 	} {
-		if err := CheckTarget(c, target, false); err == nil || !strings.Contains(err.Error(), want) {
+		if err := fetch.CheckTarget(c, target, false); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("target %q: err=%v, want %q", target, err, want)
 		}
 	}
 	for target, want := range map[string]string{"mail.example": "imap://mail.example:143", "imaps://mail.example": "imaps://mail.example:993", "imap://mail.example:1143": "imap://mail.example:1143"} {
-		if got, err := RequestLabelFor(target, c, RequestOverrides{}); err != nil || got != want {
+		if got, err := fetch.RequestLabelFor(target, c, fetch.RequestOverrides{}); err != nil || got != want {
 			t.Errorf("the label of %s is %q, %v; want %s", target, got, err, want)
 		}
 	}
@@ -580,7 +580,7 @@ func TestAnIMAPScrapeGivesUpOnWhatIsNoIMAP(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	start := time.Now()
-	_, err := FetchCollector(ctx, endless.Addr, imapCollector(t, nil, IMAPConfig{}), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(ctx, endless.Addr, imapCollector(t, nil, IMAPConfig{}), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "a line of the response is longer than 65536 bytes") || time.Since(start) > 30*time.Second {
 		t.Errorf("a line without end: err=%v after %s", err, time.Since(start))
 	}
@@ -598,13 +598,13 @@ func TestAnIMAPScrapeGivesUpOnWhatIsNoIMAP(t *testing.T) {
 		"an HTTP server":     {"HTTP/1.1 400 Bad Request\r\n\r\n", `which is no IMAP response to the command; is the target an IMAP server?`},
 	} {
 		stub := answering(tc.answer)
-		if _, err := FetchCollector(ctx, stub.Addr, imapCollector(t, nil, IMAPConfig{}), RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := fetch.FetchCollector(ctx, stub.Addr, imapCollector(t, nil, IMAPConfig{}), fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
 	large := answering(strings.Repeat("* CAPABILITY IMAP4rev1 "+strings.Repeat("X", 1000)+"\r\n", 4) + "a1 OK done\r\n")
 	limited := imapCollector(t, nil, IMAPConfig{}, func(r *model.RequestConfig) { r.MaxResponseBytes = 2048 })
-	if _, err := FetchCollector(ctx, large.Addr, limited, RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) {
+	if _, err := fetch.FetchCollector(ctx, large.Addr, limited, fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("responses past the limit: err=%v", err)
 	}
 }
@@ -640,7 +640,7 @@ func TestIMAPMailboxNamesAreModifiedUTF7(t *testing.T) {
 func TestAnIMAPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	s := newIMAPStub(t)
 	c := imapCollector(t, s, IMAPConfig{}, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
-	if _, err := FetchCollector(context.Background(), s.Addr, c, RequestOverrides{}, nil); !errors.Is(err, ErrTargetRefused) || s.Accepted() != 0 {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }
@@ -655,8 +655,8 @@ func TestAnIMAPCollectorHoldsTheTargetPolicy(t *testing.T) {
 // count's answer, with what the server said, and fail nothing. Nothing is
 // fetched and nothing stored.
 func TestAnIMAPScrapeCountsMessagesByASearch(t *testing.T) {
-	clockNow = func() time.Time { return time.Date(2026, 11, 9, 22, 30, 15, 0, time.UTC) }
-	t.Cleanup(func() { clockNow = time.Now })
+	fetch.ClockNow = func() time.Time { return time.Date(2026, 11, 9, 22, 30, 15, 0, time.UTC) }
+	t.Cleanup(func() { fetch.ClockNow = time.Now })
 	own := IMAPConfig{Counts: []IMAPCount{
 		{Name: "waiting", Search: "UNANSWERED BEFORE {{date_imap:-1d}}"},
 		{Name: "flagged", Search: "FLAGGED"},
@@ -668,8 +668,8 @@ func TestAnIMAPScrapeCountsMessagesByASearch(t *testing.T) {
 	}}
 	for _, offersAfter := range []string{"ESEARCH", "IDLE"} {
 		s := newIMAPStub(t, func(s *imapStub) { s.offersAfter = offersAfter })
-		c := imapCollector(t, s, own, withLogin("", nil, func(r *model.RequestConfig) { r.Username, r.PasswordFile = "me@example.com", imapPassword(t) }))
-		doc := imapDoc(t, c, "imap://"+s.Addr, RequestOverrides{Params: map[string]string{"param_sender": "billing (ops)@example.com"}})
+		c := imapCollector(t, s, own, fetchtest.WithLogin("", nil, func(r *model.RequestConfig) { r.Username, r.PasswordFile = "me@example.com", imapPassword(t) }))
+		doc := imapDoc(t, c, "imap://"+s.Addr, fetch.RequestOverrides{Params: map[string]string{"param_sender": "billing (ops)@example.com"}})
 		var got []string
 		for _, count := range doc.Counts {
 			n := "null"
@@ -729,7 +729,7 @@ func TestIMAPCountsTakeNothingThatAddsACriterion(t *testing.T) {
 	account := func(r *model.RequestConfig) { r.Username, r.PasswordFile = "me@example.com", imapPassword(t) }
 	c := imapCollector(t, s, IMAPConfig{Counts: []IMAPCount{{Name: "from", Search: `FROM "{{param_sender}}"`}}}, account)
 	for _, value := range []string{`x" SUBJECT "secret`, `x\`, "x\r\nA9 DELETE INBOX", "é"} {
-		_, err := FetchCollector(context.Background(), "imap://"+s.Addr, c, RequestOverrides{Params: map[string]string{"param_sender": value}}, nil)
+		_, err := fetch.FetchCollector(context.Background(), "imap://"+s.Addr, c, fetch.RequestOverrides{Params: map[string]string{"param_sender": value}}, nil)
 		if err == nil || !strings.Contains(err.Error(), "request.counts[0].search: the value of param_sender holds") {
 			t.Errorf("sender %q: %v", value, err)
 		}
@@ -757,17 +757,17 @@ func TestIMAPCountsTakeNothingThatAddsACriterion(t *testing.T) {
 		`request.counts[0].mailbox "Lists/*" is a`:     {{Name: "a", Mailbox: "Lists/*", Search: "ALL"}},
 		"request.counts has 21 entries":                many,
 	} {
-		x := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeIMAP, Username: "me", PasswordFile: "p", Own: IMAPConfig{Counts: counts}}}
-		if err := ValidateRequest(x); err == nil || !strings.Contains(err.Error(), want) {
+		x := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeIMAP, Username: "me", PasswordFile: "p", Own: IMAPConfig{Counts: counts}}}
+		if err := fetch.ValidateRequest(x); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
 	}
-	x := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeIMAP, Own: IMAPConfig{Counts: []IMAPCount{{Name: "a", Search: "ALL"}}}}}
-	if err := ValidateRequest(x); err == nil {
+	x := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeIMAP, Own: IMAPConfig{Counts: []IMAPCount{{Name: "a", Search: "ALL"}}}}}
+	if err := fetch.ValidateRequest(x); err == nil {
 		t.Error("counts without an account were accepted")
 	}
-	ok := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypeIMAP, Username: "me", PasswordFile: "p", Own: IMAPConfig{Counts: []IMAPCount{{Name: "a", Search: `SINCE {{date_imap:-7d}} SUBJECT "{{param_word}}"`}}}}}
-	if err := ValidateRequest(ok); err != nil {
+	ok := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypeIMAP, Username: "me", PasswordFile: "p", Own: IMAPConfig{Counts: []IMAPCount{{Name: "a", Search: `SINCE {{date_imap:-7d}} SUBJECT "{{param_word}}"`}}}}}
+	if err := fetch.ValidateRequest(ok); err != nil {
 		t.Error(err)
 	}
 }
@@ -777,8 +777,8 @@ func TestIMAPCountsTakeNothingThatAddsACriterion(t *testing.T) {
 // there, and sends nothing more.
 func TestAnIMAPScrapeEndsWhereTheServerAsksForMoreOfACommand(t *testing.T) {
 	s := newIMAPStub(t, func(s *imapStub) { s.searches["INBOX: UNSEEN"] = "+" })
-	c := imapCollector(t, s, IMAPConfig{Counts: []IMAPCount{{Name: "unseen", Search: "UNSEEN"}, {Name: "flagged", Search: "FLAGGED"}}}, withAccount("me@example.com", imapPassword(t)))
-	_, err := FetchCollector(context.Background(), "imap://"+s.Addr, c, RequestOverrides{}, nil)
+	c := imapCollector(t, s, IMAPConfig{Counts: []IMAPCount{{Name: "unseen", Search: "UNSEEN"}, {Name: "flagged", Search: "FLAGGED"}}}, fetchtest.WithAccount("me@example.com", imapPassword(t)))
+	_, err := fetch.FetchCollector(context.Background(), "imap://"+s.Addr, c, fetch.RequestOverrides{}, nil)
 	sent := s.sent()
 	if err == nil || !strings.Contains(err.Error(), "the server asked for more of SEARCH") || !strings.HasSuffix(sent[len(sent)-1], "SEARCH UNSEEN") {
 		t.Errorf("err=%v, sent %q", err, sent)
@@ -795,14 +795,14 @@ func TestAnIMAPSearchAnswerMayBeALongLine(t *testing.T) {
 	}
 	s := newIMAPStub(t, func(s *imapStub) { s.searches["INBOX: ALL"] = matches.String() })
 	c := imapCollector(t, s, IMAPConfig{Counts: []IMAPCount{{Name: "all", Search: "ALL"}}}, func(r *model.RequestConfig) { r.Username, r.PasswordFile = "me@example.com", imapPassword(t) })
-	doc := imapDoc(t, c, "imap://"+s.Addr, RequestOverrides{})
+	doc := imapDoc(t, c, "imap://"+s.Addr, fetch.RequestOverrides{})
 	if len(doc.Counts) != 1 || doc.Counts[0].Count == nil || *doc.Counts[0].Count != 60000 {
 		t.Errorf("counts: %+v", doc.Counts)
 	}
 	// Past what the responses may be, it is a limit exceeded, which says
 	// what to do, and no line that is not IMAP.
 	c.Request.MaxResponseBytes = 8 << 10
-	if _, err := FetchCollector(context.Background(), "imap://"+s.Addr, c, RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "narrow a search") {
+	if _, err := fetch.FetchCollector(context.Background(), "imap://"+s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "narrow a search") {
 		t.Errorf("a search's answer past the response limit: err=%v", err)
 	}
 }
@@ -813,13 +813,13 @@ func TestAnIMAPSearchAnswerMayBeALongLine(t *testing.T) {
 func TestAnIMAPScrapeEndsARefusedOAUTHBEARER(t *testing.T) {
 	stale := testutil.WriteFile(t, "stale", "ya29.stale-token\n")
 	s := newIMAPStub(t, func(s *imapStub) { s.offers = "AUTH=OAUTHBEARER" })
-	_, err := FetchCollector(context.Background(), s.Addr, imapCollector(t, s, IMAPConfig{}, withLogin("oauthbearer", &model.XOAuth2Config{TokenFile: stale}, withAccount("me@example.com", ""))), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, imapCollector(t, s, IMAPConfig{}, fetchtest.WithLogin("oauthbearer", &model.XOAuth2Config{TokenFile: stale}, fetchtest.WithAccount("me@example.com", ""))), fetch.RequestOverrides{}, nil)
 	sent := s.sent()
 	if err == nil || !strings.Contains(err.Error(), "refused AUTHENTICATE OAUTHBEARER for me@example.com with NO [AUTHENTICATIONFAILED]") || sent[len(sent)-1] != "AQ==" || strings.Contains(err.Error(), "ya29") {
 		t.Errorf("err=%v, sent %q", err, sent)
 	}
 	plain := newIMAPStub(t)
-	_, err = FetchCollector(context.Background(), plain.Addr, imapCollector(t, plain, IMAPConfig{}, withLogin("cram-md5", nil, withAccount("me@example.com", imapPassword(t)))), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), plain.Addr, imapCollector(t, plain, IMAPConfig{}, fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", imapPassword(t)))), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "does not offer AUTH=CRAM-MD5, which request.auth asks for") || strings.Contains(strings.Join(plain.sent(), "|"), "AUTHENTICATE") {
 		t.Errorf("err=%v, sent %q", err, plain.sent())
 	}
@@ -849,7 +849,7 @@ func TestAnIMAPCountSaysWhenItsOldestMessageArrived(t *testing.T) {
 				s.searches["INBOX: UNANSWERED BEFORE 8-Nov-2026"] = "9 2 5"
 			}
 		})
-		doc := imapDoc(t, imapCollector(t, s, own, withAccount("me@example.com", imapPassword(t))), "imap://"+s.Addr, RequestOverrides{})
+		doc := imapDoc(t, imapCollector(t, s, own, fetchtest.WithAccount("me@example.com", imapPassword(t))), "imap://"+s.Addr, fetch.RequestOverrides{})
 		var got []string
 		for _, count := range doc.Counts {
 			at := "null"

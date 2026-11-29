@@ -72,7 +72,7 @@ func placeholdersSteppingTwo(where, text string, strict, filters bool, unfiltere
 		if strings.ContainsAny(def, "{}") {
 			return nil, fmt.Errorf("%s placeholder {{%s}} has a default containing a brace; if it is an environment reference, run with --config.expand-env so it is expanded first", where, inner)
 		}
-		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, start: open, end: closing + 2})
+		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, Start: open, end: closing + 2})
 		offset = closing + 2
 	}
 }
@@ -297,7 +297,7 @@ func TestABraceBeforeAPlaceholderIsABrace(t *testing.T) {
 			}
 			var found []string
 			for _, p := range now {
-				found = append(found, tc.text[p.start:p.end])
+				found = append(found, tc.text[p.Start:p.end])
 			}
 			if !slices.Equal(found, want.placeholders) || (nowErr == nil) != (want.refused == "") || nowErr != nil && !strings.Contains(nowErr.Error(), want.refused) {
 				t.Errorf("%s, %q: read as %q, %v\nwant %q, %q", place.name, tc.text, found, nowErr, want.placeholders, want.refused)

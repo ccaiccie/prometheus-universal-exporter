@@ -242,7 +242,7 @@ func validateSSHExecRequest(x *model.Collector) error {
 			if hasDotDot(p.Default) {
 				return fmt.Errorf("collector %q request.command[%d]: the default of %s has .. as a path component, which a value written into an argument of request.command may not", x.Name, i, p.Name)
 			}
-			if p.start == 0 && strings.HasPrefix(p.Default, "-") {
+			if p.Start == 0 && strings.HasPrefix(p.Default, "-") {
 				return fmt.Errorf("collector %q request.command[%d]: the default of %s begins with -, and begins the argument, which the program would read as an option; a value that begins an argument of request.command may not begin with -", x.Name, i, p.Name)
 			}
 		}
@@ -327,7 +327,7 @@ func sshExecDotDotRule(where, text string, placeholders []PathPlaceholder, fille
 	var written strings.Builder
 	previous := 0
 	for _, p := range placeholders {
-		written.WriteString(text[previous:p.start])
+		written.WriteString(text[previous:p.Start])
 		written.WriteByte('x')
 		previous = p.end
 	}

@@ -1,6 +1,4 @@
-//go:build request_type_pop3
-
-package fetch
+package pop3
 
 import (
 	"context"
@@ -18,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/mailauth"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -78,7 +78,7 @@ const (
 	pop3CapabilityBytes = 100
 
 	// The mechanisms a pop3 login may be made with beside those every
-	// mail type speaks (netxoauth2.go).
+	// mail type speaks (internal/fetch/mailauth).
 	pop3AuthUser = "user"
 	pop3AuthAPOP = "apop"
 )
@@ -87,12 +87,12 @@ const (
 var pop3Ports = map[string]int{"": 110, "pop3": 110, "pop3s": 995}
 
 func init() {
-	RegisterRequestType(&RequestType{
-		Name:         RequestTypePOP3,
+	fetch.RegisterRequestType(&fetch.RequestType{
+		Name:         fetch.RequestTypePOP3,
 		Fields:       []string{"username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       POP3Config{},
 		KeyRules:     pop3KeyRules,
-		Overrides:    []string{"timeout", PathParamPrefix},
+		Overrides:    []string{"timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout", "username", "password_file", "tls"},
 		Requester:    pop3Requester{},
 		JSONAnswer:   true,
@@ -101,12 +101,12 @@ func init() {
 			return "Mail server", "host, host:port, pop3://host:110 or pop3s://host:995"
 		},
 		AnswerHint: "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
-		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return UnusedParamsIn(c, unused, "its label values")
+		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
+			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},
-		CheckTargetRequest: checkNetTargetLogin,
+		CheckTargetRequest: mailauth.CheckTargetLogin,
 		CheckFiles: func(c *model.Collector, t *model.StaticTarget) []string {
-			return append(AccountFileWarnings(c, t), xoauth2FileWarnings(c, t)...)
+			return append(fetch.AccountFileWarnings(c, t), mailauth.XOAuth2FileWarnings(c, t)...)
 		},
 	})
 }
@@ -116,10 +116,10 @@ type pop3Requester struct{}
 
 // Validate checks a pop3 collector's request.
 func (pop3Requester) Validate(x *model.Collector) error {
-	if err := CheckNetAccount(x); err != nil {
+	if err := fetch.CheckNetAccount(x); err != nil {
 		return err
 	}
-	if err := checkNetLogin(x, "a login sends both", pop3AuthUser, pop3AuthAPOP); err != nil {
+	if err := mailauth.CheckLogin(x, "a login sends both", pop3AuthUser, pop3AuthAPOP); err != nil {
 		return err
 	}
 	if pop3Request(x).List && x.Request.Username == "" {
@@ -133,20 +133,20 @@ func (pop3Requester) Validate(x *model.Collector) error {
 
 // CheckTarget checks a pop3 collector's target.
 func (pop3Requester) CheckTarget(_ *model.Collector, target string, _ bool) error {
-	_, err := ParseNetTarget("pop3", target, pop3Ports, false)
+	_, err := fetch.ParseNetTarget("pop3", target, pop3Ports, false)
 	return err
 }
 
 // Label is the url label of a pop3 request: pop3://host:port, or pop3s://.
-func (pop3Requester) Label(target string, _ *model.Collector, _ RequestOverrides) (string, error) {
-	a, err := ParseNetTarget("pop3", target, pop3Ports, false)
+func (pop3Requester) Label(target string, _ *model.Collector, _ fetch.RequestOverrides) (string, error) {
+	a, err := fetch.ParseNetTarget("pop3", target, pop3Ports, false)
 	if err != nil {
 		return "", err
 	}
 	return pop3URL(a), nil
 }
 
-func pop3URL(a NetAddress) string {
+func pop3URL(a fetch.NetAddress) string {
 	if a.Scheme == "pop3s" {
 		return "pop3s://" + a.HostPort
 	}
@@ -155,7 +155,7 @@ func pop3URL(a NetAddress) string {
 
 // Method is the http_method label of a pop3 request: how far the session
 // goes.
-func (pop3Requester) Method(c *model.Collector, _ RequestOverrides) string {
+func (pop3Requester) Method(c *model.Collector, _ fetch.RequestOverrides) string {
 	if c.Request.Username != "" {
 		return "STAT"
 	}
@@ -164,7 +164,7 @@ func (pop3Requester) Method(c *model.Collector, _ RequestOverrides) string {
 
 // Display renders a pop3 target for logs and labels.
 func (pop3Requester) Display(target string) string {
-	return NetDisplay("pop3", target, pop3Ports, false)
+	return fetch.NetDisplay("pop3", target, pop3Ports, false)
 }
 
 // pop3Document is what a scrape hands the transforms. auth, messages and
@@ -188,7 +188,7 @@ type pop3Document struct {
 // pop3Session is one conversation with a server.
 type pop3Session struct {
 	ctx   context.Context
-	conn  *NetConn
+	conn  *fetch.NetConn
 	label string
 	// left is what the responses may still take of the response limit.
 	left int64
@@ -219,18 +219,18 @@ func pop3TooLarge() error {
 
 // line reads one line of a response, without its line ending.
 func (s *pop3Session) line() (string, error) {
-	line, err := NetLine(s.conn.Reader, pop3LineLimit)
+	line, err := fetch.NetLine(s.conn.Reader, pop3LineLimit)
 	if s.left -= int64(len(line)); s.left < 0 {
 		return "", pop3TooLarge()
 	}
-	if errors.Is(err, ErrNetLineTooLong) {
+	if errors.Is(err, fetch.ErrNetLineTooLong) {
 		return "", fmt.Errorf("a line of the response is longer than %d bytes, which no answer to these commands is", pop3LineLimit)
 	}
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			err = errors.New("the server closed the connection")
 		}
-		return "", NetFailure(s.ctx, err)
+		return "", fetch.NetFailure(s.ctx, err)
 	}
 	return strings.TrimRight(line, "\r\n"), nil
 }
@@ -249,12 +249,12 @@ func (s *pop3Session) read() (pop3Answer, error) {
 		// A refusal may say back what it refuses, a command with the
 		// password in it, and goes to an error and the log: it is shown
 		// as any server's text is, with what reads as a credential masked.
-		return pop3Answer{text: NetShown(text)}, nil
+		return pop3Answer{text: fetch.NetShown(text)}, nil
 	case indicator == "+":
 		// A challenge is base64, read as it came; it is shown nowhere.
 		return pop3Answer{continued: true, text: strings.TrimSpace(text)}, nil
 	}
-	return pop3Answer{}, model.Errorf("the server answered %s, which is no POP3 response; is the target a POP3 server?", model.Quoted(NetShown(line)))
+	return pop3Answer{}, model.Errorf("the server answered %s, which is no POP3 response; is the target a POP3 server?", model.Quoted(fetch.NetShown(line)))
 }
 
 // send writes one command and reads the answer to it. shown is the command
@@ -276,23 +276,23 @@ func (s *pop3Session) answer(line, shown string) (pop3Answer, error) {
 
 // exchange writes one line and reads the answer to it.
 func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
-	TraceRequest(s.ctx, verb, s.label, http.Header{"Pop3-Command": {shown}}, "", false)
+	fetch.TraceRequest(s.ctx, verb, s.label, http.Header{"Pop3-Command": {shown}}, "", false)
 	failed := func(err error) (pop3Answer, error) {
 		err = fmt.Errorf("%s: %w", verb, err)
-		TraceFailedOutcome(s.ctx, "error: "+err.Error())
+		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return pop3Answer{}, err
 	}
 	if _, err := io.WriteString(s.conn, line+"\r\n"); err != nil {
-		return failed(NetFailure(s.ctx, err))
+		return failed(fetch.NetFailure(s.ctx, err))
 	}
 	answer, err := s.read()
 	if err != nil {
 		return failed(err)
 	}
 	if answer.continued {
-		TraceOutcome(s.ctx, "+ (a challenge)")
+		fetch.TraceOutcome(s.ctx, "+ (a challenge)")
 	} else {
-		TraceOutcome(s.ctx, answer.status()+" "+answer.text)
+		fetch.TraceOutcome(s.ctx, answer.status()+" "+answer.text)
 	}
 	return answer, nil
 }
@@ -420,25 +420,25 @@ func pop3Timestamp(greeting string) string {
 }
 
 // Fetch performs one conversation of a pop3 collector.
-func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
+func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	c = WithTargetAccount(c, overrides)
-	address, err := ParseNetTarget("pop3", target, pop3Ports, false)
+	c = fetch.WithTargetAccount(c, overrides)
+	address, err := fetch.ParseNetTarget("pop3", target, pop3Ports, false)
 	if err != nil {
 		return nil, err
 	}
 	implicit := address.Scheme == "pop3s"
-	ctx, cancel := NetBudget(ctx, overrides, pop3Timeout)
+	ctx, cancel := fetch.NetBudget(ctx, overrides, pop3Timeout)
 	defer cancel()
-	password, err := NetPassword(c)
+	password, err := fetch.NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := NetTLSConfig(c, true)
+	cfg, err := fetch.NetTLSConfig(c, true)
 	if err != nil {
 		return nil, err
 	}
-	if ctx, err = NetGuard(ctx, c, "pop3", address.HostPort); err != nil {
+	if ctx, err = fetch.NetGuard(ctx, c, "pop3", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := pop3URL(address)
@@ -446,25 +446,25 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if implicit {
 		first = cfg
 	}
-	TraceRequest(ctx, "CONNECT", label, nil, "", false)
-	conn, err := NetDial(ctx, address, first)
+	fetch.TraceRequest(ctx, "CONNECT", label, nil, "", false)
+	conn, err := fetch.NetDial(ctx, address, first)
 	if err != nil {
-		TraceFailedOutcome(ctx, "error: "+err.Error())
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	defer conn.End()
-	s := &pop3Session{ctx: ctx, conn: conn, label: label, left: ResponseLimit(c)}
+	s := &pop3Session{ctx: ctx, conn: conn, label: label, left: fetch.ResponseLimit(c)}
 	doc := pop3Document{TLS: implicit}
 	greeting, err := s.line()
 	if err != nil {
 		err = fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
-		TraceFailedOutcome(ctx, "error: "+err.Error())
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
-	TraceOutcome(ctx, pop3Text(greeting))
+	fetch.TraceOutcome(ctx, pop3Text(greeting))
 	indicator, text, _ := strings.Cut(greeting, " ")
 	if !strings.EqualFold(indicator, "+OK") {
-		return nil, model.Errorf("the server %s greeted with %s, not +OK: it is no POP3 server, or does not serve this client", address.HostPort, model.Quoted(NetShown(greeting)))
+		return nil, model.Errorf("the server %s greeted with %s, not +OK: it is no POP3 server, or does not serve this client", address.HostPort, model.Quoted(fetch.NetShown(greeting)))
 	}
 	doc.Greeting = pop3Text(text)
 	timestamp := pop3Timestamp(text)
@@ -527,9 +527,9 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if err != nil {
 		return nil, err
 	}
-	resp := JSONBody(body, target, c, start)
+	resp := fetch.JSONBody(body, target, c, start)
 	if state := conn.TLSState(); state != nil {
-		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: TLSConnectionOf(state)}
+		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
 	}
 	return resp, nil
 }
@@ -551,9 +551,9 @@ func (s *pop3Session) login(c *model.Collector, password, timestamp string, capa
 		case !known || slices.Contains(capabilities, "USER"):
 			mechanism = pop3AuthUser
 		case slices.Contains(sasl, "PLAIN"):
-			mechanism = netAuthPlain
+			mechanism = mailauth.AuthPlain
 		case slices.Contains(sasl, "LOGIN"):
-			mechanism = netAuthLogin
+			mechanism = mailauth.AuthLogin
 		default:
 			mechanism = pop3AuthUser
 		}
@@ -601,37 +601,37 @@ func (s *pop3Session) login(c *model.Collector, password, timestamp string, capa
 		}
 		digest := md5.Sum([]byte(timestamp + password)) //nolint:gosec // G401: APOP is this digest (RFC 1939 § 7)
 		answer, err = s.send("APOP "+user+" "+hex.EncodeToString(digest[:]), "APOP "+user+" ***")
-	case netAuthPlain:
+	case mailauth.AuthPlain:
 		if answer, err = begin("PLAIN"); err == nil && answer.continued {
 			answer, err = end(s.answer(b64("\x00"+user+"\x00"+password), hidden))
 		}
-	case netAuthLogin:
+	case mailauth.AuthLogin:
 		if answer, err = begin("LOGIN"); err == nil && answer.continued {
 			if answer, err = s.answer(b64(user), b64(user)+" (the name)"); err == nil && answer.continued {
 				answer, err = end(s.answer(b64(password), hidden))
 			}
 		}
-	case netAuthCRAMMD5:
+	case mailauth.AuthCRAMMD5:
 		if answer, err = begin("CRAM-MD5"); err == nil && answer.continued {
-			response, bad := netCRAMMD5Response(user, password, answer.text)
+			response, bad := mailauth.CRAMMD5Response(user, password, answer.text)
 			if bad != nil {
 				_, _ = s.answer("*", "* (to end the login)")
 				return "", fmt.Errorf("the server %s answered AUTH CRAM-MD5 with a challenge that is not base64", hostPort)
 			}
 			answer, err = end(s.answer(response, hidden))
 		}
-	case netAuthXOAuth2, netAuthOAuthBearer:
+	case mailauth.AuthXOAuth2, mailauth.AuthOAuthBearer:
 		var token string
-		if token, err = netAccessToken(s.ctx, c.Name, c.Request.XOAuth2); err != nil {
+		if token, err = mailauth.AccessToken(s.ctx, c.Name, c.Request.XOAuth2); err != nil {
 			return "", err
 		}
 		// A refusal comes as a challenge whose text is the error, which
 		// an empty line answers for XOAUTH2 and one byte for OAUTHBEARER.
-		sent := netXOAuth2Credential(user, token)
+		sent := mailauth.XOAuth2Credential(user, token)
 		name, last, ended := "XOAUTH2", "", "(an empty line, to end the refused XOAUTH2)"
-		if mechanism == netAuthOAuthBearer {
-			sent = netOAuthBearerCredential(user, hostPort, token)
-			name, last, ended = "OAUTHBEARER", netOAuthBearerEnd, netOAuthBearerEnd+" (to end the refused OAUTHBEARER)"
+		if mechanism == mailauth.AuthOAuthBearer {
+			sent = mailauth.OAuthBearerCredential(user, hostPort, token)
+			name, last, ended = "OAUTHBEARER", mailauth.OAuthBearerEnd, mailauth.OAuthBearerEnd+" (to end the refused OAUTHBEARER)"
 		}
 		// The credential is sent in answer to the server's +, which is how
 		// Microsoft 365 accepts it. A server that refuses the mechanism's
@@ -649,7 +649,7 @@ func (s *pop3Session) login(c *model.Collector, password, timestamp string, capa
 			answer, err = s.answer(last, ended)
 		}
 		if err == nil && !answer.ok {
-			netTokens.forget(c.Name, c.Request.XOAuth2)
+			mailauth.Tokens.Forget(c.Name, c.Request.XOAuth2)
 		}
 	}
 	if err != nil {

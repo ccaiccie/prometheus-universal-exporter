@@ -353,7 +353,7 @@ type RequestConfig struct {
 	// (plain, login, cram-md5, xoauth2 or oauthbearer, plus user and apop
 	// for pop3; empty for the type's own choice), and the source of the
 	// OAuth 2.0 access token for xoauth2 and oauthbearer
-	// (fetch/netxoauth2.go). Both are omitted from YAML when unset.
+	// (fetch/mailauth/xoauth2.go). Both are omitted from YAML when unset.
 	Auth    string         `yaml:"auth,omitempty"`
 	XOAuth2 *XOAuth2Config `yaml:"xoauth2,omitempty"`
 	// AllowPlaintext belongs to imap and pop3: log in over a connection

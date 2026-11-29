@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_localfile || request_type_s3file || request_type_sshfile || request_type_ftp
-
 package fetch
 
 import (
@@ -18,7 +16,7 @@ import (
 // max_age, and the decoder a file's extension implies. How the first three
 // types read the file is in filereads.go.
 
-// validateFileRequest holds the rules localfile, sshfile and s3file share:
+// ValidateFileRequest holds the rules localfile, sshfile and s3file share:
 //   - root is required, absolute, not localfile's filesystem root, and
 //     stored cleaned. sshfile's root may be /, which on a host is often the
 //     directory of an account confined to it (a chroot), and in any case
@@ -30,7 +28,7 @@ import (
 // typeName is the type named in the message for a missing root.
 // ownFilesystem says the root is on the exporter's own filesystem, as
 // localfile's is, where / is refused.
-func validateFileRequest(x *model.Collector, typeName string, ownFilesystem bool) error {
+func ValidateFileRequest(x *model.Collector, typeName string, ownFilesystem bool) error {
 	root := strings.TrimSpace(x.Request.Root)
 	if root == "" {
 		return fmt.Errorf("collector %q request.root is required for request.type %s: the directory the collector may read files under", x.Name, typeName)
@@ -104,10 +102,10 @@ func checkLocalFileParamValue(name, value string) error {
 	return checkLocalFileElement(value)
 }
 
-// fileUnderRoot is the file a scrape reads, relative to root: request.path,
+// FileUnderRoot is the file a scrape reads, relative to root: request.path,
 // or the path probe parameter, with its placeholders bound when bind is set,
 // joined onto dir. noFile is the error when that names no file.
-func fileUnderRoot(dir string, c *model.Collector, overrides RequestOverrides, bind bool, noFile string) (string, error) {
+func FileUnderRoot(dir string, c *model.Collector, overrides RequestOverrides, bind bool, noFile string) (string, error) {
 	name := c.Request.Path
 	if overrides.PathSet {
 		name = overrides.Path
@@ -138,8 +136,8 @@ func fileUnderRoot(dir string, c *model.Collector, overrides RequestOverrides, b
 	return file, nil
 }
 
-// checkMaxAge refuses a file older than request.max_age.
-func checkMaxAge(c *model.Collector, full string, modified time.Time) error {
+// CheckMaxAge refuses a file older than request.max_age.
+func CheckMaxAge(c *model.Collector, full string, modified time.Time) error {
 	if maxAge := time.Duration(c.Request.MaxAge); maxAge > 0 {
 		if age := time.Since(modified); age > maxAge {
 			return model.Errorf("file %s was last modified %s ago, longer than request.max_age %s; whatever writes it has stopped", full, model.Elapsed(age.Round(time.Second)), maxAge)
@@ -148,7 +146,7 @@ func checkMaxAge(c *model.Collector, full string, modified time.Time) error {
 	return nil
 }
 
-// localFileContentType lets decoder.type auto pick the decoder a file's
+// LocalFileContentType lets decoder.type auto pick the decoder a file's
 // extension implies:
 //   - .prom is the textfile collector's Prometheus text format.
 //   - .graphite and .carbon are carbon's plaintext lines, read by the
@@ -159,7 +157,7 @@ func checkMaxAge(c *model.Collector, full string, modified time.Time) error {
 //     explicit decoder.type.
 //
 // Anything else is detected from its content.
-func localFileContentType(name string) string {
+func LocalFileContentType(name string) string {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".json":
 		return "application/json"

@@ -129,7 +129,7 @@ func (sshFileRequester) Display(target string) string {
 }
 
 func validateSSHFileRequest(x *model.Collector) error {
-	if err := validateFileRequest(x, RequestTypeSSHFile, false); err != nil {
+	if err := ValidateFileRequest(x, RequestTypeSSHFile, false); err != nil {
 		return err
 	}
 	if err := validateLocalDirectory(x); err != nil {
@@ -173,7 +173,7 @@ func checkSSHFileTargetRequest(c *model.Collector, t *model.StaticTarget) error 
 }
 
 // sshFileLabel is the url label of a read: sftp://host:port/ and the file's
-// path on the host, escaped as a URL's is (pathURL), with path parameters as their placeholders, or the
+// path on the host, escaped as a URL's is (PathURL), with path parameters as their placeholders, or the
 // directory's, ending in /, for a collector reading one.
 func sshFileLabel(target string, c *model.Collector, overrides RequestOverrides) (string, error) {
 	address, err := parseSSHTarget(RequestTypeSSHFile, target)
@@ -181,13 +181,13 @@ func sshFileLabel(target string, c *model.Collector, overrides RequestOverrides)
 		return "", err
 	}
 	if readsDirectory(c) {
-		return pathURL("sftp", address.hostPort, sshDirectory(c.Request.Root)), nil
+		return PathURL("sftp", address.hostPort, sshDirectory(c.Request.Root)), nil
 	}
-	file, err := fileUnderRoot("", c, overrides, false, sshNoFile)
+	file, err := FileUnderRoot("", c, overrides, false, sshNoFile)
 	if err != nil {
 		return "", err
 	}
-	return pathURL("sftp", address.hostPort, path.Join(c.Request.Root, file)), nil
+	return PathURL("sftp", address.hostPort, path.Join(c.Request.Root, file)), nil
 }
 
 // sshNoFile is the error of a read that names no file.
@@ -202,7 +202,7 @@ func fetchSSHFile(ctx context.Context, target string, c *model.Collector, overri
 	}
 	file := ""
 	if !readsDirectory(c) {
-		if file, err = fileUnderRoot("", c, overrides, true, sshNoFile); err != nil {
+		if file, err = FileUnderRoot("", c, overrides, true, sshNoFile); err != nil {
 			return nil, err
 		}
 		if err := checkSSHPath("file", file); err != nil {
@@ -235,7 +235,7 @@ func fetchSSHFile(ctx context.Context, target string, c *model.Collector, overri
 		body []byte
 		info fs.FileInfo
 	}
-	err = sshConns.session(ctx, key, c.Name, c.Request.MaxOpenConnections, c.Request.Root, pathURL("sftp", address.hostPort, full), func(src *sftpSource) error {
+	err = sshConns.session(ctx, key, c.Name, c.Request.MaxOpenConnections, c.Request.Root, PathURL("sftp", address.hostPort, full), func(src *sftpSource) error {
 		var err error
 		read.body, read.info, err = readSourceFile(src, c.Request.Root, file, ResponseLimit(c))
 		return err
@@ -245,7 +245,7 @@ func fetchSSHFile(ctx context.Context, target string, c *model.Collector, overri
 	}
 	// The last request recorded is the read that went through.
 	TraceFacts(ctx, IntFact("sshfile.files", 1), IntFact("sshfile.bytes", len(read.body)))
-	if err := checkMaxAge(c, full, read.info.ModTime()); err != nil {
+	if err := CheckMaxAge(c, full, read.info.ModTime()); err != nil {
 		return nil, onSSHHost(err, address.hostPort)
 	}
 	resp := localFileResponse(file, read.body, read.info, c)
@@ -258,7 +258,7 @@ func fetchSSHFile(ctx context.Context, target string, c *model.Collector, overri
 // came is answered, and the files not read fail alone.
 func readSSHDirectory(ctx context.Context, key sshConnKey, c *model.Collector, target string) (*DirectoryRead, error) {
 	var read *DirectoryRead
-	err := sshConns.directory(ctx, key, c.Name, c.Request.MaxOpenConnections, c.Request.Root, pathURL("sftp", key.address, sshDirectory(c.Request.Root)), func(src *sftpSource, progress *directoryProgress) error {
+	err := sshConns.directory(ctx, key, c.Name, c.Request.MaxOpenConnections, c.Request.Root, PathURL("sftp", key.address, sshDirectory(c.Request.Root)), func(src *sftpSource, progress *directoryProgress) error {
 		return readSourceDirectory(src, c, "", progress)
 	}, func(r *DirectoryRead) { read = r })
 	if err != nil {

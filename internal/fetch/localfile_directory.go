@@ -366,7 +366,7 @@ func readSourceDirectory(src fileSource, c *model.Collector, dir string, progres
 					continue
 				}
 				file := FileRead{ModTime: after.ModTime()}
-				if err := checkMaxAge(c, fileFull, file.ModTime); err != nil {
+				if err := CheckMaxAge(c, fileFull, file.ModTime); err != nil {
 					file.Err = err
 				} else {
 					file.Response = localFileResponse(base, body, after, c)

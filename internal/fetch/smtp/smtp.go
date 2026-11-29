@@ -1,6 +1,4 @@
-//go:build request_type_smtp
-
-package fetch
+package smtp
 
 import (
 	"context"
@@ -18,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/mailauth"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -93,12 +93,12 @@ var smtpPorts = map[string]int{"": 25, "smtp": 25, "smtps": 465}
 var smtpAddress = regexp.MustCompile(`^[^\s<>@\x00-\x1f\x7f]+@[^\s<>@\x00-\x1f\x7f]+$`)
 
 func init() {
-	RegisterRequestType(&RequestType{
-		Name:         RequestTypeSMTP,
+	fetch.RegisterRequestType(&fetch.RequestType{
+		Name:         fetch.RequestTypeSMTP,
 		Fields:       []string{"username", "password_file", "auth", "xoauth2", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       SMTPConfig{},
 		KeyRules:     smtpKeyRules,
-		Overrides:    []string{"timeout", PathParamPrefix},
+		Overrides:    []string{"timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout", "username", "password_file", "tls"},
 		Requester:    smtpRequester{},
 		JSONAnswer:   true,
@@ -108,14 +108,14 @@ func init() {
 		},
 		AnswerHint: "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
 		Templates:  smtpTemplates,
-		UnusedParams: func(c *model.Collector, _ RequestOverrides, unused string) error {
-			return UnusedParamsIn(c, unused, "its request.mail_from, request.rcpt_to or label values")
+		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
+			return fetch.UnusedParamsIn(c, unused, "its request.mail_from, request.rcpt_to or label values")
 		},
-		CheckTargetRequest: checkNetTargetLogin,
+		CheckTargetRequest: mailauth.CheckTargetLogin,
 		CheckFiles:         checkSMTPFiles,
-		SchemaRule:         netAuthSchemaRule,
+		SchemaRule:         mailauth.SchemaRule,
 	})
-	TemplateEscapers[smtpAddressKind] = func(where, name, value string) (string, error) {
+	fetch.TemplateEscapers[smtpAddressKind] = func(where, name, value string) (string, error) {
 		if strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' || r == '<' || r == '>' || r == 0x7f }) {
 			return "", fmt.Errorf("%s: the value of %s holds a blank, an angle bracket or a control character, which an address written into a command may not", where, name)
 		}
@@ -128,7 +128,7 @@ type smtpRequester struct{}
 
 // Validate checks an smtp collector's request and fills in its defaults.
 func (smtpRequester) Validate(x *model.Collector) error {
-	if err := CheckNetAccount(x); err != nil {
+	if err := fetch.CheckNetAccount(x); err != nil {
 		return err
 	}
 	r := &x.Request
@@ -140,10 +140,10 @@ func (smtpRequester) Validate(x *model.Collector) error {
 	default:
 		return fmt.Errorf("collector %q request.starttls_mode %q is not auto, required or never", x.Name, own.StartTLS)
 	}
-	if own.Hello != "" && (strings.ContainsFunc(own.Hello, func(c rune) bool { return c <= ' ' || c == 0x7f }) || HasPathParams(own.Hello)) {
+	if own.Hello != "" && (strings.ContainsFunc(own.Hello, func(c rune) bool { return c <= ' ' || c == 0x7f }) || fetch.HasPathParams(own.Hello)) {
 		return fmt.Errorf("collector %q request.hello %q is not a name a client gives in EHLO: a host name or an address literal such as [192.0.2.7], with no blank and no placeholder", x.Name, own.Hello)
 	}
-	if err := checkNetLogin(x, "AUTH sends both"); err != nil {
+	if err := mailauth.CheckLogin(x, "AUTH sends both"); err != nil {
 		return err
 	}
 	if len(own.RcptTo) > 0 && own.MailFrom == "" {
@@ -152,7 +152,7 @@ func (smtpRequester) Validate(x *model.Collector) error {
 	if len(own.RcptTo) > smtpMaxRecipients {
 		return fmt.Errorf("collector %q request.rcpt_to has %d addresses, more than the %d a check asks a server about", x.Name, len(own.RcptTo), smtpMaxRecipients)
 	}
-	for _, field := range smtpTemplates(&model.Collector{Request: model.RequestConfig{Own: own}}, RequestOverrides{}) {
+	for _, field := range smtpTemplates(&model.Collector{Request: model.RequestConfig{Own: own}}, fetch.RequestOverrides{}) {
 		placeholders, err := field.Parse()
 		if err != nil {
 			return fmt.Errorf("collector %q %w", x.Name, err)
@@ -170,14 +170,14 @@ func (smtpRequester) Validate(x *model.Collector) error {
 
 // smtpTemplates are the addresses of an smtp collector, which take
 // placeholders.
-func smtpTemplates(c *model.Collector, _ RequestOverrides) []TemplateField {
+func smtpTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.TemplateField {
 	own := smtpRequest(c)
-	var out []TemplateField
+	var out []fetch.TemplateField
 	if own.MailFrom != "" {
-		out = append(out, TemplateField{"request.mail_from", own.MailFrom, smtpAddressKind})
+		out = append(out, fetch.TemplateField{Where: "request.mail_from", Text: own.MailFrom, Kind: smtpAddressKind})
 	}
 	for i, address := range own.RcptTo {
-		out = append(out, TemplateField{fmt.Sprintf("request.rcpt_to[%d]", i), address, smtpAddressKind})
+		out = append(out, fetch.TemplateField{Where: fmt.Sprintf("request.rcpt_to[%d]", i), Text: address, Kind: smtpAddressKind})
 	}
 	return out
 }
@@ -191,8 +191,8 @@ func (smtpRequester) CheckTarget(c *model.Collector, target string, _ bool) erro
 // smtpTarget reads a target, and whether its session is TLS from the first
 // byte: smtps://, which a collector that says starttls_mode: required or never
 // contradicts.
-func smtpTarget(c *model.Collector, target string) (NetAddress, bool, error) {
-	a, err := ParseNetTarget("smtp", target, smtpPorts, false)
+func smtpTarget(c *model.Collector, target string) (fetch.NetAddress, bool, error) {
+	a, err := fetch.ParseNetTarget("smtp", target, smtpPorts, false)
 	if err != nil {
 		return a, false, err
 	}
@@ -204,7 +204,7 @@ func smtpTarget(c *model.Collector, target string) (NetAddress, bool, error) {
 }
 
 // Label is the url label of an smtp request: smtp://host:port, or smtps://.
-func (smtpRequester) Label(target string, c *model.Collector, _ RequestOverrides) (string, error) {
+func (smtpRequester) Label(target string, c *model.Collector, _ fetch.RequestOverrides) (string, error) {
 	a, implicit, err := smtpTarget(c, target)
 	if err != nil {
 		return "", err
@@ -212,7 +212,7 @@ func (smtpRequester) Label(target string, c *model.Collector, _ RequestOverrides
 	return smtpURL(a, implicit), nil
 }
 
-func smtpURL(a NetAddress, implicit bool) string {
+func smtpURL(a fetch.NetAddress, implicit bool) string {
 	if implicit {
 		return "smtps://" + a.HostPort
 	}
@@ -221,7 +221,7 @@ func smtpURL(a NetAddress, implicit bool) string {
 
 // Method is the http_method label of an smtp request: how far the session
 // goes.
-func (smtpRequester) Method(c *model.Collector, _ RequestOverrides) string {
+func (smtpRequester) Method(c *model.Collector, _ fetch.RequestOverrides) string {
 	switch own := smtpRequest(c); {
 	case len(own.RcptTo) > 0:
 		return "RCPT"
@@ -235,7 +235,7 @@ func (smtpRequester) Method(c *model.Collector, _ RequestOverrides) string {
 
 // Display renders an smtp target for logs and labels.
 func (smtpRequester) Display(target string) string {
-	return NetDisplay("smtp", target, smtpPorts, false)
+	return fetch.NetDisplay("smtp", target, smtpPorts, false)
 }
 
 // smtpReply is a server's answer to one command: its code, and its text,
@@ -277,7 +277,7 @@ type smtpDocument struct {
 // smtpSession is one conversation with a server.
 type smtpSession struct {
 	ctx   context.Context
-	conn  *NetConn
+	conn  *fetch.NetConn
 	label string
 	// left is what the replies may still take of the response limit.
 	left int64
@@ -289,27 +289,27 @@ func (s *smtpSession) read() (smtpReply, error) {
 	var reply smtpReply
 	size := 0
 	for {
-		line, err := NetLine(s.conn.Reader, smtpReplyLimit-size)
+		line, err := fetch.NetLine(s.conn.Reader, smtpReplyLimit-size)
 		size += len(line)
 		if s.left -= int64(len(line)); s.left < 0 {
 			return reply, model.MarkError(model.Errorf("the server's replies are larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes"), model.ErrLimitExceeded)
 		}
-		if errors.Is(err, ErrNetLineTooLong) {
+		if errors.Is(err, fetch.ErrNetLineTooLong) {
 			return reply, fmt.Errorf("a reply is longer than %d bytes, which no SMTP reply is", smtpReplyLimit)
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				err = errors.New("the server closed the connection")
 			}
-			return reply, NetFailure(s.ctx, err)
+			return reply, fetch.NetFailure(s.ctx, err)
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if len(line) < 3 {
-			return reply, model.Errorf("the server answered %s, which is no SMTP reply; is the target a mail server?", model.Quoted(NetShown(line)))
+			return reply, model.Errorf("the server answered %s, which is no SMTP reply; is the target a mail server?", model.Quoted(fetch.NetShown(line)))
 		}
 		code, err := strconv.Atoi(line[:3])
 		if err != nil || code < 100 || code > 599 || (len(line) > 3 && line[3] != ' ' && line[3] != '-') {
-			return reply, model.Errorf("the server answered %s, which is no SMTP reply; is the target a mail server?", model.Quoted(NetShown(line)))
+			return reply, model.Errorf("the server answered %s, which is no SMTP reply; is the target a mail server?", model.Quoted(fetch.NetShown(line)))
 		}
 		reply.Code = code
 		text := ""
@@ -318,7 +318,7 @@ func (s *smtpSession) read() (smtpReply, error) {
 		}
 		reply.lines = append(reply.lines, text)
 		if len(line) == 3 || line[3] == ' ' {
-			reply.Text = NetShown(strings.Join(reply.lines, " "))
+			reply.Text = fetch.NetShown(strings.Join(reply.lines, " "))
 			return reply, nil
 		}
 	}
@@ -331,20 +331,20 @@ func (s *smtpSession) command(line, shown string) (smtpReply, error) {
 		shown = line
 	}
 	verb, _, _ := strings.Cut(shown, " ")
-	TraceRequest(s.ctx, verb, s.label, http.Header{"Smtp-Command": {shown}}, "", false)
+	fetch.TraceRequest(s.ctx, verb, s.label, http.Header{"Smtp-Command": {shown}}, "", false)
 	if _, err := io.WriteString(s.conn, line+"\r\n"); err != nil {
-		err = NetFailure(s.ctx, fmt.Errorf("%s: %w", shown, err))
-		TraceFailedOutcome(s.ctx, "error: "+err.Error())
+		err = fetch.NetFailure(s.ctx, fmt.Errorf("%s: %w", shown, err))
+		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return smtpReply{}, err
 	}
 	reply, err := s.read()
 	if err != nil {
 		err = fmt.Errorf("%s: %w", shown, err)
-		TraceFailedOutcome(s.ctx, "error: "+err.Error())
+		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return reply, err
 	}
-	TraceOutcome(s.ctx, strconv.Itoa(reply.Code)+" "+reply.Text)
-	TraceFacts(s.ctx, IntFact("smtp.reply.code", reply.Code))
+	fetch.TraceOutcome(s.ctx, strconv.Itoa(reply.Code)+" "+reply.Text)
+	fetch.TraceFacts(s.ctx, fetch.IntFact("smtp.reply.code", reply.Code))
 	return reply, nil
 }
 
@@ -354,9 +354,9 @@ func smtpRefused(what, hostPort string, reply smtpReply) error {
 }
 
 // Fetch performs one conversation of an smtp collector.
-func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, _ http.Header) (*HTTPResponse, error) {
+func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
 	start := time.Now()
-	c = WithTargetAccount(c, overrides)
+	c = fetch.WithTargetAccount(c, overrides)
 	own := smtpRequest(c)
 	address, implicit, err := smtpTarget(c, target)
 	if err != nil {
@@ -373,17 +373,17 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		}
 		addresses = append(addresses, filled)
 	}
-	ctx, cancel := NetBudget(ctx, overrides, smtpTimeout)
+	ctx, cancel := fetch.NetBudget(ctx, overrides, smtpTimeout)
 	defer cancel()
-	password, err := NetPassword(c)
+	password, err := fetch.NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := NetTLSConfig(c, true)
+	cfg, err := fetch.NetTLSConfig(c, true)
 	if err != nil {
 		return nil, err
 	}
-	if ctx, err = NetGuard(ctx, c, "smtp", address.HostPort); err != nil {
+	if ctx, err = fetch.NetGuard(ctx, c, "smtp", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := smtpURL(address, implicit)
@@ -391,22 +391,22 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if implicit {
 		first = cfg
 	}
-	TraceRequest(ctx, "CONNECT", label, nil, "", false)
-	conn, err := NetDial(ctx, address, first)
+	fetch.TraceRequest(ctx, "CONNECT", label, nil, "", false)
+	conn, err := fetch.NetDial(ctx, address, first)
 	if err != nil {
-		TraceFailedOutcome(ctx, "error: "+err.Error())
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	defer conn.End()
-	s := &smtpSession{ctx: ctx, conn: conn, label: label, left: ResponseLimit(c)}
+	s := &smtpSession{ctx: ctx, conn: conn, label: label, left: fetch.ResponseLimit(c)}
 	doc := smtpDocument{TLS: implicit, RcptTo: []smtpAnswered{}}
 	greeting, err := s.read()
 	if err != nil {
 		err = fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
-		TraceFailedOutcome(ctx, "error: "+err.Error())
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
-	TraceOutcome(ctx, strconv.Itoa(greeting.Code)+" "+greeting.Text)
+	fetch.TraceOutcome(ctx, strconv.Itoa(greeting.Code)+" "+greeting.Text)
 	if greeting.Code != 220 {
 		return nil, model.Errorf("the server %s greeted with %d %s, not 220: it does not serve this client", address.HostPort, greeting.Code, model.Bare(greeting.Text))
 	}
@@ -486,9 +486,9 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if err != nil {
 		return nil, err
 	}
-	resp := JSONBody(body, target, c, start)
+	resp := fetch.JSONBody(body, target, c, start)
 	if state := conn.TLSState(); state != nil {
-		resp.Trip = &HTTPTrip{Total: resp.Duration, TLSConnection: TLSConnectionOf(state)}
+		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
 	}
 	return resp, nil
 }
@@ -497,7 +497,7 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 // names none: its address as an address literal (RFC 5321 § 4.1.3), since
 // the exporter's host name is a pod's or a machine's that the server
 // cannot look up.
-func smtpHelloName(conn *NetConn) string {
+func smtpHelloName(conn *fetch.NetConn) string {
 	host, _, err := net.SplitHostPort(conn.LocalAddr().String())
 	if err != nil {
 		return "[127.0.0.1]"
@@ -530,7 +530,7 @@ func smtpExtensions(lines []string) (map[string]any, []string, *int64) {
 		if keyword == "" {
 			continue
 		}
-		params = NetShown(strings.TrimSpace(params))
+		params = fetch.NetShown(strings.TrimSpace(params))
 		if params == "" {
 			extensions[keyword] = true
 		} else {
@@ -561,60 +561,60 @@ func (s *smtpSession) auth(c *model.Collector, own SMTPConfig, password string, 
 	if mechanism == "" {
 		switch {
 		case slices.Contains(offered, "PLAIN"):
-			mechanism = netAuthPlain
+			mechanism = mailauth.AuthPlain
 		case slices.Contains(offered, "LOGIN"):
-			mechanism = netAuthLogin
+			mechanism = mailauth.AuthLogin
 		default:
-			return nil, model.Errorf("the server %s offers AUTH %s, neither PLAIN nor LOGIN; name the mechanism in request.auth", hostPort, model.Bare(NetShown(strings.Join(offered, " "))))
+			return nil, model.Errorf("the server %s offers AUTH %s, neither PLAIN nor LOGIN; name the mechanism in request.auth", hostPort, model.Bare(fetch.NetShown(strings.Join(offered, " "))))
 		}
 	}
 	name := strings.ToUpper(mechanism)
 	if !slices.Contains(offered, name) {
-		return nil, model.Errorf("the server %s does not offer AUTH %s; it offers %s", hostPort, name, model.Bare(NetShown(strings.Join(offered, " "))))
+		return nil, model.Errorf("the server %s does not offer AUTH %s; it offers %s", hostPort, name, model.Bare(fetch.NetShown(strings.Join(offered, " "))))
 	}
 	user := c.Request.Username
 	b64 := func(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }
 	var reply smtpReply
 	var err error
 	switch mechanism {
-	case netAuthPlain:
+	case mailauth.AuthPlain:
 		reply, err = s.command("AUTH PLAIN "+b64("\x00"+user+"\x00"+password), "AUTH PLAIN ***")
-	case netAuthLogin:
+	case mailauth.AuthLogin:
 		if reply, err = s.command("AUTH LOGIN", ""); err == nil && reply.Code == 334 {
 			if reply, err = s.command(b64(user), "*** (the username)"); err == nil && reply.Code == 334 {
 				reply, err = s.command(b64(password), "*** (the password)")
 			}
 		}
-	case netAuthCRAMMD5:
+	case mailauth.AuthCRAMMD5:
 		if reply, err = s.command("AUTH CRAM-MD5", ""); err == nil && reply.Code == 334 {
 			// The challenge as the server wrote it, not as a failure would
 			// show it. A reply's text is cut where a failure's is and
 			// searched for credentials, so base64 that ends in a word such
 			// as token== would come out masked.
-			response, bad := netCRAMMD5Response(user, password, strings.Join(reply.lines, ""))
+			response, bad := mailauth.CRAMMD5Response(user, password, strings.Join(reply.lines, ""))
 			if bad != nil {
 				_, _ = s.command("*", "* (to end the login)")
 				return nil, fmt.Errorf("the server %s answered AUTH CRAM-MD5 with a challenge that is not base64", hostPort)
 			}
 			reply, err = s.command(response, "*** (the answer to the challenge)")
 		}
-	case netAuthXOAuth2, netAuthOAuthBearer:
+	case mailauth.AuthXOAuth2, mailauth.AuthOAuthBearer:
 		var token string
-		if token, err = netAccessToken(s.ctx, c.Name, c.Request.XOAuth2); err != nil {
+		if token, err = mailauth.AccessToken(s.ctx, c.Name, c.Request.XOAuth2); err != nil {
 			return nil, err
 		}
 		// A refusal comes as a 334 whose text is the error, base64, which
 		// an empty line answers for XOAUTH2 and one byte for OAUTHBEARER;
 		// the 535 follows.
-		sent := netXOAuth2Credential(user, token)
+		sent := mailauth.XOAuth2Credential(user, token)
 		end, ended := "", "(an empty line, to end the refused XOAUTH2)"
-		if mechanism == netAuthOAuthBearer {
-			sent = netOAuthBearerCredential(user, hostPort, token)
-			end, ended = netOAuthBearerEnd, netOAuthBearerEnd+" (to end the refused OAUTHBEARER)"
+		if mechanism == mailauth.AuthOAuthBearer {
+			sent = mailauth.OAuthBearerCredential(user, hostPort, token)
+			end, ended = mailauth.OAuthBearerEnd, mailauth.OAuthBearerEnd+" (to end the refused OAUTHBEARER)"
 		}
 		reply, err = s.command("AUTH "+name+" "+b64(sent), "AUTH "+name+" ***")
 		if err == nil && reply.Code == 334 {
-			netTokens.forget(c.Name, c.Request.XOAuth2)
+			mailauth.Tokens.Forget(c.Name, c.Request.XOAuth2)
 			reply, err = s.command(end, ended)
 		}
 	}
@@ -622,8 +622,8 @@ func (s *smtpSession) auth(c *model.Collector, own SMTPConfig, password string, 
 		return nil, err
 	}
 	if reply.Code != 235 {
-		if netAuthWithToken(mechanism) {
-			netTokens.forget(c.Name, c.Request.XOAuth2)
+		if mailauth.AuthWithToken(mechanism) {
+			mailauth.Tokens.Forget(c.Name, c.Request.XOAuth2)
 		}
 		return nil, model.Errorf("the server %s refused AUTH %s for %s with %d %s", hostPort, name, user, reply.Code, model.Bare(reply.Text))
 	}
@@ -633,14 +633,14 @@ func (s *smtpSession) auth(c *model.Collector, own SMTPConfig, password string, 
 // checkSMTPFiles reads, for --dry-run, the files a scrape reads: the
 // password file and the tls block's, and those of request.xoauth2.
 func checkSMTPFiles(c *model.Collector, t *model.StaticTarget) []string {
-	return append(AccountFileWarnings(c, t), xoauth2FileWarnings(c, t)...)
+	return append(fetch.AccountFileWarnings(c, t), mailauth.XOAuth2FileWarnings(c, t)...)
 }
 
 // smtpKeyRules is what the configuration schema says of an smtp collector's
 // own keys.
 func smtpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"starttls_mode": {"enum": SchemaOptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
+		"starttls_mode": {"enum": fetch.SchemaOptionalEnum([]string{smtpStartTLSAuto, smtpStartTLSRequired, smtpStartTLSNever}), "description": "smtp: auto, the default, begins TLS with STARTTLS where the server offers it; required fails the scrape where it does not; never leaves the session in plaintext, and lets the account's credential be sent so. Not for an smtps:// target, which is TLS from the first byte. See docs/SMTP.md."},
 		"hello":         {"description": "smtp: the name given in EHLO. Left out, the exporter's address as an address literal, such as [192.0.2.7]."},
 		"mail_from":     {"description": "smtp: the sender MAIL FROM names, an address or <> for the null sender; may contain {{param_name}} placeholders. Left out, the session ends after EHLO, or AUTH. Nothing is sent: no DATA follows."},
 		"rcpt_to":       {"maxItems": smtpMaxRecipients, "description": "smtp: the recipients RCPT TO asks the server about, one command each, after request.mail_from; each may contain {{param_name}} placeholders. The server's answer to each is in the document, and a refusal fails nothing."},

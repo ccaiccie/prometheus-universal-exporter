@@ -1,6 +1,4 @@
-//go:build request_type_ftp
-
-package fetch
+package ftp
 
 import (
 	"bufio"
@@ -15,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -185,17 +185,17 @@ func (s *ftpServer) serve(conn net.Conn) {
 
 func ftpCollector(t *testing.T, change ...func(*model.RequestConfig)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "drop", Request: model.RequestConfig{Type: RequestTypeFTP, Root: "/exports", Path: "{{param_site}}/meters.csv"}}
+	c := &model.Collector{Name: "drop", Request: model.RequestConfig{Type: fetch.RequestTypeFTP, Root: "/exports", Path: "{{param_site}}/meters.csv"}}
 	for _, fn := range change {
 		fn(&c.Request)
 	}
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
 
-var berlin = RequestOverrides{Params: map[string]string{"param_site": "berlin"}}
+var berlin = fetch.RequestOverrides{Params: map[string]string{"param_site": "berlin"}}
 
 // A scrape logs in as anonymous when the collector has no account, asks
 // for binary transfer, the file's size and time, a passive data
@@ -207,7 +207,7 @@ func TestAnFTPScrapeReadsAFile(t *testing.T) {
 	s := newFTPServer(t)
 	s.files["/exports/berlin/meters.csv"] = "meter,kwh\na,1\n"
 	c := ftpCollector(t)
-	resp, err := FetchCollector(context.Background(), s.Addr, c, berlin, nil)
+	resp, err := fetch.FetchCollector(context.Background(), s.Addr, c, berlin, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,19 +218,19 @@ func TestAnFTPScrapeReadsAFile(t *testing.T) {
 	if sent := s.sent(); sent != want {
 		t.Errorf("the server was sent %s\nwant %s", sent, want)
 	}
-	if label, err := RequestLabelFor("ftp://"+s.Addr, c, berlin); err != nil || label != "ftp://"+s.Addr+"/exports/{{param_site}}/meters.csv" {
+	if label, err := fetch.RequestLabelFor("ftp://"+s.Addr, c, berlin); err != nil || label != "ftp://"+s.Addr+"/exports/{{param_site}}/meters.csv" {
 		t.Errorf("the label is %q, %v", label, err)
 	}
 	// A value that would lead to another directory, and a path parameter
 	// that leads outside request.root, are refused before the server is
 	// connected to.
 	before := s.Accepted()
-	for name, overrides := range map[string]RequestOverrides{
+	for name, overrides := range map[string]fetch.RequestOverrides{
 		"a value with a /": {Params: map[string]string{"param_site": "../etc"}},
 		"a path outside":   {Path: "../etc/passwd", PathSet: true},
 		"a line break":     {Path: "a\r\nDELE x", PathSet: true},
 	} {
-		if _, err := FetchCollector(context.Background(), s.Addr, c, overrides, nil); err == nil || s.Accepted() != before {
+		if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, overrides, nil); err == nil || s.Accepted() != before {
 			t.Errorf("%s: err=%v, %d connections more", name, err, s.Accepted()-before)
 		}
 	}
@@ -246,12 +246,12 @@ func TestAnFTPScrapeOverExplicitTLS(t *testing.T) {
 	s.set(func() { s.user, s.pass = "exporter", "s3cret" })
 	s.files["/exports/berlin/meters.csv"] = "a,1\n"
 	password := testutil.WriteFile(t, "password", "s3cret\n")
-	c := ftpCollector(t, withAccount("exporter", password), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
+	c := ftpCollector(t, fetchtest.WithAccount("exporter", password), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
 	for _, target := range []string{"ftpes://" + s.Addr, s.Addr} {
 		s.mu.Lock()
 		s.commands, s.dataResumed = nil, false
 		s.mu.Unlock()
-		resp, err := FetchCollector(context.Background(), target, c, berlin, nil)
+		resp, err := fetch.FetchCollector(context.Background(), target, c, berlin, nil)
 		if err != nil || string(resp.Body) != "a,1\n" || resp.Trip == nil || resp.Trip.TLSConnection == nil {
 			t.Fatalf("%s: %v, %+v", target, err, resp)
 		}
@@ -262,9 +262,9 @@ func TestAnFTPScrapeOverExplicitTLS(t *testing.T) {
 			t.Errorf("%s: the data connection did not resume the control connection's TLS session", target)
 		}
 	}
-	wrong := ftpCollector(t, withAccount("exporter", testutil.WriteFile(t, "wrong", "hunter2\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
-	ctx, trace := WithRequestTrace(context.Background())
-	_, err := FetchCollector(ctx, s.Addr, wrong, berlin, nil)
+	wrong := ftpCollector(t, fetchtest.WithAccount("exporter", testutil.WriteFile(t, "wrong", "hunter2\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	_, err := fetch.FetchCollector(ctx, s.Addr, wrong, berlin, nil)
 	if err == nil || !strings.Contains(err.Error(), "the server answered PASS *** with 530 Login incorrect.") {
 		t.Errorf("err=%v, want the refusal", err)
 	}
@@ -276,7 +276,7 @@ func TestAnFTPScrapeOverExplicitTLS(t *testing.T) {
 	s.mu.Lock()
 	s.commands = nil
 	s.mu.Unlock()
-	if _, err := FetchCollector(context.Background(), "ftp://"+s.Addr, c, berlin, nil); err != nil || strings.Contains(s.sent(), "AUTH") {
+	if _, err := fetch.FetchCollector(context.Background(), "ftp://"+s.Addr, c, berlin, nil); err != nil || strings.Contains(s.sent(), "AUTH") {
 		t.Errorf("ftp://: %v, sent %s", err, s.sent())
 	}
 }
@@ -289,7 +289,7 @@ func TestAnFTPScrapeOfAnOldServer(t *testing.T) {
 	s := newFTPServer(t)
 	s.set(func() { s.noEPSV, s.plain = true, true })
 	s.files["/exports/berlin/meters.csv"] = "a,1\n"
-	resp, err := FetchCollector(context.Background(), s.Addr, ftpCollector(t), berlin, nil)
+	resp, err := fetch.FetchCollector(context.Background(), s.Addr, ftpCollector(t), berlin, nil)
 	if err != nil || string(resp.Body) != "a,1\n" || resp.Headers.Get("Last-Modified") != "" {
 		t.Fatalf("%v, %+v", err, resp)
 	}
@@ -297,11 +297,11 @@ func TestAnFTPScrapeOfAnOldServer(t *testing.T) {
 		t.Errorf("the server was sent %s", sent)
 	}
 	aged := ftpCollector(t, func(r *model.RequestConfig) { r.MaxAge = model.Duration(time.Hour) })
-	if _, err := FetchCollector(context.Background(), s.Addr, aged, berlin, nil); err == nil || !strings.Contains(err.Error(), "so request.max_age cannot be held") {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, aged, berlin, nil); err == nil || !strings.Contains(err.Error(), "so request.max_age cannot be held") {
 		t.Errorf("max_age without MDTM: err=%v", err)
 	}
 	s.set(func() { s.plain, s.modified = false, time.Now().Add(-2*time.Hour) })
-	if _, err := FetchCollector(context.Background(), s.Addr, aged, berlin, nil); err == nil || !strings.Contains(err.Error(), "longer than request.max_age 1h") {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, aged, berlin, nil); err == nil || !strings.Contains(err.Error(), "longer than request.max_age 1h") {
 		t.Errorf("an old file: err=%v", err)
 	}
 }
@@ -312,7 +312,7 @@ func TestAnFTPScrapeOfAnOldServer(t *testing.T) {
 // without SIZE.
 func TestAnFTPScrapeFailsOnAMissingOrALargeFile(t *testing.T) {
 	s := newFTPServer(t)
-	_, err := FetchCollector(context.Background(), s.Addr, ftpCollector(t), berlin, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, ftpCollector(t), berlin, nil)
 	if err == nil || !strings.Contains(err.Error(), "the server answered RETR /exports/berlin/meters.csv with 550 Failed to open file.") {
 		t.Errorf("err=%v, want the server's refusal", err)
 	}
@@ -323,18 +323,18 @@ func TestAnFTPScrapeFailsOnAMissingOrALargeFile(t *testing.T) {
 	}
 	s.files["/exports/berlin/meters.csv"] = strings.Repeat("x", 5000)
 	small := ftpCollector(t, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 })
-	if _, err := FetchCollector(context.Background(), s.Addr, small, berlin, nil); !errors.Is(err, model.ErrLimitExceeded) {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, small, berlin, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v; want the limit by SIZE", err)
 	}
 	if made, _ := s.transfers(); made != 0 {
 		t.Errorf("%d data connections were made for a file SIZE says is too large", made)
 	}
 	s.set(func() { s.plain = true })
-	if _, err := FetchCollector(context.Background(), s.Addr, small, berlin, nil); !errors.Is(err, model.ErrLimitExceeded) {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, small, berlin, nil); !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("err=%v; want the limit by what was read", err)
 	}
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = fmt.Fprint(conn, "SSH-2.0-OpenSSH_9.6\r\n") })
-	if _, err := FetchCollector(context.Background(), stub.Addr, ftpCollector(t), berlin, nil); err == nil || !strings.Contains(err.Error(), "is the target an FTP server?") || strings.Contains(model.CallerText(err), "OpenSSH") {
+	if _, err := fetch.FetchCollector(context.Background(), stub.Addr, ftpCollector(t), berlin, nil); err == nil || !strings.Contains(err.Error(), "is the target an FTP server?") || strings.Contains(model.CallerText(err), "OpenSSH") {
 		t.Errorf("err=%v, want what is no FTP server named", err)
 	}
 }
@@ -353,7 +353,7 @@ func TestAnFTPScrapeGivesUpOnALineWithoutEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	start := time.Now()
-	_, err := FetchCollector(ctx, stub.Addr, ftpCollector(t), berlin, nil)
+	_, err := fetch.FetchCollector(ctx, stub.Addr, ftpCollector(t), berlin, nil)
 	if err == nil || !strings.Contains(err.Error(), "a reply is longer than 65536 bytes") || time.Since(start) > 30*time.Second {
 		t.Errorf("err=%v after %s, want the length refused at once", err, time.Since(start))
 	}
@@ -372,14 +372,14 @@ func TestFTPConfigurationRules(t *testing.T) {
 		"line break":     {func(r *model.RequestConfig) { r.Path = "a\nb" }, "holds a line break"},
 		"password alone": {func(r *model.RequestConfig) { r.PasswordFile = "/p" }, "request.password_file without request.username"},
 	} {
-		c := &model.Collector{Name: "drop", Request: model.RequestConfig{Type: RequestTypeFTP, Root: "/exports", Path: "a.csv"}}
+		c := &model.Collector{Name: "drop", Request: model.RequestConfig{Type: fetch.RequestTypeFTP, Root: "/exports", Path: "a.csv"}}
 		tc.change(&c.Request)
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
 	for _, target := range []string{"sftp://host.example", "ftp://host.example/exports/a.csv", "ftp://user:pass@host.example"} {
-		if _, err := FetchCollector(context.Background(), target, ftpCollector(t), berlin, nil); err == nil {
+		if _, err := fetch.FetchCollector(context.Background(), target, ftpCollector(t), berlin, nil); err == nil {
 			t.Errorf("the target %q is taken", target)
 		}
 	}
@@ -390,7 +390,7 @@ func TestFTPConfigurationRules(t *testing.T) {
 func TestAnFTPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	s := newFTPServer(t)
 	c := ftpCollector(t, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
-	if _, err := FetchCollector(context.Background(), s.Addr, c, berlin, nil); !errors.Is(err, ErrTargetRefused) || s.Accepted() != 0 {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, berlin, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }

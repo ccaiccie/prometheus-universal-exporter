@@ -860,7 +860,7 @@ func sqlDisplay(target string) string {
 
 // sqlLabel returns the url label of a statement: driver://host:port/ and the
 // database, or an Oracle service, as written, escaped like a URL's path
-// (pathURL), with its placeholders unchanged.
+// (PathURL), with its placeholders unchanged.
 // It holds neither the statement nor a credential.
 func sqlLabel(target string, c *model.Collector, _ RequestOverrides) (string, error) {
 	address, err := parseSQLTarget(c, target)
@@ -871,7 +871,7 @@ func sqlLabel(target string, c *model.Collector, _ RequestOverrides) (string, er
 	if d := sqlDriverOf(c); d != nil && d.serviceName {
 		database = sqlRequest(c).ServiceName
 	}
-	return pathURL(sqlRequest(c).Driver, address.hostPort, "/"+database), nil
+	return PathURL(sqlRequest(c).Driver, address.hostPort, "/"+database), nil
 }
 
 // sqlBase is what a pool depends on, besides the target, from a collector's

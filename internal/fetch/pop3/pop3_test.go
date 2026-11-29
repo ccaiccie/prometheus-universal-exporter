@@ -1,6 +1,4 @@
-//go:build request_type_pop3
-
-package fetch
+package pop3
 
 import (
 	"bufio"
@@ -17,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -130,7 +130,7 @@ func (s *pop3Stub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 				challenge := "<17.42@mail.test>"
 				say("+ " + b64(challenge))
 				answer, _ := read()
-				login(answer == netTestCRAMMD5(s.user, s.pass, challenge))
+				login(answer == fetchtest.CRAMMD5(s.user, s.pass, challenge))
 			case "OAUTHBEARER":
 				say("+ ")
 				answer, _ := read()
@@ -209,14 +209,14 @@ func newPOP3Stub(t *testing.T, configure ...func(*pop3Stub)) *pop3Stub {
 // change first, which verifies the stub's certificate.
 func pop3Collector(t *testing.T, s *pop3Stub, change ...func(*model.RequestConfig)) *model.Collector {
 	t.Helper()
-	c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypePOP3, Own: POP3Config{}}}
+	c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypePOP3, Own: POP3Config{}}}
 	if s != nil {
 		c.Request.TLS = model.TLSConfig{CAFile: s.CAFile}
 	}
 	for _, fn := range change {
 		fn(&c.Request)
 	}
-	if err := ValidateRequest(c); err != nil {
+	if err := fetch.ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -224,7 +224,7 @@ func pop3Collector(t *testing.T, s *pop3Stub, change ...func(*model.RequestConfi
 
 func pop3Doc(t *testing.T, c *model.Collector, target string) pop3Document {
 	t.Helper()
-	resp, err := FetchCollector(context.Background(), target, c, RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func pop3Password(t *testing.T) string {
 // and nothing of a mailbox.
 func TestAPOP3ScrapeReadsTheGreetingAndTheCapabilities(t *testing.T) {
 	s := newPOP3Stub(t)
-	resp, err := FetchCollector(context.Background(), s.Addr, pop3Collector(t, s), RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(context.Background(), s.Addr, pop3Collector(t, s), fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,13 +284,13 @@ func TestAPOP3ScrapeLogsInWithEachMechanismAndCountsTheMailbox(t *testing.T) {
 		change func(*model.RequestConfig)
 		sent   string
 	}{
-		"user":        {withLogin("user", nil, withAccount("me@example.com", password)), "USER me@example.com|PASS app pass word|STAT"},
-		"apop":        {withLogin("apop", nil, withAccount("me@example.com", password)), "APOP me@example.com " + hex.EncodeToString(digest[:]) + "|STAT"},
-		"plain":       {withLogin("plain", nil, withAccount("me@example.com", password)), "AUTH PLAIN|" + b64("\x00me@example.com\x00app pass word") + "|STAT"},
-		"login":       {withLogin("login", nil, withAccount("me@example.com", password)), "AUTH LOGIN|" + b64("me@example.com") + "|" + b64("app pass word") + "|STAT"},
-		"cram-md5":    {withLogin("cram-md5", nil, withAccount("me@example.com", password)), "AUTH CRAM-MD5|"},
-		"xoauth2":     {withLogin("", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "AUTH XOAUTH2|" + b64("user=me@example.com\x01auth=Bearer ya29.token\x01\x01") + "|STAT"},
-		"oauthbearer": {withLogin("oauthbearer", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", "")), "AUTH OAUTHBEARER|bixh"},
+		"user":        {fetchtest.WithLogin("user", nil, fetchtest.WithAccount("me@example.com", password)), "USER me@example.com|PASS app pass word|STAT"},
+		"apop":        {fetchtest.WithLogin("apop", nil, fetchtest.WithAccount("me@example.com", password)), "APOP me@example.com " + hex.EncodeToString(digest[:]) + "|STAT"},
+		"plain":       {fetchtest.WithLogin("plain", nil, fetchtest.WithAccount("me@example.com", password)), "AUTH PLAIN|" + b64("\x00me@example.com\x00app pass word") + "|STAT"},
+		"login":       {fetchtest.WithLogin("login", nil, fetchtest.WithAccount("me@example.com", password)), "AUTH LOGIN|" + b64("me@example.com") + "|" + b64("app pass word") + "|STAT"},
+		"cram-md5":    {fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", password)), "AUTH CRAM-MD5|"},
+		"xoauth2":     {fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "AUTH XOAUTH2|" + b64("user=me@example.com\x01auth=Bearer ya29.token\x01\x01") + "|STAT"},
+		"oauthbearer": {fetchtest.WithLogin("oauthbearer", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", "")), "AUTH OAUTHBEARER|bixh"},
 	} {
 		s := newPOP3Stub(t)
 		doc := pop3Doc(t, pop3Collector(t, s, tc.change), s.Addr)
@@ -326,7 +326,7 @@ func TestAPOP3ScrapeChoosesTheLoginTheServerTakes(t *testing.T) {
 		{"user", nil},
 	} {
 		s := newPOP3Stub(t, func(s *pop3Stub) { s.capa, s.stls = tc.capa, tc.capa != nil })
-		c := pop3Collector(t, s, withAccount("me@example.com", password), func(r *model.RequestConfig) { r.AllowPlaintext = tc.capa == nil })
+		c := pop3Collector(t, s, fetchtest.WithAccount("me@example.com", password), func(r *model.RequestConfig) { r.AllowPlaintext = tc.capa == nil })
 		if doc := pop3Doc(t, c, s.Addr); doc.Auth == nil || *doc.Auth != tc.want {
 			t.Errorf("a server with %v logged in by %v, want %s; sent %v", tc.capa, doc.Auth, tc.want, s.sent())
 		}
@@ -346,12 +346,12 @@ func TestAPOP3ScrapeChoosesTheLoginTheServerTakes(t *testing.T) {
 // is in no trace, and a token such a server refuses fails as any does.
 func TestAPOP3ServerThatTakesXOAUTH2InOneLineIsLoggedInTo(t *testing.T) {
 	token := testutil.WriteFile(t, "token", "ya29.fresh-token\n")
-	change := withLogin("xoauth2", &model.XOAuth2Config{TokenFile: token}, withAccount("me@example.com", ""))
+	change := fetchtest.WithLogin("xoauth2", &model.XOAuth2Config{TokenFile: token}, fetchtest.WithAccount("me@example.com", ""))
 	b64 := func(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }
 	credential := b64("user=me@example.com\x01auth=Bearer ya29.fresh-token\x01\x01")
 	s := newPOP3Stub(t, func(s *pop3Stub) { s.oneLine, s.token = true, "ya29.fresh-token" })
-	ctx, trace := WithRequestTrace(context.Background())
-	if _, err := FetchCollector(ctx, s.Addr, pop3Collector(t, s, change), RequestOverrides{}, nil); err != nil {
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, s.Addr, pop3Collector(t, s, change), fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	sent := strings.Join(s.sent(), "|")
@@ -362,7 +362,7 @@ func TestAPOP3ServerThatTakesXOAUTH2InOneLineIsLoggedInTo(t *testing.T) {
 		t.Errorf("the trace shows %s", shown)
 	}
 	refusing := newPOP3Stub(t, func(s *pop3Stub) { s.oneLine, s.token = true, "another" })
-	_, err := FetchCollector(context.Background(), refusing.Addr, pop3Collector(t, refusing, change), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), refusing.Addr, pop3Collector(t, refusing, change), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "refused AUTH XOAUTH2 for me@example.com with -ERR [AUTH] Username and password not accepted.") || strings.Contains(err.Error(), "ya29") {
 		t.Errorf("a refused token: err=%v", err)
 	}
@@ -376,10 +376,10 @@ func TestAPOP3ServerThatTakesXOAUTH2InOneLineIsLoggedInTo(t *testing.T) {
 func TestAPOP3RefusalThatSaysThePasswordBackIsMasked(t *testing.T) {
 	wrong := testutil.WriteFile(t, "password", "hunter2-wrong\n")
 	s := newPOP3Stub(t, func(s *pop3Stub) { s.refusal = "-ERR [AUTH] no login with password=hunter2-wrong for me@example.com" })
-	ctx, trace := WithRequestTrace(context.Background())
-	_, err := FetchCollector(ctx, s.Addr, pop3Collector(t, s, withLogin("user", nil, withAccount("me@example.com", wrong))), RequestOverrides{}, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	_, err := fetch.FetchCollector(ctx, s.Addr, pop3Collector(t, s, fetchtest.WithLogin("user", nil, fetchtest.WithAccount("me@example.com", wrong))), fetch.RequestOverrides{}, nil)
 	shown := fmt.Sprint(err, trace.Requests())
-	if err == nil || strings.Contains(shown, "hunter2") || !strings.Contains(err.Error(), "refused PASS for me@example.com with -ERR [AUTH] no login with password="+Redacted) {
+	if err == nil || strings.Contains(shown, "hunter2") || !strings.Contains(err.Error(), "refused PASS for me@example.com with -ERR [AUTH] no login with password="+fetch.Redacted) {
 		t.Fatalf("err=%v\ntrace %v", err, trace.Requests())
 	}
 }
@@ -389,17 +389,17 @@ func TestAPOP3ScrapeFailsOnARefusedLoginWithoutItsSecrets(t *testing.T) {
 	stale := testutil.WriteFile(t, "stale", "ya29.stale-token\n")
 	b64 := func(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }
 	for how, change := range map[string]func(*model.RequestConfig){
-		"PASS":             withLogin("user", nil, withAccount("me@example.com", wrong)),
-		"APOP":             withLogin("apop", nil, withAccount("me@example.com", wrong)),
-		"AUTH PLAIN":       withLogin("plain", nil, withAccount("me@example.com", wrong)),
-		"AUTH LOGIN":       withLogin("login", nil, withAccount("me@example.com", wrong)),
-		"AUTH CRAM-MD5":    withLogin("cram-md5", nil, withAccount("me@example.com", wrong)),
-		"AUTH XOAUTH2":     withLogin("xoauth2", &model.XOAuth2Config{TokenFile: stale}, withAccount("me@example.com", "")),
-		"AUTH OAUTHBEARER": withLogin("oauthbearer", &model.XOAuth2Config{TokenFile: stale}, withAccount("me@example.com", "")),
+		"PASS":             fetchtest.WithLogin("user", nil, fetchtest.WithAccount("me@example.com", wrong)),
+		"APOP":             fetchtest.WithLogin("apop", nil, fetchtest.WithAccount("me@example.com", wrong)),
+		"AUTH PLAIN":       fetchtest.WithLogin("plain", nil, fetchtest.WithAccount("me@example.com", wrong)),
+		"AUTH LOGIN":       fetchtest.WithLogin("login", nil, fetchtest.WithAccount("me@example.com", wrong)),
+		"AUTH CRAM-MD5":    fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", wrong)),
+		"AUTH XOAUTH2":     fetchtest.WithLogin("xoauth2", &model.XOAuth2Config{TokenFile: stale}, fetchtest.WithAccount("me@example.com", "")),
+		"AUTH OAUTHBEARER": fetchtest.WithLogin("oauthbearer", &model.XOAuth2Config{TokenFile: stale}, fetchtest.WithAccount("me@example.com", "")),
 	} {
 		s := newPOP3Stub(t)
-		ctx, trace := WithRequestTrace(context.Background())
-		_, err := FetchCollector(ctx, s.Addr, pop3Collector(t, s, change), RequestOverrides{}, nil)
+		ctx, trace := fetch.WithRequestTrace(context.Background())
+		_, err := fetch.FetchCollector(ctx, s.Addr, pop3Collector(t, s, change), fetch.RequestOverrides{}, nil)
 		if err == nil || !strings.Contains(err.Error(), "refused "+how+" for me@example.com with -ERR [AUTH] Username and password not accepted.") {
 			t.Fatalf("%s: err=%v, want the refusal", how, err)
 		}
@@ -439,17 +439,17 @@ func TestAPOP3ScrapeSendsNoCredentialTheServerCannotTake(t *testing.T) {
 		change    func(*model.RequestConfig)
 		want      string
 	}{
-		"a mechanism not offered":       {func(s *pop3Stub) { s.capa = []string{"USER", "SASL PLAIN"} }, withLogin("cram-md5", nil, withAccount("me@example.com", password)), "does not offer the SASL mechanism CRAM-MD5, which request.auth asks for; it offers PLAIN"},
-		"no SASL at all":                {func(s *pop3Stub) { s.capa = []string{"USER"} }, withLogin("plain", nil, withAccount("me@example.com", password)), "does not offer the SASL mechanism PLAIN, which request.auth asks for; it offers none"},
-		"APOP without a timestamp":      {func(s *pop3Stub) { s.greeting = "+OK ready" }, withLogin("apop", nil, withAccount("me@example.com", password)), "holds no timestamp, so the server takes no APOP"},
-		"a line ending in the password": {nil, withAccount("me@example.com", testutil.WriteFile(t, "odd", "a\rDELE 1")), "holds a control character, which no POP3 login carries"},
+		"a mechanism not offered":       {func(s *pop3Stub) { s.capa = []string{"USER", "SASL PLAIN"} }, fetchtest.WithLogin("cram-md5", nil, fetchtest.WithAccount("me@example.com", password)), "does not offer the SASL mechanism CRAM-MD5, which request.auth asks for; it offers PLAIN"},
+		"no SASL at all":                {func(s *pop3Stub) { s.capa = []string{"USER"} }, fetchtest.WithLogin("plain", nil, fetchtest.WithAccount("me@example.com", password)), "does not offer the SASL mechanism PLAIN, which request.auth asks for; it offers none"},
+		"APOP without a timestamp":      {func(s *pop3Stub) { s.greeting = "+OK ready" }, fetchtest.WithLogin("apop", nil, fetchtest.WithAccount("me@example.com", password)), "holds no timestamp, so the server takes no APOP"},
+		"a line ending in the password": {nil, fetchtest.WithAccount("me@example.com", testutil.WriteFile(t, "odd", "a\rDELE 1")), "holds a control character, which no POP3 login carries"},
 	} {
 		s := newPOP3Stub(t, func(s *pop3Stub) {
 			if tc.configure != nil {
 				tc.configure(s)
 			}
 		})
-		_, err := FetchCollector(context.Background(), s.Addr, pop3Collector(t, s, tc.change), RequestOverrides{}, nil)
+		_, err := fetch.FetchCollector(context.Background(), s.Addr, pop3Collector(t, s, tc.change), fetch.RequestOverrides{}, nil)
 		sent := strings.Join(s.sent(), "|")
 		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(sent, "AUTH") || strings.Contains(sent, "USER") || strings.Contains(sent, "APOP") || strings.Contains(sent, "DELE") {
 			t.Errorf("%s: err=%v, sent %s", name, err, sent)
@@ -466,17 +466,17 @@ func TestAPOP3ScrapeSendsNoCredentialTheServerCannotTake(t *testing.T) {
 func TestAPOP3ScrapeHoldsTheSessionToTLS(t *testing.T) {
 	password := pop3Password(t)
 	s := newPOP3Stub(t, func(s *pop3Stub) { s.stls = false })
-	_, err := FetchCollector(context.Background(), s.Addr, pop3Collector(t, s, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), s.Addr, pop3Collector(t, s, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 	if sent := strings.Join(s.sent(), "|"); err == nil || !strings.Contains(err.Error(), "the account's credential is not sent over a connection that is not TLS") || sent != "CAPA" {
 		t.Errorf("err=%v, sent %v; want no login in plaintext", err, sent)
 	}
-	if doc := pop3Doc(t, pop3Collector(t, s, withAccount("me@example.com", password), func(r *model.RequestConfig) { r.AllowPlaintext = true }), s.Addr); !doc.Authenticated || doc.TLS || doc.Messages == nil {
+	if doc := pop3Doc(t, pop3Collector(t, s, fetchtest.WithAccount("me@example.com", password), func(r *model.RequestConfig) { r.AllowPlaintext = true }), s.Addr); !doc.Authenticated || doc.TLS || doc.Messages == nil {
 		t.Errorf("allow_plaintext: %+v", doc)
 	}
 
 	implicit := newPOP3Stub(t, func(s *pop3Stub) { s.stls = false })
 	implicit.TCPStub = testutil.NewTLSTCPStub(t, func(conn net.Conn) { implicit.serve(conn, nil) })
-	resp, err := FetchCollector(context.Background(), "pop3s://"+implicit.Addr, pop3Collector(t, implicit, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+	resp, err := fetch.FetchCollector(context.Background(), "pop3s://"+implicit.Addr, pop3Collector(t, implicit, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestAPOP3ScrapeHoldsTheSessionToTLS(t *testing.T) {
 	}
 
 	busy := newPOP3Stub(t, func(s *pop3Stub) { s.greeting = "-ERR [IN-USE] no service for you" })
-	_, err = FetchCollector(context.Background(), busy.Addr, pop3Collector(t, busy), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(context.Background(), busy.Addr, pop3Collector(t, busy), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), `greeted with "-ERR [IN-USE] no service for you", not +OK`) || strings.Contains(model.CallerText(err), "no service") {
 		t.Errorf("a greeting that is no +OK: err=%v, the caller is told %q", err, model.CallerText(err))
 	}
@@ -496,7 +496,7 @@ func TestAPOP3ScrapeHoldsTheSessionToTLS(t *testing.T) {
 		"+OK -1 5":                      `which is no count of messages and their size`,
 	} {
 		locked := newPOP3Stub(t, func(s *pop3Stub) { s.stat = stat })
-		_, err = FetchCollector(context.Background(), locked.Addr, pop3Collector(t, locked, withAccount("me@example.com", password)), RequestOverrides{}, nil)
+		_, err = fetch.FetchCollector(context.Background(), locked.Addr, pop3Collector(t, locked, fetchtest.WithAccount("me@example.com", password)), fetch.RequestOverrides{}, nil)
 		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(model.CallerText(err), "maildrop") {
 			t.Errorf("STAT answered %q: err=%v, the caller is told %q", stat, err, model.CallerText(err))
 		}
@@ -512,29 +512,29 @@ func TestPOP3ConfigurationRules(t *testing.T) {
 		change func(*model.RequestConfig)
 		want   string
 	}{
-		"a mechanism it does not speak": {withLogin("ntlm", nil, withAccount("me", "/password")), `request.auth "ntlm" is not user, apop, plain, login, cram-md5, xoauth2 or oauthbearer`},
-		"apop without a password":       {withLogin("apop", nil, withAccount("me", "")), "sets request.username without request.password_file"},
-		"apop without an account":       {withLogin("apop", nil, nil), "logs in without request.username"},
-		"a blank in an APOP name":       {withLogin("apop", nil, withAccount("first last", "/password")), "request.username holds a blank, which the name of an APOP command may not"},
-		"xoauth2 beside a password":     {withLogin("", &model.XOAuth2Config{TokenFile: "/token"}, withAccount("me", "/password")), "sets request.password_file beside xoauth2"},
-		"cram-md5 beside the block":     {withLogin("cram-md5", &model.XOAuth2Config{TokenFile: "/token"}, withAccount("me", "")), "sets request.xoauth2, but request.auth is cram-md5"},
-		"a placeholder in the account":  {withAccount("{{param_user}}", "/password"), "has a placeholder; the account is used as it is written"},
-		"a password without an account": {withAccount("", "/password"), "request.username"},
+		"a mechanism it does not speak": {fetchtest.WithLogin("ntlm", nil, fetchtest.WithAccount("me", "/password")), `request.auth "ntlm" is not user, apop, plain, login, cram-md5, xoauth2 or oauthbearer`},
+		"apop without a password":       {fetchtest.WithLogin("apop", nil, fetchtest.WithAccount("me", "")), "sets request.username without request.password_file"},
+		"apop without an account":       {fetchtest.WithLogin("apop", nil, nil), "logs in without request.username"},
+		"a blank in an APOP name":       {fetchtest.WithLogin("apop", nil, fetchtest.WithAccount("first last", "/password")), "request.username holds a blank, which the name of an APOP command may not"},
+		"xoauth2 beside a password":     {fetchtest.WithLogin("", &model.XOAuth2Config{TokenFile: "/token"}, fetchtest.WithAccount("me", "/password")), "sets request.password_file beside xoauth2"},
+		"cram-md5 beside the block":     {fetchtest.WithLogin("cram-md5", &model.XOAuth2Config{TokenFile: "/token"}, fetchtest.WithAccount("me", "")), "sets request.xoauth2, but request.auth is cram-md5"},
+		"a placeholder in the account":  {fetchtest.WithAccount("{{param_user}}", "/password"), "has a placeholder; the account is used as it is written"},
+		"a password without an account": {fetchtest.WithAccount("", "/password"), "request.username"},
 	} {
-		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypePOP3, Own: POP3Config{}}}
+		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypePOP3, Own: POP3Config{}}}
 		tc.change(&c.Request)
-		if err := ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
-	list := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypePOP3, Own: POP3Config{List: true}}}
-	if err := ValidateRequest(list); err == nil || !strings.Contains(err.Error(), "sets request.list without an account") {
+	list := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypePOP3, Own: POP3Config{List: true}}}
+	if err := fetch.ValidateRequest(list); err == nil || !strings.Contains(err.Error(), "sets request.list without an account") {
 		t.Errorf("list without an account: %v", err)
 	}
 	for _, auth := range []string{"", "user", "apop", "plain", "login", "cram-md5"} {
-		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: RequestTypePOP3, Own: POP3Config{}}}
-		withLogin(auth, nil, withAccount("me@example.com", "/password"))(&c.Request)
-		if err := ValidateRequest(c); err != nil {
+		c := &model.Collector{Name: "mail", Request: model.RequestConfig{Type: fetch.RequestTypePOP3, Own: POP3Config{}}}
+		fetchtest.WithLogin(auth, nil, fetchtest.WithAccount("me@example.com", "/password"))(&c.Request)
+		if err := fetch.ValidateRequest(c); err != nil {
 			t.Errorf("auth %q: %v", auth, err)
 		}
 	}
@@ -546,7 +546,7 @@ func TestPOP3ConfigurationRules(t *testing.T) {
 // LIST. A LIST refused, and a line that is no number and size, fail the
 // scrape, the server's words kept from the probe's caller.
 func TestAPOP3ScrapeListsTheMailboxForItsLargestMessage(t *testing.T) {
-	account := withAccount("me@example.com", pop3Password(t))
+	account := fetchtest.WithAccount("me@example.com", pop3Password(t))
 	listing := func(r *model.RequestConfig) { r.Own = POP3Config{List: true} }
 	s := newPOP3Stub(t, func(s *pop3Stub) { s.list = []string{"1 120", "2 98765 extra", "3 4000"} })
 	doc := pop3Doc(t, pop3Collector(t, s, account, listing), s.Addr)
@@ -572,7 +572,7 @@ func TestAPOP3ScrapeListsTheMailboxForItsLargestMessage(t *testing.T) {
 		"a negative one": {[]string{"1 -5"}, "which is no message's number and size"},
 	} {
 		bad := newPOP3Stub(t, func(s *pop3Stub) { s.list = tc.list })
-		_, err := FetchCollector(context.Background(), bad.Addr, pop3Collector(t, bad, account, listing), RequestOverrides{}, nil)
+		_, err := fetch.FetchCollector(context.Background(), bad.Addr, pop3Collector(t, bad, account, listing), fetch.RequestOverrides{}, nil)
 		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(model.CallerText(err), "garbage") || strings.Contains(model.CallerText(err), "no list for you") {
 			t.Errorf("%s: err=%v, the caller is told %q", name, err, model.CallerText(err))
 		}
@@ -583,7 +583,7 @@ func TestAPOP3ScrapeListsTheMailboxForItsLargestMessage(t *testing.T) {
 		many = append(many, fmt.Sprintf("%d 1000", i))
 	}
 	large := newPOP3Stub(t, func(s *pop3Stub) { s.list = many })
-	_, err := FetchCollector(context.Background(), large.Addr, pop3Collector(t, large, account, listing, func(r *model.RequestConfig) { r.MaxResponseBytes = 4096 }), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(context.Background(), large.Addr, pop3Collector(t, large, account, listing, func(r *model.RequestConfig) { r.MaxResponseBytes = 4096 }), fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("a list past the response limit: err=%v", err)
 	}
@@ -601,7 +601,7 @@ func TestAPOP3TargetIsAHostWithItsScheme(t *testing.T) {
 		"pop3s://mail.example.com":   "pop3s://mail.example.com:995",
 		"pop3s://[2001:db8::1]:9995": "pop3s://[2001:db8::1]:9995",
 	} {
-		if got, err := requester.Label(target, nil, RequestOverrides{}); err != nil || got != want {
+		if got, err := requester.Label(target, nil, fetch.RequestOverrides{}); err != nil || got != want {
 			t.Errorf("the label of %s is %q, %v; want %s", target, got, err, want)
 		}
 	}
@@ -628,7 +628,7 @@ func TestAPOP3ScrapeGivesUpOnWhatIsNoPOP3(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	start := time.Now()
-	_, err := FetchCollector(ctx, endless.Addr, pop3Collector(t, nil), RequestOverrides{}, nil)
+	_, err := fetch.FetchCollector(ctx, endless.Addr, pop3Collector(t, nil), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "a line of the response is longer than 4096 bytes") || time.Since(start) > 30*time.Second {
 		t.Errorf("a line without end: err=%v after %s", err, time.Since(start))
 	}
@@ -645,12 +645,12 @@ func TestAPOP3ScrapeGivesUpOnWhatIsNoPOP3(t *testing.T) {
 		"capabilities without end": {"+OK\r\n" + strings.Repeat("X-CAPABILITY\r\n", 300), "the answer to CAPA has more than 200 lines"},
 	} {
 		stub := answering(tc.answer)
-		if _, err := FetchCollector(ctx, stub.Addr, pop3Collector(t, nil), RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := fetch.FetchCollector(ctx, stub.Addr, pop3Collector(t, nil), fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err=%v, want %q", name, err, tc.want)
 		}
 	}
 	large := answering("+OK\r\n" + strings.Repeat("X-"+strings.Repeat("A", 90)+"\r\n", 40) + ".\r\n")
-	_, err = FetchCollector(ctx, large.Addr, pop3Collector(t, nil, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 }), RequestOverrides{}, nil)
+	_, err = fetch.FetchCollector(ctx, large.Addr, pop3Collector(t, nil, func(r *model.RequestConfig) { r.MaxResponseBytes = 1024 }), fetch.RequestOverrides{}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) {
 		t.Errorf("responses past the limit: err=%v, want a limit exceeded", err)
 	}
@@ -661,7 +661,7 @@ func TestAPOP3ScrapeGivesUpOnWhatIsNoPOP3(t *testing.T) {
 func TestAPOP3CollectorHoldsTheTargetPolicy(t *testing.T) {
 	s := newPOP3Stub(t)
 	c := pop3Collector(t, s, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
-	if _, err := FetchCollector(context.Background(), s.Addr, c, RequestOverrides{}, nil); !errors.Is(err, ErrTargetRefused) || s.Accepted() != 0 {
+	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
 }

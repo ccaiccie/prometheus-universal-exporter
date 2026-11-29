@@ -1,6 +1,4 @@
-//go:build request_type_smtp || request_type_imap || request_type_pop3
-
-package fetch
+package mailauth
 
 import (
 	"context"
@@ -20,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -29,12 +28,13 @@ import (
 // use request.username and request.xoauth2, which says where the OAuth 2.0
 // access token comes from.
 
+// The mechanisms request.auth names.
 const (
-	netAuthPlain       = "plain"
-	netAuthLogin       = "login"
-	netAuthCRAMMD5     = "cram-md5"
-	netAuthXOAuth2     = "xoauth2"
-	netAuthOAuthBearer = "oauthbearer"
+	AuthPlain       = "plain"
+	AuthLogin       = "login"
+	AuthCRAMMD5     = "cram-md5"
+	AuthXOAuth2     = "xoauth2"
+	AuthOAuthBearer = "oauthbearer"
 
 	// The grants request.xoauth2 gets a token with at token_url.
 	netGrantRefreshToken      = model.XOAuth2GrantRefreshToken
@@ -47,29 +47,29 @@ const (
 
 // netAuthMechanisms are the mechanisms every mail type speaks, as
 // request.auth names them.
-var netAuthMechanisms = []string{netAuthPlain, netAuthLogin, netAuthCRAMMD5, netAuthXOAuth2, netAuthOAuthBearer}
+var netAuthMechanisms = []string{AuthPlain, AuthLogin, AuthCRAMMD5, AuthXOAuth2, AuthOAuthBearer}
 
-// netAuthWithToken says whether a mechanism sends an access token, and no
+// AuthWithToken says whether a mechanism sends an access token, and no
 // password.
-func netAuthWithToken(mechanism string) bool {
-	return mechanism == netAuthXOAuth2 || mechanism == netAuthOAuthBearer
+func AuthWithToken(mechanism string) bool {
+	return mechanism == AuthXOAuth2 || mechanism == AuthOAuthBearer
 }
 
-// checkNetLogin checks a collector's auth, xoauth2, username and
+// CheckLogin checks a collector's auth, xoauth2, username and
 // password_file against one another. It fills in auth: xoauth2 for a
 // collector that sets only the block. sends says in a refusal why a
 // password needs a name: "AUTH sends both". more are the mechanisms the
 // type supports besides netAuthMechanisms, each with a password.
-func checkNetLogin(x *model.Collector, sends string, more ...string) error {
+func CheckLogin(x *model.Collector, sends string, more ...string) error {
 	r := &x.Request
 	if r.Auth != "" && !slices.Contains(netAuthMechanisms, r.Auth) && !slices.Contains(more, r.Auth) {
 		spoken := append(slices.Clone(more), netAuthMechanisms...)
 		return fmt.Errorf("collector %q request.auth %q is not %s or %s", x.Name, r.Auth, strings.Join(spoken[:len(spoken)-1], ", "), spoken[len(spoken)-1])
 	}
 	if r.XOAuth2 != nil && r.Auth == "" {
-		r.Auth = netAuthXOAuth2
+		r.Auth = AuthXOAuth2
 	}
-	withToken := netAuthWithToken(r.Auth)
+	withToken := AuthWithToken(r.Auth)
 	switch {
 	case withToken && r.XOAuth2 == nil && !x.RequestNotMade:
 		return fmt.Errorf("collector %q request.auth is %s without request.xoauth2, which says where the access token comes from: token_file, or token_url with refresh_token_file or grant: client_credentials", x.Name, r.Auth)
@@ -90,16 +90,16 @@ func checkNetLogin(x *model.Collector, sends string, more ...string) error {
 	return nil
 }
 
-// checkNetTargetLogin checks a static target's own account against how its
+// CheckTargetLogin checks a static target's own account against how its
 // collector logs in. A collector that logs in with a token sends no
 // password, so a target's password_file would be read and never sent, and
 // is refused. The target's username alone is the mailbox the collector's
 // token logs in to, as many application tokens allow (WithTargetAccount).
-func checkNetTargetLogin(c *model.Collector, t *model.StaticTarget) error {
-	if (c.Request.XOAuth2 != nil || netAuthWithToken(c.Request.Auth)) && t.Request.PasswordFile != "" {
+func CheckTargetLogin(c *model.Collector, t *model.StaticTarget) error {
+	if (c.Request.XOAuth2 != nil || AuthWithToken(c.Request.Auth)) && t.Request.PasswordFile != "" {
 		return fmt.Errorf("request.password_file is set, but collector %q logs in with xoauth2, which sends its access token and no password; name the target's mailbox with request.username alone, or give it a collector of its own", c.Name)
 	}
-	return CheckNetTargetAccount(t)
+	return fetch.CheckNetTargetAccount(t)
 }
 
 // checkNetXOAuth2 requires request.xoauth2 to have one source of the
@@ -128,21 +128,21 @@ func checkNetXOAuth2(o *model.XOAuth2Config) error {
 	}
 	u, err := url.Parse(o.TokenURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-		return fmt.Errorf("request.xoauth2.token_url %q is not an https:// URL of a token endpoint, without credentials or a fragment", RedactText(o.TokenURL))
+		return fmt.Errorf("request.xoauth2.token_url %q is not an https:// URL of a token endpoint, without credentials or a fragment", fetch.RedactText(o.TokenURL))
 	}
 	return nil
 }
 
-// netXOAuth2Credential is what an XOAUTH2 login sends, before base64.
-func netXOAuth2Credential(user, token string) string {
+// XOAuth2Credential is what an XOAUTH2 login sends, before base64.
+func XOAuth2Credential(user, token string) string {
 	return "user=" + user + "\x01auth=Bearer " + token + "\x01\x01"
 }
 
-// netOAuthBearerCredential is what an OAUTHBEARER login sends, before
+// OAuthBearerCredential is what an OAUTHBEARER login sends, before
 // base64 (RFC 7628 § 3.1): the account as the authorization identity, with
 // its = and , escaped as in RFC 5801, the server's host and port, and the
 // token.
-func netOAuthBearerCredential(user, hostPort, token string) string {
+func OAuthBearerCredential(user, hostPort, token string) string {
 	host, port, err := net.SplitHostPort(hostPort)
 	if err != nil {
 		host, port = hostPort, ""
@@ -154,15 +154,15 @@ func netOAuthBearerCredential(user, hostPort, token string) string {
 	return message + "\x01auth=Bearer " + token + "\x01\x01"
 }
 
-// netOAuthBearerEnd is what ends an OAUTHBEARER login the server refused:
+// OAuthBearerEnd is what ends an OAUTHBEARER login the server refused:
 // its refusal comes as a challenge that holds the error, which the client
 // answers with one byte, %x01, here in base64 (RFC 7628 § 3.2.3).
-const netOAuthBearerEnd = "AQ=="
+const OAuthBearerEnd = "AQ=="
 
-// netCRAMMD5Response is the answer to a CRAM-MD5 challenge, both in
+// CRAMMD5Response is the answer to a CRAM-MD5 challenge, both in
 // base64 (RFC 2195): the account and the HMAC-MD5 of the challenge keyed
 // by the password, in hexadecimal.
-func netCRAMMD5Response(user, password, challenge string) (string, error) {
+func CRAMMD5Response(user, password, challenge string) (string, error) {
 	text, err := base64.StdEncoding.DecodeString(strings.TrimSpace(challenge))
 	if err != nil {
 		return "", errors.New("the challenge is not base64")
@@ -184,7 +184,9 @@ type netToken struct {
 	expires time.Time
 }
 
-var netTokens = &netTokenCache{tokens: map[string]netToken{}}
+// Tokens are the access tokens got at a token_url, kept by collector and
+// grant until shortly before they expire.
+var Tokens = &netTokenCache{tokens: map[string]netToken{}}
 
 // netTokenMargin is how long before its expiry a token is fetched again.
 const netTokenMargin = time.Minute
@@ -193,21 +195,21 @@ func netTokenKey(collector string, o *model.XOAuth2Config) string {
 	return strings.Join([]string{collector, o.Grant, o.TokenURL, o.ClientID, o.ClientIDFile, o.ClientSecretFile, o.RefreshTokenFile, strings.Join(o.Scopes, " ")}, "\x00")
 }
 
-func (c *netTokenCache) forget(collector string, o *model.XOAuth2Config) {
+func (c *netTokenCache) Forget(collector string, o *model.XOAuth2Config) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.tokens, netTokenKey(collector, o))
 }
 
-// netOAuthClient makes the token request; tests replace it.
-var netOAuthClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// OAuthClient makes the token request; tests replace it.
+var OAuthClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// netAccessToken is the access token an XOAUTH2 or OAUTHBEARER login
+// AccessToken is the access token an XOAUTH2 or OAUTHBEARER login
 // sends: what token_file holds, read at every scrape, or what the grant
 // answers, kept until a minute before it expires.
-func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) (string, error) {
+func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) (string, error) {
 	if o.TokenFile != "" {
-		token, err := ReadCredentialFile(o.TokenFile)
+		token, err := fetch.ReadCredentialFile(o.TokenFile)
 		if err != nil {
 			return "", fmt.Errorf("reading request.xoauth2.token_file: %w", err)
 		}
@@ -217,9 +219,9 @@ func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Confi
 		return token, nil
 	}
 	key := netTokenKey(collector, o)
-	netTokens.mu.Lock()
-	kept, ok := netTokens.tokens[key]
-	netTokens.mu.Unlock()
+	Tokens.mu.Lock()
+	kept, ok := Tokens.tokens[key]
+	Tokens.mu.Unlock()
 	if ok && time.Until(kept.expires) > netTokenMargin {
 		return kept.value, nil
 	}
@@ -235,7 +237,7 @@ func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Confi
 		if file.path == "" {
 			continue
 		}
-		value, err := ReadCredentialFile(file.path)
+		value, err := fetch.ReadCredentialFile(file.path)
 		if err != nil {
 			return "", fmt.Errorf("reading request.xoauth2.%s: %w", file.name, err)
 		}
@@ -250,26 +252,26 @@ func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Confi
 	if len(o.Scopes) > 0 {
 		form.Set("scope", strings.Join(o.Scopes, " "))
 	}
-	shown := RedactText(o.TokenURL)
+	shown := fetch.RedactText(o.TokenURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("request.xoauth2.token_url %s: %w", shown, RedactURLErrors(err))
+		return "", fmt.Errorf("request.xoauth2.token_url %s: %w", shown, fetch.RedactURLErrors(err))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	TraceRequest(ctx, http.MethodPost, shown, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, "", false)
-	resp, err := netOAuthClient.Do(req) // #nosec G704 -- the configuration's token endpoint
+	fetch.TraceRequest(ctx, http.MethodPost, shown, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, "", false)
+	resp, err := OAuthClient.Do(req) // #nosec G704 -- the configuration's token endpoint
 	if err != nil {
-		err = fmt.Errorf("asking %s for an access token: %w", shown, NetFailure(ctx, RedactURLErrors(err)))
-		TraceFailedOutcome(ctx, "error: "+err.Error())
+		err = fmt.Errorf("asking %s for an access token: %w", shown, fetch.NetFailure(ctx, fetch.RedactURLErrors(err)))
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, netOAuthAnswerLimit))
 	if err != nil {
-		return "", fmt.Errorf("reading the answer of %s: %w", shown, NetFailure(ctx, err))
+		return "", fmt.Errorf("reading the answer of %s: %w", shown, fetch.NetFailure(ctx, err))
 	}
-	TraceOutcome(ctx, resp.Status)
+	fetch.TraceOutcome(ctx, resp.Status)
 	var answer struct {
 		AccessToken string  `json:"access_token"`
 		ExpiresIn   float64 `json:"expires_in"`
@@ -285,20 +287,20 @@ func netAccessToken(ctx context.Context, collector string, o *model.XOAuth2Confi
 		if why == "" {
 			why = "no access_token in its answer"
 		}
-		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(NetShown(why)))
+		return "", model.Errorf("the token endpoint %s answered HTTP status %d, %s", shown, resp.StatusCode, model.Bare(fetch.NetShown(why)))
 	}
 	lifetime := time.Duration(answer.ExpiresIn * float64(time.Second))
 	if lifetime > 0 {
-		netTokens.mu.Lock()
-		netTokens.tokens[key] = netToken{value: answer.AccessToken, expires: time.Now().Add(lifetime)}
-		netTokens.mu.Unlock()
+		Tokens.mu.Lock()
+		Tokens.tokens[key] = netToken{value: answer.AccessToken, expires: time.Now().Add(lifetime)}
+		Tokens.mu.Unlock()
 	}
 	return answer.AccessToken, nil
 }
 
-// xoauth2FileWarnings reads, for --dry-run, the files of request.xoauth2,
+// XOAuth2FileWarnings reads, for --dry-run, the files of request.xoauth2,
 // which a scrape reads when it needs a token.
-func xoauth2FileWarnings(c *model.Collector, t *model.StaticTarget) []string {
+func XOAuth2FileWarnings(c *model.Collector, t *model.StaticTarget) []string {
 	o := c.Request.XOAuth2
 	if o == nil || t != nil {
 		return nil
@@ -310,7 +312,7 @@ func xoauth2FileWarnings(c *model.Collector, t *model.StaticTarget) []string {
 		if file.path == "" {
 			continue
 		}
-		value, err := ReadCredentialFile(file.path)
+		value, err := fetch.ReadCredentialFile(file.path)
 		switch {
 		case err != nil:
 			warnings = append(warnings, fmt.Sprintf("collector %q: request.xoauth2.%s: %v; a scrape would fail on it now (the file is read when a token is needed, so one put in place later is used then)", c.Name, file.name, err))

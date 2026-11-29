@@ -177,7 +177,7 @@ var s3RegionPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 var s3BucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 
 func validateS3FileRequest(x *model.Collector) error {
-	if err := validateFileRequest(x, RequestTypeS3File, false); err != nil {
+	if err := ValidateFileRequest(x, RequestTypeS3File, false); err != nil {
 		return err
 	}
 	if err := validateLocalDirectory(x); err != nil {
@@ -283,9 +283,9 @@ func s3Display(target string) string {
 }
 
 // s3URL is the s3:// URL of a key in a bucket, the key escaped as a URL's
-// path is (pathURL).
+// path is (PathURL).
 func s3URL(bucket, key string) string {
-	return pathURL("s3", bucket, "/"+key)
+	return PathURL("s3", bucket, "/"+key)
 }
 
 // s3NoFile is the error of a read that names no file.
@@ -302,7 +302,7 @@ func s3FileLabel(target string, c *model.Collector, overrides RequestOverrides) 
 	if readsDirectory(c) {
 		return s3URL(bucket, s3Prefix(c.Request.Root)), nil
 	}
-	file, err := fileUnderRoot("", c, overrides, false, s3NoFile)
+	file, err := FileUnderRoot("", c, overrides, false, s3NoFile)
 	if err != nil {
 		return "", err
 	}
@@ -337,7 +337,7 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	file := ""
 	if !readsDirectory(c) {
-		if file, err = fileUnderRoot("", c, overrides, true, s3NoFile); err != nil {
+		if file, err = FileUnderRoot("", c, overrides, true, s3NoFile); err != nil {
 			return nil, err
 		}
 	}
@@ -383,7 +383,7 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	TraceOutcome(ctx, "read")
 	TraceFacts(ctx, IntFact("s3file.objects", 1), IntFact("s3file.bytes", len(body)))
-	if err := checkMaxAge(c, path.Join(c.Request.Root, file), info.ModTime()); err != nil {
+	if err := CheckMaxAge(c, path.Join(c.Request.Root, file), info.ModTime()); err != nil {
 		return nil, onBucket(err, bucket)
 	}
 	resp := localFileResponse(file, body, info, c)
