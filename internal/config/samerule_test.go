@@ -98,7 +98,7 @@ func TestEachCopyOfARuleIsToldOfAgainstTheFirst(t *testing.T) {
 	x := &model.Collector{Name: "node", Transform: model.TransformConfig{Type: "prometheus"}}
 	up, load, every := model.MetricRule{Name: "up"}, model.MetricRule{Name: "load", Expression: "^node_load1$"}, model.MetricRule{Expression: "^node_"}
 	now := withRules(x, []model.MetricRule{up, load, up, every, load, up, every, {Name: "down"}})
-	err := validateMetricRules(nil, now)
+	err := validateMetricRules(now)
 	want := strings.Join([]string{sameRuleSaid("node", 0, 2, up), sameRuleSaid("node", 1, 4, load), sameRuleSaid("node", 0, 5, up), sameRuleSaid("node", 3, 6, every)}, "\n")
 	var problems model.Problems
 	if err == nil || !errors.As(err, &problems) || len(problems) != 4 {
@@ -140,11 +140,11 @@ func TestRulesAlikeButForALabelLoadAndAreOneRuleToTheReport(t *testing.T) {
 			return rule
 		}
 		alike := withRules(x, []model.MetricRule{twin("1", "ignore"), twin("1", "log")})
-		if err := validateMetricRules(nil, alike); err == nil || err.Error() != sameRuleSaid("twins", 0, 1, tc.rule) {
+		if err := validateMetricRules(alike); err == nil || err.Error() != sameRuleSaid("twins", 0, 1, tc.rule) {
 			t.Errorf("%s, the label alike: %v", name, err)
 		}
 		twins := withRules(x, []model.MetricRule{twin("1", "ignore"), twin("2", "log")})
-		if err := validateMetricRules(nil, twins); err != nil {
+		if err := validateMetricRules(twins); err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}

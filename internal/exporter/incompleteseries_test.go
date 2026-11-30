@@ -49,7 +49,7 @@ func TestOpenMetricsLeavesOutASumOrCountTheSeriesDoesNotHave(t *testing.T) {
 		"# TYPE i_sum unknown\ni_sum 3\n" +
 		"# TYPE s summary\ns{quantile=\"0.5\"} 2\n" +
 		"# TYPE t summary\nt_count 4\n# EOF\n"
-	got := string(appendOpenMetrics(nil, incompleteSeries()))
+	got := string(appendOpenMetrics(incompleteSeries()))
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -82,7 +82,7 @@ func TestOpenMetricsUnknownFamiliesHoldOnlyTheLinesTheSeriesHave(t *testing.T) {
 		"# TYPE h_created gauge\nh_created 1\n" +
 		"# TYPE i_count gauge\ni_count{own=\"yes\"} 1\n" +
 		"# TYPE t_created gauge\nt_created 1\n# EOF\n"
-	got := string(appendOpenMetrics(nil, set))
+	got := string(appendOpenMetrics(set))
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}

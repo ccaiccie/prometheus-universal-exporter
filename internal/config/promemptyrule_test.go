@@ -70,7 +70,7 @@ func withRules(x *model.Collector, rules []model.MetricRule) *model.Collector {
 func rulesAsBefore(t *testing.T, x *model.Collector, rules []model.MetricRule) (anew int, refusedBefore bool) {
 	t.Helper()
 	now, before := withRules(x, rules), withRules(x, rules)
-	err, was := validateMetricRules(nil, now), validateMetricRulesBeforeRulesOfNeither(nil, before)
+	err, was := validateMetricRules(now), validateMetricRulesBeforeRulesOfNeither(nil, before)
 	if !reflect.DeepEqual(now.Metrics, before.Metrics) {
 		t.Errorf("%s rules %+v are left as %+v, and were left as %+v", x.Transform.Type, rules, now.Metrics, before.Metrics)
 	}

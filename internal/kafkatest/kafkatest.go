@@ -526,8 +526,8 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 		}
 		w.i16(0)
 	case ListOffsets:
-		r.i32() // replica_id
-		r.i8()  // isolation_level
+		r.i32()   // replica_id
+		r.take(1) // isolation_level
 		w.i32(0)
 		n := r.i32()
 		w.i32(n)
@@ -605,7 +605,7 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 		w.i32(0)
 		w.i32(n)
 		for range n {
-			r.i8() // resource_type
+			r.take(1) // resource_type
 			name := r.str()
 			var keys []string
 			for m := r.i32(); m > 0; m-- {
@@ -712,7 +712,7 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 			w.i32(0)
 			w.uvarint(0)
 		}
-		r.i8() // include_authorized_operations
+		r.take(1) // include_authorized_operations
 		w.uvarint(0)
 	default:
 		return nil
@@ -887,7 +887,6 @@ func (r *reader) take(n int) []byte {
 	return out
 }
 
-func (r *reader) i8() int8   { return int8(r.take(1)[0]) }                        //nolint:gosec // the bits
 func (r *reader) i16() int16 { return int16(binary.BigEndian.Uint16(r.take(2))) } //nolint:gosec // the bits
 func (r *reader) i32() int32 { return int32(binary.BigEndian.Uint32(r.take(4))) } //nolint:gosec // the bits
 func (r *reader) i64() int64 { return int64(binary.BigEndian.Uint64(r.take(8))) } //nolint:gosec // the bits

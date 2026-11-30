@@ -650,9 +650,9 @@ func parseMediaRange(entry string) (string, map[string]string) {
 // have that time, and only when the self-metrics are asked to write it
 // (selfcreated.go). The exporter reads counters from targets and does not know
 // when they started, and OpenMetrics leaves _created out when it is not known.
-func appendOpenMetrics(b []byte, s *model.MetricSet) []byte {
+func appendOpenMetrics(s *model.MetricSet) []byte {
 	var e expositionWriter
-	return e.appendOpenMetrics(b, s)
+	return e.appendOpenMetrics(nil, s)
 }
 
 func (e *expositionWriter) appendOpenMetrics(b []byte, s *model.MetricSet) []byte {

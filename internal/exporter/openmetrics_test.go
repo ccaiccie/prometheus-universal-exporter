@@ -97,10 +97,10 @@ size_sum 120
 size_count 4
 # EOF
 `
-	if got := string(appendOpenMetrics(nil, set)); got != want {
+	if got := string(appendOpenMetrics(set)); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := string(appendOpenMetrics(nil, &model.MetricSet{})); got != "# EOF\n" {
+	if got := string(appendOpenMetrics(&model.MetricSet{})); got != "# EOF\n" {
 		t.Fatalf("an empty answer is %q, want only # EOF", got)
 	}
 }
@@ -175,7 +175,7 @@ func TestOpenMetricsFamiliesThatWouldClaimOneName(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			set := &model.MetricSet{Metrics: tc.metrics}
-			got := string(appendOpenMetrics(nil, set))
+			got := string(appendOpenMetrics(set))
 			if got != tc.want {
 				t.Fatalf("got:\n%s\nwant:\n%s", got, tc.want)
 			}

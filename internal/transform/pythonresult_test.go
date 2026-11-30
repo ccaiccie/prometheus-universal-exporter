@@ -11,5 +11,5 @@ import (
 // statistics kept under the collector's name, as a run counts that was
 // handed none.
 func pythonResult(c *model.Collector, what string, timeout time.Duration, line []byte, err error) (*pythonOutput, error) {
-	return countedPythonResult(PythonWorkers().Stats(c.Name), c, what, timeout, line, err)
+	return countedPythonResult(PythonWorkers().Stats(c.Name), what, timeout, line, err)
 }

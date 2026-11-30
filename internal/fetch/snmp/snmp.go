@@ -736,15 +736,16 @@ func snmpRequestID() int64 {
 	return int64(binary.BigEndian.Uint32(b[:]) & 0x7fffffff)
 }
 
-// exchange sends a PDU of kind tag and returns the answer to it. a and b are
-// its two integers after the request-id: error-status and error-index, or
-// GetBulk's non-repeaters and max-repetitions. The PDU is sent again after
+// exchange sends a PDU of kind tag and returns the answer to it. Its two
+// integers after the request-id are 0 and b: error-status and error-index,
+// 0 in a request, or GetBulk's non-repeaters, none, and max-repetitions,
+// b. The PDU is sent again after
 // request_timeout, retries times. For v3 it is also sent once more after a
 // Report that the request was outside the engine's time window, with the
 // time the Report brings.
-func (s *snmpSession) exchange(ctx context.Context, tag byte, a, b int, oids []snmpOID) (snmpPDU, error) {
+func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmpOID) (snmpPDU, error) {
 	requestID := snmpRequestID()
-	pdu := snmpPDUBytes(tag, requestID, a, b, oids)
+	pdu := snmpPDUBytes(tag, requestID, 0, b, oids)
 	buf := make([]byte, snmpMaxMessage)
 	// The msgIDs of v3 the request was sent with, each sending its own: an
 	// answer to an earlier one that comes late is the answer still.
@@ -893,7 +894,7 @@ func snmpV3Message(msgID int64, flags byte, engineID []byte, boots, engineTime u
 func (s *snmpSession) discover(ctx context.Context) error {
 	auth, priv := s.auth, s.priv
 	s.auth, s.priv = nil, nil
-	_, err := s.exchange(ctx, pduGetRequest, 0, 0, nil)
+	_, err := s.exchange(ctx, pduGetRequest, 0, nil)
 	s.auth, s.priv = auth, priv
 	if err != nil {
 		return err
@@ -1155,7 +1156,7 @@ func (s *snmpSession) get(ctx context.Context, names []string, hexNames map[stri
 			for i, name := range chunk {
 				oids[i], _ = parseSNMPOID(s.r.Get[name])
 			}
-			pdu, err := s.exchange(ctx, pduGetRequest, 0, 0, oids)
+			pdu, err := s.exchange(ctx, pduGetRequest, 0, oids)
 			if err != nil {
 				return nil, err
 			}
@@ -1252,9 +1253,9 @@ func (s *snmpSession) walk(ctx context.Context, root snmpOID, name string) ([]sn
 		var pdu snmpPDU
 		var err error
 		if s.version == 1 {
-			pdu, err = s.exchange(ctx, pduGetNextRequest, 0, 0, []snmpOID{last})
+			pdu, err = s.exchange(ctx, pduGetNextRequest, 0, []snmpOID{last})
 		} else {
-			pdu, err = s.exchange(ctx, pduGetBulkRequest, 0, repetitions, []snmpOID{last})
+			pdu, err = s.exchange(ctx, pduGetBulkRequest, repetitions, []snmpOID{last})
 		}
 		if err != nil {
 			return nil, err

@@ -271,7 +271,7 @@ host_restarts_total{host="web01"} 2
 host_restarts_total{host="web02"} 4
 # EOF
 `
-	if got := string(appendOpenMetrics(nil, &set)); got != openMetrics {
+	if got := string(appendOpenMetrics(&set)); got != openMetrics {
 		t.Errorf("OpenMetrics:\n%s\nwant\n%s", got, openMetrics)
 	}
 

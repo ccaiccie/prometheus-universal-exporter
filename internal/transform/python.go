@@ -665,7 +665,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 	if timer != nil && ran > 0 {
 		timer.add(ran)
 	}
-	out, err := countedPythonResult(spec.stats, c, what, timeout, line, err)
+	out, err := countedPythonResult(spec.stats, what, timeout, line, err)
 	// What a script that ran to its end left in state is kept for its
 	// next run, unless the run is a debug probe's (WithMemoryMeasured is
 	// what marks one), which changes nothing of what a scrape finds.
@@ -766,7 +766,7 @@ func showScriptValue(v any) string {
 
 // countedPythonResult reads a worker's answer, counting how the run ended in
 // st, the statistics the run took when it began.
-func countedPythonResult(st *PythonStats, c *model.Collector, what string, timeout time.Duration, line []byte, err error) (*pythonOutput, error) {
+func countedPythonResult(st *PythonStats, what string, timeout time.Duration, line []byte, err error) (*pythonOutput, error) {
 	pool := st.pool
 	var deadline pythonDeadlineError
 	switch {

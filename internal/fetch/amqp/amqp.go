@@ -337,19 +337,19 @@ func (c *amqpConn) receive() (channel, class, method uint16, arguments []byte, e
 
 // expect reads the next method and holds it to class and method: a
 // connection the broker closes instead fails with what the broker said.
-func (c *amqpConn) expect(class, method uint16, doing string) (channel uint16, arguments []byte, err error) {
-	channel, gotClass, gotMethod, arguments, err := c.receive()
+func (c *amqpConn) expect(class, method uint16, doing string) (arguments []byte, err error) {
+	_, gotClass, gotMethod, arguments, err := c.receive()
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	switch {
 	case gotClass == class && gotMethod == method:
-		return channel, arguments, nil
+		return arguments, nil
 	case gotClass == amqpConnection && gotMethod == amqpClose:
 		code, text := amqpCloseReason(arguments)
-		return 0, nil, fmt.Errorf("%s refused %s: %d %s", c.address.HostPort, doing, code, fetch.BrokerSaid(text))
+		return nil, fmt.Errorf("%s refused %s: %d %s", c.address.HostPort, doing, code, fetch.BrokerSaid(text))
 	}
-	return channel, arguments, &amqpUnexpected{class: gotClass, method: gotMethod, arguments: arguments}
+	return arguments, &amqpUnexpected{class: gotClass, method: gotMethod, arguments: arguments}
 }
 
 // amqpUnexpected is a method that came where another was expected.
@@ -467,7 +467,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	if first, err := conn.Reader.Peek(4); err == nil && string(first) == "AMQP" {
 		return doc, fmt.Errorf("%s does not speak AMQP 0-9-1: it answered the header of another version of the protocol", address.HostPort)
 	}
-	_, arguments, err := conn.expect(amqpConnection, amqpStart, "the connection")
+	arguments, err := conn.expect(amqpConnection, amqpStart, "the connection")
 	if err != nil {
 		return doc, amqpNotSpoken(address, err)
 	}
@@ -496,7 +496,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	if err := conn.send(0, amqpConnection, amqpStartOk, startOk); err != nil {
 		return doc, err
 	}
-	_, arguments, err = conn.expect(amqpConnection, amqpTune, "the login of "+username)
+	arguments, err = conn.expect(amqpConnection, amqpTune, "the login of "+username)
 	if err != nil {
 		if strings.Contains(err.Error(), "closed the connection") {
 			err = fmt.Errorf("%s closed the connection at the login of %s, as a broker does to an account or a password it does not take", address.HostPort, username)
@@ -515,7 +515,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	if err := conn.send(0, amqpConnection, amqpOpen, open); err != nil {
 		return doc, err
 	}
-	if _, _, err := conn.expect(amqpConnection, amqpOpenOk, "the virtual host "+strconv.Quote(r.VHost)); err != nil {
+	if _, err := conn.expect(amqpConnection, amqpOpenOk, "the virtual host "+strconv.Quote(r.VHost)); err != nil {
 		return doc, err
 	}
 	doc.ConnectSeconds = time.Since(start).Seconds()
@@ -531,7 +531,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 			if err := conn.send(channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
 				return doc, err
 			}
-			if _, _, err := conn.expect(amqpChannel, amqpChannelOpenOk, "a channel"); err != nil {
+			if _, err := conn.expect(amqpChannel, amqpChannelOpenOk, "a channel"); err != nil {
 				return doc, err
 			}
 			opened = true
@@ -543,7 +543,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 			return doc, err
 		}
 		state := amqpQueueState{Name: queue}
-		_, arguments, err := conn.expect(amqpQueue, amqpDeclareOk, "the queue "+strconv.Quote(queue))
+		arguments, err := conn.expect(amqpQueue, amqpDeclareOk, "the queue "+strconv.Quote(queue))
 		var other *amqpUnexpected
 		switch {
 		case err == nil:
@@ -576,7 +576,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	closing = append(closing, 0, 0, 0, 0)
 	if conn.send(0, amqpConnection, amqpClose, closing) == nil {
 		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-		_, _, _ = conn.expect(amqpConnection, amqpCloseOk, "the close")
+		_, _ = conn.expect(amqpConnection, amqpCloseOk, "the close")
 	}
 	return doc, nil
 }

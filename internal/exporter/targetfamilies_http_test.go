@@ -72,7 +72,7 @@ func TestAnInfoOrAStateSetFallsBackToAGauge(t *testing.T) {
 	gauge := func(name string, value float64, kind *model.OpenMetricsFamily, labels map[string]string) model.Metric {
 		return model.Metric{Name: name, Type: model.GaugeMetricType, Value: value, Labels: labels, OpenMetrics: kind}
 	}
-	got := string(appendOpenMetrics(nil, &model.MetricSet{Metrics: []model.Metric{
+	got := string(appendOpenMetrics(&model.MetricSet{Metrics: []model.Metric{
 		gauge("a_info", 2, info, nil),
 		gauge("b_info", 1, info, nil), gauge("b", 5, nil, nil),
 		gauge("c_info", 1, info, nil),

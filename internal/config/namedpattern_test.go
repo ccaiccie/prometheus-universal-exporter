@@ -449,7 +449,7 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 		if said := fmt.Sprint(invalid); len(series) != tc.series || (invalid == nil) != (tc.invalid == "") || invalid != nil && said != tc.invalid {
 			t.Errorf("%s: a scrape makes %d series, %+v, of which validation says %v\nwant %d series and %q", name, len(series), series, invalid, tc.series, tc.invalid)
 		}
-		err := validateMetricRules(nil, now)
+		err := validateMetricRules(now)
 		if !tc.refused {
 			if err != nil {
 				t.Errorf("%s: the load says %v", name, err)
@@ -651,7 +651,7 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 				}
 			}
 			// The check as it was refused every one, in these words.
-			was, err := validateMetricRulesWhateverAPatternSets(nil, then), validateMetricRules(nil, now)
+			was, err := validateMetricRulesWhateverAPatternSets(nil, then), validateMetricRules(now)
 			want := namedPatternSaid("node", 0, 1, 0, rules)
 			if was == nil || was.Error() != want {
 				t.Errorf("%s, %s: the load said %v\nwant %s", name, mode, was, want)
@@ -717,19 +717,19 @@ func TestEachNamedMetricAPatternMatchesIsToldOfOnce(t *testing.T) {
 	up, down, every, load := model.MetricRule{Name: "up"}, model.MetricRule{Name: "down"}, model.MetricRule{Expression: ".*"}, model.MetricRule{Name: "load", Expression: "^node_load1$"}
 	rules := []model.MetricRule{up, every, up, down, every, load}
 	want := []string{sameRuleSaid("node", 0, 2, up), sameRuleSaid("node", 1, 4, every), namedPatternSaid("node", 0, 1, 0, rules), namedPatternSaid("node", 1, 3, 3, rules)}
-	if got := problemTexts(validateMetricRules(nil, withRules(x, rules))); !slices.Equal(got, want) {
+	if got := problemTexts(validateMetricRules(withRules(x, rules))); !slices.Equal(got, want) {
 		t.Errorf("the load says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// A name two patterns match is told of beside each, and a pattern that
 	// matches two names beside each of them.
 	rules = []model.MetricRule{{Expression: "^up"}, up, {Expression: "up$"}, {Name: "startup"}}
 	want = []string{namedPatternSaid("node", 0, 1, 1, rules), namedPatternSaid("node", 1, 2, 1, rules), namedPatternSaid("node", 2, 3, 3, rules)}
-	if got := problemTexts(validateMetricRules(nil, withRules(x, rules))); !slices.Equal(got, want) {
+	if got := problemTexts(validateMetricRules(withRules(x, rules))); !slices.Equal(got, want) {
 		t.Errorf("the load says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// A rule refused for something else is refused for that alone.
 	rules = []model.MetricRule{{Name: "up", Type: "meter"}, {Expression: "^up$"}, {Name: "up", Expression: "("}}
-	got := problemTexts(validateMetricRules(nil, withRules(x, rules)))
+	got := problemTexts(validateMetricRules(withRules(x, rules)))
 	if len(got) != 2 || got[0] != `collector "node" metric "up" has invalid type "meter"` || !strings.HasPrefix(got[1], `collector "node" metric "up" expression "(": `) {
 		t.Errorf("the load says\n%s", strings.Join(got, "\n"))
 	}
@@ -776,7 +776,7 @@ func problemTexts(err error) []string {
 func rulesAsWhileEveryPatternWasRefused(t *testing.T, x *model.Collector, rules []model.MetricRule) (pairs, again int, refusedBefore, refused bool) {
 	t.Helper()
 	now, before := withRules(x, rules), withRules(x, rules)
-	err, was := validateMetricRules(nil, now), validateMetricRulesWhateverAPatternSets(nil, before)
+	err, was := validateMetricRules(now), validateMetricRulesWhateverAPatternSets(nil, before)
 	if !reflect.DeepEqual(now.Metrics, before.Metrics) {
 		t.Errorf("%s rules %+v are left as %+v, and were left as %+v", x.Transform.Type, rules, now.Metrics, before.Metrics)
 	}

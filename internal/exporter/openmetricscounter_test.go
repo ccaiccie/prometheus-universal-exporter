@@ -18,7 +18,7 @@ import (
 func TestOpenMetricsCounterNamedTotalIsAnUnknownFamily(t *testing.T) {
 	set := &model.MetricSet{Metrics: []model.Metric{counter("_total", "", 3), counter("jobs_total", "", 4)}}
 	want := "# TYPE _total unknown\n_total 3\n# TYPE jobs counter\njobs_total 4\n# EOF\n"
-	got := string(appendOpenMetrics(nil, set))
+	got := string(appendOpenMetrics(set))
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -71,7 +71,7 @@ func TestOpenMetricsCounterIsItsFamilyAndTotalWhateverItsName(t *testing.T) {
 	for _, tc := range escapedCounters {
 		t.Run(tc.original, func(t *testing.T) {
 			want := "# TYPE " + tc.family + " counter\n" + tc.sample + " 5\n# EOF\n"
-			got := string(appendOpenMetrics(nil, &model.MetricSet{Metrics: []model.Metric{counter(tc.name, "", 5)}}))
+			got := string(appendOpenMetrics(&model.MetricSet{Metrics: []model.Metric{counter(tc.name, "", 5)}}))
 			if got != want {
 				t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 			}
@@ -98,7 +98,7 @@ func TestOpenMetricsCounterIsItsFamilyAndTotalWhateverItsName(t *testing.T) {
 func TestTheStrictOpenMetricsParserReadsACounterOfAnyNameAsOneFamily(t *testing.T) {
 	var answers []string
 	for _, tc := range escapedCounters {
-		answers = append(answers, string(appendOpenMetrics(nil, &model.MetricSet{Metrics: []model.Metric{counter(tc.name, "", 5)}})))
+		answers = append(answers, string(appendOpenMetrics(&model.MetricSet{Metrics: []model.Metric{counter(tc.name, "", 5)}})))
 	}
 	escapedSuffix := "# TYPE U__my_2e_requests counter\nU__my_2e_requests__total 5\n# EOF\n"
 	verdicts := strictParser(t, append(answers, escapedSuffix))
@@ -121,7 +121,7 @@ func TestOpenMetricsEscapedCounterGivesWayToAFamilyOfItsName(t *testing.T) {
 		{Name: "U__my_2e_requests_total", Type: model.GaugeMetricType, Value: 1},
 	}}
 	want := "# TYPE U__my_2e_requests unknown\nU__my_2e_requests 5\n# TYPE U__my_2e_requests_total gauge\nU__my_2e_requests_total 1\n# EOF\n"
-	got := string(appendOpenMetrics(nil, set))
+	got := string(appendOpenMetrics(set))
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}

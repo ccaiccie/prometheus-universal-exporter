@@ -362,7 +362,7 @@ func (k *whoisReferralCache) server(ctx context.Context, guard *fetch.PolicyGuar
 	if err != nil {
 		return "", err
 	}
-	fields, _ := whoisFields(text)
+	fields := whoisFields(text)
 	named := slices.Concat(fields["refer"], fields["whois"])
 	if len(named) == 0 {
 		return "", fmt.Errorf("%s names no WHOIS server for .%s; set request.whois_server to the registry's, if it has one", whoisRootServer, tld)
@@ -390,22 +390,20 @@ func netShownLine(text string) string {
 var whoisBracketed = regexp.MustCompile(`^(?:[a-z]\. )?\[([^\]]{1,64})\]\s*(.*)$`)
 
 // whoisFields reads the `key: value` lines of an answer, by key in lower
-// case, and returns the keys in the order they came. A key whose value is
-// on the indented lines below it takes those lines as its values, and so
-// does a heading written without a colon. A field under either is stored
+// case. A key whose value is on the indented lines below it takes those
+// lines as its values, and so does a heading written without a colon. A field under either is stored
 // under its own key and under both keys joined, as "registrar
 // organization". Comment lines are skipped. Nothing is read past the line
 // that says when the database was last updated, below which registries
 // write their terms.
-func whoisFields(text string) (fields map[string][]string, order []string) {
-	fields = map[string][]string{}
+func whoisFields(text string) map[string][]string {
+	fields := map[string][]string{}
 	add := func(key, value string) {
 		values, known := fields[key]
 		if !known {
 			if len(fields) >= whoisMaxFields {
 				return
 			}
-			order = append(order, key)
 		}
 		if value != "" && len(values) < whoisMaxValues {
 			values = append(values, value)
@@ -426,7 +424,7 @@ func whoisFields(text string) (fields map[string][]string, order []string) {
 			open = ""
 			continue
 		case strings.HasPrefix(line, ">>>"):
-			return fields, order
+			return fields
 		case strings.HasPrefix(line, "%") || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";"):
 			continue
 		}
@@ -458,7 +456,7 @@ func whoisFields(text string) (fields map[string][]string, order []string) {
 			open = ""
 		}
 	}
-	return fields, order
+	return fields
 }
 
 // whoisHeading says whether a line that is no field may be a heading the
@@ -506,7 +504,7 @@ var (
 // read fills the document from an answer's text.
 func (d *whoisDocument) read(text string) {
 	d.Text = text
-	fields, _ := whoisFields(text)
+	fields := whoisFields(text)
 	d.Fields = fields
 	first := func(keys []string) string {
 		for _, key := range keys {

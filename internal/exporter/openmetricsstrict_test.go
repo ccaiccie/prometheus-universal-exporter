@@ -786,7 +786,7 @@ func keepsItsType(c oddCase, answer string) bool {
 // families, which have every type and every name many times over.
 func TestOpenMetricsOfOddValuesIsValidAndHoldsTheTextFormatsSeries(t *testing.T) {
 	for _, c := range oddCases(alloctest.UnlessRaced(4000, 400)) {
-		answer := string(appendOpenMetrics(nil, c.set))
+		answer := string(appendOpenMetrics(c.set))
 		if err := strictOpenMetricsError(answer); err != nil {
 			t.Fatalf("%s: a strict parser refuses the answer: %v\n%s", c.name, err, answer)
 		}
@@ -810,7 +810,7 @@ func TestOpenMetricsFamilyKeepsItsTypeExactlyWhenItsValuesAllowIt(t *testing.T) 
 			continue
 		}
 		refusal := strictOpenMetricsError(naturalOpenMetrics(c.set))
-		answer := string(appendOpenMetrics(nil, c.set))
+		answer := string(appendOpenMetrics(c.set))
 		if keeps := keepsItsType(c, answer); keeps != (refusal == nil) {
 			t.Fatalf("%s: written with its type: %v, and a strict parser says of it with its type: %v\n%s", c.name, keeps, refusal, answer)
 		}
@@ -1024,7 +1024,7 @@ func TestTheStrictOpenMetricsParserReadsEveryAnswerOfOddValues(t *testing.T) {
 	// what must be refused.
 	var answers []string
 	for _, c := range cases {
-		answers = append(answers, string(appendOpenMetrics(nil, c.set)))
+		answers = append(answers, string(appendOpenMetrics(c.set)))
 	}
 	for _, c := range cases {
 		answers = append(answers, naturalOpenMetrics(c.set))
@@ -1210,7 +1210,7 @@ func TestFamiliesWithValuesTheirTypeDoesNotAllowAreUnknownInOpenMetrics(t *testi
 			if got := string(appendMetricSet(nil, set)); got != tc.text {
 				t.Errorf("the text format:\n%s\nwant:\n%s", got, tc.text)
 			}
-			got := string(appendOpenMetrics(nil, set))
+			got := string(appendOpenMetrics(set))
 			if got != tc.openMetrics {
 				t.Errorf("OpenMetrics:\n%s\nwant:\n%s", got, tc.openMetrics)
 			}
@@ -1232,7 +1232,7 @@ func TestWritingBucketsInOrderLeavesTheMetricSetAsItIs(t *testing.T) {
 		{Name: "s", Type: model.SummaryMetricType, Summary: &model.Summary{Quantiles: slices.Clone(quantiles), Sum: 1, Count: 2}},
 	}}
 	first := string(appendMetricSet(nil, set))
-	appendOpenMetrics(nil, set)
+	appendOpenMetrics(set)
 	otlpMetrics(*set, "1", nil)
 	if !slices.Equal(set.Metrics[0].Histogram.Buckets, buckets) || !slices.Equal(set.Metrics[1].Summary.Quantiles, quantiles) {
 		t.Fatalf("the set was reordered: %+v %+v", set.Metrics[0].Histogram.Buckets, set.Metrics[1].Summary.Quantiles)

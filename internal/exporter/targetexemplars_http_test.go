@@ -124,7 +124,7 @@ func TestAnUnknownFamilyWritesNoExemplars(t *testing.T) {
 		}}},
 		{Name: "jobs_total", Type: model.CounterMetricType, Value: -3, Exemplar: x},
 	}}
-	got := string(appendOpenMetrics(nil, set))
+	got := string(appendOpenMetrics(set))
 	if strings.Contains(got, " # {") || !strings.Contains(got, "# TYPE latency_bucket unknown\n") || !strings.Contains(got, "# TYPE jobs_total unknown\n") {
 		t.Errorf("got:\n%s", got)
 	}
