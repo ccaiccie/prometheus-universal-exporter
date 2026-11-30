@@ -798,18 +798,53 @@ type omFamily struct {
 // before any family gives way, so they claim only their samples' names, and
 // the planning above holds.
 func planOpenMetrics(s *model.MetricSet) []*omFamily {
-	type textFamily struct {
-		name    string
-		typ     model.MetricType
-		help    string
-		indexes []int
-		unknown bool
-		// unit is the series' unit and kind the OpenMetrics type of its
-		// gauges, while every series has the same; empty once one has
-		// another, or cannot be of the kind.
-		unit string
-		kind model.GaugeKind
+	order := textFamiliesOf(s)
+	settleOpenMetricsClaims(order)
+	plan := omPlan{metrics: s.Metrics, byFamily: map[string]*omFamily{}}
+	for _, f := range order {
+		switch {
+		case f.unknown && f.typ == model.HistogramMetricType:
+			plan.addLines(f.name+"_bucket", f, omBuckets)
+			plan.addLines(f.name+"_sum", f, omSum)
+			plan.addLines(f.name+"_count", f, omCount)
+		case f.unknown && f.typ == model.SummaryMetricType:
+			plan.addLines(f.name, f, omQuantiles)
+			plan.addLines(f.name+"_sum", f, omSum)
+			plan.addLines(f.name+"_count", f, omCount)
+		case f.unknown:
+			plan.add(f.name, "unknown", f.name, f, omWhole)
+		case f.typ == model.CounterMetricType:
+			family, sample, _, _ := openMetricsCounter(f.name)
+			plan.add(family, "counter", sample, f, omWhole)
+		case f.kind == model.GaugeKindInfo:
+			plan.add(strings.TrimSuffix(f.name, "_info"), "info", f.name, f, omWhole)
+		case f.kind == model.GaugeKindStateSet:
+			plan.add(f.name, "stateset", f.name, f, omWhole)
+		default:
+			plan.add(f.name, openMetricsType(f.typ), f.name, f, omWhole)
+		}
 	}
+	return plan.families
+}
+
+// textFamily is a family of the series as the text format writes them: the
+// series of one name, in the order the name first comes.
+type textFamily struct {
+	name    string
+	typ     model.MetricType
+	help    string
+	indexes []int
+	unknown bool
+	// unit is the series' unit and kind the OpenMetrics type of its
+	// gauges, while every series has the same; empty once one has another,
+	// or cannot be of the kind.
+	unit string
+	kind model.GaugeKind
+}
+
+// textFamiliesOf are the families of s's series, each marked unknown when
+// OpenMetrics cannot write it as its type.
+func textFamiliesOf(s *model.MetricSet) []*textFamily {
 	var (
 		order  []*textFamily
 		byName = map[string]*textFamily{}
@@ -839,139 +874,127 @@ func planOpenMetrics(s *model.MetricSet) []*omFamily {
 		}
 		f.indexes = append(f.indexes, i)
 	}
-	claims := func(f *textFamily) []string {
-		n := f.name
-		switch {
-		case f.unknown && f.typ == model.HistogramMetricType:
-			return []string{n + "_bucket", n + "_sum", n + "_count"}
-		case f.unknown && f.typ == model.SummaryMetricType:
-			return []string{n, n + "_sum", n + "_count"}
-		case f.unknown:
-			return []string{n}
-		case f.kind == model.GaugeKindInfo:
-			return []string{strings.TrimSuffix(n, "_info"), n}
-		case f.typ == model.CounterMetricType:
-			family, sample, created, _ := openMetricsCounter(n)
-			return []string{family, sample, created}
-		case f.typ == model.HistogramMetricType:
-			return []string{n, n + "_bucket", n + "_count", n + "_sum", n + "_created"}
-		case f.typ == model.SummaryMetricType:
-			return []string{n, n + "_count", n + "_sum", n + "_created"}
-		}
-		return []string{n}
-	}
-	contested := func() map[string]int {
-		claimed := map[string]int{}
-		for _, f := range order {
-			for _, c := range claims(f) {
-				claimed[c]++
-			}
-		}
-		return claimed
-	}
-	giveWay := func(types ...model.MetricType) {
-		claimed := contested()
-		for _, f := range order {
-			if !slices.Contains(types, f.typ) {
-				continue
-			}
-			for _, c := range claims(f) {
-				if claimed[c] > 1 {
-					f.unknown = true
-					break
-				}
-			}
-		}
-	}
-	// An info family claims its name without _info, which a gauge or
-	// another family may have: it gives way first, to the gauge it is in the
-	// text format, which claims only its sample's name.
-	claimed := contested()
-	for _, f := range order {
-		if f.kind != model.GaugeKindInfo {
-			continue
-		}
-		for _, c := range claims(f) {
-			if claimed[c] > 1 {
-				f.kind = ""
-				break
-			}
-		}
-	}
-	giveWay(model.CounterMetricType)
-	giveWay(model.HistogramMetricType, model.SummaryMetricType)
+	return order
+}
 
-	var (
-		families []*omFamily
-		byFamily = map[string]*omFamily{}
-	)
-	add := func(name, typ, sample string, f *textFamily, kind omPartKind) {
-		out := byFamily[name]
-		if out == nil {
-			out = &omFamily{name: name, typ: typ, sample: sample, help: f.help}
-			// A family's name ends in _ and its unit, which OpenMetrics
-			// requires of the UNIT it writes; an info's and a stateset's
-			// have none.
-			if f.unit != "" && strings.HasSuffix(name, "_"+f.unit) && typ != "info" && typ != "stateset" {
-				out.unit = f.unit
-			}
-			byFamily[name] = out
-			families = append(families, out)
-		} else {
-			// Only unknown families written under one sample name meet
-			// here; together they are unknown, of a unit only if both
-			// have it.
-			out.typ = "unknown"
-			if out.help == "" {
-				out.help = f.help
-			}
-			if out.unit != f.unit {
-				out.unit = ""
-			}
-		}
-		for _, i := range f.indexes {
-			out.parts = append(out.parts, omPart{index: i, kind: kind})
-		}
+// claims are the names of the lines OpenMetrics would write f's series
+// under.
+func (f *textFamily) claims() []string {
+	n := f.name
+	switch {
+	case f.unknown && f.typ == model.HistogramMetricType:
+		return []string{n + "_bucket", n + "_sum", n + "_count"}
+	case f.unknown && f.typ == model.SummaryMetricType:
+		return []string{n, n + "_sum", n + "_count"}
+	case f.unknown:
+		return []string{n}
+	case f.kind == model.GaugeKindInfo:
+		return []string{strings.TrimSuffix(n, "_info"), n}
+	case f.typ == model.CounterMetricType:
+		family, sample, created, _ := openMetricsCounter(n)
+		return []string{family, sample, created}
+	case f.typ == model.HistogramMetricType:
+		return []string{n, n + "_bucket", n + "_count", n + "_sum", n + "_created"}
+	case f.typ == model.SummaryMetricType:
+		return []string{n, n + "_count", n + "_sum", n + "_created"}
 	}
-	// addLines is add for one kind of line of a histogram or a summary
-	// written as unknown, which only the series that have the line are part
-	// of; with none, there is no family.
-	addLines := func(name string, f *textFamily, kind omPartKind) {
-		with := *f
-		with.indexes = nil
-		for _, i := range f.indexes {
-			if hasOpenMetricsLine(s.Metrics[i], kind) {
-				with.indexes = append(with.indexes, i)
-			}
-		}
-		if len(with.indexes) > 0 {
-			add(name, "unknown", name, &with, kind)
-		}
-	}
+	return []string{n}
+}
+
+// contestedClaims counts the families that claim each line name.
+func contestedClaims(order []*textFamily) map[string]int {
+	claimed := map[string]int{}
 	for _, f := range order {
-		switch {
-		case f.unknown && f.typ == model.HistogramMetricType:
-			addLines(f.name+"_bucket", f, omBuckets)
-			addLines(f.name+"_sum", f, omSum)
-			addLines(f.name+"_count", f, omCount)
-		case f.unknown && f.typ == model.SummaryMetricType:
-			addLines(f.name, f, omQuantiles)
-			addLines(f.name+"_sum", f, omSum)
-			addLines(f.name+"_count", f, omCount)
-		case f.unknown:
-			add(f.name, "unknown", f.name, f, omWhole)
-		case f.typ == model.CounterMetricType:
-			family, sample, _, _ := openMetricsCounter(f.name)
-			add(family, "counter", sample, f, omWhole)
-		case f.kind == model.GaugeKindInfo:
-			add(strings.TrimSuffix(f.name, "_info"), "info", f.name, f, omWhole)
-		case f.kind == model.GaugeKindStateSet:
-			add(f.name, "stateset", f.name, f, omWhole)
-		default:
-			add(f.name, openMetricsType(f.typ), f.name, f, omWhole)
+		for _, c := range f.claims() {
+			claimed[c]++
 		}
 	}
-	return families
+	return claimed
+}
+
+// contested reports whether another family claims a name f claims.
+func (f *textFamily) contested(claimed map[string]int) bool {
+	for _, c := range f.claims() {
+		if claimed[c] > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// settleOpenMetricsClaims gives way where two families claim one line
+// name. An info family claims its name without _info, which a gauge or
+// another family may have: it gives way first, to the gauge it is in the
+// text format, which claims only its sample's name. Then counters, then
+// histograms and summaries, are written as unknown.
+func settleOpenMetricsClaims(order []*textFamily) {
+	claimed := contestedClaims(order)
+	for _, f := range order {
+		if f.kind == model.GaugeKindInfo && f.contested(claimed) {
+			f.kind = ""
+		}
+	}
+	for _, types := range [][]model.MetricType{{model.CounterMetricType}, {model.HistogramMetricType, model.SummaryMetricType}} {
+		claimed := contestedClaims(order)
+		for _, f := range order {
+			if slices.Contains(types, f.typ) && f.contested(claimed) {
+				f.unknown = true
+			}
+		}
+	}
+}
+
+// omPlan gathers the OpenMetrics families of a set's series.
+type omPlan struct {
+	metrics  []model.Metric
+	families []*omFamily
+	byFamily map[string]*omFamily
+}
+
+// add makes f's series part of the family name, of type typ and sample
+// name sample, as lines of kind.
+func (p *omPlan) add(name, typ, sample string, f *textFamily, kind omPartKind) {
+	out := p.byFamily[name]
+	if out == nil {
+		out = &omFamily{name: name, typ: typ, sample: sample, help: f.help}
+		// A family's name ends in _ and its unit, which OpenMetrics
+		// requires of the UNIT it writes; an info's and a stateset's have
+		// none.
+		if f.unit != "" && strings.HasSuffix(name, "_"+f.unit) && typ != "info" && typ != "stateset" {
+			out.unit = f.unit
+		}
+		p.byFamily[name] = out
+		p.families = append(p.families, out)
+	} else {
+		// Only unknown families written under one sample name meet here;
+		// together they are unknown, of a unit only if both have it.
+		out.typ = "unknown"
+		if out.help == "" {
+			out.help = f.help
+		}
+		if out.unit != f.unit {
+			out.unit = ""
+		}
+	}
+	for _, i := range f.indexes {
+		out.parts = append(out.parts, omPart{index: i, kind: kind})
+	}
+}
+
+// addLines is add for one kind of line of a histogram or a summary
+// written as unknown, which only the series that have the line are part
+// of; with none, there is no family.
+func (p *omPlan) addLines(name string, f *textFamily, kind omPartKind) {
+	with := *f
+	with.indexes = nil
+	for _, i := range f.indexes {
+		if hasOpenMetricsLine(p.metrics[i], kind) {
+			with.indexes = append(with.indexes, i)
+		}
+	}
+	if len(with.indexes) > 0 {
+		p.add(name, "unknown", name, &with, kind)
+	}
 }
 
 // gaugeOfKind reports whether a series can be written as the OpenMetrics

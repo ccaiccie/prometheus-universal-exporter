@@ -158,138 +158,188 @@ func validateStaticTargets(f *model.StaticTargetFile) error {
 	if f.Concurrency < 0 {
 		return errors.New("concurrency must not be negative; leave it out, or 0, for the default, 8")
 	}
-	defaultInterval := f.Interval
 	seen := map[string]bool{}
 	for i := range f.Targets {
-		t := &f.Targets[i]
-		if strings.TrimSpace(t.Collector) == "" {
-			return fmt.Errorf("target %d has no collector", i)
-		}
-		if t.Name == "" {
-			t.Name = fmt.Sprintf("%s_%d", t.Collector, i)
-		}
-		if !targetNameRE.MatchString(t.Name) {
-			return fmt.Errorf("target %q has invalid name", t.Name)
-		}
-		if seen[t.Name] {
-			return fmt.Errorf("duplicate target %q", t.Name)
-		}
-		seen[t.Name] = true
-		if t.Request.Method != "" {
-			method, err := fetch.CheckHTTPMethod(t.Request.Method)
-			if err != nil {
-				return fmt.Errorf("target %q has unsupported method %q; %w", t.Name, t.Request.Method, err)
-			}
-			t.Request.Method = method
-		}
-		// A static target is scraped on the exporter's own timer, with no
-		// probe to supply a path parameter, so a placeholder here could only
-		// ever take its default — or fail every scrape. Write the path out.
-		if fetch.HasPathParams(t.Request.Path) {
-			return fmt.Errorf("target %q request.path cannot use {{param_...}} placeholders: a static target has no probe to supply them, so write the path out in full", t.Name)
-		}
-		// Placeholders are also refused in every other value the target writes
-		// itself. Those values are sent as written, so a placeholder would
-		// reach the target as text. This also holds for a value from an
-		// environment reference, since the file is checked after expansion.
-		if err := refuseParamPlaceholders(t); err != nil {
+		if err := validateStaticTarget(&f.Targets[i], i, f.Interval, seen); err != nil {
 			return err
 		}
-		for name := range t.Params {
-			if !fetch.PathParamName.MatchString(name) {
-				return fmt.Errorf("target %q params has %q, which is not a parameter name; names are %s<name>, with letters, digits and underscores, as the placeholders they fill", t.Name, name, fetch.PathParamPrefix)
-			}
+	}
+	return nil
+}
+
+// validateStaticTarget checks the target at index i of a static target file
+// and fills in what it leaves out: its name, from its collector and place,
+// and its interval, the file's. seen are the names of the targets before
+// it.
+func validateStaticTarget(t *model.StaticTarget, i int, defaultInterval model.Duration, seen map[string]bool) error {
+	if strings.TrimSpace(t.Collector) == "" {
+		return fmt.Errorf("target %d has no collector", i)
+	}
+	if t.Name == "" {
+		t.Name = fmt.Sprintf("%s_%d", t.Collector, i)
+	}
+	if !targetNameRE.MatchString(t.Name) {
+		return fmt.Errorf("target %q has invalid name", t.Name)
+	}
+	if seen[t.Name] {
+		return fmt.Errorf("duplicate target %q", t.Name)
+	}
+	seen[t.Name] = true
+	if err := checkStaticTargetRequest(t); err != nil {
+		return err
+	}
+	if err := checkStaticTargetInterval(t, defaultInterval); err != nil {
+		return err
+	}
+	if err := checkStaticTargetAuth(t); err != nil {
+		return err
+	}
+	if err := checkStaticTargetLabels(t); err != nil {
+		return err
+	}
+	return checkStaticTargetOTLP(t)
+}
+
+// checkStaticTargetRequest checks the request a static target writes
+// itself, and normalizes it.
+func checkStaticTargetRequest(t *model.StaticTarget) error {
+	if t.Request.Method != "" {
+		method, err := fetch.CheckHTTPMethod(t.Request.Method)
+		if err != nil {
+			return fmt.Errorf("target %q has unsupported method %q; %w", t.Name, t.Request.Method, err)
 		}
-		if t.Request.Timeout < 0 {
-			return fmt.Errorf("target %q request.timeout must not be negative", t.Name)
+		t.Request.Method = method
+	}
+	// A static target is scraped on the exporter's own timer, with no
+	// probe to supply a path parameter, so a placeholder here could only
+	// ever take its default — or fail every scrape. Write the path out.
+	if fetch.HasPathParams(t.Request.Path) {
+		return fmt.Errorf("target %q request.path cannot use {{param_...}} placeholders: a static target has no probe to supply them, so write the path out in full", t.Name)
+	}
+	// Placeholders are also refused in every other value the target writes
+	// itself. Those values are sent as written, so a placeholder would
+	// reach the target as text. This also holds for a value from an
+	// environment reference, since the file is checked after expansion.
+	if err := refuseParamPlaceholders(t); err != nil {
+		return err
+	}
+	for name := range t.Params {
+		if !fetch.PathParamName.MatchString(name) {
+			return fmt.Errorf("target %q params has %q, which is not a parameter name; names are %s<name>, with letters, digits and underscores, as the placeholders they fill", t.Name, name, fetch.PathParamPrefix)
 		}
-		// Statuses and codes are normalized here to the form a scrape
-		// compares, once, while nothing reads the file yet. The check against
-		// the configuration, which a reload repeats on the file in force, only
-		// reads them.
-		fetch.NormalizeTargetRequest(t)
-		switch {
-		case t.Interval < 0:
-			return fmt.Errorf("target %q interval must not be negative", t.Name)
-		case t.Interval == 0:
-			t.Interval = defaultInterval
+	}
+	if t.Request.Timeout < 0 {
+		return fmt.Errorf("target %q request.timeout must not be negative", t.Name)
+	}
+	// Statuses and codes are normalized here to the form a scrape
+	// compares, once, while nothing reads the file yet. The check against
+	// the configuration, which a reload repeats on the file in force, only
+	// reads them.
+	fetch.NormalizeTargetRequest(t)
+	return nil
+}
+
+// checkStaticTargetInterval checks a static target's interval, the file's
+// when it sets none, and that its timeout fits in it.
+func checkStaticTargetInterval(t *model.StaticTarget, defaultInterval model.Duration) error {
+	switch {
+	case t.Interval < 0:
+		return fmt.Errorf("target %q interval must not be negative", t.Name)
+	case t.Interval == 0:
+		t.Interval = defaultInterval
+	}
+	if t.Interval < model.Duration(time.Second) {
+		return fmt.Errorf("target %q interval %s is under the least, 1s", t.Name, time.Duration(t.Interval))
+	}
+	// A scrape is bounded by its interval, so the next one never finds it
+	// still running; a longer timeout could never take effect.
+	if t.Request.Timeout > t.Interval {
+		return fmt.Errorf("target %q request.timeout %s is longer than its interval %s; a scrape must end before the next is due", t.Name, time.Duration(t.Request.Timeout), time.Duration(t.Interval))
+	}
+	if retry := t.Request.Retry; retry != nil {
+		if retry.Attempts != nil && (*retry.Attempts < 0 || *retry.Attempts > fetch.MaxRetryAttempts) {
+			return fmt.Errorf("target %q request.retry.attempts must be from 0 to %d", t.Name, fetch.MaxRetryAttempts)
 		}
-		if t.Interval < model.Duration(time.Second) {
-			return fmt.Errorf("target %q interval %s is under the least, 1s", t.Name, time.Duration(t.Interval))
+		if retry.Backoff != nil && *retry.Backoff < 0 {
+			return fmt.Errorf("target %q request.retry.backoff must not be negative", t.Name)
 		}
-		// A scrape is bounded by its interval, so the next one never finds it
-		// still running; a longer timeout could never take effect.
-		if t.Request.Timeout > t.Interval {
-			return fmt.Errorf("target %q request.timeout %s is longer than its interval %s; a scrape must end before the next is due", t.Name, time.Duration(t.Request.Timeout), time.Duration(t.Interval))
+	}
+	return nil
+}
+
+// checkStaticTargetAuth checks a static target's credentials: one kind,
+// written one way.
+func checkStaticTargetAuth(t *model.StaticTarget) error {
+	if t.Request.BearerToken != "" && t.Request.BearerTokenFile != "" {
+		return fmt.Errorf("target %q cannot set both request.bearer_token and request.bearer_token_file", t.Name)
+	}
+	if t.Request.BasicAuth != nil && t.Request.BasicAuthFile != nil {
+		return fmt.Errorf("target %q cannot set both request.basic_auth and request.basic_auth_file", t.Name)
+	}
+	if (t.Request.BasicAuth != nil || t.Request.BasicAuthFile != nil) && (t.Request.BearerToken != "" || t.Request.BearerTokenFile != "") {
+		return fmt.Errorf("target %q cannot configure basic and bearer authentication together", t.Name)
+	}
+	if t.Request.BasicAuthFile != nil && (strings.TrimSpace(t.Request.BasicAuthFile.Username) == "" || strings.TrimSpace(t.Request.BasicAuthFile.Password) == "") {
+		return fmt.Errorf("target %q basic_auth_file requires username and password paths", t.Name)
+	}
+	for name := range t.Request.Headers {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("target %q has a request header without a name", t.Name)
 		}
-		if retry := t.Request.Retry; retry != nil {
-			if retry.Attempts != nil && (*retry.Attempts < 0 || *retry.Attempts > fetch.MaxRetryAttempts) {
-				return fmt.Errorf("target %q request.retry.attempts must be from 0 to %d", t.Name, fetch.MaxRetryAttempts)
-			}
-			if retry.Backoff != nil && *retry.Backoff < 0 {
-				return fmt.Errorf("target %q request.retry.backoff must not be negative", t.Name)
-			}
+	}
+	return nil
+}
+
+// checkStaticTargetLabels checks the labels a static target adds to its
+// series.
+func checkStaticTargetLabels(t *model.StaticTarget) error {
+	for name := range t.Labels {
+		if !model.ValidLabelName(name) {
+			return fmt.Errorf("target %q has invalid label name %q", t.Name, name)
 		}
-		if t.Request.BearerToken != "" && t.Request.BearerTokenFile != "" {
-			return fmt.Errorf("target %q cannot set both request.bearer_token and request.bearer_token_file", t.Name)
+		if err := model.CheckLabelName(name); err != nil {
+			return fmt.Errorf("target %q: %w", t.Name, err)
 		}
-		if t.Request.BasicAuth != nil && t.Request.BasicAuthFile != nil {
-			return fmt.Errorf("target %q cannot set both request.basic_auth and request.basic_auth_file", t.Name)
+		// static_target names the target on the endpoint, so the
+		// target's series cannot claim it for something else.
+		if name == StaticTargetLabel {
+			return fmt.Errorf("target %q labels sets %s, which the static targets endpoint sets to the target's name", t.Name, StaticTargetLabel)
 		}
-		if (t.Request.BasicAuth != nil || t.Request.BasicAuthFile != nil) && (t.Request.BearerToken != "" || t.Request.BearerTokenFile != "") {
-			return fmt.Errorf("target %q cannot configure basic and bearer authentication together", t.Name)
+		// Prometheus sets job and instance on every series it scrapes.
+		// The endpoint is scraped with the series' own labels kept, as the
+		// chart's monitor does. So a target's job or instance label would
+		// move its series out of the job that scrapes the endpoint.
+		if name == "job" || name == "instance" {
+			return fmt.Errorf("target %q labels sets %s, which Prometheus sets when it scrapes the static targets endpoint; with honor_labels the target's would replace it, so name the label something else, such as task", t.Name, name)
 		}
-		if t.Request.BasicAuthFile != nil && (strings.TrimSpace(t.Request.BasicAuthFile.Username) == "" || strings.TrimSpace(t.Request.BasicAuthFile.Password) == "") {
-			return fmt.Errorf("target %q basic_auth_file requires username and password paths", t.Name)
+	}
+	return nil
+}
+
+// checkStaticTargetOTLP checks a static target's OTLP resource.
+func checkStaticTargetOTLP(t *model.StaticTarget) error {
+	// The OTLP resource identity is only used by a target exported over
+	// OTLP; set without it, it would be quietly ignored.
+	if !t.ExportViaOTLP && t.OTLP.Set() {
+		return fmt.Errorf("target %q sets otlp, which only a target with export_via_otlp: true uses", t.Name)
+	}
+	// As for the exporter-wide otlp block: service_name is the
+	// resource's service.name, which the attributes must not set again.
+	if _, twice := t.OTLP.ResourceAttributes[otlpServiceNameAttribute]; twice {
+		return fmt.Errorf("target %q otlp.resource_attributes sets %s, which otlp.service_name sets; write the name as the target's otlp.service_name", t.Name, otlpServiceNameAttribute)
+	}
+	// A label moved to the resource is one the target sets, the same on
+	// every series of it; one a series has of its own may differ from
+	// series to series, which no resource can.
+	named := map[string]bool{}
+	for _, name := range t.OTLP.LabelsAsResource {
+		if _, own := t.Labels[name]; !own {
+			return fmt.Errorf("target %q otlp.labels_as_resource names %q, which is not one of its labels; only a label the target's labels set, the same on every series of it, can move to its resource", t.Name, name)
 		}
-		for name := range t.Request.Headers {
-			if strings.TrimSpace(name) == "" {
-				return fmt.Errorf("target %q has a request header without a name", t.Name)
-			}
+		if named[name] {
+			return fmt.Errorf("target %q otlp.labels_as_resource names %q twice", t.Name, name)
 		}
-		for name := range t.Labels {
-			if !model.ValidLabelName(name) {
-				return fmt.Errorf("target %q has invalid label name %q", t.Name, name)
-			}
-			if err := model.CheckLabelName(name); err != nil {
-				return fmt.Errorf("target %q: %w", t.Name, err)
-			}
-			// static_target names the target on the endpoint, so the
-			// target's series cannot claim it for something else.
-			if name == StaticTargetLabel {
-				return fmt.Errorf("target %q labels sets %s, which the static targets endpoint sets to the target's name", t.Name, StaticTargetLabel)
-			}
-			// Prometheus sets job and instance on every series it scrapes.
-			// The endpoint is scraped with the series' own labels kept, as the
-			// chart's monitor does. So a target's job or instance label would
-			// move its series out of the job that scrapes the endpoint.
-			if name == "job" || name == "instance" {
-				return fmt.Errorf("target %q labels sets %s, which Prometheus sets when it scrapes the static targets endpoint; with honor_labels the target's would replace it, so name the label something else, such as task", t.Name, name)
-			}
-		}
-		// The OTLP resource identity is only used by a target exported over
-		// OTLP; set without it, it would be quietly ignored.
-		if !t.ExportViaOTLP && t.OTLP.Set() {
-			return fmt.Errorf("target %q sets otlp, which only a target with export_via_otlp: true uses", t.Name)
-		}
-		// As for the exporter-wide otlp block: service_name is the
-		// resource's service.name, which the attributes must not set again.
-		if _, twice := t.OTLP.ResourceAttributes[otlpServiceNameAttribute]; twice {
-			return fmt.Errorf("target %q otlp.resource_attributes sets %s, which otlp.service_name sets; write the name as the target's otlp.service_name", t.Name, otlpServiceNameAttribute)
-		}
-		// A label moved to the resource is one the target sets, the same on
-		// every series of it; one a series has of its own may differ from
-		// series to series, which no resource can.
-		named := map[string]bool{}
-		for _, name := range t.OTLP.LabelsAsResource {
-			if _, own := t.Labels[name]; !own {
-				return fmt.Errorf("target %q otlp.labels_as_resource names %q, which is not one of its labels; only a label the target's labels set, the same on every series of it, can move to its resource", t.Name, name)
-			}
-			if named[name] {
-				return fmt.Errorf("target %q otlp.labels_as_resource names %q twice", t.Name, name)
-			}
-			named[name] = true
-		}
+		named[name] = true
 	}
 	return nil
 }

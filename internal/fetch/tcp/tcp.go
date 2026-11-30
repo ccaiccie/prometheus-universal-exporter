@@ -893,6 +893,27 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	// A document holds the greeting and the answer both, so with
 	// request.document the answer gets what the greeting left of the limit.
 	var shared int64
+	// upgrade asks the server for TLS after its greeting, as starttls
+	// says, and makes the handshake. Nothing but the protocol's request
+	// for TLS is written before the handshake: send, which a probe's
+	// values fill, goes over TLS alone. A failed handshake returns what
+	// was said before it, for the debug report.
+	upgrade := func(greeting []byte) (*tcpExchanged, error) {
+		if err := fetch.StartTLSGreeted(c.Request.StartTLS, address.hostPort, greeting); err != nil {
+			return nil, err
+		}
+		began := time.Now()
+		var err error
+		if x.steps, err = fetch.StartTLS(ctx, conn, reader, c.Request.StartTLS, address.hostPort, raw.LocalAddr(), limit, tcpLimitKeys); err != nil {
+			return nil, err
+		}
+		x.upgrade = time.Since(began)
+		if err := handshake(); err != nil {
+			return x, err
+		}
+		reader = bufio.NewReader(conn)
+		return nil, nil
+	}
 	if r.Greeting != "" || c.Request.StartTLS != "" {
 		began = time.Now()
 		before, greeting, err := tcpReadGreeting(ctx, reader, address, limit, c)
@@ -901,33 +922,15 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 		}
 		x.greet, x.before, x.greeting = time.Since(began), before, greeting
 		if r.Greeting != "" {
-			pattern, err := tcpGreetingPattern(r.Greeting)
-			if err != nil {
-				return nil, fmt.Errorf("request.greeting %q: %w", r.Greeting, err)
-			}
-			if !pattern.Match(greeting) {
-				return nil, model.Errorf("the greeting of %s, %s, does not match request.greeting %q", address.hostPort, model.Quoted(greeting), r.Greeting)
+			if err := matchTCPGreeting(r.Greeting, address, greeting); err != nil {
+				return nil, err
 			}
 			x.matched = true
 		}
 		if c.Request.StartTLS != "" {
-			if err := fetch.StartTLSGreeted(c.Request.StartTLS, address.hostPort, greeting); err != nil {
-				return nil, err
+			if said, err := upgrade(greeting); err != nil {
+				return said, err
 			}
-			// Nothing but the protocol's request for TLS is written before
-			// the handshake: send, which a probe's values fill, goes over
-			// TLS alone.
-			began = time.Now()
-			x.steps, err = fetch.StartTLS(ctx, conn, reader, c.Request.StartTLS, address.hostPort, raw.LocalAddr(), limit, tcpLimitKeys)
-			if err != nil {
-				return nil, err
-			}
-			x.upgrade = time.Since(began)
-			if err := handshake(); err != nil {
-				// What was said before it, for the debug report.
-				return x, err
-			}
-			reader = bufio.NewReader(conn)
 		}
 		if send == "" && len(steps) == 0 {
 			x.body, x.total = greeting, time.Since(dialed)
@@ -964,6 +967,18 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	}
 	x.answer, x.answered, x.total = time.Since(began), true, time.Since(dialed)
 	return x, nil
+}
+
+// matchTCPGreeting holds a greeting to request.greeting, a pattern.
+func matchTCPGreeting(want string, address tcpAddress, greeting []byte) error {
+	pattern, err := tcpGreetingPattern(want)
+	if err != nil {
+		return fmt.Errorf("request.greeting %q: %w", want, err)
+	}
+	if !pattern.Match(greeting) {
+		return model.Errorf("the greeting of %s, %s, does not match request.greeting %q", address.hostPort, model.Quoted(greeting), want)
+	}
+	return nil
 }
 
 // tcpReadGreeting reads the greeting (ReadStartTLSGreeting). Its failures

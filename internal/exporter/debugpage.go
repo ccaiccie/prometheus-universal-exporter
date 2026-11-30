@@ -842,50 +842,17 @@ func readDebugRunRequest(w http.ResponseWriter, r *http.Request) (debugRunReques
 func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugProbe, []string, int, error) {
 	followed := s.reconcile()
 	p := debugProbe{kind: debugKindPage, generation: followed.generation}
-	var notes []string
-	if req.Configured != "" {
-		p.collector = followed.collectorOf(followed.config, req.Configured)
-		if p.collector == nil {
-			return p, nil, http.StatusBadRequest, fmt.Errorf("unknown collector %q in configured; name a collector of the configuration in force", req.Configured)
-		}
-	} else {
-		refuse, opts := refusedOnDebugPage, []config.ParseOption(nil)
-		if s.playgroundUnbound() {
-			// --web.debug.dangerous: nothing is refused, and a playground
-			// that fetches a target with no request_from makes its own
-			// request, which is checked as a load checks a request.
-			refuse = nil
-			if source, _ := req.sources(); source == debugSourceTarget && req.RequestFrom == "" {
-				opts = append(opts, config.WithRequestMade())
-			}
-		}
-		cfg, err := config.ParseCollector([]byte(*req.Collector), refuse, opts...)
-		if err != nil {
-			return p, nil, http.StatusUnprocessableEntity, err
-		}
-		p.collector, p.edited, notes = &cfg.Collectors[0], true, cfg.Warnings
+	c, notes, code, err := s.debugRunCollector(followed, req)
+	if err != nil {
+		return p, nil, code, err
 	}
-	c := p.collector
+	p.collector, p.edited = c, req.Configured == ""
 	source, _ := req.sources()
 	if source == debugSourceStatic {
-		static, code, err := s.staticDebugProbe(req.StaticTarget)
+		static, code, err := s.staticDebugRun(p, req.StaticTarget)
 		if err != nil {
 			return p, nil, code, err
 		}
-		through := static.collector
-		static.kind, static.edited = debugKindPage, p.edited
-		if p.edited || through.Name != c.Name {
-			// Another collector reads what the target's fetches: the
-			// target's request, read by the collector run.
-			if err := readsWhatFetches(c, through); err != nil {
-				return p, nil, http.StatusBadRequest, fmt.Errorf("static target %q is scraped through collector %q: %w. Run collector %q itself on it, or a copy of it", static.static.Name, through.Name, err, through.Name)
-			}
-			static.collector, static.requester, static.generation = c, through, p.generation
-			// The stale result would be the target's collector's, not this
-			// one's, and so would its backoff.
-			static.staleKey, static.backoffKey = "", ""
-		}
-		static.source = fmt.Sprintf("static target %q, scraped through collector %q", static.static.Name, through.Name)
 		return static, notes, 0, nil
 	}
 	query := url.Values{}
@@ -898,49 +865,13 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 	}
 	requester := c
 	if source == debugSourceTarget {
-		switch {
-		case req.RequestFrom != "":
-			requester = followed.collectorOf(followed.config, req.RequestFrom)
-			if requester == nil {
-				return p, nil, http.StatusBadRequest, fmt.Errorf("unknown collector %q in request_from; name a collector of the configuration in force", req.RequestFrom)
-			}
-		case p.edited && !s.playgroundUnbound():
-			return p, nil, http.StatusBadRequest, errors.New("a collector written on the debug page makes no request of its own: name in request_from the configured collector to fetch the target through")
+		if requester, code, err = s.debugRunRequester(followed, &p, req); err != nil {
+			return p, nil, code, err
 		}
-		if p.edited || requester.Name != c.Name {
-			if err := readsWhatFetches(c, requester); err != nil {
-				return p, nil, http.StatusBadRequest, fmt.Errorf("request_from: %w", err)
-			}
-		}
-		target := ""
-		if req.Target != nil {
-			target = *req.Target
-		}
-		if err := fetch.CheckTarget(requester, target, false); err != nil {
-			if errors.Is(err, fetch.ErrMissingTarget) {
-				return p, nil, http.StatusBadRequest, fmt.Errorf("a target is required to fetch through collector %q", requester.Name)
-			}
-			return p, nil, http.StatusBadRequest, err
-		}
-		p.target = target
 	}
-	if err := checkProbeParams(query, probeRequestParam(requester)); err != nil {
-		return p, nil, http.StatusBadRequest, err
-	}
-	overrides, err := fetch.ParseRequestOverrides(query)
+	overrides, err := checkDebugRunParams(query, requester, c)
 	if err != nil {
 		return p, nil, http.StatusBadRequest, err
-	}
-	if err := fetch.CheckOverrideParams(requester, query); err != nil {
-		return p, nil, http.StatusBadRequest, err
-	}
-	if err := checkForwardedHeaderParams(query, requester.Request); err != nil {
-		return p, nil, http.StatusBadRequest, err
-	}
-	for _, x := range []*model.Collector{requester, c} {
-		if err := fetch.CheckPathParams(x, overrides); err != nil {
-			return p, nil, http.StatusBadRequest, err
-		}
 	}
 	budget, budgetSource := s.probeDeadline(r.Header, overrides)
 	if budget <= 0 {
@@ -948,39 +879,168 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 	}
 	p.overrides, p.budget, p.budgetSource = overrides, budget, budgetSource
 	if source == debugSourcePasted {
-		headers := make(http.Header, len(req.Headers)+1)
-		for _, name := range req.Headers.names() {
-			for _, value := range req.Headers[name] {
-				headers.Add(name, value)
-			}
+		if err := pasteDebugResponse(&p, req); err != nil {
+			return p, nil, http.StatusBadRequest, err
 		}
-		if req.ContentType != "" {
-			headers.Set("Content-Type", req.ContentType)
-		}
-		status := req.Status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		p.pasted = &fetch.HTTPResponse{StatusCode: status, Headers: headers, Body: []byte(*req.Body), Collector: c.Name}
-		for _, name := range model.SortedKeys(req.Steps) {
-			if p.pastedSteps == nil {
-				p.pastedSteps = map[string]*fetch.HTTPResponse{}
-			}
-			p.pastedSteps[name] = &fetch.HTTPResponse{StatusCode: http.StatusOK, Headers: http.Header{"Content-Type": {"application/json"}}, Body: []byte(req.Steps[name]), Collector: c.Name}
-		}
-		if rt := fetch.RequestTypes[c.Request.Type]; rt != nil && rt.Rows {
-			// A sql collector's answer is the rows its driver read, which
-			// its decoder hands on as they are: what is pasted is those
-			// rows, as a run's response shows them.
-			rows, columns, err := pastedRows(*req.Body)
-			if err != nil {
-				return p, nil, http.StatusBadRequest, fmt.Errorf("collector %q is a %s collector, whose answer is the rows its statement returned: paste them as JSON, a list of objects of each row's columns by name, such as [{\"state\": \"open\", \"jobs\": 3}]; %w", c.Name, c.Request.Type, err)
-			}
-			p.pasted.Rows, p.pasted.Columns = rows, columns
-		}
-		p.source = "a pasted response"
 		return p, notes, 0, nil
 	}
+	s.fetchDebugTarget(&p, followed, requester, query)
+	return p, notes, 0, nil
+}
+
+// debugRunCollector is the collector a debug run runs: one of the
+// configuration in force, by its name, or one written on the page. notes
+// are what the load of a written one says of it.
+func (s *Server) debugRunCollector(followed *followedConfig, req debugRunRequest) (c *model.Collector, notes []string, code int, err error) {
+	if req.Configured != "" {
+		c = followed.collectorOf(followed.config, req.Configured)
+		if c == nil {
+			return nil, nil, http.StatusBadRequest, fmt.Errorf("unknown collector %q in configured; name a collector of the configuration in force", req.Configured)
+		}
+		return c, nil, 0, nil
+	}
+	refuse, opts := refusedOnDebugPage, []config.ParseOption(nil)
+	if s.playgroundUnbound() {
+		// --web.debug.dangerous: nothing is refused, and a playground that
+		// fetches a target with no request_from makes its own request,
+		// which is checked as a load checks a request.
+		refuse = nil
+		if source, _ := req.sources(); source == debugSourceTarget && req.RequestFrom == "" {
+			opts = append(opts, config.WithRequestMade())
+		}
+	}
+	cfg, err := config.ParseCollector([]byte(*req.Collector), refuse, opts...)
+	if err != nil {
+		return nil, nil, http.StatusUnprocessableEntity, err
+	}
+	return &cfg.Collectors[0], cfg.Warnings, 0, nil
+}
+
+// staticDebugRun is the debug run of p's collector on the static target
+// named: the target's scrape, read by the collector run.
+func (s *Server) staticDebugRun(p debugProbe, name string) (debugProbe, int, error) {
+	c := p.collector
+	static, code, err := s.staticDebugProbe(name)
+	if err != nil {
+		return p, code, err
+	}
+	through := static.collector
+	static.kind, static.edited = debugKindPage, p.edited
+	if p.edited || through.Name != c.Name {
+		// Another collector reads what the target's fetches: the target's
+		// request, read by the collector run.
+		if err := readsWhatFetches(c, through); err != nil {
+			return p, http.StatusBadRequest, fmt.Errorf("static target %q is scraped through collector %q: %w. Run collector %q itself on it, or a copy of it", static.static.Name, through.Name, err, through.Name)
+		}
+		static.collector, static.requester, static.generation = c, through, p.generation
+		// The stale result would be the target's collector's, not this
+		// one's, and so would its backoff.
+		static.staleKey, static.backoffKey = "", ""
+	}
+	static.source = fmt.Sprintf("static target %q, scraped through collector %q", static.static.Name, through.Name)
+	return static, 0, nil
+}
+
+// debugRunRequester is the collector a debug run fetches its target
+// through, its own or the one request_from names, and sets p's target.
+func (s *Server) debugRunRequester(followed *followedConfig, p *debugProbe, req debugRunRequest) (*model.Collector, int, error) {
+	c, requester := p.collector, p.collector
+	switch {
+	case req.RequestFrom != "":
+		requester = followed.collectorOf(followed.config, req.RequestFrom)
+		if requester == nil {
+			return nil, http.StatusBadRequest, fmt.Errorf("unknown collector %q in request_from; name a collector of the configuration in force", req.RequestFrom)
+		}
+	case p.edited && !s.playgroundUnbound():
+		return nil, http.StatusBadRequest, errors.New("a collector written on the debug page makes no request of its own: name in request_from the configured collector to fetch the target through")
+	}
+	if p.edited || requester.Name != c.Name {
+		if err := readsWhatFetches(c, requester); err != nil {
+			return nil, http.StatusBadRequest, fmt.Errorf("request_from: %w", err)
+		}
+	}
+	target := ""
+	if req.Target != nil {
+		target = *req.Target
+	}
+	if err := fetch.CheckTarget(requester, target, false); err != nil {
+		if errors.Is(err, fetch.ErrMissingTarget) {
+			return nil, http.StatusBadRequest, fmt.Errorf("a target is required to fetch through collector %q", requester.Name)
+		}
+		return nil, http.StatusBadRequest, err
+	}
+	p.target = target
+	return requester, 0, nil
+}
+
+// checkDebugRunParams holds a debug run's parameters to what /probe takes
+// of the requester and of the collector run, and reads what they override.
+func checkDebugRunParams(query url.Values, requester, c *model.Collector) (fetch.RequestOverrides, error) {
+	if err := checkProbeParams(query, probeRequestParam(requester)); err != nil {
+		return fetch.RequestOverrides{}, err
+	}
+	overrides, err := fetch.ParseRequestOverrides(query)
+	if err != nil {
+		return fetch.RequestOverrides{}, err
+	}
+	if err := fetch.CheckOverrideParams(requester, query); err != nil {
+		return fetch.RequestOverrides{}, err
+	}
+	if err := checkForwardedHeaderParams(query, requester.Request); err != nil {
+		return fetch.RequestOverrides{}, err
+	}
+	for _, x := range []*model.Collector{requester, c} {
+		if err := fetch.CheckPathParams(x, overrides); err != nil {
+			return fetch.RequestOverrides{}, err
+		}
+	}
+	return overrides, nil
+}
+
+// pasteDebugResponse makes p's response of what is pasted: the body, its
+// headers and status, the answer of each step of a chain, and a sql
+// collector's rows.
+func pasteDebugResponse(p *debugProbe, req debugRunRequest) error {
+	c := p.collector
+	headers := make(http.Header, len(req.Headers)+1)
+	for _, name := range req.Headers.names() {
+		for _, value := range req.Headers[name] {
+			headers.Add(name, value)
+		}
+	}
+	if req.ContentType != "" {
+		headers.Set("Content-Type", req.ContentType)
+	}
+	status := req.Status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	p.pasted = &fetch.HTTPResponse{StatusCode: status, Headers: headers, Body: []byte(*req.Body), Collector: c.Name}
+	for _, name := range model.SortedKeys(req.Steps) {
+		if p.pastedSteps == nil {
+			p.pastedSteps = map[string]*fetch.HTTPResponse{}
+		}
+		p.pastedSteps[name] = &fetch.HTTPResponse{StatusCode: http.StatusOK, Headers: http.Header{"Content-Type": {"application/json"}}, Body: []byte(req.Steps[name]), Collector: c.Name}
+	}
+	if rt := fetch.RequestTypes[c.Request.Type]; rt != nil && rt.Rows {
+		// A sql collector's answer is the rows its driver read, which
+		// its decoder hands on as they are: what is pasted is those
+		// rows, as a run's response shows them.
+		rows, columns, err := pastedRows(*req.Body)
+		if err != nil {
+			return fmt.Errorf("collector %q is a %s collector, whose answer is the rows its statement returned: paste them as JSON, a list of objects of each row's columns by name, such as [{\"state\": \"open\", \"jobs\": 3}]; %w", c.Name, c.Request.Type, err)
+		}
+		p.pasted.Rows, p.pasted.Columns = rows, columns
+	}
+	p.source = "a pasted response"
+	return nil
+}
+
+// fetchDebugTarget sets what a debug run that fetches p's target through
+// requester sends, and, for a configured collector fetching for itself,
+// the stale result and backoff of the probe it is.
+func (s *Server) fetchDebugTarget(p *debugProbe, followed *followedConfig, requester *model.Collector, query url.Values) {
+	c, overrides := p.collector, p.overrides
 	// Only the header_<name> parameters are forwarded, and none of the
 	// browser's own headers: the page's request carries the exporter's
 	// credential and the browser's cookies, which are not the target's.
@@ -994,8 +1054,8 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 	if requester != c {
 		p.requester = requester
 	} else if !p.edited && (model.UsesCache(c) || c.FailureBackoff != nil) {
-		// A configured collector fetching for itself is a debug probe of it,
-		// whose stale answer and backoff are the same probe's
+		// A configured collector fetching for itself is a debug probe of
+		// it, whose stale answer and backoff are the same probe's
 		// (probeHandler).
 		key := s.probeCacheKey(followed.config, c, p.target, probeKeyQuery(c.Name, p.target, overrides), p.forwarded)
 		if model.UsesCache(c) {
@@ -1005,7 +1065,6 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 			p.backoffKey = key
 		}
 	}
-	return p, notes, 0, nil
 }
 
 // pastedRows reads a pasted body as the rows of a statement: a JSON list of
