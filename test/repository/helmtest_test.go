@@ -563,9 +563,11 @@ func ciChartBlocks(t *testing.T, workflow string) []helmBlock {
 			If              yaml.Node `yaml:"if"`
 			ContinueOnError yaml.Node `yaml:"continue-on-error"`
 			Steps           []struct {
-				ID              string            `yaml:"id"`
-				Uses            string            `yaml:"uses"`
-				With            map[string]any    `yaml:"with"`
+				ID   string `yaml:"id"`
+				Uses string `yaml:"uses"`
+				With struct {
+					Filters string `yaml:"filters"`
+				} `yaml:"with"`
 				Env             map[string]string `yaml:"env"`
 				Name            string            `yaml:"name"`
 				Run             yaml.Node         `yaml:"run"`
@@ -589,7 +591,7 @@ func ciChartBlocks(t *testing.T, workflow string) []helmBlock {
 	chartFilters := map[string]bool{}
 	for _, step := range job.Steps {
 		if strings.HasPrefix(step.Uses, "dorny/paths-filter@") && step.ID != "" {
-			filters := pathFilters(t, step.With)
+			filters := filtersOf(t, step.With.Filters)
 			chartFilters[step.ID] = slices.Contains(filters["chart"], "charts/**")
 		}
 		if step.ID == "changes" {

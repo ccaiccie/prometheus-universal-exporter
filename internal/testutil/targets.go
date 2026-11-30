@@ -161,7 +161,9 @@ func (s *Switch) Requests() int64 { return s.requests.Load() }
 type Held struct {
 	*httptest.Server
 	// Arrived has a value for every request that reaches the target, held or
-	// not, in the order they arrive.
+	// not, in the order they arrive, up to 1024 the test has not read. A
+	// request that comes while it is full is not told of, so a test that
+	// never reads it does not stop the target.
 	Arrived  <-chan struct{}
 	requests atomic.Int64
 	release  func()
@@ -180,7 +182,10 @@ func HeldTarget(t testing.TB, contentType, body string, hold func(request int64)
 	answer := answering(http.StatusOK, nil, contentType, body)
 	h.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := h.requests.Add(1)
-		arrived <- struct{}{}
+		select {
+		case arrived <- struct{}{}:
+		default:
+		}
 		if hold(n) {
 			select {
 			case <-held:

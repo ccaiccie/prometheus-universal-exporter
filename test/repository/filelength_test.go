@@ -10,7 +10,7 @@ import (
 )
 
 // maxSourceLines bounds the lines of a Go file of the exporter's own code,
-// tests and third_party aside. internal/config/config.go and
+// tests, testdata and third_party aside. internal/config/config.go and
 // internal/exporter/otlp.go grew past 2,600 lines each, holding loading,
 // reloading and watching in one, and the queue, conversion and export of
 // OTLP in the other, until they were split by concern.

@@ -65,15 +65,26 @@ func pathFilters(t *testing.T, with any) map[string][]string {
 	if named != ciFilterFile {
 		t.Fatalf("a changed-path filter of ci.yml has the filters %q rather than the file %s", named, ciFilterFile)
 	}
-	text, err := os.ReadFile(ciFilterFile)
-	if err != nil {
-		t.Fatal(err)
+	return filtersOf(t, named)
+}
+
+// filtersOf reads the filters a paths-filter step's filters input gives:
+// those of ciFilterFile when it names it, and otherwise those written out
+// in it, as the helm checks' readers are given them changed in memory.
+func filtersOf(t *testing.T, filters string) map[string][]string {
+	t.Helper()
+	text := []byte(filters)
+	if filters == ciFilterFile {
+		var err error
+		if text, err = os.ReadFile(ciFilterFile); err != nil {
+			t.Fatal(err)
+		}
 	}
-	var filters map[string][]string
-	if err := yaml.Unmarshal(text, &filters); err != nil {
-		t.Fatalf("%s is no mapping of outputs to patterns: %v", ciFilterFile, err)
+	var outputs map[string][]string
+	if err := yaml.Unmarshal(text, &outputs); err != nil {
+		t.Fatalf("the changed-path filter %q is no mapping of outputs to patterns: %v", filters, err)
 	}
-	return filters
+	return outputs
 }
 
 // ciFilters reads the changed-path filter of ci.yml's job test, each output

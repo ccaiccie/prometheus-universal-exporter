@@ -158,3 +158,20 @@ func TestAHeldTargetHoldsTheRequestsItIsToldTo(t *testing.T) {
 		}
 	}
 }
+
+// A HeldTarget whose Arrived the test does not read goes on answering once
+// Arrived is full. Its 1025th request waited for ever to be told of, and
+// the test with it, since closing the target waits for its requests.
+func TestAHeldTargetAnswersPastAFullArrived(t *testing.T) {
+	h := HeldTarget(t, "text/plain", "ok", func(int64) bool { return false })
+	client := h.Client()
+	client.Timeout = 10 * time.Second
+	for range 1100 {
+		if status, _, body := get(t, client, h.URL); status != http.StatusOK || body != "ok" {
+			t.Fatalf("answered %d %q", status, body)
+		}
+	}
+	if got := h.Requests(); got != 1100 {
+		t.Errorf("%d requests counted, want 1100", got)
+	}
+}

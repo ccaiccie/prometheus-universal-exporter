@@ -1991,13 +1991,13 @@ repository is gofmt-clean, and CI fails on unformatted sources instead of
 rewriting them.
 
 The complexity linters hold every function outside the tests to a
-cyclomatic complexity of 40 (`gocyclo`), a cognitive complexity of 80
-(`gocognit`) and nested `if` blocks of complexity 12 (`nestif`). A function
-that goes past one is split, each part a function with a name and comment
-of its own, rather than the limit raised. Likewise no Go file of the code, tests
-and `third_party` aside, is over 2,000 lines
-(`TestNoGoFileOfTheCodeIsTooLong`): one that grows past it is split into
-files by concern within its package.
+cyclomatic complexity of at most 40 (`gocyclo`), a cognitive complexity of
+at most 80 (`gocognit`) and nested `if` blocks of a complexity under 12
+(`nestif`). A function that goes past one is split, each part a function
+with a name and comment of its own, rather than the limit raised. Likewise
+no Go file of the code, tests, `testdata` and `third_party` aside, is over
+2,000 lines (`TestNoGoFileOfTheCodeIsTooLong`): one that grows past it is
+split into files by concern within its package.
 
 Of gocritic's checks that are off by default, one is on: `rangeValCopy`, from
 1,024 bytes. A collector's definition (`model.Collector`) is 1,224 bytes, and
