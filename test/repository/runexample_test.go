@@ -505,7 +505,7 @@ func TestAnExampleDirectoryMayHaveCollectorFiles(t *testing.T) {
 		"bin/prometheus-universal-exporter":   "#!/bin/sh\nfor a in \"$@\"; do echo \"arg: $a\"; done\n",
 		// opt-in-types reads the opt-in types from the tree: one of this
 		// tree's own, the real tree having none.
-		"internal/fetch/requesttype_zzopt.go": "//go:build request_type_zzopt\n\npackage fetch\n",
+		"internal/requesttypes/zzopt.go": "//go:build request_type_zzopt\n\npackage requesttypes\n",
 	})
 	if err := os.Chmod(filepath.Join(dir, "bin", "prometheus-universal-exporter"), 0o755); err != nil {
 		t.Fatal(err)

@@ -43,7 +43,7 @@ const (
 )
 
 func init() {
-	registerSecretStoreType(&SecretStoreType{
+	RegisterSecretStoreType(&SecretStoreType{
 		Name:  "gcp",
 		Keys:  []string{"project", "credentials_file", "endpoint"},
 		Check: checkGCPStore,

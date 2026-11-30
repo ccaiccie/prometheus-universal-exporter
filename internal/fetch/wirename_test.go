@@ -26,7 +26,7 @@ import (
 )
 
 // The name the target policy judges is the name a request is made to
-// (canonicalHost). These tests look at every place a request names its host
+// (CanonicalHost). These tests look at every place a request names its host
 // in: the address dialed, the name the TLS handshake asks for, the Host
 // header or the :authority of HTTP/2, and the request line and the CONNECT a
 // proxy reads.
@@ -110,7 +110,7 @@ type dialRecord struct {
 	// limit, when set, fails every dial after that many.
 	limit int
 	// made are the connections dialed, and closed says that they have been
-	// closed and no other is made (closeAll).
+	// closed and no other is made (CloseAll).
 	made   []net.Conn
 	closed bool
 }
@@ -136,7 +136,7 @@ func (d *dialRecord) to(backend string) func(context.Context, string, string) (n
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		// A dial that was under way when the connections were closed has
-		// its own closed too, and is known to the caller of closeAll that
+		// its own closed too, and is known to the caller of CloseAll that
 		// comes after it; one that ends later still gives none.
 		if d.closed {
 			_ = conn.Close()
@@ -147,7 +147,7 @@ func (d *dialRecord) to(backend string) func(context.Context, string, string) (n
 	}
 }
 
-// closeAll closes the connections d has made, makes every dial from now on
+// CloseAll closes the connections d has made, makes every dial from now on
 // fail, and returns the addresses the connections were made from, by which
 // a server knows them.
 func (d *dialRecord) closeAll() []string {
@@ -275,7 +275,7 @@ var outsideASCIIHosts = []string{
 // it.
 //
 // This is Go's behaviour and not the exporter's: should a later Go send one
-// name everywhere, this test fails and canonicalHost may be thought over.
+// name everywhere, this test fails and CanonicalHost may be thought over.
 func TestGoSendsAHostOutsideASCIIUnderTwoNames(t *testing.T) {
 	chain := newRedirectChain()
 	plain := strings.TrimPrefix(chain.server(t).URL, "http://")
@@ -384,12 +384,12 @@ func TestGoSendsAHostOutsideASCIIUnderTwoNames(t *testing.T) {
 // proxy.
 func collectorPool(t *testing.T, c *model.Collector, backend string) *dialRecord {
 	t.Helper()
-	tr, err := transports.get(TransportSettings{TLS: c.Request.TLS, EnableHTTP2: c.Request.EnableHTTP2, policy: policyOf(c)}, time.Now())
+	tr, err := transports.get(TransportSettings{TLS: c.Request.TLS, EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	dials := &dialRecord{}
-	tr.DialContext = policyDialer(dials.to(backend))
+	tr.DialContext = PolicyDialer(dials.to(backend))
 	tr.Proxy = nil
 	return dials
 }
@@ -573,7 +573,7 @@ var asciiHosts = []string{
 // which leaves a final dot out as TLS has it and is none for an address,
 // the :authority of HTTP/2, and what a proxy reads in the request line and
 // in a CONNECT. The policy judges that name in lower case and without its
-// final dot (canonicalHost), so an entry naming it allows it and denies it.
+// final dot (CanonicalHost), so an entry naming it allows it and denies it.
 // That holds for a punycode name in either case, for a label that only
 // looks like punycode and for one a registered domain could not have.
 func TestAnASCIIHostIsSentUnderTheNameThePolicyJudged(t *testing.T) {
@@ -583,7 +583,7 @@ func TestAnASCIIHostIsSentUnderTheNameThePolicyJudged(t *testing.T) {
 	freshPools(t)
 	for _, written := range asciiHosts {
 		bare := strings.TrimSuffix(strings.TrimPrefix(strings.ReplaceAll(written, "%25", "%"), "["), "]")
-		judged, err := canonicalHost(bare)
+		judged, err := CanonicalHost(bare)
 		if err != nil || !strings.EqualFold(strings.TrimSuffix(bare, "."), judged) {
 			t.Fatalf("canonicalHost(%q) = %q, %v, want the host in lower case without its final dot", bare, judged, err)
 		}
@@ -649,7 +649,7 @@ func TestAnASCIIHostIsSentUnderTheNameThePolicyJudged(t *testing.T) {
 			host += "]"
 		}
 		// Go sends nothing for this machine itself through a proxy.
-		if u, err := url.Parse("http://" + written + ":8080/metrics"); err != nil || !viaProxy(environmentProxy(), u) {
+		if u, err := url.Parse("http://" + written + ":8080/metrics"); err != nil || !ViaProxy(environmentProxy(), u) {
 			continue
 		}
 		proxied++
@@ -677,7 +677,7 @@ func TestAnASCIIHostIsSentUnderTheNameThePolicyJudged(t *testing.T) {
 	}
 }
 
-// canonicalHostBefore is canonicalHost as it was when a host outside ASCII
+// canonicalHostBefore is CanonicalHost as it was when a host outside ASCII
 // was converted, copied here.
 func canonicalHostBefore(host string) (string, error) {
 	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
@@ -692,24 +692,24 @@ func canonicalHostBefore(host string) (string, error) {
 		}
 		name = ascii
 	}
-	if i := strings.IndexFunc(name, notHostCharacter); i >= 0 {
+	if i := strings.IndexFunc(name, NotHostCharacter); i >= 0 {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %q, a character that no host name or address has: a host is an IP address, or a name of letters, digits, '.', '-' and '_'", name[i:i+1])}
 	}
 	return strings.ToLower(strings.TrimSuffix(name, ".")), nil
 }
 
-// compileTargetPolicyBefore is compileTargetPolicy as it was when an entry
+// compileTargetPolicyBefore is CompileTargetPolicy as it was when an entry
 // outside ASCII was read like any other, copied here.
-func compileTargetPolicyBefore(allowed, denied []string) (*targetPolicy, error) {
-	p := &targetPolicy{}
+func compileTargetPolicyBefore(allowed, denied []string) (*TargetPolicy, error) {
+	p := &TargetPolicy{}
 	for _, list := range []struct {
 		key   string
 		items []string
 		names *[]string
 		nets  *[]netip.Prefix
 	}{
-		{"allowed_targets", allowed, &p.allowNames, &p.allowNets},
-		{"denied_targets", denied, &p.denyNames, &p.denyNets},
+		{"allowed_targets", allowed, &p.AllowNames, &p.AllowNets},
+		{"denied_targets", denied, &p.denyNames, &p.DenyNets},
 	} {
 		for _, raw := range list.items {
 			entry := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
@@ -737,7 +737,7 @@ func compileTargetPolicyBefore(allowed, denied []string) (*targetPolicy, error) 
 		}
 	}
 	for _, metadata := range metadataAddrs {
-		if _, listed := matchesAddr(p.allowNets, metadata.Addr()); !listed {
+		if _, listed := matchesAddr(p.AllowNets, metadata.Addr()); !listed {
 			p.implicitDeny = append(p.implicitDeny, metadata)
 		}
 	}
@@ -796,7 +796,7 @@ func TestOnlyWhatIsOutsideASCIIIsJudgedOtherwise(t *testing.T) {
 	}
 	changed := 0
 	for _, host := range hosts {
-		got, err := canonicalHost(host)
+		got, err := CanonicalHost(host)
 		before, errBefore := canonicalHostBefore(host)
 		if _, outside := firstOutsideASCII(host); !outside {
 			if got != before || !sameError(err, errBefore) {
@@ -831,7 +831,7 @@ func TestOnlyWhatIsOutsideASCIIIsJudgedOtherwise(t *testing.T) {
 		}
 		for _, entry := range entries {
 			allowed, denied := lists(entry)
-			got, err := compileTargetPolicy(allowed, denied)
+			got, err := CompileTargetPolicy(allowed, denied)
 			before, errBefore := compileTargetPolicyBefore(allowed, denied)
 			if !sameError(err, errBefore) || !reflect.DeepEqual(got, before) {
 				t.Errorf("%s: entry %q compiles to %+v, %v, and did to %+v, %v", key, entry, got, err, before, errBefore)
@@ -841,7 +841,7 @@ func TestOnlyWhatIsOutsideASCIIIsJudgedOtherwise(t *testing.T) {
 			allowed, denied := lists(entry)
 			r, _ := firstOutsideASCII(entry)
 			want := fmt.Sprintf("request.%s entry %q has %#U, a character outside ASCII: write an internationalised name in its ASCII form, as xn--bcher-kva.example for bücher.example", key, entry, r)
-			if got, err := compileTargetPolicy(allowed, denied); got != nil || err == nil || err.Error() != want {
+			if got, err := CompileTargetPolicy(allowed, denied); got != nil || err == nil || err.Error() != want {
 				t.Errorf("%s: entry %q compiles to %+v, %v, want the error %q", key, entry, got, err, want)
 			}
 		}

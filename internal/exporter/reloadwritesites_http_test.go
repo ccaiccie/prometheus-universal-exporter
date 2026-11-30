@@ -50,21 +50,21 @@ func TestALateScrapeWritesNothingToTheFailureLogWhereverItFails(t *testing.T) {
 		stage: "http_status", failure: "static target stage failed; continuing", recovery: "static target recovered",
 	})
 
-	document, held := changingTarget(t, "")
+	document, held := changingTarget(t, "text/plain; version=0.0.4", "")
 	checkLateSite(t, lateSite{
 		name: "a metric rule under error_mode log", collector: modeCollector("rules", model.ErrorModeLog), static: static("rules", document.URL),
 		fail: func(*lateScrape) { held.Store(body(`{"up":1}`)) }, mend: func(*lateScrape) { held.Store(body(`{"up":1,"latency":0.5}`)) },
 		stage: "metric", failure: "metric extraction failed", recovery: "metric extraction recovered",
 	})
 
-	text, said := changingTarget(t, "")
+	text, said := changingTarget(t, "text/plain; version=0.0.4", "")
 	checkLateSite(t, lateSite{
 		name: "label values that are not valid UTF-8", collector: regexCollector("repaired"), static: static("repaired", text.URL),
 		fail: func(*lateScrape) { said.Store(body("v=1 caf\xe9\n")) }, mend: func(*lateScrape) { said.Store(body("v=1 cafe\n")) },
 		stage: "utf8", failure: "label values or help text were not valid UTF-8", recovery: "output is valid UTF-8 again",
 	})
 
-	exposition, written := changingTarget(t, "")
+	exposition, written := changingTarget(t, "text/plain; version=0.0.4", "")
 	checkLateSite(t, lateSite{
 		name: "sample lines the prometheus decoder leaves out", collector: passthrough("left_out", "", ""), static: static("left_out", exposition.URL),
 		fail: func(*lateScrape) { written.Store(body(micrometerTimer(true))) }, mend: func(*lateScrape) { written.Store(body(micrometerTimer(false))) },
@@ -272,7 +272,7 @@ func TestTheScrapeLoopsLateScrapeLeavesNothingUnderATargetBroughtBack(t *testing
 			value.Store(42)
 			target, hits := countingTarget(func(*http.Request) string { return "value=" + strconv.FormatInt(value.Load(), 10) + "\n" })
 			defer target.Close()
-			other := textTarget(t, "value=1\n")
+			other := servedTarget(t, "text/plain", "value=1\n")
 			reached, resume := holdFirstScrapeOf(t, name)
 			// The collector that is removed caches until then, and is back
 			// without a cache: the late scrape goes to the target, and what

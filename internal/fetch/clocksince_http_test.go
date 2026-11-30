@@ -14,19 +14,19 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// tickingClock makes clockNow move a second at every reading.
+// tickingClock makes ClockNow move a second at every reading.
 func tickingClock(t *testing.T) {
 	t.Helper()
 	var mu sync.Mutex
 	now := time.Date(2026, 11, 9, 23, 59, 58, 0, time.UTC)
-	previous := clockNow
-	clockNow = func() time.Time {
+	previous := ClockNow
+	ClockNow = func() time.Time {
 		mu.Lock()
 		defer mu.Unlock()
 		now = now.Add(time.Second)
 		return now
 	}
-	t.Cleanup(func() { clockNow = previous })
+	t.Cleanup(func() { ClockNow = previous })
 }
 
 // The clock placeholders of one trip are of one moment, wherever they

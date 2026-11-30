@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -21,11 +20,7 @@ import (
 // stack logged on every scrape, and then the library's words for its panic.
 func TestAYAMLDocumentTheLibraryPanicsOnFailsTheDecodeStage(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/yaml")
-		_, _ = w.Write([]byte("used: 5\n2: 3\n<<: {[x]: 1}\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/yaml", "used: 5\n2: 3\n<<: {[x]: 1}\n")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)

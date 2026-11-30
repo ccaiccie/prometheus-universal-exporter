@@ -16,7 +16,7 @@ func TestALoginThatPanicsIsItsCallersError(t *testing.T) {
 	_, err := cache.get(context.Background(), "key", "api", "fp", func(context.Context) (loginToken, error) {
 		panic("reading the token")
 	})
-	var p *goroutinePanic
+	var p *GoroutinePanic
 	if !errors.As(err, &p) || !strings.Contains(err.Error(), "reading the token") {
 		t.Fatalf("the login's caller was told %v", err)
 	}

@@ -3,8 +3,6 @@
 package exporter
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -35,11 +33,7 @@ func TestWatchIntervalIsReported(t *testing.T) {
 // descriptor loses its description, and a descriptor for a family nothing emits
 // documents something that does not exist.
 func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, false, testutil.Collector("described", "text"))
 	probeOnce(t, server, "/probe?target="+target.URL+"&collector=described", nil)
 	exposition := selfMetrics(t, server)

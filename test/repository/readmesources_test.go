@@ -1,7 +1,8 @@
 package repository
 
 import (
-	"path/filepath"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,21 +64,7 @@ func readmeOpening(t *testing.T) string {
 }
 
 func TestReadmeOpeningNamesEveryRequestType(t *testing.T) {
-	files, err := filepath.Glob("internal/fetch/requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var types []string
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "requesttype_"), ".go")
-		if name == "none" {
-			continue
-		}
-		types = append(types, name)
-	}
+	types := slices.Sorted(maps.Keys(requestTypeFiles(t)))
 	if len(types) < 6 {
 		t.Fatalf("found %d request types under internal/fetch; the files have moved", len(types))
 	}

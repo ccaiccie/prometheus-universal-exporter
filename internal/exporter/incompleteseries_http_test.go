@@ -19,7 +19,7 @@ func TestIncompleteHistogramsAndSummariesPassThroughAProbe(t *testing.T) {
 		"/alone":     "# TYPE h histogram\nh_bucket{le=\"1\"} 5\nh_bucket{le=\"+Inf\"} 7\n# TYPE s summary\ns{quantile=\"0.5\"} 2\n",
 		"/duplicate": "# TYPE h histogram\nh_bucket{le=\"1\"} 5\nh_bucket{le=\"1.0\"} 6\nh_bucket{le=\"+Inf\"} 7\nh_sum 3\nh_count 7\n",
 	}
-	target := utf8Target(t, "")
+	target := servedTarget(t, "text/plain; version=0.0.4", "")
 	target.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = w.Write([]byte(bodies[r.URL.Path]))

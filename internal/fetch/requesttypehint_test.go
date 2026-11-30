@@ -55,7 +55,7 @@ func TestARequestTypeMustSayWhatItsTargetAndItsAnswerAre(t *testing.T) {
 					t.Errorf("%s registered", name)
 				}
 			}()
-			registerRequestType(rt)
+			RegisterRequestType(rt)
 		}()
 		if RequestTypes[name] != nil {
 			delete(RequestTypes, name)

@@ -164,7 +164,7 @@ Set one of `username` and `username_file`, and one of `password` and
 When enabled, Basic Auth is required for `/probe`, the self-metrics path,
 the static targets path, the landing page at `/` and the collectors page at
 `/collectors` (which list the collectors), and
-[`/-/reload`](CONFIGURATION.md#reloading-on-demand). `/health` and `/ready`
+[`/-/reload`](RUNNING.md#reloading-on-demand). `/health` and `/ready`
 remain unauthenticated for Kubernetes probes.
 
 In [allocator mode](ALLOCATOR.md) `web.basic_auth` comes with the
@@ -244,7 +244,7 @@ has none. Anything else in it is signed as written.
   is not signed again.
 - A secret that cannot be read, or that is not written as `secret_encoding`
   says, fails the scrape before anything is sent. The signature is not a
-  secret, and a [debug probe](CONFIGURATION.md#debug-probes) shows it with
+  secret, and a [debug probe](DEBUGGING.md#debug-probes) shows it with
   the request.
 
 ### Signing requests for AWS
@@ -749,7 +749,7 @@ one with `refresh_steps`, so a restart causes no sign-in.
   its own volume, never in the image.
 - Its directory must exist and be writable. A file that cannot be written
   leaves the login done and logs a warning.
-  [`--dry-run`](CONFIGURATION.md#dry-run) warns about a directory that does
+  [`--dry-run`](DEBUGGING.md#dry-run) warns about a directory that does
   not exist.
 - Several logins may share one file, each under a digest of the collector,
   the login and its destination, which change with the login: a login that
@@ -916,7 +916,7 @@ login at https://appliance.example/api/v2/login failed: the login was answered w
 What the server answered belongs to the operator: an identity provider's
 refusal may name the user, the client or the directory that it asked. It is
 in the exporter's log and, with
-[`--web.debug=full`](CONFIGURATION.md#debugging-collectors), in a debug
+[`--web.debug=full`](DEBUGGING.md#debugging-collectors), in a debug
 probe's report and on the [status page](ENDPOINTS.md#status-page). The
 caller of the probe gets only the status and where to find the rest:
 
@@ -944,7 +944,7 @@ token. A wrong password is therefore sent at every scrape, and a target that
 refuses every token with `401` is logged in to again at every scrape. Where
 the site locks an account after a few failed sign-ins, or limits them, give
 the collector
-[`failure_backoff`](CONFIGURATION.md#backing-off-from-failing-targets),
+[`failure_backoff`](FAILURES.md#backing-off-from-failing-targets),
 which counts a failed login as a failed scrape and keeps the next attempts
 away from the target, and from the login, for a while.
 
@@ -967,7 +967,7 @@ and never shows a value that it read.
   the probe or scrape that needed the token. A failed login, logged with the
   stage `login`, is exported with [OTLP logs](OTLP.md#the-exporters-own-log)
   like every log line.
-- A [debug probe](CONFIGURATION.md#debugging-collectors) lists each login
+- A [debug probe](DEBUGGING.md#debugging-collectors) lists each login
   request, marked `(login)`, before the request that it was made for. Its
   headers are shown like every request's, with a credential's value
   withheld, and its body is never shown. No login is shown when the token
@@ -976,7 +976,7 @@ and never shows a value that it read.
   static target and a fetch on the debug page use the kept token, and keep
   the one that their login gives for the following probes, but their logins
   are not counted in those self-metrics.
-- [`--dry-run`](CONFIGURATION.md#dry-run) lists the login under
+- [`--dry-run`](DEBUGGING.md#dry-run) lists the login under
   `request_policies`, with its header and prefix filled in, the files that
   its secrets are read from (never their content), and a field or endpoint
   parameter whose name looks like a credential's without its value. A
@@ -1025,7 +1025,7 @@ collector:
 - **The target** is labelled and hinted as the collector's request type
   names it: *URL* and `https://host:port` for `http`, *SSH host* and
   `host or host:22` for `sshfile`, *Name to resolve* and `example.com` for
-  `dns`, as the [debug page](CONFIGURATION.md#the-debug-page) lists them. It
+  `dns`, as the [debug page](DEBUGGING.md#the-debug-page) lists them. It
   is marked optional where the type may leave it out, and offered disabled,
   `none: leave it out`, for a `kubernetes` collector, which takes no target.
 - **A credential in the collector's configuration** (`basic_auth`,
@@ -1054,7 +1054,7 @@ waits forever. A credential left blank is not sent at all.
 
 When the exporter runs with `--web.debug` at `edit` or `full`, each
 collector also has a *Debug* link. It opens the
-[debug page](CONFIGURATION.md#the-debug-page) with the collector chosen and,
+[debug page](DEBUGGING.md#the-debug-page) with the collector chosen and,
 at `full`, the target entered in the form, to show the whole trip. Without
 the flag there is no link.
 
@@ -1065,7 +1065,7 @@ header is never asked to carry both.
 
 ### Debugging collectors
 
-`--web.debug` turns on [debugging](CONFIGURATION.md#debugging-collectors) at
+`--web.debug` turns on [debugging](DEBUGGING.md#debugging-collectors) at
 one of two levels. The difference between them is what a visitor of the
 exporter's pages is shown of the targets:
 
@@ -1123,7 +1123,7 @@ do is prevented from reaching further than that:
     every value whose key looks like a credential's, every path that a
     `*_file` key names and a URL's userinfo withheld, and with whatever looks
     like a credential in a Python script masked
-    ([The debug page](CONFIGURATION.md#the-debug-page)). It shows how the
+    ([The debug page](DEBUGGING.md#the-debug-page)). It shows how the
     collector is configured, not what it is configured with.
 - **Requests to anywhere.** A target is fetched, at `full` only, through a
   collector of the configuration in force (the one chosen, or the one the
@@ -1155,7 +1155,7 @@ do is prevented from reaching further than that:
 `--web.debug.dangerous` lifts the two rules above that restrict the
 playground to the response (no file of the server's, and no Python), and
 lets it make its own request
-([Dangerous debug mode](CONFIGURATION.md#dangerous-debug-mode)). With it,
+([Dangerous debug mode](DEBUGGING.md#dangerous-debug-mode)). With it,
 whoever can open the page runs code on the server:
 
 - A script runs in the workers' [sandbox](PYTHON.md), which prevents a

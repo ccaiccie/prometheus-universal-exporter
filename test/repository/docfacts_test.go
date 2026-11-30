@@ -120,31 +120,31 @@ func firstLine(text string) string {
 // request block may set: the request type's TargetFields.
 func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 	for _, page := range []struct{ doc, code string }{
-		{"docs/GRAPHITE.md", "internal/fetch/requesttype_graphite.go"},
-		{"docs/GRPC.md", "internal/fetch/requesttype_grpc.go"},
-		{"docs/LOCALFILE.md", "internal/fetch/requesttype_localfile.go"},
-		{"docs/SSHFILE.md", "internal/fetch/requesttype_sshfile.go"},
-		{"docs/S3FILE.md", "internal/fetch/requesttype_s3file.go"},
-		{"docs/REDIS.md", "internal/fetch/requesttype_redis.go"},
-		{"docs/TCP.md", "internal/fetch/requesttype_tcp.go"},
-		{"docs/LDAP.md", "internal/fetch/requesttype_ldap.go"},
-		{"docs/SSHEXEC.md", "internal/fetch/requesttype_sshexec.go"},
-		{"docs/NTP.md", "internal/fetch/requesttype_ntp.go"},
-		{"docs/ICMP.md", "internal/fetch/requesttype_icmp.go"},
-		{"docs/SNMP.md", "internal/fetch/requesttype_snmp.go"},
-		{"docs/SMTP.md", "internal/fetch/requesttype_smtp.go"},
-		{"docs/MODBUS.md", "internal/fetch/requesttype_modbus.go"},
-		{"docs/MQTT.md", "internal/fetch/requesttype_mqtt.go"},
-		{"docs/WEBSOCKET.md", "internal/fetch/requesttype_websocket.go"},
-		{"docs/FTP.md", "internal/fetch/requesttype_ftp.go"},
-		{"docs/IMAP.md", "internal/fetch/requesttype_imap.go"},
-		{"docs/POP3.md", "internal/fetch/requesttype_pop3.go"},
-		{"docs/RADIUS.md", "internal/fetch/requesttype_radius.go"},
-		{"docs/WHOIS.md", "internal/fetch/requesttype_whois.go"},
-		{"docs/SIP.md", "internal/fetch/requesttype_sip.go"},
-		{"docs/AMQP.md", "internal/fetch/requesttype_amqp.go"},
-		{"docs/NATS.md", "internal/fetch/requesttype_nats.go"},
-		{"docs/KAFKA.md", "internal/fetch/requesttype_kafka.go"},
+		{"docs/GRAPHITE.md", "internal/fetch/graphite/graphite.go"},
+		{"docs/GRPC.md", "internal/fetch/grpc/grpc.go"},
+		{"docs/LOCALFILE.md", "internal/fetch/localfile/localfile.go"},
+		{"docs/SSHFILE.md", "internal/fetch/sshfile/sshfile.go"},
+		{"docs/S3FILE.md", "internal/fetch/s3file/s3file.go"},
+		{"docs/REDIS.md", "internal/fetch/redis/redis.go"},
+		{"docs/TCP.md", "internal/fetch/tcp/tcp.go"},
+		{"docs/LDAP.md", "internal/fetch/ldap/ldap.go"},
+		{"docs/SSHEXEC.md", "internal/fetch/sshexec/sshexec.go"},
+		{"docs/NTP.md", "internal/fetch/ntp/ntp.go"},
+		{"docs/ICMP.md", "internal/fetch/icmp/icmp.go"},
+		{"docs/SNMP.md", "internal/fetch/snmp/snmp.go"},
+		{"docs/SMTP.md", "internal/fetch/smtp/smtp.go"},
+		{"docs/MODBUS.md", "internal/fetch/modbus/modbus.go"},
+		{"docs/MQTT.md", "internal/fetch/mqtt/mqtt.go"},
+		{"docs/WEBSOCKET.md", "internal/fetch/websocket/websocket.go"},
+		{"docs/FTP.md", "internal/fetch/ftp/ftp.go"},
+		{"docs/IMAP.md", "internal/fetch/imap/imap.go"},
+		{"docs/POP3.md", "internal/fetch/pop3/pop3.go"},
+		{"docs/RADIUS.md", "internal/fetch/radius/radius.go"},
+		{"docs/WHOIS.md", "internal/fetch/whois/whois.go"},
+		{"docs/SIP.md", "internal/fetch/sip/sip.go"},
+		{"docs/AMQP.md", "internal/fetch/amqp/amqp.go"},
+		{"docs/NATS.md", "internal/fetch/nats/nats.go"},
+		{"docs/KAFKA.md", "internal/fetch/kafka/kafka.go"},
 	} {
 		text := read(t, page.doc)
 		_, section, ok := strings.Cut(text, "\n## Static targets\n")
@@ -321,7 +321,12 @@ func TestEveryRequestSpanAttributeIsInTheOTLPDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact := regexp.MustCompile(`\b(?:int|bool|name|double)Fact\("([a-z_.]+)"`)
+	within, err := filepath.Glob("internal/fetch/*/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, within...)
+	fact := regexp.MustCompile(`\b(?:Int|Bool|Name|Double)Fact\("([a-z_.]+)"`)
 	docs := read(t, "docs/OTLP.md")
 	found := 0
 	for _, file := range files {

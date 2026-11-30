@@ -29,11 +29,7 @@ func get(server *Server, method, target, acceptEncoding string) *httptest.Respon
 }
 
 func TestProbeMetricsAndSelfMetricsAreGzippedWhenAccepted(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server, _ := newCacheTestServer(t, testutil.Collector("app", "text"))
 	probe := "/probe?collector=app&target=" + url.QueryEscape(target.URL)
 	for _, path := range []string{probe, "/self-metrics"} {
@@ -258,11 +254,7 @@ func TestTheExportersOwnBasicUsernameWithAColonIsRefused(t *testing.T) {
 // target's exposition through.
 func passThroughServer(t *testing.T, exposition string) (server *Server, probe string) {
 	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte(exposition))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "text/plain; version=0.0.4", exposition)
 	c := testutil.Collector("pass", "")
 	c.Transform.Type, c.Metrics, c.Limits.MaxResponseBytes, c.Limits.MaxMetrics = "prometheus", nil, 64<<20, 100000
 	server, _ = newCacheTestServer(t, c)

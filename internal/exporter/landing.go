@@ -23,7 +23,7 @@ const landingDocs = "https://github.com/eenchev/prometheus-universal-exporter"
 
 // pageStyle is the pages' shared stylesheet (pagekit.Style), with the
 // style of a cell's long text (longtext.go).
-const pageStyle = pagekit.Style + longStyle
+var pageStyle = pagekit.Style + longStyle
 
 // landingChanges is a row of the landing page's table of what the last
 // reload changed: what of, how, how many, the names it gives and how many
@@ -36,16 +36,7 @@ type landingChanges struct {
 
 // landingStyle is the landing page's own: the table of what the last reload
 // changed, a list a row, laid out as the status page's tables are.
-const landingStyle = `
-.scroll { overflow-x: auto; }
-table.changes { border-collapse: collapse; width: 100%; font-size: 14px; }
-table.changes th, table.changes td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-table.changes th { background: var(--panel); white-space: nowrap; }
-table.changes td.num, table.changes th.num { text-align: right; }
-table.changes td.what { white-space: nowrap; }
-table.changes td.names code { display: inline-block; margin: 0 4px 4px 0; }
-table.changes .more { color: var(--muted); white-space: nowrap; }
-`
+var landingStyle = pageFile("landing.css")
 
 // pagePolicy is the pages' Content-Security-Policy (pagekit.Policy).
 const pagePolicy = pagekit.Policy
@@ -116,70 +107,7 @@ type landingPage struct {
 	Docs        string
 }
 
-var landingTemplate = pageTemplate("landing", `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prometheus Universal Exporter</title>
-`+pageIcon+"\n"+themeHead+`
-<style>`+pageStyle+landingStyle+`</style>
-</head>
-<body>
-<main>
-{{template "chrome" .Chrome}}
-<h1>Prometheus Universal Exporter</h1>
-<p class="meta">Version {{.Version}}, revision {{.Revision}}, {{.GoVersion}}</p>
-
-<h2>Collectors</h2>
-<p>{{.Collectors}} collector{{if ne .Collectors 1}}s{{end}} loaded. <a href="collectors">Probe a target through one</a>, with the parameters and credentials it takes.{{if .Debug}} Write or debug one on the <a href="debug">debug page</a>.{{end}} <a href="{{.StatusHref}}">See how the recent probes went</a>.</p>
-{{- if .StaticTargets}}
-
-<h2>Static targets</h2>
-<p>{{.StaticTargets}} static target{{if ne .StaticTargets 1}}s{{end}}, scraped by the exporter on their own intervals and served at <a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a>{{if .StaticTargetsViaOTLP}}; {{.StaticTargetsViaOTLP}} also exported over OTLP{{end}}. <a href="{{.StatusHref}}">See how each one's last scrape went</a>.</p>
-{{- end}}
-
-<h2>Configuration</h2>
-{{- if .Reloaded}}
-{{- if .ReloadLists}}
-<p>Last reloaded at {{.ReloadedAt}}. It changed:</p>
-<div class="scroll"><table class="changes">
-<thead><tr><th scope="col">What</th><th scope="col">Change</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
-<tbody>
-{{- range .ReloadLists}}
-<tr><td class="what">{{.What}}</td><td>{{.How}}</td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<span class="more">and {{.More}} more</span>{{end}}</td></tr>
-{{- end}}
-</tbody>
-</table></div>
-{{- else}}
-<p>Last reloaded at {{.ReloadedAt}}: {{.ReloadChanges}}.</p>
-{{- end}}
-{{- else}}
-<p>Not reloaded since the exporter started.</p>
-{{- end}}
-
-<h2>Endpoints</h2>
-<ul class="links">
-<li><a href="collectors">/collectors</a> — the collectors, and a form to probe through each</li>
-{{- if .Debug}}
-<li><a href="debug">/debug</a> — run a collector and see each stage of its trip and the series it gives</li>
-{{- end}}
-<li><code>/probe?collector=&lt;name&gt;&amp;target=&lt;target&gt;</code> — scrape a target through a collector</li>
-<li><a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a> — the static targets' latest results</li>
-<li><a href="{{.StatusHref}}">{{.StatusPath}}</a> — the status page: each static target's last scrape, its result, its error and whether it is backing off, and the recent probes of each collector and target; <code>?format=json</code> as JSON</li>
-<li><a href="{{.SelfMetricsHref}}">{{.SelfMetricsPath}}</a> — the exporter's own metrics</li>
-<li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness</li>
-{{- if .Lifecycle}}
-<li><code>POST /-/reload</code> or <code>PUT /-/reload</code> — reload the configuration</li>
-{{- end}}
-</ul>
-
-<h2>Documentation</h2>
-<p><a href="{{.Docs}}">{{.Docs}}</a></p>
-</main>
-</body>
-</html>
-`)
+var landingTemplate = pageTemplate("landing", page("landing.html"))
 
 func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 	cfg, file := s.manager.InForce()

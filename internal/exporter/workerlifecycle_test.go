@@ -37,7 +37,7 @@ import (
 func TestScriptDurationIsRecorded(t *testing.T) {
 	requirePython(t)
 	holdScriptsToTheirTimeout(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	slow := pythonCollector("timed_script", "import time\ntime.sleep(0.05)\nmetric(name=\"v\", value=1)\n")
 	const timeout = 250 * time.Millisecond
 	stopped := pythonCollector("stopped_script", "while True:\n    pass\n")
@@ -79,7 +79,7 @@ func TestScriptDurationIsRecorded(t *testing.T) {
 // busy with it when it finishes; workers of scripts it kept are untouched.
 func TestAReloadStopsTheWorkersOfChangedScripts(t *testing.T) {
 	requirePython(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
 	changedName, keptName, busyName := "reload_changed", "reload_kept", "reload_busy"
@@ -175,7 +175,7 @@ func TestFailuresAreCountedByKind(t *testing.T) {
 	requirePython(t)
 	// The answer is over the least response limit a collector may have,
 	// 1KiB, which kind_large is held to, and within kind_missing's.
-	target := textTarget(t, "value=42\n"+strings.Repeat("# padding\n", 200))
+	target := servedTarget(t, "text/plain", "value=42\n"+strings.Repeat("# padding\n", 200))
 	misleading := pythonCollector("kind_script", `raise ValueError("value is missing and the response size exceeds limit")`)
 	missing := testutil.Collector("kind_missing", "text")
 	missing.Metrics[0].Expression = `absent=(\d+)`

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/redis"
 	"github.com/eenchev/prometheus-universal-exporter/internal/redistest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -35,7 +36,7 @@ func TestARedisCollectorDecodesJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := cfg.Collectors[0]
-	command := c.Request.Own.(fetch.RedisConfig).Commands[0].Command
+	command := c.Request.Own.(redis.RedisConfig).Commands[0].Command
 	if c.Decoder.Type != "json" || strings.Join(command, " ") != "ZCOUNT events 0 100" || len(cfg.Warnings) != 0 {
 		t.Errorf("decoder %q, command %q, warnings %q", c.Decoder.Type, command, cfg.Warnings)
 	}

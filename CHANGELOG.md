@@ -16,7 +16,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- Building the image yourself needs BuildKit, `docker build`'s builder since
+  Docker 23; the legacy builder (`DOCKER_BUILDKIT=0`) can no longer build it.
+  A rebuild after a change to the sources recompiles only the packages that
+  changed, and a change outside them (the docs, the tests, the chart)
+  rebuilds nothing.
 
 ### New
 
@@ -170,7 +174,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   transform. The new `response.csv.comment` leaves out the lines that begin
   with a character, such as the `#` of the annotation lines, and reads the
   header that annotated CSV writes again for a later table. See
-  [Querying InfluxDB](docs/CONFIGURATION.md#querying-influxdb).
+  [Querying InfluxDB](docs/DECODERS.md#querying-influxdb).
 - **Getting started and How do I….** [Getting started](docs/GETTING-STARTED.md)
   takes you from nothing to Prometheus scraping a first metric in about 15
   minutes, and [How do I…](docs/HOW-DO-I.md) finds the page of the
@@ -248,7 +252,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   reads the probe's parameters by name, as in
   `items: .queues[] | select(.name == $params.queue)`, so one collector
   answers for the queue, tenant or region each probe asks about.
-- **[`labels_from`](docs/CONFIGURATION.md#labels-from-an-object)** gives a
+- **[`labels_from`](docs/METRICS.md#labels-from-an-object)** gives a
   series a label for each key of an object the response holds, as
   `labels_from: .metadata.labels` does for a Kubernetes object's labels,
   where the names cannot be listed beforehand.
@@ -256,7 +260,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   documents, such as a stream of manifests, as a list of them, where a
   second document was always refused.
 - jq and yq expressions have the names of jq that the engine left out, so a
-  [program written for jq](docs/CONFIGURATION.md#programs-written-for-jq)
+  [program written for jq](docs/METRICS.md#programs-written-for-jq)
   loads as it is: `debug`, `stderr`, `input_line_number`, `input_filename`,
   `toarray`, `have_literal_numbers`, `have_decnum`, and the formats
   `@base32` and `@base32d`.
@@ -291,7 +295,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   key. The registry is the one IANA names for the top-level domain, or
   `whois_server`. Cache it for hours: registries limit how often they are
   asked.
-- **[`decoder.type: protobuf`](docs/CONFIGURATION.md#protobuf-responses)**
+- **[`decoder.type: protobuf`](docs/DECODERS.md#protobuf-responses)**
   reads a body that is one protobuf message, described by `.proto` files
   or a descriptor set as a `grpc` request's are, and hands it to `jq`, `yq`
   or `python` as the JSON a `grpc` answer is. It is in every build that
@@ -333,16 +337,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `metric(...)` takes a `Decimal`, a `Fraction` or a numpy number as a
   value, a `datetime` with a time zone as a `timestamp`, and `bytes` as a
   label value.
-- [`labels_from`](docs/CONFIGURATION.md#labels-from-an-object) works on a
+- [`labels_from`](docs/METRICS.md#labels-from-an-object) works on a
   rule without `items` too, where its object's keys are labels of every
   series of the rule.
 - jq's `debug` and `stderr` show their values in a
-  [debug probe's report](docs/CONFIGURATION.md#programs-written-for-jq)
+  [debug probe's report](docs/METRICS.md#programs-written-for-jq)
   and on the debug page, with the rule and the expression, so what an
   expression makes part of the way can be seen without rewriting the rule.
 - The configuration guide says which unquoted YAML scalars read as numbers
   (`017` as 15, `1.10` as 1.1) and what to do about a label made of one.
-- A [debug probe's report](docs/CONFIGURATION.md#debug-probes) says what
+- A [debug probe's report](docs/DEBUGGING.md#debug-probes) says what
   the transform took of memory beside its limit: what a `jq` or `yq`
   transform's expressions held at their most, and the most address space a
   Python script's worker has had. A limit is set from that.
@@ -378,11 +382,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   user and a password or a token, and turns to TLS when the server
   requires it or the target says `tls://`. Build it with
   `OPT_IN_REQUEST_TYPES=nats`; it adds no dependency.
-- **[`decoder.type: influx`](docs/CONFIGURATION.md#influxdb-line-protocol)**
+- **[`decoder.type: influx`](docs/DECODERS.md#influxdb-line-protocol)**
   reads InfluxDB line protocol, as Telegraf writes it to a file, into a
   list of points for `jq`, `yq` and `python`: each with its measurement,
   its tags, its fields by their types and its timestamp.
-- **[`value_map_file`](docs/CONFIGURATION.md#mapping-text-to-values-and-scaling-them)**
+- **[`value_map_file`](docs/METRICS.md#mapping-text-to-values-and-scaling-them)**
   reads a rule's or a label's value map from a YAML or JSON file, so a long
   table of codes and their names is written once and shared by rules;
   entries of the `value_map` beside it win, and an edit of the file reloads
@@ -438,7 +442,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `stale_if_error` lasts, so a revoked token went on reading what it was
   given before. Those probes, and a static target's scrapes, now fail as
   the refusal did
-  ([Serving the last good result](docs/CONFIGURATION.md#serving-the-last-good-result-when-the-target-fails)).
+  ([Serving the last good result](docs/RUNNING.md#serving-the-last-good-result-when-the-target-fails)).
 - `denied_targets` and the default refusal of the cloud metadata service
   did not hold for an IPv4 address written as a NAT64 gateway reaches it:
   on an IPv6-only network with one, `64:ff9b::a00:1` reached `10.0.0.1`
@@ -507,7 +511,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   that calls itself, or a list of tens of millions, took memory until the
   kernel ended the exporter, and every collector's scrapes with it: the
   probe's time bounded how long it ran, and nothing how much it held. It is
-  now stopped at [`limits.max_expression_memory`](docs/CONFIGURATION.md#memory).
+  now stopped at [`limits.max_expression_memory`](docs/RUNNING.md#memory).
 - A help text a Python script gave only a later series of a metric was
   left out, since a metric's help is written with its first series. Every
   series of the name now has it.
@@ -737,7 +741,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   ([Metadata alone](docs/KUBERNETES.md#metadata-alone)).
 - `parse_quantity`, in jq, yq and Python, reads a Kubernetes quantity in its
   base unit: `250m` is 0.25, `2Gi` 2147483648
-  ([Value-parsing helpers](docs/CONFIGURATION.md#value-parsing-helpers)).
+  ([Value-parsing helpers](docs/METRICS.md#value-parsing-helpers)).
 - A `kubernetes` collector's page answered `429 Too Many Requests` is asked
   for again, up to three times, after the wait its `Retry-After` asks for,
   within the scrape's time; a listing whose `continue` token expired goes
@@ -816,7 +820,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `decoder.type: binary` reads a binary answer by the layout of
   `response.binary`, integers, floats, strings and lists of them, into a
   document jq, yq and Python read by the fields' names
-  ([Binary answers](docs/CONFIGURATION.md#binary-answers)).
+  ([Binary answers](docs/DECODERS.md#binary-answers)).
 - Weighted allocation: a target's `weight`, a static target file's or a
   probe targets file's `default_weight`, a `discovered_targets` entry's or
   a probe job's `weight`, and `weight_label`, a discovery label whose value
@@ -963,7 +967,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `--dry-run` read the `tls` files of an `http` or `graphite` static
   target's own block, but not those of the collector's block, nor of a
   login's own `tls`. It now reads them too, and warns of one a request or a
-  login would fail on ([Dry run](docs/CONFIGURATION.md#dry-run)).
+  login would fail on ([Dry run](docs/DEBUGGING.md#dry-run)).
 - A pagination `next`, `items` or login `token` / `expires_in` jq
   expression that never ended, or gave values without end, held its trip,
   its slots and a CPU for ever; it now ends at the trip's (or login's)
@@ -993,7 +997,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   ([Logging](docs/LOGGING.md#repeated-failures)). A debug report and the
   debug page showed a redirect's `Location`, and `Content-Location`,
   `Refresh` and `Link`, as they came; their URL is now masked as a request
-  line's is ([Debug probes](docs/CONFIGURATION.md#debug-probes)).
+  line's is ([Debug probes](docs/DEBUGGING.md#debug-probes)).
 - An answer `101 Switching Protocols`, as a WebSocket endpoint gives an
   `http` collector that asks for the upgrade, had what followed it on the
   connection, the WebSocket's frames, read as its body until the probe's
@@ -1153,14 +1157,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   as failed, where without the key it is a success; a failed probe's trace
   has the stage as its `error.type`, not a status; static targets, which have
   `http_exporter_target_up`, are not changed
-  ([Reporting failed probes as metrics](docs/CONFIGURATION.md#reporting-failed-probes-as-metrics)).
+  ([Reporting failed probes as metrics](docs/FAILURES.md#reporting-failed-probes-as-metrics)).
 - `decoder.type: none` reads no body: jq and yq rules read `null` with
   `$status` and `$headers`, and a Python script's `data` is `None`, so an
   uptime check with `method: HEAD` no longer reads an empty or HTML body as
   YAML to get at the status, and a body that is no document fails nothing.
   A `regex`, `csv`, `css`, `xpath` or `prometheus` transform, and
   `response.charset`, are refused beside it
-  ([No decoder](docs/CONFIGURATION.md#no-decoder)).
+  ([No decoder](docs/DECODERS.md#no-decoder)).
 - `request.accept_status: [any]` accepts every status from 100 to 599, so
   an uptime check decodes whatever the target answers and its rules compare
   `$status`, instead of listing `["1xx", "2xx", "3xx", "4xx", "5xx"]`; it is

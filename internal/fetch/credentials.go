@@ -14,13 +14,13 @@ import (
 // bearer_token_file, mean the same for every type that sends them: an
 // Authorization header over HTTP, the authorization metadata over gRPC.
 
-// collectorAuthorization is requestAuthorization for a request that also
+// CollectorAuthorization is RequestAuthorization for a request that also
 // carries forwarded headers: a static target's own, or those a probe
 // forwards. An Authorization among them is sent instead of the collector's,
 // so the collector's is not built at all. A static target with its own
 // credential must not fail because the collector's credential file, which
 // it never sends, is missing or empty.
-func collectorAuthorization(c *model.Collector, forwarded ...http.Header) (string, error) {
+func CollectorAuthorization(c *model.Collector, forwarded ...http.Header) (string, error) {
 	for _, headers := range forwarded {
 		for name, values := range headers {
 			if len(values) > 0 && strings.EqualFold(name, "Authorization") {
@@ -28,7 +28,7 @@ func collectorAuthorization(c *model.Collector, forwarded ...http.Header) (strin
 			}
 		}
 	}
-	return requestAuthorization(c)
+	return RequestAuthorization(c)
 }
 
 // CheckBasicUsername refuses a Basic credential's username that holds a
@@ -45,10 +45,10 @@ func CheckBasicUsername(username string) error {
 	return nil
 }
 
-// requestAuthorization is the Authorization value a collector's credential
+// RequestAuthorization is the Authorization value a collector's credential
 // keys make, or "" when it sets none. Credential files are read on every
 // call, so a rotated secret is picked up at the next request.
-func requestAuthorization(c *model.Collector) (string, error) {
+func RequestAuthorization(c *model.Collector) (string, error) {
 	var username, password string
 	if c.Request.BasicAuth != nil {
 		username, password = c.Request.BasicAuth.Username, c.Request.BasicAuth.Password

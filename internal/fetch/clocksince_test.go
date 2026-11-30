@@ -47,7 +47,7 @@ func TestALastSuccessPlaceholderStartsFromTheLastSuccess(t *testing.T) {
 	}
 	// In a body, the last success follows the name directly, as an
 	// offset does.
-	found, err := parsePlaceholders("request.body", `{"from": {{unix_ms~last_success(-1h)|number}}}`, false, true)
+	found, err := ParsePlaceholders("request.body", `{"from": {{unix_ms~last_success(-1h)|number}}}`, false, true)
 	if err != nil || len(found) != 1 || found[0].Clock == nil || !found[0].Clock.since {
 		t.Fatalf("found %+v, %v", found, err)
 	}

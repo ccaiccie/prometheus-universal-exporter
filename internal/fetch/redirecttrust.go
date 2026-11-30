@@ -105,7 +105,7 @@ func redirectBodyHeader(name string) bool {
 // and Cookie once a hop left the first host's domain, without the body's
 // headers once a hop dropped the body, and with a Referer.
 func settleRedirect(ctx context.Context, req *http.Request, via []*http.Request) redirectHop {
-	guard, ok := ctx.Value(policyGuardKey{}).(*policyGuard)
+	guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard)
 	if !ok || len(via) == 0 {
 		return redirectHop{}
 	}
@@ -263,7 +263,7 @@ func (e *redirectRefusedError) Error() string {
 // (statusNote), or "" when it was sent them all. It is called only for a
 // response that a redirect led to.
 func redirectWithheldFrom(ctx context.Context) string {
-	guard, ok := ctx.Value(policyGuardKey{}).(*policyGuard)
+	guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard)
 	if !ok {
 		return ""
 	}
@@ -288,11 +288,11 @@ func redirectWithheldFrom(ctx context.Context) string {
 //     request line a proxy reads. So no tidied form says where it leads. It
 //     is left as written with ascii false, and matches no entry of the list.
 //
-// ok is false for a host the policy refuses (canonicalHost), as it refuses
+// ok is false for a host the policy refuses (CanonicalHost), as it refuses
 // every host with such a character. It is nobody's origin, and nothing is
 // sent to it.
 func wireHost(host string) (wire string, ascii, ok bool) {
-	_, err := canonicalHost(host)
+	_, err := CanonicalHost(host)
 	if strings.IndexFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
 		return host, false, err == nil
 	}

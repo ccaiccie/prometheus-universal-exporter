@@ -20,7 +20,7 @@ import (
 // one whose error is short.
 func longErrorServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	long := textTarget(t, "value=<script>alert(1)</script>"+strings.Repeat(" and more of the page", 20)+"\n")
+	long := servedTarget(t, "text/plain", "value=<script>alert(1)</script>"+strings.Repeat(" and more of the page", 20)+"\n")
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "nope", http.StatusInternalServerError)
 	}))

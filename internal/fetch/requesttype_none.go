@@ -7,5 +7,5 @@ package fetch
 // validation, so the build fails instead, on the undefined name below.
 //
 // When a request type is added, its tag joins the constraint above; a test
-// keeps the constraint and knownRequestTypes in step.
+// keeps the constraint and KnownRequestTypes in step.
 var _ = select_request_types_needs_at_least_one_request_type_tag

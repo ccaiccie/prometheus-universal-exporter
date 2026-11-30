@@ -108,7 +108,7 @@ lint-sql-drivers: lint-version
 # the drivers' own tests of how a connection is configured are in files
 # built only with them. Once and without -race.
 test-sql-drivers:
-	tags="$$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$$tags" ./internal/fetch/
+	tags="$$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$$tags" ./internal/fetch/sql/
 
 # What ci.yml's build step of the opt-in request types runs: every package
 # vetted and built with every type of the default build and every opt-in
@@ -125,25 +125,29 @@ build-opt-in-types:
 lint-opt-in-types: lint-version
 	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$$tags"
 
-# golangci-lint over each request type's build on its own, as ci.yml's
-# request-types matrix runs it, a job for each type: a helper a one-type
-# build leaves unused, such as one in an untagged file only another type's
-# tests call, is reported by no lint of a build with every type. A test
-# keeps the loop naming every type in the tree.
+# golangci-lint's unused check over each request type's build on its own, as
+# ci.yml's request-types matrix runs it, a job for each type: a helper a
+# one-type build leaves unused, such as one in an untagged file only another
+# type's tests call, is reported by no lint of a build with every type. The
+# other linters see the same code in the lint of the builds with every type,
+# so each type's build is checked for what only it can show: that it
+# compiles, and what it leaves unused. A test keeps the loop naming every
+# type in the tree.
 lint-request-types: lint-version
 	@set -e; for type in amqp dns ftp graphite grpc http icmp imap kafka kubernetes ldap localfile modbus mqtt nats ntp pop3 radius redis s3file sip smtp snmp sql sshexec sshfile tcp tlscert websocket whois; do \
 		tags="$$(sh tools/request-type-tags.sh "$$type")"; \
-		echo "golangci-lint run --build-tags $$tags"; \
-		golangci-lint run --build-tags "$$tags"; \
+		echo "golangci-lint run --enable-only unused --build-tags $$tags"; \
+		golangci-lint run --enable-only unused --build-tags "$$tags"; \
 	done
 
-# The internal/fetch and repository tests of the build with every opt-in
-# request type, as ci.yml runs them: the opt-in types' tests beside the
+# The tests of internal/fetch, of the request types that are packages
+# within it, and of the repository, of the build with every opt-in request
+# type, as ci.yml runs them: the opt-in types' tests beside the
 # default build's, and their documentation's examples and schema rows,
 # which a build of one type's tests reach only through make. Once and
 # without -race.
 test-opt-in-types:
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/...
 
 # Opt-in: the sql request type against real databases, which the
 # PUE_TEST_POSTGRES, PUE_TEST_MYSQL and PUE_TEST_SQLSERVER variables name
@@ -151,7 +155,7 @@ test-opt-in-types:
 # variable is skipped. ci.yml's sql-live job, which ran it against service
 # containers, is commented out for now. See docs/DEVELOPMENT.md.
 test-sql-live:
-	go test -count=1 -run TestLiveSQL -v ./internal/fetch/
+	go test -count=1 -run TestLiveSQL -v ./internal/fetch/sql/
 
 # The quick tier, for while a change is being written: one run, without the
 # race detector, and without the tests tier.Slow marks (a second or more
@@ -287,12 +291,12 @@ precommit: fmt-check lint gopls-check vet
 
 # Known vulnerabilities the code reaches. For reference, like the CI workflow,
 # and not part of `make ci`. What is scanned is what ships and what the
-# workflows run: the exporter and the repository's tools, each with all it
-# imports. The packages only tests use, such as the stand-in gRPC server of
+# workflows run: the exporter, its request types and the repository's
+# tools, each with all it imports. The packages only tests use, such as the stand-in gRPC server of
 # internal/grpctest, are left out: a vulnerability only a test can reach is
 # none of the exporter's. A test keeps the packages equal to the workflow's
 # and the list of what is left out complete.
-VULNCHECK_PACKAGES := . ./cmd/... ./tools/...
+VULNCHECK_PACKAGES := . ./cmd/... ./tools/... ./internal/fetch/...
 
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) $(VULNCHECK_PACKAGES)

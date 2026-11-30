@@ -11,7 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// htmlExpectation is one line of what docs/CONFIGURATION.md tells a reader
+// htmlExpectation is one line of what docs/METRICS.md tells a reader
 // to expect of HTML ("Reading HTML: what to expect"): a small page in the
 // shape the line speaks of, the rules of a css or an xpath collector that
 // reads it, written as a configuration file holds them, and what comes of

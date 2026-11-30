@@ -689,10 +689,10 @@
           },
           "cache": {
             "additionalProperties": false,
-            "description": "The collector's response cache. See docs/CONFIGURATION.md#response-caching.",
+            "description": "The collector's response cache. See docs/RUNNING.md#response-caching.",
             "properties": {
               "revalidate": {
-                "description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/CONFIGURATION.md#revalidating-expired-responses.",
+                "description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/RUNNING.md#revalidating-expired-responses.",
                 "type": "boolean"
               },
               "stale_if_error": {
@@ -753,7 +753,7 @@
             "type": "object"
           },
           "derived": {
-            "description": "Series computed from the collector's own series once its transform made them, in order, so an entry may read an earlier one: a sum, a difference or a ratio, such as a hit ratio of hits and misses. See docs/CONFIGURATION.md#derived-series.",
+            "description": "Series computed from the collector's own series once its transform made them, in order, so an entry may read an earlier one: a sum, a difference or a ratio, such as a hit ratio of hits and misses. See docs/METRICS.md#derived-series.",
             "items": {
               "additionalProperties": false,
               "allOf": [
@@ -943,7 +943,7 @@
           },
           "failure_backoff": {
             "additionalProperties": false,
-            "description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/CONFIGURATION.md#backing-off-from-failing-targets.",
+            "description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/FAILURES.md#backing-off-from-failing-targets.",
             "properties": {
               "after": {
                 "description": "How many consecutive failed scrapes of a target start the backoff. At least 1; defaults to 3.",
@@ -1181,7 +1181,7 @@
           },
           "lint": {
             "additionalProperties": false,
-            "description": "The metric lint: advice --dry-run and the debug report give about the series the collector makes, which never fails anything. See docs/CONFIGURATION.md#metric-lint.",
+            "description": "The metric lint: advice --dry-run and the debug report give about the series the collector makes, which never fails anything. See docs/DEBUGGING.md#metric-lint.",
             "properties": {
               "ignore": {
                 "description": "The ids of the lint rules whose advice is not given for this collector.",
@@ -1205,7 +1205,7 @@
             "type": "integer"
           },
           "metric_name_validation_scheme": {
-            "description": "Prometheus's setting of the name: legacy, the default, holds metric and label names to letters, digits, _ and, for metrics, :, a name outside them handled by name_escaping; utf8 takes any UTF-8 name, as Prometheus 3 does, and each answer writes it as its scraper's Accept asks, quoted for escaping=allow-utf-8 and escaped otherwise. See docs/CONFIGURATION.md#utf-8-names.",
+            "description": "Prometheus's setting of the name: legacy, the default, holds metric and label names to letters, digits, _ and, for metrics, :, a name outside them handled by name_escaping; utf8 takes any UTF-8 name, as Prometheus 3 does, and each answer writes it as its scraper's Accept asks, quoted for escaping=allow-utf-8 and escaped otherwise. See docs/METRICS.md#utf-8-names.",
             "enum": [
               "legacy",
               "utf8",
@@ -1526,7 +1526,7 @@
             "type": "string"
           },
           "name_escaping": {
-            "description": "What to do with a metric or label name that is not a classic Prometheus name, such as http.server.duration: fail the scrape (the default), replace what a classic name may not have with underscores, or use Prometheus's reversible values encoding (U__…). A name the collector writes itself, a rule's or a label's, is held to the same when the configuration loads: refused under fail, exported escaped under the other two. See docs/CONFIGURATION.md#utf-8-names.",
+            "description": "What to do with a metric or label name that is not a classic Prometheus name, such as http.server.duration: fail the scrape (the default), replace what a classic name may not have with underscores, or use Prometheus's reversible values encoding (U__…). A name the collector writes itself, a rule's or a label's, is held to the same when the configuration loads: refused under fail, exported escaped under the other two. See docs/METRICS.md#utf-8-names.",
             "enum": [
               "fail",
               "underscores",
@@ -1536,7 +1536,7 @@
             "type": "string"
           },
           "report_failures": {
-            "description": "Answer a failed probe 200 with series saying so instead of 502: http_exporter_probe_success 0, http_exporter_probe_elapsed_seconds and http_exporter_probe_failed_stage{stage} 1, and a successful one with its series, http_exporter_probe_success 1 and http_exporter_probe_elapsed_seconds. The collector's rules may not produce those names. Static targets are not changed by it. Defaults to false. See docs/CONFIGURATION.md#reporting-failed-probes-as-metrics.",
+            "description": "Answer a failed probe 200 with series saying so instead of 502: http_exporter_probe_success 0, http_exporter_probe_elapsed_seconds and http_exporter_probe_failed_stage{stage} 1, and a successful one with its series, http_exporter_probe_success 1 and http_exporter_probe_elapsed_seconds. The collector's rules may not produce those names. Static targets are not changed by it. Defaults to false. See docs/FAILURES.md#reporting-failed-probes-as-metrics.",
             "type": "boolean"
           },
           "request": {
@@ -7921,7 +7921,7 @@
             "properties": {
               "binary": {
                 "additionalProperties": false,
-                "description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/CONFIGURATION.md#binary-answers.",
+                "description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers.",
                 "properties": {
                   "byte_order": {
                     "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little.",
@@ -8002,7 +8002,7 @@
                 "type": "object"
               },
               "charset": {
-                "description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/CONFIGURATION.md#character-encodings.",
+                "description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/DECODERS.md#character-encodings.",
                 "type": [
                   "string",
                   "number",
@@ -8179,7 +8179,7 @@
               },
               "protobuf": {
                 "additionalProperties": false,
-                "description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/CONFIGURATION.md#protobuf-responses.",
+                "description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses.",
                 "properties": {
                   "message": {
                     "description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required.",
@@ -8283,7 +8283,7 @@
                     "boolean"
                   ]
                 },
-                "description": "Constant labels given to every metric the collector exports, over a label of the same name a rule gave. A value written \"\" is the label left out. Values may contain {{param_name}} placeholders, filled from the probe's parameters. See docs/CONFIGURATION.md#collector-wide-labels.",
+                "description": "Constant labels given to every metric the collector exports, over a label of the same name a rule gave. A value written \"\" is the label left out. Values may contain {{param_name}} placeholders, filled from the probe's parameters. See docs/METRICS.md#collector-wide-labels.",
                 "type": "object"
               },
               "libraries": {
@@ -8419,10 +8419,10 @@
       "properties": {
         "cache": {
           "additionalProperties": false,
-          "description": "The collector's response cache. See docs/CONFIGURATION.md#response-caching.",
+          "description": "The collector's response cache. See docs/RUNNING.md#response-caching.",
           "properties": {
             "revalidate": {
-              "description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/CONFIGURATION.md#revalidating-expired-responses.",
+              "description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/RUNNING.md#revalidating-expired-responses.",
               "type": "boolean"
             },
             "stale_if_error": {
@@ -8489,7 +8489,7 @@
         },
         "failure_backoff": {
           "additionalProperties": false,
-          "description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/CONFIGURATION.md#backing-off-from-failing-targets.",
+          "description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/FAILURES.md#backing-off-from-failing-targets.",
           "properties": {
             "after": {
               "description": "How many consecutive failed scrapes of a target start the backoff. At least 1; defaults to 3.",

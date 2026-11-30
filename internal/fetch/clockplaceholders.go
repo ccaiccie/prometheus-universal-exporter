@@ -87,8 +87,8 @@ func clockFormatNames() []string {
 	return names
 }
 
-// clockNow is the clock a placeholder reads, set by tests.
-var clockNow = time.Now
+// ClockNow is the clock a placeholder reads, set by tests.
+var ClockNow = time.Now
 
 // clockSample is the moment a clock placeholder stands for when the
 // configuration is checked (clockPlaceholder.sample). It gives a value of
@@ -106,7 +106,7 @@ type ScrapeClock struct {
 // NewScrapeClock is a trip's clock, read now, with since the last success
 // known, zero for none.
 func NewScrapeClock(since time.Time) ScrapeClock {
-	return ScrapeClock{Now: clockNow(), Since: since}
+	return ScrapeClock{Now: ClockNow(), Since: since}
 }
 
 type scrapeClockKey struct{}
@@ -167,7 +167,7 @@ func scrapeClockOf(params map[string]string) ScrapeClock {
 	}
 	clock := ScrapeClock{Now: read(clockNowParam), Since: read(clockSinceParam)}
 	if clock.Now.IsZero() {
-		clock.Now = clockNow()
+		clock.Now = ClockNow()
 	}
 	return clock
 }
@@ -370,7 +370,7 @@ func (c *clockPlaceholder) sample() string {
 // none; the configuration refuses it before it gets here.
 func ClockUseOf(c *model.Collector) model.ClockUse {
 	var use model.ClockUse
-	note := func(placeholders []pathPlaceholder) {
+	note := func(placeholders []PathPlaceholder) {
 		for _, p := range placeholders {
 			if p.Clock != nil {
 				use.Any = true
@@ -382,8 +382,8 @@ func ClockUseOf(c *model.Collector) model.ClockUse {
 		found, _ := parsePathParams(c.Request.Path)
 		note(found)
 	}
-	for _, f := range requestTemplates(c, RequestOverrides{}) {
-		found, _ := f.parse()
+	for _, f := range RequestTemplates(c, RequestOverrides{}) {
+		found, _ := f.Parse()
 		note(found)
 	}
 	return use
@@ -401,7 +401,7 @@ const targetParamUnfiltered = "the value fills a placeholder of the collector, w
 
 // targetParamPlaceholders are the placeholders of a static target's
 // parameter value.
-func targetParamPlaceholders(name, value string) ([]pathPlaceholder, error) {
+func targetParamPlaceholders(name, value string) ([]PathPlaceholder, error) {
 	return parsePlaceholdersOf("params."+name, value, false, false, targetParamUnfiltered)
 }
 
@@ -424,9 +424,9 @@ func renderTargetParams(params map[string]string, clock ScrapeClock) (map[string
 			if p.Clock == nil {
 				continue
 			}
-			b.WriteString(value[previous:p.start])
+			b.WriteString(value[previous:p.Start])
 			b.WriteString(p.Clock.at(clock))
-			previous = p.end
+			previous = p.End
 		}
 		b.WriteString(value[previous:])
 		out[name] = b.String()

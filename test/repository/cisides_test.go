@@ -606,3 +606,40 @@ func TestTheGoFilterMatchesEveryFileTheRepositoryTestsRead(t *testing.T) {
 		t.Error("a go filter without a pattern for LICENSE was not found to miss it")
 	}
 }
+
+// A build of some request types tests, of the type packages,
+// internal/fetch/<name>, only those of the types it has: they build with any
+// tags, so each one's tests would otherwise run in all the request-types
+// matrix's builds, to the result its own type's build gives. The packages
+// the types share, and internal/fetch, are tested in every build, and a
+// build that selects no types, the default, tests every type's package.
+func TestABuildOfSomeTypesTestsTheirPackagesAlone(t *testing.T) {
+	module, err := exec.Command("go", "list", "-m").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch := strings.TrimSpace(string(module)) + "/internal/fetch"
+	list := func(tags string) []string {
+		out, err := exec.Command("sh", "tools/ci-packages.sh", "exporter", tags).Output() // #nosec G204 -- the test's own command
+		if err != nil {
+			t.Fatalf("tools/ci-packages.sh exporter %s: %v", tags, err)
+		}
+		return strings.Fields(string(out))
+	}
+	all := list("")
+	for _, want := range []string{"/tcp", "/dns", "/graphite"} {
+		if !slices.Contains(all, fetch+want) {
+			t.Errorf("the default build does not test %s", fetch+want)
+		}
+	}
+	tags, err := exec.Command("sh", "tools/request-type-tags.sh", "dns,graphite").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	some := list(strings.TrimSpace(string(tags)))
+	for pkg, want := range map[string]bool{"": true, "/dns": true, "/graphite": true, "/ber": true, "/fetchtest": true, "/tcp": false, "/grpc": false, "/sql": false, "/kafka": false} {
+		if slices.Contains(some, fetch+pkg) != want {
+			t.Errorf("a build of dns and graphite tests %s: %t, want %t", fetch+pkg, !want, want)
+		}
+	}
+}

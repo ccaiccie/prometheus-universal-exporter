@@ -34,7 +34,7 @@ import (
 // that changes them, or a scrape that overrides insecure_skip_verify or
 // enable_http2, gets its own pool. A certificate file rotated on disk gets a
 // new pool at the next request, and the old pool's idle connections are
-// closed. A pool unused for transportIdleTTL is closed and forgotten, so
+// closed. A pool unused for TransportIdleTTL is closed and forgotten, so
 // settings dropped by a reload do not keep connections open. Idle
 // connections inside a pool close after transportIdleConnTimeout.
 //
@@ -48,17 +48,18 @@ import (
 // http collector that sends its requests to a Unix socket uses no proxy at
 // all (unixsocket.go).
 
+// How long a pool of connections lives unused, and its idle connections.
 const (
-	transportIdleTTL         = 5 * time.Minute
+	TransportIdleTTL         = 5 * time.Minute
 	transportIdleConnTimeout = 90 * time.Second
 	transportMaxIdlePerHost  = 8
 )
 
-// maxResponseHeaderBytes is the maximum size of a response's status line and
+// MaxResponseHeaderBytes is the maximum size of a response's status line and
 // headers. max_response_bytes bounds only the body. Go's own bound on the
 // headers is 10 MiB, all kept in memory as long as the response is, whatever
 // the collector's limit. No API's headers come near 1 MiB.
-const maxResponseHeaderBytes = 1 << 20
+const MaxResponseHeaderBytes = 1 << 20
 
 // tlsHandshakeTimeout is how long the TLS handshake of a connection to a
 // target may take. A target that accepts a connection and then says nothing
@@ -81,13 +82,13 @@ func SetTLSHandshakeTimeout(limit time.Duration) {
 	tlsHandshakeLimit.Store(int64(limit))
 }
 
-// grpcConnectLimit is the value a test set in place of grpcConnectTimeout
+// GRPCConnectLimit is the value a test set in place of grpcConnectTimeout
 // for an attempt to connect to a grpc target (SetGRPCConnectTimeout). Zero
 // means the exporter's own. It is defined here, next to the handshake limit,
 // and not with the grpc connections, because a build without the grpc
 // request type leaves those out. The tests use the same setup code whatever
 // was built.
-var grpcConnectLimit atomic.Int64
+var GRPCConnectLimit atomic.Int64
 
 // SetGRPCConnectTimeout sets how long an attempt to connect to a grpc target
 // may take, for connections made from now on. In the exporter it is twenty
@@ -100,7 +101,7 @@ var grpcConnectLimit atomic.Int64
 // something that never answers the preface. A connection made earlier keeps
 // the limit it was made with.
 func SetGRPCConnectTimeout(limit time.Duration) {
-	grpcConnectLimit.Store(int64(limit))
+	GRPCConnectLimit.Store(int64(limit))
 }
 
 // handshakeTimeout is the limit a pool built now gives a TLS handshake.
@@ -122,7 +123,7 @@ type TransportSettings struct {
 	// one. Otherwise an idle connection opened by another collector could
 	// carry a request to an address its own policy refuses. Policies are
 	// interned, so collectors with the same lists still share a pool.
-	policy *targetPolicy
+	policy *TargetPolicy
 	// proxy is the collector's request.proxy_url: "" for the proxy the
 	// environment names, and model.ProxyDirect for none. proxyAuth holds the
 	// files of the credentials sent to it (proxy.go). A connection made
@@ -184,7 +185,7 @@ func newTransportCache() *transportCache {
 // get returns the transport for settings, building it when there is none or
 // when a TLS file changed since it was built.
 func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.Transport, error) {
-	stamp := tlsFilesStamp(settings.TLS)
+	stamp := TLSFilesStamp(settings.TLS)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sweepLocked(now)
@@ -197,7 +198,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		entry.transport.CloseIdleConnections()
 		delete(c.entries, settings)
 	}
-	tlsCfg, err := tlsConfig(settings.TLS)
+	tlsCfg, err := TLSConfigOf(settings.TLS)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +226,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 	}
 	// Every connection is checked against the allowed_targets and
 	// denied_targets of the request that made it (targetpolicy.go).
-	dial := policyDialer(dialTo)
+	dial := PolicyDialer(dialTo)
 	transport := &http.Transport{
 		Proxy:               proxy,
 		TLSClientConfig:     tlsCfg,
@@ -236,7 +237,7 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		TLSHandshakeTimeout: handshakeTimeout(),
 		// An answer with more headers than this fails the request
 		// (responseHeadersTooLarge).
-		MaxResponseHeaderBytes: maxResponseHeaderBytes,
+		MaxResponseHeaderBytes: MaxResponseHeaderBytes,
 		// A proxy's refusal to tunnel fails as one (proxy.go).
 		OnProxyConnectResponse: refuseProxyConnect,
 	}
@@ -301,10 +302,10 @@ func environmentProxy() func(*http.Request) (*url.URL, error) {
 	return func(req *http.Request) (*url.URL, error) { return proxy(req.URL) }
 }
 
-// sweepLocked closes the transports nothing has used for transportIdleTTL.
+// sweepLocked closes the transports nothing has used for TransportIdleTTL.
 func (c *transportCache) sweepLocked(now time.Time) {
 	for settings, entry := range c.entries {
-		if now.Sub(entry.lastUsed) > transportIdleTTL {
+		if now.Sub(entry.lastUsed) > TransportIdleTTL {
 			entry.transport.CloseIdleConnections()
 			delete(c.entries, settings)
 		}
@@ -318,8 +319,8 @@ func (c *transportCache) size() int {
 	return len(c.entries)
 }
 
-// tlsFilesStamp describes the TLS files as they are on disk now.
-func tlsFilesStamp(t model.TLSConfig) string {
+// TLSFilesStamp describes the TLS files as they are on disk now.
+func TLSFilesStamp(t model.TLSConfig) string {
 	var b strings.Builder
 	for _, path := range []string{t.CAFile, t.CertFile, t.KeyFile} {
 		b.WriteByte('|')
@@ -362,9 +363,9 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 				traceHTTPOutcome(ctx, req.Response)
 			}
 			hop := settleRedirect(ctx, req, via)
-			span := propagateTrace(ctx, req.Header, true)
-			traceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
-			traceSpanID(ctx, span)
+			span := PropagateTrace(ctx, req.Header, true)
+			TraceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
+			TraceSpanID(ctx, span)
 			traceWithheld(ctx, hop.withheld, hop.traceNote())
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
@@ -414,7 +415,8 @@ func onOwnConnection(client *http.Client) *http.Client {
 	return &own
 }
 
-func tlsConfig(t model.TLSConfig) (*tls.Config, error) {
+// TLSConfigOf is the TLS configuration of a request.tls block.
+func TLSConfigOf(t model.TLSConfig) (*tls.Config, error) {
 	// The exporter deliberately exposes request.tls.insecure_skip_verify and the
 	// matching per-scrape override as a documented, opt-in setting for targets
 	// whose certificate cannot be validated. TLS stays enabled and the minimum

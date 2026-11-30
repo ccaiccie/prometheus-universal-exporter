@@ -4,7 +4,6 @@ package exporter
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -46,11 +45,7 @@ func lintOther() model.Collector {
 // and the section says which.
 func TestADebugProbeReportsTheMetricLint(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(lintBody))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/json", lintBody)
 	query := "collector=app&target=" + url.QueryEscape(target.URL)
 
 	server := modeServer(t, lintCollector(), lintOther())

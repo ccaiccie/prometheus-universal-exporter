@@ -321,7 +321,7 @@ type RequestConfig struct {
 	MaxAge Duration `yaml:"max_age"`
 	// Files, MaxFiles and MaxTotalBytes turn such a collector into a
 	// directory reader: every file of the directory whose name matches one of
-	// the patterns is read and checked on its own (fetch/localfile_directory.go).
+	// the patterns is read and checked on its own (fetch/filesource/directory.go).
 	Files         []string `yaml:"files"`
 	MaxFiles      int      `yaml:"max_files"`
 	MaxTotalBytes ByteSize `yaml:"max_total_bytes"`
@@ -333,7 +333,7 @@ type RequestConfig struct {
 	PrivateKeyFile string `yaml:"private_key_file"`
 	PasswordFile   string `yaml:"password_file"`
 	// The other SSH keys belong to sshfile and sshexec, which share how they
-	// connect (fetch/sshconn.go): the file of the private key's passphrase;
+	// connect (fetch/sshclient/conn.go): the file of the private key's passphrase;
 	// the known_hosts file for the host key; the keepalive settings and idle
 	// timeout of the connection kept to a host (nil for the default, 0 to
 	// switch each off); and the maximum number of connections the collector
@@ -353,7 +353,7 @@ type RequestConfig struct {
 	// (plain, login, cram-md5, xoauth2 or oauthbearer, plus user and apop
 	// for pop3; empty for the type's own choice), and the source of the
 	// OAuth 2.0 access token for xoauth2 and oauthbearer
-	// (fetch/netxoauth2.go). Both are omitted from YAML when unset.
+	// (fetch/mailauth/xoauth2.go). Both are omitted from YAML when unset.
 	Auth    string         `yaml:"auth,omitempty"`
 	XOAuth2 *XOAuth2Config `yaml:"xoauth2,omitempty"`
 	// AllowPlaintext belongs to imap and pop3: log in over a connection
@@ -837,7 +837,7 @@ type ResponseConfig struct {
 
 // ProtobufConfig is response.protobuf: the message the protobuf decoder
 // reads a body as, and the files that describe it, a descriptor set or
-// .proto files, as a grpc request names them (fetch/protobufdecoder.go).
+// .proto files, as a grpc request names them (fetch/grpc/protobufdecoder.go).
 type ProtobufConfig struct {
 	// Message is the full name of the message, such as metrics.v1.Report.
 	Message string `yaml:"message"`

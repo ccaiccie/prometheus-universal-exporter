@@ -27,7 +27,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -67,10 +66,7 @@ func staticLookupServer(tb testing.TB, n int, address string) (*Server, *followe
 // BenchmarkStaticTargetLookup is the lookups by a static target's name: see
 // the top of the file.
 func BenchmarkStaticTargetLookup(b *testing.B) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(b, "", "value=42\n")
 	for _, n := range staticLookupSizes {
 		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
 			server, followed := staticLookupServer(b, n, target.URL)

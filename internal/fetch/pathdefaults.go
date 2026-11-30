@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_http || request_type_graphite || request_type_localfile || request_type_s3file || request_type_sshfile || request_type_ftp
-
 package fetch
 
 import "fmt"
@@ -15,7 +13,7 @@ import "fmt"
 // the probe. check is the function the request type holds a value to when a
 // probe binds it, so a default is refused at load by exactly the rule that
 // would refuse it at every probe.
-func checkPathParamDefaults(collector string, placeholders []pathPlaceholder, check func(name, value string) error) error {
+func checkPathParamDefaults(collector string, placeholders []PathPlaceholder, check func(name, value string) error) error {
 	for _, p := range placeholders {
 		if !p.HasDefault {
 			continue

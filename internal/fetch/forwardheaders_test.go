@@ -1,4 +1,4 @@
-//go:build !select_request_types || request_type_http || request_type_graphite || request_type_grpc
+//go:build !select_request_types || request_type_http || request_type_graphite
 
 package fetch
 
@@ -36,7 +36,7 @@ func TestAForwardHeadersEntryIsRefusedExactlyWhenItIsNeverForwarded(t *testing.T
 		entries = append(entries, name, strings.ToLower(name), strings.ToUpper(name), " "+name+"\t")
 	}
 	for _, entry := range entries {
-		err := checkForwardHeaders([]string{entry})
+		err := CheckForwardHeaders([]string{entry})
 		forwarded := forwardedAsItWas(entry)
 		token := strings.TrimSpace(entry) != "" && !strings.ContainsFunc(strings.TrimSpace(entry), func(r rune) bool { return r <= ' ' || r == ':' || r >= 0x7f })
 		if want := forwarded != "" && token; (err == nil) != want {

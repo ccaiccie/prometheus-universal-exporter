@@ -377,7 +377,7 @@ func TestErrorModesOnAStaticTarget(t *testing.T) {
 // error_mode fail, naming the label, and is counted as a missing key.
 func TestAMissingRequiredLabelFailsTheProbe(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "v=1 a\nv=2\n")
+	target := servedTarget(t, "text/plain", "v=1 a\nv=2\n")
 	c := regexCollector("tenants")
 	c.Metrics[0].Expression = `v=(\d+)(?: (?P<who>\S+))?`
 	c.Metrics[0].ErrorMode = model.ErrorModeFail
@@ -398,11 +398,7 @@ func TestAMissingRequiredLabelFailsTheProbe(t *testing.T) {
 // has its series at zero, and the probe still answers with what worked.
 func TestRuleFailuresThatCarryOnAreCounted(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"name":"a","v":1},{"name":"b"},{"name":"c"},{"name":"d","v":4}]`))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/json", `[{"name":"a","v":1},{"name":"b"},{"name":"c"},{"name":"d","v":4}]`)
 	c := model.Collector{
 		Name: "rows", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"},
 		Metrics: []model.MetricRule{

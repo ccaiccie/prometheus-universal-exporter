@@ -49,11 +49,7 @@ func attributeText(attributes []otlpAttribute) string {
 // as before; one with instance_id, or with another value of a label moved,
 // is a resource of its own. The static targets endpoint keeps the labels.
 func TestStaticTargetLabelsAsResourceAreExportedOnTheResource(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	endpoint, received := otlpReceiver(t)
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig(endpoint)}
 	moved := model.TargetOTLPConfig{LabelsAsResource: []string{"city"}}

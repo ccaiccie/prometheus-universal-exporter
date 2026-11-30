@@ -205,12 +205,12 @@ func validateLogin(l *model.LoginConfig, allowedSchemes []string, where string, 
 		}
 	}
 	if l.Prefix != nil {
-		if err := checkHeaderValue(*l.Prefix); err != nil {
+		if err := CheckHeaderValue(*l.Prefix); err != nil {
 			return fmt.Errorf("%s.prefix %w", where, err)
 		}
 	}
 	if l.TLS != nil {
-		if err := checkTLSSettings(*l.TLS); err != nil {
+		if err := CheckTLSSettings(*l.TLS); err != nil {
 			return fmt.Errorf("%s: %w", where, err)
 		}
 	}
@@ -707,7 +707,7 @@ func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url
 	// No redirect is followed: the login's secrets go where the
 	// configuration says and nowhere a redirect would take them. The
 	// login goes through the collector's proxy, as its requests do.
-	client, err := HTTPClient(withProxy(TransportSettings{TLS: tlsSettings, EnableHTTP2: c.Request.EnableHTTP2, policy: policyOf(c)}, c), false, 0)
+	client, err := HTTPClient(withProxy(TransportSettings{TLS: tlsSettings, EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, c), false, 0)
 	if err != nil {
 		return loginToken{}, err
 	}
@@ -757,7 +757,7 @@ func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url
 func finishLoginToken(l *model.LoginConfig, token loginToken, start time.Time) (loginToken, error) {
 	defaultExpiry(&token, l, start)
 	token.value = LoginPrefix(l) + token.value
-	if err := checkHeaderValue(token.value); err != nil {
+	if err := CheckHeaderValue(token.value); err != nil {
 		return loginToken{}, errors.New("the token the login gave holds a control character, which a header may not hold")
 	}
 	return token, nil
@@ -790,7 +790,7 @@ func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 	traceRateLimitWait(req.Context(), waited, false)
 	resp, err := t.next.RoundTrip(req)
 	if err != nil {
-		traceFailedOutcome(req.Context(), "error: "+RedactURLErrors(err).Error())
+		TraceFailedOutcome(req.Context(), "error: "+RedactURLErrors(err).Error())
 		return nil, err
 	}
 	traceHTTPOutcome(req.Context(), resp)
@@ -800,7 +800,7 @@ func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 // traceLogin records a login request about to be sent in a debug probe's
 // trace (requesttrace.go).
 func traceLogin(ctx context.Context, method string, u *url.URL, header http.Header, host string) {
-	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
 	}
@@ -812,7 +812,7 @@ func traceLogin(ctx context.Context, method string, u *url.URL, header http.Head
 		if header == nil {
 			header = http.Header{}
 		}
-		// Host is shown when it is not the URL's own, as traceRequest shows it.
+		// Host is shown when it is not the URL's own, as TraceRequest shows it.
 		if host != "" && host != u.Host {
 			header.Set("Host", host)
 		}
@@ -856,7 +856,7 @@ func jsonLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return loginToken{}, withAnswerWithheld(RedactURLErrors(err))
+		return loginToken{}, WithAnswerWithheld(RedactURLErrors(err))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()
@@ -1355,7 +1355,7 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 			defer cancel()
 			start := loginNow()
 			var token loginToken
-			err := panicToError(func() (err error) {
+			err := PanicToError(func() (err error) {
 				token, err = login(detached)
 				return err
 			})

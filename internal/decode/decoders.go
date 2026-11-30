@@ -215,7 +215,7 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 		return &Decoded{Kind: "binary", Data: v, Raw: r.Body}, nil
 	}
 	// A protobuf answer is bytes too, read as the message response.protobuf
-	// names and handed on as the JSON of it (fetch/protobufdecoder.go).
+	// names and handed on as the JSON of it (fetch/grpc/protobufdecoder.go).
 	if c.Decoder.Type == "protobuf" {
 		written, err := fetch.DecodeProtobuf(r.Body, c)
 		if err != nil {

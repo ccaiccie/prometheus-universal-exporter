@@ -4,7 +4,6 @@ package exporter
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,18 +12,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
-
-// utf8Target serves Prometheus text with UTF-8 names, as Prometheus 3 targets
-// may.
-func utf8Target(t *testing.T, body string) *httptest.Server {
-	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte(body))
-	}))
-	t.Cleanup(target.Close)
-	return target
-}
 
 func passthrough(name, escaping, prefix string) model.Collector {
 	c := testutil.Collector(name, "prometheus")
@@ -37,7 +24,7 @@ func passthrough(name, escaping, prefix string) model.Collector {
 }
 
 func TestUTF8NamesThroughAProbe(t *testing.T) {
-	target := utf8Target(t, "# TYPE \"http.server.duration\" gauge\n{\"http.server.duration\",\"service.name\"=\"api\",code=\"200\"} 0.25\nclassic_total 3\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE \"http.server.duration\" gauge\n{\"http.server.duration\",\"service.name\"=\"api\",code=\"200\"} 0.25\nclassic_total 3\n")
 	server := verboseServer(t, false,
 		passthrough("strict", "", ""),
 		passthrough("underscores", transform.NameEscapingUnderscores, ""),
@@ -75,7 +62,7 @@ func TestUTF8NamesThroughAProbe(t *testing.T) {
 
 // A UTF-8 label name alone fails the scrape by default too.
 func TestUTF8LabelNameFailsByDefault(t *testing.T) {
-	target := utf8Target(t, "up_total{\"service.name\"=\"api\"} 1\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "up_total{\"service.name\"=\"api\"} 1\n")
 	server := verboseServer(t, false, passthrough("strict", "", ""))
 	server.logger = testutil.QuietLogger(t)
 	r := probeOnce(t, server, "/probe?collector=strict&target="+url.QueryEscape(target.URL), nil)
@@ -86,8 +73,8 @@ func TestUTF8LabelNameFailsByDefault(t *testing.T) {
 
 // Names that escape to one name are refused, never merged.
 func TestEscapedNamesThatCollide(t *testing.T) {
-	labels := utf8Target(t, "m{\"a.b\"=\"1\",a_b=\"2\"} 1\n")
-	metrics := utf8Target(t, "{\"a.b\"} 1\na_b 2\n")
+	labels := servedTarget(t, "text/plain; version=0.0.4", "m{\"a.b\"=\"1\",a_b=\"2\"} 1\n")
+	metrics := servedTarget(t, "text/plain; version=0.0.4", "{\"a.b\"} 1\na_b 2\n")
 	server := verboseServer(t, false, passthrough("u", transform.NameEscapingUnderscores, ""))
 	server.logger = testutil.QuietLogger(t)
 	r := probeOnce(t, server, "/probe?collector=u&target="+url.QueryEscape(labels.URL), nil)

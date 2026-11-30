@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A Graphite server that resets every connection fails every fetch of a
@@ -17,7 +18,7 @@ func TestAGraphiteServersResetIsRecognisedWhateverPortItWasMadeFrom(t *testing.T
 	previous := transports
 	transports = newTransportCache()
 	t.Cleanup(func() { transports = previous })
-	target := resettingTarget(t)
+	target := testutil.ResettingTarget(t)
 	c := graphiteCollector("a.b")
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)

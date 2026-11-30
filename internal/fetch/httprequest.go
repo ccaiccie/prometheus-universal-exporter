@@ -54,7 +54,7 @@ func checkHTTPTarget(c *model.Collector, target string, static bool) error {
 }
 
 // checkHTTPTargetTLS checks a static target's own tls block the same way
-// the collector's is checked (checkTargetTLS). The block replaces the
+// the collector's is checked (CheckTargetTLS). The block replaces the
 // collector's entirely for every request of the target's trips
 // (withTargetTLS). The target's insecure_skip_verify, which overrides the
 // block's, cannot be set beside it, since that would give two answers to
@@ -62,7 +62,7 @@ func checkHTTPTarget(c *model.Collector, target string, static bool) error {
 // is accepted, as the collector's is. It is used by the trip's https
 // requests, such as a redirect's or a login's.
 func checkHTTPTargetTLS(t *model.StaticTarget) error {
-	if err := checkTargetTLS(t); err != nil {
+	if err := CheckTargetTLS(t); err != nil {
 		return err
 	}
 	if t.Request.TLS != nil && t.Request.InsecureSkipVerify != nil {
@@ -82,12 +82,12 @@ func checkHTTPFiles(c *model.Collector, t *model.StaticTarget) []string {
 		who, login, settings = fmt.Sprintf("target %q", t.Name), t.Request.Login, t.Request.TLS
 	}
 	if login != nil && login.TLS != nil {
-		if _, err := tlsConfig(*login.TLS); err != nil {
+		if _, err := TLSConfigOf(*login.TLS); err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: request.login.tls: %v; a login would fail on it now (the files are read at the first login, and again when they change, so one put in place later is used then)", who, err))
 		}
 	}
 	if settings != nil && *settings != (model.TLSConfig{}) {
-		if _, err := tlsConfig(*settings); err != nil {
+		if _, err := TLSConfigOf(*settings); err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: request.tls: %v; a scrape would fail on it now (the files are read at the first request and again when they change, so one put in place later is used then)", who, err))
 		}
 	}
@@ -98,16 +98,16 @@ func checkHTTPFiles(c *model.Collector, t *model.StaticTarget) []string {
 // required: path may be empty, since the target URL can carry the whole path,
 // and method defaults to GET.
 func validateHTTPRequest(x *model.Collector) error {
-	if err := validateCredentials(x); err != nil {
+	if err := ValidateCredentials(x); err != nil {
 		return err
 	}
-	if err := checkTLSSettings(x.Request.TLS); err != nil {
+	if err := CheckTLSSettings(x.Request.TLS); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	if err := validateCollectorLogin(x); err != nil {
 		return err
 	}
-	if err := checkForwardHeaders(x.Request.ForwardHeaders); err != nil {
+	if err := CheckForwardHeaders(x.Request.ForwardHeaders); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	if err := checkQueryNames(x.Request.Query); err != nil {
@@ -130,7 +130,7 @@ func validateHTTPRequest(x *model.Collector) error {
 	if err := validateProxy(x); err != nil {
 		return err
 	}
-	if err := checkIPFamily(x.Request.IPFamily); err != nil {
+	if err := CheckIPFamily(x.Request.IPFamily); err != nil {
 		return fmt.Errorf("collector %q request.%w", x.Name, err)
 	}
 	if x.Request.IPFamily != "" {
@@ -152,12 +152,12 @@ func validateHTTPRequest(x *model.Collector) error {
 	if err := checkURLPath(x.Request.Path); err != nil {
 		return fmt.Errorf("collector %q request.path %w", x.Name, err)
 	}
-	if err := checkHeaderNames(x.Request.Headers); err != nil {
+	if err := CheckHeaderNames(x.Request.Headers); err != nil {
 		return fmt.Errorf("collector %q request.headers %w", x.Name, err)
 	}
 	for _, name := range model.SortedKeys(x.Request.Headers) {
 		if value := x.Request.Headers[name]; !HasPathParams(value) {
-			if err := checkHeaderValue(value); err != nil {
+			if err := CheckHeaderValue(value); err != nil {
 				return fmt.Errorf("collector %q request.headers %s %w", x.Name, name, err)
 			}
 		}
@@ -193,8 +193,8 @@ func validateRequestTemplates(c *model.Collector) error {
 			return fmt.Errorf("collector %q request.query name %q has a placeholder; placeholders stand only in query values", c.Name, name)
 		}
 	}
-	for _, f := range requestTemplates(c, RequestOverrides{}) {
-		if err := f.check(); err != nil {
+	for _, f := range RequestTemplates(c, RequestOverrides{}) {
+		if err := f.Check(); err != nil {
 			return fmt.Errorf("collector %q: %w", c.Name, err)
 		}
 	}
@@ -231,4 +231,20 @@ func checkAllowedSchemes(schemes []string) error {
 		}
 	}
 	return nil
+}
+
+// The parts graphite builds on are this build's (HTTPParts).
+func init() {
+	HTTP = HTTPParts{
+		ValidateRequest:       validateHTTPRequest,
+		CheckTarget:           checkHTTPTarget,
+		CheckTargetTLS:        checkHTTPTargetTLS,
+		CheckTargetLogin:      checkTargetLogin,
+		CheckFiles:            checkHTTPFiles,
+		CheckIPFamilyOverride: checkIPFamilyOverride,
+		FollowLogins:          logins.follow,
+		ResetLogins:           logins.reset,
+		Logins:                logins.counts,
+		LoginRefreshes:        logins.refreshes,
+	}
 }

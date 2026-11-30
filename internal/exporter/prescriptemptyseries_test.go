@@ -15,7 +15,7 @@ import (
 // has, and no line of the family is written.
 func TestAProbeFailsOnAPreScriptThatLeavesAHistogramWithNothing(t *testing.T) {
 	requirePython(t)
-	target := utf8Target(t, "# TYPE up_thing gauge\nup_thing 1\n")
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE up_thing gauge\nup_thing 1\n")
 	c := passthrough("pass", "", "")
 	c.Limits = scriptLimits()
 	c.Transform.PreScript = `data["metrics"].append({"name": "made", "type": "histogram", "bucket": [{"le": 1, "count": 1}], "cnt": 1, "labels": {"a": "b"}})`

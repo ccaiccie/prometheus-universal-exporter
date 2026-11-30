@@ -4,17 +4,18 @@ This is the specification for the exporter itself: its endpoints, configuration,
 decoders, transforms, limits, logging, CLI, container image and tests. The Helm
 chart that deploys it has its own specification in
 [SPECIFICATION-CHART.md](SPECIFICATION-CHART.md), and each request type but
-`http` has its section of § 5.1 in one of its own, `SPECIFICATION-<TYPE>.md`,
-listed under [The other request types](#the-other-request-types).
+`http` has its section of § 5.1 on its own page, `<TYPE>.md`, under
+*Specification*, listed under
+[The other request types](#the-other-request-types).
 
 Section numbers are the ones this specification has always used, and they did not
 change when it was split. Each document therefore keeps its own sections' numbers
 and skips the other's, so a reference to § 33.13 or § 42.8 still points at the
 same requirement it always did. A section that carried requirements for both is
 present in both documents under the same number, each holding only its own half
-and linking the other. The request types' documents hold no numbers of their
-own but the ones they took with them: § 5.1a, reading a directory, is in
-`localfile`'s, and § 9a, gRPC answers as JSON, in `grpc`'s.
+and linking the other. The request types' specifications hold no numbers of
+their own but the ones they took with them: § 5.1a, reading a directory, is
+in `localfile`'s, and § 9a, gRPC answers as JSON, in `grpc`'s.
 
 Sections about the repository as a whole — purpose, implementation order,
 acceptance criteria, CI gates, documentation requirements — stay here, and name
@@ -782,14 +783,22 @@ in the binary, for the libraries it links or for what it speaks: `smtp`, `modbus
 MAY carry an opt-in type unless asked for it by its tag, and the source MUST
 list the opt-in types.
 
-- Each type MUST live in its own `internal/fetch/requesttype_<name>.go`, which registers it
-  from `init` and carries exactly the constraint
+- Each type MUST live in a package of its own, `internal/fetch/<name>`,
+  which registers it from `init` when it is imported, and whose files carry
+  no request-type constraint. The one file that decides whether a build has
+  the type MUST be `internal/requesttypes/<name>.go`, which imports the
+  package and carries exactly the constraint
   `//go:build !select_request_types || request_type_<name>`, or, for an
   opt-in type, exactly `//go:build request_type_<name>`, so that its tag
-  adds it to a default build and to a selective one alike. Code and imports
-  that only that type needs MUST live behind the same constraint, and so MUST
-  `requesttype_<name>_test.go`, the tests that only that type needs, so that
-  vetting a single-type selection compiles its tests too.
+  adds it to a default build and to a selective one alike. `http`, the type
+  `internal/fetch`'s pipeline is built around, is the one exception: it
+  registers from `internal/fetch/requesttype_http.go`, which MUST carry the
+  same constraint as its `internal/requesttypes/http.go`. Code and imports
+  that only some types need, and that `internal/fetch` holds, MUST live
+  behind the constraint naming those types; code that a type package shares
+  with others but `internal/fetch` does not need MUST live in a package of
+  its own that only those types import, so that a build without them links
+  none of it.
 - What the rest of the exporter knows of a type MUST be part of the type's
   registration (`fetch.RequestType`): what every type does as its
   `Requester` interface (validating a request, fetching, checking,
@@ -821,24 +830,29 @@ list the opt-in types.
   set under another type, MUST be rejected as a key the type does not accept,
   in the same words as in a build with every type, and the configuration
   schema MUST describe it as that build's does.
-- Code that some types share and others do not, such as the rules of a
-  request made over HTTP, which `http` and `graphite` share, or the credential
-  keys' rules, which `http`, `graphite` and `grpc` share, MUST live behind a
-  constraint naming each type that uses it, so no selection compiles code it
-  does not use.
-- A library only one type uses MUST be imported only by files behind that
-  type's constraint, so a build without the type does not link it; a test
+- Code that some types share and others do not MUST be linked only by the
+  builds that have one of them: in a package of its own that only those
+  types import, such as what `smtp`, `imap` and `pop3` share of a login
+  (`internal/fetch/mailauth`), or, in `internal/fetch`, behind a constraint
+  naming each type that uses it, such as the rules and the logins of a
+  request made over HTTP, which `http` and `graphite` share and `graphite`
+  reaches through `fetch.HTTPParts`, set only in a build with either.
+- A library only one type uses MUST be imported only by its package, or by
+  files behind that type's constraint, so a build without the type does not
+  link it; a test
   MUST list the packages a build of each other type links and find none of
   it. The gRPC and protobuf modules are `grpc`'s alone,
   `golang.org/x/crypto/ssh` is `sshfile`'s and `sshexec`'s, and
-  `github.com/pkg/sftp` `sshfile`'s alone: only files behind a constraint
-  naming the types that use one MAY import it, the stand-in SSH server of
-  their tests (`internal/sshtest`) included, and the test MUST also find
+  `github.com/pkg/sftp` `sshfile`'s alone: only those types' packages and
+  the packages only they import MAY import one, and the stand-in SSH server
+  of their tests (`internal/sshtest`) only tests, and the test MUST also find
   each type's modules in a build of that type and in the default build. What
   `sshfile` and `sshexec` share — the SSH connection, its keys and its
-  target — MUST live in files built with either, which import no SFTP, so
+  target — MUST live in a package only the two import
+  (`internal/fetch/sshclient`), which imports no SFTP, so
   that a build of one carries none of the other's own code. The
-  database drivers are `sql`'s, each imported only by its own file (§ 5.1,
+  database drivers are `sql`'s, each imported only by its own file of
+  `internal/fetch/sql`, an opt-in one behind its `sql_driver_<name>` tag (§ 5.1,
   `sql`), and the test MUST find none of them in a build without `sql`, the
   three default drivers and none of the opt-in ones in a build with it, the
   default build included, and an opt-in driver's modules — Snowflake's AWS
@@ -1331,41 +1345,41 @@ The top-level `rate_limits` list MUST bound how fast the `http` and
 
 #### The other request types
 
-Every request type but `http` has its section of § 5.1 in a document of its
-own, so that a change to one type is a change to one document. Each holds
-what is the type's alone — its keys, what a target is for it, its fetch and
-what it answers — and is held to the rules above, which every type shares,
-as it is to the rest of this specification:
+Every request type but `http` has its section of § 5.1 on its own page,
+under *Specification*, so that a change to one type is a change to one
+page. Each holds what is the type's alone — its keys, what a target is for
+it, its fetch and what it answers — and is held to the rules above, which
+every type shares, as it is to the rest of this specification:
 
-- [`amqp`](SPECIFICATION-AMQP.md)
-- [`dns`](SPECIFICATION-DNS.md)
-- [`ftp`](SPECIFICATION-FTP.md)
-- [`graphite`](SPECIFICATION-GRAPHITE.md)
-- [`grpc`](SPECIFICATION-GRPC.md)
-- [`icmp`](SPECIFICATION-ICMP.md)
-- [`imap`](SPECIFICATION-IMAP.md)
-- [`kafka`](SPECIFICATION-KAFKA.md)
-- [`kubernetes`](SPECIFICATION-KUBERNETES.md)
-- [`ldap`](SPECIFICATION-LDAP.md)
-- [`localfile`](SPECIFICATION-LOCALFILE.md)
-- [`modbus`](SPECIFICATION-MODBUS.md)
-- [`mqtt`](SPECIFICATION-MQTT.md)
-- [`nats`](SPECIFICATION-NATS.md)
-- [`ntp`](SPECIFICATION-NTP.md)
-- [`pop3`](SPECIFICATION-POP3.md)
-- [`radius`](SPECIFICATION-RADIUS.md)
-- [`redis`](SPECIFICATION-REDIS.md)
-- [`s3file`](SPECIFICATION-S3FILE.md)
-- [`sip`](SPECIFICATION-SIP.md)
-- [`smtp`](SPECIFICATION-SMTP.md)
-- [`snmp`](SPECIFICATION-SNMP.md)
-- [`sql`](SPECIFICATION-SQL.md)
-- [`sshexec`](SPECIFICATION-SSHEXEC.md)
-- [`sshfile`](SPECIFICATION-SSHFILE.md)
-- [`tcp`](SPECIFICATION-TCP.md)
-- [`tlscert`](SPECIFICATION-TLSCERT.md)
-- [`websocket`](SPECIFICATION-WEBSOCKET.md)
-- [`whois`](SPECIFICATION-WHOIS.md)
+- [`amqp`](AMQP.md#specification)
+- [`dns`](DNS.md#specification)
+- [`ftp`](FTP.md#specification)
+- [`graphite`](GRAPHITE.md#specification)
+- [`grpc`](GRPC.md#specification)
+- [`icmp`](ICMP.md#specification)
+- [`imap`](IMAP.md#specification)
+- [`kafka`](KAFKA.md#specification)
+- [`kubernetes`](KUBERNETES.md#specification)
+- [`ldap`](LDAP.md#specification)
+- [`localfile`](LOCALFILE.md#specification)
+- [`modbus`](MODBUS.md#specification)
+- [`mqtt`](MQTT.md#specification)
+- [`nats`](NATS.md#specification)
+- [`ntp`](NTP.md#specification)
+- [`pop3`](POP3.md#specification)
+- [`radius`](RADIUS.md#specification)
+- [`redis`](REDIS.md#specification)
+- [`s3file`](S3FILE.md#specification)
+- [`sip`](SIP.md#specification)
+- [`smtp`](SMTP.md#specification)
+- [`snmp`](SNMP.md#specification)
+- [`sql`](SQL.md#specification)
+- [`sshexec`](SSHEXEC.md#specification)
+- [`sshfile`](SSHFILE.md#specification)
+- [`tcp`](TCP.md#specification)
+- [`tlscert`](TLSCERT.md#specification)
+- [`websocket`](WEBSOCKET.md#specification)
+- [`whois`](WHOIS.md#specification)
 
 ---
 
@@ -2001,29 +2015,38 @@ this order, without cycles:
 3. `kubeapi`: listing objects from a Kubernetes API server, which the
    `kubernetes` request type and the target allocator share.
 4. `expr`: expression compilation and its caches.
-5. `fetch`: request types, probe parameters and transports.
-6. `discovery`: what the target allocator and the exporter's static target
+5. `fetch`: the registry of the request types, the `http` type, probe
+   parameters and transports, and, in packages within it, the other request
+   types (`internal/fetch/<name>`, which import `fetch`) and what only some
+   of them share (`mailauth`, `ber`, `filesource`, `sshclient`), and the
+   FastCGI client `fetch` itself imports (`fastcgi`).
+6. `requesttypes`: the request types of a build, one file a type under its
+   build constraint, each importing the type's package (§ 5.1).
+7. `discovery`: what the target allocator and the exporter's static target
    file share of discovering targets: the `dns_sd` source, and the names,
    targets and labels a `discovered_targets` entry makes of what a source
    found.
-7. `decode`: response decoding and charset conversion.
-8. `transform`: transforms, metric rules and the Python worker pool.
-9. `config`: loading, validating and reloading the configuration and target
+8. `decode`: response decoding and charset conversion.
+9. `transform`: transforms, metric rules and the Python worker pool.
+10. `config`: loading, validating and reloading the configuration and target
    files, and their schemas.
-10. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
-11. `pagekit`: what the HTML pages of the exporter and of the target
+11. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
+12. `pagekit`: what the HTML pages of the exporter and of the target
    allocator share: the stylesheet, the theme, the icon, the refresh
    controls and how a duration is written.
-12. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
+13. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
    targets and OTLP export.
-13. `allocator`: the target allocator (§ 42.14d).
+14. `allocator`: the target allocator (§ 42.14d).
 
 The target allocator's command line MUST live in `cmd/pue-allocator`, and
 nothing else of it there.
 
 `internal/grpctest` and `internal/sshtest`, the stand-in gRPC and SSH
-servers of the `grpc` and `sshfile` tests, MUST NOT be imported outside tests
-and MUST carry their type's build constraint. `internal/sqltest`, the
+servers of the `grpc` and `sshfile` tests, MUST NOT be imported outside tests;
+since only tests import them, no build links them, and they carry no build
+constraint, as the type packages whose tests use them carry none.
+`internal/fetch/fetchtest`, what the tests of the request types share of
+`fetch`, MUST NOT be imported outside tests either. `internal/sqltest`, the
 stand-in database of the `sql` tests, `internal/kubetest`, the stand-in
 Kubernetes API server of the `kubernetes` and `internal/kubeapi` tests,
 `internal/redistest`, the stand-in Redis server of the `redis` tests, and
@@ -2143,7 +2166,7 @@ Example:
 # 9a. gRPC answers as JSON
 
 In the `grpc` request type's specification,
-[SPECIFICATION-GRPC.md](SPECIFICATION-GRPC.md#9a-grpc-answers-as-json).
+[GRPC.md](GRPC.md#9a-grpc-answers-as-json).
 
 ---
 
@@ -9289,6 +9312,26 @@ The runtime image MUST keep its known vulnerabilities to those without a fix:
 Findings in Debian packages that have no fixed version yet cannot be fixed by
 the image; they are resolved by rebuilding once Debian publishes a fix.
 
+The image's build MUST keep what it can of its layers from one build to the
+next:
+
+- The build context MUST be the files the binaries are built from: the Go
+  sources but the tests and the packages only tests import, the embedded
+  pages, `go.mod`, `go.sum`, `third_party` and
+  `tools/request-type-tags.sh`. A change to anything else then rebuilds no
+  layer.
+- The modules MUST be downloaded in a layer of `go.mod` and `go.sum` alone,
+  before any build argument of the build stage is declared.
+- `go build` MUST keep Go's build cache in a BuildKit cache mount, so a build
+  recompiles the packages that changed and relinks, the link alone reading
+  `REVISION`.
+- Debian's updates MUST be installed in a layer of the `python` image alone,
+  and the bundled libraries in one after it, so the update workflow's bump of
+  a library (§42.16) installs nothing from Debian again.
+
+Building the image therefore needs BuildKit, `docker build`'s builder since
+Docker 23.
+
 ---
 
 # 32. Dependency strategy for Python
@@ -9751,12 +9794,13 @@ that side, each package once, and each
 single-type selection's vet and build in that selection's job of the
 single-type matrix, not in a loop in one job: the job that runs the
 repository's checks and the exporter's tests MUST NOT also run them. Each job
-of that matrix MUST also lint its selection's build alone with golangci-lint,
-at the version and action pin of the linters' job, with the tags
-`tools/request-type-tags.sh` prints for the type, under the `go` output: the
-linters' job lints builds that carry every type, in which a helper only
-another type's code or tests call is used, so a helper a single-type build
-leaves unused is reported nowhere else. `make lint-request-types`, which
+of that matrix MUST also lint its selection's build alone with golangci-lint's
+`unused` check (`--enable-only unused`), at the version and action pin of the
+linters' job, with the tags `tools/request-type-tags.sh` prints for the type,
+under the `go` output: the linters' job lints builds that carry every type,
+in which a helper only another type's code or tests call is used, so a helper
+a single-type build leaves unused is reported nowhere else, while every other
+linter sees the same code there. `make lint-request-types`, which
 `make ci` includes, MUST lint the same builds, and a test MUST keep its loop
 naming every request type of the tree. The scaffold test, which builds a
 copy of the tree with new request types (§ 5.1), MUST run in a job of its own
@@ -9843,7 +9887,7 @@ The repository MUST include documentation covering:
     `docs/S3FILE.md`, `redis` in `docs/REDIS.md`, `tcp` in `docs/TCP.md`,
     `ldap` in `docs/LDAP.md`, `sshexec` in `docs/SSHEXEC.md`, `icmp` in `docs/ICMP.md` and `snmp` in `docs/SNMP.md`, and the opt-in `smtp` in `docs/SMTP.md`, `modbus` in `docs/MODBUS.md`, `mqtt` in `docs/MQTT.md`, `websocket` in `docs/WEBSOCKET.md`, `ftp` in `docs/FTP.md`, `imap` in `docs/IMAP.md`, `pop3` in `docs/POP3.md`, `radius` in `docs/RADIUS.md`, `whois` in `docs/WHOIS.md`, `sip` in `docs/SIP.md`, `amqp` in `docs/AMQP.md`, `nats` in `docs/NATS.md`, `kafka` in `docs/KAFKA.md`, with `localfile` and `grpc` above and `http` in
     `docs/CONFIGURATION.md` and `docs/REQUESTS.md`. A test MUST find, for
-    each `internal/fetch/requesttype_<name>.go` but `http`'s, the page
+    each `internal/requesttypes/<name>.go` but `http`'s, the page
     `docs/<NAME>.md`, named in this list and linked from the README's index
     and from the related pages of `docs/CONFIGURATION.md`
 26. The target allocator, `pue-allocator`, in `docs/ALLOCATOR.md`
@@ -9918,7 +9962,7 @@ What the exporter is MUST cover every source it reads, not the first one it
 learned. The README's opening MUST have a table of the sources it reads, with
 one column for the default build and one for the opt-in build, and the table
 MUST name every request type in the tree, in the column of the build that
-includes it. A test MUST find each `internal/fetch/requesttype_<name>.go`
+includes it. A test MUST find each `internal/requesttypes/<name>.go`
 named in the opening, and MUST fail for a request type it has no README name
 for, so that a new type cannot ship while the README describes the exporter
 without it.

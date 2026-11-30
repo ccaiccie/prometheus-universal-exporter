@@ -73,7 +73,7 @@ collector exports. The exporter validates the prefix at startup, so an
 invalid one fails the rollout instead of producing badly named series.
 
 See the exporter documentation for the full collector configuration format, and
-[Prefixing a collector's metrics](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/CONFIGURATION.md#prefixing-a-collectors-metrics)
+[Prefixing a collector's metrics](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/METRICS.md#prefixing-a-collectors-metrics)
 for the prefix rules.
 
 ### 2. Install the exporter
@@ -406,7 +406,7 @@ monitors:
 
 `webAuth.enabled` is also what lets the chart render an Ingress or a `NodePort` or `LoadBalancer` Service, once the configuration reads its files. See [Exposing the exporter](#exposing-the-exporter).
 
-The `/health` and `/ready` endpoints stay available without credentials for Kubernetes health checks. The readiness probe uses `/ready`. It reports the pod as not ready while it shuts down and, with `otlp.unready_after_failures` set, while its OTLP exports keep failing. A rejected configuration reload leaves the pod ready, serving the configuration in force. See [Readiness](../../docs/CONFIGURATION.md#readiness).
+The `/health` and `/ready` endpoints stay available without credentials for Kubernetes health checks. The readiness probe uses `/ready`. It reports the pod as not ready while it shuts down and, with `otlp.unready_after_failures` set, while its OTLP exports keep failing. A rejected configuration reload leaves the pod ready, serving the configuration in force. See [Readiness](../../docs/RUNNING.md#readiness).
 
 ## Service account
 
@@ -913,7 +913,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 
 `server.pythonPath` is the interpreter the `python` transform uses. Its default is where the exporter image's `python:3.12-slim` base installs Python, so override it only for a custom image. `server.logLevel` is one of `debug`, `info`, `warn` and `error`; anything else fails rendering.
 
-`server.probeTimeoutOffset` is how much of Prometheus's scrape timeout (a monitor's `scrapeTimeout`) a probe leaves unused. A slow target or a hung file read is then answered with the exporter's own error before Prometheus gives up (see [Probe deadlines](../../docs/CONFIGURATION.md#probe-deadlines)). It takes a Go duration of zero or more. When it is empty, the flag is not rendered, so the exporter's default applies and an image older than the flag still starts. Set it only with an image that has the flag.
+`server.probeTimeoutOffset` is how much of Prometheus's scrape timeout (a monitor's `scrapeTimeout`) a probe leaves unused. A slow target or a hung file read is then answered with the exporter's own error before Prometheus gives up (see [Probe deadlines](../../docs/RUNNING.md#probe-deadlines)). It takes a Go duration of zero or more. When it is empty, the flag is not rendered, so the exporter's default applies and an image older than the flag still starts. Set it only with an image that has the flag.
 
 `server.probeDefaultTimeout` bounds a probe that arrives without a scrape timeout header, for example from curl, a script or the exporter's collectors page with JavaScript off. A `timeout` parameter bounds the request within it and cannot raise it. Prometheus always sends a scrape timeout, so its scrapes are unaffected. The value is a Go duration of zero or more, where `0` leaves such a probe unbounded. Like `probeTimeoutOffset`, it is rendered only when set.
 
@@ -945,7 +945,7 @@ helm install exporter charts/prometheus-universal-exporter \
 
 ### Shutting down
 
-`server.shutdownTimeout` is how long a stopping pod waits for probes in progress before closing them. It is rendered as `--web.shutdown-timeout` (see [Shutting down](../../docs/CONFIGURATION.md#shutting-down)). Keep it at least as long as the monitors' `scrapeTimeout`, or a rollout cuts probes off and Prometheus records failed scrapes. It takes whole hours, minutes and seconds, such as `30s` or `1m30s`, so that the chart can calculate the grace period. Like `probeTimeoutOffset`, it is rendered only when set.
+`server.shutdownTimeout` is how long a stopping pod waits for probes in progress before closing them. It is rendered as `--web.shutdown-timeout` (see [Shutting down](../../docs/RUNNING.md#shutting-down)). Keep it at least as long as the monitors' `scrapeTimeout`, or a rollout cuts probes off and Prometheus records failed scrapes. It takes whole hours, minutes and seconds, such as `30s` or `1m30s`, so that the chart can calculate the grace period. Like `probeTimeoutOffset`, it is rendered only when set.
 
 `server.shutdownDelay`, `5s` by default, is how long a stopping pod keeps answering probes before that, while `/ready` answers `503`. It is rendered as `--web.shutdown-delay`. Kubernetes takes a few seconds to remove a terminating pod from its Service. Probes sent to the pod in that gap would otherwise be refused, and Prometheus would record failed scrapes during every rollout. Raise the delay on a large cluster where endpoint updates are slow. `0s` turns it off, and an empty value leaves the flag out for an image that does not have it.
 
@@ -993,16 +993,16 @@ least that sum, or rendering fails.
 
 Raise `terminationGracePeriodSeconds` further if `otlp.timeout` is longer than its default of 5 seconds. With [`otlp.logs`](#otlp-export), the last export of the exporter's own log follows the metrics' export within the same `otlp.timeout` and takes at least a second, which the 10 seconds cover at the default.
 
-`server.enableLifecycle` enables `/-/reload`. A `POST` or `PUT` to it reloads the configuration immediately and answers `200` when the configuration was accepted, or `500` with the reason when it was not. See [Reloading on demand](../../docs/CONFIGURATION.md#reloading-on-demand). A chart-managed ConfigMap does not need it, because a change rolls the Deployment. It is for a ConfigMap updated in place with `config.enabled: false`. Like `probeTimeoutOffset`, the flag is rendered only when set, so older images still start.
+`server.enableLifecycle` enables `/-/reload`. A `POST` or `PUT` to it reloads the configuration immediately and answers `200` when the configuration was accepted, or `500` with the reason when it was not. See [Reloading on demand](../../docs/RUNNING.md#reloading-on-demand). A chart-managed ConfigMap does not need it, because a change rolls the Deployment. It is for a ConfigMap updated in place with `config.enabled: false`. Like `probeTimeoutOffset`, the flag is rendered only when set, so older images still start.
 
-`server.debug` sets how far collectors can be debugged. See [Debugging collectors](../../docs/CONFIGURATION.md#debugging-collectors).
+`server.debug` sets how far collectors can be debugged. See [Debugging collectors](../../docs/DEBUGGING.md#debugging-collectors).
 
 - `edit` enables `/debug`, a page that runs a collector written there, or a configured one, on a pasted response. It shows each stage of the trip and the series a probe would serve. Nothing is put in force and nothing is fetched, and a collector written on the page never runs Python or reads a file of the pod.
 - `full` adds everything that shows a target's answer: fetching a target through a configured collector or scraping a static target on that page, `/probe?...&debug=true` and `/static-targets?debug=<name>`. The status page also shows each error in full, including the values of the answer it quotes and details meant for the operator alone, such as an `sshexec` command's stderr. Turn `full` on while you fix a collector, and off again afterwards.
 
 Empty and `off` render no flag. Anything else fails rendering, as does `--web.debug` in `extraArgs`.
 
-`server.debugDangerous: true` renders `--web.debug.dangerous` (see [Dangerous debug mode](../../docs/CONFIGURATION.md#dangerous-debug-mode)). Rendering fails unless `server.debug` is `full`, because the exporter would refuse to start, and it also fails with `--web.debug.dangerous` in `extraArgs`. **This mode is dangerous.** The debug page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
+`server.debugDangerous: true` renders `--web.debug.dangerous` (see [Dangerous debug mode](../../docs/DEBUGGING.md#dangerous-debug-mode)). Rendering fails unless `server.debug` is `full`, because the exporter would refuse to start, and it also fails with `--web.debug.dangerous` in `extraArgs`. **This mode is dangerous.** The debug page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
 
 The one-shot flags (`--dry-run`, `--config.schema`, `--config.collector-file-schema`, `--static-targets-file-schema`, `--version`, `--healthcheck`) print or check something and exit, so they have no values. Run them as a separate command or, for `--healthcheck`, with [`healthProbes.mode: exec`](#probes). A flag that an exporter image has but this chart version does not know yet goes in `extraArgs`, described under [Extra volumes and arguments](#extra-volumes-and-arguments).
 
@@ -1126,7 +1126,7 @@ readinessProbe:
   failureThreshold: 3
 ```
 
-With `healthProbes.mode: exec`, the kubelet instead runs the exporter's own [health check](../../docs/CONFIGURATION.md#health-checks) in the container: `/bin/prometheus-universal-exporter --healthcheck=health` for liveness and `--healthcheck=ready` for readiness. Each gets the `--web.listen-address` the container is given, so the check follows `server.listenAddress`. It asks the same endpoints from inside the pod, for a cluster where the kubelet cannot reach the pod's address.
+With `healthProbes.mode: exec`, the kubelet instead runs the exporter's own [health check](../../docs/RUNNING.md#health-checks) in the container: `/bin/prometheus-universal-exporter --healthcheck=health` for liveness and `--healthcheck=ready` for readiness. Each gets the `--web.listen-address` the container is given, so the check follows `server.listenAddress`. It asks the same endpoints from inside the pod, for a cluster where the kubelet cannot reach the pod's address.
 
 Each run starts a process in the container, which a `GET` does not, so the default `http` mode is cheaper where it works. `exec` needs the exporter at `/bin/prometheus-universal-exporter`, which is where the exporter's image has it. The timings above still apply. The check gives up after 5 seconds by itself, and the kubelet gives up at `timeoutSeconds`.
 
@@ -1174,7 +1174,7 @@ autoscaling:
   targetCPUUtilizationPercentage: 75
 ```
 
-Each replica keeps its own [response cache](../../docs/CONFIGURATION.md#response-caching) and shares in-flight requests only among its own identical probes, and the Service spreads probes across replicas. As replicas are added, the cache therefore answers a smaller share of probes and more of them reach the targets. With a 30s `ttl` and four replicas, a target probed every 15s may be asked up to four times per `ttl` instead of once, and a result kept for `stale_if_error` is served only by the replica that stored it. Where the cache is what protects a target, keep the replica count low, or give Prometheus's scrapes of one target a stable replica: a Service with `sessionAffinity: ClientIP` sends every probe from one Prometheus to one pod.
+Each replica keeps its own [response cache](../../docs/RUNNING.md#response-caching) and shares in-flight requests only among its own identical probes, and the Service spreads probes across replicas. As replicas are added, the cache therefore answers a smaller share of probes and more of them reach the targets. With a 30s `ttl` and four replicas, a target probed every 15s may be asked up to four times per `ttl` instead of once, and a result kept for `stale_if_error` is served only by the replica that stored it. Where the cache is what protects a target, keep the replica count low, or give Prometheus's scrapes of one target a stable replica: a Service with `sessionAffinity: ClientIP` sends every probe from one Prometheus to one pod.
 
 CPU is a poor measure for an exporter that mostly waits on its targets. Two values scale on the exporter's own load instead:
 
@@ -1522,7 +1522,7 @@ Three mistakes are rejected while rendering, because each would otherwise fail i
 
 A [`localfile`](../../docs/LOCALFILE.md) collector reads files the same way: mount the directory it names as `request.root` with these values, read-only, as shown in [Local files in Kubernetes](../../docs/LOCALFILE.md#in-kubernetes).
 
-`--dry-run`, `--config.schema`, `--config.collector-file-schema`, `--static-targets-file-schema`, `--version`, `--healthcheck` and `--help` are rejected in `extraArgs` as well. Each prints or checks something and exits, so a pod started with one would restart indefinitely instead of serving. Run them as a separate command, a Job or an init container instead. See [Dry run](../../docs/CONFIGURATION.md#dry-run).
+`--dry-run`, `--config.schema`, `--config.collector-file-schema`, `--static-targets-file-schema`, `--version`, `--healthcheck` and `--help` are rejected in `extraArgs` as well. Each prints or checks something and exits, so a pod started with one would restart indefinitely instead of serving. Run them as a separate command, a Job or an init container instead. See [Dry run](../../docs/DEBUGGING.md#dry-run).
 
 An entry that does not begin with `--` is rejected too, because an argument such as `some.new-flag=value` is read as a positional value and ignored.
 

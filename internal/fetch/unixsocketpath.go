@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_http || request_type_tcp
-
 package fetch
 
 import (
@@ -13,7 +11,7 @@ import (
 )
 
 // request.unix_socket, of an http collector (unixsocket.go) and of a tcp
-// one (requesttype_tcp.go), is checked alike in every build that has either
+// one (internal/fetch/tcp), is checked alike in every build that has either
 // type, and its pattern is the schema's in every build.
 
 // maxUnixSocketPath is the longest request.unix_socket, in bytes, that the
@@ -24,7 +22,7 @@ import (
 // dials.
 const maxUnixSocketPath = len(syscall.RawSockaddrUnix{}.Path) - 1
 
-// validateUnixSocket checks a collector's request.unix_socket when the
+// ValidateUnixSocket checks a collector's request.unix_socket when the
 // configuration loads. Unless it is "" (the key left out), it must be an
 // absolute path with no placeholder or control character, no longer than
 // the system's socket addresses hold (maxUnixSocketPath), and the collector
@@ -32,7 +30,7 @@ const maxUnixSocketPath = len(syscall.RawSockaddrUnix{}.Path) - 1
 // request when it dials, so it is refused here. The schema does not check
 // the length: the limit is the system's, 107 bytes on Linux and 103 on
 // macOS, and no one length would be right for both.
-func validateUnixSocket(c *model.Collector, socket string) error {
+func ValidateUnixSocket(c *model.Collector, socket string) error {
 	if socket == "" {
 		return nil
 	}

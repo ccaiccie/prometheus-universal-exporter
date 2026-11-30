@@ -70,14 +70,14 @@ func TestParseRetryOverrides(t *testing.T) {
 
 func TestFetchRejectsDisallowedSchemeAndOversizedResponse(t *testing.T) {
 	c := model.Collector{Name: "scheme", Request: model.RequestConfig{Type: RequestTypeHTTP, AllowedSchemes: []string{"https"}}}
-	if _, err := fetch(context.Background(), "http://example.com", &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "not allowed") {
+	if _, err := FetchOverHTTP(context.Background(), "http://example.com", &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("scheme error=%v", err)
 	}
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("123456789")) }))
 	defer target.Close()
 	c.Request.AllowedSchemes = []string{"http"}
 	c.Limits.MaxResponseBytes = 4
-	if _, err := fetch(context.Background(), target.URL, &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "exceeds limit") {
+	if _, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "exceeds limit") {
 		t.Fatalf("response-size error=%v", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestFetchRetriesTransientResponsesAndQueryOverrides(t *testing.T) {
 	defer target.Close()
 	c := model.Collector{Name: "retry", Request: model.RequestConfig{Type: RequestTypeHTTP, AllowedSchemes: []string{"http"}, Retry: model.RetryConfig{Attempts: 1, Backoff: model.Duration(10 * time.Millisecond)}}, Limits: model.Limits{MaxResponseBytes: 1024}}
 	started := time.Now()
-	response, err := fetch(context.Background(), target.URL, &c, RequestOverrides{})
+	response, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{})
 	if err != nil || response.StatusCode != http.StatusOK || string(response.Body) != "recovered" {
 		t.Fatalf("configured retry response=%#v error=%v", response, err)
 	}
@@ -110,7 +110,7 @@ func TestFetchRetriesTransientResponsesAndQueryOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err = fetch(context.Background(), target.URL, &c, overrides)
+	response, err = FetchOverHTTP(context.Background(), target.URL, &c, overrides)
 	if err != nil || response.StatusCode != http.StatusOK || requests != 2 {
 		t.Fatalf("query retry response=%#v error=%v requests=%d", response, err, requests)
 	}
@@ -124,7 +124,7 @@ func TestFetchDoesNotRetryNonTransientHTTPStatus(t *testing.T) {
 	}))
 	defer target.Close()
 	c := model.Collector{Name: "no_retry", Request: model.RequestConfig{Type: RequestTypeHTTP, AllowedSchemes: []string{"http"}, Retry: model.RetryConfig{Attempts: 3}}, Limits: model.Limits{MaxResponseBytes: 1024}}
-	response, err := fetch(context.Background(), target.URL, &c, RequestOverrides{})
+	response, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{})
 	if err != nil || response.StatusCode != http.StatusBadRequest || requests != 1 {
 		t.Fatalf("non-transient response=%#v error=%v requests=%d", response, err, requests)
 	}
@@ -137,22 +137,22 @@ func TestFetchTLSVerificationCanBeConfiguredAndOverridden(t *testing.T) {
 	defer target.Close()
 	c := model.Collector{Name: "tls", Request: model.RequestConfig{Type: RequestTypeHTTP, AllowedSchemes: []string{"https"}}, Limits: model.Limits{MaxResponseBytes: 1024}}
 
-	if _, err := fetch(context.Background(), target.URL, &c, RequestOverrides{}); err == nil {
+	if _, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{}); err == nil {
 		t.Fatal("expected certificate verification to fail by default")
 	}
 	c.Request.TLS.InsecureSkipVerify = true
-	response, err := fetch(context.Background(), target.URL, &c, RequestOverrides{})
+	response, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{})
 	if err != nil || string(response.Body) != "secure response" {
 		t.Fatalf("configured insecure request failed: response=%#v error=%v", response, err)
 	}
 
 	verified := false
-	if _, err := fetch(context.Background(), target.URL, &c, RequestOverrides{InsecureSkipVerify: &verified}); err == nil {
+	if _, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{InsecureSkipVerify: &verified}); err == nil {
 		t.Fatal("expected query override false to restore certificate verification")
 	}
 	unsafe := true
 	c.Request.TLS.InsecureSkipVerify = false
-	response, err = fetch(context.Background(), target.URL, &c, RequestOverrides{InsecureSkipVerify: &unsafe})
+	response, err = FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{InsecureSkipVerify: &unsafe})
 	if err != nil || string(response.Body) != "secure response" {
 		t.Fatalf("query override true failed: response=%#v error=%v", response, err)
 	}
@@ -178,7 +178,7 @@ func TestResponseLimit(t *testing.T) {
 		{3_000_000, 2_000_000, 2_000_000},
 	} {
 		c := model.Collector{Request: model.RequestConfig{MaxResponseBytes: test.request}, Limits: model.Limits{MaxResponseBytes: test.limits}}
-		if got := responseLimit(&c); got != test.want {
+		if got := ResponseLimit(&c); got != test.want {
 			t.Errorf("request=%d limits=%d: limit %d, want %d", test.request, test.limits, got, test.want)
 		}
 	}
@@ -206,7 +206,7 @@ func TestRequestLabelDropsCredentialsAndQuery(t *testing.T) {
 			c := pathCollector("")
 			c.Request.Path = test.path
 			c.Request.Query = test.query
-			resolved, err := resolveRequestURL(test.target, &c, RequestOverrides{})
+			resolved, err := ResolveRequestURL(test.target, &c, RequestOverrides{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -248,7 +248,7 @@ func TestACutShortRetryWaitKeepsTheTargetsAnswer(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		began := time.Now()
-		response, err := fetch(ctx, target.URL, &c, RequestOverrides{})
+		response, err := FetchOverHTTP(ctx, target.URL, &c, RequestOverrides{})
 		if err != nil {
 			t.Fatalf("got error %v, want the target's answer", err)
 		}
@@ -274,7 +274,7 @@ func TestACutShortRetryWaitAfterANetworkErrorKeepsTheError(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		began := time.Now()
-		_, err := fetch(ctx, address, &c, RequestOverrides{})
+		_, err := FetchOverHTTP(ctx, address, &c, RequestOverrides{})
 		if err == nil || !strings.Contains(err.Error(), "connection refused") || !strings.Contains(err.Error(), "the wait before retrying was cut short") {
 			t.Fatalf("got %v, want the connection error and the cut-short wait", err)
 		}

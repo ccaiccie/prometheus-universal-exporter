@@ -273,7 +273,7 @@ func fetchHTTP(ctx context.Context, target string, c *model.Collector, overrides
 		return fetchChain(ctx, target, c, overrides, forwarded)
 	}
 	if httpRequest(c).Pagination == nil {
-		return fetch(ctx, target, c, overrides, forwarded)
+		return FetchOverHTTP(ctx, target, c, overrides, forwarded)
 	}
 	return fetchPages(ctx, target, c, overrides, forwarded)
 }
@@ -293,7 +293,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	// What request.pagination.items and request.pagination.next may take on
 	// a page is what a transform's expressions may.
 	ctx = expr.WithMemoryLimit(ctx, c.Limits.MaxExpressionMemory)
-	first, err := resolveRequestURL(target, c, overrides)
+	first, err := ResolveRequestURL(target, c, overrides)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +301,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	if p.Start != nil {
 		pageURL = withQueryParam(first, p.Param, strconv.Itoa(*p.Start))
 	}
-	limit := responseLimit(c)
+	limit := ResponseLimit(c)
 	read := &PagesRead{}
 	seen := map[string]int{}
 	offset := 0
@@ -319,7 +319,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 		if n > 1 || p.Start != nil {
 			pageOverrides.pageURL = pageURL
 		}
-		response, err := fetch(withPage(ctx, n), target, c, pageOverrides, forwarded)
+		response, err := FetchOverHTTP(withPage(ctx, n), target, c, pageOverrides, forwarded)
 		if err != nil {
 			if n == 1 {
 				return nil, err
@@ -431,7 +431,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 // credentials. At the target's address the page stays on the host the
 // policy allowed, at the virtual host the configuration chose.
 func onVirtualHost(c *model.Collector, overrides RequestOverrides, forwarded http.Header, first, next *url.URL) (*url.URL, error) {
-	headers, err := renderedValues(c.Request.Headers, "header", "request.headers.", overrides.Params)
+	headers, err := RenderedValues(c.Request.Headers, "header", "request.headers.", overrides.Params)
 	if err != nil {
 		return nil, err
 	}
@@ -708,5 +708,5 @@ func parseLinks(value string) []link {
 // withPage marks the requests made with ctx as asking for page n. It lives
 // here, behind http's constraint, since only pagination calls it.
 func withPage(ctx context.Context, n int) context.Context {
-	return context.WithValue(ctx, pageKey{}, n)
+	return context.WithValue(ctx, PageKey{}, n)
 }

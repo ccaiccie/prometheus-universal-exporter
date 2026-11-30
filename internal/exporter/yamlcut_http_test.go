@@ -6,10 +6,8 @@ import (
 	"bytes"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -30,12 +28,7 @@ import (
 // kilobyte the answer and the log are held to.
 func TestAYAMLKeyOfAnySizeFailsTheProbeInAShortError(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var document atomic.Pointer[string]
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/yaml")
-		_, _ = w.Write([]byte(*document.Load()))
-	}))
-	t.Cleanup(target.Close)
+	target, document := changingTarget(t, "application/yaml", "")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)

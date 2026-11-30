@@ -72,7 +72,7 @@ func probeWithScrapeTimeout(t *testing.T, server *Server, query, timeout string)
 // The budget bounds the whole trip whatever the request type, and a probe
 // without the header that answers in time is unaffected. That a localfile read which has not
 // returned is abandoned at the deadline is pinned in
-// fetch/localfile_reads_test.go.
+// fetch/localfile/localfile_reads_test.go.
 func TestTheBudgetBoundsEveryRequestTypeAndIsOptional(t *testing.T) {
 	var stall atomic.Bool
 	stall.Store(true)

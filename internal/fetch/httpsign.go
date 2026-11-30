@@ -137,7 +137,7 @@ func validateSignature(c *model.Collector, s *SignatureConfig) error {
 	case strings.ContainsFunc(s.QueryParam, func(r rune) bool { return r <= 0x20 || r == 0x7f || r == '&' || r == '=' || r == '#' || r == '?' }):
 		return fmt.Errorf("%s.query_param %q is no name of a query parameter", where, s.QueryParam)
 	}
-	if err := checkHeaderValue(s.Prefix); err != nil {
+	if err := CheckHeaderValue(s.Prefix); err != nil {
 		return fmt.Errorf("%s.prefix %w", where, err)
 	}
 	switch http.CanonicalHeaderKey(s.Header) {

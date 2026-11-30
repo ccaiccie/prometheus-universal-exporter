@@ -23,7 +23,7 @@ import (
 func TestDataThatHoldsAListTooOftenFailsTheScrapeAtOnce(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	const doubled = "junk = [1]\nfor _ in range(40):\n    junk = [junk, junk]\n"
 	leaving := func(name, preScript, script string) model.Collector {
 		c := pythonCollector(name, script)

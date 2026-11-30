@@ -104,7 +104,7 @@ func TestAnInlineBasicUsernameWithAColonIsRefusedAtLoad(t *testing.T) {
 	}
 }
 
-// validateCredentialsAsItWas is fetch's validateCredentials before it
+// validateCredentialsAsItWas is fetch's ValidateCredentials before it
 // checked the inline credentials' characters, as its messages read.
 func validateCredentialsAsItWas(x *model.Collector) error {
 	if x.Request.BearerToken != "" && x.Request.BearerTokenFile != "" {

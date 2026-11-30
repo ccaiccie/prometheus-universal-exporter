@@ -74,9 +74,9 @@ func fakeResolve(host string) ([]netip.Addr, error) {
 
 // Which hosts and addresses a policy lets through.
 func TestTargetPolicyDecisions(t *testing.T) {
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) { return fakeResolve(host) }
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) { return fakeResolve(host) }
 	for name, tc := range map[string]struct {
 		allowed, denied []string
 		host            string
@@ -101,11 +101,11 @@ func TestTargetPolicyDecisions(t *testing.T) {
 		"a name allowed by name needs no allowed address": {allowed: []string{"private.example"}, host: "private.example"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, err := compileTargetPolicy(tc.allowed, tc.denied)
+			policy, err := CompileTargetPolicy(tc.allowed, tc.denied)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = policy.check(context.Background(), tc.host, true)
+			_, err = policy.Check(context.Background(), tc.host, true)
 			if refused := errors.Is(err, ErrTargetRefused); refused != tc.refused || (err != nil && !refused) {
 				t.Fatalf("err=%v, want refused=%v", err, tc.refused)
 			}
@@ -168,12 +168,12 @@ func TestARedirectIsCheckedToo(t *testing.T) {
 
 // Behind a proxy the connection is the proxy's, so the check at dial time
 // cannot catch a redirect: the redirect's host is refused by the redirect
-// check itself, before anything is sent to it. proxyOverride stands in for
+// check itself, before anything is sent to it. ProxyOverride stands in for
 // the proxy, which the environment's proxy settings would never use for
 // the loopback addresses a test can serve on.
 func TestARedirectBehindAProxyIsChecked(t *testing.T) {
-	t.Cleanup(func() { proxyOverride = nil })
-	proxyOverride = func(*url.URL) bool { return true }
+	t.Cleanup(func() { ProxyOverride = nil })
+	ProxyOverride = func(*url.URL) bool { return true }
 	var reached atomic.Bool
 	forbidden := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached.Store(true)
@@ -215,14 +215,14 @@ func TestEveryConnectionIsChecked(t *testing.T) {
 		}
 	}()
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	policy, err := compileTargetPolicy([]string{"10.0.0.0/8"}, nil)
+	policy, err := CompileTargetPolicy([]string{"10.0.0.0/8"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// As if localhost had resolved into 10.0.0.0/8 when it was checked.
-	guard := &policyGuard{policy: policy, hosts: map[string]bool{"localhost": false}}
-	ctx := context.WithValue(context.Background(), policyGuardKey{}, guard)
-	dial := policyDialer((&net.Dialer{}).DialContext)
+	guard := &PolicyGuard{Policy: policy, Hosts: map[string]bool{"localhost": false}}
+	ctx := context.WithValue(context.Background(), PolicyGuardKey{}, guard)
+	dial := PolicyDialer((&net.Dialer{}).DialContext)
 	if _, err := dial(ctx, "tcp", "localhost:"+port); !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("a connection to a refused address was kept: %v", err)
 	}
@@ -279,9 +279,9 @@ func TestAcceptStatus(t *testing.T) {
 // connection is not retried.
 func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	var lookups atomic.Int64
-	restoreResolve := resolveHost
-	t.Cleanup(func() { resolveHost, proxyOverride = restoreResolve, nil })
-	resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	restoreResolve := ResolveHost
+	t.Cleanup(func() { ResolveHost, ProxyOverride = restoreResolve, nil })
+	ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
 		return restoreResolve(ctx, host)
 	}
@@ -335,7 +335,7 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	if n := connections.Load(); n != 1 {
 		t.Fatalf("%d connections for a refused target, want the one refused, not retried", n)
 	}
-	proxyOverride = func(*url.URL) bool { return true }
+	ProxyOverride = func(*url.URL) bool { return true }
 	if err := fetchRefused(t, byName, c); !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("err=%v", err)
 	}
@@ -351,9 +351,9 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 // or resolved from a name, unless its allowed_targets lists them by address
 // or network; an address target is refused before anything is sent.
 func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		if host == "metadata.google.internal" {
 			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
 		}
@@ -378,11 +378,11 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 		"an ordinary target":                   {host: "public.example", resolve: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, err := compileTargetPolicy(tc.allowed, tc.denied)
+			policy, err := CompileTargetPolicy(tc.allowed, tc.denied)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = policy.check(context.Background(), tc.host, tc.resolve)
+			_, err = policy.Check(context.Background(), tc.host, tc.resolve)
 			if refused := errors.Is(err, ErrTargetRefused); refused != tc.refused || (err != nil && !refused) {
 				t.Fatalf("err=%v, want refused=%v", err, tc.refused)
 			}
@@ -403,25 +403,25 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 // as the address itself: a zone names the interface, not the address, and
 // a network never contains a zoned address as Go compares them.
 func TestAZonedAddressIsCheckedAsItsAddress(t *testing.T) {
-	denied, err := compileTargetPolicy(nil, []string{"fe80::/10"})
+	denied, err := CompileTargetPolicy(nil, []string{"fe80::/10"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := denied.check(context.Background(), "fe80::1%eth0", false); !errors.Is(err, ErrTargetRefused) {
+	if _, err := denied.Check(context.Background(), "fe80::1%eth0", false); !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("denied: %v", err)
 	}
-	metadata, err := compileTargetPolicy(nil, nil)
+	metadata, err := CompileTargetPolicy(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := metadata.check(context.Background(), "fd00:ec2::254%eth0", false); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "metadata") {
+	if _, err := metadata.Check(context.Background(), "fd00:ec2::254%eth0", false); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "metadata") {
 		t.Fatalf("metadata: %v", err)
 	}
-	allowed, err := compileTargetPolicy([]string{"fe80::/10"}, nil)
+	allowed, err := CompileTargetPolicy([]string{"fe80::/10"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := allowed.check(context.Background(), "fe80::1%eth0", false); err != nil {
+	if _, err := allowed.Check(context.Background(), "fe80::1%eth0", false); err != nil {
 		t.Fatalf("allowed: %v", err)
 	}
 	// So is a target naming one, refused before anything is sent.
@@ -437,25 +437,25 @@ func TestAZonedAddressIsCheckedAsItsAddress(t *testing.T) {
 // address the gateway sends elsewhere, and the prefix allowed as the IPv6
 // network it is, are not.
 func TestAnAddressANAT64GatewayTranslatesIsDeniedAsItsIPv4(t *testing.T) {
-	denied, err := compileTargetPolicy(nil, []string{"10.0.0.0/8"})
+	denied, err := CompileTargetPolicy(nil, []string{"10.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"64:ff9b::a00:1", "64:ff9b::10.1.2.3", "64:ff9b::a9fe:a9fe"} {
-		if _, err := denied.check(context.Background(), host, false); !errors.Is(err, ErrTargetRefused) {
+		if _, err := denied.Check(context.Background(), host, false); !errors.Is(err, ErrTargetRefused) {
 			t.Errorf("%s: %v, want it refused", host, err)
 		}
 	}
 	for _, host := range []string{"64:ff9b::c000:201", "64:ff9b:1::a00:1", "2001:db8::a00:1"} {
-		if _, err := denied.check(context.Background(), host, false); err != nil {
+		if _, err := denied.Check(context.Background(), host, false); err != nil {
 			t.Errorf("%s: %v, want it taken", host, err)
 		}
 	}
-	allowed, err := compileTargetPolicy([]string{"64:ff9b::/96"}, nil)
+	allowed, err := CompileTargetPolicy([]string{"64:ff9b::/96"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := allowed.check(context.Background(), "64:ff9b::c000:201", false); err != nil {
+	if _, err := allowed.Check(context.Background(), "64:ff9b::c000:201", false); err != nil {
 		t.Errorf("the prefix allowed: %v", err)
 	}
 	c := policyCollector(t, nil, []string{"10.0.0.0/8"}, false)

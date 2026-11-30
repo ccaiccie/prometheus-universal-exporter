@@ -81,7 +81,7 @@ func ParseLabelParams(c *model.Collector, ruleName func(index int) string) (*mod
 				errs = append(errs, fmt.Errorf("collector %q %s: the default of %s is not valid UTF-8, which a label value must be; change the default", c.Name, t.Where, p.Name))
 				return t, false
 			}
-			t.Placeholders = append(t.Placeholders, model.LabelPlaceholder{Param: p.Name, Default: p.Default, HasDefault: p.HasDefault, Start: p.start, End: p.end})
+			t.Placeholders = append(t.Placeholders, model.LabelPlaceholder{Param: p.Name, Default: p.Default, HasDefault: p.HasDefault, Start: p.Start, End: p.End})
 		}
 		return t, len(t.Placeholders) > 0
 	}
@@ -113,15 +113,15 @@ func ParseLabelParams(c *model.Collector, ruleName func(index int) string) (*mod
 
 // labelPlaceholders are the placeholders of a collector's label values as
 // the request's are listed (RequestParams).
-func labelPlaceholders(labels *model.LabelParams) []pathPlaceholder {
+func labelPlaceholders(labels *model.LabelParams) []PathPlaceholder {
 	if labels == nil {
 		return nil
 	}
-	var out []pathPlaceholder
+	var out []PathPlaceholder
 	for _, templates := range [][]model.LabelTemplate{labels.Collector, labels.Rules} {
 		for i := range templates {
 			for _, p := range templates[i].Placeholders {
-				out = append(out, pathPlaceholder{Name: p.Param, Default: p.Default, HasDefault: p.HasDefault})
+				out = append(out, PathPlaceholder{Name: p.Param, Default: p.Default, HasDefault: p.HasDefault})
 			}
 		}
 	}
@@ -133,7 +133,7 @@ func labelPlaceholders(labels *model.LabelParams) []pathPlaceholder {
 // request placeholder (placeholderValue). It also returns an error for a
 // value that is not valid UTF-8, whoever gave it.
 func labelPlaceholderValue(t *model.LabelTemplate, p model.LabelPlaceholder, params map[string]string) (string, error) {
-	value, err := placeholderValue(t.Where, pathPlaceholder{Name: p.Param, Default: p.Default, HasDefault: p.HasDefault}, params)
+	value, err := placeholderValue(t.Where, PathPlaceholder{Name: p.Param, Default: p.Default, HasDefault: p.HasDefault}, params)
 	if err != nil {
 		return "", err
 	}

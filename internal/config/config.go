@@ -310,7 +310,7 @@ func applyLimitDefaults(l *model.Limits) {
 	}
 }
 
-// requestTypeOf returns the registration of a collector's request type. It
+// RequestTypeOf returns the registration of a collector's request type. It
 // says what the configuration requires of the collector beyond its request
 // block: its decoder and transform. A collector whose type is not built has
 // an empty one; validating its request refuses that collector first.
@@ -451,7 +451,7 @@ func checkSQLFormats(x *model.Collector) error {
 }
 
 // checkProtobufResponse checks response.protobuf and the protobuf decoder,
-// which reads a body as the message it names (fetch/protobufdecoder.go).
+// which reads a body as the message it names (fetch/grpc/protobufdecoder.go).
 // The decoder needs a message and the files that describe it: a descriptor
 // set or .proto files, not both. The block is for the decoder, chosen by
 // decoder.type. A build without the grpc request type has neither. The files
@@ -464,7 +464,7 @@ func checkProtobufResponse(x *model.Collector) error {
 		return fmt.Errorf("collector %q sets response.protobuf, the message of the protobuf decoder, but its decoder is %s; set decoder.type to protobuf", x.Name, cmp.Or(x.Decoder.Type, "chosen by the transform or the answer"))
 	case x.Decoder.Type != "protobuf":
 		return nil
-	case !fetch.ProtobufDecoder:
+	case !fetch.HasProtobufDecoder():
 		return fmt.Errorf("collector %q decodes with protobuf: %w", x.Name, fetch.CheckProtobufDecoder(x))
 	case strings.TrimSpace(p.Message) == "":
 		return fmt.Errorf("collector %q decodes with protobuf and has no response.protobuf.message; name the message the body is, by its full name, such as metrics.v1.Report", x.Name)
@@ -1232,19 +1232,17 @@ func validateOTLP(o *model.OTLPConfig, options loadOptions) error {
 	case o.UnreadyAfterFailures > model.MaxOTLPUnreadyAfterFailures:
 		return fmt.Errorf("otlp.unready_after_failures is %d, over the most, %d", o.UnreadyAfterFailures, model.MaxOTLPUnreadyAfterFailures)
 	}
-	switch o.Compression {
-	case "":
+	if o.Compression == "" {
 		o.Compression = model.OTLPCompressionGzip
-	case model.OTLPCompressionGzip, model.OTLPCompressionNone:
-	default:
-		return fmt.Errorf("otlp.compression must be %s or %s, not %q", model.OTLPCompressionGzip, model.OTLPCompressionNone, o.Compression)
 	}
-	switch o.MetricNames {
-	case "":
+	if !slices.Contains(model.OTLPCompressions, o.Compression) {
+		return fmt.Errorf("otlp.compression must be %s, not %q", model.Choices(model.OTLPCompressions), o.Compression)
+	}
+	if o.MetricNames == "" {
 		o.MetricNames = model.OTLPMetricNamesPrometheus
-	case model.OTLPMetricNamesPrometheus, model.OTLPMetricNamesOTel:
-	default:
-		return fmt.Errorf("otlp.metric_names must be %s or %s, not %q", model.OTLPMetricNamesPrometheus, model.OTLPMetricNamesOTel, o.MetricNames)
+	}
+	if !slices.Contains(model.OTLPMetricNamings, o.MetricNames) {
+		return fmt.Errorf("otlp.metric_names must be %s, not %q", model.Choices(model.OTLPMetricNamings), o.MetricNames)
 	}
 	if err := checkOTLPScope(o.Scope); err != nil {
 		return err
@@ -2640,11 +2638,10 @@ func undecidedDecoderWarning(x *model.Collector) string {
 // schemas accept. So a file an editor flags is one the exporter refuses, and
 // the other way round.
 func checkErrorPolicy(collector, key, value string) error {
-	switch value {
-	case model.ErrorPolicyFail, model.ErrorPolicyLog, model.ErrorPolicyIgnore:
+	if slices.Contains(model.ErrorPolicies, value) {
 		return nil
 	}
-	return fmt.Errorf("collector %q %s has invalid value %q; want fail, log or ignore, in lower case", collector, key, value)
+	return fmt.Errorf("collector %q %s has invalid value %q; want %s, in lower case", collector, key, value, model.Choices(model.ErrorPolicies))
 }
 
 // validateFailureBackoff checks failure_backoff and fills in its defaults:

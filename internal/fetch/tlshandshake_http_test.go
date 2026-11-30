@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // handshakesHave gives the TLS handshakes of the pools built during the test
@@ -62,7 +63,7 @@ func TestATLSHandshakeTheTargetNeverAnswersEndsAtItsLimit(t *testing.T) {
 	const limit = 100 * time.Millisecond
 	handshakesHave(t, limit)
 	greeted := make(chan int, 1)
-	silent := connectionTarget(t, func(conn net.Conn) {
+	silent := testutil.ConnectionTarget(t, func(conn net.Conn) {
 		n, _ := conn.Read(make([]byte, 16))
 		select {
 		case greeted <- n:
@@ -76,7 +77,7 @@ func TestATLSHandshakeTheTargetNeverAnswersEndsAtItsLimit(t *testing.T) {
 		c.Request.AllowedSchemes = []string{"https"}
 		c.Request.TLS.InsecureSkipVerify = true
 	})
-	pool, err := transports.get(TransportSettings{TLS: c.Request.TLS, EnableHTTP2: c.Request.EnableHTTP2, policy: policyOf(c)}, time.Now())
+	pool, err := transports.get(TransportSettings{TLS: c.Request.TLS, EnableHTTP2: c.Request.EnableHTTP2, policy: PolicyOf(c)}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

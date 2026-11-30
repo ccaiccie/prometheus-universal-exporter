@@ -110,11 +110,7 @@ func pastedTo(configured, body string) map[string]any {
 // would be, and the series are what /probe answers for the same collector
 // and response, to the byte.
 func TestTheDebugPageAnswersWhatAProbeWouldOnAPastedResponse(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(debugExampleBody))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "application/json", debugExampleBody)
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	probe := getPath(server, http.MethodGet, "/probe?collector=rooms&target="+target.URL)
 	if probe.Code != http.StatusOK {
@@ -528,11 +524,7 @@ func TestTheDebugPageScrapesAStaticTargetAtFull(t *testing.T) {
 // is absent with debugging off, has the page alone at edit, and every kind
 // at full.
 func TestDebugRunsCountInTheirOwnSelfMetricAlone(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(debugExampleBody))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "application/json", debugExampleBody)
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "eu", Collector: "rooms", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)

@@ -115,7 +115,7 @@ func TestAProbeOfARemovedCollectorLeavesNoWorkerToTheCollectorAddedAgain(t *test
 			}
 
 			// The first probe of the collector that is back.
-			target := textTarget(t, "value=1\n")
+			target := servedTarget(t, "text/plain", "value=1\n")
 			if got := probeOnce(t, r.server, probePath("gone", target.URL, ""), nil); got.Code != http.StatusOK {
 				t.Fatalf("the probe of the collector added again was answered %d: %s", got.Code, got.Body)
 			}
@@ -157,7 +157,7 @@ func TestAProbeOfARemovedCollectorLeavesNoWorkerToTheCollectorAddedAgain(t *test
 // reading it: opening the pipe for writing returns when the scrape has
 // opened it for reading. Nothing waits for time.
 func TestADebugScrapeOfAStaticTargetCountsForItsCollectorThroughAReloadThatKeepsIt(t *testing.T) {
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	credential := filepath.Join(t.TempDir(), "token")
 	if err := syscall.Mkfifo(credential, 0o600); err != nil {
 		t.Skip("no named pipe:", err)
@@ -224,7 +224,7 @@ func TestADebugScrapeOfAStaticTargetCountsForItsCollectorThroughAReloadThatKeeps
 // be counted under no collector, and the worker one of them started would be
 // the collector's idle worker with no start counted for it.
 func TestADebugProbeOfACollectorThatIsThereCountsItsScriptsForItAndNothingElse(t *testing.T) {
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	r := newUninterpreted(t, pythonDocument(pythonScripted("scripted", workerScript, "")), staticDocument("scraped", "scripted", target.URL))
 	r.server.SetDebug(DebugFull)
 	if got := probeOnce(t, r.server, probePath("scripted", target.URL, "&debug=true"), nil); !strings.Contains(got.Body.String(), "the interpreter did not start") {
@@ -260,7 +260,7 @@ func TestAnAnswerShowsNoWorkerCountsOfACollectorAddedAgainWhileItWasMade(t *test
 	kept := pythonScripted("kept", workerScript, "")
 	both := pythonDocument(kept, pythonScripted("gone", workerScript, ""))
 	r := newUninterpreted(t, both, "")
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	probe := func() {
 		t.Helper()
 		if got := probeOnce(t, r.server, probePath("gone", target.URL, ""), nil); !strings.Contains(got.Body.String(), "the interpreter did not start") {

@@ -13,7 +13,7 @@ import (
 func TestAPagesContentsListsEverySection(t *testing.T) {
 	heading := regexp.MustCompile(`^(#{2,3}) (.+)$`)
 	link := regexp.MustCompile(`\]\(#([^)]+)\)`)
-	for _, path := range []string{"docs/REQUESTS.md", "docs/CONFIGURATION.md"} {
+	for _, path := range []string{"docs/REQUESTS.md", "docs/CONFIGURATION.md", "docs/DECODERS.md", "docs/METRICS.md", "docs/FAILURES.md", "docs/RUNNING.md", "docs/DEBUGGING.md"} {
 		text := read(t, path)
 		start := strings.Index(text, "\n## Contents\n")
 		if start < 0 {
@@ -39,7 +39,7 @@ func TestAPagesContentsListsEverySection(t *testing.T) {
 				t.Errorf("%s: %q is not in its Contents, as (#%s)", path, line, anchor)
 			}
 		}
-		if sections < 10 {
+		if sections < 3 {
 			t.Fatalf("%s: %d sections were read", path, sections)
 		}
 	}

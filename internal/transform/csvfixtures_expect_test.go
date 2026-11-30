@@ -11,7 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// csvExpectation is one line of what docs/CONFIGURATION.md tells a reader to
+// csvExpectation is one line of what docs/DECODERS.md tells a reader to
 // expect of CSV ("Reading CSV: what to expect"): a small body in the shape
 // the line speaks of, the collector that reads it, and what comes of it —
 // the decode's error for a body that fails to decode, the transform's for

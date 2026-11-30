@@ -12,12 +12,12 @@
 #   go build -tags "$(tools/request-type-tags.sh http)" .
 #   go build -tags "$(tools/request-type-tags.sh '' oracle,snowflake)" .
 #
-# Each name must be a request type in this tree: an internal/fetch/requesttype_<name>.go whose
-# build constraint includes it under request_type_<name>, an opt-in type's
-# under that tag alone. Each opt-in type must be one: a type of every build
+# Each name must be a request type in this tree: an
+# internal/requesttypes/<name>.go, whose build constraint includes it under
+# request_type_<name>, an opt-in type's under that tag alone. Each opt-in type must be one: a type of every build
 # needs no entry, and naming it is an error. Each driver must be
-# an opt-in driver in this tree: an internal/fetch/sqldriver_<name>.go built
-# under sql_driver_<name>; a default driver needs no tag. A misspelt name is
+# an opt-in driver in this tree: an internal/fetch/sql/sqldriver_<name>.go
+# built under sql_driver_<name>; a default driver needs no tag. A misspelt name is
 # an error rather than a type or a driver silently left out, and so are
 # drivers for a build whose request types leave sql out. The snowflake driver
 # comes with the minicore_disabled tag, which keeps gosnowflake from writing
@@ -29,11 +29,17 @@ list="${1:-}"
 drivers="${2:-}"
 optin="${3:-}"
 
+# typefile is the file whose build constraint decides whether a build has a
+# request type, in internal/requesttypes.
+typefile() {
+	printf '%s\n' "internal/requesttypes/$1.go"
+}
+
 tags=""
 if [ -n "$list" ]; then
 	tags="select_request_types"
 	for type in $(printf '%s' "$list" | tr ',' ' '); do
-		if ! grep -qx -e "//go:build !select_request_types || request_type_${type}" -e "//go:build request_type_${type}" "internal/fetch/requesttype_${type}.go" 2>/dev/null; then
+		if ! grep -qx -e "//go:build !select_request_types || request_type_${type}" -e "//go:build request_type_${type}" "$(typefile "$type")" 2>/dev/null; then
 			echo "request-type-tags: no request type \"${type}\"" >&2
 			exit 1
 		fi
@@ -53,8 +59,8 @@ if [ -n "$drivers" ]; then
 		;;
 	esac
 	for driver in $(printf '%s' "$drivers" | tr ',' ' '); do
-		if ! grep -qx "//go:build (!select_request_types || request_type_sql) && sql_driver_${driver}" "internal/fetch/sqldriver_${driver}.go" 2>/dev/null; then
-			if grep -qx "//go:build !select_request_types || request_type_sql" "internal/fetch/sqldriver_${driver}.go" 2>/dev/null; then
+		if ! grep -qx "//go:build sql_driver_${driver}" "internal/fetch/sql/sqldriver_${driver}.go" 2>/dev/null; then
+			if [ -f "internal/fetch/sql/sqldriver_${driver}.go" ]; then
 				echo "request-type-tags: the sql driver \"${driver}\" is built in with the sql request type and needs no SQL_DRIVERS entry" >&2
 			else
 				echo "request-type-tags: no sql driver \"${driver}\"" >&2
@@ -74,8 +80,8 @@ if [ -n "$drivers" ]; then
 	done
 fi
 for type in $(printf '%s' "$optin" | tr ',' ' '); do
-	if ! grep -qx "//go:build request_type_${type}" "internal/fetch/requesttype_${type}.go" 2>/dev/null; then
-		if grep -qx "//go:build !select_request_types || request_type_${type}" "internal/fetch/requesttype_${type}.go" 2>/dev/null; then
+	if ! grep -qx "//go:build request_type_${type}" "$(typefile "$type")" 2>/dev/null; then
+		if grep -qx "//go:build !select_request_types || request_type_${type}" "$(typefile "$type")" 2>/dev/null; then
 			echo "request-type-tags: the request type \"${type}\" is in every build and needs no OPT_IN_REQUEST_TYPES entry" >&2
 		else
 			echo "request-type-tags: no opt-in request type \"${type}\"" >&2

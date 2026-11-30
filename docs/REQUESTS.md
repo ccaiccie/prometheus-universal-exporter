@@ -485,7 +485,7 @@ string, and the body and headers are not labels at all.
 
 A placeholder is also filled in the two places where a collector writes a
 fixed label value: the values of
-[`transform.labels`](CONFIGURATION.md#collector-wide-labels), and the
+[`transform.labels`](METRICS.md#collector-wide-labels), and the
 `value` of a metric rule's static label. One collector can then label its
 series with a value that only the scrape knows, such as the tenant it was
 asked about or the region that a monitor stands for:
@@ -521,7 +521,7 @@ at all. It works with every request type — `http`, `grpc`, `graphite`,
 after every transform, a `python` one included, and a rule's `value` is
 filled wherever a rule's label has one, which is every transform but
 `python`, whose rules [set no label
-value](CONFIGURATION.md#long-label-values). A `python` script reads the
+value](METRICS.md#long-label-values). A `python` script reads the
 parameters itself, as [`params`](#in-expressions).
 
 <!-- /request-types -->
@@ -587,7 +587,7 @@ configuration:
 
 - `limits.max_label_value_length`. A longer value fails the scrape in the
   validation, unless the label is cut:
-  [`truncate: true`](CONFIGURATION.md#long-label-values) on it, or on the
+  [`truncate: true`](METRICS.md#long-label-values) on it, or on the
   label of that name in another rule of the metric's name, cuts it, after
   any `value_map`;
 - `remove_labels` and `rename_labels` and their order;
@@ -636,8 +636,8 @@ request or in a label, must be filled by `params` or a default, and every
 entry of `params` must fill one. The target's own `labels` stay literal.
 
 **Caching.** Every probe parameter is part of the
-[response cache](CONFIGURATION.md#response-caching) key, and of what makes
-two probes [identical](CONFIGURATION.md#identical-probes-share-one-request),
+[response cache](RUNNING.md#response-caching) key, and of what makes
+two probes [identical](RUNNING.md#identical-probes-share-one-request),
 whether it fills the request or only a label. Two probes that differ only in
 a label's parameter never get each other's series: not from the cache, not
 as the stale result that `cache.stale_if_error` answers a failed trip with,
@@ -802,14 +802,14 @@ nothing to do with the request.
   when the name follows the two braces directly, so `{{ date }}` and
   `{{dates}}` in a body are text.
 
-**Caching.** A [cached](CONFIGURATION.md#response-caching) answer is kept
+**Caching.** A [cached](RUNNING.md#response-caching) answer is kept
 for its `cache.ttl` whatever the clock says. A collector whose request asks
 for today's date, cached for an hour, may therefore answer with yesterday's
 data for the first hour of the day. Keep the TTL short compared with the
 unit that the request changes by.
 
 A cached answer is not
-[revalidated](CONFIGURATION.md#revalidating-expired-responses) when its
+[revalidated](RUNNING.md#revalidating-expired-responses) when its
 request holds a clock placeholder, the collector's or a static target's. The
 validators of yesterday's answer say nothing about today's, and a target
 asked with `If-Modified-Since` would answer today's request with `304`,
@@ -859,7 +859,7 @@ the next scrape asks for its time again.
   has its own, and a parameter value of the target may hold `~last_success`
   too. A [debug](AUTHENTICATION.md#debugging-collectors) run starts from the
   last success and stores none. An answer from the
-  [response cache](CONFIGURATION.md#response-caching) is not a scrape and
+  [response cache](RUNNING.md#response-caching) is not a scrape and
   moves nothing.
 - **One asker for each window.** A window is given once, to whichever scrape
   succeeded. Two Prometheus servers that probe the same target each get
@@ -874,7 +874,7 @@ the next scrape asks for its time again.
   moves the window. So does a scrape in which a rule failed under
   `error_mode: log` or `ignore` and its metric was left out. Give a rule
   whose window must not be lost
-  [`error_mode: fail`](CONFIGURATION.md#when-a-metric-cannot-be-extracted),
+  [`error_mode: fail`](METRICS.md#when-a-metric-cannot-be-extracted),
   which fails the scrape and keeps the window for the next one.
 - **There is no cap.** A target that failed for a day is asked for the whole
   day at its next success. The exporter keeps the last success of at most
@@ -1080,7 +1080,7 @@ credentials were not sent there, since https://api.example.com is not the
 origin the request was made to, http://api.example.com; list api.example.com
 in request.redirect_trusted_hosts if it is to be sent them`.
 
-A [debug probe](CONFIGURATION.md#debug-probes) lists every redirect with the
+A [debug probe](DEBUGGING.md#debug-probes) lists every redirect with the
 headers it was sent and, under an untrusted one, the names of the headers
 that were not sent, with a credential of the target URL as `Authorization
 (the target URL's credentials)`.
@@ -1619,7 +1619,7 @@ A probe of `target=http://docker` sends `GET /v1.43/info` with
   error that names its path, `dial unix /var/run/docker.sock: connect:
   permission denied`, in the exporter's log. The caller of a probe gets the
   error with the path withheld
-  ([What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told)).
+  ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)).
 
 The exporter needs read and write access to the socket file. In Kubernetes,
 mount the socket's directory from the node with the chart's `extraVolumes`
@@ -1745,7 +1745,7 @@ The exporter retries transport failures and the HTTP statuses that
 - A connection that breaks while the body is being read (reset, or closed
   before the length it promised) counts as a transport failure and is
   retried too, unless the probe's time has run out. A
-  [debug probe](CONFIGURATION.md#debug-probes) shows such an attempt as its
+  [debug probe](DEBUGGING.md#debug-probes) shows such an attempt as its
   status followed by `then the body broke off`.
 - A `401` to a collector that
   [logs in](AUTHENTICATION.md#logging-in-to-a-target) is sent once more with
@@ -1835,7 +1835,7 @@ request:
 - A [static target](STATIC-TARGETS.md) may replace it with its own
   `retry.statuses`. No probe parameter sets it.
 - `--dry-run` lists a collector's `retry.statuses` under `request_policies`,
-  and a [debug probe](CONFIGURATION.md#debug-probes) says, below its
+  and a [debug probe](DEBUGGING.md#debug-probes) says, below its
   requests, how often and on which statuses its request is retried.
 
 A `grpc` collector retries by gRPC status code instead, with `retry.codes`
@@ -1898,7 +1898,7 @@ received HTTP status 503, not retried: its Retry-After asks for 2m0s, longer tha
 A [static target](STATIC-TARGETS.md) may set `retry.retry_after` to either
 value, which replaces the collector's. No probe parameter sets it.
 `--dry-run` lists it under `request_policies` as `retry_after: true`. A
-[debug probe](CONFIGURATION.md#debug-probes) says in its retry line that the
+[debug probe](DEBUGGING.md#debug-probes) says in its retry line that the
 `Retry-After` of a retried answer replaces the backoff. Below each request
 that was retried it shows the wait taken and why, `then waited 3s, as
 Retry-After asked`, or `then waited 1s, retry.backoff; the answer has no
@@ -1968,7 +1968,7 @@ request:
   accept_status: [any]   # every status from 100 to 599 is decoded
 ```
 
-With [`decoder.type: none`](CONFIGURATION.md#no-decoder) beside it, no body
+With [`decoder.type: none`](DECODERS.md#no-decoder) beside it, no body
 is decoded either, so an empty or HTML answer causes no failure.
 
 - `any` is written alone and in lower case. Beside another entry
@@ -2045,7 +2045,7 @@ A phase that the request did not have is `null`, not `0`:
 A request is timed only when something can read its timings: when a jq or yq
 text of the collector names `$timings` or `$remote_ip` (which the same trace
 provides), when the collector runs a Python script, and in a
-[debug probe](CONFIGURATION.md#debug-probes) or on the debug page, whose
+[debug probe](DEBUGGING.md#debug-probes) or on the debug page, whose
 report shows them. The trace costs every request a few allocations, which a
 collector that reads none of it does not pay.
 
@@ -2058,10 +2058,10 @@ The values belong to one request: the one whose status is `$status`.
 - For a [paginated](#pagination) collector, it is the first page, or the
   page whose status failed the scrape.
 - A
-  [revalidated response](CONFIGURATION.md#revalidating-expired-responses)
+  [revalidated response](RUNNING.md#revalidating-expired-responses)
   has the values of the conditional request, whose `304` is answered with
   the cached status and body.
-- A probe that the [response cache](CONFIGURATION.md#response-caching)
+- A probe that the [response cache](RUNNING.md#response-caching)
   answers runs no rule. Its series are those of the scrape that filled the
   cache, including the timings.
 
@@ -2141,11 +2141,11 @@ resolved to, in the family that the connection used
 
 `$timings`, `$tls`, `$url`, `$redirects`, `$http_version` and `$remote_ip`
 are `null` for every other request type, and on a response pasted on the
-[debug page](CONFIGURATION.md#the-debug-page). Every jq and yq program has
+[debug page](DEBUGGING.md#the-debug-page). Every jq and yq program has
 the variables, so a rule that reads them loads whatever the collector's
 type. A pagination's `next` and a login's `token` expression read them as
 `null` too. The report of a
-[debug probe](CONFIGURATION.md#debug-probes) and the debug page show their
+[debug probe](DEBUGGING.md#debug-probes) and the debug page show their
 values under the response's status, in that order, with the query values of
 `$url` masked as the report's request lines mask them.
 
@@ -2207,7 +2207,7 @@ collectors:
 
 What each key does:
 
-- [`report_failures: true`](CONFIGURATION.md#reporting-failed-probes-as-metrics)
+- [`report_failures: true`](FAILURES.md#reporting-failed-probes-as-metrics)
   answers a failed probe (a name that does not resolve, a refused
   connection, a timeout, a certificate that does not verify) with `200`,
   `http_exporter_probe_success 0` and the stage that failed, instead of
@@ -2228,7 +2228,7 @@ What each key does:
 - [`accept_status: [any]`](#accepting-other-statuses) makes every status the
   answer, so a `503` is `site_up 0` with its status instead of a failed
   probe.
-- [`decoder.type: none`](CONFIGURATION.md#no-decoder) reads no body. The
+- [`decoder.type: none`](DECODERS.md#no-decoder) reads no body. The
   rules read `$status` and the variables of
   [Timings, TLS and the final URL](#timings-tls-and-the-final-url), never
   the document.
@@ -2395,7 +2395,7 @@ what is available: `probe_http_content_length` is
 `$headers["content-length"] | tonumber`, and
 `probe_http_last_modified_timestamp_seconds` is
 `$headers["last-modified"] | parse_time` (see the
-[value-parsing helpers](CONFIGURATION.md#value-parsing-helpers)).
+[value-parsing helpers](METRICS.md#value-parsing-helpers)).
 
 What this collector does not do:
 
@@ -2591,7 +2591,7 @@ loads.
   several pages is the merged document written again as JSON, with the other
   keys, the status and the headers of the first page.
 
-A [debug probe](CONFIGURATION.md#debug-probes) lists every page's request
+A [debug probe](DEBUGGING.md#debug-probes) lists every page's request
 with its number, `(page 2)`, and says how many pages the response is merged
 from and whether the pages stopped at `max_pages`. A static target of the
 collector pages through its own target and path in the same way.
@@ -2833,9 +2833,9 @@ failed and were skipped`, logged once and then sparingly while it repeats. With 
 
 The [self-metrics](SELF-METRICS.md#chained-requests) count each step by
 name. jq and yq read each request as `$steps`, and a Python script as
-`steps` (see [CONFIGURATION](CONFIGURATION.md#steps-of-a-chain)).
+`steps` (see [CONFIGURATION](METRICS.md#steps-of-a-chain)).
 
-A [debug probe](CONFIGURATION.md#debug-probes) lists the chain, one line
+A [debug probe](DEBUGGING.md#debug-probes) lists the chain, one line
 per step, with the values each read; a value marked `secret` shows as
 `***`. Each of its requests names its step, and a fan-out item its place:
 `GET https://ci.example/job/web/lastBuild/api/json (step last_build, item
@@ -2901,7 +2901,7 @@ shutting down) returns its turn. The requests that waited are counted in
 `http_exporter_rate_limit_waits_total`, and those refused in
 `http_exporter_rate_limit_refused_total`, by collector only
 ([Self-metrics](SELF-METRICS.md)). A
-[debug probe](CONFIGURATION.md#debug-probes) shows, under each request that
+[debug probe](DEBUGGING.md#debug-probes) shows, under each request that
 waited, how long and why: `sent after waiting 500ms for its turn under the
 rate limit of 2 requests per second for http://legacy.example:80`. Its own
 requests take their turns like any others and are not counted.
@@ -3024,7 +3024,7 @@ Only `http` and `graphite` requests are limited, as with
 collector take no turn, whatever host they go to. No probe parameter sets or
 changes an entry.
 
-The requests of a [debug probe](CONFIGURATION.md#debug-probes) take their
+The requests of a [debug probe](DEBUGGING.md#debug-probes) take their
 turns like any others and are not counted. Its report shows, under a request
 that waited, the entry that it waited for. The requests that an entry made
 wait are counted in
@@ -3067,7 +3067,7 @@ redirect over `https` to any other host is refused.
 A client certificate needs both `cert_file` and `key_file`; one without the
 other stops the exporter at startup. The files themselves are read at the
 first request, and again when they change, so a Secret mounted later is
-picked up. [`--dry-run`](CONFIGURATION.md#dry-run) reads them and warns
+picked up. [`--dry-run`](DEBUGGING.md#dry-run) reads them and warns
 about one that a request would fail on, as it does for the files of a
 `login`'s own `tls` block.
 

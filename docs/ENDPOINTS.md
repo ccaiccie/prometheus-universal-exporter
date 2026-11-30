@@ -6,18 +6,18 @@ the [command-line flags](FLAGS.md).
 
 | Path | Purpose |
 | --- | --- |
-| `/` | A landing page: the build, links to the endpoints, and when the last reload put something in force and [what it changed](CONFIGURATION.md#what-a-reload-changed), as a table. |
+| `/` | A landing page: the build, links to the endpoints, and when the last reload put something in force and [what it changed](RUNNING.md#what-a-reload-changed), as a table. |
 | `/collectors` | Each collector with a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential; with `--web.debug`, a link into the debug page. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). |
-| `/debug` | With `--web.debug`: run a collector, configured or written there in the playground, and see each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging collectors](CONFIGURATION.md#debugging-collectors). |
-| `/debug/run` | With `--web.debug`: where the debug page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](CONFIGURATION.md#debugging-collectors). |
-| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the debug page's endpoint test, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [The debug page](CONFIGURATION.md#the-debug-page). |
-| `/debug/collector` | With `--web.debug`: a configured collector as the debug page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [The debug page](CONFIGURATION.md#the-debug-page). |
-| `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](CONFIGURATION.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](CONFIGURATION.md#reporting-failed-probes-as-metrics). |
+| `/debug` | With `--web.debug`: run a collector, configured or written there in the playground, and see each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
+| `/debug/run` | With `--web.debug`: where the debug page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
+| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the debug page's endpoint test, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
+| `/debug/collector` | With `--web.debug`: a configured collector as the debug page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
+| `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
 | `/self-metrics` | The exporter's own metrics, at `--web.self-metrics-path`, with `GET` or `HEAD`; any other method is answered `405`. See [Self-metrics](SELF-METRICS.md). |
 | `/static-targets` | The latest results of the [static targets](STATIC-TARGETS.md), at `--web.static-targets-path`. `?targets=a,b` serves only the targets named; with `--web.debug=full`, `?debug=<name>` [reports one scrape](STATIC-TARGETS.md#debugging-a-static-target). |
 | `/static-targets/status` | The status page: each static target's last scrape — when, how long, its result (success, failed, stale result served, skipped by backoff, not yet scraped), the last error and whether it is backing off — the recent probes of each collector and target, and how the OTLP export is going, as an HTML page that refreshes itself every `?refresh=` interval or `--web.status-refresh`, or as JSON with `?format=json`, with `GET` or `HEAD`; `?format=fragment` is the page's content section alone. Always the static targets path followed by `/status`; served with or without static targets. See [Status page](#status-page). |
-| `/-/reload` | `POST` or `PUT` reloads the configuration, with `--web.enable-lifecycle`, as either does Prometheus's own; any other method is answered `405`. See [Reloading on demand](CONFIGURATION.md#reloading-on-demand). |
-| `/health`, `/ready` | Kubernetes probes, and the exporter's own [`--healthcheck`](CONFIGURATION.md#health-checks) for a container health check. `/ready` is `503` while OTLP exports keep failing (when `otlp.unready_after_failures` asks for it), the exporter is shutting down, or in allocator mode before the first bundle, not after a rejected reload; see [Readiness](CONFIGURATION.md#readiness). Never authenticated. |
+| `/-/reload` | `POST` or `PUT` reloads the configuration, with `--web.enable-lifecycle`, as either does Prometheus's own; any other method is answered `405`. See [Reloading on demand](RUNNING.md#reloading-on-demand). |
+| `/health`, `/ready` | Kubernetes probes, and the exporter's own [`--healthcheck`](RUNNING.md#health-checks) for a container health check. `/ready` is `503` while OTLP exports keep failing (when `otlp.unready_after_failures` asks for it), the exporter is shutting down, or in allocator mode before the first bundle, not after a rejected reload; see [Readiness](RUNNING.md#readiness). Never authenticated. |
 
 `/probe`, the self-metrics path and the static targets path answer
 gzip-compressed when the client accepts it, as Prometheus does on every
@@ -205,7 +205,7 @@ collector, target and parameters:
 
 - the collector, target and parameters. With `--web.debug=full`, a *debug*
   link beside the collector sends the probe again with `&debug=true` and
-  shows its [debug report](CONFIGURATION.md#debug-probes), when the row
+  shows its [debug report](DEBUGGING.md#debug-probes), when the row
   shows the probe as it was sent. A row whose target had a credential
   withheld, or a parameter withheld, masked or cut, has no link, because
   the page has nothing to send but what it shows;
@@ -233,7 +233,7 @@ collector, target and parameters:
   was told it, without the values of the target's answer that it quotes or
   what is for the operator alone, such as what an [`sshexec`](SSHEXEC.md)
   command wrote to stderr
-  ([What a failed probe's caller is told](CONFIGURATION.md#what-a-failed-probes-caller-is-told)),
+  ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)),
   unless `--web.debug` is `full`: the page is read by whoever may call
   `/probe`. A probe that panicked shows `the scrape panicked; the exporter's
   log has the panic`, the text that it was answered with; the panic's own
@@ -334,7 +334,7 @@ With [OTLP export](OTLP.md) on, the section shows:
   `unready` with the reasons that `/ready` gives (the failed exports, the
   exporter shutting down, or, in allocator mode, no configuration yet). When
   the failed exports caused it, the page also gives since when: the end of
-  the failed export that did (see [Readiness](CONFIGURATION.md#readiness));
+  the failed export that did (see [Readiness](RUNNING.md#readiness));
 - the error of the last failed export and when that export began. It is kept
   after exports get through again, and then
   [shown as recovered](#status-page), as a static target's is: the log's

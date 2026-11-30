@@ -1,0 +1,252 @@
+{{define "content"}}
+<p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
+{{- if .Partial}}{{with .Peers}}
+<p class="notice">This instance {{if eq .Role "follower"}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members, the spread of the targets and the discovery sources are on the leader's page, and in the leader's metrics. Below are this instance and its peers.</p>
+{{- end}}{{end}}
+
+<h2>This instance</h2>
+<table class="facts">
+<tr><th>Address</th><td>{{.Instance.Address}}</td></tr>
+<tr><th class="wraps">Instance ID</th><td><code>{{.Instance.ID}}</code></td></tr>
+<tr><th>Started</th><td><time datetime="{{.Instance.StartedAt}}">{{.Instance.StartedAt}}</time> <span class="muted">(up {{age .Instance.UptimeSeconds}})</span></td></tr>
+<tr><th>Input files</th><td>{{if .Instance.WatchIntervalSeconds}}read again every {{interval .Instance.WatchIntervalSeconds}} for changes{{else}}<span class="muted">read once, at the start</span> (<code class="flag">--config.watch-interval=0</code>){{end}}</td></tr>
+<tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="good">ready</span>{{else}}<span class="bad">shutting down</span>{{end}}</td></tr>
+<tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
+</table>
+{{- with .Topology}}
+
+<h2 id="diagram">Diagram</h2>
+<figure class="topology">
+<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (Ctrl and the wheel, or pinch, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (Ctrl and the wheel, or pinch, over the diagram)">+</button><button type="button" data-zoom="reset">Reset</button><span class="muted">or Ctrl and the mouse wheel, or a trackpad's pinch</span></div>
+<div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">
+<svg role="group" aria-label="{{.Label}}" width="{{.Width}}" height="{{.Height}}" viewBox="0 0 {{.Width}} {{.Height}}" data-width="{{.Width}}" data-height="{{.Height}}" data-focus-x="{{.FocusX}}" data-focus-y="{{.FocusY}}">
+{{- range .Peers}}{{template "topology-edge" .Edge}}{{end}}
+{{- range .Members}}{{template "topology-edge" .Edge}}{{end}}
+{{- with .Hub}}
+<g class="node hub{{if .Master}} master{{else}} allocator{{end}}">{{with .FullName}}<title>{{.}}</title>{{end}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="8"></rect><text x="{{.MidX}}" y="{{plus .Y 20}}" class="name">{{.Name}}</text><text x="{{.MidX}}" y="{{plus .Y 37}}" class="sub">{{.Sub}}</text><text x="{{.MidX}}" y="{{plus .Y 53}}" class="sub">{{.Note}}</text></g>
+{{- end}}
+{{- range .Peers}}{{template "topology-node" .}}{{end}}
+{{- range .Members}}{{template "topology-node" .}}{{end}}
+{{- range .Peers}}{{template "topology-label" .Edge}}{{end}}
+{{- range .Members}}{{template "topology-label" .Edge}}{{end}}
+{{- if .MoreMembers}}
+<text x="{{.MoreX}}" y="{{.MoreY}}" text-anchor="end" class="more">and {{.MoreMembers}} more in the table below, {{if .MoreNotWell}}{{.MoreNotWell}} of them not well{{else}}all well{{end}}</text>
+{{- end}}
+</svg>
+</div>
+<figcaption>{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The filled box leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances{{if .HasMembers}}, grey ones the exporters{{end}}{{else}}; the grey boxes are the exporters{{end}}.{{if and $.Peers .HasMembers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}} Each line gives the time since the {{if not .HasMembers}}last check; the exporters are on the leader's page{{else if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Dashed red needs attention; the line says why.{{if .HasShares}} An exporter's last line is its targets and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
+</figure>
+{{- end}}
+{{- with .Peers}}
+
+<h2>Peers</h2>
+<p>{{if eq .Role "leader"}}This instance leads: it asks the discovery sources, and the other instances take what it finds.{{else if eq .Role "follower"}}This instance follows {{.Leader}}: it takes the leader's discovered targets from its snapshot.{{else}}This instance has not yet checked its peers.{{end}} {{.LiveInstances}} live instance{{if ne .LiveInstances 1}}s{{end}}, {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}}. The instances check each other every {{interval .CheckIntervalSeconds}}, each check within {{interval .CheckTimeoutSeconds}}, and an instance stops being live after {{.FailureThreshold}} failed check{{if ne .FailureThreshold 1}}s{{end}} in a row; a follower fetches the leader's snapshot with each round of checks, a fetch within {{interval .SnapshotTimeoutSeconds}}.{{if not .AddressKnown}} <span class="bad">This instance does not know its own address: list every instance in <code class="flag">--peers</code>, or give <code class="flag">--peers.self</code>.</span>{{end}}</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Instance</th><th>Role</th><th>Live</th><th>Discovering</th><th>Address known</th><th class="num">Last check</th><th class="num">Failures</th></tr></thead>
+<tbody>
+{{- range .Instances}}
+<tr>
+<td class="id">{{.Address}}{{if .Self}} <span class="muted">(this instance)</span>{{end}}{{if .ID}}<br><span class="muted">ID</span> <code>{{.ID}}</code>{{end}}</td>
+<td>{{if .Leader}}<strong>leader</strong>{{else}}follower{{end}}</td>
+<td>{{if .Live}}<span class="good">live</span>{{else}}<span class="bad">down</span>{{end}}</td>
+<td>{{if .Discovering}}yes{{else}}<span class="muted">no</span>{{end}}</td>
+<td>{{if .AddressKnown}}yes{{else}}<span class="bad">no</span>{{end}}</td>
+<td class="num">{{if .Self}}<span class="muted">–</span>{{else if .LastCheck}}<time class="ago" datetime="{{.LastCheck}}" title="{{.LastCheck}}">{{age .LastCheckAgeSeconds}} ago</time>{{else}}<span class="muted">never</span>{{end}}</td>
+<td class="num">{{if .Failures}}<span class="bad">{{.Failures}}</span>{{else}}0{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+<table class="facts">
+<tr><th>Leader's targets</th><td>{{if eq .Role "leader"}}this instance's own discovery{{else if .HoldsLeaderState}}<span class="good">held</span>, the snapshot fetched {{age .SnapshotAgeSeconds}} ago{{else if .SnapshotTaken}}<span class="bad">not held</span>: the input files differ from the leader's in their discovery sources, last agreed {{age .SnapshotAgeSeconds}} ago{{else}}<span class="bad">not yet fetched</span> ({{age .SnapshotAgeSeconds}} since the start){{end}}</td></tr>
+<tr><th>Snapshot fetches</th><td>{{if .SnapshotFailuresInARow}}<span class="bad">{{.SnapshotFailuresInARow}} failed in a row</span>; {{end}}{{.SnapshotFailures}} failed in all, and {{.CheckFailures}} checks</td></tr>
+</table>
+<h3>Leader election metrics</h3>
+<div class="scroll">
+<table>
+<thead><tr><th>Series</th><th class="num">Value</th></tr></thead>
+<tbody>
+{{- range .Metrics}}
+<tr><td class="series"><code>{{.Series}}</code></td><td class="num">{{.Value}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+{{- with .Members}}
+
+<h2>Members</h2>
+<p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}} The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.</p>
+{{- if .List}}
+<div class="scroll">
+<table>
+<thead><tr><th>Member</th><th>Address</th><th class="num">Last heartbeat</th><th>Bundle in force</th><th>State</th><th class="num">Capacity</th><th class="num">Draining</th></tr></thead>
+<tbody>
+{{- range .List}}
+<tr>
+<td class="id"><a href="?member={{.ID}}" title="the targets of {{.ID}}"><strong>{{.ID}}</strong></a></td>
+<td>{{.Address}}</td>
+<td class="num">{{template "heartbeat" .}}</td>
+<td>{{template "bundle" .}}</td>
+<td>{{template "state" .}}</td>
+<td class="num">{{template "capacity" .}}</td>
+<td class="num">{{.Draining}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+{{- end}}
+{{- with .View}}{{if .Shown}}
+
+<h2>Targets</h2>
+<p class="kinds"><b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them, on their own interval, and served on its <code>/static-targets</code>. <b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for, <code>/v1/sd/&lt;job&gt;</code>, each pointed at the member that probes it, and Prometheus probes them through that member.</p>
+{{- with $.Spread}}
+<p id="kinds-summary">{{plus .StaticWritten .StaticDiscovered}} static target{{if ne (plus .StaticWritten .StaticDiscovered) 1}}s{{end}}: {{.StaticWritten}} written in the static target file{{if .StaticDiscovered}} and {{.StaticDiscovered}} discovered by {{andList .StaticSources}}{{end}}. {{plus .ProbeListed .ProbeDiscovered}} probe target{{if ne (plus .ProbeListed .ProbeDiscovered) 1}}s{{end}}: {{.ProbeListed}} listed in the probe jobs{{if .ProbeDiscovered}} and {{.ProbeDiscovered}} discovered by {{andList .ProbeSources}}{{end}}.</p>
+{{- end}}
+<p>{{count .Total.Static}} static target{{if ne .Total.Static 1.0}}s{{end}}{{if .Total.Draining}}, {{count .Total.Draining}} draining,{{end}} and {{count .Total.Probe}} probe target{{if ne .Total.Probe 1.0}}s{{end}} over {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}: {{average .Average.Total}} per member on average, the most {{imbalance .Imbalance.Total}} the average. They weigh {{weight .Total.Weight}}{{if .Total.DrainingWeight}}, and those draining {{weight .Total.DrainingWeight}} more on the members that keep them,{{end}} over a capacity of {{weight .Total.Capacity}}: a member's fair share is the weight times its capacity over the capacity of all, and the most loaded holds {{imbalance .Imbalance.Weight}} its fair share. A target goes to the member its hash prefers while that member's weight stays within {{weight $.Spread.BalanceFactor}} times its fair share (<code class="flag">--allocation.balance-factor</code>), and to the next otherwise.</p>
+{{- if $.Spread.Overloaded}}
+<p><span class="bad">{{$.Spread.Overloaded}} member{{if ne $.Spread.Overloaded 1}}s are{{else}} is{{end}} overloaded</span>, {{if ne $.Spread.Overloaded 1}}their weights{{else}}its weight{{end}} marked: above {{weight $.Spread.BalanceFactor}} times {{if ne $.Spread.Overloaded 1}}their fair shares{{else}}its fair share{{end}}, which only a target, or the targets of one shard key, too heavy for the room any member has left puts a member.</p>
+{{- end}}
+{{- with $.Spread.Heavy}}
+<div class="notice warning" id="heavy-units">
+<p><strong>{{len .}} unit{{if ne (len .) 1}}s weigh{{else}} weighs{{end}} more than a member's fair share</strong>, {{average $.View.FairShareMost}}, that of the member of the largest capacity: such a unit, a target or the targets of one shard key, fills the member it is on, which then holds little else, and no member list can spread it. Split it, by a <code>shard_key</code> of its own for each target, or give it a weight nearer the others'.</p>
+<ul>
+{{- range .}}
+<li><code class="shard-key">{{.ShardKey}}</code> weighs <strong>{{weight .Weight}}</strong>, on <a href="?member={{.Member}}" title="the targets of {{.Member}}">{{.Member}}</a></li>
+{{- end}}
+</ul>
+</div>
+{{- end}}
+<div class="scroll">
+<table class="spread">
+<thead>
+<tr><th rowspan="2">Member</th><th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th><th class="num" rowspan="2">Total</th><th class="num" rowspan="2">Weight</th><th class="num" rowspan="2">Draining weight</th><th class="num" rowspan="2">Capacity</th><th class="num" rowspan="2">Fair share</th><th rowspan="2">Share</th></tr>
+<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
+</thead>
+<tbody>
+{{- range .Members}}
+<tr>
+<td class="id"><a href="?member={{.Member}}" title="the targets of {{.Member}}"><strong>{{.Member}}</strong></a></td>
+<td class="num">{{count .Static}}</td>
+<td class="num">{{count .Draining}}</td>
+<td class="num">{{count .Probe}}</td>
+<td class="num"><strong>{{count .Total}}</strong></td>
+<td class="num">{{if .Overloaded}}<strong class="bad" title="overloaded: above {{weight $.Spread.BalanceFactor}} times its fair share">{{weight .Weight}}</strong>{{else}}<strong>{{weight .Weight}}</strong>{{end}}</td>
+<td class="num">{{weight .DrainingWeight}}</td>
+<td class="num">{{weight .Capacity}}</td>
+<td class="num">{{average .FairShare}}</td>
+<td class="bar"><div class="bar-track" role="img" aria-label="{{.StaticText}}; {{.DrainingText}}; {{.ProbeText}}; its fair share {{average .FairShare}}">{{if .StaticPct}}<span class="seg-static" style="width: {{.StaticPct}}%" title="{{.StaticText}}"></span>{{end}}{{if .DrainingPct}}<span class="seg-draining" style="width: {{.DrainingPct}}%" title="{{.DrainingText}}"></span>{{end}}{{if .ProbePct}}<span class="seg-probe" style="width: {{.ProbePct}}%" title="{{.ProbeText}}"></span>{{end}}<i class="avg" style="left: {{.FairPct}}%" title="its fair share, {{average .FairShare}}"></i></div></td>
+</tr>
+{{- end}}
+</tbody>
+<tfoot>
+{{- with .Total}}
+<tr><td>{{.Member}}</td><td class="num">{{count .Static}}</td><td class="num">{{count .Draining}}</td><td class="num">{{count .Probe}}</td><td class="num">{{count .Total}}</td><td class="num">{{weight .Weight}}</td><td class="num">{{weight .DrainingWeight}}</td><td class="num">{{weight .Capacity}}</td><td class="num">{{weight .FairShare}}</td><td></td></tr>
+{{- end}}
+{{- with .Average}}
+<tr><td>{{.Member}}</td><td class="num">{{average .Static}}</td><td class="num">{{average .Draining}}</td><td class="num">{{average .Probe}}</td><td class="num">{{average .Total}}</td><td class="num">{{average .Weight}}</td><td class="num">{{average .DrainingWeight}}</td><td class="num">{{average .Capacity}}</td><td class="num">{{average .FairShare}}</td><td></td></tr>
+{{- end}}
+{{- with .Imbalance}}
+<tr><td>{{.Member}}</td><td class="num">{{imbalance .Static}}</td><td class="num">{{imbalance .Draining}}</td><td class="num">{{imbalance .Probe}}</td><td class="num">{{imbalance .Total}}</td><td class="num" title="the most a member holds of its fair share">{{imbalance .Weight}}</td><td class="num">{{imbalance .DrainingWeight}}</td><td></td><td></td><td></td></tr>
+{{- end}}
+</tfoot>
+</table>
+</div>
+<p class="legend"><span><b class="seg-static"></b>static targets, owned</span><span><b class="seg-draining"></b>static targets, draining</span><span><b class="seg-probe"></b>probe targets, routed</span><span><b class="avg"></b>the member's fair share</span><span>Bars are weight, and run to the most a member weighs or a fair share comes to.</span></p>
+{{- end}}{{end}}
+{{- with .Spread}}{{if .Static}}
+
+<h2 id="static-targets"><b class="swatch seg-static"></b>Static targets</h2>
+<p>The static targets by where they come from: those the static target file writes, and each <code>discovered_targets</code> entry's. Each row's targets are spread over the member list: Min, Avg and Max count the row's targets a member owns, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> as a probe job's is below.</p>
+<div class="scroll">
+<table class="spread" id="static-origins">
+<thead><tr><th>From</th><th class="num">Targets</th><th class="num">Weight</th><th class="num">Members</th><th class="num">Min</th><th class="num">Avg</th><th class="num">Max</th><th class="num">Imbalance</th><th>Sources</th></tr></thead>
+<tbody>
+{{- range .Static}}
+<tr{{if .Entry}} id="static-entry-{{.Entry}}"{{end}}>
+<td class="id">{{if .Entry}}<a href="?entry={{.Entry}}" title="the static targets of the discovered_targets entry {{.Entry}}"><strong>{{.Entry}}</strong></a><br><span class="muted kind">discovered_targets entry</span>{{else}}<strong>written</strong><br><span class="muted kind">in the static target file</span>{{end}}</td>
+<td class="num">{{.Targets}}</td>
+<td class="num">{{weight .Weight}}</td>
+<td class="num">{{len .Members}}</td>
+{{- if .Members}}
+<td class="num">{{.Min}}</td>
+<td class="num">{{average .Average}}</td>
+<td class="num">{{.Max}}</td>
+<td class="num">{{if .Uneven}}<span class="bad" title="Max is further above Avg than hashing puts a member's targets by chance">{{imbalance .Imbalance}}</span>{{else}}{{imbalance .Imbalance}}{{end}}</td>
+{{- else}}
+<td class="num"><span class="muted">–</span></td><td class="num"><span class="muted">–</span></td><td class="num"><span class="muted">–</span></td><td class="num"><span class="muted">–</span></td>
+{{- end}}
+<td class="sources">{{range $k, $s := .Sources}}{{if $k}}<br>{{end}}<span class="source">{{.Name}} {{template "result" .Result}}</span>{{else}}<span class="muted">written</span>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}{{end}}
+{{- with .Spread}}{{if .Jobs}}
+
+<h2 id="probe-jobs-section"><b class="swatch seg-probe"></b>Probe jobs</h2>
+<p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job. A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>
+<form class="filter jobs" id="jobs" role="search" hidden>
+<label for="jobs-filter">Filter: job, collector or source</label>
+<input id="jobs-filter" type="search" autocomplete="off" spellcheck="false">
+<span class="muted">Click a column's heading to sort by it, again for the other way.</span>
+</form>
+<p class="note muted" data-rows-of="probe-jobs" role="status" aria-live="polite"></p>
+<div class="scroll">
+<table class="spread" id="probe-jobs">
+<thead><tr><th data-sort="text">Job</th><th data-sort="text">Collector</th><th class="num" data-sort="num">Targets</th><th class="num" data-sort="num">Weight</th><th class="num" data-sort="num">Members</th><th class="num" data-sort="num">Min</th><th class="num" data-sort="num">Avg</th><th class="num" data-sort="num">Max</th><th class="num" data-sort="num">Imbalance</th><th data-sort="text">Sources</th></tr></thead>
+<tbody>
+{{- range $i, $j := .Jobs}}
+<tr data-order="{{$i}}" data-match="{{jobMatch $j}}">
+<td class="id"><a href="?job={{.Job}}" title="the targets of the probe job {{.Job}}"><strong>{{.Job}}</strong></a></td>
+<td>{{.Collector}}</td>
+<td class="num" data-value="{{.Targets}}">{{.Targets}}</td>
+<td class="num" data-value="{{.Weight}}">{{weight .Weight}}</td>
+<td class="num" data-value="{{len .Members}}">{{len .Members}}</td>
+{{- if .Members}}
+<td class="num" data-value="{{.Min}}">{{.Min}}</td>
+<td class="num" data-value="{{.Average}}">{{average .Average}}</td>
+<td class="num" data-value="{{.Max}}">{{.Max}}</td>
+<td class="num" data-value="{{.Imbalance}}">{{if .Uneven}}<span class="bad" title="Max is further above Avg than hashing puts a member's targets by chance">{{imbalance .Imbalance}}</span>{{else}}{{imbalance .Imbalance}}{{end}}</td>
+{{- else}}
+<td class="num" data-value="0"><span class="muted">–</span></td><td class="num" data-value="0"><span class="muted">–</span></td><td class="num" data-value="0"><span class="muted">–</span></td><td class="num" data-value="0"><span class="muted">–</span></td>
+{{- end}}
+<td class="sources">{{range $k, $s := .Sources}}{{if $k}}<br>{{end}}<span class="source">{{.Name}} {{template "result" .Result}}</span>{{else}}<span class="muted">listed</span>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}{{end}}
+{{- if .Members}}
+
+<h2>Discovery sources</h2>
+{{- if .Sources}}
+<div class="scroll">
+<table class="sources">
+<thead><tr><th>Source</th><th>Feeds</th><th>Result</th><th class="num">Targets</th><th class="num">Refreshed every</th><th class="num">Last refresh</th><th>From</th></tr></thead>
+<tbody>
+{{- range .Sources}}
+<tr>
+<td class="id"><strong>{{if .Name}}{{.Name}}{{else}}<span class="muted">unnamed</span>{{end}}</strong><br><span class="muted kind">{{.Type}}</span></td>
+<td class="owner">{{if eq .Kind "probe"}}<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job={{.Owner}}" title="the targets of the probe job {{.Owner}}">{{.Owner}}</a>{{else}}<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry={{.Owner}}" title="the static targets of the discovered_targets entry {{.Owner}}">{{.Owner}}</a>{{end}}</td>
+<td class="result">{{template "result" .Result}}{{if eq .Result "failing"}}{{if .Targets}}, keeping its last answer{{end}}<br><span class="muted">{{.Error}}</span>{{end}}{{if .WeightFallbacks}}<br><span class="bad">{{.WeightFallbacks}} weight{{if ne .WeightFallbacks 1}}s{{end}} fell back</span> <span class="muted">on the owner's: their weight label gave no weight</span>{{end}}</td>
+<td class="num">{{.Targets}}</td>
+<td class="num">{{interval .RefreshIntervalSeconds}}</td>
+<td class="num">{{if .LastRefresh}}<time class="ago" datetime="{{.LastRefresh}}" title="{{.LastRefresh}}">{{age .LastRefreshAgeSeconds}} ago</time>{{else}}<span class="muted">never</span>{{end}}</td>
+<td>{{if eq .From "own"}}this instance's discovery{{else if eq .From "snapshot"}}the leader's snapshot{{else}}<span class="muted">–</span>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="muted">No discovery sources: the input files list every target.</p>
+{{- end}}
+{{- end}}
+{{end}}

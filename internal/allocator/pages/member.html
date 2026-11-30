@@ -1,0 +1,77 @@
+{{define "content"}}
+<p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
+{{- if .Partial}}
+<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members and their targets are on the leader's page, this member's at <code>/?member=…</code> there.</p>
+{{- else if not .Known}}
+<p class="notice" id="unknown-member">The allocator knows no member <strong>{{.Member}}</strong>: no replica of that id has heartbeated, or it stopped long enough ago to be forgotten.</p>
+{{- else}}
+{{- with .Status}}
+
+<h2>This member</h2>
+<table class="facts">
+<tr><th>Address</th><td>{{.Address}}{{with exporterStatus .}} <a href="{{.}}" title="the member's own status page, its static targets' scrapes and its recent probes">status page</a>{{end}}</td></tr>
+<tr><th>State</th><td>{{template "state" .}}</td></tr>
+<tr><th>Last heartbeat</th><td>{{template "heartbeat" .}}</td></tr>
+<tr><th>Bundle in force</th><td>{{template "bundle" .}}</td></tr>
+<tr><th>Capacity</th><td>{{template "capacity" .}}</td></tr>
+</table>
+{{- end}}
+<p>{{.Static.Total}} static target{{if ne .Static.Total 1}}s{{end}} owned, {{.Draining.Total}} draining and {{.Probes.Total}} probe target{{if ne .Probes.Total 1}}s{{end}} routed to this member.{{if .Filter}} Only those holding “{{.Filter}}” are listed.{{end}}</p>
+
+<h2><b class="swatch seg-static"></b>Static targets owned <span class="count">{{.Static.Total}}</span></h2>
+{{- with .Static}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "owned")}}{{end}}
+{{- if .Static.List}}
+<div class="scroll">
+<table class="targets" id="owned">
+<thead><tr><th>Name</th><th>Target</th><th>Collector</th><th>Labels</th><th class="num">Interval</th><th class="num">Weight</th></tr></thead>
+<tbody>
+{{- range .Static.List}}
+<tr data-match="{{match .}}"><td class="id">{{with exporterSeries $.Status .Name}}<a href="{{.}}" title="the series the member serves of this target">{{end}}<strong>{{.Name}}</strong>{{if exporterSeries $.Status .Name}}</a>{{end}}</td><td class="target" data-label="Target"><span class="v">{{template "target" .Target}}</span></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="labels" data-label="Labels"><span class="v">{{template "labels" .Labels}}</span></td><td class="num" data-label="Interval"><span class="v">{{duration .Interval}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+
+<h2>Static targets draining <span class="count">{{.Draining.Total}}</span></h2>
+<p class="muted">Targets that moved to another member, which this one keeps scraping for one of their intervals, so their series have no gap.</p>
+{{- with .Draining}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "draining")}}{{end}}
+{{- if .Draining.List}}
+<div class="scroll">
+<table class="targets" id="draining">
+<thead><tr><th>Name</th><th>Target</th><th>Collector</th><th>Moved to</th><th class="num">Drains for</th><th class="num">Weight</th></tr></thead>
+<tbody>
+{{- range .Draining.List}}
+<tr data-match="{{match .}}"><td class="id">{{with exporterSeries $.Status .Name}}<a href="{{.}}" title="the series the member serves of this target while it drains">{{end}}<strong>{{.Name}}</strong>{{if exporterSeries $.Status .Name}}</a>{{end}}</td><td class="target" data-label="Target"><span class="v">{{template "target" .Target}}</span></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="moved" data-label="Moved to"><span class="v">{{if .MovedTo}}<a href="?member={{.MovedTo}}">{{.MovedTo}}</a>{{else}}<span class="muted">–</span>{{end}}</span></td><td class="num" data-label="Drains for"><span class="v">{{age .DrainsForSeconds}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+
+<h2><b class="swatch seg-probe"></b>Probe targets routed <span class="count">{{.Probes.Total}}</span></h2>
+{{- if .Probes.Jobs}}
+<table class="jobs">
+<thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
+<tbody>
+{{- range .Probes.Jobs}}
+<tr><td class="id"><a href="?job={{.Job}}" title="the probe job {{.Job}}">{{.Job}}</a></td><td>{{.Collector}}</td><td class="num">{{.Targets}}</td><td class="num">{{weight .Weight}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- end}}
+{{- with .Probes}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "probes")}}{{end}}
+{{- if .Probes.List}}
+<div class="scroll">
+<table class="targets" id="probes">
+<thead><tr><th>Target</th><th>Probe job</th><th>Collector</th><th class="num">Weight</th></tr></thead>
+<tbody>
+{{- range .Probes.List}}
+<tr data-match="{{match .}}"><td class="target id">{{template "target" .Target}}</td><td data-label="Probe job"><span class="v"><a href="?job={{.Job}}">{{.Job}}</a></span></td><td data-label="Collector"><span class="v">{{.Collector}}</span></td><td class="num" data-label="Weight"><span class="v">{{weight .Weight}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+{{- end}}
+{{end}}

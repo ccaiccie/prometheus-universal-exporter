@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prometheus Universal Exporter</title>
+@@pageIcon@@
+@@themeHead@@
+<style>@@pageStyle@@@@landingStyle@@</style>
+</head>
+<body>
+<main>
+{{template "chrome" .Chrome}}
+<h1>Prometheus Universal Exporter</h1>
+<p class="meta">Version {{.Version}}, revision {{.Revision}}, {{.GoVersion}}</p>
+
+<h2>Collectors</h2>
+<p>{{.Collectors}} collector{{if ne .Collectors 1}}s{{end}} loaded. <a href="collectors">Probe a target through one</a>, with the parameters and credentials it takes.{{if .Debug}} Write or debug one on the <a href="debug">debug page</a>.{{end}} <a href="{{.StatusHref}}">See how the recent probes went</a>.</p>
+{{- if .StaticTargets}}
+
+<h2>Static targets</h2>
+<p>{{.StaticTargets}} static target{{if ne .StaticTargets 1}}s{{end}}, scraped by the exporter on their own intervals and served at <a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a>{{if .StaticTargetsViaOTLP}}; {{.StaticTargetsViaOTLP}} also exported over OTLP{{end}}. <a href="{{.StatusHref}}">See how each one's last scrape went</a>.</p>
+{{- end}}
+
+<h2>Configuration</h2>
+{{- if .Reloaded}}
+{{- if .ReloadLists}}
+<p>Last reloaded at {{.ReloadedAt}}. It changed:</p>
+<div class="scroll"><table class="changes">
+<thead><tr><th scope="col">What</th><th scope="col">Change</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
+<tbody>
+{{- range .ReloadLists}}
+<tr><td class="what">{{.What}}</td><td>{{.How}}</td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<span class="more">and {{.More}} more</span>{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table></div>
+{{- else}}
+<p>Last reloaded at {{.ReloadedAt}}: {{.ReloadChanges}}.</p>
+{{- end}}
+{{- else}}
+<p>Not reloaded since the exporter started.</p>
+{{- end}}
+
+<h2>Endpoints</h2>
+<ul class="links">
+<li><a href="collectors">/collectors</a> — the collectors, and a form to probe through each</li>
+{{- if .Debug}}
+<li><a href="debug">/debug</a> — run a collector and see each stage of its trip and the series it gives</li>
+{{- end}}
+<li><code>/probe?collector=&lt;name&gt;&amp;target=&lt;target&gt;</code> — scrape a target through a collector</li>
+<li><a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a> — the static targets' latest results</li>
+<li><a href="{{.StatusHref}}">{{.StatusPath}}</a> — the status page: each static target's last scrape, its result, its error and whether it is backing off, and the recent probes of each collector and target; <code>?format=json</code> as JSON</li>
+<li><a href="{{.SelfMetricsHref}}">{{.SelfMetricsPath}}</a> — the exporter's own metrics</li>
+<li><a href="health">/health</a> and <a href="ready">/ready</a> — liveness and readiness</li>
+{{- if .Lifecycle}}
+<li><code>POST /-/reload</code> or <code>PUT /-/reload</code> — reload the configuration</li>
+{{- end}}
+</ul>
+
+<h2>Documentation</h2>
+<p><a href="{{.Docs}}">{{.Docs}}</a></p>
+</main>
+</body>
+</html>

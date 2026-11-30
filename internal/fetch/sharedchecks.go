@@ -19,28 +19,21 @@ import (
 // in different case, and no value holds a control character.
 func CheckHeaders(headers map[string]string) error {
 	for _, name := range model.SortedKeys(headers) {
-		// checkHeaderNames leaves a name with a placeholder to the check of
+		// CheckHeaderNames leaves a name with a placeholder to the check of
 		// a collector's templates; here there are none, so it is no name.
 		if strings.Contains(name, "{{") {
 			return fmt.Errorf("%q is not a header name; a name is letters, digits and !#$%%&'*+-.^_`|~, without spaces", name)
 		}
 	}
-	if err := checkHeaderNames(headers); err != nil {
+	if err := CheckHeaderNames(headers); err != nil {
 		return err
 	}
 	for _, name := range model.SortedKeys(headers) {
-		if err := checkHeaderValue(headers[name]); err != nil {
+		if err := CheckHeaderValue(headers[name]); err != nil {
 			return fmt.Errorf("%s %w", name, err)
 		}
 	}
 	return nil
-}
-
-// CheckHeaderValue refuses a header value with a control character other
-// than tab, which Go refuses to send: the check a collector's request.headers
-// values are held to, for a value that only arrives with a probe.
-func CheckHeaderValue(value string) error {
-	return checkHeaderValue(value)
 }
 
 // CheckClientTLS refuses a tls block that names a client certificate
@@ -53,7 +46,7 @@ func CheckClientTLS(t model.TLSConfig) error {
 	if err := CheckClientTLSKeys(t); err != nil {
 		return err
 	}
-	if _, err := tlsConfig(t); err != nil {
+	if _, err := TLSConfigOf(t); err != nil {
 		return fmt.Errorf("cannot be used: %w", err)
 	}
 	return nil
@@ -72,7 +65,7 @@ func CheckClientTLSKeys(t model.TLSConfig) error {
 
 // TemplatedFields names the fields of a collector whose {{param_...}}
 // placeholders a probe's parameters fill, using the names their own errors
-// use. These are request.path, the fields requestTemplates renders (such as
+// use. These are request.path, the fields RequestTemplates renders (such as
 // request.body and request.headers.<name>), and the values of
 // transform.labels that hold a placeholder, such as transform.labels.tenant
 // (labelparams.go). The configuration uses it to know that a placeholder
@@ -85,8 +78,8 @@ func TemplatedFields(c *model.Collector) []string {
 	if HasPathParams(c.Request.Path) {
 		fields = append(fields, "request.path")
 	}
-	for _, field := range requestTemplates(c, RequestOverrides{}) {
-		fields = append(fields, field.where)
+	for _, field := range RequestTemplates(c, RequestOverrides{}) {
+		fields = append(fields, field.Where)
 	}
 	if labels := c.LabelParams; labels != nil {
 		for i := range labels.Collector {

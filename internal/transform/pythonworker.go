@@ -284,7 +284,7 @@ type PythonPool struct {
 	live       int
 	waiting    []chan struct{}
 	// maxIdle is how many workers of a script are kept idle
-	// (--python.max-idle-workers), and idleTimeout how long one is kept
+	// (--python.max-idle-workers), and IdleTimeout how long one is kept
 	// (--python.idle-timeout); both are read under mu.
 	maxIdle     int
 	idleTimeout time.Duration

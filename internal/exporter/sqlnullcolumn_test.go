@@ -11,6 +11,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	fetchsql "github.com/eenchev/prometheus-universal-exporter/internal/fetch/sql"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sqltest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -23,7 +24,7 @@ func TestASQLLabelColumnNullInEveryRowIsLeftOff(t *testing.T) {
 	db := &sqltest.DB{Results: map[string]sqltest.Result{
 		"SELECT state, n, note FROM jobs": {Columns: []string{"state", "n", "note"}, Rows: [][]driver.Value{{"open", int64(3), nil}, {"done", int64(40), nil}}},
 	}}
-	t.Cleanup(fetch.UseSQLTestDriver(func(ctx context.Context, _ fetch.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
+	t.Cleanup(fetchsql.UseSQLTestDriver(func(ctx context.Context, _ fetchsql.SQLConnectInfo) (driver.Conn, error) { return db.Connect(ctx) }))
 	t.Cleanup(fetch.CloseConnections)
 	dir := t.TempDir()
 	password := testutil.WriteIn(t, dir, "password", "s3cret\n")

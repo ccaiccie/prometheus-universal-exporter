@@ -167,7 +167,7 @@ func TestOTLPPointsOfAStaticTargetsCachedScrapeCarryTheTimeOfTheTrip(t *testing.
 // rather than as of two a few microseconds apart, the later first.
 func TestATripIsAsOfTheTimeItsCacheEntryHas(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=1\n")
+	target := servedTarget(t, "text/plain", "value=1\n")
 	server, _ := newCacheTestServer(t, staleCollector(time.Minute, 0))
 	c := &server.manager.Get().Collectors[0]
 	trip := server.collect(t.Context(), collectJob{collector: c, target: target.URL, display: target.URL, cacheKey: "key", rec: server.recorderFor(server.statsFor("flaky"), "flaky", "", "")})

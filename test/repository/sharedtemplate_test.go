@@ -15,12 +15,12 @@ import (
 
 // The shared template code of internal/fetch (requesttemplate.go) held a
 // rule of one type's field: parse refused the filters that write no JSON
-// when the field's place was request.message, grpc's, and replacedBy knew
+// when the field's place was request.message, grpc's, and ReplacedBy knew
 // that a probe replaces request.message, request.body and graphite's
 // request.targets[…] by those places. A rule keyed by a field's place is
 // knowledge of one type in code every build carries, and a new type's rule
 // would have been one more such comparison. Each is now a kind the type
-// registers (templateFilterRules, templateReplacers, templateEscapers), so
+// registers (TemplateFilterRules, TemplateReplacers, TemplateEscapers), so
 // the files of internal/fetch that every build compiles, those without a
 // request type's build constraint, compare no field's place, a templated
 // field's where, with a literal.

@@ -43,7 +43,7 @@ type awsBackend struct {
 }
 
 func init() {
-	registerSecretStoreType(&SecretStoreType{
+	RegisterSecretStoreType(&SecretStoreType{
 		Name:     "aws",
 		Keys:     awsStoreKeys,
 		Check:    func(e *model.SecretStore) error { return checkSecretStoreURL("endpoint", e.Endpoint) },

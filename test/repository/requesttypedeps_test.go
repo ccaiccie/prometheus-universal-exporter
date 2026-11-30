@@ -3,7 +3,6 @@ package repository
 import (
 	"bytes"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,25 +91,17 @@ var s3fileModules = []string{
 	"github.com/aws/smithy-go",
 }
 
-// optInRequestTypes are the opt-in request types of the tree: each
-// internal/fetch/requesttype_<name>.go built under its own tag alone.
+// optInRequestTypes are the opt-in request types of the tree: each whose
+// file (requestTypeFiles) is built under its own tag alone.
 func optInRequestTypes(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("internal/fetch/requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var names []string
-	for _, file := range files {
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "requesttype_"), ".go")
-		if !strings.HasSuffix(file, "_test.go") && strings.HasPrefix(read(t, file), "//go:build request_type_"+name+"\n") {
+	for name, file := range requestTypeFiles(t) {
+		if strings.HasPrefix(read(t, file), "//go:build request_type_"+name+"\n") {
 			names = append(names, name)
 		}
 	}
 	slices.Sort(names)
-	if files := len(files); files < 10 {
-		t.Fatalf("found %d request type files under internal/fetch; the files have moved", files)
-	}
 	return names
 }
 
@@ -196,7 +187,7 @@ func TestCIBuildsEveryOptInRequestType(t *testing.T) {
 				t.Errorf("%s builds the opt-in request types %v, but the tree's are %v", c.file, listed, want)
 			}
 		}
-		for _, run := range []string{`go vet -tags "` + c.dollar + `tags"`, `go test -count=1 -tags "` + c.dollar + `tags" ./test/repository/ ./internal/fetch/`, `golangci-lint run --build-tags "` + c.dollar + `tags"`} {
+		for _, run := range []string{`go vet -tags "` + c.dollar + `tags"`, `go test -count=1 -tags "` + c.dollar + `tags" ./test/repository/ ./internal/fetch/...`, `golangci-lint run --build-tags "` + c.dollar + `tags"`} {
 			guarded := false
 			for _, line := range strings.Split(text, "\n") {
 				if optInTypeBuild.MatchString(line) && strings.Contains(line, run) && strings.Contains(line, strings.ReplaceAll(optInTypesNone, "$", c.dollar)) {

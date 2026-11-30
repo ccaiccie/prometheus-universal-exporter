@@ -54,7 +54,7 @@ func httpRequest(c *model.Collector) HTTPConfig {
 }
 
 func init() {
-	registerRequestType(&RequestType{
+	RegisterRequestType(&RequestType{
 		Name: RequestTypeHTTP,
 		Fields: []string{
 			"path", "query", "headers",
@@ -146,7 +146,7 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	own.Method = method
 	c.Request.Own = own
-	if err := validateUnixSocket(c, c.Request.UnixSocket); err != nil {
+	if err := ValidateUnixSocket(c, c.Request.UnixSocket); err != nil {
 		return err
 	}
 	if err := validatePagination(c); err != nil {

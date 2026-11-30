@@ -86,7 +86,7 @@ func SchemaOnlyBlanks() map[string]any {
 const SchemaHeaderNameChars = "!#$%&'*+.^_`|~0-9A-Za-z-"
 
 // SchemaHeaderNames is the rule of a header's name in request.headers
-// (checkHeaderNames): an HTTP token that is not Accept-Encoding, in any
+// (CheckHeaderNames): an HTTP token that is not Accept-Encoding, in any
 // case, since the exporter sets that one itself. Only the exporter refuses
 // two names that are one header in different case: a schema sees each name
 // on its own.

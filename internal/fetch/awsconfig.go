@@ -1,4 +1,4 @@
-//go:build (!select_request_types || request_type_s3file) && (!select_request_types || request_type_http || request_type_kafka)
+//go:build !select_request_types || request_type_s3file
 
 package fetch
 
@@ -31,8 +31,17 @@ var sigV4Configs = struct {
 	loaded map[string]*aws.Config
 }{loaded: map[string]*aws.Config{}}
 
-// sigV4Now is the clock requests are signed by; a test sets it.
-var sigV4Now = time.Now
+// ForgetSigV4Configs forgets the configurations loaded, so the next
+// request loads its region's again; tests change the environment it is read
+// from.
+func ForgetSigV4Configs() {
+	sigV4Configs.Lock()
+	sigV4Configs.loaded = map[string]*aws.Config{}
+	sigV4Configs.Unlock()
+}
+
+// SigV4Now is the clock requests are signed by; a test sets it.
+var SigV4Now = time.Now
 
 // sigV4Configuration is the SDK's configuration for region, "" for the one
 // the SDK's own configuration says.

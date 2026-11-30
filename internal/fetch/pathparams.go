@@ -48,10 +48,10 @@ const chainParamPrefix = PathParamPrefix + "_"
 // followed by letters, digits and underscores.
 var PathParamName = regexp.MustCompile(`^param_[A-Za-z0-9_]+$`)
 
-// pathPlaceholder is one {{param_name}} or {{param_name:default}} in a path,
+// PathPlaceholder is one {{param_name}} or {{param_name:default}} in a path,
 // or, in a request body, header or query value, the same with a |filter
 // (requesttemplate.go).
-type pathPlaceholder struct {
+type PathPlaceholder struct {
 	Name       string
 	Default    string
 	HasDefault bool
@@ -60,7 +60,7 @@ type pathPlaceholder struct {
 	// Clock is set for a clock placeholder, {{date}} and the rest
 	// (clockplaceholders.go), whose Name is its text between the braces.
 	Clock      *clockPlaceholder
-	start, end int // byte offsets of the whole placeholder, braces included
+	Start, End int // byte offsets of the whole placeholder, braces included
 }
 
 // HasPathParams is the cheap test every caller makes first, so a path with no
@@ -72,8 +72,8 @@ func HasPathParams(path string) bool {
 // parsePathParams finds the placeholders in a path. The error names the
 // problem precisely because it is reported at startup, against a file someone
 // has to go and edit. In a path, `{{` always opens a placeholder.
-func parsePathParams(path string) ([]pathPlaceholder, error) {
-	return parsePlaceholders("request.path", path, true, false)
+func parsePathParams(path string) ([]PathPlaceholder, error) {
+	return ParsePlaceholders("request.path", path, true, false)
 }
 
 // pathParamValues reads the path parameters from a probe's query string. A
@@ -121,7 +121,7 @@ func bindPathParams(path string, params map[string]string) (string, []string, er
 
 // bindParsedPathParams is bindPathParams for a path whose placeholders were
 // found already (parsePathParams).
-func bindParsedPathParams(path string, placeholders []pathPlaceholder, params map[string]string) (string, []string, error) {
+func bindParsedPathParams(path string, placeholders []PathPlaceholder, params map[string]string) (string, []string, error) {
 	var b strings.Builder
 	values := make([]string, 0, len(placeholders))
 	previous := 0
@@ -133,10 +133,10 @@ func bindParsedPathParams(path string, placeholders []pathPlaceholder, params ma
 		if err := checkPathParamValue(p.Name, value); err != nil {
 			return "", nil, err
 		}
-		b.WriteString(path[previous:p.start])
+		b.WriteString(path[previous:p.Start])
 		b.WriteString(pathToken(i))
 		values = append(values, value)
-		previous = p.end
+		previous = p.End
 	}
 	b.WriteString(path[previous:])
 	return b.String(), values, nil
@@ -182,7 +182,7 @@ func applyPathParams(raw string, values []string) string {
 // (labelparams.go).
 //
 // The error names the places where a placeholder of the collector can
-// stand. These are the places of its request type (requestTemplates).
+// stand. These are the places of its request type (RequestTemplates).
 // Otherwise an operator might look in the wrong place: in the body of a
 // graphite collector, which has none, or past the expressions that hold its
 // placeholders.
@@ -195,16 +195,16 @@ func CheckPathParams(c *model.Collector, overrides RequestOverrides) error {
 		return fmt.Errorf("probe parameters %s are not used: the path probe parameter replaces request.path, and nothing else in the request and no label value of the collector names them", strings.Join(unused, ", "))
 	}
 	joined := strings.Join(unused, ", ")
-	if rt := requestTypeOf(c); rt != nil && rt.UnusedParams != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.UnusedParams != nil {
 		return rt.UnusedParams(c, overrides, joined)
 	}
-	return unusedParamsIn(c, joined, fmt.Sprintf("its request.path (%q), body, header or query values or its label values", c.Request.Path))
+	return UnusedParamsIn(c, joined, fmt.Sprintf("its request.path (%q), body, header or query values or its label values", c.Request.Path))
 }
 
-// unusedParamsIn is the refusal of the probe parameters unused, which no
+// UnusedParamsIn is the refusal of the probe parameters unused, which no
 // placeholder in places, the places a placeholder of the collector can
 // stand in, names (RequestType.UnusedParams).
-func unusedParamsIn(c *model.Collector, unused, places string) error {
+func UnusedParamsIn(c *model.Collector, unused, places string) error {
 	// A collector whose expressions read $params has those as one more
 	// place a parameter is named in.
 	expressions := ""

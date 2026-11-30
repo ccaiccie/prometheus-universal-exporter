@@ -80,11 +80,11 @@ func revalidationFrom(ctx context.Context) *CachedResponse {
 // validator speaks for them. Another method is left alone: a matching
 // If-None-Match on it asks for 412 Precondition Failed, not 304 (RFC 9110
 // § 13.1.2). A graphite request too long for a URL is sent as a POST
-// (requesttype_graphite.go).
+// (internal/fetch/graphite).
 func Revalidable(c *model.Collector, overrides RequestOverrides) bool {
 	// One answer's validators cannot speak for the pages of a paginated
 	// answer, nor for the answers of a chain.
-	if rt := requestTypeOf(c); rt == nil || !rt.Revalidates || CollectorPolicy(c).Pagination != nil || CollectorPolicy(c).Chain != nil {
+	if rt := RequestTypeOf(c); rt == nil || !rt.Revalidates || CollectorPolicy(c).Pagination != nil || CollectorPolicy(c).Chain != nil {
 		return false
 	}
 	// A request with a clock placeholder asks for something else as the

@@ -60,7 +60,7 @@ const histogramRuleTarget = `{"requests": [
 // OpenMetrics writes them as its histograms, and the gauge beside them as it
 // was.
 func TestAProbeAnswersAHistogramRulesHistograms(t *testing.T) {
-	target := utf8Target(t, histogramRuleTarget)
+	target := servedTarget(t, "text/plain; version=0.0.4", histogramRuleTarget)
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", histogramRuleConfiguration))
 	if err != nil {
 		t.Fatalf("the configuration does not load: %v", err)

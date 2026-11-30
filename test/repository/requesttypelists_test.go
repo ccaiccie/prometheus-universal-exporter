@@ -2,6 +2,7 @@ package repository
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,30 +18,14 @@ import (
 // five types out of ten, the static targets page left four out of what a
 // target takes, the build_info example showed a build from before dns. A
 // list that stands for every type is marked in the markdown, and these
-// tests keep each marked list naming every internal/fetch/requesttype_<name>.go
+// tests keep each marked list naming every internal/requesttypes/<name>.go
 // of the tree, so a new type fails here until the lists name it (spec § 35).
 
 // treeRequestTypes are the request types of the tree, opt-in ones included:
-// the names of internal/fetch/requesttype_<name>.go but the guard, none.
+// those of requestTypeFiles.
 func treeRequestTypes(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("internal/fetch/requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var types []string
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		if name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "requesttype_"), ".go"); name != "none" {
-			types = append(types, name)
-		}
-	}
-	if len(types) < 6 {
-		t.Fatalf("found %d request types under internal/fetch; the files have moved", len(types))
-	}
-	return types
+	return slices.Sorted(maps.Keys(requestTypeFiles(t)))
 }
 
 // requestTypesMarker opens a marked list: all, every type of the tree, each

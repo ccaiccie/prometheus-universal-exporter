@@ -95,7 +95,7 @@ func TestStaticTargetsWithTheirOwnCertificatesShareNoConnection(t *testing.T) {
 	}))
 	listener := &countingListener{Listener: server.Listener}
 	server.Listener = listener
-	config, err := tlsConfig(model.TLSConfig{CertFile: certFile, KeyFile: keyFile})
+	config, err := TLSConfigOf(model.TLSConfig{CertFile: certFile, KeyFile: keyFile})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,20 +207,16 @@ func TestAnHTTPStaticTargetsTLSIsChecked(t *testing.T) {
 	c := httpCollector(t, nil)
 	skip := true
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
-	checkTargetRequests(t, c, map[string]struct {
-		target  string
-		request model.TargetRequestConfig
-		want    string
-	}{
-		"a tls block":                   {"https://api.internal/x", model.TargetRequestConfig{TLS: ca}, ""},
-		"an empty tls block":            {"https://api.internal/x", model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}}, ""},
-		"a block on an http:// target":  {"http://api.internal/x", model.TargetRequestConfig{TLS: ca}, ""},
-		"half a client certificate":     {"https://api.internal/x", model.TargetRequestConfig{TLS: &model.TLSConfig{KeyFile: "/k.pem", Set: true}}, "only one of cert_file and key_file"},
-		"a server name that is no host": {"https://api.internal/x", model.TargetRequestConfig{TLS: &model.TLSConfig{ServerName: "a/b", Set: true}}, `request.tls.server_name "a/b"`},
-		"a placeholder in the tls":      {"https://api.internal/x", model.TargetRequestConfig{TLS: &model.TLSConfig{CAFile: "{{param_ca}}", Set: true}}, "has a placeholder"},
-		"insecure_skip_verify beside":   {"https://api.internal/x", model.TargetRequestConfig{TLS: ca, InsecureSkipVerify: &skip}, "beside a request.tls block of its own"},
-		"insecure_skip_verify alone":    {"https://api.internal/x", model.TargetRequestConfig{InsecureSkipVerify: &skip}, ""},
-		"a password":                    {"https://api.internal/x", model.TargetRequestConfig{PasswordFile: "/p"}, "does not apply"},
+	checkTargetRequests(t, c, map[string]testutil.TargetCase{
+		"a tls block":                   {Target: "https://api.internal/x", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
+		"an empty tls block":            {Target: "https://api.internal/x", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{Set: true}}, Want: ""},
+		"a block on an http:// target":  {Target: "http://api.internal/x", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
+		"half a client certificate":     {Target: "https://api.internal/x", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{KeyFile: "/k.pem", Set: true}}, Want: "only one of cert_file and key_file"},
+		"a server name that is no host": {Target: "https://api.internal/x", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{ServerName: "a/b", Set: true}}, Want: `request.tls.server_name "a/b"`},
+		"a placeholder in the tls":      {Target: "https://api.internal/x", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{CAFile: "{{param_ca}}", Set: true}}, Want: "has a placeholder"},
+		"insecure_skip_verify beside":   {Target: "https://api.internal/x", Request: model.TargetRequestConfig{TLS: ca, InsecureSkipVerify: &skip}, Want: "beside a request.tls block of its own"},
+		"insecure_skip_verify alone":    {Target: "https://api.internal/x", Request: model.TargetRequestConfig{InsecureSkipVerify: &skip}, Want: ""},
+		"a password":                    {Target: "https://api.internal/x", Request: model.TargetRequestConfig{PasswordFile: "/p"}, Want: "does not apply"},
 	})
 }
 

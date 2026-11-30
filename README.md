@@ -78,10 +78,10 @@ collectors:
         expression: .requests
 ```
 
-- [`metrics_prefix`](docs/CONFIGURATION.md#prefixing-a-collectors-metrics)
+- [`metrics_prefix`](docs/METRICS.md#prefixing-a-collectors-metrics)
   is optional and is put, with `_`, in front of every metric's name.
 - For a list of servers, rows or components, give a metric `items`
-  ([Metrics per item](docs/CONFIGURATION.md#metrics-per-item)); a paged API
+  ([Metrics per item](docs/METRICS.md#metrics-per-item)); a paged API
   is read into one answer ([Pagination](docs/REQUESTS.md#pagination)).
 - Collectors can live in separate files, such as one per team
   ([Collector files](docs/CONFIGURATION.md#collector-files)); their names
@@ -149,7 +149,7 @@ answers, and [Command-line flags](docs/FLAGS.md) for every flag.
 
 New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to Prometheus scraping your first metric in about 15 minutes. [How do I…](docs/HOW-DO-I.md) finds the page for a task, and [Which request type?](docs/CONFIGURATION.md#which-request-type) has a table of what each request type is for.
 
-- [Configuration](docs/CONFIGURATION.md) — collectors, decoders, transforms, metric rules, caching, serving the last good result while a target is down, environment variables and reloading.
+- [Configuration](docs/CONFIGURATION.md) — collectors, request types, collector files and environment variables, with [decoding responses](docs/DECODERS.md), [writing metrics](docs/METRICS.md), [failed probes](docs/FAILURES.md), [running the exporter](docs/RUNNING.md) (caching, reloads, readiness) and [debugging collectors](docs/DEBUGGING.md).
 - [Endpoints](docs/ENDPOINTS.md) and [command-line flags](docs/FLAGS.md) — every endpoint's parameters and responses, and every flag.
 - [Target requests](docs/REQUESTS.md) — the request URL and `Host` header, redirects, HTTP/2, retries, accepted statuses, timings, pagination, restricting targets, TLS, proxies, per-scrape overrides, and [dates and times](docs/REQUESTS.md#dates-and-times) in a request.
 - [Uptime probes](docs/REQUESTS.md#uptime-probes) — availability, status, request phases, redirects and certificate expiry of HTTP and HTTPS sites from one collector, as blackbox_exporter's `http` prober reports them. See [`configs/config.uptime.example.yaml`](configs/config.uptime.example.yaml).
@@ -189,9 +189,8 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Target allocator](docs/ALLOCATOR.md) — `pue-allocator`, which serves exporter replicas their configuration and their share of the static targets, and serves Prometheus the probe targets already assigned to a replica.
 - [OTLP](docs/OTLP.md) — OTLP export, its retries and compression.
 - [Logging](docs/LOGGING.md) — the log format.
-- [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter.
+- [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter; each request type's is the *Specification* section of its page.
 - [Chart specification](docs/SPECIFICATION-CHART.md) — the implementation specification for the Helm chart.
-- The request types' specifications, each type's section of the exporter's: [`amqp`](docs/SPECIFICATION-AMQP.md), [`dns`](docs/SPECIFICATION-DNS.md), [`ftp`](docs/SPECIFICATION-FTP.md), [`graphite`](docs/SPECIFICATION-GRAPHITE.md), [`grpc`](docs/SPECIFICATION-GRPC.md), [`icmp`](docs/SPECIFICATION-ICMP.md), [`imap`](docs/SPECIFICATION-IMAP.md), [`kafka`](docs/SPECIFICATION-KAFKA.md), [`kubernetes`](docs/SPECIFICATION-KUBERNETES.md), [`ldap`](docs/SPECIFICATION-LDAP.md), [`localfile`](docs/SPECIFICATION-LOCALFILE.md), [`modbus`](docs/SPECIFICATION-MODBUS.md), [`mqtt`](docs/SPECIFICATION-MQTT.md), [`nats`](docs/SPECIFICATION-NATS.md), [`ntp`](docs/SPECIFICATION-NTP.md), [`pop3`](docs/SPECIFICATION-POP3.md), [`radius`](docs/SPECIFICATION-RADIUS.md), [`redis`](docs/SPECIFICATION-REDIS.md), [`s3file`](docs/SPECIFICATION-S3FILE.md), [`sip`](docs/SPECIFICATION-SIP.md), [`smtp`](docs/SPECIFICATION-SMTP.md), [`snmp`](docs/SPECIFICATION-SNMP.md), [`sql`](docs/SPECIFICATION-SQL.md), [`sshexec`](docs/SPECIFICATION-SSHEXEC.md), [`sshfile`](docs/SPECIFICATION-SSHFILE.md), [`tcp`](docs/SPECIFICATION-TCP.md), [`tlscert`](docs/SPECIFICATION-TLSCERT.md), [`websocket`](docs/SPECIFICATION-WEBSOCKET.md), [`whois`](docs/SPECIFICATION-WHOIS.md).
 
 For contributors: [development](docs/DEVELOPMENT.md), [dependencies](docs/DEPENDENCIES.md) and [releasing](docs/RELEASING.md).
 

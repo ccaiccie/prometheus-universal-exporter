@@ -1,0 +1,117 @@
+
+main { max-width: 1200px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { background: var(--panel); white-space: nowrap; }
+td { overflow-wrap: normal; }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.id { overflow-wrap: anywhere; min-width: 9em; }
+/* A source's kind, under its name, its owner's, and where its targets
+   came from are short phrases that read badly broken over lines. The
+   names of a source and its owner, a probe job's, are as long as they were
+   written, so they wrap, at a hyphen where they have one, rather than push
+   the columns past the page's edge; the result, with its error, takes the
+   width that is left, a path in the error broken where it must be. */
+table.sources span.kind, table.sources td:last-child { white-space: nowrap; }
+table.sources td.owner { overflow-wrap: anywhere; min-width: 9em; }
+table.sources td.result { overflow-wrap: anywhere; min-width: 12em; }
+tfoot td { background: var(--panel); }
+/* Scrolled sideways, as on a phone, the spread keeps each row's member in
+   view beside its counts and bar. */
+table.spread tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+table.spread thead th:first-child, table.spread tfoot td:first-child { background: var(--panel); }
+tfoot tr:first-child td { border-top: 2px solid var(--line); }
+h3 { font-size: 15px; margin: 24px 0 8px; }
+.scroll + table.facts { margin-top: 12px; }
+td.series { overflow-wrap: anywhere; }
+td.series code { overflow-wrap: anywhere; }
+table.facts { width: auto; }
+table.facts th { background: none; font-weight: 600; white-space: nowrap; }
+table.facts td { overflow-wrap: anywhere; }
+.bad { color: var(--bad); font-weight: 600; }
+.good { color: var(--good); }
+.muted { color: var(--muted); }
+code.gen, code.flag, p.notice code { white-space: nowrap; }
+p.notice { margin: 16px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--panel); }
+/* The heavy units' warning: a notice marked as a fault is, its units a
+   list, each shard key, a target's address or URL, broken where it must
+   be rather than push the box past the page's edge. */
+div.notice.warning { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 6px; background: var(--panel); }
+div.notice.warning p { margin: 0; }
+div.notice.warning ul { margin: 6px 0 0; padding-left: 20px; }
+code.shard-key { overflow-wrap: anywhere; }
+:root { --bar-static: #c2410c; --bar-probe: #2563eb; --node-allocator: #7c3aed; --node-allocator-bg: #f3effe; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bar-static: #e26a35; --bar-probe: #4d8fea; --node-allocator: #a78bfa; --node-allocator-bg: #2a2342; } }
+:root[data-theme="dark"] { --bar-static: #e26a35; --bar-probe: #4d8fea; --node-allocator: #a78bfa; --node-allocator-bg: #2a2342; }
+td.bar { width: 32%; min-width: 120px; }
+/* On the first line of the row, beside the counts, however the member's
+   id wraps: 12px centred in a 21px line. A segment's width is its share
+   of the track exactly, so the bars of two rows compare at every edge: the
+   2px between two segments is a border of the later one, in the page's
+   colour, inside its width rather than a gap beside it. */
+.bar-track { position: relative; display: flex; height: 12px; margin-top: 5px; }
+.bar-track span { display: block; box-sizing: border-box; height: 100%; min-width: 0; }
+.bar-track span + span { border-left: 2px solid var(--bg); }
+.bar-track span:first-child { border-radius: 2px 0 0 2px; }
+.bar-track span:last-of-type { border-radius: 0 4px 4px 0; }
+.seg-static { background: var(--bar-static); }
+.seg-draining { background: repeating-linear-gradient(135deg, var(--bar-static) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--bar-static); }
+.seg-probe { background: var(--bar-probe); }
+.bar-track i.avg { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px solid var(--fg); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.legend b.avg { width: 0; height: 14px; border-radius: 0; border-left: 2px solid var(--fg); }
+/* A kind of target's colour, the bars', beside its name wherever the page
+   names it: the definitions, the members table's headings, the sections'
+   headings and what a discovery source feeds. */
+b.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+th.group { text-align: center; border-bottom: 1px solid var(--line); }
+@media (max-width: 640px) { td.bar { min-width: 90px; } }
+@@pagekit.SortableStyle@@/* A job's sources' names wrap, as the sources table's do, so a long one
+   does not push the table past the page's edge. */
+td.sources { min-width: 10em; }
+td.sources span.source { overflow-wrap: anywhere; }
+/* The diagram (topology.go) is drawn at its own size times the zoom, so its
+   text stays legible, in a window that scrolls. The leader is filled in the
+   accent colour, the other allocator instances in purple and the members in
+   the panel's grey; a line that is not well is dashed as well as red. */
+figure.topology { margin: 0; }
+/* The diagram is drawn in a window of a fixed height, which scrolls both
+   ways, so many members do not push the tables below down the page. The
+   page's script zooms it (zoomDiagram). */
+.topology-window { max-height: 480px; overflow: auto; border: 1px solid var(--field); border-radius: 8px; }
+/* On a phone the hint wraps below the buttons, and a button's word is kept
+   whole, where the page's overflow-wrap would break "Reset" in two. */
+.topology-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
+.topology-zoom[hidden] { display: none; }
+.topology-zoom button { flex: none; white-space: nowrap; overflow-wrap: normal; height: 28px; min-width: 32px; padding: 0 10px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--field); border-radius: 6px; cursor: pointer; }
+.topology-zoom button:disabled { color: var(--muted); cursor: default; }
+.topology-zoom output { min-width: 4em; text-align: center; color: var(--muted); }
+figure.topology svg { display: block; max-width: none; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+figure.topology figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.topology .node rect { fill: var(--panel); stroke: var(--field); stroke-width: 1; }
+.topology .node text { fill: var(--fg); text-anchor: middle; }
+.topology .node text.name { font-weight: 600; }
+.topology .node text.sub { fill: var(--muted); font-size: 12px; }
+.topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator); stroke-width: 1.5; }
+.topology .node.master rect { fill: var(--accent); stroke: var(--accent); }
+.topology .node.master text, .topology .node.master text.sub { fill: var(--on-accent); }
+.topology .node.hub rect { stroke-width: 2; }
+.topology .node.down rect { stroke: var(--bad); stroke-dasharray: 4 3; }
+.topology .node text.share { font-size: 12px; }
+.topology .node.over rect { stroke: var(--bad); stroke-width: 2; }
+.topology .node.over text.share { fill: var(--bad); font-weight: 600; }
+.topology a:focus-visible rect, .topology a:hover rect { stroke: var(--accent); stroke-width: 2; }
+.topology line.edge { stroke: var(--muted); stroke-width: 1.5; }
+.topology line.edge.late, .topology line.edge.down { stroke: var(--bad); stroke-dasharray: 6 4; }
+.topology text.edge-label { fill: var(--muted); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.topology text.edge-label.late, .topology text.edge-label.down { fill: var(--bad); }
+.topology text.more { fill: var(--muted); font-size: 12px; }
+form.filter.jobs { margin: 0 0 8px; }
+form.filter.jobs input[type="search"] { flex: none; width: 100%; box-sizing: border-box; }
+/* On a phone the label is "Instance" over "ID", so the column is no wider
+   than its other labels and the instance ID keeps the room it has beside
+   them, rather than its last character wrapping alone onto a line. */
+@media (max-width: 400px) { table.facts th.wraps { white-space: normal; overflow-wrap: normal; width: 1px; } }

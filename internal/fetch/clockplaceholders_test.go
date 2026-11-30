@@ -4,14 +4,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// atClock makes clockNow return now for the rest of the test.
+// atClock makes ClockNow return now for the rest of the test.
 func atClock(t *testing.T, now time.Time) {
 	t.Helper()
-	previous := clockNow
-	clockNow = func() time.Time { return now }
-	t.Cleanup(func() { clockNow = previous })
+	testutil.Swap(t, &ClockNow, func() time.Time { return now })
 }
 
 // Every format writes the moment as it is named, an offset moves it, by
@@ -161,15 +161,15 @@ func TestAClockPlaceholderWrittenWrongIsRefused(t *testing.T) {
 // are text, and so is a name with a space before it.
 func TestAClockPlaceholderIsFoundWhereAParameterIs(t *testing.T) {
 	atClock(t, time.Date(2026, time.November, 9, 8, 0, 0, 0, time.UTC))
-	found, err := parsePlaceholders("request.body", `{"day": {{date:-1d|json}}, "at": {{unix|number}}, "other": "{{dates}} {{ date }} {{param_x:1}}"}`, false, true)
+	found, err := ParsePlaceholders("request.body", `{"day": {{date:-1d|json}}, "at": {{unix|number}}, "other": "{{dates}} {{ date }} {{param_x:1}}"}`, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found) != 3 || found[0].Clock == nil || found[0].Filter != "json" || found[1].Clock == nil || found[2].Clock != nil {
 		t.Fatalf("found %+v", found)
 	}
-	f := templateField{where: "request.body", text: `{"day": {{date:-1d|json}}, "at": {{unix|number}}}`, kind: "body"}
-	got, err := f.render(nil)
+	f := TemplateField{Where: "request.body", Text: `{"day": {{date:-1d|json}}, "at": {{unix|number}}}`, Kind: "body"}
+	got, err := f.Render(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

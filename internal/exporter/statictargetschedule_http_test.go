@@ -38,10 +38,7 @@ func TestStaticTargetsAreScrapedOnTheirOwnIntervals(t *testing.T) {
 	}
 	slotWaitHook.Store(&hook)
 	t.Cleanup(func() { slotWaitHook.Store(nil) })
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)

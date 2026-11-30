@@ -77,7 +77,7 @@ func TestAFinalDotIsAnotherHost(t *testing.T) {
 // xn--rigin-qr33a.test, and "origin。test" as xn--origintest-sh3i. Neither
 // is the origin, whatever a tidied form of it looks like, and no entry of
 // the list matches such a host, not the origin's name and not "*": the
-// target policy refuses it (canonicalHost), so a redirect to one is not
+// target policy refuses it (CanonicalHost), so a redirect to one is not
 // followed, and the proxy is asked for the first URL alone, where it was
 // asked for the converted name and sent the neutral headers. A first URL
 // written so is refused before the proxy is asked anything. An
@@ -192,11 +192,11 @@ func TestTheVerdictIsWhatItWasForPlainHosts(t *testing.T) {
 		if !strings.EqualFold(a.Scheme, b.Scheme) {
 			return false
 		}
-		hostA, err := canonicalHost(a.Hostname())
+		hostA, err := CanonicalHost(a.Hostname())
 		if err != nil {
 			return false
 		}
-		hostB, err := canonicalHost(b.Hostname())
+		hostB, err := CanonicalHost(b.Hostname())
 		if err != nil {
 			return false
 		}
@@ -211,7 +211,7 @@ func TestTheVerdictIsWhatItWasForPlainHosts(t *testing.T) {
 		return entry, netip.Addr{}, entry != "" && hostGlob.MatchString(entry)
 	}
 	trustedBefore := func(entry, host string) bool {
-		if canonical, err := canonicalHost(host); err == nil {
+		if canonical, err := CanonicalHost(host); err == nil {
 			host = canonical
 		}
 		glob, addr, ok := parseBefore(entry)

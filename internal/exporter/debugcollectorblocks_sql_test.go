@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	fetchsql "github.com/eenchev/prometheus-universal-exporter/internal/fetch/sql"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -84,7 +84,7 @@ func TestTheDebugPageShowsFoldedBlocksAsWritten(t *testing.T) {
 			t.Errorf("read again, metric %d's description is %q, want %q", i, got.Metrics[i].Description, configured.Metrics[i].Description)
 		}
 	}
-	if a, b := got.Request.Own.(fetch.SQLConfig).Statement, configured.Request.Own.(fetch.SQLConfig).Statement; a != b {
+	if a, b := got.Request.Own.(fetchsql.SQLConfig).Statement, configured.Request.Own.(fetchsql.SQLConfig).Statement; a != b {
 		t.Errorf("read again, the statement is %q, want %q", a, b)
 	}
 }

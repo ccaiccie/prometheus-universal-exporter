@@ -1,99 +1,74 @@
-//go:build !select_request_types || request_type_grpc
-
 package fetch
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/reflect/protoregistry"
-	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-// The protobuf decoder reads a body as one protobuf message and hands on
-// the JSON a grpc answer is written as (grpcJSON), so the two read alike:
-// fields by their names in the .proto file, unset fields with their zero
-// values, and 64-bit integers as strings. The message's type comes from the
-// files response.protobuf names, read and kept as a grpc request's
-// descriptor files are (descriptorFiles). So the decoder is in the builds
-// that have the grpc request type and in no other, since the modules that
-// read descriptors are linked for that type alone.
+// The protobuf decoder comes with the grpc request type, which reads the
+// descriptors of a message with the modules it links and registers the
+// decoder when it is imported (RegisterProtobufDecoder). A build without
+// grpc has none, and refuses a collector that decodes with it.
 
-// ProtobufDecoder says whether this build has the protobuf decoder.
-const ProtobufDecoder = true
-
-// protobufMessage is the type of a collector's response.protobuf.message.
-func protobufMessage(p model.ProtobufConfig) (protoreflect.MessageDescriptor, error) {
-	var (
-		files  *protoregistry.Files
-		source string
-		err    error
-	)
-	if p.ProtosetFile != "" {
-		files, err = descriptorFiles.protoset(p.ProtosetFile)
-		source = "protoset_file " + p.ProtosetFile
-	} else {
-		files, err = descriptorFiles.proto(p.ProtoFiles, p.ProtoImportPaths)
-		source = "proto_files"
-	}
-	if err != nil {
-		return nil, err
-	}
-	found, err := files.FindDescriptorByName(protoreflect.FullName(p.Message))
-	if err != nil {
-		return nil, fmt.Errorf("message %q is not in %s; write its full name, package and all, such as metrics.v1.Report", p.Message, source)
-	}
-	message, is := found.(protoreflect.MessageDescriptor)
-	if !is {
-		return nil, fmt.Errorf("%q in %s is not a message", p.Message, source)
-	}
-	return message, nil
+// ProtobufDecoderHooks is the protobuf decoder a build has.
+type ProtobufDecoderHooks struct {
+	// Check reads the files of a collector's response.protobuf and finds
+	// its message.
+	Check func(c *model.Collector) error
+	// Decode reads body as the message and returns it as JSON.
+	Decode func(body []byte, c *model.Collector) ([]byte, error)
+	// NamedFiles are the files a collector's response.protobuf names.
+	NamedFiles func(c *model.Collector) []string
+	// ReadFiles is what compiling the collector's .proto files looked at.
+	ReadFiles func(c *model.Collector) (paths []string, read string)
 }
+
+// protobufDecoder is the decoder registered, nil in a build without grpc.
+var protobufDecoder *ProtobufDecoderHooks
+
+// RegisterProtobufDecoder makes h the build's protobuf decoder.
+func RegisterProtobufDecoder(h *ProtobufDecoderHooks) { protobufDecoder = h }
+
+var errNoProtobufDecoder = errors.New("this build has no protobuf decoder, which comes with the grpc request type; build with grpc among REQUEST_TYPES")
+
+// HasProtobufDecoder says whether this build has the protobuf decoder.
+func HasProtobufDecoder() bool { return protobufDecoder != nil }
 
 // CheckProtobufDecoder reads the files of a collector's response.protobuf
 // and finds its message, so a file that does not compile or a message that
-// is not there fails the configuration rather than every scrape.
+// is not there fails the configuration rather than every scrape. A build
+// without the decoder refuses it.
 func CheckProtobufDecoder(c *model.Collector) error {
-	_, err := protobufMessage(c.Response.Protobuf)
-	return err
+	if protobufDecoder == nil {
+		return errNoProtobufDecoder
+	}
+	return protobufDecoder.Check(c)
 }
 
 // DecodeProtobuf reads body as the message of the collector's
 // response.protobuf and returns it as JSON.
 func DecodeProtobuf(body []byte, c *model.Collector) ([]byte, error) {
-	desc, err := protobufMessage(c.Response.Protobuf)
-	if err != nil {
-		return nil, err
+	if protobufDecoder == nil {
+		return nil, errNoProtobufDecoder
 	}
-	message := dynamicpb.NewMessage(desc)
-	if err := proto.Unmarshal(body, message); err != nil {
-		return nil, fmt.Errorf("the body is not a %s message: %w", desc.FullName(), err)
-	}
-	return grpcJSON.Marshal(message)
+	return protobufDecoder.Decode(body, c)
 }
 
 // protobufDecoderNamedFiles are the files a collector's response.protobuf
 // names, which checking it reads when the configuration loads.
 func protobufDecoderNamedFiles(c *model.Collector) []string {
-	if c.Decoder.Type != "protobuf" {
+	if protobufDecoder == nil {
 		return nil
 	}
-	p := c.Response.Protobuf
-	var files []string
-	if p.ProtosetFile != "" {
-		files = append(files, p.ProtosetFile)
-	}
-	return append(files, p.ProtoFiles...)
+	return protobufDecoder.NamedFiles(c)
 }
 
 // protobufDecoderReadFiles is what compiling the .proto files of a
-// collector's response.protobuf looked at (fileSets.protoLooked).
+// collector's response.protobuf looked at.
 func protobufDecoderReadFiles(c *model.Collector) (paths []string, read string) {
-	p := c.Response.Protobuf
-	if c.Decoder.Type != "protobuf" || p.ProtosetFile != "" || len(p.ProtoFiles) == 0 {
+	if protobufDecoder == nil {
 		return nil, ""
 	}
-	return descriptorFiles.protoLooked(p.ProtoFiles, p.ProtoImportPaths)
+	return protobufDecoder.ReadFiles(c)
 }

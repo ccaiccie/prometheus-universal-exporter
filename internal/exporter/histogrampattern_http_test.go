@@ -55,7 +55,7 @@ func upAndEveryHistogramServer(t *testing.T, errorMode string) (*Server, *bytes.
 // Under the default error_mode, log, the answer is the same, and the rule's
 // failures on the two series are logged in one warning.
 func TestANameAndEveryHistogramAreScrapedOnceEach(t *testing.T) {
-	target := utf8Target(t, "# TYPE up gauge\nup{job=\"api\"} 1\n# TYPE requests_total counter\nrequests_total 7\n"+histogramsOfATarget)
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE up gauge\nup{job=\"api\"} 1\n# TYPE requests_total counter\nrequests_total 7\n"+histogramsOfATarget)
 	const want = "# TYPE up gauge\nup{job=\"api\"} 1\n" + histogramsOfATarget
 	for errorMode, warnings := range map[string]int{"        error_mode: ignore\n": 0, "": 1} {
 		server, logs := upAndEveryHistogramServer(t, errorMode)
@@ -80,7 +80,7 @@ func TestANameAndEveryHistogramAreScrapedOnceEach(t *testing.T) {
 // would fail every scrape of a target that has any metric but a histogram,
 // and the configuration is refused when it loads, as it was.
 func TestANameAndEveryHistogramCollideOnAHistogramOfThatName(t *testing.T) {
-	target := utf8Target(t, "# TYPE up histogram\nup_bucket{le=\"1\"} 1\nup_bucket{le=\"+Inf\"} 1\nup_sum 0.5\nup_count 1\n"+histogramsOfATarget)
+	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE up histogram\nup_bucket{le=\"1\"} 1\nup_bucket{le=\"+Inf\"} 1\nup_sum 0.5\nup_count 1\n"+histogramsOfATarget)
 	server, _ := upAndEveryHistogramServer(t, "        error_mode: ignore\n")
 	answer := probeOnce(t, server, "/probe?collector=app&target="+url.QueryEscape(target.URL), nil)
 	if want := `collector app validation failed: duplicate metric series "up"` + "\n"; answer.Code != http.StatusBadGateway || !strings.HasSuffix(answer.Body.String(), want) {

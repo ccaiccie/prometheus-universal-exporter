@@ -223,3 +223,38 @@ func builtOf(types ...string) []string {
 	}
 	return built
 }
+
+// openMetricsContentType is what a target answering OpenMetrics 1.0 says it
+// answers.
+const openMetricsContentType = "application/openmetrics-text; version=1.0.0; charset=utf-8"
+
+// servedTarget is a target that answers every request with body, as
+// contentType, or with no Content-Type of its own for "", closed at the end
+// of the test.
+func servedTarget(t testing.TB, contentType, body string) *httptest.Server {
+	t.Helper()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(target.Close)
+	return target
+}
+
+// changingTarget is servedTarget with a body the test replaces between
+// requests, through the pointer it returns.
+func changingTarget(t testing.TB, contentType, body string) (*httptest.Server, *atomic.Pointer[string]) {
+	t.Helper()
+	var held atomic.Pointer[string]
+	held.Store(&body)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		_, _ = w.Write([]byte(*held.Load()))
+	}))
+	t.Cleanup(target.Close)
+	return target, &held
+}

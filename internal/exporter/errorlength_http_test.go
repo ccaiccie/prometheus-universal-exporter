@@ -515,11 +515,7 @@ func TestAStaticTargetsFailureIsLoggedAndRememberedWithinTheBound(t *testing.T) 
 	requirePython(t)
 	testutil.CaptureLogs(t)
 	message := `{"message": "` + strings.Repeat("a", alloctest.UnlessRaced(10<<20, 1<<20)-200) + `"}`
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(message))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/json", message)
 	raising := testutil.Collector("raising", "json")
 	raising.Transform = model.TransformConfig{Type: "python", Script: "raise Exception(data['message'])"}
 	raising.Metrics = nil

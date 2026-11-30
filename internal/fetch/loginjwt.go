@@ -283,7 +283,7 @@ func jwtLogin(ctx context.Context, client *http.Client, l *model.LoginConfig, u 
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
-		return loginToken{}, withAnswerWithheld(RedactURLErrors(err))
+		return loginToken{}, WithAnswerWithheld(RedactURLErrors(err))
 	}
 	answer, readErr := io.ReadAll(io.LimitReader(resp.Body, loginAnswerLimit+1))
 	_ = resp.Body.Close()

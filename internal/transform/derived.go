@@ -186,10 +186,8 @@ func checkDerivedEntry(x *model.Collector, index int, ruleTypes map[string]model
 	if first, twice := earlier[d.Name]; twice {
 		return fmt.Errorf("%s is the name of derived entry %d too; give each entry a name of its own", where, first+1)
 	}
-	switch d.Type {
-	case model.GaugeMetricType, model.CounterMetricType, model.UntypedMetricType:
-	default:
-		return fmt.Errorf("%s has type %q; a derived series is one number, so use gauge, counter or untyped", where, d.Type)
+	if !slices.Contains(model.DerivedMetricTypes, string(d.Type)) {
+		return fmt.Errorf("%s has type %q; a derived series is one number, so use %s", where, d.Type, model.Choices(model.DerivedMetricTypes))
 	}
 	if limit := x.Limits.MaxHelpLength; limit > 0 && len(d.Description) > limit {
 		return fmt.Errorf("%s description is %d bytes, longer than limits.max_help_length %d, so every series would fail validation; shorten it or raise the limit", where, len(d.Description), limit)

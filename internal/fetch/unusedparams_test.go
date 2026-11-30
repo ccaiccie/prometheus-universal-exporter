@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"gopkg.in/yaml.v3"
 )
 
 // The refusal of a probe parameter nothing uses names the places a
@@ -47,9 +48,46 @@ var unusedRefusals = map[string]string{
 	RequestTypeKafka:      `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 }
 
-// ownPlaceholders put, by request type, a placeholder in each of the
-// type's own keys that is filled; each type's test file adds its own.
-var ownPlaceholders = map[string]func(*model.Collector){}
+// ownPlaceholders are, by request type, keys of the type's own with a
+// placeholder in each that is filled, as a request block writes them.
+var ownPlaceholders = map[string]string{
+	RequestTypeHTTP:      `body: "{{param_body:x}}"`,
+	RequestTypeGraphite:  `targets: ["app.{{param_target:x}}.cpu"]`,
+	RequestTypeGRPC:      `{message: '{"a": {{param_message:x|json}}}', metadata: {x-set: "{{param_metadata:x}}"}}`,
+	RequestTypeSQL:       `{database: "{{param_database:x}}", args: ["{{param_arg:x}}"]}`,
+	RequestTypeRedis:     `commands: [{name: n, command: [LLEN, "{{param_key:x}}"]}]`,
+	RequestTypeTCP:       `send: "get {{param_key:x}}\r\n"`,
+	RequestTypeLDAP:      `searches: [{name: n, base: "ou={{param_ou:x}},dc=org", filter: "(uid={{param_uid:x}})"}]`,
+	RequestTypeSSHExec:   `command: [systemctl, is-active, "{{param_unit:x}}"]`,
+	RequestTypeSMTP:      `{mail_from: "{{param_from:a}}@example.com", rcpt_to: ["{{param_to:b}}@example.com"]}`,
+	RequestTypeMQTT:      `topics: ["sites/{{param_site:x}}/status"]`,
+	RequestTypeWebSocket: `send_text: '{"channel":{{param_channel:x|json}}}'`,
+	RequestTypeIMAP:      `{username: me, password_file: /password, mailboxes: ["Archive/{{param_year:2026}}"]}`,
+}
+
+// withOwnPlaceholders gives c the keys ownPlaceholders has for its type,
+// decoded as a request block of the type.
+func withOwnPlaceholders(t *testing.T, c *model.Collector) {
+	t.Helper()
+	own, ok := ownPlaceholders[c.Request.Type]
+	if !ok {
+		return
+	}
+	var n yaml.Node
+	if err := yaml.Unmarshal([]byte(own), &n); err != nil {
+		t.Fatal(err)
+	}
+	m := n.Content[0]
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "type"}, &yaml.Node{Kind: yaml.ScalarNode, Value: c.Request.Type})
+	var r model.RequestConfig
+	if err := m.Decode(&r); err != nil {
+		t.Fatal(err)
+	}
+	c.Request.Own = r.Own
+	if r.Username != "" {
+		c.Request.Username, c.Request.PasswordFile = r.Username, r.PasswordFile
+	}
+}
 
 // placeWords are the words the refusal has for each place a placeholder is
 // filled in, by the start of the place's name (TemplatedFields).
@@ -106,9 +144,7 @@ func TestTheRefusalOfAnUnusedParameterNamesThePlacesOfTheRequestType(t *testing.
 		if slices.Contains(fields, "query") {
 			c.Request.Query = map[string]string{"set": "{{param_query:x}}"}
 		}
-		if fill := ownPlaceholders[name]; fill != nil {
-			fill(&c)
-		}
+		withOwnPlaceholders(t, &c)
 		if err := readLabels(&c); err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +158,7 @@ func TestTheRefusalOfAnUnusedParameterNamesThePlacesOfTheRequestType(t *testing.
 		// key of its own, as a dns, tlscert or kubernetes collector, has no
 		// placeholder in its request, and fills its label values alone.
 		least := 2
-		if !slices.Contains(fields, "path") && ownPlaceholders[name] == nil {
+		if !slices.Contains(fields, "path") && ownPlaceholders[name] == "" {
 			least = 1
 		}
 		if len(filled) < least {

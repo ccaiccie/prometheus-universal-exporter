@@ -169,7 +169,7 @@ The exporter's direct dependencies are:
 - **`gojq`** (jq and yq expressions), built from the copy in
   `third_party/gojq` that `go.mod` replaces the module with. It is the
   upstream release with one change, so that a value past
-  [`limits.max_expression_memory`](CONFIGURATION.md#memory) stops its
+  [`limits.max_expression_memory`](RUNNING.md#memory) stops its
   program when it is made.
   - `third_party/gojq/PATCH.md` describes the change and how to move to a
     newer release, which Dependabot does not propose and
@@ -187,12 +187,12 @@ The exporter's direct dependencies are:
 - **`gopkg.in/yaml.v3`**.
 - **`github.com/BurntSushi/toml`**, which the `toml` decoder reads a document
   with (`internal/decode/toml.go`, see
-  [NDJSON, logfmt, TOML and INI](CONFIGURATION.md#ndjson-logfmt-toml-and-ini)),
+  [NDJSON, logfmt, TOML and INI](DECODERS.md#ndjson-logfmt-toml-and-ini)),
   and which `go.mod` already required as another module's dependency.
 - **`golang.org/x/text`** for its character encodings
   (`encoding/htmlindex`, `encoding/unicode`), which convert a response in an
   encoding other than UTF-8 to UTF-8 (`internal/decode/textencoding.go`, see
-  [Character encodings](CONFIGURATION.md#character-encodings)).
+  [Character encodings](DECODERS.md#character-encodings)).
 - **`golang.org/x/net`** for its `http/httpproxy` package, which reads the
   proxy environment variables per transport instead of once per process.
   `golang.org/x/net` was already in the build for goquery's HTML parser.
@@ -216,8 +216,9 @@ The [`grpc`](GRPC.md) request type has three direct dependencies of its own:
 - `github.com/bufbuild/protocompile`, the pure-Go `.proto` compiler behind
   `descriptors: proto`.
 
-Only the type's build-tagged files import them, so a build without the type
-does not link them, and a test
+Only the type's package (`internal/fetch/grpc`) imports them, and only a
+build with the type links it, so a build without the type does not link
+them, and a test
 (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps it so. Measured with
 `-trimpath -ldflags="-s -w"` as the image builds, they add about 6 MB:
 23.7 MB for `REQUEST_TYPES=http,localfile,graphite,grpc,sshfile,dns,tlscert,ntp,kubernetes`
@@ -238,7 +239,7 @@ finds none of the other types' modules in a build of it:
   token do.
 - [`redis`](REDIS.md) speaks RESP2, the protocol of Redis and Valkey, over
   `net` and `crypto/tls` with its own client of some two hundred lines
-  (`internal/fetch/redisresp.go`). It uses no Redis client library
+  (`internal/fetch/redis/redisresp.go`). It uses no Redis client library
   (`github.com/redis/go-redis`, `github.com/gomodule/redigo`): a scrape of a
   few read-only commands has no use for their pools, cluster routing and
   pub/sub, and their readers allocate whatever a reply's length declares.
@@ -253,8 +254,9 @@ finds none of the other types' modules in a build of it:
   library.
 - [`ldap`](LDAP.md) speaks LDAPv3 over `net` and `crypto/tls` with its own
   client: the BER of the few operations that a scrape sends and reads
-  (`internal/fetch/ldapber.go`) and a parser of RFC 4515 filters
-  (`internal/fetch/ldapfilter.go`). It uses no LDAP client library
+  (`internal/fetch/ldap/ldapber.go`, on the encoding it shares with `snmp` in
+  `internal/fetch/ber`) and a parser of RFC 4515 filters
+  (`internal/fetch/ldap/ldapfilter.go`). It uses no LDAP client library
   (`github.com/go-ldap/ldap`), which would bring `go-asn1-ber` and an NTLM
   and GSSAPI stack that a simple bind has no use for, and whose BER reader
   allocates whatever a message's length declares. The stand-in server of its
@@ -281,18 +283,19 @@ dependencies of its own: `golang.org/x/crypto`, for its SSH client (`ssh`)
 and the check of a host's key against a known_hosts file (`ssh/knownhosts`),
 and `github.com/pkg/sftp`, the SFTP client that it reads files with.
 
-- As for `grpc`, only the type's build-tagged files import them, including
-  the in-process SSH server of its tests (`internal/sshtest`). A build
-  without the type therefore links neither the SSH packages nor the SFTP
-  client, and a test (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps
+- As for `grpc`, only the type's packages import them: `ssh` in
+  `internal/fetch/sshclient`, which only `sshfile` and `sshexec` import, and
+  `sftp` in `internal/fetch/sshfile`, besides the in-process SSH server of
+  their tests (`internal/sshtest`), which only tests import. A build without
+  the types therefore links neither the SSH packages nor the SFTP client, and a test (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps
   it so.
 - The rest of `golang.org/x/crypto` is not used by `sshfile` alone: the
   `sql` type's `sqlserver` driver links its MD4, for NTLM.
 - They add about 1 MB to the binary.
 
 **SQL drivers.** The [`sql`](SQL.md) request type has a direct dependency
-for each of its database drivers, each imported by one build-tagged file
-(`internal/fetch/sqldriver_<name>.go`) and by nothing else:
+for each of its database drivers, each imported by one file
+(`internal/fetch/sql/sqldriver_<name>.go`) and by nothing else:
 
 - built in with the type: `github.com/go-sql-driver/mysql`, for MySQL and
   MariaDB; `github.com/jackc/pgx/v5`, for PostgreSQL, through its
@@ -340,7 +343,7 @@ They were already in `go.mod`, at the same versions, as indirect
 dependencies of the `snowflake` driver.
 
 - Only the type's two files, built under its tag alone
-  (`internal/fetch/requesttype_s3file.go` and `s3source.go`), import them.
+  (`internal/fetch/s3file/s3file.go` and `s3source.go`), import them.
   The default build and the published image therefore link none of the AWS
   SDK. A test (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps it so,
   finding the S3 client in a build with the type and no AWS module in one

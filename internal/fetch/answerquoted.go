@@ -21,11 +21,11 @@ var goQuotesTheAnswer = []string{
 	"malformed MIME header: missing colon: ",
 }
 
-// withAnswerWithheld is err, an error of an HTTP request, marked as the
+// WithAnswerWithheld is err, an error of an HTTP request, marked as the
 // operator's when Go's words in it quote what the server sent. A probe's
 // caller is told the text up to those words, and model.WithheldMark after
 // them.
-func withAnswerWithheld(err error) error {
+func WithAnswerWithheld(err error) error {
 	if err == nil {
 		return nil
 	}

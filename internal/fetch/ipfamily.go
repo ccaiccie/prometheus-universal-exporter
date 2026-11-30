@@ -34,7 +34,7 @@ import (
 // The family applies to the connection to the target. Through a proxy, the
 // proxy connects to the target, looks the name up and chooses the family
 // itself. So a request with ip_family is refused rather than sent through
-// one (policyGuard.check). When the configuration loads, the key is refused
+// one (PolicyGuard.check). When the configuration loads, the key is refused
 // together with a proxy_url, and with a unix_socket, whose connection has no
 // address family. The family is part of the transport's settings, so a
 // connection made over one family never carries a request that asked for
@@ -43,9 +43,9 @@ import (
 // IPFamilies are the values request.ip_family may take.
 var IPFamilies = []string{"ip4", "ip6", "prefer_ip4", "prefer_ip6"}
 
-// checkIPFamily refuses a request.ip_family, a probe's ip_family or a static
+// CheckIPFamily refuses a request.ip_family, a probe's ip_family or a static
 // target's, that is none of IPFamilies. "" is the key left out.
-func checkIPFamily(family string) error {
+func CheckIPFamily(family string) error {
 	if family == "" || slices.Contains(IPFamilies, family) {
 		return nil
 	}

@@ -63,18 +63,18 @@ var bodyFilters = []string{"json", "number", "form", "xml", "raw"}
 
 var jsonNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
-// parsePlaceholders finds the placeholders of text, reported as where. strict
+// ParsePlaceholders finds the placeholders of text, reported as where. strict
 // makes every `{{` a placeholder; otherwise only `{{param_`. filters allows a
 // |filter.
-func parsePlaceholders(where, text string, strict, filters bool) ([]pathPlaceholder, error) {
+func ParsePlaceholders(where, text string, strict, filters bool) ([]PathPlaceholder, error) {
 	return parsePlaceholdersOf(where, text, strict, filters, "filters apply only in request.body, and a path, header or query value is always encoded one way")
 }
 
-// parsePlaceholdersOf is parsePlaceholders for a place that says in its own
+// parsePlaceholdersOf is ParsePlaceholders for a place that says in its own
 // words, unfiltered, why a placeholder of it takes no filter: a label value
 // is no part of the request (labelparams.go).
-func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered string) ([]pathPlaceholder, error) {
-	var out []pathPlaceholder
+func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered string) ([]PathPlaceholder, error) {
+	var out []PathPlaceholder
 	for offset := 0; ; {
 		open := strings.Index(text[offset:], "{{")
 		if open < 0 {
@@ -119,7 +119,7 @@ func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered st
 			// A clock placeholder always has a value, and stands, wherever
 			// a default is checked when the configuration loads, for the
 			// value it writes at clockSample.
-			out = append(out, pathPlaceholder{Name: inner, Default: clock.sample(), HasDefault: true, Filter: filter, Clock: clock, start: open, end: closing + 2})
+			out = append(out, PathPlaceholder{Name: inner, Default: clock.sample(), HasDefault: true, Filter: filter, Clock: clock, Start: open, End: closing + 2})
 			offset = closing + 2
 			continue
 		}
@@ -138,14 +138,14 @@ func parsePlaceholdersOf(where, text string, strict, filters bool, unfiltered st
 		if strings.ContainsAny(def, "{}") {
 			return nil, fmt.Errorf("%s placeholder {{%s}} has a default containing a brace; if it is an environment reference, run with --config.expand-env so it is expanded first", where, inner)
 		}
-		out = append(out, pathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, start: open, end: closing + 2})
+		out = append(out, PathPlaceholder{Name: name, Default: def, HasDefault: hasDefault, Filter: filter, Start: open, End: closing + 2})
 		offset = closing + 2
 	}
 }
 
 // placeholderValue is a placeholder's value: the probe's, else the default,
 // else an error. An empty probe value counts as not given.
-func placeholderValue(where string, p pathPlaceholder, params map[string]string) (string, error) {
+func placeholderValue(where string, p PathPlaceholder, params map[string]string) (string, error) {
 	if p.Clock != nil {
 		return p.Clock.at(scrapeClockOf(params)), nil
 	}
@@ -166,156 +166,156 @@ func (e *MissingParamError) Error() string {
 	return fmt.Sprintf("%s needs %s, which the probe did not supply and which has no default; add &%s=<value> to the probe, or give it a default as {{%s:<default>}}", e.Where, e.Name, e.Name, e.Name)
 }
 
-// templateField is one templated part of a request other than its path.
-type templateField struct {
-	where string
-	text  string
-	// kind decides the encoding. It is "body", "header", "query", "arg" (a
+// TemplateField is one templated part of a request other than its path.
+type TemplateField struct {
+	Where string
+	Text  string
+	// Kind decides the encoding. It is "body", "header", "query", "arg" (a
 	// value sent as a value, such as a sql collector's args and a redis
-	// collector's command arguments), or a kind of templateEscapers or
-	// templateFilterRules that a request type registers, such as graphite's
+	// collector's command arguments), or a kind of TemplateEscapers or
+	// TemplateFilterRules that a request type registers, such as graphite's
 	// "graphite", sql's "database", tcp's "line", ldap's "ldap_dn" and
 	// "ldap_filter" and grpc's "message".
-	kind string
+	Kind string
 }
 
-// requestTemplates lists a collector's templated body, header and query
+// RequestTemplates lists a collector's templated body, header and query
 // values, and the templated parts its request type lists as its own
 // (RequestType.Templates). The body is left out when the probe replaced it.
-func requestTemplates(c *model.Collector, overrides RequestOverrides) []templateField {
-	var out []templateField
+func RequestTemplates(c *model.Collector, overrides RequestOverrides) []TemplateField {
+	var out []TemplateField
 	if _, body := methodBody(c); overrides.Body == nil && HasPathParams(body) {
-		out = append(out, templateField{"request.body", body, "body"})
+		out = append(out, TemplateField{"request.body", body, "body"})
 	}
 	for _, name := range model.SortedKeys(c.Request.Headers) {
 		if value := c.Request.Headers[name]; HasPathParams(value) {
-			out = append(out, templateField{"request.headers." + name, value, "header"})
+			out = append(out, TemplateField{"request.headers." + name, value, "header"})
 		}
 	}
 	for _, name := range model.SortedKeys(c.Request.Query) {
 		if value := c.Request.Query[name]; HasPathParams(value) {
-			out = append(out, templateField{"request.query." + name, value, "query"})
+			out = append(out, TemplateField{"request.query." + name, value, "query"})
 		}
 	}
 	// The parts of the request that are its type's own.
-	if rt := requestTypeOf(c); rt != nil && rt.Templates != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.Templates != nil {
 		out = append(out, rt.Templates(c, overrides)...)
 	}
 	return out
 }
 
-// templateFilterRules are the kinds of templated field, registered by a
+// TemplateFilterRules are the kinds of templated field, registered by a
 // request type, that take the body's filters and are written as the body
 // is. Each has a rule for which filters it takes: the rule says why a
 // placeholder of the field where may not have its filter, or returns nil.
-// The type registers them, as with templateEscapers, so the shared code
+// The type registers them, as with TemplateEscapers, so the shared code
 // knows no field of one type.
-var templateFilterRules = map[string]func(where string, p pathPlaceholder) error{}
+var TemplateFilterRules = map[string]func(where string, p PathPlaceholder) error{}
 
-// templateReplacers are the kinds of templated field a request type
+// TemplateReplacers are the kinds of templated field a request type
 // registers that a probe's overrides can replace, each saying whether these
-// do (replacedBy).
-var templateReplacers = map[string]func(overrides RequestOverrides) bool{}
+// do (ReplacedBy).
+var TemplateReplacers = map[string]func(overrides RequestOverrides) bool{}
 
-// parseField finds the placeholders of a field.
-func (f templateField) parse() ([]pathPlaceholder, error) {
-	rule := templateFilterRules[f.kind]
-	placeholders, err := parsePlaceholders(f.where, f.text, false, f.kind == "body" || rule != nil)
+// Parse finds the placeholders of a field.
+func (f TemplateField) Parse() ([]PathPlaceholder, error) {
+	rule := TemplateFilterRules[f.Kind]
+	placeholders, err := ParsePlaceholders(f.Where, f.Text, false, f.Kind == "body" || rule != nil)
 	if err != nil || rule == nil {
 		return placeholders, err
 	}
 	for _, p := range placeholders {
-		if err := rule(f.where, p); err != nil {
+		if err := rule(f.Where, p); err != nil {
 			return nil, err
 		}
 	}
 	return placeholders, nil
 }
 
-// render fills a field's placeholders in, each value written as its place
+// Render fills a field's placeholders in, each value written as its place
 // requires.
-func (f templateField) render(params map[string]string) (string, error) {
-	placeholders, err := f.parse()
+func (f TemplateField) Render(params map[string]string) (string, error) {
+	placeholders, err := f.Parse()
 	if err != nil {
-		return f.text, err
+		return f.Text, err
 	}
-	return f.renderParsed(placeholders, params)
+	return f.RenderParsed(placeholders, params)
 }
 
-// renderParsed is render for a field whose placeholders were found already
+// RenderParsed is render for a field whose placeholders were found already
 // (parse).
-func (f templateField) renderParsed(placeholders []pathPlaceholder, params map[string]string) (string, error) {
+func (f TemplateField) RenderParsed(placeholders []PathPlaceholder, params map[string]string) (string, error) {
 	if len(placeholders) == 0 {
-		return f.text, nil
+		return f.Text, nil
 	}
 	var b strings.Builder
 	previous := 0
 	for _, p := range placeholders {
-		value, err := placeholderValue(f.where, p, params)
+		value, err := placeholderValue(f.Where, p, params)
 		if err != nil {
 			return "", err
 		}
-		written, err := f.write(p, value)
+		written, err := f.Write(p, value)
 		if err != nil {
 			return "", err
 		}
-		if rule := templateLeadRules[f.kind]; rule != nil && b.Len() == 0 && p.start == previous {
-			if err := rule(f.where, p.Name, written); err != nil {
+		if rule := TemplateLeadRules[f.Kind]; rule != nil && b.Len() == 0 && p.Start == previous {
+			if err := rule(f.Where, p.Name, written); err != nil {
 				return "", err
 			}
 		}
-		b.WriteString(f.text[previous:p.start])
+		b.WriteString(f.Text[previous:p.Start])
 		b.WriteString(written)
-		previous = p.end
+		previous = p.End
 	}
-	b.WriteString(f.text[previous:])
-	if rule := templateRenderedRules[f.kind]; rule != nil {
-		if err := rule(f.where, placeholders, b.String()); err != nil {
+	b.WriteString(f.Text[previous:])
+	if rule := TemplateRenderedRules[f.Kind]; rule != nil {
+		if err := rule(f.Where, placeholders, b.String()); err != nil {
 			return "", err
 		}
 	}
-	if rule := templateFilledRules[f.kind]; rule != nil {
-		if err := rule(f.where, f.text, placeholders, b.String()); err != nil {
+	if rule := TemplateFilledRules[f.Kind]; rule != nil {
+		if err := rule(f.Where, f.Text, placeholders, b.String()); err != nil {
 			return "", err
 		}
 	}
 	return b.String(), nil
 }
 
-// templateEscapers are the encodings of the kinds of templated field that a
+// TemplateEscapers are the encodings of the kinds of templated field that a
 // request type registers itself, by kind, so a build without the type
 // carries none of its code. Each writes the value of the placeholder name
 // into its place in the field where, or says why it cannot.
-var templateEscapers = map[string]func(where, name, value string) (string, error){}
+var TemplateEscapers = map[string]func(where, name, value string) (string, error){}
 
-// templateLeadRules are the rules a request type registers, by kind, for a
+// TemplateLeadRules are the rules a request type registers, by kind, for a
 // value that begins the field it is written into, with nothing of the
 // field before it: an sshexec argument that begins with a - is an option to
 // its program, whatever the placeholder was meant to name.
-var templateLeadRules = map[string]func(where, name, written string) error{}
+var TemplateLeadRules = map[string]func(where, name, written string) error{}
 
-// templateRenderedRules are the rules a request type registers, by kind,
+// TemplateRenderedRules are the rules a request type registers, by kind,
 // for a field once its placeholders are filled in. A rule is given the
 // placeholders and what they made of the field: a tcp collector's send may
 // not come out empty.
-var templateRenderedRules = map[string]func(where string, placeholders []pathPlaceholder, rendered string) error{}
+var TemplateRenderedRules = map[string]func(where string, placeholders []PathPlaceholder, rendered string) error{}
 
-// templateFilledRules are the rules a request type registers, by kind, for
+// TemplateFilledRules are the rules a request type registers, by kind, for
 // a field once filled in, read against the field as written: the values of
 // an sshexec argument may not together make a .. that the configuration did
 // not write.
-var templateFilledRules = map[string]func(where, text string, placeholders []pathPlaceholder, filled string) error{}
+var TemplateFilledRules = map[string]func(where, text string, placeholders []PathPlaceholder, filled string) error{}
 
-// write encodes a value for its place.
-func (f templateField) write(p pathPlaceholder, value string) (string, error) {
-	if escape, ok := templateEscapers[f.kind]; ok {
-		return escape(f.where, p.Name, value)
+// Write encodes a value for its place.
+func (f TemplateField) Write(p PathPlaceholder, value string) (string, error) {
+	if escape, ok := TemplateEscapers[f.Kind]; ok {
+		return escape(f.Where, p.Name, value)
 	}
-	switch f.kind {
+	switch f.Kind {
 	case "header":
 		for _, r := range value {
 			if r < 0x20 && r != '\t' || r == 0x7f {
-				return "", fmt.Errorf("%s: the value of %s contains a control character, which a header value may not", f.where, p.Name)
+				return "", fmt.Errorf("%s: the value of %s contains a control character, which a header value may not", f.Where, p.Name)
 			}
 		}
 		return value, nil
@@ -333,12 +333,12 @@ func (f templateField) write(p pathPlaceholder, value string) (string, error) {
 	case "json":
 		encoded, err := json.Marshal(value)
 		if err != nil {
-			return "", fmt.Errorf("%s: %s: %w", f.where, p.Name, err)
+			return "", fmt.Errorf("%s: %s: %w", f.Where, p.Name, err)
 		}
 		return string(encoded), nil
 	case "number":
 		if !jsonNumber.MatchString(value) {
-			return "", fmt.Errorf("%s: %s must be a number for its |number filter, not %q", f.where, p.Name, value)
+			return "", fmt.Errorf("%s: %s must be a number for its |number filter, not %q", f.Where, p.Name, value)
 		}
 		return value, nil
 	case "form":
@@ -346,7 +346,7 @@ func (f templateField) write(p pathPlaceholder, value string) (string, error) {
 	case "xml":
 		var b strings.Builder
 		if err := xml.EscapeText(&b, []byte(value)); err != nil {
-			return "", fmt.Errorf("%s: %s: %w", f.where, p.Name, err)
+			return "", fmt.Errorf("%s: %s: %w", f.Where, p.Name, err)
 		}
 		return b.String(), nil
 	}
@@ -356,11 +356,11 @@ func (f templateField) write(p pathPlaceholder, value string) (string, error) {
 // requestPlaceholders holds the placeholders of a collector's request. They
 // are found (parsePathParams, parse) once for every check of parameters
 // against it that uses them: its path's, when it has any and is checked,
-// and those of each templated field (requestTemplates). Each comes with the
+// and those of each templated field (RequestTemplates). Each comes with the
 // error from finding them, which a check reports only where it looks.
 type requestPlaceholders struct {
 	hasPath bool
-	path    []pathPlaceholder
+	path    []PathPlaceholder
 	pathErr error
 	fields  []parsedTemplate
 }
@@ -368,8 +368,8 @@ type requestPlaceholders struct {
 // parsedTemplate is a templated field of a request with its placeholders,
 // or the error finding them gave.
 type parsedTemplate struct {
-	field        templateField
-	placeholders []pathPlaceholder
+	field        TemplateField
+	placeholders []PathPlaceholder
 	err          error
 }
 
@@ -381,7 +381,7 @@ var placeholdersParsedHook atomic.Pointer[func()]
 
 // parseRequestPlaceholders finds the placeholders of the parts of a
 // collector's request that the overrides leave to it: its path unless they
-// set one, its body unless they set one, and so on (requestTemplates).
+// set one, its body unless they set one, and so on (RequestTemplates).
 func parseRequestPlaceholders(c *model.Collector, overrides RequestOverrides) requestPlaceholders {
 	if hook := placeholdersParsedHook.Load(); hook != nil {
 		(*hook)()
@@ -391,24 +391,24 @@ func parseRequestPlaceholders(c *model.Collector, overrides RequestOverrides) re
 		parsed.hasPath = true
 		parsed.path, parsed.pathErr = parsePathParams(c.Request.Path)
 	}
-	templates := requestTemplates(c, overrides)
+	templates := RequestTemplates(c, overrides)
 	parsed.fields = make([]parsedTemplate, 0, len(templates))
 	for _, f := range templates {
-		placeholders, err := f.parse()
+		placeholders, err := f.Parse()
 		parsed.fields = append(parsed.fields, parsedTemplate{field: f, placeholders: placeholders, err: err})
 	}
 	return parsed
 }
 
-// replacedBy reports whether the overrides replace the field, in which case
-// requestTemplates leaves it out. That is the body, and the fields of the
-// kinds a request type registers as replaceable (templateReplacers), such as
+// ReplacedBy reports whether the overrides replace the field, in which case
+// RequestTemplates leaves it out. That is the body, and the fields of the
+// kinds a request type registers as replaceable (TemplateReplacers), such as
 // a grpc collector's message and a graphite collector's targets.
-func (f templateField) replacedBy(overrides RequestOverrides) bool {
-	if f.kind == "body" {
+func (f TemplateField) ReplacedBy(overrides RequestOverrides) bool {
+	if f.Kind == "body" {
 		return overrides.Body != nil
 	}
-	if replaced, ok := templateReplacers[f.kind]; ok {
+	if replaced, ok := TemplateReplacers[f.Kind]; ok {
 		return replaced(overrides)
 	}
 	return false
@@ -430,7 +430,7 @@ type RequestParam struct {
 // (labelparams.go), sorted by name. A request whose placeholders cannot be
 // parsed takes none; the configuration refuses it before it gets here.
 func RequestParams(c *model.Collector) []RequestParam {
-	var placeholders []pathPlaceholder
+	var placeholders []PathPlaceholder
 	if HasPathParams(c.Request.Path) {
 		found, err := parsePathParams(c.Request.Path)
 		if err != nil {
@@ -438,8 +438,8 @@ func RequestParams(c *model.Collector) []RequestParam {
 		}
 		placeholders = append(placeholders, found...)
 	}
-	for _, f := range requestTemplates(c, RequestOverrides{}) {
-		found, err := f.parse()
+	for _, f := range RequestTemplates(c, RequestOverrides{}) {
+		found, err := f.Parse()
 		if err != nil {
 			return nil
 		}
@@ -548,7 +548,7 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 	}
 	for i := range parsed.fields {
 		f := &parsed.fields[i]
-		if f.field.replacedBy(overrides) {
+		if f.field.ReplacedBy(overrides) {
 			continue
 		}
 		if f.err != nil {
@@ -569,10 +569,10 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 	}
 	for i := range parsed.fields {
 		f := &parsed.fields[i]
-		if f.field.replacedBy(overrides) {
+		if f.field.ReplacedBy(overrides) {
 			continue
 		}
-		if _, err := f.field.renderParsed(f.placeholders, overrides.Params); err != nil {
+		if _, err := f.field.RenderParsed(f.placeholders, overrides.Params); err != nil {
 			return nil, err
 		}
 	}
@@ -591,13 +591,13 @@ func checkParsedRequestParams(c *model.Collector, parsed *requestPlaceholders, o
 	return unused, nil
 }
 
-// renderedValues is a request's header or query values with their
+// RenderedValues is a request's header or query values with their
 // placeholders filled in.
-func renderedValues(values map[string]string, kind, prefix string, params map[string]string) (map[string]string, error) {
+func RenderedValues(values map[string]string, kind, prefix string, params map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(values))
 	for name, value := range values {
 		if HasPathParams(value) {
-			rendered, err := templateField{prefix + name, value, kind}.render(params)
+			rendered, err := TemplateField{prefix + name, value, kind}.Render(params)
 			if err != nil {
 				return nil, err
 			}

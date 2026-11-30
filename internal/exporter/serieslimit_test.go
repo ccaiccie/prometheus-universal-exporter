@@ -4,7 +4,6 @@ package exporter
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -33,11 +32,7 @@ func TestSeriesLimitFailsTheScrapeAsValidation(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", tc.contentType)
-				_, _ = w.Write([]byte(tc.body))
-			}))
-			t.Cleanup(target.Close)
+			target := servedTarget(t, tc.contentType, tc.body)
 			c := tc.collector
 			c.Name = "limited"
 			c.Request = model.RequestConfig{Type: fetch.RequestTypeHTTP, Own: fetch.HTTPConfig{Method: "GET"}}

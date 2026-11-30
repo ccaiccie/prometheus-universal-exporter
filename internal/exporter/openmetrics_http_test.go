@@ -21,10 +21,7 @@ import (
 // self-metrics in protobuf.
 func TestEndpointsAnswerInTheFormatAskedFor(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "", "value=42\n")
 	server := flightServer(t, testutil.Collector("om", "text"))
 	for _, path := range []string{probePath("om", target.URL, ""), "/self-metrics"} {
 		for _, tc := range []struct {
@@ -82,7 +79,7 @@ func TestSharedProbesEachGetTheirOwnFormat(t *testing.T) {
 // The static targets endpoint answers in the format asked for, both from the
 // rendering it keeps for unfiltered reads and for a filtered read.
 func TestStaticTargetsAnswerInTheFormatAskedFor(t *testing.T) {
-	up := textTarget(t, "value=42\n")
+	up := servedTarget(t, "text/plain", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "eu", Collector: "text", Target: up.URL},

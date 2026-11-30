@@ -15,15 +15,15 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// The two collectors of "Querying InfluxDB" in docs/CONFIGURATION.md load
+// The two collectors of "Querying InfluxDB" in docs/DECODERS.md load
 // with --config.expand-env, ask InfluxDB what the page says they ask, and
 // turn its answers into the page's series: InfluxQL's JSON with the jq
 // transform, and Flux's annotated CSV, the page's own example of it, with
 // the csv transform and response.csv.comment.
 func TestQueryingInfluxDBExamples(t *testing.T) {
 	t.Setenv("INFLUX_TOKEN", "s3cret")
-	blocks := docBlocks(t, "docs/CONFIGURATION.md", "yaml")
-	text := docBlocks(t, "docs/CONFIGURATION.md", "text")
+	blocks := docBlocks(t, "docs/DECODERS.md", "yaml")
+	text := docBlocks(t, "docs/DECODERS.md", "text")
 	annotated := docBlock(t, text, "#group,")
 	influx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Token s3cret" {

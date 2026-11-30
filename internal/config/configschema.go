@@ -279,7 +279,7 @@ func onlyBlanks() map[string]any { return fetch.SchemaOnlyBlanks() }
 // blanksOrPlaceholder is onlyBlanks, or text containing {{. A static
 // target's account and credential files may be neither, because a
 // placeholder there is used as written (fetch's checkSQLTargetRequest and
-// checkSSHTargetAccount).
+// CheckTargetAccount).
 // placeholder is the rule of a value holding a {{param_...}} placeholder,
 // for a key a static target writes out in full.
 func placeholder() map[string]any {
@@ -465,7 +465,7 @@ func schemaFor(t reflect.Type, path string, rules map[string]map[string]any) map
 	case byteSizeType:
 		schema = map[string]any{"type": []string{"integer", "string"}, "minimum": 0, "pattern": model.ByteSizePattern, "description": "A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB. Under 2^63 bytes, which the exporter checks when the configuration loads."}
 	case metricTypeType:
-		schema = map[string]any{"type": "string", "enum": optionalEnum([]string{string(model.GaugeMetricType), string(model.CounterMetricType), string(model.HistogramMetricType), string(model.SummaryMetricType), string(model.UntypedMetricType)})}
+		schema = map[string]any{"type": "string", "enum": optionalEnum(model.MetricTypes)}
 	default:
 		switch t.Kind() {
 		case reflect.Pointer:
@@ -641,25 +641,25 @@ func configRootSchemaRules() map[string]map[string]any {
 // collectorKeySchemaRules are the rules of a collector's keys, its decoder,
 // transform and metrics rules among them.
 func collectorKeySchemaRules() map[string]map[string]any {
-	errorPolicy := map[string]any{"enum": optionalEnum([]string{model.ErrorPolicyFail, model.ErrorPolicyLog, model.ErrorPolicyIgnore}), "description": "fail stops the probe, log carries on and logs why, ignore carries on quietly. Defaults to fail."}
+	errorPolicy := map[string]any{"enum": optionalEnum(model.ErrorPolicies), "description": "fail stops the probe, log carries on and logs why, ignore carries on quietly. Defaults to fail."}
 	libraries := map[string]any{"enum": model.SortedKeys(transform.PythonLibraries), "description": "A bundled Python library the script uses. Declared libraries are imported when the interpreter starts."}
 	return map[string]map[string]any{
 		// What a collector must have, and each of its rules a name.
 		"collectors[]":                                    collectorSchemaRule(),
 		"collectors[].name":                               {"pattern": `^[a-zA-Z_][a-zA-Z0-9_]*$`, "description": "Unique name, used as the collector parameter of /probe."},
 		"collectors[].metrics_prefix":                     {"pattern": optionalPattern(transform.MetricsPrefixRE.String()), "description": "Joined with _ to the front of every metric the collector exports, such as grafana for grafana_statuspage_status. Letters and digits, in parts joined by single underscores."},
-		"collectors[].cache":                              {"description": "The collector's response cache. See docs/CONFIGURATION.md#response-caching."},
+		"collectors[].cache":                              {"description": "The collector's response cache. See docs/RUNNING.md#response-caching."},
 		"collectors[].cache.ttl":                          {"description": "Answer a repeat of the same probe from memory for this long. Omit or 0s to always go to the target."},
 		"collectors[].cache.stale_if_error":               {"description": "After ttl, keep a result this much longer to answer a probe whose trip to the target fails, marked by http_exporter_result_stale 1. Omit or 0s to answer the failure."},
-		"collectors[].cache.revalidate":                   {"description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/CONFIGURATION.md#revalidating-expired-responses."},
+		"collectors[].cache.revalidate":                   {"description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/RUNNING.md#revalidating-expired-responses."},
 		"collectors[].max_concurrent_probes":              {"description": "How many trips to its targets the collector makes at once; a probe over the limit is answered 503 at once, a static target waits. Omit or 0 for the default, 32."},
 		"collectors[].coalesce":                           {"description": "Share one request to the target among identical probes that arrive while it is in flight. Defaults to true."},
 		"collectors[].answer":                             {"enum": optionalEnum(model.ChainAnswers), "description": "http, with request.then: what the trip's response is. last, the default: the last step's answer, read by any decoder. all: one JSON document of every answer, keyed by step name, first for the collector's own request, each {status, body}, or for a fan-out a list of {each, status, body} or {each, error}; the decoder is json. See docs/REQUESTS.md#chained-requests."},
-		"collectors[].report_failures":                    {"description": "Answer a failed probe 200 with series saying so instead of 502: http_exporter_probe_success 0, http_exporter_probe_elapsed_seconds and http_exporter_probe_failed_stage{stage} 1, and a successful one with its series, http_exporter_probe_success 1 and http_exporter_probe_elapsed_seconds. The collector's rules may not produce those names. Static targets are not changed by it. Defaults to false. See docs/CONFIGURATION.md#reporting-failed-probes-as-metrics."},
-		"collectors[].lint":                               {"description": "The metric lint: advice --dry-run and the debug report give about the series the collector makes, which never fails anything. See docs/CONFIGURATION.md#metric-lint."},
+		"collectors[].report_failures":                    {"description": "Answer a failed probe 200 with series saying so instead of 502: http_exporter_probe_success 0, http_exporter_probe_elapsed_seconds and http_exporter_probe_failed_stage{stage} 1, and a successful one with its series, http_exporter_probe_success 1 and http_exporter_probe_elapsed_seconds. The collector's rules may not produce those names. Static targets are not changed by it. Defaults to false. See docs/FAILURES.md#reporting-failed-probes-as-metrics."},
+		"collectors[].lint":                               {"description": "The metric lint: advice --dry-run and the debug report give about the series the collector makes, which never fails anything. See docs/DEBUGGING.md#metric-lint."},
 		"collectors[].lint.ignore":                        {"description": "The ids of the lint rules whose advice is not given for this collector."},
 		"collectors[].lint.ignore[]":                      {"enum": model.LintRules},
-		"collectors[].failure_backoff":                    {"description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/CONFIGURATION.md#backing-off-from-failing-targets."},
+		"collectors[].failure_backoff":                    {"description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/FAILURES.md#backing-off-from-failing-targets."},
 		"collectors[].failure_backoff.enabled":            {"description": "false turns the backoff off, the one the file's defaults give the collector included: every scrape contacts the target, as without the block. Defaults to true. The other keys written beside false are checked all the same."},
 		"collectors[].failure_backoff.after":              {"minimum": 1, "description": "How many consecutive failed scrapes of a target start the backoff. At least 1; defaults to 3."},
 		"collectors[].failure_backoff.initial":            {"not": positiveDuration(), "description": "The first wait, after the scrape that starts the backoff. A positive duration; defaults to 30s."},
@@ -679,7 +679,7 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.auth":                       {"enum": optionalEnum([]string{"plain", "login", "cram-md5", "xoauth2", "oauthbearer", "user", "apop"}), "description": "smtp, imap and pop3: the mechanism the session logs in with: plain, login or cram-md5, with username and password_file, or xoauth2 or oauthbearer, with username and xoauth2; pop3 also takes user (USER and PASS) and apop, each with username and password_file. Left out, the type's choice of what the server offers, or xoauth2 when xoauth2 is set."},
 		"collectors[].request.allow_plaintext":            {"description": "imap and pop3: log in over a connection that is not TLS, to a server that offers none. The password is then sent as it is; left out, such a scrape fails before it logs in."},
 		"collectors[].request.xoauth2":                    {"description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2."},
-		"collectors[].request.xoauth2.grant":              {"enum": optionalEnum([]string{"refresh_token", "client_credentials"}), "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given."},
+		"collectors[].request.xoauth2.grant":              {"enum": optionalEnum(model.XOAuth2Grants), "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given."},
 		"collectors[].request.xoauth2.token_file":         {"description": "A file holding an access token, read at every scrape; whatever wrote it keeps it current."},
 		"collectors[].request.xoauth2.token_url":          {"description": "The token endpoint of the grant, an https:// URL, such as https://oauth2.googleapis.com/token."},
 		"collectors[].request.xoauth2.client_id":          {"description": "The OAuth client's id, written; or client_id_file."},
@@ -735,8 +735,8 @@ func collectorKeySchemaRules() map[string]map[string]any {
 			"enum":        optionalEnum(model.DecoderTypes),
 			"description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of response.binary, never chosen by auto.",
 		},
-		"collectors[].response.binary":                      {"description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/CONFIGURATION.md#binary-answers."},
-		"collectors[].response.protobuf":                    {"description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/CONFIGURATION.md#protobuf-responses."},
+		"collectors[].response.binary":                      {"description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers."},
+		"collectors[].response.protobuf":                    {"description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses."},
 		"collectors[].response.protobuf.message":            {"description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required."},
 		"collectors[].response.protobuf.proto_files":        {"description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads."},
 		"collectors[].response.protobuf.proto_import_paths": {"description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out."},
@@ -769,7 +769,7 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].metrics[].items":                   {"description": "jq, yq and css only: selects the things the metric is about, such as table rows. The expression and labels are then evaluated once per item: for jq and yq with the item as . and the whole document as $root, for css as selectors within the item."},
 		"collectors[].metrics[].expression":              {"description": "Where the value comes from, in the transform's language: jq, a regex, a CSS selector, an XPath expression, a CSV column or a source metric pattern."},
 		"collectors[].metrics[].error_mode": {
-			"enum":        optionalEnum([]string{model.ErrorModeFail, model.ErrorModeLog, model.ErrorModeIgnore}),
+			"enum":        optionalEnum(model.ErrorModes),
 			"description": "What happens when this metric cannot be extracted. Defaults to log. Not for the python transform, whose script fails the scrape itself, with fail(...).",
 		},
 		"collectors[].metrics[].required":      {"description": "When false, a missing value is skipped without an error. Defaults to true. Not for the python transform, whose rules read no value."},
@@ -794,10 +794,10 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].metrics[].time_format":                  {"description": "Reads the text the expression gives as a time; the value is that time in Unix seconds. rfc3339, rfc1123, or a layout: the reference time Mon Jan 2 15:04:05 MST 2006 written as the text writes its times, such as \"2006-01-02 15:04:05\", with a year, a month and a day. scale applies after. Not with value_map, and not for the prometheus and python transforms."},
 		"collectors[].metrics[].time_zone":                    {"type": "string", "description": "With time_format: the zone a text that names none of its own is read in, as an IANA name such as Europe/Sofia. Defaults to UTC."},
 		"collectors[].metrics[]":                              metricRuleSchemaRule(),
-		"collectors[].derived":                                {"description": "Series computed from the collector's own series once its transform made them, in order, so an entry may read an earlier one: a sum, a difference or a ratio, such as a hit ratio of hits and misses. See docs/CONFIGURATION.md#derived-series."},
+		"collectors[].derived":                                {"description": "Series computed from the collector's own series once its transform made them, in order, so an entry may read an earlier one: a sum, a difference or a ratio, such as a hit ratio of hits and misses. See docs/METRICS.md#derived-series."},
 		"collectors[].derived[]":                              derivedSchemaRule(),
 		"collectors[].derived[].name":                         {"type": "string", "not": onlyBlanks(), "description": "The derived metric's name, before metrics_prefix, which no rule of the collector and no other entry has. Letters, digits, _ and :, not starting with a digit, unless the collector's name_escaping is underscores or values or its metric_name_validation_scheme utf8."},
-		"collectors[].derived[].type":                         {"enum": optionalEnum([]string{string(model.GaugeMetricType), string(model.CounterMetricType), string(model.UntypedMetricType)}), "description": "gauge, the default, counter or untyped: a derived series is one number."},
+		"collectors[].derived[].type":                         {"enum": optionalEnum(model.DerivedMetricTypes), "description": "gauge, the default, counter or untyped: a derived series is one number."},
 		"collectors[].derived[].description":                  {"description": "The help text of the derived metric."},
 		"collectors[].derived[].sum":                          {"minItems": 1, "description": "Adds up the series of the families listed, two or more, matched by their label sets; with by, the series of the one family listed. Each a rule's name, as written, or an earlier entry's."},
 		"collectors[].derived[].sum[]":                        derivedOperandRule(),
@@ -848,9 +848,9 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"web.basic_auth.password_file":               {"description": "Read the password from this file instead of password, such as a mounted Secret. Read again when it changes."},
 		"web.self_metrics.native_histograms":         {"description": "Answer a scraper that asks for Prometheus's protobuf format with it, the exporter's own duration histograms carrying native (exponential) buckets beside their classic ones. Defaults to true; the text formats are unchanged either way. See docs/SELF-METRICS.md#native-histograms."},
 		"web.self_metrics.resource_metrics_enabled":  {"description": "Publish the go_ and process_ series describing the exporter's own CPU and memory on the self-metrics endpoint. Reading them does not stop the world. Defaults to true. See docs/SELF-METRICS.md#resource-metrics."},
-		"collectors[].name_escaping":                 {"enum": optionalEnum([]string{transform.NameEscapingFail, transform.NameEscapingUnderscores, transform.NameEscapingValues}), "description": "What to do with a metric or label name that is not a classic Prometheus name, such as http.server.duration: fail the scrape (the default), replace what a classic name may not have with underscores, or use Prometheus's reversible values encoding (U__…). A name the collector writes itself, a rule's or a label's, is held to the same when the configuration loads: refused under fail, exported escaped under the other two. See docs/CONFIGURATION.md#utf-8-names."},
-		"collectors[].metric_name_validation_scheme": {"enum": optionalEnum([]string{model.NameValidationLegacy, model.NameValidationUTF8}), "description": "Prometheus's setting of the name: legacy, the default, holds metric and label names to letters, digits, _ and, for metrics, :, a name outside them handled by name_escaping; utf8 takes any UTF-8 name, as Prometheus 3 does, and each answer writes it as its scraper's Accept asks, quoted for escaping=allow-utf-8 and escaped otherwise. See docs/CONFIGURATION.md#utf-8-names."},
-		"collectors[].response.charset":              {"description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/CONFIGURATION.md#character-encodings."},
+		"collectors[].name_escaping":                 {"enum": optionalEnum(transform.NameEscapings), "description": "What to do with a metric or label name that is not a classic Prometheus name, such as http.server.duration: fail the scrape (the default), replace what a classic name may not have with underscores, or use Prometheus's reversible values encoding (U__…). A name the collector writes itself, a rule's or a label's, is held to the same when the configuration loads: refused under fail, exported escaped under the other two. See docs/METRICS.md#utf-8-names."},
+		"collectors[].metric_name_validation_scheme": {"enum": optionalEnum(model.NameValidationSchemes), "description": "Prometheus's setting of the name: legacy, the default, holds metric and label names to letters, digits, _ and, for metrics, :, a name outside them handled by name_escaping; utf8 takes any UTF-8 name, as Prometheus 3 does, and each answer writes it as its scraper's Accept asks, quoted for escaping=allow-utf-8 and escaped otherwise. See docs/METRICS.md#utf-8-names."},
+		"collectors[].response.charset":              {"description": "The encoding of the response when the target does not declare it or declares it wrongly, and of local files: a WHATWG name such as windows-1252, iso-8859-2, windows-1251 or shift_jis. See docs/DECODERS.md#character-encodings."},
 		"otlp.max_pending_points":                    {"minimum": nil, "description": "The most data points kept waiting for export while the endpoint fails; past it the oldest are dropped and counted. Defaults to 100000."},
 		"otlp.batch_max_size":                        {"minimum": nil, "description": "The most data points one export request carries; an export of more is sent as several requests, one after another. Defaults to 8192."},
 		"otlp.batch_max_bytes":                       {"description": "The most bytes the body of one export request may hold before compression, such as 4MiB; an export of more is sent as several requests, one after another, and a data point larger alone is sent in a request of its own. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB. At least 64KiB once the block is switched on; 0, like the key left out, is the default, 4MiB."},
@@ -928,7 +928,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"collectors[].transform.include[]": filterEntry(),
 		"collectors[].transform.exclude":   {"description": "prometheus without metrics rules: drop the metrics whose name one of these regular expressions matches, anywhere in the name as the target gives it, also when include matches it. An entry is not empty and not blanks alone: '.*' matches every name."},
 		"collectors[].transform.exclude[]": filterEntry(),
-		"collectors[].transform.labels":    {"description": "Constant labels given to every metric the collector exports, over a label of the same name a rule gave. A value written \"\" is the label left out. Values may contain {{param_name}} placeholders, filled from the probe's parameters. See docs/CONFIGURATION.md#collector-wide-labels."},
+		"collectors[].transform.labels":    {"description": "Constant labels given to every metric the collector exports, over a label of the same name a rule gave. A value written \"\" is the label left out. Values may contain {{param_name}} placeholders, filled from the probe's parameters. See docs/METRICS.md#collector-wide-labels."},
 	}
 }
 
@@ -981,7 +981,7 @@ func otlpSchemaRule() map[string]any {
 	rule["then"] = map[string]any{"properties": map[string]any{
 		"timeout":            notNegative,
 		"interval":           map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
-		"compression":        map[string]any{"enum": optionalEnum([]string{model.OTLPCompressionGzip, model.OTLPCompressionNone})},
+		"compression":        map[string]any{"enum": optionalEnum(model.OTLPCompressions)},
 		"max_pending_points": fromZero, "batch_max_size": fromZero,
 		"unready_after_failures": map[string]any{"minimum": 0, "maximum": model.MaxOTLPUnreadyAfterFailures},
 		"batch_max_bytes":        batchBytes,
@@ -989,7 +989,7 @@ func otlpSchemaRule() map[string]any {
 		"tls":                    clientCertificatePair(),
 		"logs":                   otlpLogsOnRule(),
 		"traces":                 otlpTracesOnRule(),
-		"metric_names":           map[string]any{"enum": optionalEnum([]string{model.OTLPMetricNamesPrometheus, model.OTLPMetricNamesOTel})},
+		"metric_names":           map[string]any{"enum": optionalEnum(model.OTLPMetricNamings)},
 		"scope": map[string]any{"required": []string{"name"}, "properties": map[string]any{
 			"name":    map[string]any{"minLength": 1, "pattern": noControlCharacters},
 			"version": map[string]any{"pattern": noControlCharacters},
@@ -1321,7 +1321,7 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 		"targets[].request.connections.idle_timeout":        {"description": "sql: how long an idle connection to this target is kept; 0 keeps it."},
 		"targets[].request.connections.max_lifetime":        {"description": "sql: how long a connection to this target is used; 0 uses it as long as it works."},
 		"targets[].request.connections.keepalive.interval":  {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "sql: how often a connection to this target is checked; at least 1s, 0 for none."},
-		"targets[].request.connections.keepalive.check":     {"enum": optionalEnum([]string{"tcp", "ping"}), "description": "sql: tcp or ping."},
+		"targets[].request.connections.keepalive.check":     {"enum": optionalEnum(model.SQLKeepaliveChecks), "description": "sql: tcp or ping."},
 		"targets[].request.rate_limit":                      {"required": []string{"requests_per_second"}, "description": "http and graphite: replaces the collector's request.rate_limit for this target's requests, which have a limit of their own for each origin they go to, apart from the collector's other targets'. See docs/REQUESTS.md#rate-limiting."},
 		"targets[].request.rate_limit.requests_per_second":  {"exclusiveMinimum": 0, "description": "Required. The requests a second on average, greater than 0."},
 		"targets[].request.rate_limit.burst":                {"minimum": 1, "description": "How many requests may be sent at once after a pause. 1 when left out."},

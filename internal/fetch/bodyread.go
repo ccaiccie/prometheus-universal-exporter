@@ -12,7 +12,7 @@ import (
 // know how long a body is. It reads into buffers of growing size and copies
 // them along, allocating about twice the body. So:
 //   - A body whose length is known beforehand, from an answer's
-//     Content-Length or a file's size, is read by readBody straight into a
+//     Content-Length or a file's size, is read by ReadBody straight into a
 //     buffer of that length, with nothing copied.
 //   - A body of unknown length, such as a chunked or a compressed answer,
 //     is read by readHintedBody into a buffer the size of the last answer
@@ -29,7 +29,7 @@ import (
 // been filled with what really came.
 const maxFirstBodyBuffer = 64 << 20
 
-// readBody reads r to its end, but no further than one byte past limit, and
+// ReadBody reads r to its end, but no further than one byte past limit, and
 // returns what it read, as io.ReadAll(io.LimitReader(r, limit+1)) does. A
 // result longer than limit says that the body is too long, without saying
 // by how much. A failed read returns its error with what was read before
@@ -37,7 +37,7 @@ const maxFirstBodyBuffer = 64 << 20
 //
 // declared is the length the body is said to have, or 0 or less when
 // nothing says.
-func readBody(r io.Reader, limit, declared int64) ([]byte, error) {
+func ReadBody(r io.Reader, limit, declared int64) ([]byte, error) {
 	if declared > 0 {
 		return readSizedBody(r, limit, declared, maxFirstBodyBuffer)
 	}
@@ -127,7 +127,7 @@ func nextBodySizeHint(size int, limit int64) int64 {
 	return min(int64(size)+int64(size)/8+512, maxBodySizeHint, limit)
 }
 
-// readHintedBody reads a body of unknown length as readBody does, into a
+// readHintedBody reads a body of unknown length as ReadBody does, into a
 // buffer of the size hint holds (the last answer's), and stores in hint the
 // size of this one. With no hint yet it reads as io.ReadAll does.
 //

@@ -300,7 +300,7 @@ func traceRateLimitWait(ctx context.Context, w rateLimitWait, recordedBefore boo
 	if w.waited <= 0 {
 		return
 	}
-	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
 	}

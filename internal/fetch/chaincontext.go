@@ -30,12 +30,12 @@ func withChainStep(ctx context.Context, state *chainStepState) context.Context {
 // recorded. merge adds them to the trip's trace, after the request ended.
 // Without a trace, ctx is returned as it is.
 func withItemTrace(ctx context.Context) (_ context.Context, merge func()) {
-	t, ok := ctx.Value(requestTraceKey{}).(*RequestTrace)
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return ctx, func() {}
 	}
 	item := &RequestTrace{spans: t.spans}
-	return context.WithValue(ctx, requestTraceKey{}, item), func() {
+	return context.WithValue(ctx, RequestTraceKey{}, item), func() {
 		item.mu.Lock()
 		requests := item.requests
 		item.mu.Unlock()

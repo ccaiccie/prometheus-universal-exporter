@@ -43,7 +43,7 @@ var registered = map[string]*RequestType{}
 // keys of their own (Config), in the order of the types of the tree.
 func OwnKeyTypes() []*RequestType {
 	var out []*RequestType
-	for _, name := range knownRequestTypes {
+	for _, name := range KnownRequestTypes {
 		if rt := registered[name]; rt != nil && rt.Config != nil {
 			out = append(out, rt)
 		}
@@ -55,7 +55,7 @@ func OwnKeyTypes() []*RequestType {
 // binary was built without.
 func UnbuiltRequestTypes() []string {
 	var out []string
-	for _, name := range knownRequestTypes {
+	for _, name := range KnownRequestTypes {
 		if registered[name] == nil {
 			out = append(out, name)
 		}

@@ -317,7 +317,7 @@ func TestPreferIP6FallsBackWithinTheProbeWhenIPv6NeverAnswers(t *testing.T) {
 	for settings, entry := range transports.entries {
 		if settings.ipFamily == "prefer_ip6" {
 			entry.transport.CloseIdleConnections()
-			entry.transport.DialContext = policyDialer(familyDialer(blackhole, "prefer_ip6"))
+			entry.transport.DialContext = PolicyDialer(familyDialer(blackhole, "prefer_ip6"))
 			replaced = append(replaced, entry.transport)
 		}
 	}

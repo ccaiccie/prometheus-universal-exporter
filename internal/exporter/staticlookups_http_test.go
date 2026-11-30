@@ -402,7 +402,7 @@ func TestTheRequestsOfTheStaticTargetsAreTheOnesGoingThroughTheCollectorsFound(t
 func TestAScrapeAndAVerboseReadGoThroughNeitherTheTargetsNorTheCollectors(t *testing.T) {
 	tier.Slow(t)
 	testutil.CaptureLogs(t)
-	target := textTarget(t, "value=42\n")
+	target := servedTarget(t, "text/plain", "value=42\n")
 	collectors, targets := countCollectorScans(t), countTargetScans(t)
 	// counting runs do and says how many times the collectors and the
 	// targets were gone through meanwhile.

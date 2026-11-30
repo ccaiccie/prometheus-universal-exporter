@@ -43,6 +43,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -114,6 +116,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -154,6 +157,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -707,6 +711,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -778,6 +784,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -818,6 +825,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -973,6 +981,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1044,6 +1054,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -1084,6 +1095,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -1192,7 +1204,7 @@ jobs:
       - name: Build and test with every opt-in sql driver
         run: |
           tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
-          tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$tags" ./internal/fetch/
+          tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$tags" ./internal/fetch/sql/
         if: steps.changes.outputs.go == 'true'
       # The opt-in request types are compiled beside the default build's by
       # no build above, as a build with OPT_IN_REQUEST_TYPES has them: vet,
@@ -1203,7 +1215,7 @@ jobs:
       - name: Build and test with every opt-in request type
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
-          tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/
+          tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/...
         if: steps.changes.outputs.go == 'true'
   # The image the release publishes, built from the Dockerfile and pushed
   # nowhere, so a change that breaks its build fails here rather than in the
@@ -1224,6 +1236,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1295,6 +1309,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -1335,6 +1350,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -1402,6 +1418,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1473,6 +1491,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -1513,6 +1532,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -1627,6 +1647,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1698,6 +1720,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -1738,6 +1761,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -1846,6 +1870,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -1917,6 +1943,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -1957,6 +1984,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -2098,6 +2126,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -2169,6 +2199,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -2209,6 +2240,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -2308,9 +2340,10 @@ jobs:
       # And lint it: a helper the type's build leaves unused, such as one in
       # an untagged file only another type's tests call, is reported by no
       # lint run of the job lint, whose builds carry every type, and twice
-      # reached main that way. make lint-request-types lints each type alone
-      # as this does. The action takes its arguments as they are, so the tags
-      # are read in a step before it.
+      # reached main that way. Only the unused check runs: the job lint's
+      # linters see the same code in its builds. make lint-request-types
+      # lints each type alone as this does. The action takes its arguments as
+      # they are, so the tags are read in a step before it.
       - name: Read the request type's build tags
         id: tags
         env:
@@ -2322,7 +2355,7 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.14.0
-          args: --build-tags ${{ steps.tags.outputs.tags }}
+          args: --enable-only unused --build-tags ${{ steps.tags.outputs.tags }}
         if: steps.changes.outputs.go == 'true'
       - name: Test with the request type on its own
         env:
@@ -2350,6 +2383,8 @@ jobs:
           filters: |
             go:
               - '**/*.go'
+              # The pages a package embeds, which its build compiles in.
+              - 'internal/*/pages/**'
               - 'go.mod'
               - 'go.sum'
               # Workflow validity is checked by a Go test, so a change to these
@@ -2421,6 +2456,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/grpctest/**'
               - 'internal/kubeapi/**'
               - 'internal/kafkatest/**'
@@ -2461,6 +2497,7 @@ jobs:
               - 'internal/expr/**'
               - 'third_party/gojq/**'
               - 'internal/fetch/**'
+              - 'internal/requesttypes/**'
               - 'internal/kubeapi/**'
               - 'internal/kubetest/**'
               - 'internal/model/**'
@@ -2562,7 +2599,7 @@ jobs:
   # (docs/DEVELOPMENT.md). Uncomment the job to run them in CI again.
   ## The sql request type against real databases: PostgreSQL, MySQL and SQL
   ## Server in service containers, and the live tests, which the default suite
-  ## skips without the variables that name them (internal/fetch, TestLiveSQL).
+  ## skips without the variables that name them (internal/fetch/sql, TestLiveSQL).
   #sql-live:
   #  runs-on: ubuntu-latest
   #  services:

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -16,17 +15,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-// exemplarTarget answers body as OpenMetrics.
-func exemplarTarget(t *testing.T, body string) *httptest.Server {
-	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/openmetrics-text; version=1.0.0; charset=utf-8")
-		_, _ = w.Write([]byte(body))
-	}))
-	t.Cleanup(target.Close)
-	return target
-}
 
 const exemplarTargetBody = "# TYPE jobs counter\n" +
 	"jobs_total 3 # {trace_id=\"0123456789ABCDEF0123456789abcdef\",span_id=\"0123456789abcdef\"} 1 1700000000.5\n" +
@@ -43,7 +31,7 @@ const exemplarTargetBody = "# TYPE jobs counter\n" +
 // target did not write, and its labels in order of name; the text format has none; and a counter a rule
 // scales has none, its exemplar being of the value the target wrote.
 func TestATargetsExemplarsThroughAProbe(t *testing.T) {
-	target := exemplarTarget(t, exemplarTargetBody)
+	target := servedTarget(t, openMetricsContentType, exemplarTargetBody)
 	scaled := passthrough("scaled", "", "")
 	scale := 2.0
 	scaled.Metrics = []model.MetricRule{{Name: "jobs_total", Scale: &scale}}
@@ -108,7 +96,7 @@ func TestOTLPCarriesATargetsExemplars(t *testing.T) {
 // A static target's exemplars are on its series on /static-targets in
 // OpenMetrics, beside its static_target label.
 func TestAStaticTargetsExemplarsAreServed(t *testing.T) {
-	target := exemplarTarget(t, exemplarTargetBody)
+	target := servedTarget(t, openMetricsContentType, exemplarTargetBody)
 	cfg := &model.Config{Collectors: []model.Collector{passthrough("plain", "", "")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "app", Collector: "plain", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)

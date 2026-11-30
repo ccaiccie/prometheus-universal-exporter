@@ -328,27 +328,11 @@ func TestTheVulnerabilityCheckNeverFails(t *testing.T) {
 	}
 }
 
-// requestTypesInTheTree names every internal/fetch/requesttype_<name>.go,
-// sorted.
+// requestTypesInTheTree names every request type of the tree
+// (requestTypeFiles), sorted.
 func requestTypesInTheTree(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob("internal/fetch/requesttype_*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var types []string
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "requesttype_"), ".go")
-		if name == "none" {
-			continue
-		}
-		types = append(types, name)
-	}
-	sort.Strings(types)
-	return types
+	return slices.Sorted(maps.Keys(requestTypeFiles(t)))
 }
 
 // requestTypeLoop matches a shell loop over the request types, as ci.yml and
@@ -360,7 +344,7 @@ var requestTypeLoop = regexp.MustCompile(`(?m)\bfor type in ([a-z0-9 ]+); do\b`)
 // keeps the matrix whole), under the go filter, so no build of one type is
 // left to a loop in one job, which took most of test's time; and
 // `make build-request-types` runs the same commands in a loop that names
-// every internal/fetch/requesttype_<name>.go.
+// every internal/requesttypes/<name>.go.
 func TestCIBuildsEveryRequestTypeOnItsOwn(t *testing.T) {
 	const tags, vet, build = `tags="$(sh tools/request-type-tags.sh "$type")"`, `go vet -tags "$tags" ./...`, `go build -tags "$tags" ./...`
 	ci := read(t, ".github/workflows/ci.yml")
@@ -533,7 +517,7 @@ func TestCIAndMakeLintEveryRequestTypeOnItsOwn(t *testing.T) {
 			t.Errorf("ci.yml's job %s reads the tags of its type under the condition %v, not %q", name, step["if"], sideCondition("go"))
 		}
 		id, _ := step["id"].(string)
-		want := "--build-tags ${{ steps." + id + ".outputs.tags }}"
+		want := "--enable-only unused --build-tags ${{ steps." + id + ".outputs.tags }}"
 		linted := false
 		for _, lint := range steps[at+1:] {
 			if lint["uses"] != action {
@@ -560,7 +544,7 @@ func TestCIAndMakeLintEveryRequestTypeOnItsOwn(t *testing.T) {
 	}
 	prerequisites, recipes := makefileRules(t)
 	recipe := recipes["lint-request-types"]
-	for _, want := range []string{tags, `golangci-lint run --build-tags "$tags"`} {
+	for _, want := range []string{tags, `golangci-lint run --enable-only unused --build-tags "$tags"`} {
 		if !strings.Contains(recipe, want) {
 			t.Errorf("make lint-request-types does not run %s:\n%s", want, recipe)
 		}

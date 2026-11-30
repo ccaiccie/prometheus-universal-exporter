@@ -27,7 +27,7 @@ func TestFetchBuildsConfiguredRequestAndBearerAuth(t *testing.T) {
 	}))
 	defer target.Close()
 	c := model.Collector{Name: "configured", Request: model.RequestConfig{Type: RequestTypeHTTP, Path: "/status", Query: map[string]string{"region": "eu"}, Headers: map[string]string{"X-Request": "one"}, BearerToken: "target-token", AllowedSchemes: []string{"http"}, Own: HTTPConfig{Method: http.MethodPost, Body: "raw body"}}, Limits: model.Limits{MaxResponseBytes: 1024}}
-	response, err := fetch(context.Background(), target.URL+"/base?existing=true", &c, RequestOverrides{})
+	response, err := FetchOverHTTP(context.Background(), target.URL+"/base?existing=true", &c, RequestOverrides{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestABrokenBodyIsRetried(t *testing.T) {
 		requests.Store(0)
 		c := model.Collector{Name: "broken", Request: model.RequestConfig{Type: RequestTypeHTTP, Retry: model.RetryConfig{Attempts: test.attempts}, Own: HTTPConfig{Method: test.method}}, Limits: model.Limits{MaxResponseBytes: 1024}}
 		ctx, trace := WithRequestTrace(context.Background())
-		resp, err := fetch(ctx, target.URL, &c, RequestOverrides{})
+		resp, err := FetchOverHTTP(ctx, target.URL, &c, RequestOverrides{})
 		// A debug report shows why the first answer was not the one kept.
 		if traced := trace.Requests(); len(traced) == 0 || !strings.Contains(traced[0].Outcome, "200 OK, then the body broke off: ") {
 			t.Errorf("%s: the trace says %+v", test.name, traced)
@@ -111,7 +111,7 @@ func TestOnlyIdempotentRequestsAreRetried(t *testing.T) {
 	} {
 		requests.Store(0)
 		c := model.Collector{Name: "retries", Request: model.RequestConfig{Type: RequestTypeHTTP, Retry: model.RetryConfig{Attempts: 2, NonIdempotent: test.nonIdempotent}, Own: HTTPConfig{Method: test.method}}}
-		resp, err := fetch(context.Background(), target.URL, &c, RequestOverrides{})
+		resp, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{})
 		if err != nil || resp.StatusCode != http.StatusServiceUnavailable {
 			t.Fatalf("%s: resp=%v err=%v", test.method, resp, err)
 		}
@@ -122,7 +122,7 @@ func TestOnlyIdempotentRequestsAreRetried(t *testing.T) {
 	// A probe asking for POST cannot bring back the retries its method rules out.
 	requests.Store(0)
 	c := model.Collector{Name: "retries", Request: model.RequestConfig{Type: RequestTypeHTTP, Retry: model.RetryConfig{Attempts: 2}, Own: HTTPConfig{Method: http.MethodGet}}}
-	if _, err := fetch(context.Background(), target.URL, &c, RequestOverrides{Method: http.MethodPost}); err != nil || requests.Load() != 1 {
+	if _, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{Method: http.MethodPost}); err != nil || requests.Load() != 1 {
 		t.Fatalf("a POST override: %d requests, err=%v", requests.Load(), err)
 	}
 }

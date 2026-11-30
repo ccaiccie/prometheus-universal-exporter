@@ -99,13 +99,13 @@ const (
 // requirements are left to the exporter to refuse.
 const UnixSocketPattern = `^$|^/`
 
-// knownRequestTypes is every request type in the source tree, whether or not
+// KnownRequestTypes is every request type in the source tree, whether or not
 // this binary was built with it, so a configuration that names a type the
 // build left out is told that, rather than that the type does not exist. A
 // test keeps it in step with the requesttype_<name>.go files.
-var knownRequestTypes = []string{RequestTypeHTTP, RequestTypeLocalFile, RequestTypeGraphite, RequestTypeGRPC, RequestTypeSSHFile, RequestTypeSQL, RequestTypeDNS, RequestTypeTLSCert, RequestTypeS3File, RequestTypeKubernetes, RequestTypeRedis, RequestTypeTCP, RequestTypeLDAP, RequestTypeSSHExec, RequestTypeNTP, RequestTypeICMP, RequestTypeSNMP, RequestTypeSMTP, RequestTypeModbus, RequestTypeMQTT, RequestTypeWebSocket, RequestTypeFTP, RequestTypeIMAP, RequestTypePOP3, RequestTypeRADIUS, RequestTypeWhois, RequestTypeSIP, RequestTypeAMQP, RequestTypeNATS, RequestTypeKafka}
+var KnownRequestTypes = []string{RequestTypeHTTP, RequestTypeLocalFile, RequestTypeGraphite, RequestTypeGRPC, RequestTypeSSHFile, RequestTypeSQL, RequestTypeDNS, RequestTypeTLSCert, RequestTypeS3File, RequestTypeKubernetes, RequestTypeRedis, RequestTypeTCP, RequestTypeLDAP, RequestTypeSSHExec, RequestTypeNTP, RequestTypeICMP, RequestTypeSNMP, RequestTypeSMTP, RequestTypeModbus, RequestTypeMQTT, RequestTypeWebSocket, RequestTypeFTP, RequestTypeIMAP, RequestTypePOP3, RequestTypeRADIUS, RequestTypeWhois, RequestTypeSIP, RequestTypeAMQP, RequestTypeNATS, RequestTypeKafka}
 
-// optInRequestTypes are the types of knownRequestTypes that a default build
+// optInRequestTypes are the types of KnownRequestTypes that a default build
 // leaves out, as it leaves out the sql type's opt-in drivers. A type may be
 // opt-in when it links into the binary what few deployments want. A build
 // carries it only when asked, with its request_type_<name> tag, and its file
@@ -199,7 +199,7 @@ type RequestType struct {
 	// ShownQuery is given a query pair the type sets itself on a request, with
 	// its name and value as a server reads them. It says whether the pair was
 	// set from the collector's configuration as its file writes it
-	// (writtenAsSent), or is the exporter's own, such as graphite's
+	// (WrittenAsSent), or is the exporter's own, such as graphite's
 	// format=json, so that a debug report shows its value (ConfiguredQuery).
 	// Unset, the type sets none, or none that is shown.
 	ShownQuery func(c *model.Collector, name, value string) bool
@@ -297,7 +297,7 @@ type RequestType struct {
 	// "the name to resolve, such as example.com". Each type gives its own, so a
 	// form never asks another type for an http target, and a type left out of a
 	// build takes its words with it. Required unless NoTarget is set
-	// (registerRequestType).
+	// (RegisterRequestType).
 	TargetHint func(c *model.Collector) (label, hint string)
 	// NoTarget says the type takes no target at all: it reads what its
 	// configuration names, and the collectors page and the debug page say
@@ -341,13 +341,13 @@ type RequestType struct {
 	SchemaRule func() map[string]any
 	// UnusedParams words the refusal of probe parameters that nothing of a
 	// collector uses (CheckPathParams). It names the places where a
-	// placeholder of the type can stand (unusedParamsIn). Unset, they are
+	// placeholder of the type can stand (UnusedParamsIn). Unset, they are
 	// http's: the path, the body, and the header and query values.
 	UnusedParams func(c *model.Collector, overrides RequestOverrides, unused string) error
 	// Templates lists the templated parts of a collector's request that are
 	// the type's own, beyond the body, header and query values every type
-	// may hold (requestTemplates). Unset, it has none.
-	Templates func(c *model.Collector, overrides RequestOverrides) []templateField
+	// may hold (RequestTemplates). Unset, it has none.
+	Templates func(c *model.Collector, overrides RequestOverrides) []TemplateField
 	// KeyAdvice maps a key of another type, set on a collector of this type, to
 	// the type's own key that does what the collector meant it for. It is said
 	// after the refusal. For example, ldap's start_tls for the starttls of tcp
@@ -415,7 +415,7 @@ type RequestPolicy struct {
 // CollectorPolicy is what the request of c lets through that only its type
 // has (RequestType.Policy); nothing for a type without it.
 func CollectorPolicy(c *model.Collector) RequestPolicy {
-	if rt := requestTypeOf(c); rt != nil && rt.Policy != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.Policy != nil {
 		return rt.Policy(c)
 	}
 	return RequestPolicy{}
@@ -424,7 +424,7 @@ func CollectorPolicy(c *model.Collector) RequestPolicy {
 // methodBody is the method and the body of a collector's request made over
 // HTTP, as its configuration writes them (RequestType.MethodBody).
 func methodBody(c *model.Collector) (method, body string) {
-	if rt := requestTypeOf(c); rt != nil && rt.MethodBody != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.MethodBody != nil {
 		return rt.MethodBody(c)
 	}
 	return "", ""
@@ -443,7 +443,7 @@ func ConfiguredMethod(c *model.Collector) string {
 // idle in them, how many targets they are open to, how many keepalive checks
 // of a connection failed, and the rows the last statement returned. Rows is
 // set only once a statement has returned rows (a sql collector's,
-// requesttype_sql.go).
+// internal/fetch/sql).
 type PoolStats struct {
 	Idle              int
 	Targets           int
@@ -464,7 +464,7 @@ func CollectorPools(requestType, collector string) PoolStats {
 // top name, applies to c, whose request type takes it
 // (RequestType.DefaultApplies).
 func DefaultKeyApplies(c *model.Collector, key string) bool {
-	if rt := requestTypeOf(c); rt != nil && rt.DefaultApplies != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.DefaultApplies != nil {
 		return rt.DefaultApplies(c, key)
 	}
 	return true
@@ -475,7 +475,7 @@ func DefaultKeyApplies(c *model.Collector, key string) bool {
 // find wrong with them (RequestType.CheckFiles). It returns none for a type
 // that reads no file at a request.
 func FileWarnings(c *model.Collector, t *model.StaticTarget) []string {
-	if rt := requestTypeOf(c); rt != nil && rt.CheckFiles != nil {
+	if rt := RequestTypeOf(c); rt != nil && rt.CheckFiles != nil {
 		return rt.CheckFiles(c, t)
 	}
 	return nil
@@ -597,9 +597,9 @@ func ReadFiles(c *model.Collector) (paths []string, read string) {
 // type.
 var RequestTypes = map[string]*RequestType{}
 
-// registerRequestType adds a type to the registry. It is called from the
+// RegisterRequestType adds a type to the registry. It is called from the
 // init function of the type's file, so a duplicate is a programming error.
-func registerRequestType(rt *RequestType) {
+func RegisterRequestType(rt *RequestType) {
 	if _, exists := RequestTypes[rt.Name]; exists {
 		panic(fmt.Sprintf("request type %q registered twice", rt.Name))
 	}
@@ -672,10 +672,10 @@ func ValidateRequest(c *model.Collector) error {
 	if !ok && slices.Contains(optInRequestTypes, c.Request.Type) {
 		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. %s is an opt-in type, which the default build and the published image leave out: build with OPT_IN_REQUEST_TYPES=%s (make build, or the Dockerfile's build argument), which adds the tag request_type_%s", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type, c.Request.Type, c.Request.Type)
 	}
-	if !ok && slices.Contains(knownRequestTypes, c.Request.Type) {
+	if !ok && slices.Contains(KnownRequestTypes, c.Request.Type) {
 		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. Use a build that includes it: the default build includes every type, and a build with -tags select_request_types needs request_type_%s in its tags too", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type)
 	}
-	if lower := strings.ToLower(strings.TrimSpace(c.Request.Type)); !ok && lower != c.Request.Type && (RequestTypes[lower] != nil || slices.Contains(knownRequestTypes, lower)) {
+	if lower := strings.ToLower(strings.TrimSpace(c.Request.Type)); !ok && lower != c.Request.Type && (RequestTypes[lower] != nil || slices.Contains(KnownRequestTypes, lower)) {
 		return fmt.Errorf("collector %q has unsupported request.type %q; a type is written in lower case and without blanks around it: %s", c.Name, c.Request.Type, lower)
 	}
 	if !ok {
@@ -792,8 +792,8 @@ func retryKeyRefusal(rt *RequestType, key string) error {
 	return nil
 }
 
-// requestTypeOf returns the registered type of a validated collector.
-func requestTypeOf(c *model.Collector) *RequestType {
+// RequestTypeOf returns the registered type of a validated collector.
+func RequestTypeOf(c *model.Collector) *RequestType {
 	return RequestTypes[c.Request.Type]
 }
 
@@ -819,7 +819,7 @@ func overriddenBySomeType(key string) bool {
 // CheckOverrideParams rejects probe parameters that belong to a different
 // request type than the collector's.
 func CheckOverrideParams(c *model.Collector, values url.Values) error {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	if rt == nil {
 		return fmt.Errorf("collector %q has no registered request type", c.Name)
 	}
@@ -859,7 +859,7 @@ func CheckOverrideParams(c *model.Collector, values url.Values) error {
 // its collector's request type does not accept. It writes nothing into the
 // target, which may be in force and read by a scrape (NormalizeTargetRequest).
 func CheckTargetRequest(t *model.StaticTarget, c *model.Collector) error {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	if rt == nil {
 		return fmt.Errorf("target %q uses collector %q, which has no registered request type", t.Name, c.Name)
 	}
@@ -897,7 +897,7 @@ func CheckTargetRequest(t *model.StaticTarget, c *model.Collector) error {
 		return fmt.Errorf("target %q request.accept_status %w", t.Name, err)
 	}
 	if t.Request.IPFamily != nil {
-		if family := *t.Request.IPFamily; family == "" || checkIPFamily(family) != nil {
+		if family := *t.Request.IPFamily; family == "" || CheckIPFamily(family) != nil {
 			return fmt.Errorf("target %q request.ip_family %q is not ip4, ip6, prefer_ip4 or prefer_ip6", t.Name, family)
 		}
 	}
@@ -914,11 +914,11 @@ func CheckTargetRequest(t *model.StaticTarget, c *model.Collector) error {
 			return fmt.Errorf("target %q request.path %w", t.Name, err)
 		}
 	}
-	if err := checkHeaderNames(t.Request.Headers); err != nil {
+	if err := CheckHeaderNames(t.Request.Headers); err != nil {
 		return fmt.Errorf("target %q request.headers %w", t.Name, err)
 	}
 	for _, name := range model.SortedKeys(t.Request.Headers) {
-		if err := checkHeaderValue(t.Request.Headers[name]); err != nil {
+		if err := CheckHeaderValue(t.Request.Headers[name]); err != nil {
 			return fmt.Errorf("target %q request.headers %s %w", t.Name, name, err)
 		}
 	}
@@ -935,7 +935,7 @@ func CheckTargetRequest(t *model.StaticTarget, c *model.Collector) error {
 
 // FetchCollector gets a scrape's bytes the way the collector's type does.
 func FetchCollector(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error) {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	if rt == nil {
 		return nil, fmt.Errorf("collector %q has no registered request type", c.Name)
 	}
@@ -973,7 +973,7 @@ var ErrMissingTarget = errors.New("target is required")
 // CheckTarget validates a probe's or a static target's target for the
 // collector's type.
 func CheckTarget(c *model.Collector, target string, static bool) error {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	if rt == nil {
 		return fmt.Errorf("collector %q has no registered request type", c.Name)
 	}
@@ -985,7 +985,7 @@ func CheckTarget(c *model.Collector, target string, static bool) error {
 
 // RequestLabelFor is the url label of a request, by the collector's type.
 func RequestLabelFor(target string, c *model.Collector, overrides RequestOverrides) (string, error) {
-	if rt := requestTypeOf(c); rt != nil {
+	if rt := RequestTypeOf(c); rt != nil {
 		return rt.Label(target, c, overrides)
 	}
 	return requestLabel(target, c, overrides)
@@ -994,7 +994,7 @@ func RequestLabelFor(target string, c *model.Collector, overrides RequestOverrid
 // RequestMethodFor is the http_method label of a request, by the collector's
 // type.
 func RequestMethodFor(c *model.Collector, overrides RequestOverrides) string {
-	if rt := requestTypeOf(c); rt != nil {
+	if rt := RequestTypeOf(c); rt != nil {
 		return rt.Method(c, overrides)
 	}
 	return requestMethod(c, overrides)
@@ -1002,7 +1002,7 @@ func RequestMethodFor(c *model.Collector, overrides RequestOverrides) string {
 
 // DisplayTarget renders a target for logs and labels, by the collector's type.
 func DisplayTarget(c *model.Collector, target string) string {
-	if rt := requestTypeOf(c); rt != nil {
+	if rt := RequestTypeOf(c); rt != nil {
 		return rt.Display(target)
 	}
 	return safeTarget(target)
@@ -1010,7 +1010,7 @@ func DisplayTarget(c *model.Collector, target string) string {
 
 // FetchStage names the stage a failed fetch is reported under.
 func FetchStage(c *model.Collector) string {
-	if rt := requestTypeOf(c); rt != nil && rt.Stage != "" {
+	if rt := RequestTypeOf(c); rt != nil && rt.Stage != "" {
 		return rt.Stage
 	}
 	return "http"
@@ -1027,7 +1027,7 @@ type TargetPrompt struct {
 // TargetPromptOf is how a form asks for the target of c; nothing for a
 // type this build lacks.
 func TargetPromptOf(c *model.Collector) TargetPrompt {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	switch {
 	case rt == nil:
 		return TargetPrompt{}
@@ -1041,7 +1041,7 @@ func TargetPromptOf(c *model.Collector) TargetPrompt {
 // AnswerHintOf says what a response of c pasted on the debug page is
 // (RequestType.AnswerHint); "" for a type this build lacks.
 func AnswerHintOf(c *model.Collector) string {
-	if rt := requestTypeOf(c); rt != nil {
+	if rt := RequestTypeOf(c); rt != nil {
 		return rt.AnswerHint
 	}
 	return ""
@@ -1052,7 +1052,7 @@ func AnswerHintOf(c *model.Collector) string {
 // (FetchStage): http and graphite. Another type's answer, such as a file,
 // rows or a document the exporter makes, has neither.
 func AnswersHTTP(c *model.Collector) bool {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	return rt != nil && rt.Stage == ""
 }
 

@@ -20,7 +20,7 @@ import (
 // scaffoldPlaceholders are what the scaffold leaves in the tree for the
 // request type name, as path: the placeholder, for each file under root
 // that holds one: TODO(<name>) anywhere, and the type's not-implemented
-// failure in its requesttype_<name>.go. The directories git and Go keep
+// failure in its own file, internal/fetch/<name>/<name>.go. The directories git and Go keep
 // for themselves are not read.
 func scaffoldPlaceholders(root string, names []string) ([]string, error) {
 	var found []string
@@ -50,7 +50,7 @@ func scaffoldPlaceholders(root string, names []string) ([]string, error) {
 			if placeholder := "TODO(" + name + ")"; bytes.Contains(raw, []byte(placeholder)) {
 				found = append(found, rel+": "+placeholder)
 			}
-			if notYet := "the " + name + " request type is not implemented yet"; rel == "internal/fetch/requesttype_"+name+".go" && bytes.Contains(raw, []byte(notYet)) {
+			if notYet := "the " + name + " request type is not implemented yet"; rel == "internal/fetch/"+name+"/"+name+".go" && bytes.Contains(raw, []byte(notYet)) {
 				found = append(found, rel+": "+notYet)
 			}
 		}
@@ -75,8 +75,10 @@ func TestTheScaffoldPlaceholderCheckFindsWhatIsLeft(t *testing.T) {
 	root := t.TempDir()
 	for path, text := range map[string]string{
 		"docs/ZZ.md":                       "# ZZ\n\nTODO(zz): what it reads.\n",
-		"internal/fetch/requesttype_zz.go": "package fetch\n\n// errors.New(\"the zz request type is not implemented yet\")\n",
+		"internal/fetch/zz/zz.go":          "package zz\n\n// errors.New(\"the zz request type is not implemented yet\")\n",
 		"internal/fetch/requesttype_yy.go": "package fetch\n\n// TODO(other) is not one of the types.\n",
+		"internal/fetch/xx/xx.go":          "package xx\n\n// errors.New(\"the xx request type is not implemented yet\")\n",
+		"internal/fetch/xx/other.go":       "package xx\n\n// errors.New(\"the zz request type is not implemented yet\")\n",
 		"vendor/x/TODO.go":                 "TODO(zz)\n",
 	} {
 		file := filepath.Join(root, filepath.FromSlash(path))
@@ -87,12 +89,12 @@ func TestTheScaffoldPlaceholderCheckFindsWhatIsLeft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	found, err := scaffoldPlaceholders(root, []string{"zz", "yy"})
+	found, err := scaffoldPlaceholders(root, []string{"zz", "yy", "xx"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(found)
-	want := []string{"docs/ZZ.md: TODO(zz)", "internal/fetch/requesttype_zz.go: the zz request type is not implemented yet"}
+	want := []string{"docs/ZZ.md: TODO(zz)", "internal/fetch/xx/xx.go: the xx request type is not implemented yet", "internal/fetch/zz/zz.go: the zz request type is not implemented yet"}
 	if !slices.Equal(found, want) {
 		t.Errorf("found %s, want %s", strings.Join(found, "; "), strings.Join(want, "; "))
 	}

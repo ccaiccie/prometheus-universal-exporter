@@ -254,7 +254,7 @@ func (c *Cluster) track(conn net.Conn) bool {
 	return true
 }
 
-// closeAll closes every connection still open, and every one accepted
+// CloseAll closes every connection still open, and every one accepted
 // after.
 func (c *Cluster) closeAll() {
 	c.mu.Lock()

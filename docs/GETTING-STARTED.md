@@ -22,7 +22,7 @@ go run . --config.file=config.yaml
 
 The exporter listens on port 8080. It reads its configuration once at
 start; restart it after you change the file, or see
-[Watching the configuration](CONFIGURATION.md#watching-the-configuration) to make it pick changes up by
+[Watching the configuration](RUNNING.md#watching-the-configuration) to make it pick changes up by
 itself.
 
 ## 2. Describe what to read: a collector
@@ -91,14 +91,14 @@ weather_wind_speed_meters_per_second 3.1
 probe that fails, such as one whose target cannot be reached, answers with an
 HTTP error status and a line saying what failed. A metric whose expression
 finds no value is only left out, and the rest are served; to fail the probe
-instead, see [When a metric cannot be extracted](CONFIGURATION.md#when-a-metric-cannot-be-extracted).
+instead, see [When a metric cannot be extracted](METRICS.md#when-a-metric-cannot-be-extracted).
 
 To try expressions without restarting, start the exporter with
 `--web.debug=edit` and open <http://localhost:8080/debug>: paste an answer,
 such as the JSON above, and run the collector on it, or one you edit in the
 page, with each stage shown. `--web.debug=full` lets the page fetch the
 answer from a target as well. See
-[Debugging collectors](CONFIGURATION.md#debugging-collectors).
+[Debugging collectors](DEBUGGING.md#debugging-collectors).
 
 ## 4. Point Prometheus at it
 
@@ -170,7 +170,7 @@ scrape. See [Static targets](STATIC-TARGETS.md).
   [Path parameters](REQUESTS.md#path-parameters). The complete Open-Meteo
   example, with every weather value, caching and labels, is in
   [`examples/open-meteo`](../examples/open-meteo/config.yaml).
-- A list in the answer, one series per item: [Metrics per item](CONFIGURATION.md#metrics-per-item).
+- A list in the answer, one series per item: [Metrics per item](METRICS.md#metrics-per-item).
 - A source that is not JSON over HTTP: [Which request type?](CONFIGURATION.md#which-request-type).
 - A source that wants a login: [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target).
 - Everything else, by task: [How do I…](HOW-DO-I.md).

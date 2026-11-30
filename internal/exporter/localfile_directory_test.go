@@ -142,7 +142,7 @@ func TestLocalDirectoryMaxFiles(t *testing.T) {
 }
 
 // A file over the per-file limit, or past the scrape's total, fails alone
-// (fetch/localfile_reads_test.go checks it is not read).
+// (fetch/localfile/localfile_reads_test.go checks it is not read).
 func TestLocalDirectorySizeLimits(t *testing.T) {
 	root := t.TempDir()
 	small := "# TYPE v gauge\nv 1\n"
@@ -296,7 +296,7 @@ func TestLocalDirectoryStaticTargets(t *testing.T) {
 }
 
 // Listing stops at its bound, saying so. With max_files 1 the bound is its
-// floor of 1000 entries (fetch/localfile_directory.go).
+// floor of 1000 entries (fetch/filesource/directory.go).
 func TestLocalDirectoryListingIsBounded(t *testing.T) {
 	root := t.TempDir()
 	c := dirCollector("dir", root, "*.prom")

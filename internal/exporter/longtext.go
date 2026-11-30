@@ -51,20 +51,10 @@ var pageFuncs = template.FuncMap{"long": clipLong, "lastError": statusLastError,
 // longTemplate writes a cell's text, {{template "long" (long "error" .Err)}}.
 // The summary's label says what it does, since its text is only the start
 // of the value; the body is a <pre> so the whole text keeps its lines.
-const longTemplate = `{{define "long"}}{{if .Long}}<details class="long"><summary aria-label="Show the whole {{.Kind}}" data-kind="{{.Kind}}"><span class="preview">{{.Preview}}</span></summary><pre class="whole">{{.Text}}</pre></details>{{else}}{{.Text}}{{end}}{{end}}`
+var longTemplate = pageFile("long.html")
 
 // longStyle is the part of pageStyle for longTemplate. The start is also
 // cut at three lines, however narrow the cell. The summary says it opens,
 // or, when opened in place without a script, that it closes. A <details> is
 // its own block, so a line break after it would leave a blank line.
-const longStyle = `
-details.long > summary { list-style: none; cursor: pointer; }
-details.long > summary::-webkit-details-marker { display: none; }
-details.long > summary .preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; }
-details.long > summary::after { content: "Show all"; display: inline-block; margin-top: 2px; color: var(--accent); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; text-decoration: underline; }
-details.long[open] > summary .preview { display: none; }
-details.long[open] > summary::after { content: "Show less"; }
-details.long > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-details.long + br { display: none; }
-details.long > pre.whole { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-`
+var longStyle = pageFile("long.css")

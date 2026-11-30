@@ -103,7 +103,9 @@ func TestOnlyTestsGiveScriptsALeastTime(t *testing.T) {
 					continue
 				}
 				calls++
-				if !strings.HasSuffix(path, "_test.go") {
+				// fetchtest, which only tests import (testOnlyWithin), is
+				// the tests' own.
+				if !strings.HasSuffix(path, "_test.go") && filepath.ToSlash(filepath.Dir(path)) != "internal/fetch/fetchtest" {
 					t.Errorf("%s calls %s), which %s; only the tests may", path, call, setter.gives)
 				}
 			}
@@ -162,7 +164,7 @@ func TestOnlyTestsHoldTheShutdownDelay(t *testing.T) {
 
 // internalLayers is the order of the internal packages: each may import only
 // the ones before it (docs/SPECIFICATION-EXPORTER.md, section 7.1).
-var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "discovery", "decode", "transform", "config", "allocclient", "pagekit", "exporter", "allocator"}
+var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "requesttypes", "discovery", "decode", "transform", "config", "allocclient", "pagekit", "exporter", "allocator"}
 
 // testOnly are the internal packages only tests import: testutil, with the
 // package within it, alloctest, that measures allocations, grpctest, the
@@ -173,6 +175,11 @@ var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "
 // ldaptest, the ldap request type's, and kafkatest, the kafka request
 // type's stand-in cluster.
 var testOnly = map[string]bool{"testutil": true, "grpctest": true, "sshtest": true, "sqltest": true, "kubetest": true, "redistest": true, "ldaptest": true, "kafkatest": true}
+
+// testOnlyWithin are the packages within another that only tests import:
+// fetchtest, what the tests of the request types that are packages of their
+// own share.
+var testOnlyWithin = map[string]bool{"fetch/fetchtest": true}
 
 // The internal packages stay layered, and the test-only ones stay out of the
 // binary.
@@ -217,6 +224,9 @@ func TestInternalPackagesAreLayered(t *testing.T) {
 				if !internal {
 					continue
 				}
+				if testOnlyWithin[imported] && !test {
+					t.Errorf("%s imports internal/%s, which only tests may", file, imported)
+				}
 				imported, _, _ = strings.Cut(imported, "/")
 				if testOnly[imported] {
 					if !test {
@@ -228,6 +238,15 @@ func TestInternalPackagesAreLayered(t *testing.T) {
 					if imported != "model" {
 						t.Errorf("%s imports internal/%s; %s may import only internal/model, so every package's tests can use it", file, imported, name)
 					}
+					continue
+				}
+				// A package within one and the one it is within may
+				// import each other, one way, as the compiler holds them
+				// to: a request type's package within internal/fetch
+				// builds on it, and internal/fetch builds on
+				// internal/fetch/fastcgi. A test may know every request
+				// type of its build.
+				if imported == name || test && imported == "requesttypes" {
 					continue
 				}
 				if rank[imported] >= own {

@@ -73,13 +73,13 @@ A reload that puts a file in force logs it at `info`, as
 it. Under `changes` it lists the collectors or the static targets that it
 added, removed and changed, or says `no changes`. Each list names ten and
 counts the rest, so the line stays short however much the reload replaced;
-see [What a reload changed](CONFIGURATION.md#what-a-reload-changed).
+see [What a reload changed](RUNNING.md#what-a-reload-changed).
 
 `--dry-run` follows the same rule: its log lines on stderr are JSON, and even a
 command line that cannot be parsed is reported as a JSON line rather than the
 flag package's plain-text complaint. Its report is a separate JSON document on
 stdout, described in
-[Dry run](CONFIGURATION.md#dry-run).
+[Dry run](DEBUGGING.md#dry-run).
 
 ## Repeated failures
 
@@ -228,7 +228,7 @@ in:
 
 **Other parts left out of the comparison.**
 
-- Of a [runtime error of the XPath engine](CONFIGURATION.md#when-the-xpath-engine-fails-on-an-expression),
+- Of a [runtime error of the XPath engine](METRICS.md#when-the-xpath-engine-fails-on-an-expression),
   what follows `runtime error:` is left out as well, because the numbers
   there come from the response. The same goes for a runtime error while a
   YAML document is decoded, which is told apart from another by the file and
@@ -262,7 +262,7 @@ does the name server that a lookup failed at: a connection refused after one
 that was reset, or the same failure at another address, is a new failure.
 
 A probe or scrape that ends after a
-[reload](CONFIGURATION.md#reloading-on-demand) removed or changed its
+[reload](RUNNING.md#reloading-on-demand) removed or changed its
 collector failed or succeeded for a collector that is gone.
 
 - Its failure is written at debug level only, marked `"superseded":true`,
@@ -400,7 +400,7 @@ recovery after the silence is not logged. Past that bound, a new failure is
 simply logged every time.
 
 A probe or static target scrape that
-[`failure_backoff`](CONFIGURATION.md#backing-off-from-failing-targets) keeps
+[`failure_backoff`](FAILURES.md#backing-off-from-failing-targets) keeps
 from its target fails as its fetch would have, in the fetch stage. Its
 repeats are one failure, even though the count of failures and the time of
 the next try in its text change. The failure that starts the backoff is also

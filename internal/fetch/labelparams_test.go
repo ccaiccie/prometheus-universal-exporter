@@ -124,7 +124,7 @@ func TestALabelPlaceholderThatIsNotWellFormedIsRefused(t *testing.T) {
 		t.Errorf("two values that are not well formed: %v", err)
 	}
 	// What the request's own placeholders say of a filter is as it was.
-	if _, err := parsePlaceholders("request.headers.X", "{{param_x|json}}", false, false); err == nil || err.Error() != "request.headers.X placeholder {{param_x|json}} has a filter; filters apply only in request.body, and a path, header or query value is always encoded one way" {
+	if _, err := ParsePlaceholders("request.headers.X", "{{param_x|json}}", false, false); err == nil || err.Error() != "request.headers.X placeholder {{param_x|json}} has a filter; filters apply only in request.body, and a path, header or query value is always encoded one way" {
 		t.Errorf("a filter in a header: %v", err)
 	}
 }
@@ -277,8 +277,8 @@ func checkRequestParamsBeforeLabels(c *model.Collector, overrides RequestOverrid
 			return nil, err
 		}
 	}
-	for _, f := range requestTemplates(c, overrides) {
-		if _, err := f.render(overrides.Params); err != nil {
+	for _, f := range RequestTemplates(c, overrides) {
+		if _, err := f.Render(overrides.Params); err != nil {
 			return nil, err
 		}
 	}
@@ -305,8 +305,8 @@ func requestParamNamesBefore(c *model.Collector, overrides RequestOverrides) (ma
 			used[p.Name] = true
 		}
 	}
-	for _, f := range requestTemplates(c, overrides) {
-		placeholders, err := f.parse()
+	for _, f := range RequestTemplates(c, overrides) {
+		placeholders, err := f.Parse()
 		if err != nil {
 			return nil, err
 		}

@@ -46,11 +46,7 @@ func TestADebugProbeShowsTheResponseAsTheTargetSentIt(t *testing.T) {
 // which the decode normalizes for the rules.
 func TestADebugProbeSaysNothingOfAConversionThatDidNotHappen(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json;charset=UTF-8")
-		_, _ = w.Write([]byte(`{"up":1}`))
-	}))
-	t.Cleanup(target.Close)
+	target := servedTarget(t, "application/json;charset=UTF-8", `{"up":1}`)
 	server := modeServer(t, debugCollector("dbg"))
 	server.SetDebug(DebugFull)
 	body := debugProbeGet(t, server, "collector=dbg&debug=true&target="+url.QueryEscape(target.URL)).Body.String()

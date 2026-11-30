@@ -14,12 +14,12 @@ import (
 // Unlike the request type's own file, this file has no build tag, so the
 // allocator, which builds in every selection of request types, can use it.
 
-// dnsDefaultPort is the port of a server that names none.
-const dnsDefaultPort = "53"
+// DNSDefaultPort is the port of a server that names none.
+const DNSDefaultPort = "53"
 
 // ParseDNSServer reads a DNS server: host, host:port or [v6]:port, port 53
 // when it names none. Nothing else may come with it. It returns the server
-// as host:port, the host as canonicalHost writes it.
+// as host:port, the host as CanonicalHost writes it.
 func ParseDNSServer(raw string) (string, error) {
 	server := strings.TrimSpace(raw)
 	if server == "" {
@@ -28,7 +28,7 @@ func ParseDNSServer(raw string) (string, error) {
 	if strings.ContainsAny(server, "/?#@") {
 		return "", fmt.Errorf("%q has a scheme, path, query or user in it; write the server as host or host:port, such as 10.0.0.53:53", raw)
 	}
-	host, port := server, dnsDefaultPort
+	host, port := server, DNSDefaultPort
 	if h, p, err := net.SplitHostPort(server); err == nil {
 		host, port = h, p
 	} else if strings.HasPrefix(server, "[") && strings.HasSuffix(server, "]") {
@@ -42,20 +42,20 @@ func ParseDNSServer(raw string) (string, error) {
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return "", fmt.Errorf("%q has the port %q; want a number from 1 to 65535", raw, port)
 	}
-	canonical, err := canonicalHost(host)
+	canonical, err := CanonicalHost(host)
 	if err != nil {
 		return "", fmt.Errorf("%q: %w", raw, err)
 	}
 	return net.JoinHostPort(canonical, port), nil
 }
 
-// CanonicalDNSName reads a DNS name as canonicalHost reads a host, and also
+// CanonicalDNSName reads a DNS name as CanonicalHost reads a host, and also
 // holds it to the DNS lengths: at most 253 characters, and 1 to 63 per
 // label. It returns the name in lower case without a trailing dot. A name
-// canonicalHost refuses is refused with its *TargetRefusedError. A name of
+// CanonicalHost refuses is refused with its *TargetRefusedError. A name of
 // the wrong length is refused with an error starting with the name quoted.
 func CanonicalDNSName(raw string) (string, error) {
-	name, err := canonicalHost(raw)
+	name, err := CanonicalHost(raw)
 	if err != nil {
 		return "", err
 	}

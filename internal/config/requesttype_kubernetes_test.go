@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/kubernetes"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -18,7 +19,7 @@ func TestKubernetesDecoderAndTransform(t *testing.T) {
 	base := func() model.Collector {
 		return model.Collector{
 			Name:      "kube",
-			Request:   model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: fetch.KubernetesConfig{Resource: "pods"}},
+			Request:   model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: kubernetes.KubernetesConfig{Resource: "pods"}},
 			Transform: model.TransformConfig{Type: "jq"},
 			Metrics:   []model.MetricRule{{Name: "v", Expression: ".count"}},
 		}
@@ -66,14 +67,14 @@ func TestKubernetesDecoderAndTransform(t *testing.T) {
 func TestAKubernetesCollectorOfSecretsIsRefusedAtLoad(t *testing.T) {
 	c := model.Collector{
 		Name:      "secrets",
-		Request:   model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: fetch.KubernetesConfig{Resource: "secrets", AllNamespaces: true}},
+		Request:   model.RequestConfig{Type: fetch.RequestTypeKubernetes, Own: kubernetes.KubernetesConfig{Resource: "secrets", AllNamespaces: true}},
 		Transform: model.TransformConfig{Type: "jq"},
 		Metrics:   []model.MetricRule{{Name: "v", Expression: ".count"}},
 	}
 	if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err == nil || !strings.Contains(err.Error(), `collector "secrets" lists secrets whole, which a kubernetes collector may not`) || !strings.Contains(err.Error(), "metadata_only: true") {
 		t.Errorf("err=%v", err)
 	}
-	c.Request.Own = fetch.KubernetesConfig{Resource: "secrets", AllNamespaces: true, MetadataOnly: true}
+	c.Request.Own = kubernetes.KubernetesConfig{Resource: "secrets", AllNamespaces: true, MetadataOnly: true}
 	if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err != nil {
 		t.Errorf("their metadata alone: %v", err)
 	}

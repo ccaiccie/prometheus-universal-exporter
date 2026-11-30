@@ -28,7 +28,7 @@ func checkOptInKeys(t *testing.T, name, list string, listed []string, keys func(
 	t.Helper()
 	own := RequestTypes[name]
 	everyDefault := true
-	for _, other := range knownRequestTypes {
+	for _, other := range KnownRequestTypes {
 		if !slices.Contains(optInRequestTypes, other) && RequestTypes[other] == nil {
 			everyDefault = false
 		}
@@ -50,6 +50,16 @@ func checkOptInKeys(t *testing.T, name, list string, listed []string, keys func(
 	for _, key := range listed {
 		if !slices.Contains(keys(own), key) {
 			t.Errorf("%s lists %s, which %s does not accept", list, key, name)
+		}
+	}
+}
+
+// The keys each opt-in type of the build takes that no type of a default
+// build does are listed (optInRequestKeys, optInTargetKeys).
+func TestTheOptInTypesKeysAreListed(t *testing.T) {
+	for _, name := range optInRequestTypes {
+		if RequestTypes[name] != nil {
+			t.Run(name, func(t *testing.T) { checkOptInRequestKeys(t, name) })
 		}
 	}
 }

@@ -35,7 +35,7 @@ func withExporterInstance(attribute string) func(*model.OTLPConfig) {
 // resource carries one.
 func TestEveryOTLPResourceNamesTheExporterInstance(t *testing.T) {
 	for _, test := range []struct{ attribute, written string }{{"", "pue.exporter.instance"}, {"k8s.pod.name", "k8s.pod.name"}, {"off", ""}} {
-		target := textTarget(t, "value=3\n")
+		target := servedTarget(t, "text/plain", "value=3\n")
 		endpoint := newOTLPEndpoint(t)
 		cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig(endpoint.server.URL + "/v1/metrics")}
 		if test.attribute != "off" {

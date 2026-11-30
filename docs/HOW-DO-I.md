@@ -8,13 +8,13 @@ that covers it, usually with an example to copy. New here? Start with
 
 | I want to… | Read |
 | --- | --- |
-| Turn a JSON API into metrics | [Getting started](GETTING-STARTED.md), then [Metrics per item](CONFIGURATION.md#metrics-per-item) |
+| Turn a JSON API into metrics | [Getting started](GETTING-STARTED.md), then [Metrics per item](METRICS.md#metrics-per-item) |
 | Know which request type fits my source | [Which request type?](CONFIGURATION.md#which-request-type) |
-| Read YAML, XML, CSV, HTML, logfmt, TOML, INI or plain text | [Collectors](CONFIGURATION.md#collectors), and for CSV [Reading CSV](CONFIGURATION.md#reading-csv-what-to-expect) |
-| Pass through, filter or rename metrics a service already exposes in Prometheus format | a `prometheus` transform with no `metrics` rules, and its `include`, `exclude` and `rename`, in [Collector-wide labels](CONFIGURATION.md#collector-wide-labels) |
-| Make one series per item of a list | [Metrics per item](CONFIGURATION.md#metrics-per-item) |
-| Turn a status text such as `"healthy"` into a number | [Turning a status into metrics](CONFIGURATION.md#turning-a-status-into-metrics) and [Mapping text to values](CONFIGURATION.md#mapping-text-to-values-and-scaling-them) |
-| Use a date or a time as the value | [Reading a date or a time as the value](CONFIGURATION.md#reading-a-date-or-a-time-as-the-value) |
+| Read YAML, XML, CSV, HTML, logfmt, TOML, INI or plain text | [Collectors](CONFIGURATION.md#collectors), and for CSV [Reading CSV](DECODERS.md#reading-csv-what-to-expect) |
+| Pass through, filter or rename metrics a service already exposes in Prometheus format | a `prometheus` transform with no `metrics` rules, and its `include`, `exclude` and `rename`, in [Collector-wide labels](METRICS.md#collector-wide-labels) |
+| Make one series per item of a list | [Metrics per item](METRICS.md#metrics-per-item) |
+| Turn a status text such as `"healthy"` into a number | [Turning a status into metrics](METRICS.md#turning-a-status-into-metrics) and [Mapping text to values](METRICS.md#mapping-text-to-values-and-scaling-them) |
+| Use a date or a time as the value | [Reading a date or a time as the value](METRICS.md#reading-a-date-or-a-time-as-the-value) |
 | Do something no expression can | [Python](PYTHON.md) |
 | Read a paged API | [Pagination](REQUESTS.md#pagination) |
 | Send a value from one answer in a second request, or ask for each entry of a list | [Chained requests](REQUESTS.md#chained-requests) |
@@ -27,12 +27,12 @@ that covers it, usually with an example to copy. New here? Start with
 | Ask a service that speaks a line protocol over TCP or UDP | [Text protocols over TCP](TCP.md) |
 | Search an LDAP directory | [LDAP directories](LDAP.md) |
 | Call a gRPC method | [gRPC](GRPC.md) |
-| Read an HTTP answer that is a protobuf message | [Protobuf responses](CONFIGURATION.md#protobuf-responses) |
+| Read an HTTP answer that is a protobuf message | [Protobuf responses](DECODERS.md#protobuf-responses) |
 | Read an AWS API, such as an SQS queue's depth or a CloudWatch statistic | [Signing requests for AWS](AUTHENTICATION.md#signing-requests-for-aws) |
 | Call an API that wants each request signed with a secret | [Signing requests](AUTHENTICATION.md#signing-requests) |
 | Read a Google API with a service account, or the GitHub API as an App | [A service account's key](AUTHENTICATION.md#a-service-accounts-key) |
-| Read InfluxDB line protocol, as Telegraf writes it to a file | [InfluxDB line protocol](CONFIGURATION.md#influxdb-line-protocol) |
-| Query InfluxDB with InfluxQL or Flux | [Querying InfluxDB](CONFIGURATION.md#querying-influxdb) |
+| Read InfluxDB line protocol, as Telegraf writes it to a file | [InfluxDB line protocol](DECODERS.md#influxdb-line-protocol) |
+| Query InfluxDB with InfluxQL or Flux | [Querying InfluxDB](DECODERS.md#querying-influxdb) |
 | Check that a SIP server or PBX answers | [SIP](SIP.md), in a build with the opt-in type |
 | Read how deep a RabbitMQ queue is when its management API is closed | [AMQP](AMQP.md), in a build with the opt-in type |
 | Watch a NATS server, and a JetStream consumer's lag | [NATS](NATS.md), in a build with the opt-in type |
@@ -77,8 +77,8 @@ that covers it, usually with an example to copy. New here? Start with
 | Use a client certificate or my own CA | [TLS](REQUESTS.md#tls) |
 | Go through a proxy | [Proxies](REQUESTS.md#proxies) |
 | Retry, or take a status other than 2xx | [Retries](REQUESTS.md#retries) and [Accepting other statuses](REQUESTS.md#accepting-other-statuses) |
-| Stay under an API's rate limit | [Rate limiting](REQUESTS.md#rate-limiting) and [Response caching](CONFIGURATION.md#response-caching) |
-| Keep serving the last good result while a source is down | [Serving the last good result](CONFIGURATION.md#serving-the-last-good-result-when-the-target-fails) |
+| Stay under an API's rate limit | [Rate limiting](REQUESTS.md#rate-limiting) and [Response caching](RUNNING.md#response-caching) |
+| Keep serving the last good result while a source is down | [Serving the last good result](RUNNING.md#serving-the-last-good-result-when-the-target-fails) |
 | Stop the exporter reaching hosts it should not | [Restricting targets](REQUESTS.md#restricting-targets) |
 
 ## Run it
@@ -90,8 +90,8 @@ that covers it, usually with an example to copy. New here? Start with
 | Have the exporter scrape the targets that DNS SRV or A records list | [Discovering targets by DNS](STATIC-TARGETS.md#discovering-targets-by-dns) |
 | Deploy on Kubernetes | [Install with Helm](../README.md#install-with-helm), the [chart README](../charts/prometheus-universal-exporter/README.md) and [Prometheus Operator](PROMETHEUS-OPERATOR.md) |
 | Spread targets over several replicas | [Target allocator](ALLOCATOR.md) |
-| Change the configuration without a restart | [Watching the configuration](CONFIGURATION.md#watching-the-configuration) and [Reloading on demand](CONFIGURATION.md#reloading-on-demand) |
-| Check a configuration in CI before deploying it | [Dry run](CONFIGURATION.md#dry-run) |
+| Change the configuration without a restart | [Watching the configuration](RUNNING.md#watching-the-configuration) and [Reloading on demand](RUNNING.md#reloading-on-demand) |
+| Check a configuration in CI before deploying it | [Dry run](DEBUGGING.md#dry-run) |
 | Get editor completion and checks for the configuration | [Editor support](CONFIGURATION.md#editor-support) |
 | Split the configuration over several files | [Collector files](CONFIGURATION.md#collector-files) |
 | Send metrics, logs and traces over OTLP | [OTLP](OTLP.md) |
@@ -100,8 +100,8 @@ that covers it, usually with an example to copy. New here? Start with
 
 | I want to… | Read |
 | --- | --- |
-| Try a collector on a live target from the browser | [Debugging collectors](CONFIGURATION.md#debugging-collectors) |
-| See why a probe failed | [When a stage of the probe fails](CONFIGURATION.md#when-a-stage-of-the-probe-fails) and [Logging](LOGGING.md) |
+| Try a collector on a live target from the browser | [Debugging collectors](DEBUGGING.md#debugging-collectors) |
+| See why a probe failed | [When a stage of the probe fails](FAILURES.md#when-a-stage-of-the-probe-fails) and [Logging](LOGGING.md) |
 | See how each static target is doing | [Status page](STATIC-TARGETS.md#status-page) |
 | Watch the exporter itself | [Self-metrics](SELF-METRICS.md) |
-| Check my metric names follow Prometheus conventions | [Metric lint](CONFIGURATION.md#metric-lint) |
+| Check my metric names follow Prometheus conventions | [Metric lint](DEBUGGING.md#metric-lint) |

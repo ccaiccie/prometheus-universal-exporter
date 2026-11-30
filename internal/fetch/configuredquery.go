@@ -34,7 +34,7 @@ func ConfiguredQuery(c *model.Collector) func(name, value string) bool {
 	rt := RequestTypes[c.Request.Type]
 	return func(name, value string) bool {
 		if rt != nil && rt.Takes("query") {
-			if v, ok := c.Request.Query[name]; ok && v == value && !HasPathParams(v) && writtenAsSent(c, value, "query", name) {
+			if v, ok := c.Request.Query[name]; ok && v == value && !HasPathParams(v) && WrittenAsSent(c, value, "query", name) {
 				return true
 			}
 		}
@@ -42,11 +42,11 @@ func ConfiguredQuery(c *model.Collector) func(name, value string) bool {
 	}
 }
 
-// writtenAsSent says whether value, sent from the request key at path under
+// WrittenAsSent says whether value, sent from the request key at path under
 // request, is what c's file writes there, and not what a ${NAME} reference
 // expanded to. A key the file does not write (a default, or a key of a
 // collector held without a file) is the exporter's, and counts as written.
-func writtenAsSent(c *model.Collector, value string, path ...string) bool {
+func WrittenAsSent(c *model.Collector, value string, path ...string) bool {
 	if c.Written == nil {
 		return true
 	}

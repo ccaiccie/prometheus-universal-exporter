@@ -98,7 +98,7 @@ collectors:
         description: Bytes the server has written to its clients
         expression: '(?m)^STAT bytes_written (\d+)\r$'
     # memcached counts hits and misses, not their ratio, so the ratio is
-    # derived from the two (docs/CONFIGURATION.md#derived-series): the gets
+    # derived from the two (docs/METRICS.md#derived-series): the gets
     # are their sum, kept hidden since memcached_commands_total{command="get"}
     # counts them already, and the ratio the hits over the gets. A server
     # that has had no get yet has no ratio, rather than one of 0/0.

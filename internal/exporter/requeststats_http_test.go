@@ -49,11 +49,7 @@ var verboseOnlyNames = []string{
 }
 
 func TestVerboseRequestMetricsAreAbsentByDefault(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, false, testutil.Collector("quiet", "text"))
 
 	if response := probeOnce(t, server, "/probe?target="+target.URL+"&collector=quiet", nil); response.Code != http.StatusOK {
@@ -77,11 +73,7 @@ func TestVerboseRequestMetricsAreAbsentByDefault(t *testing.T) {
 // Verbose does not replace the per-collector series; it publishes the same
 // families a second time, broken down by the request that produced them.
 func TestVerboseRepublishesEverySelfMetricPerRequest(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	collector := testutil.Collector("verbose", "text")
 	collector.Request.Path = "/v1/status"
 	server := verboseServer(t, true, collector)
@@ -131,11 +123,7 @@ func TestVerboseRepublishesEverySelfMetricPerRequest(t *testing.T) {
 // unlabelled and per request, must not repeat their HELP or TYPE lines: a
 // second one makes the whole exposition invalid to a Prometheus parser.
 func TestVerboseExpositionDeclaresEachFamilyOnce(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("declared", "text"))
 	probeOnce(t, server, "/probe?target="+target.URL+"&collector=declared", nil)
 	probeOnce(t, server, "/probe?target="+target.URL+"&collector=declared&path=/other", nil)
@@ -174,11 +162,7 @@ func metricValue(t *testing.T, exposition, series string) float64 {
 }
 
 func TestVerboseRequestMetricsSeparateMethodsAndURLs(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("split", "text"))
 
 	for _, query := range []string{
@@ -332,11 +316,7 @@ func TestVerboseRequestMetricsRecordFailures(t *testing.T) {
 }
 
 func TestVerboseRequestMetricsCoverStaticTargets(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text")},
 		OTLP:       otlpConfig("http://collector.invalid/v1/metrics"),
@@ -387,11 +367,7 @@ func TestStaticTargetsAreVisibleBeforeTheirFirstCollection(t *testing.T) {
 // reaches the target, so the request's last-scrape timestamp and status must
 // keep describing the scrape that filled the cache.
 func TestACachedResponseDoesNotOverwriteTheLastScrape(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	collector := testutil.Collector("cached", "text")
 	collector.Cache.TTL = model.Duration(time.Hour)
 	server := verboseServer(t, true, collector)
@@ -451,11 +427,7 @@ func TestTrackedSeriesCountIsReported(t *testing.T) {
 
 // Verbosity comes from the configuration, so a reload can turn it on and off.
 func TestVerbosityFollowsTheConfiguration(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	quiet := &model.Config{Collectors: []model.Collector{testutil.Collector("toggled", "text")}}
 	if err := config.Validate(quiet); err != nil {
 		t.Fatal(err)
@@ -505,11 +477,7 @@ func TestSelfMetricsConfigDefaultsToQuiet(t *testing.T) {
 // otherwise fill them, and a legitimate target probed afterwards would never be
 // tracked.
 func TestRefusedProbesDoNotTakeRequestSlots(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target := servedTarget(t, "text/plain", "value=42\n")
 	c := testutil.Collector("guarded", "text")
 	c.Request.DeniedTargets = []string{"denied.example"}
 	server := verboseServer(t, true, c)

@@ -58,7 +58,7 @@ type HTTPResponse struct {
 	// row is a map of its columns to their values. A column whose value is NULL
 	// is left out. Body holds the same rows as JSON, for whatever shows an
 	// answer. The decoder passes Rows to the transforms unchanged
-	// (requesttype_sql.go).
+	// (internal/fetch/sql).
 	Rows []any
 	// NamedRows is, of a sql collector of several statements
 	// (request.statements), each one's rows, as Rows are, by its name; Rows
@@ -201,10 +201,10 @@ type RequestOverrides struct {
 	// SQLConnections is a static target's request.connections, whose keys
 	// replace a sql collector's; no probe parameter sets it.
 	SQLConnections *model.SQLConnections
-	// formPost sends the query as a form body with POST instead of in the
+	// FormPost sends the query as a form body with POST instead of in the
 	// URL, for a graphite request whose expressions are too long for a URL
-	// (requesttype_graphite.go). Only the type's own fetch sets it.
-	formPost bool
+	// (internal/fetch/graphite). Only the type's own fetch sets it.
+	FormPost bool
 	// Params are the param_<name> probe parameters, bound into the
 	// {{param_<name>}} placeholders of the collector's request.path.
 	Params map[string]string
@@ -313,7 +313,7 @@ func ParseRequestOverrides(values url.Values) (RequestOverrides, error) {
 		if len(value) > 0 {
 			raw = strings.TrimSpace(value[0])
 		}
-		if raw == "" || checkIPFamily(raw) != nil {
+		if raw == "" || CheckIPFamily(raw) != nil {
 			return overrides, fmt.Errorf("invalid ip_family override %q; want ip4, ip6, prefer_ip4 or prefer_ip6", raw)
 		}
 		overrides.IPFamily = raw
@@ -365,25 +365,25 @@ func ParseRequestOverrides(values url.Values) (RequestOverrides, error) {
 	return overrides, nil
 }
 
-// resolveRequestURL builds the URL a scrape actually requests. Both fetch and
+// ResolveRequestURL builds the URL a scrape actually requests. Both fetch and
 // the verbose self-metric label go through it, so a label can never describe a
 // different URL than the one that was fetched.
-func resolveRequestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
+func ResolveRequestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
 	return buildRequestURL(target, c, overrides, true)
 }
 
 // requestURL is the URL a request is sent to: the page request.pagination
-// asks for, when it is one after the first, and resolveRequestURL's
+// asks for, when it is one after the first, and ResolveRequestURL's
 // otherwise.
 func requestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
 	if overrides.pageURL != nil {
 		u := *overrides.pageURL
 		return &u, nil
 	}
-	return resolveRequestURL(target, c, overrides)
+	return ResolveRequestURL(target, c, overrides)
 }
 
-// buildRequestURL is resolveRequestURL with the choice of whether to bind path
+// buildRequestURL is ResolveRequestURL with the choice of whether to bind path
 // parameters. The self-metric label is built with bind false, so it shows the
 // placeholder rather than the value; everything else is identical, which keeps
 // the label describing the URL that was fetched.
@@ -429,7 +429,7 @@ func buildRequestURL(target string, c *model.Collector, overrides RequestOverrid
 	if bind {
 		// Placeholders in query values are filled in (requesttemplate.go);
 		// the label, built with bind false, drops the query anyway.
-		query, err = renderedValues(query, "query", "request.query.", overrides.Params)
+		query, err = RenderedValues(query, "query", "request.query.", overrides.Params)
 		if err != nil {
 			return nil, err
 		}
@@ -446,7 +446,7 @@ func buildRequestURL(target string, c *model.Collector, overrides RequestOverrid
 	rawQuery := joinQuery(sendableQuery(u.RawQuery), added.Encode())
 	// What the type builds itself goes last, and alone: the label drops the
 	// query, so it is built only for the request.
-	if rt := requestTypeOf(c); bind && rt != nil && rt.Query != nil {
+	if rt := RequestTypeOf(c); bind && rt != nil && rt.Query != nil {
 		own, err := rt.Query(c, overrides)
 		if err != nil {
 			return nil, err
@@ -601,10 +601,10 @@ func checkURLPath(p string) error {
 	return nil
 }
 
-// checkHeaderNames refuses a header name Go would refuse to send, failing
+// CheckHeaderNames refuses a header name Go would refuse to send, failing
 // every scrape, and two names that are one header once canonicalised, such
 // as X-Tenant and x-tenant, of which a scrape would send either, by chance.
-func checkHeaderNames(headers map[string]string) error {
+func CheckHeaderNames(headers map[string]string) error {
 	seen := map[string]string{}
 	for _, name := range model.SortedKeys(headers) {
 		if strings.Contains(name, "{{") {
@@ -631,9 +631,9 @@ func checkHeaderNames(headers map[string]string) error {
 	return nil
 }
 
-// checkHeaderValue refuses a header value with a control character other
+// CheckHeaderValue refuses a header value with a control character other
 // than tab, which Go refuses to send, failing every scrape.
-func checkHeaderValue(value string) error {
+func CheckHeaderValue(value string) error {
 	for _, r := range value {
 		if r < 0x20 && r != '\t' || r == 0x7f {
 			return fmt.Errorf("has the control character %q in its value, which a header may not hold", r)
@@ -675,7 +675,7 @@ const UnforwardablePrefix = "Proxy-"
 // UnforwardableReason says why the canonical header name is never forwarded
 // from a probe, or returns "" when it may be. Both the probe's forwarding
 // (the exporter's forwardableHeaders) and the load-time check of
-// request.forward_headers (checkForwardHeaders) use it.
+// request.forward_headers (CheckForwardHeaders) use it.
 func UnforwardableReason(name string) string {
 	if reason, ok := unforwardableHeaders[name]; ok {
 		return reason
@@ -709,14 +709,14 @@ const lineBreakAdvice = "; a line break at its end is usually one the Secret or 
 // make every scrape fail at the target instead. A username may not hold a
 // colon either (CheckBasicUsername). The value itself is never shown.
 func checkInlineCredentials(bearerToken string, basic *model.BasicAuth) error {
-	if err := checkHeaderValue(bearerToken); err != nil {
+	if err := CheckHeaderValue(bearerToken); err != nil {
 		return fmt.Errorf("request.bearer_token %w%s", err, lineBreakAdvice)
 	}
 	if basic == nil {
 		return nil
 	}
 	for _, field := range []struct{ key, value string }{{"username", basic.Username}, {"password", basic.Password}} {
-		if err := checkHeaderValue(field.value); err != nil {
+		if err := CheckHeaderValue(field.value); err != nil {
 			return fmt.Errorf("request.basic_auth.%s %s, which a Basic credential may not hold%s", field.key, strings.TrimSuffix(err.Error(), ", which a header may not hold"), lineBreakAdvice)
 		}
 	}
@@ -763,7 +763,10 @@ func withTargetTLS(c *model.Collector, o RequestOverrides) *model.Collector {
 	return &x
 }
 
-func fetch(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded ...http.Header) (*HTTPResponse, error) {
+// FetchOverHTTP performs one HTTP request of c to target: the request of
+// an http collector, and of a graphite one, whose requests are HTTP
+// requests (internal/fetch/graphite).
+func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded ...http.Header) (*HTTPResponse, error) {
 	// A static target's own tls block replaces the collector's for every
 	// request of the trip: its pages, its redirects, which are judged by
 	// the client certificate it presents, and its login.
@@ -825,7 +828,7 @@ func fetch(ctx context.Context, target string, c *model.Collector, overrides Req
 	if !t.login.sends("Authorization") {
 		// A static target's login sent in Authorization replaces the
 		// collector's credential, as the target's own credential does.
-		if t.authorization, err = collectorAuthorization(c, forwarded...); err != nil {
+		if t.authorization, err = CollectorAuthorization(c, forwarded...); err != nil {
 			return nil, err
 		}
 	}
@@ -847,7 +850,7 @@ func tripTransport(c *model.Collector, overrides RequestOverrides) (TransportSet
 	settings := TransportSettings{
 		TLS:         c.Request.TLS,
 		EnableHTTP2: c.Request.EnableHTTP2,
-		policy:      policyOf(c),
+		policy:      PolicyOf(c),
 		// new_connection sends every request of the trip on a connection
 		// made for it, from a pool that keeps none (transport.go).
 		newConnections: c.Request.NewConnection,
@@ -948,15 +951,15 @@ func (t *httpTrip) prepare() error {
 	if t.overrides.Body != nil {
 		t.body = *t.overrides.Body
 	} else if HasPathParams(t.body) {
-		if t.body, err = (templateField{"request.body", t.body, "body"}).render(t.overrides.Params); err != nil {
+		if t.body, err = (TemplateField{"request.body", t.body, "body"}).Render(t.overrides.Params); err != nil {
 			return err
 		}
 	}
-	if t.headers, err = renderedValues(t.c.Request.Headers, "header", "request.headers.", t.overrides.Params); err != nil {
+	if t.headers, err = RenderedValues(t.c.Request.Headers, "header", "request.headers.", t.overrides.Params); err != nil {
 		return err
 	}
 	t.retry = tripRetryOf(t.c, t.overrides)
-	if t.overrides.formPost {
+	if t.overrides.FormPost {
 		// The query, the type's own parameters and request.query alike,
 		// goes in the body. The request only reads, so it is retried as a
 		// GET would be.
@@ -974,7 +977,7 @@ func (t *httpTrip) prepare() error {
 // with. Under retry.retry_after the debug report shows each wait, so one
 // Retry-After set can be told from the backoff.
 func (t *httpTrip) wait(backoff time.Duration, why string) error {
-	err := waitRetry(t.ctx, backoff)
+	err := WaitRetry(t.ctx, backoff)
 	if t.retry.after {
 		if err != nil {
 			traceWait(t.ctx, fmt.Sprintf("then the wait of %s, %s, was cut short: %v", backoff, why, err))
@@ -988,23 +991,23 @@ func (t *httpTrip) wait(backoff time.Duration, why string) error {
 // send sends the request, and again for each retry, and returns its answer.
 func (t *httpTrip) send() (*HTTPResponse, error) {
 	t.start = time.Now()
-	t.limit = responseLimit(t.c)
+	t.limit = ResponseLimit(t.c)
 	// Timing a request's phases costs a trace of nine hooks per attempt. That
 	// cost is skipped for a collector whose rules read neither $timings nor
 	// $remote_ip, the address the trace sees the connection made to
 	// (model.Collector.TimingsUnread). A debug run times them regardless of the
 	// rules, since its report shows them. So does a trip exported as a trace,
 	// whose requests' spans show them (TracedRequest.Phases).
-	timed := !t.c.TimingsUnread || debugRun(t.ctx) || spanTraced(t.ctx)
+	timed := !t.c.TimingsUnread || debugRun(t.ctx) || SpanTraced(t.ctx)
 	for attempt := 0; attempt <= t.retry.attempts; attempt++ {
 		// Each attempt times its own requests: what the answer carries is
 		// of the attempt that brought it (HTTPTrip).
 		attemptStart := time.Now()
 		attemptContext := t.ctx
-		var timing *tripTrace
+		var timing *TripTrace
 		if timed {
-			timing = newTripTrace(t.ctx, attemptStart)
-			attemptContext = httptrace.WithClientTrace(t.ctx, timing.hooks())
+			timing = NewTripTrace(t.ctx, attemptStart)
+			attemptContext = httptrace.WithClientTrace(t.ctx, timing.Hooks())
 		}
 		req, err := t.request(attemptContext, attempt)
 		if err != nil {
@@ -1012,7 +1015,7 @@ func (t *httpTrip) send() (*HTTPResponse, error) {
 		}
 		resp, err := t.client.Do(req)
 		if err != nil {
-			timing.recordPhases()
+			timing.RecordPhases()
 			if err := t.failed(err, attempt); err != nil {
 				return nil, err
 			}
@@ -1026,7 +1029,7 @@ func (t *httpTrip) send() (*HTTPResponse, error) {
 		trip := timing.trip(resp, attemptStart, time.Now())
 		// A connection through a proxy is to the proxy, whose address is
 		// not the target's: $remote_ip is null then.
-		if trip.RemoteIP.IsValid() && resp.Request != nil && viaProxy(t.proxy, resp.Request.URL) {
+		if trip.RemoteIP.IsValid() && resp.Request != nil && ViaProxy(t.proxy, resp.Request.URL) {
 			trip.RemoteIP = netip.Addr{}
 		}
 		if readErr != nil {
@@ -1099,7 +1102,7 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	if len(t.forwarded) > 0 {
 		for k, v := range t.forwarded[0] {
 			if strings.EqualFold(k, "Accept-Encoding") {
-				// Never forwarded (checkHeaderNames says why): Prometheus
+				// Never forwarded (CheckHeaderNames says why): Prometheus
 				// asks the exporter for gzip on every scrape, which is no
 				// reason to ask the target.
 				continue
@@ -1125,15 +1128,15 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	if err != nil {
 		return nil, err
 	}
-	span := propagateTrace(t.ctx, req.Header, false)
+	span := PropagateTrace(t.ctx, req.Header, false)
 	// Signed last, over the request as it is sent (httpsign.go).
 	if signHTTPRequest != nil {
 		if err := signHTTPRequest(t.ctx, t.c, req, t.body); err != nil {
 			return nil, err
 		}
 	}
-	traceRequest(t.ctx, req.Method, req.URL.String(), req.Header, req.Host, false)
-	traceSpanID(t.ctx, span)
+	TraceRequest(t.ctx, req.Method, req.URL.String(), req.Header, req.Host, false)
+	TraceSpanID(t.ctx, span)
 	traceAttempt(t.ctx, attempt)
 	countChainRequest(t.ctx)
 	traceRateLimitWait(t.ctx, waited, false)
@@ -1146,12 +1149,12 @@ func (t *httpTrip) failed(err error, attempt int) error {
 	// Go's error quotes the whole URL, request.query included, and of an
 	// answer that is no HTTP, its first line, which a probe's caller is not
 	// told (answerquoted.go).
-	err = withAnswerWithheld(RedactURLErrors(err))
-	traceFailedOutcome(t.ctx, "error: "+err.Error())
+	err = WithAnswerWithheld(RedactURLErrors(err))
+	TraceFailedOutcome(t.ctx, "error: "+err.Error())
 	// Headers over the bound are over it on every attempt, and Go's own
 	// words for it name neither the limit's reason nor what to do about it.
 	if responseHeadersTooLarge(err) {
-		return model.MarkError(fmt.Errorf("the response headers are larger than %d bytes, the most the exporter reads of a response's headers, whatever max_response_bytes allows its body; the target has to send fewer or smaller headers", maxResponseHeaderBytes), model.ErrLimitExceeded)
+		return model.MarkError(fmt.Errorf("the response headers are larger than %d bytes, the most the exporter reads of a response's headers, whatever max_response_bytes allows its body; the target has to send fewer or smaller headers", MaxResponseHeaderBytes), model.ErrLimitExceeded)
 	}
 	// Over HTTP/2, the same answer usually ends as a connection the client
 	// closed for a protocol error. That error says nothing about headers and
@@ -1177,7 +1180,7 @@ func (t *httpTrip) failed(err error, attempt int) error {
 		if t.protocolErrors > 1 {
 			closed = "as the connection before it was, so the request is not retried again"
 		}
-		return fmt.Errorf("HTTP request failed: %w: the HTTP/2 connection was closed over what the target sent, %s; an answer whose headers are larger than %d bytes, the most the exporter reads of a response's headers, ends this way over HTTP/2, so look at the size of the target's response headers first", err, closed, maxResponseHeaderBytes)
+		return fmt.Errorf("HTTP request failed: %w: the HTTP/2 connection was closed over what the target sent, %s; an answer whose headers are larger than %d bytes, the most the exporter reads of a response's headers, ends this way over HTTP/2, so look at the size of the target's response headers first", err, closed, MaxResponseHeaderBytes)
 	}
 	// Each of these is refused again on every attempt: a refused target, a
 	// redirect that would send the body or show the client certificate to a
@@ -1206,7 +1209,7 @@ func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, er
 	}
 	// The Content-Length is the length of the body as it is read here. Go
 	// removes it from an answer it decompresses itself, the only kind that is
-	// decompressed at all (checkHeaderNames). A HEAD answer's Content-Length is
+	// decompressed at all (CheckHeaderNames). A HEAD answer's Content-Length is
 	// that of a body it does not have.
 	declared := resp.ContentLength
 	if t.method == http.MethodHead {
@@ -1222,7 +1225,7 @@ func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, er
 		// until its deadline.
 		body = []byte{}
 	case declared > 0:
-		body, readErr = readBody(resp.Body, t.limit, declared)
+		body, readErr = ReadBody(resp.Body, t.limit, declared)
 	case t.method == http.MethodHead || resp.ContentLength == 0:
 		// An answer that has no body, or says it has none, is read without
 		// the hint of the last answer's size: a buffer of that size would be
@@ -1315,11 +1318,11 @@ func hostOverride(headers map[string]string, forwarded ...http.Header) string {
 	return host
 }
 
-// defaultResponseLimit is the response limit of a collector that sets neither
+// DefaultResponseLimit is the response limit of a collector that sets neither
 // limits.max_response_bytes nor request.max_response_bytes.
-const defaultResponseLimit = 10 << 20
+const DefaultResponseLimit = 10 << 20
 
-// responseLimit is the most a collector reads from its target: the smaller of
+// ResponseLimit is the most a collector reads from its target: the smaller of
 // limits.max_response_bytes and request.max_response_bytes when both are set,
 // the one that is set otherwise, and 10 MiB when neither is. Neither is
 // filled in with the default, so either alone may raise the limit past it.
@@ -1327,26 +1330,21 @@ const defaultResponseLimit = 10 << 20
 //
 // Each request type reads one byte past the limit to tell an answer of
 // exactly the limit from a longer one. So the limit is at most
-// maxResponseLimit, one under the largest number. Otherwise a limit written
+// MaxResponseLimit, one under the largest number. Otherwise a limit written
 // as that number, meaning "no limit", would wrap around to a read of nothing.
-func responseLimit(c *model.Collector) int64 {
+func ResponseLimit(c *model.Collector) int64 {
 	limit := c.Limits.MaxResponseBytes
 	if limit <= 0 || c.Request.MaxResponseBytes > 0 && c.Request.MaxResponseBytes < limit {
 		limit = c.Request.MaxResponseBytes
 	}
 	if limit <= 0 {
-		limit = defaultResponseLimit
+		limit = DefaultResponseLimit
 	}
-	return min(int64(limit), maxResponseLimit)
+	return min(int64(limit), MaxResponseLimit)
 }
 
-// ResponseLimit is responseLimit, for a response that was not fetched: the
-// debug page holds a pasted body to the limit a fetched one would be held to
-// (exporter/debugpage.go).
-func ResponseLimit(c *model.Collector) int64 { return responseLimit(c) }
-
-// maxResponseLimit is the largest response limit there is (responseLimit).
-const maxResponseLimit = math.MaxInt64 - 1
+// MaxResponseLimit is the largest response limit there is (ResponseLimit).
+const MaxResponseLimit = math.MaxInt64 - 1
 
 // IdempotentMethod reports whether sending a request with method twice has the
 // effect of sending it once, so a failed one may be retried without asking:
@@ -1387,7 +1385,7 @@ func RetryStatuses(c *model.Collector, overrides RequestOverrides) []string {
 // also "" for a type that is not retried by HTTP status: one without
 // request.retry, and grpc, which retries by code.
 func RetriesOf(c *model.Collector, overrides RequestOverrides) string {
-	rt := requestTypeOf(c)
+	rt := RequestTypeOf(c)
 	if rt == nil || rt.StatusCodes || !rt.Takes("retry") {
 		return ""
 	}
@@ -1430,7 +1428,9 @@ func retriedStatus(c *model.Collector, overrides RequestOverrides, status int) b
 	return statusListed(RetryStatuses(c, overrides), status)
 }
 
-func waitRetry(ctx context.Context, backoff time.Duration) error {
+// WaitRetry waits backoff before a request is sent again, or until ctx
+// ends, whose error it returns.
+func WaitRetry(ctx context.Context, backoff time.Duration) error {
 	if backoff <= 0 {
 		select {
 		case <-ctx.Done():

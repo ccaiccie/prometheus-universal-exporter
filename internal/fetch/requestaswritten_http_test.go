@@ -54,11 +54,11 @@ func (r *requestRecorder) requested() []string {
 // name to backend, as a DNS that knows them all would, and no proxy.
 func everyNameReaches(t *testing.T, c *model.Collector, backend string) {
 	t.Helper()
-	tr, err := transports.get(TransportSettings{policy: policyOf(c)}, time.Now())
+	tr, err := transports.get(TransportSettings{policy: PolicyOf(c)}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr.DialContext = policyDialer(func(ctx context.Context, network, _ string) (net.Conn, error) {
+	tr.DialContext = PolicyDialer(func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, backend)
 	})
 	tr.Proxy = nil
@@ -115,14 +115,14 @@ func TestAnASCIIHostIsCheckedAsItIsWritten(t *testing.T) {
 		"[FD00:EC2::254]":  "fd00:ec2::254",
 		"169.254.169.254.": "169.254.169.254",
 	} {
-		if got, err := canonicalHost(host); err != nil || got != want {
+		if got, err := CanonicalHost(host); err != nil || got != want {
 			t.Errorf("canonicalHost(%q) = %q, %v, want %q", host, got, err, want)
 		}
 	}
 	// A name with other characters is refused, whether it has an ASCII form
 	// or none.
 	for _, host := range []string{"bücher.example", "１２７.０.０.１", "bü_cher.example"} {
-		if _, err := canonicalHost(host); !errors.Is(err, ErrTargetRefused) {
+		if _, err := CanonicalHost(host); !errors.Is(err, ErrTargetRefused) {
 			t.Errorf("canonicalHost(%q): %v, want it refused", host, err)
 		}
 	}
@@ -133,41 +133,41 @@ func TestAnASCIIHostIsCheckedAsItIsWritten(t *testing.T) {
 // octal — is checked as that address before anything is sent, with or without
 // a lookup: it is not a name that happens to resolve nowhere here.
 func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, errors.New("no such host: " + host)
 	}
-	loopback, err := compileTargetPolicy(nil, []string{"127.0.0.0/8"})
+	loopback, err := CompileTargetPolicy(nil, []string{"127.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"127.0.0.1", "127.0.0.1.", "2130706433", "127.1", "127.0.1", "0x7f.0.0.1", "0X7F.0.0.1", "0177.0.0.1", "0x7f000001", "017700000001", "0x7f.1"} {
 		for _, resolve := range []bool{false, true} {
-			if _, err := loopback.check(context.Background(), host, resolve); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "127.0.0.0/8") {
+			if _, err := loopback.Check(context.Background(), host, resolve); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "127.0.0.0/8") {
 				t.Errorf("%s (resolve=%v) was not refused as a loopback address: %v", host, resolve, err)
 			}
 		}
 	}
 	// The cloud metadata address, refused with no lists at all, and behind
 	// a proxy too, where a name that does not resolve here is the proxy's.
-	none, err := compileTargetPolicy(nil, nil)
+	none, err := CompileTargetPolicy(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, host := range []string{"2852039166", "169.254.43518", "169.16689662", "0xa9.0xfe.0xa9.0xfe", "0251.0376.0251.0376", "0xa9fea9fe"} {
-		if _, err := none.check(context.Background(), host, true); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "cloud metadata") {
+		if _, err := none.Check(context.Background(), host, true); !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "cloud metadata") {
 			t.Errorf("%s was not refused as the cloud metadata address: %v", host, err)
 		}
 	}
 	// What is no address in any form is a name.
 	for _, host := range []string{"1.2.3.4.5", "256.1.1.1", "08.0.0.1", "0x.0.0.1", "1e3", "-1", "1_0", "4294967296", "1.2.3.256", "a.b", "example.0x7f.com", ""} {
-		if addr, literal := literalAddr(host); literal {
+		if addr, literal := LiteralAddr(host); literal {
 			t.Errorf("%q was read as the address %s", host, addr)
 		}
 	}
 	for host, want := range map[string]string{"0": "0.0.0.0", "1.2.3.4": "1.2.3.4", "1.2.772": "1.2.3.4", "1.131844": "1.2.3.4", "16909060": "1.2.3.4", "4294967295": "255.255.255.255", "[::1]": "::1"} {
-		if addr, literal := literalAddr(host); !literal || addr.String() != want {
+		if addr, literal := LiteralAddr(host); !literal || addr.String() != want {
 			t.Errorf("literalAddr(%q) = %s, %v, want %s", host, addr, literal, want)
 		}
 	}
@@ -178,10 +178,10 @@ func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
 // the name rules still hold; only a collector whose own lists name addresses
 // or networks fails, since it could not be held to them.
 func TestBehindAProxyANameTheExporterCannotResolveIsTheProxys(t *testing.T) {
-	restore := resolveHost
-	t.Cleanup(func() { resolveHost = restore })
+	restore := ResolveHost
+	t.Cleanup(func() { ResolveHost = restore })
 	var lookups atomic.Int64
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
 		if host == "metadata.partner.example" {
 			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
@@ -208,11 +208,11 @@ func TestBehindAProxyANameTheExporterCannotResolveIsTheProxys(t *testing.T) {
 		"the metadata address allowed by its name": {allowed: []string{"metadata.partner.example"}, host: "metadata.partner.example", refused: true, nameAllowed: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, err := compileTargetPolicy(tc.allowed, tc.denied)
+			policy, err := CompileTargetPolicy(tc.allowed, tc.denied)
 			if err != nil {
 				t.Fatal(err)
 			}
-			nameAllowed, err := policy.check(context.Background(), tc.host, true)
+			nameAllowed, err := policy.Check(context.Background(), tc.host, true)
 			switch {
 			case tc.refused:
 				if !errors.Is(err, ErrTargetRefused) {
@@ -247,10 +247,10 @@ func TestATargetOnlyTheProxyResolvesIsRequestedThroughIt(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	// Transports read the environment when they are built.
-	previous, restore := transports, resolveHost
+	previous, restore := transports, ResolveHost
 	transports = newTransportCache()
-	t.Cleanup(func() { transports, resolveHost = previous, restore })
-	resolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(func() { transports, ResolveHost = previous, restore })
+	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
 	// A minute for the test's requests together, which bounds one that
@@ -341,7 +341,7 @@ func TestASchemeIsLookedForBeforeThePath(t *testing.T) {
 		}
 	}
 	c := httpCollector(t, nil)
-	u, err := resolveRequestURL("h:8080/login?next=http://other/", c, RequestOverrides{})
+	u, err := ResolveRequestURL("h:8080/login?next=http://other/", c, RequestOverrides{})
 	if err != nil || u.Scheme != "http" || u.Host != "h:8080" || u.Path != "/login" || u.RawQuery != "next=http://other/" {
 		t.Fatalf("url=%v err=%v", u, err)
 	}
@@ -415,7 +415,7 @@ func TestTheLargestResponseLimitReadsTheAnswer(t *testing.T) {
 		"limits.max_response_bytes":  func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
 	} {
 		c := httpCollector(t, edit)
-		if limit := responseLimit(c); limit != math.MaxInt64-1 {
+		if limit := ResponseLimit(c); limit != math.MaxInt64-1 {
 			t.Errorf("%s: the limit is %d, want one under the largest number", name, limit)
 		}
 		resp, err := FetchCollector(context.Background(), server.URL, c, RequestOverrides{}, nil)
@@ -423,7 +423,7 @@ func TestTheLargestResponseLimitReadsTheAnswer(t *testing.T) {
 			t.Errorf("%s: resp=%+v err=%v, want the answer whole", name, resp, err)
 		}
 	}
-	if limit := responseLimit(httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 4096 })); limit != 4096 {
+	if limit := ResponseLimit(httpCollector(t, func(c *model.Collector) { c.Request.MaxResponseBytes = 4096 })); limit != 4096 {
 		t.Fatalf("an ordinary limit became %d", limit)
 	}
 }
@@ -481,7 +481,7 @@ func TestAllowedSchemesAreCheckedAtLoad(t *testing.T) {
 		}
 	}
 	upper := httpCollector(t, func(c *model.Collector) { c.Request.AllowedSchemes = []string{"HTTPS"} })
-	if _, err := resolveRequestURL("https://h/x", upper, RequestOverrides{}); err != nil {
+	if _, err := ResolveRequestURL("https://h/x", upper, RequestOverrides{}); err != nil {
 		t.Fatalf("an https target under allowed_schemes [HTTPS]: %v", err)
 	}
 }

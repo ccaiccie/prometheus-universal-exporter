@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// A localfile collector reading a directory (fetch/localfile_directory.go)
+// A localfile collector reading a directory (fetch/filesource/directory.go)
 // returns every file it read rather than one body. Each file is decoded,
 // transformed and validated on its own, as if it were the only file, and its
 // series are labelled with its name. A file that fails at any stage is left
