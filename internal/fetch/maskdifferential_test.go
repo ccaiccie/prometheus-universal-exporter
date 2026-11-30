@@ -1,61 +1,13 @@
 package fetch
 
 import (
-	"net/url"
-	"sort"
 	"strings"
 	"testing"
 )
 
-// formerMaskQueryValues is how a debug report and an error masked a query
-// before queries were shown as they were sent: parsed, sorted and written
-// again, every value masked. It is kept here as an oracle.
-func formerMaskQueryValues(query url.Values) string {
-	if len(query) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	names := make([]string, 0, len(query))
-	for name := range query {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		for range query[name] {
-			if b.Len() > 0 {
-				b.WriteByte('&')
-			}
-			b.WriteString(url.QueryEscape(name))
-			b.WriteString("=" + Redacted)
-		}
-	}
-	return b.String()
-}
-
-// formerMaskCredentialQueryValues is how a displayed target masked a query
-// then: split at & alone, the name everything before the first =. It is
-// kept here as an oracle.
-func formerMaskCredentialQueryValues(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	parts := strings.Split(raw, "&")
-	for i, part := range parts {
-		name, _, _ := strings.Cut(part, "=")
-		unescaped, err := url.QueryUnescape(name)
-		if err != nil {
-			unescaped = name
-		}
-		if CredentialName(unescaped) {
-			parts[i] = name + "=" + Redacted
-		}
-	}
-	return strings.Join(parts, "&")
-}
-
-// splitOnlyMaskQuery is maskQuery as it first was: pairs told apart at & and
-// at ; alike, and a name only ever the piece before its =. It is kept here
-// as an oracle.
+// splitOnlyMaskQuery is a model of maskQuery that tells pairs apart at & and
+// at ; alike, a name only ever the piece before its =: what a report shows,
+// and what a displayed target shows but for the queries a test lists.
 func splitOnlyMaskQuery(raw string, all bool) string {
 	if raw == "" {
 		return ""
@@ -122,9 +74,10 @@ var maskDifferentialQueries = []string{
 // masked if either is a credential's, and a name with a malformed escape is
 // compared as it was written too, as it used to be.
 //
-// The two earlier maskings are the oracles: over every query here, a value
-// that either of them withheld is withheld, and what is shown differs from
-// the later one's only for the queries listed, each masked where it was not.
+// Over every query here, a value the model that splits at & and ; alike
+// (splitOnlyMaskQuery) withholds is withheld, a report is what the model
+// shows, and a displayed target differs from it only for the queries
+// listed, each masked where the model does not mask it.
 func TestNoQueryValueThatWasMaskedIsShown(t *testing.T) {
 	// The displayed target of each query that is shown otherwise than
 	// splitOnlyMaskQuery showed it.
@@ -159,19 +112,17 @@ func TestNoQueryValueThatWasMaskedIsShown(t *testing.T) {
 		}
 		displayed, report := maskQuery(query, false), maskQuery(query, true)
 		for _, oracle := range []struct{ what, shown, now string }{
-			{"a displayed target before queries were shown as sent", formerMaskCredentialQueryValues(query), displayed},
 			{"a displayed target split at & and ; only", splitOnlyMaskQuery(query, false), displayed},
-			{"a report before queries were shown as sent", formerMaskQueryValues((&url.URL{RawQuery: query}).Query()), report},
 			{"a report split at & and ; only", splitOnlyMaskQuery(query, true), report},
 		} {
 			if !strings.Contains(oracle.shown, "S3") && strings.Contains(oracle.now, "S3") && !namesOnly[query] {
 				t.Errorf("%q: %s withheld the value, and it is now shown", name, oracle.what)
 			}
 		}
-		// A report is what it was, and a displayed target too but for the
+		// A report is the model's, and a displayed target too but for the
 		// names with a ; and the one read as written.
 		if report != splitOnlyMaskQuery(query, true) {
-			t.Errorf("%q: a report is %q, want it as it was, %q", name, report, splitOnlyMaskQuery(query, true))
+			t.Errorf("%q: a report is %q, want %q", name, report, splitOnlyMaskQuery(query, true))
 		}
 		want, listed := maskedAgain[query]
 		if !listed {
@@ -181,7 +132,7 @@ func TestNoQueryValueThatWasMaskedIsShown(t *testing.T) {
 			t.Errorf("%q is displayed as %q, want %q", name, displayed, want)
 		}
 		if listed && want == splitOnlyMaskQuery(query, false) {
-			t.Errorf("%q is listed as displayed otherwise than it was, and is not", name)
+			t.Errorf("%q is listed as displayed otherwise than the model shows it, and is not", name)
 		}
 		// Every piece that was sent has its place in what is shown.
 		for _, shown := range []string{displayed, report} {

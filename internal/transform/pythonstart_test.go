@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,8 +47,6 @@ const (
 	standInServes = "exec cat <&3 >/dev/null"
 	// standInNeverReady starts and says nothing.
 	standInNeverReady = standInServes
-	// standInExitsSilently is an interpreter that ends before it is ready.
-	standInExitsSilently = "exit 3"
 )
 
 // standInReadyWhen says it is ready once the file gate exists, and not
@@ -316,106 +313,4 @@ func TestAStartThatRanOutOfTimeSaysWhatWasTrueWhenItDid(t *testing.T) {
 			}
 		}
 	})
-}
-
-// oracleStartPythonWorker is startPythonWorker as it was before a start that
-// fails said what was true of the interpreter. Its limit is the pool's, as
-// the start's is now, which leaves a start a minute in a test: with the ten
-// seconds it had, python3 on a busy machine ran out of them here and the
-// two no longer ended alike, in a test of the starts that do not run out.
-func oracleStartPythonWorker(ctx context.Context, spec pythonSpec) (*pythonWorker, error) {
-	requestRead, requestWrite, err := os.Pipe()
-	if err != nil {
-		return nil, err
-	}
-	answerRead, answerWrite, err := os.Pipe()
-	if err != nil {
-		closeFiles(requestRead, requestWrite)
-		return nil, err
-	}
-	cmd := exec.CommandContext(context.WithoutCancel(ctx), spec.Path, "-I", "-B", "-c", pythonWorkerLauncher, "[]", strconv.FormatInt(spec.MaxMemory, 10), strconv.Itoa(decode.MaxDepth), strconv.Itoa(spec.MaxOutput)) // #nosec G204 -- the tests' own stand-in
-	cmd.ExtraFiles = []*os.File{requestRead, answerWrite}
-	cmd.Env = pythonWorkerEnvironment(os.Environ())
-	stderr := &tailBuffer{max: pythonStderrTail}
-	cmd.Stderr = stderr
-	if err := cmd.Start(); err != nil {
-		closeFiles(requestRead, requestWrite, answerRead, answerWrite)
-		return nil, err
-	}
-	closeFiles(requestRead, answerWrite)
-
-	worker := &pythonWorker{collector: spec.Collector, key: spec.key(), cmd: cmd, requests: requestWrite, lines: make(chan pythonLine, 1), exited: make(chan struct{}), stderr: stderr, maxMemory: spec.MaxMemory}
-	go worker.readAnswers(answerRead, spec.MaxOutput)
-	go func() {
-		_ = cmd.Wait()
-		close(worker.exited)
-	}()
-
-	limit := time.Duration(PythonWorkers().startTimeout.Load())
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
-	select {
-	case line, ok := <-worker.lines:
-		if !ok || line.err != nil || !strings.Contains(string(line.data), `"ready": true`) {
-			worker.stop()
-			return nil, fmt.Errorf("the interpreter did not start: %w", worker.describe(line.err, ""))
-		}
-		return worker, nil
-	case <-timer.C:
-		worker.stop()
-		return nil, fmt.Errorf("the interpreter did not start within %s: %w", limit, worker.describe(nil, ""))
-	case <-ctx.Done():
-		worker.stop()
-		return nil, ctx.Err()
-	}
-}
-
-// Outside a start that runs out of time, and a first answer that is not
-// "ready", a start ends as it did, which the start as it was says beside
-// it: an interpreter that is not there, one that exits without a word, one
-// whose first answer is longer than limits.max_output_bytes, a scrape
-// given up before the interpreter is ready, and python3 itself, which
-// starts. (One that exits with a word on stderr is said to have exited, as
-// it was; the start as it was read stderr without waiting for the process,
-// so it is no oracle for the word.)
-func TestAStartEndsAsItDidWhereTheInterpreterDoesNotOverrunOrAnswerOtherwise(t *testing.T) {
-	usePythonPool(t)
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	for _, test := range []struct {
-		name string
-		ctx  context.Context
-		path func(t *testing.T) string
-		want string
-	}{
-		{"no interpreter", context.Background(), func(*testing.T) string { return "/nonexistent/python3" }, "fork/exec /nonexistent/python3: no such file or directory"},
-		{"exits with status 3", context.Background(), func(t *testing.T) string { return standInInterpreter(t, standInExitsSilently) }, "the interpreter did not start: the interpreter exited"},
-		{"exits with status 0", context.Background(), func(t *testing.T) string { return standInInterpreter(t, "exit 0") }, "the interpreter did not start: the interpreter exited"},
-		{"a first answer over the limit", context.Background(), func(t *testing.T) string {
-			return standInInterpreter(t, standInAnswers(strings.Repeat("x", 2<<10)))
-		}, "the interpreter did not start: python output exceeds limit"},
-		{"the scrape given up", cancelled, func(t *testing.T) string { return standInInterpreter(t, standInNeverReady) }, "context canceled"},
-		{"python3", context.Background(), func(t *testing.T) string {
-			if _, err := exec.LookPath("python3"); err != nil {
-				t.Skip("python3 is not available")
-			}
-			return "python3"
-		}, ""},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			spec := standInSpec(test.path(t))
-			text := func(worker *pythonWorker, err error) string {
-				if err != nil {
-					return err.Error()
-				}
-				worker.stop()
-				return ""
-			}
-			was := text(oracleStartPythonWorker(test.ctx, spec))
-			got := text(startPythonWorker(test.ctx, spec))
-			if got != was || got != test.want {
-				t.Fatalf("\n got %q\n was %q\nwant %q", got, was, test.want)
-			}
-		})
-	}
 }

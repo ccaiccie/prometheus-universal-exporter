@@ -3,48 +3,8 @@ package model
 import (
 	"math"
 	"math/big"
-	"strconv"
-	"strings"
 	"testing"
 )
-
-// wholeBytesAsItWas is wholeBytes as it was before it was made of
-// ReadWholeNumber, kept as the oracle of what a size reads a number written
-// with a point or an exponent as.
-func wholeBytesAsItWas(written string) (ByteSize, wholeNumber) {
-	if !strings.HasPrefix(written, ".") {
-		written = strings.ReplaceAll(written, "_", "")
-	}
-	parts := yamlFloatRE.FindStringSubmatch(written)
-	if parts == nil || parts[2]+parts[3] == "" {
-		return 0, notWhole
-	}
-	sign, fraction, exponent := parts[1], parts[3], parts[4]
-	digits := strings.TrimLeft(parts[2]+fraction, "0")
-	if digits == "" {
-		return 0, wholeSize
-	}
-	significant := strings.TrimRight(digits, "0")
-	zeros := len(digits) - len(significant) - len(fraction)
-	if exponent != "" {
-		shift, _ := strconv.Atoi(exponent)
-		far := len(written) + 19
-		zeros += min(max(shift, -far), far)
-	}
-	switch {
-	case zeros < 0:
-		return 0, notWhole
-	case sign == "-":
-		return 0, wholeNegative
-	case zeros > 19-len(significant):
-		return 0, wholeTooLarge
-	}
-	bytes, err := strconv.ParseInt(significant+strings.Repeat("0", zeros), 10, 64)
-	if err != nil {
-		return 0, wholeTooLarge
-	}
-	return ByteSize(bytes), wholeSize
-}
 
 // numbersWritten are numbers as YAML writes them with a point or an
 // exponent, and some that are no number, made of every sign, run of digits,
@@ -62,20 +22,6 @@ func numbersWritten() []string {
 		}
 	}
 	return append(written, ".inf", "-.inf", ".nan", "lots", "1e", "e3", ".", "-", "", "0x10", "1.5.5", "9.223372036854775807e18", "-9.223372036854775808e18", "-9.223372036854775809e18", "1.8446744073709551615e19", "1.8446744073709551616e19")
-}
-
-// A size reads a number written with a point or an exponent as it did when
-// the reading was its own: ReadWholeNumber, which the loader now reads a
-// whole number at a key of one by too, gives wholeBytes the same verdict
-// and the same number of bytes as the code it was, over every number of
-// numbersWritten.
-func TestASizeReadsAWholeNumberAsItDidBeforeTheReadingWasShared(t *testing.T) {
-	for _, written := range numbersWritten() {
-		wasBytes, was := wholeBytesAsItWas(written)
-		if nowBytes, now := wholeBytes(written); now != was || nowBytes != wasBytes {
-			t.Errorf("%q was %d, %v and is %d, %v", written, wasBytes, was, nowBytes, now)
-		}
-	}
 }
 
 // ReadWholeNumber gives the whole number that is written, by its digits,

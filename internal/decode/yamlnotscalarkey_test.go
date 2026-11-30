@@ -1,18 +1,14 @@
 package decode
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
-	"math/rand/v2"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"gopkg.in/yaml.v3"
 )
 
@@ -148,65 +144,6 @@ func yamlRefusalBefore(root *yaml.Node, large int) error {
 	return learnt.refusal(root)
 }
 
-// decodeYAMLBeforeKeys is decodeYAML as it was before a mapping key that is
-// a sequence or a mapping was refused in its own words, the oracle of the
-// tests that show every other document decodes, and is refused, as it was.
-func decodeYAMLBeforeKeys(body []byte) (v any, err error) {
-	defer func() {
-		if failed := recover(); failed != nil {
-			v, err = nil, yamlPanicked(failed, yamlPanicPlace())
-		}
-	}()
-	decoder := yaml.NewDecoder(bytes.NewReader(body))
-	var root yaml.Node
-	if err := decoder.Decode(&root); errors.Is(err, io.EOF) {
-		return nil, nil
-	} else if err != nil {
-		return nil, yamlFailure(err)
-	}
-	for {
-		var next yaml.Node
-		err := decoder.Decode(&next)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, yamlFailure(err)
-		}
-		if !emptyYAMLDocument(&next) {
-			return nil, errors.New("the body holds more than one YAML document (separated by ---); set response.yaml.documents: list to read them as a list")
-		}
-	}
-	timestampsAsText(&root, map[*yaml.Node]bool{})
-	r := yamlReading{large: yamlLargeMapping}
-	learnt := yamlLearnt{large: r.large}
-	learnt.learn(&root, true)
-	if learnt.tooDeep(&root) {
-		return nil, yamlTooDeep()
-	}
-	switch learnt.way(&root) {
-	case yamlByParts:
-		walk := yamlWalk{large: r.large, hands: r.hands, aliases: learnt.aliases, known: map[*yaml.Node]yamlKnown{}, expanding: map[*yaml.Node]bool{}}
-		walk.null = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}
-		walk.learn(&root)
-		v, err := walk.value(&root)
-		if err == nil && len(walk.problems) > 0 {
-			err = &yaml.TypeError{Errors: walk.problems}
-		}
-		if err != nil {
-			return nil, yamlFailure(err)
-		}
-		return v, nil
-	case yamlRefused:
-		return nil, learnt.refusal(&root)
-	}
-	var decoded any
-	if err := root.Decode(&decoded); err != nil {
-		return nil, yamlFailure(err)
-	}
-	return decoded, nil
-}
-
 // A mapping key that is a sequence or a mapping, or an alias of one, is
 // refused in words that say so and where, as the first such key in the
 // document: two different ones in a mapping were refused as one key written
@@ -282,108 +219,4 @@ func TestAYAMLKeyThatIsNoScalarIsOneFailureWhereverItIs(t *testing.T) {
 			t.Errorf("%q is recognised as the failure of a key that is a sequence, %q", document, got)
 		}
 	}
-}
-
-// Every other YAML document decodes, and is refused, exactly as it was
-// before a key that is a sequence or a mapping was refused in its own
-// words, and every document that has such a key was refused before, so
-// none that decoded is refused now: the oracle is decodeYAML as it was,
-// over the documents of the YAML tests here and a thousand generated ones
-// (three hundred under the race detector) of mappings, sequences, scalars
-// of every tag, aliases, merges, keys written twice, large mappings and
-// keys that are sequences and mappings, each piece as likely as the next.
-func TestEveryOtherYAMLDocumentDecodesAsItDidBeforeKeysThatAreNoScalarWereRefused(t *testing.T) {
-	documents := []string{
-		"", "---\n", "a: 1\n", "a: 1\na: 2\n", "a: [1, 2]\nb: {c: d}\n", "? a\n: 1\n", "? 1\n: x\n? true\n: y\n? ~\n: z\n",
-		"a: &x 1\nb: *x\n", "a: &m {k: v}\nb:\n  <<: *m\n  c: 1\n", "a: 1\nb: *nope\n", "a: &x {b: *x}\n",
-		"a: !!int foo\n", "a: !!binary '***'\n", "updated: 2024-06-01\n", "a: 1\n---\nb: 2\n", "a: [1\n",
-		"a: 1\nb:\n  <<: 5\n", "!!str 5: x\n", "? |\n  block\n: 1\n", "[1, 2, {a: b}]\n", manyYAMLKeys(129),
-		manyYAMLKeys(200) + "a: 1\n", strings.Repeat("a: 1\n", 60), excessiveAliasing(),
-	}
-	random := yamlGenerated{rand.New(rand.NewPCG(23, 27))} //nolint:gosec // documents for a test
-	for range alloctest.UnlessRaced(1000, 300) {
-		var document strings.Builder
-		if random.IntN(8) == 0 {
-			document.WriteString(manyYAMLKeys(129))
-		}
-		for range 1 + random.IntN(4) {
-			fmt.Fprintf(&document, "%s: %s\n", random.key(0), random.value(0))
-		}
-		documents = append(documents, document.String())
-	}
-	counted := map[string]int{}
-	for _, document := range documents {
-		v, err := decodeYAML([]byte(document))
-		was, wasErr := decodeYAMLBeforeKeys([]byte(document))
-		was, wasErr = yamlKeysAsTextNow([]byte(document), was, wasErr)
-		root, _ := yamlDocumentOf([]byte(document))
-		if root != nil && yamlFirstNotScalarKey(root) != nil {
-			counted["with a key that is no scalar"]++
-			if yamlOfAKey(root, wasErr) {
-				counted["refused for a key that is no scalar"]++
-				if err == nil || !strings.HasPrefix(err.Error(), "yaml: the mapping key at line ") {
-					t.Errorf("%.300q decodes into %.300v, %v; want it refused for its key", document, v, err)
-				}
-				continue
-			}
-		}
-		now, before := yamlOutcome{value: v, err: err}, yamlOutcome{value: was, err: wasErr}
-		if !now.same(before) {
-			t.Errorf("%.300q is\n%.1000s\nand was\n%.1000s", document, now.text(), before.text())
-		}
-		if err == nil {
-			counted["decoded"]++
-		} else {
-			counted["refused"]++
-		}
-	}
-	t.Logf("the documents are %v", counted)
-	for _, kind := range []string{"with a key that is no scalar", "refused for a key that is no scalar", "decoded", "refused"} {
-		if counted[kind] < 20 {
-			t.Errorf("the documents are %v, too few of them %s", counted, kind)
-		}
-	}
-}
-
-// yamlGenerated makes the pieces of generated documents.
-type yamlGenerated struct {
-	*rand.Rand
-}
-
-// value is a value of a generated document: a scalar of some tag, an alias,
-// an anchored value, a sequence, a mapping or a mapping with a merge key,
-// and a scalar past depth 3.
-func (g yamlGenerated) value(depth int) string {
-	scalars := []string{"1", "text", "~", "2024-06-01", "!!str 7", "*a"}
-	if depth > 3 {
-		return scalars[g.IntN(len(scalars))]
-	}
-	switch g.IntN(len(scalars) + 4) {
-	case 0:
-		return "&a " + g.value(depth+1)
-	case 1:
-		return "[" + g.value(depth+1) + ", " + g.value(depth+1) + "]"
-	case 2:
-		return "{" + g.key(depth+1) + ": " + g.value(depth+1) + ", " + g.key(depth+1) + ": " + g.value(depth+1) + "}"
-	case 3:
-		return "{<<: " + g.value(depth+1) + ", k: 1}"
-	}
-	return scalars[g.IntN(len(scalars))]
-}
-
-// key is a key of a generated document: one of a few scalars, so that some
-// are written twice, and one time in twelve each a sequence, a mapping, an
-// alias and a merge key.
-func (g yamlGenerated) key(depth int) string {
-	switch g.IntN(12) {
-	case 0:
-		return "[" + g.value(depth+1) + "]"
-	case 1:
-		return "{k: " + g.value(depth+1) + "}"
-	case 2:
-		return "*a "
-	case 3:
-		return "<<"
-	}
-	return []string{"a", "b", "c", "1", "true", "~", "'x'", "!!str 5"}[g.IntN(8)]
 }

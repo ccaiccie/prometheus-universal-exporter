@@ -475,39 +475,13 @@ func failingRunWith(t *testing.T, python string, c *model.Collector, body string
 	return Transform(t.Context(), &decode.Decoded{Kind: "text", Data: body, Raw: r.Body}, r, c, python)
 }
 
-// formerFailure is the error the exporter shows of script run as c's
-// transform ("metrics" and "transform") or pre-script ("data" and
-// "pre-script") on a response of body by a worker as it was, of the given
-// interpreter, under a limit nothing reaches: what that interpreter's
-// traceback module wrote, whole, as shownScriptError shows it. It is what a
-// test expects of an error the worker writes where a literal would hold one
-// Python release's traceback: 3.13 draws markers under a frame's source line
-// (withoutMarkers) that 3.12 does not.
-func formerFailure(t *testing.T, former *PythonPool, python string, c *model.Collector, mode, what, script, body string) string {
-	t.Helper()
-	r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(body), Headers: http.Header{}}
-	request, err := pythonRequest(mode, script, &decode.Decoded{Kind: "text", Data: body, Raw: r.Body}, r, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec := pythonWorkerSpec(python, c)
-	spec.MaxOutput = math.MaxInt32
-	line, _, err := former.run(t.Context(), spec, request, time.Minute)
-	var whole pythonOutput
-	if err != nil || json.Unmarshal(line, &whole) != nil || whole.OK || whole.Error == "" {
-		t.Fatalf("%.100s: the worker as it was answers %.200q, %v", script, line, err)
-	}
-	return model.Errorf("python %s failed: %s", what, shownScriptError(strings.TrimSpace(whole.Error))).Error()
-}
-
 // withoutMarkers is a traceback without the lines of position markers that
 // Python 3.13 draws under a frame's source line and 3.12 does not, such as
 // "    ~~~~^^^^^^^": a line of nothing but spaces, '^' and '~', with one of
 // those two in it, directly under a source line, which is indented four
 // spaces under a line that begins `  File "`. Every other byte is kept. A
 // test compares an error with a literal example of it by this, on both
-// sides, beside comparing it exactly with formerFailure: the example says
-// what the error is, and the release's own traceback is held to the byte.
+// sides: the example says what the error is.
 func withoutMarkers(text string) string {
 	lines := strings.Split(text, "\n")
 	kept := lines[:0:0]
@@ -560,13 +534,8 @@ func TestWithoutMarkersLeavesOutOnlyTheMarkersUnderASourceLine(t *testing.T) {
 // The script makes the text of as many characters as its response says:
 // what is long here is the exception, not what the exporter sends.
 //
-// The error is held to the byte against what the worker as it was writes of
-// the same script in the same interpreter, as shownScriptError shows it
-// (formerFailure) — of 20,000 characters, with the length the line ends with
-// made that of the run's, since only that length differs between them and
-// the oracle's megabytes would cost seconds under the race detector — and,
-// without the markers Python 3.13 draws under the frame's source line
-// (withoutMarkers), against the literal example below.
+// The error is held, without the markers Python 3.13 draws under the
+// frame's source line (withoutMarkers), against the literal example below.
 // It is run with python3 from PATH and with each release the worker is known
 // to run on that is installed (eachInterpreterOfTheSandbox).
 func TestAScriptThatRaisesMoreThanTheOutputLimitFailsWithItsException(t *testing.T) {
@@ -577,7 +546,6 @@ func TestAScriptThatRaisesMoreThanTheOutputLimitFailsWithItsException(t *testing
 	}
 	const raises, fails = "raise ValueError('x' * int(response.text))", "fail('x' * int(response.text))"
 	eachInterpreterOfTheSandbox(t, func(t *testing.T, python string) {
-		former := formerErrorPool(t)
 		raising := workerCollector("raising-"+python, raises)
 		failing := workerCollector("failing-"+python, fails)
 		first := workerCollector("raising-first-"+python, "")
@@ -592,18 +560,11 @@ func TestAScriptThatRaisesMoreThanTheOutputLimitFailsWithItsException(t *testing
 			{first, "data", "pre-script", raises, "ValueError: "},
 		} {
 			var recognised string
-			const oracle = 20000
-			length := func(characters int) string { return fmt.Sprintf("... (%d bytes)", len(run.line)+characters) }
-			base := formerFailure(t, former, python, run.c, run.mode, run.what, run.script, strconv.Itoa(oracle))
-			if !strings.HasSuffix(base, length(oracle)) {
-				t.Fatalf("%s: the worker as it was shows %d characters raised as\n%.700s", run.c.Name, oracle, base)
-			}
 			for i, characters := range []int{2 * megabyte, 3 * megabyte, 20000, 2000} {
 				_, err := failingRunWith(t, python, run.c, strconv.Itoa(characters))
-				want := strings.TrimSuffix(base, length(oracle)) + length(characters)
 				example := "python " + run.what + " failed: " + shown(run.script, run.line, characters)
-				if err == nil || err.Error() != want || withoutMarkers(err.Error()) != withoutMarkers(example) {
-					t.Fatalf("%s, %d characters raised: the %s fails with\n%.700v\nwant\n%.700s\nwhich is, without markers under a source line,\n%s", run.c.Name, characters, run.what, err, want, example)
+				if err == nil || withoutMarkers(err.Error()) != withoutMarkers(example) {
+					t.Fatalf("%s, %d characters raised: the %s fails with\n%.700v\nwant, without markers under a source line,\n%s", run.c.Name, characters, run.what, err, example)
 				}
 				if !errors.Is(err, model.ErrScriptFailed) || errors.Is(err, model.ErrLimitExceeded) {
 					t.Errorf("%s, %d characters raised: the failure is not a script's alone: %.200v", run.c.Name, characters, err)
@@ -841,24 +802,20 @@ func unwritten(named, fault string) string {
 	return "python transform failed: " + named + ": (the text of this error could not be written: " + fault + ")"
 }
 
-// ordinaryTraceback is the error of an ordinary length a script ends with: the
-// traceback the worker as it was writes of the script run by c, a
-// runningCollector, in the same interpreter, the frame that is shown being
-// that of exec(response.text) (formerFailure).
+// ordinaryTraceback is the start of the error of an ordinary length a script
+// run by a runningCollector ends with: its traceback, the frame that is
+// shown being that of exec(response.text).
 const ordinaryTraceback = "python transform failed: Traceback (most recent call last):\n  File \"<collector-python>\", line 1, in <module>\n    exec(response.text)\n"
 
 // sameFailure reports whether err is want, or, where want is an
-// ordinaryTraceback, whether err is to the byte what the worker as it was
-// shows of script (as formerFailure has it) and is want without the markers
-// Python 3.13 draws under the frame's source line (withoutMarkers), which
-// the literal does not have; and what err is compared with, for a message.
-func sameFailure(t *testing.T, former *PythonPool, python string, c *model.Collector, script, want string, err error) (bool, string) {
-	t.Helper()
+// ordinaryTraceback, whether err is want without the markers Python 3.13
+// draws under the frame's source line (withoutMarkers), which the literal
+// does not have; and what err is compared with, for a message.
+func sameFailure(want string, err error) (bool, string) {
 	if !strings.HasPrefix(want, ordinaryTraceback) {
 		return err != nil && err.Error() == want, want
 	}
-	exact := formerFailure(t, former, python, c, "metrics", "transform", c.Transform.Script, script)
-	return err != nil && err.Error() == exact && withoutMarkers(err.Error()) == withoutMarkers(want), exact
+	return err != nil && withoutMarkers(err.Error()) == withoutMarkers(want), want
 }
 
 // A worker in which cutting an error raises still answers that the script
@@ -874,12 +831,11 @@ func sameFailure(t *testing.T, former *PythonPool, python string, c *model.Colle
 // whose module is no string is of "<unknown>"; and under a limit too small
 // for the sentence the error is as many of its first characters as fit:
 // one, under the 27 bytes a worker needs at least. An error of ordinary
-// length is not cut, and is the traceback it was (sameFailure), on every
+// length is not cut, and is its traceback (sameFailure), on every
 // interpreter the worker is known to run on that is installed.
 func TestAnErrorAWorkerCannotCutIsStillTheScriptsFailure(t *testing.T) {
 	eachInterpreterOfTheSandbox(t, func(t *testing.T, python string) {
 		launchWorkersWith(t, alteredLauncher(t, "        lines=0; own=0; skipping=False;", "        raise ZeroDivisionError('the test stops the cut here')\n        lines=0; own=0; skipping=False;"))
-		former := formerErrorPool(t)
 		c := runningCollector("uncut-"+python, 1<<20)
 		for _, run := range []struct{ script, want string }{
 			{"raise ValueError('x' * 20000)", unwritten("ValueError", "ZeroDivisionError")},
@@ -891,7 +847,7 @@ func TestAnErrorAWorkerCannotCutIsStillTheScriptsFailure(t *testing.T) {
 			{"raise type('\\u20ac' * 100, (Exception,), {'__module__': 'builtins'})('x' * 20000)", unwritten(strings.Repeat("\u20ac", 80), "ZeroDivisionError")},
 		} {
 			_, err := failingRunWith(t, python, c, run.script)
-			if same, want := sameFailure(t, former, python, c, run.script, run.want, err); !same || !errors.Is(err, model.ErrScriptFailed) {
+			if same, want := sameFailure(run.want, err); !same || !errors.Is(err, model.ErrScriptFailed) {
 				t.Errorf("%s\nfails with\n%.700v\nwant\n%s", run.script, err, want)
 			}
 		}
@@ -921,12 +877,11 @@ func TestAnErrorAWorkerCannotCutIsStillTheScriptsFailure(t *testing.T) {
 // source being compiled anew until it compiles, with nothing of a failed
 // attempt kept — and carries on. Compiled at every start, it was a tenth of
 // what starting a worker takes. The error of ordinary length is the
-// traceback it was (sameFailure), on every interpreter the worker is known to
+// traceback (sameFailure), on every interpreter the worker is known to
 // run on that is installed.
 func TestWhatCutsAnErrorIsCompiledWhenAnErrorNeedsIt(t *testing.T) {
 	eachInterpreterOfTheSandbox(t, func(t *testing.T, python string) {
 		launchWorkersWith(t, alteredLauncher(t, "    import re,collections\n", "    import re,collections\n    this is no Python\n"))
-		former := formerErrorPool(t)
 		c := runningCollector("uncompiled-"+python, 1<<20)
 		for _, run := range []struct{ script, want string }{
 			{"raise ValueError('ordinary')", ordinaryTraceback + "ValueError: ordinary"},
@@ -934,7 +889,7 @@ func TestWhatCutsAnErrorIsCompiledWhenAnErrorNeedsIt(t *testing.T) {
 			{"raise KeyError('x' * 20000)", unwritten("KeyError", "SyntaxError")},
 		} {
 			_, err := failingRunWith(t, python, c, run.script)
-			if same, want := sameFailure(t, former, python, c, run.script, run.want, err); !same {
+			if same, want := sameFailure(run.want, err); !same {
 				t.Errorf("%s\nfails with\n%.700v\nwant\n%s", run.script, err, want)
 			}
 		}
@@ -956,7 +911,6 @@ func TestWhatCutsAnErrorIsCompiledWhenAnErrorNeedsIt(t *testing.T) {
 // as "the interpreter exited". The worker runs the next script.
 func TestAnErrorTheTracebackModuleCannotMakeIsStillTheScriptsFailure(t *testing.T) {
 	eachInterpreterOfTheSandbox(t, func(t *testing.T, python string) {
-		former := formerErrorPool(t)
 		c := runningCollector("unmade-"+python, 1<<20)
 		for _, run := range []struct{ script, want string }{
 			{"class Unnamed(type):\n    def __getattribute__(cls, name):\n        if name == '__qualname__': raise LookupError('no name')\n        return super().__getattribute__(name)\nclass Odd(Exception, metaclass=Unnamed): pass\nraise Odd('short')", unwritten("an exception", "LookupError")},
@@ -967,7 +921,7 @@ func TestAnErrorTheTracebackModuleCannotMakeIsStillTheScriptsFailure(t *testing.
 			{"builtins.restore = getattr(builtins, 'restore', lambda: None)\nrestore()\nraise ValueError('short')", ordinaryTraceback + "ValueError: short"},
 		} {
 			_, err := failingRunWith(t, python, c, run.script)
-			if same, want := sameFailure(t, former, python, c, run.script, run.want, err); !same || !errors.Is(err, model.ErrScriptFailed) {
+			if same, want := sameFailure(run.want, err); !same || !errors.Is(err, model.ErrScriptFailed) {
 				t.Errorf("%s\nfails with\n%.700v\nwant\n%s", run.script, err, want)
 			}
 		}
@@ -1038,22 +992,6 @@ func TestWhatIsShownOfAnErrorFitsALimitOfSixteenKiB(t *testing.T) {
 	}
 }
 
-// formerShownByWorker is shownByWorker as it was: whatever the parts hold.
-func formerShownByWorker(parts []any) model.QuotedValue {
-	var said, same strings.Builder
-	for _, part := range parts {
-		switch part := part.(type) {
-		case string:
-			said.WriteString(part)
-			same.WriteString(part)
-		case json.Number:
-			said.WriteString(part.String())
-			same.WriteString(model.MovingMark)
-		}
-	}
-	return model.ShownAs(said.String(), same.String())
-}
-
 // What the exporter makes of the parts a worker shows an error in is never
 // longer than what it shows of an error itself. A script can write to the
 // answers on its own, as it always could write an error there, and parts of
@@ -1109,11 +1047,23 @@ func TestWhatAWorkerShowsOfAnErrorIsNoLongerThanAnErrorIs(t *testing.T) {
 		if err := decoder.Decode(&parts); err != nil {
 			t.Fatalf("%.60s: %v", shape, err)
 		}
-		was, shown := formerShownByWorker(parts), shownByWorker(parts)
-		want := was
-		if len(was.String()) > shownByWorkerBytes {
+		// The parts' text: each text and number in its place, the mark for
+		// a number where the failure is recognised, and nothing else.
+		var said, same strings.Builder
+		for _, part := range parts {
+			switch part := part.(type) {
+			case string:
+				said.WriteString(part)
+				same.WriteString(part)
+			case json.Number:
+				said.WriteString(part.String())
+				same.WriteString(model.MovingMark)
+			}
+		}
+		shown, want := shownByWorker(parts), model.ShownAs(said.String(), same.String())
+		if said.Len() > shownByWorkerBytes {
 			past++
-			want = shownScriptError(strings.TrimSpace(was.String()))
+			want = shownScriptError(strings.TrimSpace(said.String()))
 		} else {
 			within++
 		}

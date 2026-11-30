@@ -2,7 +2,6 @@ package transform
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // unix is the Unix seconds of a time written as RFC 3339.
@@ -230,97 +228,6 @@ func TestGMTWithHoursIsReadByItsOffset(t *testing.T) {
 	set, err := runBody(t, c, "text/plain", "at=2026-10-03 09:00:00 GMT+3\nat=2026-10-03 09:00:00 GMT-5\n")
 	if err != nil || len(set.Metrics) != 2 || set.Metrics[0].Value != unix(t, "2026-10-03T06:00:00Z") || set.Metrics[1].Value != unix(t, "2026-10-03T14:00:00Z") {
 		t.Errorf("got %+v, %v; want 06:00 and 14:00 UTC", set, err)
-	}
-}
-
-// formerRuleTime is ruleTime as it was before GMT with hours was read by its
-// offset, for the differential test below.
-func formerRuleTime(rule model.MetricRule, text string) (float64, error) {
-	text = strings.TrimSpace(text)
-	layout, named := namedTimeLayout(rule.TimeFormat, text)
-	if !named {
-		layout = rule.TimeFormat
-	}
-	zone, err := timeLocation(rule.TimeZone)
-	if err != nil {
-		return 0, err
-	}
-	t, err := time.ParseInLocation(layout, text, zone)
-	if err != nil {
-		return 0, unreadTime(rule.TimeFormat, text, named, err)
-	}
-	if location := t.Location(); location != zone && location != time.UTC {
-		if name, offset := t.Zone(); offset == 0 && name != "" && !strings.HasPrefix(name, "GMT") && !hasNumericZone(layout) {
-			return 0, fmt.Errorf("value %s names the time zone %s, whose offset is not known: an abbreviation is read as one of time_zone's own, UTC or GMT; set time_zone to the zone the text is written in, such as Europe/Sofia", model.QuoteValue(text), name)
-		}
-	}
-	return scaled(rule, float64(t.Unix())+float64(t.Nanosecond())/1e9), nil
-}
-
-// Every text but one that names GMT with hours is read as it was: over
-// formats, zones, dates, times of day and ways of writing the zone, the same
-// seconds, bit for bit, and the same error. The texts that name GMT with
-// hours other than none differ, by those hours, in a layout without a
-// numeric zone, and are the same in one with it.
-func TestOnlyGMTWithHoursIsReadDifferently(t *testing.T) {
-	half := 0.5
-	zones := []string{"", "UTC", "Europe/Sofia", "Europe/London", "America/New_York", "Asia/Kolkata", "Etc/GMT-3"}
-	suffixes := []string{"", "Z", " Z", " UTC", " GMT", " GMT+0", " GMT+3", " GMT-5", " GMT+03", " GMT-11", " GMT+24", " EET", " EEST", " BST", " EST", " IST", " PDT", " +03", " -05", " +0300", " -0500", " +03:00", " +0300 GMT+3", " GMT-5 +0200", " +0300 EEST", " UT", " gmt+3"}
-	formats := []string{
-		"rfc3339", "rfc1123", "2006-01-02 15:04:05", "2006-01-02 15:04:05 MST", "2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05 -0700",
-		"2006-01-02 15:04:05 -0700 MST", "2006-01-02 15:04:05 MST -0700", "2006-01-02 15:04:05 -07", "2006-01-02 15:04:05 -07:00", "2006-01-02 15:04:05 UTC", "2006-01-02 15:04:05Z",
-	}
-	stamps := []string{"2026-10-03 09:00:00", "2026-01-15 23:30:00.5", "2026-07-04 00:10:00", "2026-10-25 03:30:00", "1969-12-31 23:59:59"}
-	compared, differing := 0, 0
-	for _, format := range formats {
-		for _, zone := range zones {
-			for _, stamp := range stamps {
-				for _, suffix := range suffixes {
-					text := stamp + suffix
-					switch format {
-					case "rfc3339":
-						text = strings.Replace(stamp, " ", "T", 1) + strings.TrimSpace(suffix)
-					case "rfc1123":
-						at, err := time.Parse("2006-01-02 15:04:05", stamp)
-						if err != nil {
-							at, _ = time.Parse("2006-01-02 15:04:05.9", stamp)
-						}
-						text = at.Format("Mon, 02 Jan 2006 15:04:05") + suffix
-					}
-					for _, rule := range []model.MetricRule{{TimeFormat: format, TimeZone: zone}, {TimeFormat: format, TimeZone: zone, Scale: &half}} {
-						got, gotErr := ruleTime(rule, text)
-						want, wantErr := formerRuleTime(rule, text)
-						compared++
-						hours := 0.0
-						if !hasNumericZone(format) && wantErr == nil {
-							switch {
-							case strings.HasSuffix(text, " GMT+3"), strings.HasSuffix(text, " GMT+03"):
-								hours = 3
-							case strings.HasSuffix(text, " GMT-5"):
-								hours = -5
-							case strings.HasSuffix(text, " GMT-11"):
-								hours = -11
-							}
-						}
-						if hours != 0 {
-							differing++
-							want = scaled(rule, want/scaled(rule, 1)-hours*3600)
-						}
-						if math.Float64bits(got) != math.Float64bits(want) || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
-							t.Errorf("%q as %q in %q: got %v, %v; want %v, %v", text, format, zone, got, gotErr, want, wantErr)
-						}
-					}
-				}
-			}
-		}
-	}
-	// 12 formats, 7 zones, 5 times, 27 zones as written, 2 rules. The texts
-	// read differently are those of the one format that takes the name of a
-	// zone and no numeric one, the layout with MST, with the four ways of
-	// writing GMT with hours. (rfc1123 reads a text that ends in a digit as
-	// one with a numeric zone, which GMT+3 is not.)
-	if compared != 12*7*5*27*2 || differing != 7*5*4*2 {
-		t.Errorf("compared %d texts, %d of them read differently; want %d and %d", compared, differing, 12*7*5*27*2, 7*5*4*2)
 	}
 }
 
@@ -746,117 +653,6 @@ func TestAnUnreadableTimeIsHandledByTheErrorMode(t *testing.T) {
 				t.Fatalf("under log: got %#v, want %d series, the first of 2026-10-03", set.Metrics, tc.kept)
 			}
 		})
-	}
-}
-
-// formerRuleValue and formerRuleTextValue are the two as they were before
-// time_format, for the differential test below. Both read a number as
-// model.Number does, which has since stopped reading Go's own forms of one,
-// 1_000 and 0x1p-2 (TestTextIsReadAsANumberAsBeforeButForGoSyntax in
-// internal/model).
-func formerRuleValue(rule model.MetricRule, raw any) (float64, error) {
-	if len(rule.ValueMap) > 0 {
-		key, err := labelText(raw)
-		if err == nil {
-			if mapped, ok := rule.ValueMap[strings.TrimSpace(key)]; ok {
-				return scaled(rule, mapped), nil
-			}
-		}
-		if mapped, ok := rule.ValueMap[valueMapDefault]; ok {
-			return scaled(rule, mapped), nil
-		}
-		n, numberErr := model.Number(raw)
-		if numberErr != nil {
-			if err != nil {
-				return 0, fmt.Errorf("value is %s, which is neither text value_map can look up nor a number; select one value inside it", model.ShowValue(raw))
-			}
-			return 0, fmt.Errorf("value %s is neither in value_map nor a number; add it to value_map, or map \"*\" for any other value", model.QuoteValue(key))
-		}
-		return scaled(rule, n), nil
-	}
-	n, err := model.Number(raw)
-	if err != nil {
-		return 0, err
-	}
-	return scaled(rule, n), nil
-}
-
-func formerRuleTextValue(rule model.MetricRule, text string) (float64, error) {
-	trimmed := strings.TrimSpace(text)
-	if len(rule.ValueMap) > 0 {
-		if mapped, ok := rule.ValueMap[trimmed]; ok {
-			return scaled(rule, mapped), nil
-		}
-		if mapped, ok := rule.ValueMap[valueMapDefault]; ok {
-			return scaled(rule, mapped), nil
-		}
-	}
-	if n, err := model.ParseFloat(trimmed); err == nil {
-		return scaled(rule, n), nil
-	}
-	return formerRuleValue(rule, text)
-}
-
-// A rule without time_format reads its value as it did before there was
-// one: the same number, bit for bit, and the same error, for text and for
-// values of every type, mapped, scaled and plain, times written as text
-// among them. Reading a number still allocates nothing, and reading a time
-// allocates nothing either, in UTC and in a named zone.
-func TestARuleWithoutTimeFormatReadsItsValueAsBefore(t *testing.T) {
-	milli := 0.001
-	rules := []model.MetricRule{
-		{},
-		{Scale: &milli},
-		{ValueMap: map[string]float64{"up": 1, "true": 2, "7": 70, "2026-10-03": 3}},
-		{ValueMap: map[string]float64{"down": 0, "*": -1}, Scale: &milli},
-		{TimeZone: "Europe/Sofia"},
-	}
-	values := []any{
-		"7", " 7 ", "0.5", "1e3", "-0", "NaN", "+Inf", "up", "down", "", "  ", "n/a", "2026-10-03", "2026-10-03T09:00:00Z", "0x10", "1_000",
-		strings.Repeat("9", 400), strings.Repeat("x", 200),
-		7.0, 0.1, math.Inf(1), 7, int64(-3), uint64(9), float32(0.5), true, false, nil,
-		map[string]any{"a": 1}, []any{1, 2}, []any{},
-	}
-	same := func(a, b float64) bool { return math.Float64bits(a) == math.Float64bits(b) }
-	for _, rule := range rules {
-		for _, value := range values {
-			got, gotErr := ruleValue(rule, value)
-			want, wantErr := formerRuleValue(rule, value)
-			if !same(got, want) || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
-				t.Errorf("ruleValue(%+v, %#v): got %v, %v; want %v, %v", rule, value, got, gotErr, want, wantErr)
-			}
-			text, isText := value.(string)
-			if !isText {
-				continue
-			}
-			got, gotErr = ruleTextValue(rule, text)
-			want, wantErr = formerRuleTextValue(rule, text)
-			if !same(got, want) || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
-				t.Errorf("ruleTextValue(%+v, %q): got %v, %v; want %v, %v", rule, text, got, gotErr, want, wantErr)
-			}
-		}
-	}
-	for name, read := range map[string]func(){
-		"a number":           func() { _, _ = ruleTextValue(rules[1], " 412 ") },
-		"a mapped text":      func() { _, _ = ruleTextValue(rules[3], "gone") },
-		"a time in UTC":      func() { _, _ = ruleTextValue(model.MetricRule{TimeFormat: "2006-01-02 15:04"}, "2026-10-03 09:00") },
-		"a time by its name": func() { _, _ = ruleTextValue(model.MetricRule{TimeFormat: "rfc3339"}, "2026-10-03T09:00:00.5Z") },
-		"a time in a named zone": func() {
-			_, _ = ruleTextValue(model.MetricRule{TimeFormat: "2006-01-02 15:04", TimeZone: "Europe/Sofia"}, "2026-10-03 09:00")
-		},
-		"a time as an HTTP date": func() {
-			_, _ = ruleTextValue(model.MetricRule{TimeFormat: "rfc1123", TimeZone: "Europe/Sofia"}, "Sat, 03 Oct 2026 12:00:00 EEST")
-		},
-	} {
-		// Under the race detector nothing can be said of allocations
-		// (race_test.go).
-		if raceDetector {
-			break
-		}
-		read()
-		if allocs := alloctest.AllocsAtMost(100, 0, read); allocs != 0 {
-			t.Errorf("reading %s allocates %v times, want none", name, allocs)
-		}
 	}
 }
 

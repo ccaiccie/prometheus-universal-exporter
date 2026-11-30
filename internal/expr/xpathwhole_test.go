@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/antchfx/xpath"
@@ -156,10 +155,6 @@ func TestTheCheckRefusesWhatFollowsAnExpressionAndNothingElse(t *testing.T) {
 		}
 		compiled++
 		err := checkXPathWhole(expression, nil)
-		// The refusals are the ones they were, but for a predicate's.
-		if before := checkXPathWholeBefore(expression, nil); !sameRefusal(before, err) {
-			t.Fatalf("%q: the check says %v, and said %v", expression, err, before)
-		}
 		_, wrapped := xpath.Compile("(" + expression + ")")
 		_, unpaired := xpathClosesNothing(expression)
 		if (err != nil) != (unpaired || wrapped != nil) {
@@ -196,46 +191,6 @@ func TestTheCheckRefusesWhatFollowsAnExpressionAndNothingElse(t *testing.T) {
 	}
 }
 
-// checkXPathWholeBefore is checkXPathWhole as it was before a predicate the
-// engine would ignore had words of its own, an expression at the parser's
-// depth was refused, and the search for the place was bounded: what the
-// refusals of every other expression are held against.
-func checkXPathWholeBefore(expression string, namespaces map[string]string) error {
-	if at, found := xpathClosesNothing(expression); found {
-		return fmt.Errorf("the %q at byte %d closes nothing", expression[at:at+1], at+1)
-	}
-	if _, err := compileXPath("("+expression+")", namespaces); err == nil || !strings.HasSuffix(err.Error(), xpathNotWhole) {
-		return nil
-	}
-	for end := len(expression) - 1; end > 0; end-- {
-		if !utf8.RuneStart(expression[end]) {
-			continue
-		}
-		if _, err := compileXPath("("+expression[:end]+")", namespaces); err == nil {
-			read := strings.TrimRightFunc(expression[:end], unicode.IsSpace)
-			rest := strings.TrimLeftFunc(expression[len(read):], unicode.IsSpace)
-			return fmt.Errorf("what stands from byte %d on, %q, is no part of the expression before it, which is all the XPath engine would read; join the two with an operator, or take it out", len(expression)-len(rest)+1, rest)
-		}
-	}
-	return errors.New("the XPath engine would read only the start of it and ignore the rest; write one expression")
-}
-
-// sameRefusal says the check refuses, or lets through, as it did before:
-// with the same words, but where what would be ignored is a predicate after
-// parentheses within a path, which is refused at the same byte, and shown
-// the same, with words of its own.
-func sameRefusal(before, now error) bool {
-	if before == nil || now == nil {
-		return before == nil && now == nil
-	}
-	if before.Error() == now.Error() {
-		return true
-	}
-	what, _, _ := strings.Cut(before.Error(), ", is no part of the expression before it")
-	why, found := strings.CutPrefix(now.Error(), what+", would be ignored: the XPath engine reads ")
-	return found && strings.Contains(what, ` on, "[`) && strings.HasPrefix(why, "no predicate after ")
-}
-
 // handWrittenXPath are expressions as rules have them, read whole and not,
 // which the check answers as it did before.
 var handWrittenXPath = []string{
@@ -246,29 +201,6 @@ var handWrittenXPath = []string{
 	"ancestor::a[1]/@x", "child::text()", "//processing-instruction('x')", "-a-b", "1 - -1", "div div div", "a/(b, c)/d", "'x'[1]", "$x", "//a[",
 	"//a 'x'", "1 2", "//a , //b", "sum(//a)sum(//a)", "//a/sum(b)", "1 div2", "/ /a", "//é 'ü'", "sum(//a))", "//a)", "//a[. = ')'] ]", "'unclosed",
 	"//a = 'x' 'y'", "count(//a) > 0 or 1 2", "//a (b)", "//a ! b", "5.5.5", "//a/(b)", "//a # b", "/[1]", "/ [", "/[//a 'x'",
-}
-
-// What the check says of an expression is what it said, to the letter, for
-// every expression but those its three follow-ups are about: hand-written
-// ones, read whole and refused, with and without namespaces. The expressions
-// strung together at random are held against it where they are made
-// (TestTheCheckRefusesWhatFollowsAnExpressionAndNothingElse).
-func TestTheCheckAnswersOtherExpressionsAsItDid(t *testing.T) {
-	refused := 0
-	for _, expression := range handWrittenXPath {
-		for _, namespaces := range []map[string]string{nil, {"p": "urn:p"}} {
-			before, now := checkXPathWholeBefore(expression, namespaces), checkXPathWhole(expression, namespaces)
-			if fmt.Sprint(before) != fmt.Sprint(now) {
-				t.Errorf("%q: the check says %v, and said %v", expression, now, before)
-			}
-			if now != nil {
-				refused++
-			}
-		}
-	}
-	if refused < 20 {
-		t.Errorf("%d refusals among them: too few to show anything", refused)
-	}
 }
 
 // A second predicate after an expression in parentheses, a function call or

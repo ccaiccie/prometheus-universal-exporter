@@ -177,3 +177,14 @@ func TestAPythonRuleNamesASeriesAndItsLabelsCutOne(t *testing.T) {
 		}
 	}
 }
+
+// What the load says of each key a python rule does not take, after the
+// collector and the metric.
+const (
+	pythonRuleType        = `sets type, which a python rule does not take: the script gives each of its series its type, with metric(..., type="counter"), and a series is a gauge when it gives none; say the type in the script and leave type out of the rule`
+	pythonRuleDescription = `sets description, which a python rule does not take: the script gives each of its series its help text, with metric(..., help="..."), and a series has none when it gives none; say the help in the script and leave description out of the rule`
+	pythonRuleRequired    = `sets required, which a python rule does not take: the rule makes no series, so it has no value to miss; a script that cannot do without something fails the scrape itself, with fail("..."), so say it in the script and leave required out of the rule`
+	pythonRuleErrorMode   = `sets error_mode, which a python rule does not take: the rule makes no series, so it has no failure to handle; a script fails the scrape itself, with fail("..."), and error_handling.on_transform_error says what the collector does then, so leave error_mode out of the rule`
+	pythonRuleName        = `has no name, which a python rule needs: the rule makes no series and only names one of the script's, whose labels it cuts with truncate: true and which a debug probe's report lists when the script made none; write the name the script gives the series, as in metric("up", ...), or take the rule out`
+	pythonRuleLabel       = `does not set truncate: true, which is all a python rule's label does: it names a label of the script's series to cut to limits.max_label_value_length, and its expression is not read; the script sets the labels of its series itself, with metric(..., labels={...}), so set truncate: true on the label or take it out`
+)

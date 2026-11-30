@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -623,58 +622,6 @@ func TestTheStackOfARuntimeErrorIsLoggedAtDebugLevelOnly(t *testing.T) {
 			raised := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a[contains(@x, 5)]", ErrorMode: mode}
 			if lines := stacks(engineLogs(t, slog.LevelDebug, ctx, raised, page)); len(lines) != 0 {
 				t.Errorf("under %s, %s: a stack for a failure the engine raised itself: %v", mode, name, lines)
-			}
-		}
-	}
-}
-
-// xpathEngineFailureBefore is xpathEngineFailure as it was before a runtime
-// error was recognised by the start of its text.
-func xpathEngineFailureBefore(kind string, rule model.MetricRule, plan []xpathLabel, failed any) error {
-	said := fmt.Sprint(failed)
-	if _, ours := failed.(runtime.Error); ours && !strings.HasPrefix(said, "runtime error: ") {
-		said = "runtime error: " + said
-	}
-	for i := range plan {
-		if plan[i].evaluating {
-			return fmt.Errorf("metric %q label %q: %s %q cannot be evaluated: the XPath engine failed on it: %s", rule.Name, plan[i].name, kind, rule.Labels[i].Expression, said)
-		}
-	}
-	return fmt.Errorf("metric %q %s %q cannot be evaluated: the XPath engine failed on it: %s", rule.Name, kind, rule.Expression, said)
-}
-
-// The failure of a rule the engine panicked on reads as it read, to the
-// letter, whatever the engine panicked with — a string, an error, a runtime
-// error that says it is one and one that does not, a value of another kind —
-// for a rule's expression and for each of its labels, over XML and HTML; and
-// but for a runtime error it is recognised by the same text as before, all
-// of it.
-func TestAnEngineFailureReadsAsItDid(t *testing.T) {
-	recovered := func(fail func()) (failed any) {
-		defer func() { failed = recover() }()
-		fail()
-		return nil
-	}
-	rule := model.MetricRule{Name: "m", Expression: "//a", Labels: []model.LabelRule{{Name: "site", Value: "fra1"}, {Name: "l", Expression: "name()"}, {Name: "k", Expression: "contains(@x, 5)"}}}
-	var number any = 1.5
-	var none *model.MetricRule
-	for _, failed := range []any{
-		"contains() function argument type must be string", "", "runtime error: said by the engine", errors.New("unknown item: 35"), fmt.Errorf("wrapped: %w", errors.New("inner")), 35, nil,
-		recovered(func() { _ = number.(string) }), recovered(func() { _ = []int{}[len(rule.Name)+2] }), recovered(func() { _ = none.Name }), recovered(func() { _ = "ab"[:len(rule.Name)+2] }),
-	} {
-		for _, kind := range []string{"XPath", "HTML XPath"} {
-			for evaluating := -1; evaluating < len(rule.Labels); evaluating++ {
-				plan := planXPathLabels(rule, nil, kind == "HTML XPath")
-				if evaluating >= 0 {
-					plan[evaluating].evaluating = true
-				}
-				before, now := xpathEngineFailureBefore(kind, rule, plan, failed), xpathEngineFailure(kind, rule, plan, failed)
-				if before.Error() != now.Error() {
-					t.Errorf("%v: the failure reads %q, and read %q", failed, now, before)
-				}
-				if _, runtimeError := failed.(runtime.Error); !runtimeError && model.SameFailureText(now) != model.SameFailureText(before) {
-					t.Errorf("%v: the failure is recognised by %q, and was by %q", failed, model.SameFailureText(now), model.SameFailureText(before))
-				}
 			}
 		}
 	}

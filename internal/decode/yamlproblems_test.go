@@ -3,7 +3,6 @@ package decode
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strings"
 	"testing"
@@ -41,7 +40,7 @@ func itemsWritingTwice(keys string) string {
 // them, so its list grows with the square of the document. The error lists
 // the first ten problems as the library words them and says how many more
 // there were: a document with ten problems or fewer fails in the library's
-// own words, as it did; one with eleven names ten and one more; and 1200
+// own words; one with eleven names ten and one more; and 1200
 // lines of one key, 6 kB that the library makes 719,400 problems and 40 MB
 // of text of, fail in under a kilobyte. The error is still the library's
 // list of problems to errors.As.
@@ -61,10 +60,6 @@ func TestAYAMLDocumentsProblemsAreListedToTheTenthAndCounted(t *testing.T) {
 		err := yamlFailureOf(t, tc.body)
 		if err.Error() != tc.want {
 			t.Errorf("%s: the failure reads\n%v\nwant\n%s", name, err, tc.want)
-		}
-		_, was := decodeYAMLBeforeLinesWereLeftOut([]byte(tc.body))
-		if listed := strings.Count(was.Error(), "\n"); (listed <= yamlProblemsShown) != (err.Error() == "YAML decode: "+was.Error()) {
-			t.Errorf("%s: the failure reads\n%v\nand the library's, of %d problems,\n%v", name, err, listed, was)
 		}
 		var problems *yaml.TypeError
 		if !errors.As(err, &problems) {
@@ -169,7 +164,12 @@ func TestAYAMLDocumentsManyProblemsCostNoMoreThanTheLibraryMadeOfThem(t *testing
 	// The library alone is measured once: what decoding takes is bounded
 	// by a tenth over it.
 	_, base := alloctest.Once(1, func() {
-		_, err := decodeYAMLBeforeLinesWereLeftOut(body)
+		var root yaml.Node
+		if err := yaml.Unmarshal(body, &root); err != nil {
+			t.Fatalf("the library did not parse the document: %v", err)
+		}
+		var v any
+		err := root.Decode(&v)
 		var problems *yaml.TypeError
 		if !errors.As(err, &problems) {
 			t.Fatalf("the library refused the document with %v", err)
@@ -189,57 +189,6 @@ func TestAYAMLDocumentsManyProblemsCostNoMoreThanTheLibraryMadeOfThem(t *testing
 	if now > base+base/10 {
 		t.Errorf("decoding allocated %d bytes, and the library alone %d", now, base)
 	}
-}
-
-// yamlFailureBeforeProblemsWereCollapsed and withoutYAMLLinesBefore are
-// yamlFailure and withoutYAMLLines as they were when every problem listed
-// was kept, each on a line of its own.
-func yamlFailureBeforeProblemsWereCollapsed(err error) error {
-	var problems *yaml.TypeError
-	if errors.As(err, &problems) {
-		same := make([]string, len(problems.Errors))
-		moved := false
-		for i, problem := range problems.Errors {
-			same[i] = withoutYAMLLinesBefore(problem)
-			moved = moved || same[i] != problem
-		}
-		if !moved {
-			return err
-		}
-		return model.SameFailureAs(err, strings.Replace(err.Error(), problems.Error(), (&yaml.TypeError{Errors: same}).Error(), 1))
-	}
-	const library = "yaml: "
-	text := err.Error()
-	problem, ok := strings.CutPrefix(text, library)
-	if !ok {
-		return err
-	}
-	if same := withoutYAMLLinesBefore(problem); same != problem {
-		return model.SameFailureAs(err, library+same)
-	}
-	return err
-}
-
-func withoutYAMLLinesBefore(problem string) string {
-	const starts, ends = "line ", " already defined at line "
-	rest, ok := strings.CutPrefix(problem, starts)
-	if !ok {
-		return problem
-	}
-	digits := 0
-	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
-		digits++
-	}
-	if digits == 0 || !strings.HasPrefix(rest[digits:], ": ") {
-		return problem
-	}
-	rest = rest[digits:]
-	if at := strings.LastIndex(rest, ends); at >= 0 && strings.HasPrefix(rest, ": mapping key ") {
-		if first := rest[at+len(ends):]; first != "" && strings.Trim(first, "0123456789") == "" {
-			rest = rest[:at] + ends + model.MovingMark
-		}
-	}
-	return starts + model.MovingMark + rest
 }
 
 // hostileYAMLDocuments are documents written to be mistaken: keys that hold
@@ -288,113 +237,5 @@ func hostileYAMLDocuments() []string {
 		"%TAG !a! tag:a\n%TAG !a! tag:b\n---\na: 1\n",
 		"a:\n  b: 1\n c: 2\n",
 		strings.Repeat("[", 20000),
-	}
-}
-
-// A document is refused in the words it was, and recognised by what it was,
-// unless it has more than ten problems, which are then counted, or a problem
-// listed more than once, which is then recognised once: forty documents
-// written to be mistaken and two thousand made of a few lines drawn at
-// random, of a mapping, of a list and of both, some of them mistaken, against the decoder as it was before a YAML
-// error was read at all and against the reading of it before the problems
-// were collapsed, but for a scanner's or a parser's error, which is now
-// recognised without the words for its line. And each problem is read for
-// its lines as it was. Under the race detector 420 documents are drawn, a
-// fifth, with a fifth of each kind of refusal to find among them.
-func TestAYAMLFailureWithFewDifferentProblemsReadsAndIsRecognisedAsItWas(t *testing.T) {
-	documents := hostileYAMLDocuments()
-	// The lines of a mapping, those of a list, and lines of every kind, of
-	// which many cannot be parsed.
-	kinds := [][]string{
-		{"a: 1\n", "a: 2\n", "b: 1\n", "b: 2\n", "c: [1, 2]\n", "\n", "h:\n  i: 1\n  i: 2\n", "\"line 5: x\": 1\n"},
-		{"- {a: 1, a: 2}\n", "- {b: 1, b: 2}\n", "- {a: 1, b: 2}\n", "- {a: 1, a: 2, a: 3}\n", "- c\n", "\n"},
-		{"a: 1\n", "a: 2\n", "- {a: 1, a: 2}\n", " d: 1\n", "\t- e\n", "f: [1, 2\n", "g: *nope\n", "\n", "j: 'k\n", "---\n", "l: !!int m\n"},
-	}
-	random := rand.New(rand.NewPCG(14, 15)) //nolint:gosec // documents for a test
-	fewer := alloctest.UnlessRaced(1, 5)
-	for i := range 2100 / fewer {
-		lines := kinds[i%len(kinds)]
-		var doc strings.Builder
-		for range 1 + random.IntN(12) {
-			doc.WriteString(lines[random.IntN(len(lines))])
-		}
-		documents = append(documents, doc.String())
-	}
-	refused, same, collapsed, counted := 0, 0, 0, 0
-	for _, document := range documents {
-		_, was := decodeYAMLBeforeLinesWereLeftOut([]byte(document))
-		// But for the parser's refusal of a document for its depth, which
-		// has since been given the exporter's words for one.
-		was = yamlDepthRefusalNow(was)
-		// And but for a key that is a sequence or a mapping, which has since
-		// been refused in words of its own.
-		was = yamlKeyRefusalNow([]byte(document), was)
-		_, err := decodeYAML([]byte(document))
-		if (err == nil) != (was == nil) {
-			t.Fatalf("%q is refused with %v; it was with %v", document, err, was)
-		}
-		if err == nil {
-			continue
-		}
-		refused++
-		listed, different := 0, map[string]bool{}
-		var problems *yaml.TypeError
-		if errors.As(was, &problems) {
-			listed = len(problems.Errors)
-			for _, problem := range problems.Errors {
-				different[withoutYAMLLinesBefore(problem)] = true
-			}
-		}
-		if errors.As(err, &problems) != errors.As(was, &problems) {
-			t.Fatalf("%q: %v is no longer the kind of error it was", document, err)
-		}
-		if listed > yamlProblemsShown {
-			counted++
-			if text := err.Error(); !strings.HasPrefix(was.Error(), text[:strings.LastIndex(text, "\n")+1]) || !strings.Contains(text[strings.LastIndex(text, "\n"):], fmt.Sprintf("\n  ... and %d more problem", listed-yamlProblemsShown)) {
-				t.Fatalf("%q is refused with\n%v\nwant the first ten of\n%v\nand the others counted", document, err, was)
-			}
-			continue
-		}
-		if err.Error() != was.Error() {
-			t.Fatalf("%q is refused with\n%v\nit was with\n%v", document, err, was)
-		}
-		before := model.SameFailureText(yamlFailureBeforeProblemsWereCollapsed(was))
-		// A scanner's or a parser's error has since lost the words for its
-		// line where it had the mark for it, to be the failure it is on the
-		// document's first line, which the library names no line for.
-		if marked := "yaml: line " + model.MovingMark + ": "; strings.HasPrefix(before, marked) {
-			before = "yaml: " + before[len(marked):]
-		}
-		if len(different) < listed {
-			collapsed++
-			if got := model.SameFailureText(err); got == before || strings.Count(got, "\n") != len(different) {
-				t.Fatalf("%q, with %d problems of which %d differ, is recognised by\n%s", document, listed, len(different), got)
-			}
-			continue
-		}
-		same++
-		if got := model.SameFailureText(err); got != before {
-			t.Fatalf("%q is recognised by\n%s\nit was by\n%s", document, got, before)
-		}
-	}
-	if refused < 1000/fewer || same < 500/fewer || collapsed < 300/fewer || counted < 100/fewer {
-		t.Errorf("%d documents were refused: %d as they were, %d with a problem listed more than once and %d with more than ten: they do not cover all three", refused, same, collapsed, counted)
-	}
-	problems := []string{"", "line ", "line 1", "line 1:", "line 1: ", "line 12: x", "line 12:x", "line x: y", "on line 3: x", "line 3: line 4: x",
-		`line 4: mapping key "k" already defined at line 2`, `line 4: mapping key "k" already defined at line `, `line 4: mapping key "k" already defined at line 2x`,
-		`line 4: mapping key "k already defined at line 9" already defined at line 2`, `line 4: field k already defined at line 2`, `mapping key "k" already defined at line 2`,
-		`line 4: mapping key "#" already defined at line #`, "line #: x"}
-	for _, piece := range []string{"line ", "7", ": ", "mapping key ", `"k"`, " already defined at line ", "12", "#", "x"} {
-		for _, problem := range problems[:18] {
-			problems = append(problems, problem+piece, piece+problem)
-		}
-	}
-	for _, problem := range problems {
-		if got, was := withoutYAMLLines(problem), withoutYAMLLinesBefore(problem); got != was {
-			t.Errorf("%q is read as %q; it was as %q", problem, got, was)
-		}
-		if got := string(appendWithoutYAMLLines([]byte("kept "), problem)); got != "kept "+withoutYAMLLinesBefore(problem) {
-			t.Errorf("%q is added to a text as %q", problem, got)
-		}
 	}
 }

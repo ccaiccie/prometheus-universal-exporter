@@ -4,16 +4,14 @@ package exporter
 // are told from every other by, where points wait for an export, among the
 // resources of one, and where the start times of cumulative series are kept.
 //
-// A key was its parts joined, a NUL and an = between them, and the parts
-// are a target's and the operator's: a label's value, a resource's service
-// name and its attributes' names and values may hold both. The tests here
-// keep the old keys as an oracle (oldOTLPResourceKey, oldOTLPSeriesKey) and
-// an export made with them (otlpKeyModel), and hold the export to it
-// wherever no two subjects shared an old key, and to an export whose keys
-// are each subject's own wherever two did.
+// A key was its parts joined, a NUL and an = between them (keySubject.join),
+// and the parts are a target's and the operator's: a label's value, a
+// resource's service name and its attributes' names and values may hold
+// both. The tests here hold every subject to a key of its own, and the
+// export to one whose keys are each subject's own (otlpKeyModel) where two
+// subjects are joined alike.
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -26,7 +24,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,48 +33,31 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
-// oldOTLPResourceKey is a resource's key as it was made: the service name,
-// and a NUL, the name, = and the value of each attribute.
-func oldOTLPResourceKey(r otlpResourceIdentity) string {
+// seriesJoin and resourceJoin are the joins of a series' parts and of a
+// resource's (keySubject.join).
+func seriesJoin(m model.Metric) string {
+	return keySubject{head: []string{m.Name, string(m.Type)}, pairs: m.Labels}.join()
+}
+
+func resourceJoin(r otlpResourceIdentity) string {
+	return keySubject{head: []string{r.ServiceName}, pairs: r.Attributes}.join()
+}
+
+// join is the subject's parts joined as a key reads back (readOTLPKey): the
+// head's parts with a NUL between them, and a NUL, the name, = and the value
+// of each pair.
+func (s keySubject) join() string {
 	var b strings.Builder
-	b.WriteString(r.ServiceName)
-	for _, name := range model.SortedKeys(r.Attributes) {
+	b.WriteString(strings.Join(s.head, "\x00"))
+	for _, name := range model.SortedKeys(s.pairs) {
 		b.WriteByte(0)
 		b.WriteString(name)
 		b.WriteByte('=')
-		b.WriteString(r.Attributes[name])
+		b.WriteString(s.pairs[name])
 	}
 	return b.String()
-}
-
-// oldOTLPSeriesKey is a series' key as it was made: the name, a NUL, the
-// type, and a NUL, the name, = and the value of each label.
-func oldOTLPSeriesKey(metric model.Metric) string {
-	keys := make([]string, 0, len(metric.Labels))
-	for key := range metric.Labels {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	var b strings.Builder
-	b.WriteString(metric.Name)
-	b.WriteByte(0)
-	b.WriteString(string(metric.Type))
-	for _, key := range keys {
-		b.WriteByte(0)
-		b.WriteString(key)
-		b.WriteByte('=')
-		b.WriteString(metric.Labels[key])
-	}
-	return b.String()
-}
-
-// oldOTLPStartKey is the key a series' start time was kept under: its
-// resource's key, a NUL, and its own.
-func oldOTLPStartKey(resource string, m model.Metric) string {
-	return resource + "\x00" + oldOTLPSeriesKey(m)
 }
 
 // sameSubject is what a subject is in a test, with nothing joined: every
@@ -172,14 +152,6 @@ type keySubject struct {
 func (s keySubject) key() string    { return otlpKey("", s.pairs, s.head...) }
 func (s keySubject) String() string { return sameSubject(s.pairs, s.head...) }
 
-// old is the subject's key as it was made.
-func (s keySubject) old() string {
-	if len(s.head) == 1 {
-		return oldOTLPResourceKey(otlpResourceIdentity{ServiceName: s.head[0], Attributes: s.pairs})
-	}
-	return oldOTLPSeriesKey(model.Metric{Name: s.head[0], Type: model.MetricType(s.head[1]), Labels: s.pairs})
-}
-
 // joinedAlike is another subject whose parts were joined to the bytes s's
 // were, by one of three rules, and false when the rule makes none of s: the
 // first two pairs as one, whose value holds what was between them; the
@@ -240,11 +212,11 @@ func keySubjects(n int) []keySubject {
 // bytes the parts are joined with and a key's own 0x01 and two NULs, bytes
 // that are no UTF-8, nothing, more bytes than one byte of a length counts —
 // so no two subjects have one key: over generated resources and series,
-// thousands of which were joined to the bytes another was and had its key.
-// The join a key is read back to is the old key itself.
+// thousands of which were joined to the bytes another was. The join a key is
+// read back to is its parts joined (keySubject.join).
 func TestAnOTLPKeyIsReadBackToItsParts(t *testing.T) {
 	subjects := keySubjects(alloctest.UnlessRaced(40000, 4000))
-	keys, old := map[string]string{}, map[string]string{}
+	keys, joins := map[string]string{}, map[string]string{}
 	shared := 0
 	for _, s := range subjects {
 		key := s.key()
@@ -259,25 +231,25 @@ func TestAnOTLPKeyIsReadBackToItsParts(t *testing.T) {
 		if !slices.Equal(parts, want) {
 			t.Fatalf("the key %q of %s is read back as %q", key, s, parts)
 		}
-		if join != s.old() {
-			t.Fatalf("the key %q of %s is of the join %q, and its old key was %q", key, s, join, s.old())
+		if join != s.join() {
+			t.Fatalf("the key %q of %s is of the join %q, want %q", key, s, join, s.join())
 		}
 		if other, taken := keys[key]; taken && other != s.String() {
 			t.Fatalf("%s and %s have the one key %q", other, s, key)
 		}
 		keys[key] = s.String()
-		if other, taken := old[s.old()]; taken && other != s.String() {
+		if other, taken := joins[s.join()]; taken && other != s.String() {
 			shared++
 		}
-		old[s.old()] = s.String()
+		joins[s.join()] = s.String()
 	}
 	if floor := len(subjects) / 8; shared < floor {
-		t.Errorf("%d of %d subjects had the old key of another, want at least %d for the test to be of them", shared, len(subjects), floor)
+		t.Errorf("%d of %d subjects are joined to the bytes of another, want at least %d for the test to be of them", shared, len(subjects), floor)
 	}
 }
 
-// The subjects that had one key, each pair with what went wrong for it, have
-// a key each: two series of a resource, two resources, and two series of two
+// The subjects whose parts join to the same bytes, each pair with what went
+// wrong for it while a key was the join, have a key each: two series of a resource, two resources, and two series of two
 // resources where their start times are kept.
 func TestSubjectsOfTheOTLPExportThatHadOneKeyHaveTheirOwn(t *testing.T) {
 	series := func(name string, labels map[string]string) model.Metric {
@@ -289,9 +261,6 @@ func TestSubjectsOfTheOTLPExportThatHadOneKeyHaveTheirOwn(t *testing.T) {
 		"a name that holds the type and a label": {series("m\x00counter\x00a=1", nil), series("m", map[string]string{"a": "1\x00counter"})},
 		"a label's name that holds an =":         {series("m", map[string]string{"a=b": "c"}), series("m", map[string]string{"a": "b=c"})},
 	} {
-		if a, b := oldOTLPSeriesKey(pair[0]), oldOTLPSeriesKey(pair[1]); a != b {
-			t.Errorf("%s: the two series had the keys %q and %q, and the test is of two that had one", name, a, b)
-		}
 		if a, b := otlpMetricKey(pair[0]), otlpMetricKey(pair[1]); a == b {
 			t.Errorf("%s: the two series have the one key %q", name, a)
 		}
@@ -306,9 +275,6 @@ func TestSubjectsOfTheOTLPExportThatHadOneKeyHaveTheirOwn(t *testing.T) {
 		"a service name that holds a NUL and an attribute's name":   {resource("svc\x00a", map[string]string{"b": "2"}), resource("svc", map[string]string{"a\x00b": "2"})},
 		"attributes that are no UTF-8, which a !!binary scalar may": {resource("svc", map[string]string{"a": "\xff\x00b=\xfe"}), resource("svc", map[string]string{"a": "\xff", "b": "\xfe"})},
 	} {
-		if a, b := oldOTLPResourceKey(pair[0]), oldOTLPResourceKey(pair[1]); a != b {
-			t.Errorf("%s: the two resources had the keys %q and %q, and the test is of two that had one", name, a, b)
-		}
 		if a, b := pair[0].key(), pair[1].key(); a == b {
 			t.Errorf("%s: the two resources have the one key %q", name, a)
 		}
@@ -330,9 +296,6 @@ func TestSubjectsOfTheOTLPExportThatHadOneKeyHaveTheirOwn(t *testing.T) {
 			{resource("svc\x00x\x00counter\x00l=v", nil), series("x", nil)},
 		},
 	} {
-		if a, b := oldOTLPStartKey(oldOTLPResourceKey(pair[0].resource), pair[0].series), oldOTLPStartKey(oldOTLPResourceKey(pair[1].resource), pair[1].series); a != b {
-			t.Errorf("%s: the two had the keys %q and %q, and the test is of two that had one", name, a, b)
-		}
 		starts := newOTLPStartTimes()
 		starts.forResource(pair[0].resource.key())(pair[0].series, "1")
 		starts.forResource(pair[1].resource.key())(pair[1].series, "2")
@@ -342,40 +305,39 @@ func TestSubjectsOfTheOTLPExportThatHadOneKeyHaveTheirOwn(t *testing.T) {
 	}
 }
 
-// Keys are in the order the old keys had, which is the order an export's
-// resources and each one's points are in: over generated subjects, among
-// them many whose old key was the beginning of another's and went on with a
-// NUL or ended there, and those that had the old key of another, which
+// Keys are in the order of the joins of their parts, which is the order an
+// export's resources and each one's points are in: over generated subjects,
+// among them many whose join is the beginning of another's and goes on with
+// a NUL or ends there, and those joined to the bytes of another, which
 // follow one another.
-func TestOTLPKeysAreInTheOrderTheOldKeysHad(t *testing.T) {
+func TestOTLPKeysAreInTheOrderOfTheirJoins(t *testing.T) {
 	for head := 1; head <= 2; head++ {
-		old := map[string]string{}
+		joins := map[string]string{}
 		for _, s := range keySubjects(alloctest.UnlessRaced(20000, 2000)) {
 			if len(s.head) == head {
-				old[s.key()] = s.old()
+				joins[s.key()] = s.join()
 			}
 		}
-		// The old keys in the order of the keys are the old keys in their
-		// own order: of two subjects that had a key each, the one that was
-		// exported first still is.
+		// The joins in the order of the keys are the joins in their own
+		// order.
 		var distinct []string
 		begins := 0
-		for _, key := range model.SortedKeys(old) {
+		for _, key := range model.SortedKeys(joins) {
 			switch last := len(distinct) - 1; {
-			case last >= 0 && old[key] == distinct[last]:
+			case last >= 0 && joins[key] == distinct[last]:
 				continue
-			case last >= 0 && strings.HasPrefix(old[key], distinct[last]+"\x00"):
+			case last >= 0 && strings.HasPrefix(joins[key], distinct[last]+"\x00"):
 				begins++
 			}
-			distinct = append(distinct, old[key])
+			distinct = append(distinct, joins[key])
 		}
 		want := slices.Clone(distinct)
 		slices.Sort(want)
 		if !slices.Equal(distinct, slices.Compact(want)) {
-			t.Fatalf("the keys of %d parts before the pairs are not in the order of their old keys", head)
+			t.Fatalf("the keys of %d parts before the pairs are not in the order of their joins", head)
 		}
-		if len(distinct) < len(old)/2 || len(distinct) > len(old)*9/10 || begins < len(old)/50 {
-			t.Fatalf("%d old keys of %d subjects, %d of them a key before it and then a NUL: the test is of many that had their own, some that had another's, and some that went on from another's with a NUL", len(distinct), len(old), begins)
+		if len(distinct) < len(joins)/2 || len(distinct) > len(joins)*9/10 || begins < len(joins)/50 {
+			t.Fatalf("%d joins of %d subjects, %d of them a join before it and then a NUL: the test is of many with their own, some with another's, and some that go on from another's with a NUL", len(distinct), len(joins), begins)
 		}
 	}
 	// Two that were joined alike are in the order of their keys, the same
@@ -392,10 +354,8 @@ func TestOTLPKeysAreInTheOrderTheOldKeysHad(t *testing.T) {
 var keySink string
 
 // A key is made in one allocation, and a series' start time is found with
-// none: fewer than the old keys cost, which grew as they were written
-// beside the names in order, and were joined to their resource's. A subject
-// of more pairs than a key puts in order in place costs two more, and a key
-// longer than the room it is made in one more, and still fewer. A point's
+// none. A subject of more pairs than a key puts in order in place costs two
+// more, and a key longer than the room it is made in one more. A point's
 // key in the queue is one allocation, of the key or of its digest
 // (otlpKeyOf), and two for a long one.
 func TestAnOTLPKeyIsMadeInOneAllocation(t *testing.T) {
@@ -410,28 +370,26 @@ func TestAnOTLPKeyIsMadeInOneAllocation(t *testing.T) {
 	identity := otlpResourceIdentity{ServiceName: "prometheus-universal-exporter", Attributes: map[string]string{"deployment.environment": "production", "k8s.namespace.name": "monitoring"}}
 	starts := newOTLPStartTimes()
 	start := starts.forResource(identity.key())
-	oldResource := oldOTLPResourceKey(identity)
 	for _, c := range []struct {
-		name     string
-		now, old func()
-		most     float64
+		name string
+		now  func()
+		most float64
 	}{
-		{"a series with labels", func() { keySink = otlpMetricKey(labelled) }, func() { keySink = oldOTLPSeriesKey(labelled) }, 1},
-		{"a series without labels", func() { keySink = otlpMetricKey(plain) }, func() { keySink = oldOTLPSeriesKey(plain) }, 1},
-		{"a series with NULs in its labels", func() { keySink = otlpMetricKey(nul) }, func() { keySink = oldOTLPSeriesKey(nul) }, 1},
-		{"a series with long labels, one with NULs", func() { keySink = otlpMetricKey(long) }, func() { keySink = oldOTLPSeriesKey(long) }, 2},
-		{"a series with twelve labels", func() { keySink = otlpMetricKey(many) }, func() { keySink = oldOTLPSeriesKey(many) }, 3},
-		{"a resource", func() { keySink = identity.key() }, func() { keySink = oldOTLPResourceKey(identity) }, 1},
-		{"the start time of a series with labels", func() { keySink = start(labelled, "1") }, func() { keySink = oldOTLPStartKey(oldResource, labelled) }, 0},
-		{"the start time of a series without labels", func() { keySink = start(plain, "1") }, func() { keySink = oldOTLPStartKey(oldResource, plain) }, 0},
-		{"the start time of a series with long labels", func() { keySink = start(long, "1") }, func() { keySink = oldOTLPStartKey(oldResource, long) }, 1},
-		{"a series with labels waiting", func() { keySink = otlpPendingKey(&labelled) }, func() { keySink = oldOTLPSeriesKey(labelled) }, 1},
-		{"a series with long labels waiting", func() { keySink = otlpPendingKey(&long) }, func() { keySink = oldOTLPSeriesKey(long) }, 2},
+		{"a series with labels", func() { keySink = otlpMetricKey(labelled) }, 1},
+		{"a series without labels", func() { keySink = otlpMetricKey(plain) }, 1},
+		{"a series with NULs in its labels", func() { keySink = otlpMetricKey(nul) }, 1},
+		{"a series with long labels, one with NULs", func() { keySink = otlpMetricKey(long) }, 2},
+		{"a series with twelve labels", func() { keySink = otlpMetricKey(many) }, 3},
+		{"a resource", func() { keySink = identity.key() }, 1},
+		{"the start time of a series with labels", func() { keySink = start(labelled, "1") }, 0},
+		{"the start time of a series without labels", func() { keySink = start(plain, "1") }, 0},
+		{"the start time of a series with long labels", func() { keySink = start(long, "1") }, 1},
+		{"a series with labels waiting", func() { keySink = otlpPendingKey(&labelled) }, 1},
+		{"a series with long labels waiting", func() { keySink = otlpPendingKey(&long) }, 2},
 	} {
 		now := alloctest.AllocsAtMost(200, c.most, c.now)
-		old, _ := alloctest.Allocations(200, c.old)
-		if now > c.most || now >= old {
-			t.Errorf("%s: %v allocations, want at most %v and fewer than the old key's %v", c.name, now, c.most, old)
+		if now > c.most {
+			t.Errorf("%s: %v allocations, want at most %v", c.name, now, c.most)
 		}
 	}
 	// A key past the room it is made in is grown once, to its size,
@@ -459,11 +417,9 @@ func TestAnOTLPKeyIsMadeInOneAllocation(t *testing.T) {
 
 // otlpKeyModel is the export as it keeps its points and its start times
 // (queueOTLPResource, requeueOTLP, drainOTLP, pushOTLP), with the keys a
-// test gives it: the old ones, for the export as it was, or keys that are
-// each subject's own. Its resources and their points are in the order of
-// the old keys, and, where two had one, of the export's own keys. Its
-// points are made as they were before a name was one writer's
-// (otlpMetricsAsItWas).
+// test gives it, keys that are each subject's own. Its resources and their
+// points are in the order of the joins of their parts, and, where two are
+// joined alike, of the export's own keys.
 //
 // oneWriter is the model in which a name of a resource is exported as the
 // kind written last (otlpMetricsOf), which it settles among its series
@@ -489,11 +445,6 @@ type otlpModelResource struct {
 	waiting  map[string]model.Metric
 	metrics  []model.Metric
 	written  map[string]int64
-}
-
-// oldOTLPKeys is the export as it was, a key the parts joined.
-func oldOTLPKeys() *otlpKeyModel {
-	return &otlpKeyModel{resource: oldOTLPResourceKey, series: oldOTLPSeriesKey, start: oldOTLPStartKey, pending: map[string]*otlpModelResource{}, starts: newOTLPStartTimes()}
 }
 
 // ownOTLPKeys is the export with keys that are each subject's own, made of
@@ -540,7 +491,7 @@ func (k *otlpKeyModel) drain() []*otlpModelResource {
 			resource.metrics = append(resource.metrics, m)
 		}
 		slices.SortFunc(resource.metrics, func(a, b model.Metric) int {
-			if c := strings.Compare(oldOTLPSeriesKey(a), oldOTLPSeriesKey(b)); c != 0 {
+			if c := strings.Compare(seriesJoin(a), seriesJoin(b)); c != 0 {
 				return c
 			}
 			return strings.Compare(otlpMetricKey(a), otlpMetricKey(b))
@@ -548,7 +499,7 @@ func (k *otlpKeyModel) drain() []*otlpModelResource {
 		out = append(out, resource)
 	}
 	slices.SortFunc(out, func(a, b *otlpModelResource) int {
-		if c := strings.Compare(oldOTLPResourceKey(a.identity), oldOTLPResourceKey(b.identity)); c != 0 {
+		if c := strings.Compare(resourceJoin(a.identity), resourceJoin(b.identity)); c != 0 {
 			return c
 		}
 		return strings.Compare(a.identity.key(), b.identity.key())
@@ -594,7 +545,7 @@ func (k *otlpKeyModel) export(t *testing.T, drained []*otlpModelResource) []byte
 			}
 			metrics, start = k.ofTheLastWriter(resource), func(m model.Metric, _ string) string { return started[k.series(m)] }
 		}
-		payload.ResourceMetrics = append(payload.ResourceMetrics, otlpResourceMetrics{Resource: otlpResource{Attributes: resource.identity.attributes()}, ScopeMetrics: []otlpScopeMetrics{{Scope: otlpScope{Name: "prometheus-universal-exporter"}, Metrics: otlpMetricsAsItWas(model.MetricSet{Metrics: metrics}, "0", start)}}})
+		payload.ResourceMetrics = append(payload.ResourceMetrics, otlpResourceMetrics{Resource: otlpResource{Attributes: resource.identity.attributes()}, ScopeMetrics: []otlpScopeMetrics{{Scope: otlpScope{Name: "prometheus-universal-exporter"}, Metrics: everySeriesAPoint(model.MetricSet{Metrics: metrics}, "0", start)}}})
 	}
 	body, err := encodeOTLP(payload, model.OTLPCompressionNone)
 	if err != nil {
@@ -755,41 +706,33 @@ func wantLines(t *testing.T, what string, got []string, want ...string) {
 // had one key in the queue, where the later replaced the other, which was
 // never exported.
 func TestSeriesWhoseLabelsWereJoinedAlikeAreBothExported(t *testing.T) {
-	server, old := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys()
+	server := newOTLPKeyServer(t, "svc", nil)
 	identity := defaultResourceIdentity(server.otlp)
 	set := model.MetricSet{Metrics: []model.Metric{
 		point("m_total", model.CounterMetricType, map[string]string{"a": "1\x00b=2"}, 5, 1000),
 		point("m_total", model.CounterMetricType, map[string]string{"a": "1", "b": "2"}, 100, 1001),
 	}}
 	server.queueOTLPResource(set, identity, scrapeTime{})
-	old.queue(identity, set)
 	wantLines(t, "the export", otlpLines(t, server.push(t, server.drainOTLP())),
 		`[service.name="svc"] m_total{a="1",b="2"} 100 since 1001`,
 		`[service.name="svc"] m_total{a="1\x00b=2"} 5 since 1000`)
-	wantLines(t, "the export with the old keys", otlpLines(t, old.export(t, old.drain())),
-		`[service.name="svc"] m_total{a="1",b="2"} 100 since 1001`)
 }
 
 // A point that an export could not deliver waits again when a point of
 // another series was queued meanwhile, though the two series' labels were
 // joined alike: the point was taken to have a newer one, and was dropped.
 func TestAPointWaitsAgainBesideASeriesItWasJoinedLike(t *testing.T) {
-	server, old := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys()
+	server := newOTLPKeyServer(t, "svc", nil)
 	identity := defaultResourceIdentity(server.otlp)
 	first := model.MetricSet{Metrics: []model.Metric{point("m", model.GaugeMetricType, map[string]string{"a": "1\x00b=2"}, 1, 1000)}}
 	second := model.MetricSet{Metrics: []model.Metric{point("m", model.GaugeMetricType, map[string]string{"a": "1", "b": "2"}, 2, 2000)}}
 	server.queueOTLPResource(first, identity, scrapeTime{})
-	old.queue(identity, first)
-	drained, oldDrained := server.drainOTLP(), old.drain()
+	drained := server.drainOTLP()
 	server.queueOTLPResource(second, identity, scrapeTime{})
-	old.queue(identity, second)
 	server.requeueOTLP(drained)
-	old.requeue(oldDrained)
 	wantLines(t, "the export", otlpLines(t, server.push(t, server.drainOTLP())),
 		`[service.name="svc"] m{a="1",b="2"} 2`,
 		`[service.name="svc"] m{a="1\x00b=2"} 1`)
-	wantLines(t, "the export with the old keys", otlpLines(t, old.export(t, old.drain())),
-		`[service.name="svc"] m{a="1",b="2"} 2`)
 }
 
 // Two resources that differ in where an attribute's name ends are exported
@@ -797,7 +740,7 @@ func TestAPointWaitsAgainBesideASeriesItWasJoinedLike(t *testing.T) {
 // were exported under the attributes of the one queued first, and a series
 // both had was exported once.
 func TestResourcesWhoseAttributesWereJoinedAlikeAreExportedApart(t *testing.T) {
-	server, old := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys()
+	server := newOTLPKeyServer(t, "svc", nil)
 	one := targetResource(&model.StaticTarget{OTLP: model.TargetOTLPConfig{ResourceAttributes: map[string]string{"a=b": "c"}}}, server.otlp)
 	two := targetResource(&model.StaticTarget{OTLP: model.TargetOTLPConfig{ResourceAttributes: map[string]string{"a": "b=c"}}}, server.otlp)
 	sets := func(target string, value float64) model.MetricSet {
@@ -808,17 +751,11 @@ func TestResourcesWhoseAttributesWereJoinedAlikeAreExportedApart(t *testing.T) {
 	}
 	server.queueOTLPResource(sets("one", 1), one, scrapeTime{})
 	server.queueOTLPResource(sets("two", 2), two, scrapeTime{})
-	old.queue(one, sets("one", 1))
-	old.queue(two, sets("two", 2))
 	wantLines(t, "the export", otlpLines(t, server.push(t, server.drainOTLP())),
 		`[service.name="svc" a="b=c"] up{} 2`,
 		`[service.name="svc" a="b=c"] v{static_target="two"} 2`,
 		`[service.name="svc" a=b="c"] up{} 1`,
 		`[service.name="svc" a=b="c"] v{static_target="one"} 1`)
-	wantLines(t, "the export with the old keys", otlpLines(t, old.export(t, old.drain())),
-		`[service.name="svc" a=b="c"] up{} 2`,
-		`[service.name="svc" a=b="c"] v{static_target="one"} 1`,
-		`[service.name="svc" a=b="c"] v{static_target="two"} 2`)
 }
 
 // The exporter's own metrics are exported under its own resource beside a
@@ -828,9 +765,6 @@ func TestResourcesWhoseAttributesWereJoinedAlikeAreExportedApart(t *testing.T) {
 func TestTheExportersOwnMetricsAreNotExportedUnderATargetsResource(t *testing.T) {
 	server := newOTLPKeyServer(t, "svc", map[string]string{"a": "1\x00b=2"})
 	target := targetResource(&model.StaticTarget{OTLP: model.TargetOTLPConfig{ResourceAttributes: map[string]string{"a": "1", "b": "2"}}}, server.otlp)
-	if own := defaultResourceIdentity(server.otlp); oldOTLPResourceKey(own) != oldOTLPResourceKey(target) {
-		t.Fatalf("the two resources had the keys %q and %q, and the test is of two that had one", oldOTLPResourceKey(own), oldOTLPResourceKey(target))
-	}
 	server.queueOTLPResource(model.MetricSet{Metrics: []model.Metric{point("v", model.GaugeMetricType, nil, 1, 1000)}}, target, scrapeTime{})
 	server.exportOTLP(context.Background(), time.Minute)
 	targets, own, exports := 0, 0, 0
@@ -860,33 +794,28 @@ func TestTheExportersOwnMetricsAreNotExportedUnderATargetsResource(t *testing.T)
 // export, the higher took the start the lower was given, and a reset of the
 // higher went unseen.
 func TestSeriesOfTwoResourcesKeepTheirOwnStartTimes(t *testing.T) {
-	server, old := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys()
+	server := newOTLPKeyServer(t, "svc", nil)
 	one := targetResource(&model.StaticTarget{OTLP: model.TargetOTLPConfig{ResourceAttributes: map[string]string{"a": "1"}}}, server.otlp)
 	two := targetResource(&model.StaticTarget{OTLP: model.TargetOTLPConfig{ResourceAttributes: map[string]string{"a": "1\x00x_total\x00counter\x00l=v"}}}, server.otlp)
-	export := func(at int64, high, low float64) (now, was []string) {
+	export := func(at int64, high, low float64) []string {
 		first := model.MetricSet{Metrics: []model.Metric{point("x_total", model.CounterMetricType, map[string]string{"l": "v\x00x_total\x00counter"}, high, at)}}
 		second := model.MetricSet{Metrics: []model.Metric{point("x_total", model.CounterMetricType, nil, low, at+500)}}
 		server.queueOTLPResource(first, one, scrapeTime{})
 		server.queueOTLPResource(second, two, scrapeTime{})
-		old.queue(one, first)
-		old.queue(two, second)
-		return otlpLines(t, server.push(t, server.drainOTLP())), otlpLines(t, old.export(t, old.drain()))
+		return otlpLines(t, server.push(t, server.drainOTLP()))
 	}
 	const (
 		high = `[service.name="svc" a="1"] x_total{l="v\x00x_total\x00counter"} `
 		low  = `[service.name="svc" a="1\x00x_total\x00counter\x00l=v"] x_total{} `
 	)
-	now, was := export(1000, 100, 5)
+	now := export(1000, 100, 5)
 	wantLines(t, "the first export", now, high+"100 since 1000", low+"5 since 1500")
-	wantLines(t, "the first export with the old keys", was, high+"100 since 1000", low+"5 since 1500")
 	// Both grew.
-	now, was = export(2000, 101, 6)
+	now = export(2000, 101, 6)
 	wantLines(t, "the second export", now, high+"101 since 1000", low+"6 since 1500")
-	wantLines(t, "the second export with the old keys", was, high+"101 since 1500", low+"6 since 2500")
 	// The higher was reset, to a count above the lower's.
-	now, was = export(3000, 50, 7)
+	now = export(3000, 50, 7)
 	wantLines(t, "the third export", now, high+"50 since 3000", low+"7 since 1500")
-	wantLines(t, "the third export with the old keys", was, high+"50 since 2500", low+"7 since 3500")
 }
 
 // keyRunPieces are what the names and values of a generated run are drawn
@@ -1051,100 +980,4 @@ func (r *keyRun) scrape(at int64) model.MetricSet {
 		set.Metrics = append(set.Metrics, m)
 	}
 	return set
-}
-
-// Runs of exports — several resources, the exporter's own and static
-// targets', each queued scrapes of counters, gauges, histograms and
-// summaries whose counts rise and fall, some exports failing so that their
-// points wait again — are sent as they were with the old keys, byte for
-// byte: the resources, the points and their order, and every start time,
-// wherever no two resources and no two series in a run had one old key,
-// with NULs and = in their values or without, and no name was of two kinds
-// in an export of the run. Every run, those where two had one key too, is
-// sent as it is with keys that are each subject's own; and in many of
-// those the old keys sent something else.
-//
-// In a quarter of the runs a name has series of several types, and nearly
-// each of those has an export with a name of two kinds under one resource:
-// it is sent as the model sends it that leaves out the series of the kinds
-// written earlier, which is not what was sent while every series was a
-// point.
-func TestOTLPExportsAreWhatTheyWereWhereNoTwoSubjectsHadOneKey(t *testing.T) {
-	tier.Slow(t)
-	runs := alloctest.UnlessRaced(400, 60)
-	const rounds = 6
-	apart, apartWithNUL, together, wrong, twoKinds, otherwise, exports := 0, 0, 0, 0, 0, 0, 0
-	for seed := range runs {
-		run := newKeyRun(uint64(seed), seed%3 == 0, seed%4 != 3)
-		server, old, own := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys(), ownOTLPKeys()
-		// What the run's subjects are, and what they were by the old keys.
-		resources, oldResources := map[string]bool{}, map[string]bool{}
-		series, oldSeries, oldStarts := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		queue := func(at int64) {
-			for i, identity := range run.resources {
-				if run.random.IntN(3) == 0 {
-					continue
-				}
-				set := run.scrape(at + int64(100*i))
-				server.queueOTLPResource(set, identity, scrapeTime{})
-				old.queue(identity, set)
-				own.queue(identity, set)
-				resources[own.resource(identity)], oldResources[oldOTLPResourceKey(identity)] = true, true
-				for _, m := range set.Metrics {
-					series[own.start(own.resource(identity), m)] = true
-					oldSeries[strconv.Quote(oldOTLPResourceKey(identity))+strconv.Quote(oldOTLPSeriesKey(m))] = true
-					oldStarts[oldOTLPStartKey(oldOTLPResourceKey(identity), m)] = true
-				}
-			}
-		}
-		differs := false
-		for round := range rounds {
-			at := int64(1000 * (round + 1))
-			queue(at)
-			drained, oldDrained, ownDrained := server.drainOTLP(), old.drain(), own.drain()
-			if len(drained) == 0 {
-				continue
-			}
-			if round < rounds-1 && run.random.IntN(4) == 0 {
-				// The export fails, a scrape is queued meanwhile, and
-				// its points wait again.
-				queue(at + 500)
-				server.requeueOTLP(drained)
-				old.requeue(oldDrained)
-				own.requeue(ownDrained)
-				continue
-			}
-			exports++
-			sent, was, want := server.push(t, drained), old.export(t, oldDrained), own.export(t, ownDrained)
-			if !bytes.Equal(sent, want) {
-				t.Fatalf("run %d, export %d is sent as\n%q\nand with keys that are each subject's own it is\n%q", seed, round, sent, want)
-			}
-			differs = differs || !bytes.Equal(sent, was)
-			if differs && own.leftOut == 0 && len(oldResources) == len(resources) && len(oldSeries) == len(series) && len(oldStarts) == len(series) {
-				t.Fatalf("run %d, export %d is sent as\n%q\nand with the old keys, of which no two subjects had one, and every series a point, it was\n%q", seed, round, sent, was)
-			}
-		}
-		switch {
-		case len(oldResources) < len(resources) || len(oldSeries) < len(series) || len(oldStarts) < len(series):
-			together++
-			if differs {
-				wrong++
-			}
-		case own.leftOut > 0:
-			twoKinds++
-			if differs {
-				otherwise++
-			}
-		case run.nul:
-			apartWithNUL++
-			fallthrough
-		default:
-			apart++
-		}
-	}
-	// What the runs are of, scaled with how many there are.
-	if apart < runs/3 || apartWithNUL < runs/20 || together < runs/5 || wrong < runs/10 || twoKinds < runs/10 || otherwise < runs/10 || exports < 3*runs {
-		t.Errorf("of %d runs and %d exports, in %d no two subjects had one old key (%d of them with a NUL in a value), in %d two had, and for %d of those the old keys sent something else; in %d a name was of two kinds in an export, and %d of those were sent otherwise while every series was a point", runs, exports, apart, apartWithNUL, together, wrong, twoKinds, otherwise)
-	}
-	t.Logf("%d runs, %d exports: %d runs without two subjects of one old key (%d with a NUL in a value), %d with, %d of them sent otherwise by the old keys; %d runs with a name of two kinds in an export, %d of them sent otherwise", runs, exports, apart, apartWithNUL, together, wrong, twoKinds, otherwise)
 }

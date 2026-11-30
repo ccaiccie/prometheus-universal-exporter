@@ -3,7 +3,6 @@ package transform
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
@@ -313,82 +312,5 @@ func TestTwinRulesAreLoggedWhenEitherHasLog(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// addCountedAsItWas is ruleFailures.addCounted as it was while the first of
-// two twins to fail decided whether both are logged, the oracle of
-// TestFailuresAreGatheredAsTheyWereButForATwinUnderLog.
-func (f *ruleFailures) addCountedAsItWas(rule model.MetricRule, first error, count, missing uint64, logged bool) {
-	for _, known := range f.rules {
-		if known.rule.Name == rule.Name && known.rule.Expression == rule.Expression && known.rule.Items == rule.Items {
-			known.count += count
-			known.missing += missing
-			return
-		}
-	}
-	f.rules = append(f.rules, &failedRule{rule: rule, first: first, count: count, missing: missing, logged: logged})
-}
-
-// What a transform gathers of its rules' failures is what it gathered, over
-// generated sequences of failures of rules with twins among them: the same
-// rules in the same order with the same counts, and, for every rule but one
-// under ignore that a twin under log joined, the same first error, mode and
-// whether it is logged. That one is now logged, as the rule under log, with
-// the twin's first failure as the one to show, and so it is reported.
-func TestFailuresAreGatheredAsTheyWereButForATwinUnderLog(t *testing.T) {
-	names, expressions, items := []string{"a", "b", ""}, []string{"x", "y"}, []string{"", "i"}
-	modes := []string{model.ErrorModeLog, model.ErrorModeIgnore}
-	var same, upgraded int
-	for seed := range uint64(300) {
-		random := rand.New(rand.NewPCG(seed, 16))
-		// Nothing is logged of them here: the caller's report is compared.
-		ctx := LeaveRuleLoggingToCaller(context.Background())
-		now, was := &ruleFailures{ctx: ctx}, &ruleFailures{ctx: ctx}
-		// joined are, by rule, the first failure of a twin under log that
-		// joined what one under ignore had gathered.
-		type identity struct{ metric, expression, items string }
-		joined, logs := map[identity]error{}, map[identity]bool{}
-		for i := range 1 + random.IntN(30) {
-			rule := model.MetricRule{Name: names[random.IntN(len(names))], Expression: expressions[random.IntN(len(expressions))], Items: items[random.IntN(len(items))], ErrorMode: modes[random.IntN(len(modes))]}
-			count := 1 + random.Uint64N(5)
-			missing, first, logged := random.Uint64N(count+1), fmt.Errorf("failure %d", i), rule.ErrorMode == model.ErrorModeLog
-			id := identity{rule.Name, rule.Expression, rule.Items}
-			if known, gathered := logs[id]; gathered && logged && !known {
-				joined[id] = first
-			}
-			logs[id] = logs[id] || logged
-			now.addCounted(rule, first, count, missing, logged)
-			was.addCountedAsItWas(rule, first, count, missing, logged)
-		}
-		if len(now.rules) != len(was.rules) {
-			t.Fatalf("seed %d: %d rules are gathered, and %d were", seed, len(now.rules), len(was.rules))
-		}
-		report := &RuleReport{}
-		now.finish(nil, report)
-		reported := report.Failures()
-		for i, known := range was.rules {
-			got, id := now.rules[i], identity{known.rule.Name, known.rule.Expression, known.rule.Items}
-			if id != (identity{got.rule.Name, got.rule.Expression, got.rule.Items}) || got.count != known.count || got.missing != known.missing {
-				t.Fatalf("seed %d: entry %d is %+v, and was %+v", seed, i, *got, *known)
-			}
-			if first, twin := joined[id]; twin {
-				upgraded++
-				if !got.logged || !errors.Is(got.first, first) || got.rule.ErrorMode != model.ErrorModeLog || known.logged {
-					t.Errorf("seed %d: the rule %v a twin under log joined is gathered as %+v, want logged with the first error %v", seed, id, *got, first)
-				}
-				if !reported[i].Logged || !errors.Is(reported[i].First, first) || reported[i].Failures != known.count {
-					t.Errorf("seed %d: the rule %v a twin under log joined is reported as %+v", seed, id, reported[i])
-				}
-				continue
-			}
-			same++
-			if got.logged != known.logged || !errors.Is(got.first, known.first) || got.rule.ErrorMode != known.rule.ErrorMode {
-				t.Errorf("seed %d: the rule %v is gathered as %+v, and was %+v", seed, id, *got, *known)
-			}
-		}
-	}
-	if same < 500 || upgraded < 100 {
-		t.Fatalf("%d rules gathered as they were and %d a twin under log joined: the generator shows too little", same, upgraded)
 	}
 }

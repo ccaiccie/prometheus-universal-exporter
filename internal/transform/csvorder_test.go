@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,107 +15,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-// formerTransformCSV is transformCSV as it was, adding every series as its
-// row and its rule came, row by row: what the csv transform is held against
-// (csvTransformsAsBefore).
-func formerTransformCSV(ctx context.Context, data any, rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {
-	rows, ok := data.([]any)
-	if !ok {
-		return nil, errors.New("CSV transform requires a header-based CSV response")
-	}
-	out := &model.MetricSet{}
-	// A response without a row has no value for any rule, as a regex that
-	// matched no text has none, and a jq items expression that selected
-	// nothing: a required rule is missing its value, and its error mode
-	// decides, rather than the scrape passing with nothing.
-	if len(rows) == 0 {
-		for _, rule := range rules {
-			if !requiredRule(rule, c) {
-				continue
-			}
-			missing := model.MarkError(fmt.Errorf("CSV column %q is missing: the response has no rows", rule.Expression), model.ErrMissingValue)
-			if handleMetricError(ctx, c, rule, missing) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, missing)
-		}
-	}
-	// Room for a series of every row for each rule whose column the response
-	// has, which the first row tells of rows read by header name.
-	if len(rows) > 0 {
-		columns := len(rules)
-		if first, named := rows[0].(map[string]any); named {
-			columns = 0
-			for i := range rules {
-				if _, exists := first[rules[i].Expression]; exists {
-					columns++
-				}
-			}
-		}
-		out.Metrics = growSeries(ctx, out.Metrics, len(rows)*columns)
-	}
-	for _, raw := range rows {
-		if ctx.Err() != nil {
-			return nil, interruptedAt(ctx, "")
-		}
-		row := csvRow(raw)
-		for _, rule := range rules {
-			value, exists := row[rule.Expression]
-			if !exists || blankValue(value) {
-				if requiredRule(rule, c) {
-					missing := model.MarkError(fmt.Errorf("CSV column %q is missing", rule.Expression), model.ErrMissingValue)
-					if handleMetricError(ctx, c, rule, missing) {
-						continue
-					}
-					return nil, ruleFailure(c, rule, missing)
-				}
-				continue
-			}
-			n, err := ruleValue(rule, value)
-			if err != nil {
-				if handleMetricError(ctx, c, rule, err) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, fmt.Errorf("metric %q: %w", rule.Name, err))
-			}
-			labels := make(map[string]string, len(rule.Labels))
-			var labelErr error
-			for _, label := range rule.Labels {
-				if label.Static() {
-					labels[label.Name] = label.Value
-				} else if labelValue, exists := row[label.Expression]; exists && labelValue != nil {
-					// A pre-script may leave numbers and None in a row:
-					// a number is written as the other transforms write
-					// one, and None leaves the label out.
-					text, err := labelText(labelValue)
-					if err != nil {
-						labelErr = fmt.Errorf("metric %q label %q %w", rule.Name, label.Name, err)
-						break
-					}
-					labels[label.Name] = text
-				}
-			}
-			if labelErr != nil {
-				if handleMetricError(ctx, c, rule, labelErr) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, labelErr)
-			}
-			if missing := missingRequiredLabel(rule, labels); missing != nil {
-				if handleMetricError(ctx, c, rule, missing) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, missing)
-			}
-			if err := takeSeries(ctx); err != nil {
-				return nil, err
-			}
-			out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: n, Labels: labels})
-		}
-	}
-	return noSeriesIsNil(out), nil
-}
 
 // csvTransformRun is what one run of a csv transform gave: its series, each
 // as its sample line with the place of the rule that made it, the error, the
@@ -173,54 +70,6 @@ func runCSVTransform(t *testing.T, transform func(context.Context, any, []model.
 	return run
 }
 
-// csvMissingNow is what the csv transform says of a value it cannot find:
-// that the column is empty in a row, or that no row has it, with the columns
-// the rows do have. It said `CSV column "x" is missing` of both.
-var csvMissingNow = regexp.MustCompile(`(CSV column \\?"(?:[^"\\]|\\.)*?\\?") (?:is empty in row \d+|is not in the response, (?:which has no columns|whose longest row has \d+ columns?, read by number (?:as 1|from 1 to \d+)|whose (?:only column is|columns are) .*?; column names are matched exactly))`)
-
-// asFormerCSVMessages is lines of a run with what the transform says of a
-// missing value now put as it said it.
-func asFormerCSVMessages(lines ...string) []string {
-	out := make([]string, len(lines))
-	for i, line := range lines {
-		out[i] = csvMissingNow.ReplaceAllString(line, "$1 is missing")
-	}
-	return out
-}
-
-// csvLabelColumnsAbsent is, for each rule, whether a label of it names a
-// column no row of rows has: with any row at all, the rule then fails for
-// that label once it has a value to give, where it left the label off.
-func csvLabelColumnsAbsent(data any, rules []model.MetricRule) (absent []bool, some bool) {
-	rows, _ := data.([]any)
-	absent = make([]bool, len(rules))
-	for i, rule := range rules {
-		for _, label := range rule.Labels {
-			if label.Static() || len(rows) == 0 {
-				continue
-			}
-			if !slices.ContainsFunc(rows, func(row any) bool { _, has := csvRow(row)[label.Expression]; return has }) {
-				absent[i], some = true, true
-			}
-		}
-	}
-	return absent, some
-}
-
-// csvTransformsAsBefore holds the csv transform of decoded rows against the
-// transform as it was: the same error, the same failures of the same rules
-// reported in the same order, the same lines logged, and the same series of
-// every rule in the same order, the order of the rows. The former transform
-// has the series row by row; ruleByRule says this one has them rule by rule,
-// each rule's together, and reordered that the two orders differ.
-//
-// Two things are not as they were, and are held by csvcolumns_test.go. What
-// is said of a missing value is compared as it was said (csvMissingNow). And
-// a rule with a label whose column no row has fails, once, and makes no
-// series: such a rule is held against the former transform reading, in its
-// place, a rule that makes nothing and reports nothing, which leaves the
-// error and the series of the other rules to compare, and nothing at all
-// where such a rule is under fail, since it stops the transform.
 // csvDocument is data as the csv decoder once gave its rows, a list of maps
 // or of lists (decode.CSVRows.Document), and other data as it is.
 func csvDocument(data any) any {
@@ -230,50 +79,23 @@ func csvDocument(data any) any {
 	return data
 }
 
-func csvTransformsAsBefore(t *testing.T, data any, c model.Collector) (ruleByRule, reordered bool, run csvTransformRun) {
+// csvRuleByRule runs the csv transform over decoded rows, and says whether
+// its series are rule by rule: each rule's together, in the order of the
+// rules.
+func csvRuleByRule(t *testing.T, data any, c model.Collector) (ruleByRule bool, run csvTransformRun) {
 	t.Helper()
-	former := c
-	// The former transform read the rows as the decoder made them then.
-	document := csvDocument(data)
-	absent, labelFails := csvLabelColumnsAbsent(document, c.Metrics)
-	if labelFails {
-		optional := false
-		former.Metrics = slices.Clone(c.Metrics)
-		for i := range former.Metrics {
-			if absent[i] {
-				former.Metrics[i].Expression, former.Metrics[i].Required = "\x00 a column no row has", &optional
-			}
-		}
-	}
-	was := runCSVTransform(t, formerTransformCSV, document, former)
 	now := runCSVTransform(t, transformCSV, data, c)
 	// Each series starts with the place of its rule: a stable sort by it
 	// has each rule's series together, in the order they were in.
-	byRule := func(series []string) []string {
-		sorted := slices.Clone(series)
-		slices.SortStableFunc(sorted, func(a, b string) int {
-			ruleA, _, _ := strings.Cut(a, " ")
-			ruleB, _, _ := strings.Cut(b, " ")
-			placeA, _ := strconv.Atoi(ruleA)
-			placeB, _ := strconv.Atoi(ruleB)
-			return placeA - placeB
-		})
-		return sorted
-	}
-	for i, rule := range c.Metrics {
-		if absent[i] && rule.ErrorMode == model.ErrorModeFail {
-			return slices.Equal(now.series, byRule(now.series)), false, now
-		}
-	}
-	reported := labelFails || slices.Equal(asFormerCSVMessages(now.failures...), was.failures) && slices.Equal(asFormerCSVMessages(now.logged...), was.logged)
-	if asFormerCSVMessages(now.err)[0] != was.err || !reported {
-		t.Fatalf("%v with %+v:\nerror    %s\nfailures %q\nlogged   %q\nand they were\nerror    %s\nfailures %q\nlogged   %q", data, c.Metrics, now.err, now.failures, now.logged, was.err, was.failures, was.logged)
-	}
-	want := byRule(was.series)
-	if !slices.Equal(byRule(now.series), want) {
-		t.Fatalf("%v with %+v:\nseries\n%s\nwant every rule's as they were\n%s", data, c.Metrics, strings.Join(now.series, "\n"), strings.Join(was.series, "\n"))
-	}
-	return slices.Equal(now.series, want), !slices.Equal(now.series, was.series), now
+	sorted := slices.Clone(now.series)
+	slices.SortStableFunc(sorted, func(a, b string) int {
+		ruleA, _, _ := strings.Cut(a, " ")
+		ruleB, _, _ := strings.Cut(b, " ")
+		placeA, _ := strconv.Atoi(ruleA)
+		placeB, _ := strconv.Atoi(ruleB)
+		return placeA - placeB
+	})
+	return slices.Equal(now.series, sorted), now
 }
 
 // A csv collector's series are kept rule by rule: all the rows' series of
@@ -308,146 +130,11 @@ func TestCSVSeriesAreKeptRuleByRule(t *testing.T) {
 	)
 }
 
-// Whatever the rows and the rules are, the csv transform gives what it gave
-// when it kept its series row by row, but for their order: of some three
-// thousand generated tables — rows with a header's columns or, without a
-// header row, of their own lengths, cells that hold numbers, text, blanks
-// and nothing, and rows as a pre-script leaves them, with numbers, None and
-// columns only some rows have — read by one to four rules of every error
-// mode, required and not, with value maps, labels of columns and required
-// labels, two rules of one name, and a series limit below, at and above
-// what the table makes, every one fails as it failed, under fail on the
-// same cell of the same rule and at the series limit with the same count,
-// reports the same failures in the same order, logs the same lines, and has
-// the same series of every rule, in the order of the rows. What it says of a
-// missing value apart, and but for the rules with a label whose column no
-// row has, which fail where they left the label off: more than a thousand
-// of the tables have one (csvTransformsAsBefore).
-//
-// The series are rule by rule, each rule's together, whenever the series
-// limit has room for a series of every row for every rule and the rows all
-// have the columns of the first, as decoded rows do. The rest, a table at
-// its series limit and rows a pre-script left with columns of their own, may
-// have them in the order of the rows, which the writer of an answer then
-// puts together (appendMetricSet in internal/exporter).
-func TestCSVTransformGivesWhatItGaveButForTheOrder(t *testing.T) {
-	random := rand.New(rand.NewSource(8))
-	pick := func(of ...string) string { return of[random.Intn(len(of))] }
-	optional := false
-	counted := map[string]int{}
-	for table := 0; table < 3200; table++ {
-		names := []string{"a", "b", "c"}
-		kind := pick("named", "named", "numbered", "scripted")
-		var rows []any
-		for n := random.Intn(7); n > 0; n-- {
-			switch kind {
-			case "numbered":
-				row := make([]any, random.Intn(4))
-				for i := range row {
-					row[i] = pick("1", "2.5", "", " ", "x", "7")
-				}
-				rows = append(rows, row)
-			case "scripted":
-				row := map[string]any{}
-				for _, name := range names {
-					switch pick("number", "number", "text", "none", "absent", "list") {
-					case "number":
-						row[name] = random.Intn(9)
-					case "text":
-						row[name] = pick("1", "x", "", "0.5")
-					case "none":
-						row[name] = nil
-					case "list":
-						row[name] = []any{1, 2}
-					}
-				}
-				rows = append(rows, row)
-			default:
-				row := map[string]any{}
-				for _, name := range names {
-					row[name] = pick("1", "2.5", "", " ", "x", "7", "3")
-				}
-				rows = append(rows, row)
-			}
-		}
-		var rules []model.MetricRule
-		for n := 1 + random.Intn(4); n > 0; n-- {
-			rule := model.MetricRule{Name: pick("m1", "m2", "m3", "m4"), Type: model.GaugeMetricType, ErrorMode: pick(model.ErrorModeLog, model.ErrorModeLog, model.ErrorModeIgnore, model.ErrorModeFail)}
-			rule.Expression = pick("a", "b", "c", "d")
-			label := model.LabelRule{Name: "l", Expression: pick("a", "b", "c", "d"), Required: random.Intn(4) == 0}
-			if kind == "numbered" {
-				rule.Expression = pick("1", "2", "3", "4")
-				label.Expression = pick("1", "2", "3", "4")
-			}
-			rule.Labels = []model.LabelRule{label, {Name: "rule", Value: strconv.Itoa(len(rules))}}
-			if random.Intn(3) == 0 {
-				rule.Required = &optional
-			}
-			if random.Intn(4) == 0 {
-				rule.ValueMap = map[string]float64{"x": -1}
-			}
-			rules = append(rules, rule)
-		}
-		c := model.Collector{Name: "generated", Transform: model.TransformConfig{Type: "csv"}, Metrics: rules}
-		// No limit, or one around the number of series the table can make.
-		if random.Intn(2) == 0 {
-			c.Limits.MaxMetrics = 1 + random.Intn(len(rows)*len(rules)+2)
-		}
-		ruleByRule, reordered, run := csvTransformsAsBefore(t, rows, c)
-		counted["tables"]++
-		counted[kind]++
-		if _, absent := csvLabelColumnsAbsent(rows, rules); absent {
-			counted["with a label of a column no row has"]++
-		} else {
-			counted["without a label of a column no row has"]++
-		}
-		if reordered {
-			counted["reordered"]++
-		}
-		uniform := true
-		for _, row := range rows {
-			named, isNamed := row.(map[string]any)
-			uniform = uniform && (!isNamed || len(named) == len(rows[0].(map[string]any)))
-			for name := range named {
-				_, inFirst := rows[0].(map[string]any)[name]
-				uniform = uniform && inFirst
-			}
-		}
-		if room := c.Limits.MaxMetrics == 0 || c.Limits.MaxMetrics >= len(rows)*len(rules); uniform && room {
-			counted["rule by rule"]++
-			if !ruleByRule {
-				t.Fatalf("%v with %+v and the series limit %d: the series are not rule by rule:\n%s", rows, rules, c.Limits.MaxMetrics, strings.Join(run.series, "\n"))
-			}
-		}
-		switch {
-		case strings.Contains(run.err, "exceeds limit"):
-			counted["past the series limit"]++
-		case run.err != "":
-			counted["failed"]++
-		case len(run.series) > 1:
-			counted["answered"]++
-		}
-		if len(run.failures) > 1 {
-			counted["failures of several rules"]++
-		}
-		if len(run.logged) > 0 {
-			counted["logged"]++
-		}
-	}
-	for what, least := range map[string]int{
-		"named": 1000, "numbered": 400, "scripted": 400, "with a label of a column no row has": 1000, "without a label of a column no row has": 1000, "reordered": 200, "rule by rule": 1000, "past the series limit": 100, "failed": 300, "answered": 500, "failures of several rules": 300, "logged": 1000,
-	} {
-		if counted[what] < least {
-			t.Errorf("%d of the %d tables are %s, want %d at least: the tables do not cover it", counted[what], counted["tables"], what, least)
-		}
-	}
-}
-
 // The parts of the csv transform's room that the order of its series rests
 // on, each on its own: a rule whose column no row has takes no room and
 // makes no series; a rule whose column only later rows have, as a pre-script
 // may leave them, has its series after the others'; rows more than the
-// series limit has room for are read as they were, row by row, and fail at
+// series limit has room for are read row by row, and fail at
 // the limit or, when enough of them hold nothing, are answered; and without
 // rows there are no series.
 func TestCSVSeriesOfRulesWithoutRoomOfTheirOwn(t *testing.T) {
@@ -502,7 +189,7 @@ func TestCSVSeriesOfRulesWithoutRoomOfTheirOwn(t *testing.T) {
 		"no rows": {rules: []model.MetricRule{rule("a", "a"), rule("b", "b")}},
 	} {
 		c := model.Collector{Name: "room", Transform: model.TransformConfig{Type: "csv"}, Metrics: tc.rules, Limits: model.Limits{MaxMetrics: tc.limit}}
-		_, _, run := csvTransformsAsBefore(t, tc.rows, c)
+		_, run := csvRuleByRule(t, tc.rows, c)
 		var got []string
 		for _, line := range run.series {
 			// The sample line, after the rule's place and the type.

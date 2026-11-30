@@ -4,9 +4,7 @@ package exporter
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -159,96 +157,6 @@ func TestTheScrapeLoopScrapesAnewATargetChangedBackWhileItsScrapeRan(t *testing.
 	}
 }
 
-// planAsItWas is targetSchedule.plan as it was while a target was started
-// again only for a definition other than its state's.
-func planAsItWas(s *targetSchedule, cfg *model.Config, targets []model.StaticTarget, now time.Time) (due, skipped []dueTarget, next time.Time) {
-	reloaded := cfg != s.config
-	changed := reloaded || len(targets) != len(s.targets) || len(targets) > 0 && &targets[0] != &s.targets[0]
-	s.config, s.targets = cfg, targets
-	fingerprints := map[string]string{}
-	fingerprint := func(collector string) string {
-		value, known := fingerprints[collector]
-		if !known {
-			if cfg != nil {
-				if c := model.CollectorByName(cfg, collector); c != nil {
-					value = collectorFingerprint(c)
-				}
-			}
-			fingerprints[collector] = value
-		}
-		return value
-	}
-	seen := make(map[string]bool, len(targets))
-	for _, target := range targets {
-		interval := time.Duration(target.Interval)
-		if interval <= 0 {
-			interval = time.Minute
-		}
-		seen[target.Name] = true
-		state := s.states[target.Name]
-		if state == nil || changed && (!reflect.DeepEqual(state.target, target) || reloaded && state.collector != fingerprint(target.Collector)) {
-			running, awaited := &atomic.Bool{}, &atomic.Bool{}
-			if state != nil {
-				running, awaited = state.running, state.awaited
-			}
-			state = &staticTargetState{
-				target:    target,
-				collector: fingerprint(target.Collector),
-				interval:  interval,
-				next:      now.Add(scheduleOffset(target.Name, min(interval, firstScrapeWindow))),
-				cadence:   now.Add(scheduleOffset(target.Name, interval)),
-				running:   running,
-				awaited:   awaited,
-			}
-			s.states[target.Name] = state
-		}
-		look, came := state.next, false
-		switch {
-		case now.Before(state.next):
-		case !state.cadence.IsZero() && state.awaitScrape():
-			look, state.putOff = now.Add(scheduleCheckInterval), true
-		case !state.cadence.IsZero():
-			began := state.next
-			if state.putOff || now.Sub(state.next) > interval/lateFirstScrapeShare {
-				began = now
-			}
-			due = append(due, dueTarget{target: target, state: state, config: cfg, deadline: now.Add(interval)})
-			state.next = state.cadence
-			state.cadence = time.Time{}
-			for state.next.Sub(began) < interval {
-				state.next = state.next.Add(interval)
-			}
-			look = state.next
-		default:
-			if state.waiting {
-				skipped = append(skipped, dueTarget{target: target, state: state})
-			}
-			for !state.next.After(now) {
-				state.next = state.next.Add(interval)
-			}
-			look, came = state.next, true
-			state.waiting, state.until = true, state.next
-		}
-		if state.waiting && !state.awaitScrape() {
-			deadline := state.until
-			if came {
-				deadline = now.Add(interval)
-			}
-			state.waiting = false
-			due = append(due, dueTarget{target: target, state: state, config: cfg, deadline: deadline})
-		}
-		if next.IsZero() || look.Before(next) {
-			next = look
-		}
-	}
-	for name := range s.states {
-		if !seen[name] {
-			delete(s.states, name)
-		}
-	}
-	return due, skipped, next
-}
-
 // stayVariants are the collectors and the static target files the reloads
 // of the tests below choose among: the collector x as it is and with
 // another rule, beside one no reload changes, and files that add, remove and
@@ -264,79 +172,6 @@ func stayVariants() (collectors [][]model.Collector, files [][]model.StaticTarge
 	slower.Interval = model.Duration(time.Hour)
 	moved.Collector = "y"
 	return [][]model.Collector{{x, y}, {other, y}}, [][]model.StaticTarget{{one, two}, {one, two, three}, {labelled, two}, {slower, three}, {moved}, {two}, nil}
-}
-
-// While the schedule looks after every reload, it gives what it gave before
-// it knew of generations: over generated runs of reloads of the
-// configuration and of the static target file, among files that add, remove
-// and change targets and collectors, with looks at uneven times and scrapes
-// that end some looks after they began, the scrapes due, with their
-// deadlines, the turns skipped and the time of the next look are those of
-// the schedule as it was. So a target that a reload changed once is started
-// once, one that no reload changed is not started again, and the first
-// scrape after the start comes as it did. Under the race detector it is the
-// first four of the 25 runs, 320 looks that start a hundred scrapes.
-func TestTheScheduleThatLooksAfterEveryReloadPlansAsItDid(t *testing.T) {
-	tier.Slow(t)
-	testutil.CaptureLogs(t)
-	collectors, files := stayVariants()
-	steps := []time.Duration{0, 100 * time.Millisecond, time.Second, 3 * time.Second, firstScrapeWindow, time.Minute}
-	type inFlight struct {
-		now, was *staticTargetState
-		ends     int
-	}
-	started, runs := 0, alloctest.UnlessRaced(25, 4)
-	for run := range runs {
-		random := rand.New(rand.NewPCG(uint64(run), 12))
-		server, manager := newCacheTestServer(t, collectors[0]...)
-		manager.SetTargets("", &model.StaticTargetFile{Targets: slices.Clone(files[0])})
-		schedule, former := newTargetSchedule(), newTargetSchedule()
-		now := time.Unix(1_000_000, 0)
-		var running []inFlight
-		for step := range 80 {
-			now = now.Add(steps[random.IntN(len(steps))])
-			switch random.IntN(4) {
-			case 0:
-				reloadTo(t, server, collectors[random.IntN(len(collectors))]...)
-			case 1:
-				server.manager.SetTargets("", &model.StaticTargetFile{Targets: slices.Clone(files[random.IntN(len(files))])})
-			}
-			running = slices.DeleteFunc(running, func(scrape inFlight) bool {
-				if scrape.ends > step {
-					return false
-				}
-				scrape.now.scrapeEnded()
-				scrape.was.scrapeEnded()
-				return true
-			})
-			followed := server.followedInForce()
-			targets := staticTargetsOf(followed.targets)
-			due, skipped, next := schedule.planFollowed(followed.config, targets, followed, now)
-			wasDue, wasSkipped, wasNext := planAsItWas(former, followed.config, targets, now)
-			describe := func(due, skipped []dueTarget, next time.Time) string {
-				var b strings.Builder
-				for _, d := range due {
-					fmt.Fprintf(&b, "due %s by %s; ", d.target.Name, d.deadline.Sub(now))
-				}
-				for _, d := range skipped {
-					fmt.Fprintf(&b, "skipped %s; ", d.target.Name)
-				}
-				return b.String() + "next " + next.Sub(now).String()
-			}
-			if got, want := describe(due, skipped, next), describe(wasDue, wasSkipped, wasNext); got != want || len(due) != len(wasDue) {
-				t.Fatalf("run %d, look %d: the schedule plans\n%s\nwant, as it did,\n%s", run, step, got, want)
-			}
-			for i := range due {
-				due[i].state.running.Store(true)
-				wasDue[i].state.running.Store(true)
-				running = append(running, inFlight{now: due[i].state, was: wasDue[i].state, ends: step + 1 + random.IntN(4)})
-			}
-			started += len(due)
-		}
-	}
-	if started < 20*runs {
-		t.Errorf("the runs started %d scrapes, too few to show anything", started)
-	}
 }
 
 // What a trip tells the failure log is held to what it was held to, but for

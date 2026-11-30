@@ -78,23 +78,6 @@ func TestTheFailureLogRemembersAFailureWithinTheBound(t *testing.T) {
 	}
 }
 
-// checkFileFamiliesBeforeTheRestWereCounted is checkFileFamilies as it was
-// when its error named every metric that clashes, however many.
-func checkFileFamiliesBeforeTheRestWereCounted(set *model.MetricSet, families map[string][]model.Metric, typeFrom map[string]string) *fileFailure {
-	var conflicts []string
-	reported := map[string]bool{}
-	for _, m := range set.Metrics {
-		if existing, ok := families[m.Name]; ok && existing[0].Type != m.Type && !reported[m.Name] {
-			reported[m.Name] = true
-			conflicts = append(conflicts, fmt.Sprintf("%s is a %s here but a %s in %s", m.Name, m.Type, existing[0].Type, typeFrom[m.Name]))
-		}
-	}
-	if len(conflicts) == 0 {
-		return nil
-	}
-	return &fileFailure{"merge", fmt.Errorf("%s: a metric has one type across the directory's files", strings.Join(conflicts, "; "))}
-}
-
 // A file whose metrics clash in type with another file's is refused in the
 // words it was while the clashes it names are within 1,200 bytes together:
 // for generated files of up to two hundred families, some typed otherwise than in
@@ -124,15 +107,23 @@ func TestAFileIsRefusedForTheClashesItNamesAndTheRestCounted(t *testing.T) {
 				set.Metrics = append(set.Metrics, model.Metric{Name: name, Type: here})
 			}
 		}
-		was, got := checkFileFamiliesBeforeTheRestWereCounted(&set, families, typeFrom), checkFileFamilies(&set, families, typeFrom)
-		if (was == nil) != (got == nil) {
-			t.Fatalf("the file is refused with %v, and was with %v", got, was)
+		// Each family whose type here is another than its first is a clash,
+		// once, in the order of the series.
+		var clashes []string
+		clashed := map[string]bool{}
+		for _, m := range set.Metrics {
+			if first := families[m.Name][0].Type; first != m.Type && !clashed[m.Name] {
+				clashed[m.Name] = true
+				clashes = append(clashes, fmt.Sprintf("%s is a %s here but a %s in %s", m.Name, m.Type, first, typeFrom[m.Name]))
+			}
 		}
-		if was == nil {
+		got := checkFileFamilies(&set, families, typeFrom)
+		if (got == nil) != (len(clashes) == 0) {
+			t.Fatalf("the file is refused with %v, and clashes in %q", got, clashes)
+		}
+		if got == nil {
 			continue
 		}
-		list := strings.TrimSuffix(was.err.Error(), ": a metric has one type across the directory's files")
-		clashes := strings.Split(list, "; ")
 		named, shown := 0, 0
 		for named < len(clashes) && shown <= mergeShownBytes {
 			shown += len(clashes[named])
@@ -140,8 +131,9 @@ func TestAFileIsRefusedForTheClashesItNamesAndTheRestCounted(t *testing.T) {
 		}
 		if named == len(clashes) {
 			as++
-			if got.stage != was.stage || got.err.Error() != was.err.Error() || model.SameFailureText(got.err) != model.SameFailureText(was.err) {
-				t.Fatalf("the file is refused at %s with\n%s\nand was at %s with\n%s", got.stage, got.err, was.stage, was.err)
+			want := strings.Join(clashes, "; ") + ": a metric has one type across the directory's files"
+			if got.stage != "merge" || got.err.Error() != want || model.SameFailureText(got.err) != want {
+				t.Fatalf("the file is refused at %s with\n%s\nwant\n%s", got.stage, got.err, want)
 			}
 			continue
 		}
@@ -155,7 +147,7 @@ func TestAFileIsRefusedForTheClashesItNamesAndTheRestCounted(t *testing.T) {
 		}
 	}
 	if floor := alloctest.UnlessRaced(400, 80); as < floor || counted < floor {
-		t.Errorf("%d files were refused as they were and %d with clashes counted, want %d of each", as, counted, floor)
+		t.Errorf("%d files were refused with every clash named and %d with clashes counted, want %d of each", as, counted, floor)
 	}
 }
 

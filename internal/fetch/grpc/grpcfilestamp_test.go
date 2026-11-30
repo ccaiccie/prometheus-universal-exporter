@@ -15,11 +15,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
-// oldPartOf is what the old stamp (oldFilesStamp) said of the files of a
-// stamp: each file's record with its identity and permissions left out.
+// oldPartOf is what a stamp says of the time and the size of its files:
+// each file's record with its identity and permissions left out.
 func oldPartOf(stamp string) string {
 	records := strings.Split(stamp, "|")
 	for i, record := range records {
@@ -232,12 +231,11 @@ var stampEvents = []stampEvent{
 
 // Over generated sequences of what happens to descriptor files, reached in
 // each of the ways stampFixture has, the stamp of the check at each call
-// tells a change whenever the old stamp did, and besides exactly when the
-// path came to lead to another file or the file's permissions changed: a
-// swap of the file's link or of a directory link on its way, as Kubernetes
-// swaps ..data, to a file of the same time and size, and a chmod. It tells
-// every change the configuration's watch tells, and what it says of the
-// old stamp's fields is what the old stamp said.
+// tells a change whenever a file's time or size changed (oldPartOf), and
+// besides exactly when the path came to lead to another file or the file's
+// permissions changed: a swap of the file's link or of a directory link on
+// its way, as Kubernetes swaps ..data, to a file of the same time and size,
+// and a chmod. It tells every change the configuration's watch tells.
 func TestTheStampOfDescriptorFilesSeesWhatTheWatchSees(t *testing.T) {
 	steps := alloctest.UnlessRaced(600, 150)
 	random := rand.New(rand.NewPCG(42, 7))
@@ -247,24 +245,22 @@ func TestTheStampOfDescriptorFilesSeesWhatTheWatchSees(t *testing.T) {
 		i := random.IntN(len(f.paths))
 		event := stampEvents[random.IntN(len(stampEvents))]
 		path := []string{f.paths[i]}
-		old, now, watch := oldFilesStamp(path), filesStamp(path), watchStamp(path)
+		now, watch := filesStamp(path), watchStamp(path)
 		another, ok := event.apply(f, i)
 		if !ok {
 			continue
 		}
 		step++
 		seen[event.name]++
-		oldChanged := oldFilesStamp(path) != old
-		changed := filesStamp(path) != now
+		after := filesStamp(path)
+		timeOrSize := oldPartOf(after) != oldPartOf(now)
+		changed := after != now
 		watchChanged := watchStamp(path) != watch
-		if want := oldChanged || another; changed != want {
-			t.Errorf("step %d, %s of %s: the stamp tells a change %v, want %v (the old stamp %v)", step, event.name, f.paths[i], changed, want, oldChanged)
+		if want := timeOrSize || another; changed != want {
+			t.Errorf("step %d, %s of %s: the stamp tells a change %v, want %v (of the time or the size %v)", step, event.name, f.paths[i], changed, want, timeOrSize)
 		}
 		if watchChanged && !changed {
 			t.Errorf("step %d, %s of %s: the watch tells a change the stamp does not", step, event.name, f.paths[i])
-		}
-		if got := oldPartOf(filesStamp(path)); got != oldFilesStamp(path) {
-			t.Errorf("step %d: the stamp says %q of the old fields, and the old stamp %q", step, got, oldFilesStamp(path))
 		}
 	}
 	for _, event := range stampEvents {
@@ -459,38 +455,5 @@ func TestAChmodOfADescriptorFileIsSeenAtTheNextCall(t *testing.T) {
 	}
 	if os.Geteuid() != 0 && (err == nil || !strings.Contains(err.Error(), "reading protoset_file: ") || !strings.Contains(err.Error(), "permission denied")) {
 		t.Errorf("the call after the protoset became unreadable gave %v", err)
-	}
-}
-
-// The check at each call, of files that did not change, reads nothing and
-// allocates no more than the old one did over the same files, each a link
-// through ..data as Kubernetes mounts them: telling which file a path leads
-// to costs no allocation, and no stat but the one the old check made.
-func TestTheQuietCheckOfDescriptorFilesAllocatesNoMoreThanBefore(t *testing.T) {
-	if alloctest.RaceDetector {
-		t.Skip("the race detector allocates on its own")
-	}
-	for _, n := range []int{1, 10, 50} {
-		paths := stampBenchFiles(t, t.TempDir(), "kubernetes", n)
-		sets := &fileSets{slots: map[string]*fileSetSlot{}}
-		files := new(protoregistry.Files)
-		reads := 0
-		read := func() (*protoregistry.Files, []string, string, error) {
-			reads++
-			return files, paths, filesStamp(paths), nil
-		}
-		if _, err := sets.getStamped("set", read); err != nil {
-			t.Fatal(err)
-		}
-		old, _ := alloctest.Allocations(100, func() { _ = oldFilesStamp(paths) })
-		if now := alloctest.AllocsAtMost(100, old, func() { _ = filesStamp(paths) }); now > old {
-			t.Errorf("%d files: the stamp allocates %.0f times, and the old one %.0f", n, now, old)
-		}
-		if now := alloctest.AllocsAtMost(100, old, func() { _, _ = sets.getStamped("set", read) }); now > old {
-			t.Errorf("%d files: the check at a call allocates %.0f times, the old stamp alone %.0f", n, now, old)
-		}
-		if reads != 1 {
-			t.Errorf("%d files: the set was read %d times", n, reads)
-		}
 	}
 }

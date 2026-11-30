@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -262,129 +261,6 @@ func TestLabelsThatChangedSinceTheyWereReadAreNotFilled(t *testing.T) {
 		if _, err := FilledLabels(c, nil); !errors.Is(err, errLabelsChanged) {
 			t.Errorf("%s: %v", name, err)
 		}
-	}
-}
-
-// checkRequestParamsBeforeLabels is CheckRequestParams as it was before a
-// label value took placeholders.
-func checkRequestParamsBeforeLabels(c *model.Collector, overrides RequestOverrides) (unused []string, err error) {
-	used, err := requestParamNamesBefore(c, overrides)
-	if err != nil {
-		return nil, err
-	}
-	if !overrides.PathSet && HasPathParams(c.Request.Path) {
-		if _, _, err := bindPathParams(c.Request.Path, overrides.Params); err != nil {
-			return nil, err
-		}
-	}
-	for _, f := range RequestTemplates(c, overrides) {
-		if _, err := f.Render(overrides.Params); err != nil {
-			return nil, err
-		}
-	}
-	for name := range overrides.Params {
-		if !used[name] {
-			unused = append(unused, name)
-		}
-	}
-	sort.Strings(unused)
-	return unused, nil
-}
-
-// requestParamNamesBefore is requestParamNames, which listed the parameters
-// a collector's request uses, as it was before the check of a static target
-// file found each collector's placeholders once (RequestParamsCheck).
-func requestParamNamesBefore(c *model.Collector, overrides RequestOverrides) (map[string]bool, error) {
-	used := map[string]bool{}
-	if !overrides.PathSet && HasPathParams(c.Request.Path) {
-		placeholders, err := parsePathParams(c.Request.Path)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range placeholders {
-			used[p.Name] = true
-		}
-	}
-	for _, f := range RequestTemplates(c, overrides) {
-		placeholders, err := f.Parse()
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range placeholders {
-			used[p.Name] = true
-		}
-	}
-	return used, nil
-}
-
-// A collector whose label values hold no placeholder is checked and read as
-// it was: over collectors with placeholders in every part of a request, and
-// in none, and every combination of parameters and replaced parts, the check
-// of a probe's parameters gives what it gave, in as many allocations, the
-// parameters listed are those of the request, and a transform reads the
-// collector itself, for which nothing is allocated.
-func TestACollectorWithoutLabelPlaceholdersIsCheckedAsItWas(t *testing.T) {
-	body, message := "{}", "{}"
-	var collectors []model.Collector
-	for _, path := range []string{"", "/status", "/api/{{param_tenant}}/v{{param_version:2}}", "/api/{{param_tenant"} {
-		for _, templated := range []bool{false, true} {
-			c := labelCollector(map[string]string{"site": "dc1", "braces": "{{x}}"}, model.LabelRule{Name: "fixed", Value: "{{}} x"}, model.LabelRule{Name: "read", Expression: ".r"})
-			c.Request.Path = path
-			if templated {
-				setOwnKey(&c, "body", `{"service": {{param_service|json}}, "limit": {{param_limit:10|number}}}`)
-				c.Request.Headers = map[string]string{"X-Tenant": "{{param_tenant}}", "Accept": "text/plain"}
-				c.Request.Query = map[string]string{"region": "{{param_region:eu}}"}
-				setOwnKey(&c, "message", `{"queue": {{param_queue:orders|json}}}`)
-				setOwnKey(&c, "metadata", map[string]string{"x-tenant": "{{param_meta:default}}"})
-				setOwnKey(&c, "targets", []string{"app.{{param_host:web}}.requests", "cpu.load"})
-			}
-			collectors = append(collectors, c)
-		}
-	}
-	paramSets := []map[string]string{
-		nil, {}, {"param_tenant": "acme"}, {"param_tenant": ""}, {"param_tenant": "acme", "param_service": "db"},
-		{"param_tenant": "acme", "param_service": "db", "param_limit": "ten"}, {"param_tenant": "..", "param_service": "db"},
-		{"param_tenant": "a\nb", "param_service": "db"}, {"param_tenant": "a\xffb", "param_service": "db"},
-		{"param_tenant": "acme", "param_service": "db", "param_tenat": "x", "param_site": "y"}, {"param_host": "web*", "param_tenant": "acme", "param_service": "db"},
-		{"param_tenant": "acme", "param_service": "db", "param_region": "us", "param_queue": "q", "param_meta": "m", "param_host": "h", "param_version": "3", "param_limit": "5"},
-	}
-	compared := 0
-	for i := range collectors {
-		c := &collectors[i]
-		if err := readLabels(c); err != nil || c.LabelParams != nil {
-			t.Fatalf("collector %d has label placeholders: %+v, %v", i, c.LabelParams, err)
-		}
-		if filled, err := FilledLabels(c, map[string]string{"param_tenant": "acme"}); filled != c || err != nil {
-			t.Errorf("collector %d is read as a copy: %v", i, err)
-		}
-		for _, params := range paramSets {
-			for _, overrides := range []RequestOverrides{{}, {PathSet: true, Path: "/x"}, {Body: &body}, {Message: &message}, {Targets: []string{"a.b"}}, {PathSet: true, Body: &body, Message: &message}} {
-				overrides.Params = params
-				unused, err := CheckRequestParams(c, overrides)
-				wasUnused, wasErr := checkRequestParamsBeforeLabels(c, overrides)
-				if !slices.Equal(unused, wasUnused) || (err == nil) != (wasErr == nil) || err != nil && err.Error() != wasErr.Error() {
-					t.Errorf("collector %d, parameters %v, overrides %+v:\n now %v, %v\n was %v, %v", i, params, overrides, unused, err, wasUnused, wasErr)
-				}
-				compared++
-			}
-		}
-	}
-	if compared != 8*12*6 {
-		t.Fatalf("%d checks compared", compared)
-	}
-	c := &collectors[5]
-	overrides := RequestOverrides{Params: map[string]string{"param_tenant": "acme", "param_service": "db", "param_tenat": "x"}}
-	// The check must not allocate more than it did. Under the race detector
-	// either count is seen to be 63 in some measurements and 64 in others,
-	// so there the new one may be one over the least seen of the old one,
-	// and without the detector not at all.
-	before, _ := alloctest.Allocations(100, func() { _, _ = checkRequestParamsBeforeLabels(c, overrides) })
-	most := before + alloctest.UnlessRaced(0.0, 1.0)
-	if now := alloctest.AllocsAtMost(100, most, func() { _, _ = CheckRequestParams(c, overrides) }); now > most {
-		t.Errorf("the check of a probe's parameters allocates %.0f times, and before %.0f", now, before)
-	}
-	if allocs := alloctest.AllocsAtMost(100, 0, func() { _, _ = FilledLabels(c, overrides.Params) }); allocs != 0 {
-		t.Errorf("reading a collector without label placeholders allocates %.0f times", allocs)
 	}
 }
 

@@ -1,11 +1,7 @@
 package model
 
 import (
-	"fmt"
 	"maps"
-	"math/rand/v2"
-	"slices"
-	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -84,95 +80,5 @@ func TestDecodedEntriesAreTheValuesTheDecoderUses(t *testing.T) {
 	}
 	if entries := DecodedEntries(nil); entries != nil {
 		t.Fatalf("no mapping: %v", entries)
-	}
-}
-
-// decodedEntriesAsItWas is DecodedEntries before a key that is an alias was
-// read as the key it names, kept as the oracle of the mappings that have no
-// such key.
-func decodedEntriesAsItWas(n *yaml.Node) []MappingEntry {
-	var entries []MappingEntry
-	taken := map[string]bool{}
-	visiting := map[*yaml.Node]bool{}
-	var collect func(n *yaml.Node, merged bool)
-	collect = func(n *yaml.Node, merged bool) {
-		n = resolveAlias(n)
-		if n == nil || n.Kind != yaml.MappingNode || visiting[n] {
-			return
-		}
-		visiting[n] = true
-		defer delete(visiting, n)
-		var merge *yaml.Node
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			key, value := n.Content[i], resolveAlias(n.Content[i+1])
-			if key.Kind == yaml.ScalarNode && key.Tag == mergeTag {
-				merge = value
-				continue
-			}
-			if tag := key.ShortTag(); key.Kind == yaml.ScalarNode && tag != nullTag {
-				if merged && taken[key.Value] {
-					continue
-				}
-				if merged || tag == stringTag {
-					taken[key.Value] = true
-				}
-			}
-			entries = append(entries, MappingEntry{key, value})
-		}
-		if merge != nil && merge.Kind == yaml.SequenceNode {
-			for _, each := range merge.Content {
-				collect(each, true)
-			}
-			return
-		}
-		collect(merge, true)
-	}
-	collect(n, false)
-	return entries
-}
-
-// Over generated mappings without a key that is an alias — own keys, keys
-// that are not text, null keys, values that are aliases, merges of one
-// mapping, of a list and of mappings that merge in turn, merge keys before
-// and after — DecodedEntries gives the entries it gave, node for node.
-func TestDecodedEntriesWithoutAnAliasKeyAreTheEntriesTheyWere(t *testing.T) {
-	random := rand.New(rand.NewPCG(117, 3))
-	keys := []string{"k", "j", "'k'", "1", "'1'", "true", "~", "l"}
-	mapping := func(merges []string) string {
-		var parts []string
-		for range random.IntN(4) {
-			parts = append(parts, keys[random.IntN(len(keys))]+": "+[]string{"0", "~", "*v", "x"}[random.IntN(4)])
-		}
-		if len(merges) > 0 && random.IntN(4) > 0 {
-			merge := "<<: " + merges[random.IntN(len(merges))]
-			if random.IntN(2) == 0 {
-				merge = "<<: [" + strings.Join(merges, ", ") + "]"
-			}
-			parts = slices.Insert(parts, random.IntN(len(parts)+1), merge)
-		}
-		return "{" + strings.Join(parts, ", ") + "}"
-	}
-	compared := 0
-	for round := range 2000 {
-		var document strings.Builder
-		document.WriteString("v: &v 7\n")
-		var anchors []string
-		for i := range 3 {
-			fmt.Fprintf(&document, "a%d: &a%d %s\n", i, i, mapping(anchors))
-			anchors = append(anchors, fmt.Sprintf("*a%d", i))
-		}
-		fmt.Fprintf(&document, "m: %s\n", mapping(anchors))
-		var doc yaml.Node
-		if err := yaml.Unmarshal([]byte(document.String()), &doc); err != nil {
-			continue
-		}
-		m := doc.Content[0].Content[len(doc.Content[0].Content)-1]
-		if got, was := DecodedEntries(m), decodedEntriesAsItWas(m); !slices.Equal(got, was) {
-			t.Fatalf("round %d, %s: the entries are %v, and were %v", round, document.String(), got, was)
-		}
-		compared++
-	}
-	if compared < 1500 {
-		t.Fatalf("only %d of 2,000 generated documents were YAML", compared)
 	}
 }

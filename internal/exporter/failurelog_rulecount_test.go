@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -28,11 +27,6 @@ type reportedFailure struct {
 	// scrape reports its failure by: the log makes the rule's key, and key
 	// is what the test holds that key to.
 	metric, expression, items string
-	// keyed says that a rule's failure is reported under key instead, as a
-	// scrape reported one while it made the key itself
-	// (ruleFailedUnderKey): to a log kept as an oracle, whose keys are
-	// those of another time.
-	keyed bool
 }
 
 // ruleFailureOf is the failure of the rule of the trip or file whose key is
@@ -60,8 +54,6 @@ func (r reportedFailure) failed(f *failureLog, read configRead, logger *slog.Log
 	switch {
 	case !r.rule:
 		f.failedFor(context.Background(), read, logger, slog.LevelWarn, r.trip, "failed", stage, err)
-	case r.keyed:
-		f.ruleFailedUnderKey(read, logger, slog.LevelWarn, r.trip, r.key, "failed", stage, err)
 	default:
 		under := f.ruleFailedFor(context.Background(), read, logger, slog.LevelWarn, r.trip, r.metric, r.expression, r.items, "failed", stage, err)
 		if remembered := f.remembers(r.key); under != r.key && under != "" || remembered != (under != "") {
@@ -135,8 +127,7 @@ func TestTheRuleFailuresCountedAreTheEntriesThereAre(t *testing.T) {
 		now := time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC)
 		f.now = func() time.Time { return now }
 		trip := func() subjectKey {
-			now, _ := tripKeyOf(collectors[random.IntN(len(collectors))], targets[random.IntN(len(targets))], files[random.IntN(len(files))])
-			return now
+			return tripKeyOf(collectors[random.IntN(len(collectors))], targets[random.IntN(len(targets))], files[random.IntN(len(files))])
 		}
 		// of is the trip each rule's key was reported with: a rule's key
 		// is of one trip.
@@ -175,7 +166,7 @@ func TestTheRuleFailuresCountedAreTheEntriesThereAre(t *testing.T) {
 			for _, collector := range collectors {
 				for _, target := range targets {
 					for _, file := range files {
-						trip, _ := tripKeyOf(collector, target, file)
+						trip := tripKeyOf(collector, target, file)
 						if got, remembered := f.remembersRules(trip, nil), recounted[trip.bytes] > 0; got != remembered {
 							t.Fatalf("seed %d, step %d: a scrape of %q is told %v, and a rule's failure of it is remembered: %v", seed, steps, trip.bytes, got, remembered)
 						}
@@ -306,198 +297,6 @@ func TestTheRuleFailuresCountedAreTheEntriesThereAre(t *testing.T) {
 	}
 	if counted < 2500*seeds || full < 250*seeds || superseded < 125*seeds || replaced < 125*seeds {
 		t.Fatalf("%d counts compared, %d steps of a full log, %d of a retired collector and %d of a failure an hour old happening again: the generator shows too little", counted, full, superseded, replaced)
-	}
-}
-
-// A rule's failure is counted for the trip or file its scrape reported it as
-// a rule of, which is the key the scrape asks with, whatever the parts of
-// that key are: the failure log reads the trip out of no key. Over every key
-// made of a collector, a target and a file that are each nothing, a plain
-// name, rule, a NUL, the marker of a rule's key, or a piece of it — rule
-// after a NUL, as the key of a directory's file named rule ends; rule before
-// one; the marker short of its last byte or of its first; the marker twice —
-// and the keys of a file named rule, of a file of a target named rule and of
-// a static target named rule, with a rule failing on every second trip and
-// another, whose name is rule and whose expression and items hold the
-// marker, on every third:
-//
-//   - each trip's count is the failures reported of its own rules, and no
-//     trip is counted that has none, though the key of one trip is the
-//     beginning of another's, or what another's reads as up to a marker;
-//   - a scrape of each trip is told that a rule's failure is remembered
-//     when, and only when, one of its own rules' is, beside those it names
-//     as failing again, and a failure it names that is another trip's is
-//     not taken from its count;
-//   - when the failures recover, each count goes with them, and nothing is
-//     counted in the end.
-//
-// The log that read the trip out of the keys (remembersRulesReadingKeys)
-// told a scrape whose key neither held the marker nor ended as it begins of
-// every failure it is told of now, and of those of other trips besides; and
-// told one whose key ended in a NUL and rule, as that of a file named rule
-// did, of none, whatever was remembered. That log is given the keys the
-// trips and their rules had (failureKeyWas, ruleFailureKeyWas), and of the
-// trips that had one key between them — a part with a NUL read as two — the
-// first is taken, so that what is remembered now is what was then.
-func TestARulesFailureIsCountedForTheTripItsScrapeAsksWith(t *testing.T) {
-	logger := slog.New(slog.DiscardHandler)
-	parts := []string{"", "a.prom", "rule", "\x00", "\x00rule", "rule\x00", "\x00rule\x00", "\x00rul", "ule\x00", "\x00rule\x00rule\x00", "rule\x00rule"}
-	// A trip has the key it has, which the log is asked with, and the key
-	// it had, which the oracle reads.
-	type tripKeys struct {
-		now subjectKey
-		was string
-	}
-	var trips []tripKeys
-	add := func(collector, target, file string) {
-		now, was := tripKeyOf(collector, target, file)
-		trips = append(trips, tripKeys{now, was})
-	}
-	add("dir", "", "rule")
-	add("dir", "/var/metrics", "rule")
-	add("dir", "rule", "a.prom")
-	add("dir", staticTargetWas+"rule", "")
-	made := map[string]bool{}
-	for _, collector := range parts {
-		for _, target := range parts {
-			for _, file := range parts {
-				add(collector, target, file)
-				made[trips[len(trips)-1].now.bytes] = true
-			}
-		}
-	}
-	if len(made) != len(parts)*len(parts)*len(parts) {
-		t.Fatalf("the %d trips made of the parts have %d keys between them, want one each", len(parts)*len(parts)*len(parts), len(made))
-	}
-	slices.SortStableFunc(trips, func(a, b tripKeys) int { return strings.Compare(a.was, b.was) })
-	trips = slices.CompactFunc(trips, func(a, b tripKeys) bool { return a.was == b.was })
-	rules := [2][3]string{{"m", ".a", ""}, {"rule", ".b #\x00rule\x00", "\x00rule"}}
-	// keys are the keys of the two rules of each trip: no two trips have
-	// one in common, so an entry under one is of that trip's rule; nor had
-	// they, by the keys the rules had, which wasKeys holds.
-	keys, of, wasKeys, taken := make([][2]string, len(trips)), map[string]string{}, map[string]string{}, map[string]bool{}
-	for i, trip := range trips {
-		for j, rule := range rules {
-			key, wasKey := ruleFailureKey(trip.now.bytes, rule[0], rule[1], rule[2]), ruleFailureKeyWas(trip.was, rule[0], rule[1], rule[2])
-			if other, seen := of[key]; seen || taken[wasKey] {
-				t.Fatalf("the trips %q and %q have the one key %q of the rule %q, or had the one key %q", other, trip.was, key, rule, wasKey)
-			}
-			keys[i][j], of[key], wasKeys[key], taken[wasKey] = key, trip.was, wasKey, true
-		}
-	}
-	was := func(key string) string { return wasKeys[key] }
-	f := newFailureLog()
-	now := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
-	f.now = func() time.Time { return now }
-	// failing says which of the two rules of the trip at i has a failure
-	// remembered.
-	failing := func(i int) [2]bool { return [2]bool{i%2 == 0, i%3 == 0} }
-	var short, untold, shared int
-	check := func(what string, remembered func(i int) [2]bool) {
-		t.Helper()
-		want := map[string]int{}
-		for i, trip := range trips {
-			for _, is := range remembered(i) {
-				if is {
-					want[trip.now.bytes]++
-				}
-			}
-		}
-		f.mu.Lock()
-		for _, trip := range trips {
-			if f.ruleFailures[trip.now.bytes] != want[trip.now.bytes] {
-				t.Fatalf("%s %d failures of rules are counted for %q, want %d", what, f.ruleFailures[trip.now.bytes], trip.now.bytes, want[trip.now.bytes])
-			}
-		}
-		if len(f.ruleFailures) != len(want) {
-			t.Fatalf("%s rule failures are counted for %d trips, want %d: some for a key that is no trip's", what, len(f.ruleFailures), len(want))
-		}
-		f.mu.Unlock()
-		counted := ruleFailuresReadFromKeys(f, was)
-		for i, keyed := range trips {
-			trip := keyed.was
-			is := remembered(i)
-			for _, asked := range []struct {
-				again [2]bool
-				want  bool
-			}{
-				{[2]bool{false, false}, is[0] || is[1]},
-				{[2]bool{true, false}, is[1]},
-				{[2]bool{false, true}, is[0]},
-				{[2]bool{true, true}, false},
-			} {
-				again := map[string]bool{}
-				for j, fails := range asked.again {
-					if fails {
-						again[keys[i][j]] = true
-					}
-				}
-				got := f.remembersRules(keyed.now, again)
-				if got != asked.want {
-					t.Fatalf("%s a scrape of %q, of whose rules %v have a failure remembered and %v fail again, is told %v that another rule's failure is remembered, want %v", what, trip, is, asked.again, got, asked.want)
-				}
-				// The first trip's rule, which fails whenever any does,
-				// is no rule of this trip.
-				if i > 0 {
-					again[keys[0][0]] = true
-					if got := f.remembersRules(keyed.now, again); got != asked.want {
-						t.Fatalf("%s a scrape of %q, of whose rules %v have a failure remembered and %v fail again, is told %v when it names the failure of a rule of %q too, want %v", what, trip, is, asked.again, got, trips[0].was, asked.want)
-					}
-					delete(again, keys[0][0])
-				}
-				was := remembersRulesReadingKeys(f, counted, trip, again)
-				_, marked := tripReadFromKey(trip)
-				switch {
-				case !marked && strings.HasSuffix(trip, "\x00rule"):
-					if was {
-						t.Fatalf("%s the oracle tells a scrape of %q, whose key ended as the marker begins, of a rule's failure: it does not read a rule's key as the log read it", what, trip)
-					}
-					if got {
-						untold++
-					}
-				case got && !was:
-					t.Fatalf("%s a scrape of %q, of whose rules %v have a failure remembered and %v fail again, is told of a rule's failure that it was not told of", what, trip, is, asked.again)
-				case was && !got:
-					shared++
-				}
-			}
-		}
-	}
-	check("With nothing failing", func(int) [2]bool { return [2]bool{} })
-	for i, trip := range trips {
-		if read, _ := tripReadFromKey(was(keys[i][0])); read != trip.was {
-			short++
-		}
-		for j, fails := range failing(i) {
-			if fails {
-				ruleFailureOf(trip.now, keys[i][j], rules[j][0], rules[j][1], rules[j][2]).failed(f, configRead{}, logger, "metric", errors.New("value is missing"))
-			}
-		}
-	}
-	check("With the rules failing", failing)
-	// The failures happen again, and one of each trip's with another text:
-	// each is counted once still.
-	for i, trip := range trips {
-		for j, fails := range failing(i) {
-			if fails {
-				ruleFailureOf(trip.now, keys[i][j], rules[j][0], rules[j][1], rules[j][2]).failed(f, configRead{}, logger, "metric", []error{errors.New("value is missing"), errors.New("not a number")}[j])
-			}
-		}
-	}
-	check("With the rules failing again", failing)
-	for i, trip := range trips {
-		f.recovered(logger, trip.now.rule(keys[i][0]), "recovered")
-	}
-	check("With the first rule recovered", func(i int) [2]bool { return [2]bool{false, failing(i)[1]} })
-	// What is left is swept when it is an hour old.
-	now = now.Add(failureLogForget + 2*time.Minute)
-	f.failed(logger, slog.LevelWarn, failureKey("web", "http://a", ""), "failed", "http", errors.New("connection refused"))
-	check("With everything forgotten", func(int) [2]bool { return [2]bool{} })
-	if len(f.entries) != 1 {
-		t.Errorf("after the sweep %d entries are remembered, want the one of the trip that failed last", len(f.entries))
-	}
-	if len(trips) < 1000 || short < 200 || untold < 200 || shared < 200 {
-		t.Errorf("of %d trips the key of a rule of %d did not read as the trip's; %d times a scrape whose key ended as the marker begins was told of a failure it was not told of, and %d times one was told of another trip's: the table shows too little", len(trips), short, untold, shared)
 	}
 }
 

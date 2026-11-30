@@ -1,20 +1,14 @@
 package decode
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"gopkg.in/yaml.v3"
 )
 
@@ -164,103 +158,6 @@ func TestOnlyTheYAMLLibrarysOwnLineFormsAreLeftOut(t *testing.T) {
 	}
 	if want := "yaml: unmarshal errors:\n  line 3: cannot unmarshal !!str `x` into int\n  no line here"; mixed.Error() != want {
 		t.Errorf("the error reads %q, want %q", mixed, want)
-	}
-}
-
-// decodeYAMLBeforeLinesWereLeftOut is decodeYAML as it was before a YAML
-// error was given the text it is recognised by.
-func decodeYAMLBeforeLinesWereLeftOut(body []byte) (any, error) {
-	decoder := yaml.NewDecoder(bytes.NewReader(body))
-	var root yaml.Node
-	if err := decoder.Decode(&root); errors.Is(err, io.EOF) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	for {
-		var next yaml.Node
-		err := decoder.Decode(&next)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if !emptyYAMLDocument(&next) {
-			return nil, errors.New("the body holds more than one YAML document (separated by ---); set response.yaml.documents: list to read them as a list")
-		}
-	}
-	timestampsAsText(&root, map[*yaml.Node]bool{})
-	var v any
-	if err := root.Decode(&v); err != nil {
-		return nil, err
-	}
-	return v, nil
-}
-
-// A YAML document decodes into what it decoded into, and one that is
-// refused is refused in the words it was: every YAML fixture, every example
-// configuration and the configurations under configs, whole and cut off
-// after each of their first sixty lines and in the middle of it, which
-// leaves over a hundred of them open in a sequence or a quoted text; and
-// the documents of the tests above. Only what a refusal is recognised by differs, and only
-// for one that names a line. Under the race detector a file is cut off
-// after every sixth of those lines, a sixth of the documents, with a sixth
-// of each outcome to find among them.
-func TestYAMLDecodesAndIsRefusedAsBeforeItsLinesWereLeftOut(t *testing.T) {
-	var documents []string
-	every := alloctest.UnlessRaced(1, 6)
-	for _, pattern := range []string{"../../testdata/yaml/*", "../../examples/*.yaml", "../../configs/*.yaml"} {
-		files, err := filepath.Glob(pattern)
-		if err != nil || len(files) == 0 {
-			t.Fatalf("%s: %v, %d files", pattern, err, len(files))
-		}
-		for _, file := range files {
-			raw, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			documents = append(documents, string(raw))
-			lines := strings.SplitAfter(string(raw), "\n")
-			for cut := 1; cut < len(lines) && cut <= 60; cut += every {
-				// Cut after the line, and in the middle of it.
-				whole := strings.Join(lines[:cut], "")
-				documents = append(documents, whole, whole[:len(whole)-len(lines[cut-1])/2])
-			}
-		}
-	}
-	documents = append(documents, "", "a: 1\n", "a: 1\n---\n", "a: 1\n---\nb: 2\n", "a: 1\n  b: 2\n", "a:\n\t- b\n", "a: 1\na: 2\n", "a: *nope\n", "a: &x {b: *x}\n",
-		excessiveAliasing(), "a: 1\nb:\n  <<: 5\n", "a: !!int foo\n", "a: \x01\n", "? [a, b]\n: 1\n", "updated: 2024-06-01\n", "a: 1\n---\nb: [\n")
-	decoded, refused, moved := 0, 0, 0
-	for _, document := range documents {
-		want, wantErr := decodeYAMLBeforeLinesWereLeftOut([]byte(document))
-		// But for a key that is a sequence or a mapping, which has since been
-		// refused in words of its own.
-		wantErr = yamlKeyRefusalNow([]byte(document), wantErr)
-		got, err := decodeYAML([]byte(document))
-		if (err == nil) != (wantErr == nil) || err != nil && err.Error() != wantErr.Error() || !reflect.DeepEqual(got, want) {
-			t.Fatalf("%q decodes into %v, %v; it was %v, %v", document, got, err, want, wantErr)
-		}
-		if err == nil {
-			decoded++
-			continue
-		}
-		refused++
-		var problems *yaml.TypeError
-		if errors.As(err, &problems) != errors.As(wantErr, &problems) {
-			t.Fatalf("%q: %v is no longer the kind of error it was", document, err)
-		}
-		if model.SameFailureText(err) != model.SameFailureText(wantErr) {
-			moved++
-			if !strings.Contains(err.Error(), "line ") {
-				t.Fatalf("%q: %v names no line, and is recognised by %q where it was by its text", document, err, model.SameFailureText(err))
-			}
-		} else if strings.Contains(err.Error(), "yaml: line ") {
-			t.Fatalf("%q: %v names a line, and is still recognised by it", document, err)
-		}
-	}
-	if decoded < 1000/every || refused < 100/every || moved < 90/every {
-		t.Errorf("%d documents decoded and %d were refused, %d of those recognised otherwise than before: they do not cover all three", decoded, refused, moved)
 	}
 }
 

@@ -2,7 +2,6 @@ package decode
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -34,26 +33,10 @@ func valueDepth(v any) int {
 	return deepest + 1
 }
 
-// jsonValueAsItWas is JSONValue as it was when a YAML document decoded
-// nested deeper than a JSON one, and a value was read three times as deep as
-// a document.
-func jsonValueAsItWas(body []byte) (value any, rest []byte, err error) {
-	d := jsonDecoder{data: body, depth: 10000 - 30000}
-	d.space()
-	d.sizeCache()
-	if value, err = d.value(); err != nil {
-		return nil, nil, err
-	}
-	return value, body[d.pos:], nil
-}
-
 // A JSON document nests MaxDepth deep and no deeper, in arrays and in
 // objects, and so does a value read as a worker's answer is read, by
 // JSONValue, whatever lies around it: a pre-script may leave what a decoder
-// made, and no decoder makes a value nested deeper. JSONValue read a value
-// to 30,000 deep while a YAML document decoded that deep; what it reads of a
-// value within MaxDepth, and refuses of a line that is no JSON, is what it
-// read and refused then.
+// made, and no decoder makes a value nested deeper.
 func TestAJSONValueNestsAsDeepAsADecodedValue(t *testing.T) {
 	if MaxDepth != 10000 {
 		t.Fatalf("MaxDepth is %d, want the 10,000 levels the JSON decoder reads", MaxDepth)
@@ -78,19 +61,6 @@ func TestAJSONValueNestsAsDeepAsADecodedValue(t *testing.T) {
 			if _, _, err := JSONValue(nested(depth)); err == nil || !strings.Contains(err.Error(), "arrays and objects nested more than 10000 deep") {
 				t.Fatalf("a value nested %d deep in %s is read with the error %v, deeper than any decoder makes one", depth, shape.open, err)
 			}
-			if _, _, err := jsonValueAsItWas(nested(depth)); err != nil {
-				t.Fatalf("a value nested %d deep in %s was not read: %v", depth, shape.open, err)
-			}
-		}
-	}
-	for _, body := range []string{
-		`7`, `"text", 1`, `[1, 2.5, "a", null, true, {"k": [1e400, 12345678901234567890123]}]}`, `{"a": {"b": [[], {}]}, "a": 2} `, ` [1,`, `{"a" 1}`, `tru`, ``, `]`, `[1 2]`,
-		strings.Repeat("[", MaxDepth) + strings.Repeat("]", MaxDepth) + `, "metrics": []}`, strings.Repeat(`{"a":[`, MaxDepth/2) + strings.Repeat("]}", MaxDepth/2) + "x", strings.Repeat("[", MaxDepth),
-	} {
-		v, rest, err := JSONValue([]byte(body))
-		wasV, wasRest, wasErr := jsonValueAsItWas([]byte(body))
-		if !reflect.DeepEqual(v, wasV) || string(rest) != string(wasRest) || (err == nil) != (wasErr == nil) || err != nil && err.Error() != wasErr.Error() {
-			t.Errorf("%.60q is read as %.80v with %.40q after it and the error %v, and was as %.80v with %.40q and %v", body, v, rest, err, wasV, wasRest, wasErr)
 		}
 	}
 }

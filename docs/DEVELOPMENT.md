@@ -430,8 +430,7 @@ one subject's key could equal, or be read as, another's:
 
 - the key of a directory's file named `rule` ended as the marker of a rule's
   key begins, and read at its first marker, a rule of that file was counted
-  for a key that no scrape asks with, so its recovery was never logged
-  (`TestARulesFailureIsCountedForTheTripItsScrapeAsksWith`);
+  for a key that no scrape asks with, so its recovery was never logged;
 - what was remembered of a probe of the target `static target one` was
   forgotten with the static target `one`;
 - a file named `schedule` in a directory of that name had the key of that
@@ -463,11 +462,10 @@ it was built from, which only a test does.
   static target's own). A reload goes by that when it forgets
   (`forgetCollectorsLocked`, `forgetStaticTargetsLocked`), and a trip is
   held to it (`logStands`), so the two drop exactly what belongs to the
-  collector and the static target
-  (`TestForgettingDropsExactlyWhatIsTheCollectorsOrTheStaticTargets`).
+  collector and the static target.
 - A new thing to remember gets its own constructor or aspect, with a line in
-  the tables of those two tests, never a string appended to a key where the
-  failure is reported.
+  the table of `TestNoTwoSubjectsHaveOneKey`, never a string appended to a
+  key where the failure is reported.
 - A trip's key is built once, in one allocation, and the key of an aspect
   with its aspect (`aspectKey`).
 
@@ -502,7 +500,6 @@ remembers a failure.
 
 **Measuring it.** What the log costs a scrape is measured with
 `go test -run '^$' -bench 'LogRuleFailures' ./internal/exporter/`, where
-`/every_key` is the scrape as it was while it built every rule's key, and
 `/full_log` is the scrape whose rules fail while the log is full of other
 targets' failures.
 `TestAScrapeWithARuleRememberedAllocatesNothingOfItsExpressionsSize` holds a
@@ -1233,11 +1230,10 @@ reading them.
   PATH=/tmp/py:$PATH go test . ./internal/transform/ ./internal/exporter/`).
   Those three packages pass this way with 3.11, 3.12 and 3.13, and a test of
   a library that the interpreter lacks is skipped with what is missing.
-- A test that expects the text of a traceback takes it from the interpreter
-  it runs: from what the previous worker writes for the same script there
-  (`formerFailure`), or, for a literal example, without the markers that
-  3.13 draws under a source line (`withoutMarkers`, on both sides). A new
-  test should do the same instead of holding one release's text.
+- A test that expects the text of a traceback compares it without the
+  markers that 3.13 draws under a source line (`withoutMarkers`, on both
+  sides). A new test should do the same instead of holding one release's
+  text.
 
 **Test-only Python modules.** Some tests use a Python module that the image
 does not ship. The tests named `TestTheStrictOpenMetricsParser…`, and the

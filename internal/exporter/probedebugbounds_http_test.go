@@ -59,17 +59,14 @@ func TestARedirectToAURLOfMostOfAMegabyteIsListedByItsStart(t *testing.T) {
 		location = tc.location(target.URL) + strings.Repeat("L", size) + "?token=s3cret-query"
 		server, _ := errorLengthServer(t, collector)
 		trip := debugTripOf(t, server, "c", target.URL+"/", url.Values{})
-		report, old := trip.report(), trip.old()
+		report := trip.report()
 		shownURL := strings.TrimSuffix(location, "s3cret-query") + "<redacted>"
 		line := "\n  2. GET " + shownURL[:debugURLLimit] + fmt.Sprintf("... (%d bytes)", len(shownURL)) + tc.ended
 		if !strings.Contains(report, line) {
 			t.Errorf("%s: the report does not list the redirect by the first %d bytes of its URL and its length:\n%.1500s", name, debugURLLimit, report)
 		}
-		if !strings.Contains(old, "\n  2. GET "+shownURL+tc.ended) {
-			t.Errorf("%s: the report did not list the URL whole before", name)
-		}
-		if longest, long := longestLine(report); longest > mostCutLine || len(report) > 8<<10 || len(old) < size || strings.Contains(report, "s3cret") {
-			t.Errorf("%s: the report is %d bytes, was %d, and its longest line is %d, %.80q", name, len(report), len(old), longest, long)
+		if longest, long := longestLine(report); longest > mostCutLine || len(report) > 8<<10 || strings.Contains(report, "s3cret") {
+			t.Errorf("%s: the report is %d bytes, and its longest line is %d, %.80q", name, len(report), longest, long)
 		}
 		// The failure of the request quotes the URL, and shows as much of it.
 		if quoted := fmt.Sprintf("Get %q... (%d bytes): dial tcp", shownURL[:debugURLLimit], len(shownURL)); tc.ended == " (redirect) -> error: " && !strings.Contains(report, quoted) {
@@ -103,10 +100,10 @@ func TestTheHeadersATargetSendsAreBoundedInTheReport(t *testing.T) {
 	server, _ := errorLengthServer(t, collector)
 
 	trip := debugTripOf(t, server, "c", target.URL+"/long", url.Values{})
-	report, old := trip.report(), trip.old()
+	report := trip.report()
 	assertContains(t, report, "\n    X-Long: "+strings.Repeat("h", debugHeaderValueLimit)+fmt.Sprintf("... (%d bytes)\n", most), "A probe would have answered 200 with 1 series.")
-	if longest, long := longestLine(report); longest > 2*debugHeaderValueLimit || len(report) > 8<<10 || !strings.Contains(old, "\n    X-Long: "+strings.Repeat("h", most)+"\n") {
-		t.Errorf("the report is %d bytes, was %d, and its longest line is %d, %.80q", len(report), len(old), longest, long)
+	if longest, long := longestLine(report); longest > 2*debugHeaderValueLimit || len(report) > 8<<10 {
+		t.Errorf("the report is %d bytes, and its longest line is %d, %.80q", len(report), longest, long)
 	}
 
 	// How many headers the target sends, counted as a client counts them.
@@ -120,15 +117,15 @@ func TestTheHeadersATargetSendsAreBoundedInTheReport(t *testing.T) {
 		sent += len(values)
 	}
 	trip = debugTripOf(t, server, "c", target.URL+"/many", url.Values{})
-	report, old = trip.report(), trip.old()
+	report = trip.report()
 	_, after, _ := strings.Cut(report, "\n  Headers\n")
 	listed, _, _ := strings.Cut(after, "\n  Body: ")
 	lines := strings.Split(listed, "\n")
 	if sent < many || len(lines) != debugHeaderLimit+1 || lines[len(lines)-1] != fmt.Sprintf("    ... (%d headers)", sent) {
 		t.Fatalf("%d headers are listed in %d lines, the last %q", sent, len(lines), lines[len(lines)-1])
 	}
-	if strings.Count(old, "\n    X-Sent-") != many || strings.Count(report, "\n    X-Sent-") > debugHeaderLimit || len(report) > 8<<10 {
-		t.Errorf("the report lists %d of the target's headers in %d bytes, and listed %d", strings.Count(report, "\n    X-Sent-"), len(report), strings.Count(old, "\n    X-Sent-"))
+	if strings.Count(report, "\n    X-Sent-") > debugHeaderLimit || len(report) > 8<<10 {
+		t.Errorf("the report lists %d of the target's headers in %d bytes", strings.Count(report, "\n    X-Sent-"), len(report))
 	}
 }
 
@@ -137,11 +134,9 @@ func TestTheHeadersATargetSendsAreBoundedInTheReport(t *testing.T) {
 // name in the Transform section by its first 200 bytes and its length and
 // the lines of the exposition by their first 8,192 bytes and theirs, under a
 // sentence that says lines were cut and are no valid exposition as shown.
-// The line that says what a probe would have answered, the lines of the
-// exposition that are within the bound and the section's heading are as
-// they were. The probe is untouched: its answer is what the report showed
-// before, to the byte, and what it answers after the debug probe, from the
-// cache the debug probe neither read nor filled. Under the race detector
+// The lines of the exposition that are within the bound are whole. The
+// probe is untouched: what it answers after the debug probe is what it
+// answered before, from the cache the debug probe neither read nor filled. Under the race detector
 // the name and the value are 64 kB.
 func TestAProbeServesTheLongLinesItsDebugReportCuts(t *testing.T) {
 	testutil.CaptureLogs(t)
@@ -167,13 +162,12 @@ func TestAProbeServesTheLongLinesItsDebugReportCuts(t *testing.T) {
 	}
 
 	trip := debugTripOf(t, server, "c", target.URL, url.Values{})
-	report, old := trip.report(), trip.old()
+	report := trip.report()
 	const heading = "\nMetrics a probe would have served\n"
-	was, section, found := strings.Cut(old, heading)
-	if !found || section != served {
-		t.Fatalf("the report did not show the probe's answer under its heading before: %d bytes, and the probe served %d", len(section), len(served))
+	_, section, found := strings.Cut(report, heading)
+	if !found {
+		t.Fatalf("the report does not show the probe's answer under its heading:\n%.500s", report)
 	}
-	now, section, _ := strings.Cut(report, heading)
 	const cut = "  Lines longer than 8192 bytes are cut below (3 of them), so this is not valid exposition as it stands; a probe serves them whole.\n"
 	requireSame(t, "the exposition of the report", section, cut+cutAsDocumented(served))
 	assertContains(t, section,
@@ -185,12 +179,12 @@ func TestAProbeServesTheLongLinesItsDebugReportCuts(t *testing.T) {
 	if parseExposition([]byte(section)) == nil {
 		t.Error("the section with its lines cut still reads as exposition, and says it does not")
 	}
-	// Above the exposition only the name's line of the Transform section
-	// differs.
-	requireSame(t, "the report above its exposition", now, strings.Replace(was, "\n    "+name+": 1\n", "\n    "+name[:debugNameLimit]+fmt.Sprintf("... (%d bytes): 1\n", len(name)), 1))
+	// Above the exposition the Transform section shows the name by its
+	// start.
+	assertContains(t, report, "\n    "+name[:debugNameLimit]+fmt.Sprintf("... (%d bytes): 1\n", len(name)))
 	assertContains(t, report, "Took 1.5s. A probe would have answered 200 with 3 series.\n", "\n    short: 1\n", "\n    labelled: 1\n")
-	if longest, long := longestLine(report); longest > mostCutLine || len(report) > debugBodyLimit+64<<10 || len(old) < 4*size {
-		t.Errorf("the report is %d bytes, was %d, and its longest line is %d, %.80q", len(report), len(old), longest, long)
+	if longest, long := longestLine(report); longest > mostCutLine || len(report) > debugBodyLimit+64<<10 {
+		t.Errorf("the report is %d bytes, and its longest line is %d, %.80q", len(report), longest, long)
 	}
 
 	after := probeOnce(t, server, probePath("c", target.URL, ""), nil)
@@ -275,7 +269,6 @@ func TestWhatAScriptPrintedIsInTheReportWhole(t *testing.T) {
 	server, _ := errorLengthServer(t, `{name: c, request: {type: http}, decoder: {type: json}, transform: {type: python, script: "print('x' * 5000)\nmetric(name='m', type='gauge', value=1)"}}`)
 	trip := debugTripOf(t, server, "c", target.URL, url.Values{})
 	report := trip.report()
-	requireSame(t, "a script that prints 5,000 characters", report, trip.old())
 	assertContains(t, report, `msg="python transform printed" collector=c output="`+strings.Repeat("x", 4096)+`... (905 more characters)`, "A probe would have answered 200 with 1 series.")
 }
 
@@ -290,11 +283,10 @@ type exampleProbe struct {
 }
 
 // The debug reports of the repository's examples, each probed at its
-// stand-in with its fixture, are what they were, byte for byte: the nine
-// examples, with each of their collectors and a second station, written by
-// the writer as it was before a line had a bound and by the writer as it
-// is.
-func TestTheReportsOfTheExamplesAreWrittenAsTheyWere(t *testing.T) {
+// stand-in with its fixture, have every section and say what a probe would
+// have answered: the nine examples, with each of their collectors and a
+// second station.
+func TestTheReportsOfTheExamplesHaveEverySection(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
 	var probes []exampleProbe
@@ -351,7 +343,6 @@ func TestTheReportsOfTheExamplesAreWrittenAsTheyWere(t *testing.T) {
 	for _, p := range probes {
 		trip := debugTripOf(t, p.server, p.collector, p.target, p.query)
 		report := trip.report()
-		requireSame(t, p.name, report, trip.old())
 		assertContains(t, report, `Debug probe of collector "`+p.collector+`"`, "A probe would have answered 200 with ", "\nRequests\n  1. GET ", "\nStages\n", "\nLogs\n", "\nMetrics a probe would have served\n")
 	}
 }

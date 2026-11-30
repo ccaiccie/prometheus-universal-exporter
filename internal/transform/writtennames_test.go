@@ -9,10 +9,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// checkMetricNameBeforeEscapedNames is checkMetricName as it was while a
-// name written in the configuration was held to the classic names whatever
-// the collector's name_escaping, kept as an oracle.
-func checkMetricNameBeforeEscapedNames(name string) error {
+// classicRefusal is the refusal of a metric name held to the classic names,
+// in the words the load gives it: one that is no classic name, and one that
+// Prometheus reserves.
+func classicRefusal(name string) error {
 	if !model.ValidMetricName(name) {
 		return fmt.Errorf("%q is not a valid Prometheus metric name; use letters, digits, underscores and colons, not starting with a digit", name)
 	}
@@ -59,7 +59,7 @@ func TestAWrittenNameIsHeldToWhatAScrapeHoldsItTo(t *testing.T) {
 			blank, told := strings.TrimSpace(name) == "", strings.TrimSpace(name) != "" && utf8.ValidString(name)
 
 			// The metric name.
-			got, was := text(checkMetricName(x, name)), text(checkMetricNameBeforeEscapedNames(name))
+			got, was := text(checkMetricName(x, name)), text(classicRefusal(name))
 			exported := escapeName(name, escaping, true)
 			var want string
 			switch {

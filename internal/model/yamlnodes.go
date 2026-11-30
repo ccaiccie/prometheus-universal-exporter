@@ -271,17 +271,6 @@ func DecodedEntries(n *yaml.Node) []MappingEntry {
 	return entries
 }
 
-// checkKnownKeys refuses a key of a mapping, at any depth, that has no field
-// in the struct it is decoded into, with the decoder's own message. Types
-// that decode themselves check their own keys. name is what the message
-// calls t; it is a local type when checked from t's own UnmarshalYAML. The
-// keys are those the decoder reads: an alias is what it names, a key that
-// is an alias is the key it names (KeyName), and a merge key supplies the
-// keys of the mappings it merges in (MappingEntries).
-func checkKnownKeys(n *yaml.Node, t reflect.Type, name string) error {
-	return keyProblemsError(unknownKeys(n, t, name))
-}
-
 // keyProblem is the decoder's message of a key it refuses, with the key's
 // place in the file.
 type keyProblem struct {

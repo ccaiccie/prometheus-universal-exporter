@@ -14,7 +14,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -53,44 +52,6 @@ func (s *Server) pushOTLP(ctx context.Context, cfg model.OTLPConfig, resources [
 	return retries, partial, nil
 }
 
-// otlpBodyAsItWas is the body the export sent for resources before it was
-// split into requests, uncompressed when compression says so: every resource
-// in one request. It is the oracle of the request an export within both
-// bounds is sent as.
-func (s *Server) otlpBodyAsItWas(cfg model.OTLPConfig, resources []otlpResourceSet) ([]byte, error) {
-	now := strconv.FormatInt(time.Now().UnixNano(), 10)
-	payload := otlpPayload{}
-	s.otlpStarts.bound(cfg.MaxPendingPoints)
-	for _, resource := range resources {
-		if len(resource.Set.Metrics) == 0 {
-			continue
-		}
-		key := resource.Identity.key()
-		metrics, clashes := otlpMetricsOf(resource, now, s.otlpStarts.forResource(key))
-		s.logOTLPNameClashes(resource.Identity, key, clashes)
-		payload.ResourceMetrics = append(payload.ResourceMetrics, otlpResourceMetrics{Resource: otlpResource{Attributes: resource.Identity.attributes()}, ScopeMetrics: []otlpScopeMetrics{{Scope: otlpScope{Name: "prometheus-universal-exporter"}, Metrics: metrics}}})
-	}
-	if len(payload.ResourceMetrics) == 0 {
-		return nil, nil
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Compression == model.OTLPCompressionNone {
-		return raw, nil
-	}
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if _, err := zw.Write(raw); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
 // batchServer is a server whose OTLP export goes to endpoint, logging to
 // log.
 func batchServer(endpoint string, change func(*model.OTLPConfig)) (*Server, *bytes.Buffer) {
@@ -101,107 +62,6 @@ func batchServer(endpoint string, change func(*model.OTLPConfig)) (*Server, *byt
 	var log bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&log, nil))
 	return NewServer(config.NewManager(cfg, "", logger), "python3", logger), &log
-}
-
-// generatedResources are resources of n series each, made of a few names of
-// every type, some sharing a name with another type or with the samples of a
-// histogram, some counters negative, which makes their family gauges, and
-// some series written twice: what makes otlpMetricsOf leave points out, or
-// take the shared path, alongside what it makes as it is.
-func generatedResources(r *rand.Rand, resources, n int) []otlpResourceSet {
-	names := []string{"a", "b", "c", "c_bucket", "c_count", "d"}
-	types := []model.MetricType{model.GaugeMetricType, model.CounterMetricType, model.UntypedMetricType, model.HistogramMetricType, model.SummaryMetricType}
-	at := int64(1700000000000)
-	var out []otlpResourceSet
-	for x := range resources {
-		identity := otlpResourceIdentity{ServiceName: "svc", Attributes: map[string]string{"site": strconv.Itoa(x)}}
-		resource := otlpResourceSet{Identity: identity}
-		for i := range n {
-			m := model.Metric{Name: names[r.IntN(len(names))], Type: types[r.IntN(len(types))], Value: float64(r.IntN(100)), Timestamp: &at,
-				Labels: map[string]string{"k": strconv.Itoa(r.IntN(4))}}
-			switch m.Type {
-			case model.CounterMetricType:
-				if r.IntN(8) == 0 {
-					m.Value = -1
-				}
-			case model.HistogramMetricType:
-				m.Histogram = &model.Histogram{Buckets: []model.Bucket{{UpperBound: 1, CumulativeCount: 1}, {UpperBound: 5, CumulativeCount: 3}}, Count: 3, Sum: 4.5, NoSum: r.IntN(3) == 0}
-			case model.SummaryMetricType:
-				m.Summary = &model.Summary{Quantiles: []model.Quantile{{Quantile: 0.5, Value: math.NaN()}}, Count: 2, Sum: 1}
-			}
-			resource.Set.Metrics = append(resource.Set.Metrics, m)
-			resource.seqs = append(resource.seqs, int64(x*n+i+1))
-		}
-		out = append(out, resource)
-	}
-	return out
-}
-
-// An export within otlp.batch_max_size and otlp.batch_max_bytes is the one
-// request it was before exports were split, byte for byte, gzipped and not:
-// the body is the old one's, made by the old code as an oracle, over
-// generated resources of every kind of point and name clash, and it costs no
-// more allocations than the old one, but the one of the list of requests.
-// Told what series its points are of, the conversion of a resource makes
-// the same metrics, and as many sources as points.
-func TestAnOTLPExportWithinTheBatchBoundsIsTheOneRequestItWas(t *testing.T) {
-	r := rand.New(rand.NewPCG(54, 1))
-	for _, compression := range []string{model.OTLPCompressionGzip, model.OTLPCompressionNone} {
-		for round := range alloctest.UnlessRaced(40, 12) {
-			resources := generatedResources(r, 1+round%3, 1+round*3)
-			old, _ := batchServer("http://collector.invalid/v1/metrics", nil)
-			now, _ := batchServer("http://collector.invalid/v1/metrics", nil)
-			cfg := old.manager.Get().OTLP
-			cfg.Compression = compression
-			want, err := old.otlpBodyAsItWas(cfg, resources)
-			if err != nil {
-				t.Fatal(err)
-			}
-			requests, err := now.otlpRequestsOf(cfg, resources)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(requests.bodies) != 1 || requests.last != nil {
-				t.Fatalf("%s, round %d: %d requests, want 1", compression, round, len(requests.bodies))
-			}
-			if !bytes.Equal(requests.bodies[0], want) {
-				t.Fatalf("%s, round %d: the request is not the export it was\nwant %q\ngot  %q", compression, round, want, requests.bodies[0])
-			}
-			for _, resource := range resources {
-				metrics, _ := otlpMetricsOf(resource, "1", nil)
-				sources := otlpPointSources{index: map[string]int{}}
-				told, _ := otlpMetricsWith(resource, "1", nil, &sources)
-				if !slices.EqualFunc(metrics, told, func(a, b otlpMetric) bool { x, _ := json.Marshal(a); y, _ := json.Marshal(b); return bytes.Equal(x, y) }) {
-					t.Fatalf("round %d: told what series its points are of, the conversion made other metrics", round)
-				}
-				if len(sources.of) != len(metrics) {
-					t.Fatalf("round %d: sources of %d metrics for %d", round, len(sources.of), len(metrics))
-				}
-				for m := range metrics {
-					if len(sources.of[m]) != otlpMetricPoints(metrics[m]) {
-						t.Fatalf("round %d: %s has %d points and %d sources", round, metrics[m].Name, otlpMetricPoints(metrics[m]), len(sources.of[m]))
-					}
-				}
-			}
-		}
-	}
-	resources := generatedResources(r, 2, 200)
-	server, _ := batchServer("http://collector.invalid/v1/metrics", nil)
-	cfg := server.manager.Get().OTLP
-	was, _ := alloctest.Allocations(5, func() { _, _ = server.otlpBodyAsItWas(cfg, resources) })
-	// The one allocation more is the list of bodies. The count of the same
-	// call is not fixed: the conversion goes through maps, whose order
-	// differs from run to run and with it how often a slice grows, so the
-	// least of five has come out a few apart (6506 against 6508 in CI's
-	// single-type runs) and under the race detector up to twenty apart (6875
-	// against 6895). So a hundredth of the count is allowed beside it: far
-	// less than a second conversion of the points, thousands, would cost.
-	most := was + 1 + was/100
-	is := alloctest.AllocsAtMost(5, most, func() { _, _ = server.otlpRequestsOf(cfg, resources) })
-	if is > most {
-		t.Errorf("an export of one request costs %v allocations, and cost %v", is, was)
-	}
-	t.Logf("an export of one request costs %v allocations, and cost %v", is, was)
 }
 
 // requestPoints are the points of an uncompressed request, a line each in

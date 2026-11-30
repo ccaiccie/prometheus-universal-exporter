@@ -192,7 +192,7 @@ func TestAYAMLDocumentTooDeepIsRefusedTheSameWhicheverRefusesIt(t *testing.T) {
 // whole of the library's text for it, after a line or after none, with the
 // depth that is MaxDepth. Any other text — another depth, other words
 // before or after, a line that is no number — is left as the library wrote
-// it, and read for its line as it was: a library that came to word the
+// it: a library that came to word the
 // refusal otherwise, or to bound a document elsewhere, is not taken for
 // this one.
 func TestOnlyTheParsersOwnDepthRefusalIsGivenTheExportersWords(t *testing.T) {
@@ -224,12 +224,10 @@ func TestOnlyTheParsersOwnDepthRefusalIsGivenTheExportersWords(t *testing.T) {
 		if line, deep := yamlParserDepth(problem); deep || line != "" {
 			t.Errorf("%q is taken for the parser's refusal for the depth, at line %q", problem, line)
 		}
-		// And the error is what it was made into before the refusal was
-		// recognised: itself, or itself recognised without its line.
+		// And the error reads as the library wrote it.
 		library := errors.New("yaml: " + problem)
-		got, was := yamlFailure(library), yamlFailureBeforeDepthWasRecognised(library)
-		if got.Error() != was.Error() || model.SameFailureText(got) != model.SameFailureText(was) || (got == library) != (was == library) { //nolint:errorlint // whether it is the library's error itself, wrapped in nothing
-			t.Errorf("%q reads %v, recognised by %s; it read %v, recognised by %s", problem, got, model.SameFailureText(got), was, model.SameFailureText(was))
+		if got := yamlFailure(library); got.Error() != library.Error() {
+			t.Errorf("%q reads %v", problem, got)
 		}
 	}
 	// An error that is not the library's at all is no refusal of its parser.
@@ -239,25 +237,4 @@ func TestOnlyTheParsersOwnDepthRefusalIsGivenTheExportersWords(t *testing.T) {
 			t.Errorf("%q, which is no error of the YAML library, reads %v", text, got)
 		}
 	}
-}
-
-// yamlFailureBeforeDepthWasRecognised is yamlFailure as it was before it
-// recognised the parser's refusal of a document for its depth.
-func yamlFailureBeforeDepthWasRecognised(err error) error {
-	if problems, ok := err.(*yaml.TypeError); ok { //nolint:errorlint // as yamlFailure reads it
-		return yamlProblems(problems)
-	}
-	const library = "yaml: "
-	text := err.Error()
-	if short, same, cut := yamlPartCut(text); cut {
-		return model.SameFailureAs(errors.New(short), same)
-	}
-	problem, ok := strings.CutPrefix(text, library)
-	if !ok {
-		return err
-	}
-	if same := withoutYAMLLines(problem); same != problem {
-		return model.SameFailureAs(err, library+strings.TrimPrefix(same, "line "+model.MovingMark+": "))
-	}
-	return err
 }

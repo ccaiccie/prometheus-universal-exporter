@@ -660,19 +660,13 @@ func TestTwinRulesUnderIgnoreAndLogAreLoggedInEitherOrder(t *testing.T) {
 // BenchmarkLogRuleFailures is what the log costs a scrape of thirty rules
 // under error_mode log, with short expressions and with expressions of 2 KB:
 // when nothing fails and nothing is remembered, as on nearly every scrape,
-// when one rule fails on every scrape, and when all thirty do. /by_name is
-// the same scrape while a metric name's rules were logged as one
-// (logRuleFailuresByName), and /every_key the same while a scrape with a
-// failure remembered made the key of every rule
-// (logRuleFailuresMakingEveryKey), to compare with; each has a target of its
-// own, so that none finds what another remembered.
+// when one rule fails on every scrape, and when all thirty do. Each case has
+// a target of its own, so that none finds what another remembered.
 //
 // /full_log is the scrape on which one rule fails, and all thirty, when the
 // failure log is full of the failures of other targets
 // (failureLogMaxEntries): the failures are remembered nowhere, and each is
 // logged in full on every scrape for as long as the log stays full.
-// /every_key there is the scrape while it made the key of every rule it
-// reported.
 //
 //	go test -run '^$' -bench 'LogRuleFailures' ./internal/exporter/
 func BenchmarkLogRuleFailures(b *testing.B) {
@@ -698,8 +692,6 @@ func BenchmarkLogRuleFailures(b *testing.B) {
 				log  func(l collectLog)
 			}{
 				{"now", func(l collectLog) { server.logRuleFailures(ctx, configRead{}, &c, failures, l, true) }},
-				{"by_name", func(l collectLog) { logRuleFailuresByName(ctx, server, configRead{}, &c, failures, l, true) }},
-				{"every_key", func(l collectLog) { logRuleFailuresMakingEveryKey(ctx, server, configRead{}, &c, failures, l, true) }},
 			} {
 				target := "http://" + variant.name + ".example"
 				l := collectLog{key: failureKey(c.Name, target, ""), attrs: []any{"collector", c.Name, "target", target, "url", target}}
@@ -724,7 +716,6 @@ func BenchmarkLogRuleFailures(b *testing.B) {
 				log  func(l collectLog)
 			}{
 				{"now", func(l collectLog) { full.logRuleFailures(ctx, configRead{}, &c, failures, l, true) }},
-				{"every_key", func(l collectLog) { logRuleFailuresMakingEveryKey(ctx, full, configRead{}, &c, failures, l, true) }},
 			} {
 				target := "http://" + variant.name + ".example"
 				l := collectLog{key: failureKey(c.Name, target, ""), attrs: []any{"collector", c.Name, "target", target, "url", target}}

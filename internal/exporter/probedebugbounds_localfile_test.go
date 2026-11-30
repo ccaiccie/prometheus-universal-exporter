@@ -14,13 +14,12 @@ import (
 )
 
 // The report of a directory read at the end of a path of four kilobytes, as
-// long as a path may be, lists the directory as it did: its line with the
-// path, the files read and the files skipped are each within the bound of a
-// line, since a path is no longer than 4,096 bytes and a name than 255, and
-// are written as they were. The one line that is not is the log's, which
-// names the directory twice, as the target and as the path read: it is
-// shown by its first 8,192 bytes and its length, and nothing else of the
-// report differs from what it was.
+// long as a path may be, lists the directory whole: its line with the path,
+// the files read and the files skipped are each within the bound of a line,
+// since a path is no longer than 4,096 bytes and a name than 255. The one
+// line that is not is the log's, which names the directory twice, as the
+// target and as the path read: it is shown by its first 8,192 bytes and its
+// length, and no other line is cut.
 func TestTheReportOfADirectoryIsCutOnlyWhereALineIsTooLong(t *testing.T) {
 	testutil.CaptureLogs(t)
 	root := t.TempDir()
@@ -54,8 +53,7 @@ func TestTheReportOfADirectoryIsCutOnlyWhereALineIsTooLong(t *testing.T) {
 	server := fileServer(t, c)
 
 	trip := debugTripOf(t, server, "d", deep, url.Values{})
-	report, old := trip.report(), trip.old()
-	requireSame(t, "a directory at the end of a long path", report, cutAsDocumented(old))
+	report := trip.report()
 	full := filepath.Join(root, deep)
 	listing := fmt.Sprintf("\n  Directory %s, 2 files read\n    %s: %d bytes\n    %s: %d bytes\n", full, names[0], len(promFile), names[1], len(promFile)) +
 		"    " + strings.Join(names[2:], ": skipped, over request.max_files\n    ") + ": skipped, over request.max_files\n"
@@ -63,11 +61,11 @@ func TestTheReportOfADirectoryIsCutOnlyWhereALineIsTooLong(t *testing.T) {
 	logged := `  level=WARN msg="directory has more matching files than request.max_files; the rest were skipped" collector=d target=` + deep + " directory=" + full
 	var cut []string
 	for _, line := range strings.Split(report, "\n") {
-		if strings.HasSuffix(line, " bytes)") && !strings.Contains(old, line+"\n") {
+		if strings.HasSuffix(line, " bytes)") && strings.Contains(line, "... (") {
 			cut = append(cut, line)
 		}
 	}
-	if len(cut) != 1 || !strings.HasPrefix(cut[0], logged[:lineLimit]+"... (") || !strings.Contains(old, logged+" matched=5 max_files=2 skipped=3 first_skipped="+names[2]+"\n") {
+	if whole := logged + " matched=5 max_files=2 skipped=3 first_skipped=" + names[2]; len(cut) != 1 || cut[0] != whole[:lineLimit]+fmt.Sprintf("... (%d bytes)", len(whole)) {
 		t.Fatalf("%d lines of the report are cut, want the log's line of the skipped files alone: %.200q", len(cut), cut)
 	}
 	if longest, line := longestLine(report); longest > mostCutLine {

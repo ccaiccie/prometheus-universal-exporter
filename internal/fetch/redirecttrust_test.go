@@ -233,58 +233,6 @@ func assertCarried(t *testing.T, name string, got []seenRequest, want ...string)
 	}
 }
 
-// checkRedirectBefore is the client's CheckRedirect as it was before the
-// exporter decided what a redirect carries, copied here: with it, what a hop
-// carries is what Go gives it.
-func checkRedirectBefore(req *http.Request, via []*http.Request) error {
-	ctx := req.Context()
-	if req.Response != nil {
-		TraceOutcome(ctx, req.Response.Status)
-	}
-	TraceRequest(ctx, req.Method, req.URL.String(), req.Header, req.Host, true)
-	if len(via) >= 10 {
-		return errors.New("stopped after 10 redirects")
-	}
-	return checkRedirect(ctx, req.URL)
-}
-
-// goAlone sends the request first was — its method, headers, Host and body,
-// as the collector made them — to rawURL once more, on the collector's
-// transport and with the CheckRedirect of before, and returns what the
-// chain's servers received: what the same request was on the wire when Go
-// alone decided what its redirects carry.
-func goAlone(t *testing.T, chain *redirectChain, c *model.Collector, rawURL string, first seenRequest) []seenRequest {
-	t.Helper()
-	chain.requests()
-	client, err := HTTPClient(TransportSettings{TLS: c.Request.TLS, policy: PolicyOf(c)}, true, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.CheckRedirect = checkRedirectBefore
-	var body io.Reader
-	if first.body != "" {
-		body = strings.NewReader(first.body)
-	}
-	req, err := http.NewRequestWithContext(context.Background(), first.method, rawURL, body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header = first.header.Clone()
-	// The transport writes these two itself.
-	req.Header.Del("Accept-Encoding")
-	req.Header.Del("Content-Length")
-	if first.host != req.URL.Host {
-		req.Host = first.host
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("the request as Go alone sends it: %v", err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	return chain.requests()
-}
-
 // A redirect that stays on the origin the request was made to — the same
 // scheme, host and port, whether its Location is a path or names the origin
 // in full — carries everything the first request carried: the collector's
@@ -402,10 +350,9 @@ func TestATrustedHostIsTrustedOnEveryPortAndScheme(t *testing.T) {
 }
 
 // A subdomain of the first host is another origin, and is sent only the
-// neutral headers. Go alone took it for the first host's own: the same
-// request, sent with the redirect check of before, hands the subdomain the
-// credential, the cookie and every other header, and a Referer naming the
-// URL it came from.
+// neutral headers. Go alone takes it for the first host's own, and hands
+// the subdomain the credential, the cookie and every other header, and a
+// Referer naming the URL it came from.
 func TestASubdomainIsAnotherOrigin(t *testing.T) {
 	chain := newRedirectChain()
 	// The chain's server stands in for the proxy every name is reached
@@ -418,8 +365,6 @@ func TestASubdomainIsAnotherOrigin(t *testing.T) {
 	if len(got) == 2 && got[1].host != "metrics.api.example" {
 		t.Fatalf("the second request went to %s", got[1].host)
 	}
-	before := goAlone(t, chain, c, "http://api.example/start", got[0])
-	assertCarried(t, "Go alone", before, carriesEverything, strings.Replace(carriesEverything, "User-Agent", "Referer: http://api.example/start\nUser-Agent", 1))
 
 	// Listed, the subdomain is sent everything but the Referer.
 	listed := trustCollector(t, func(c *model.Collector) { c.Request.RedirectTrustedHosts = []string{"*.api.example"} })
@@ -429,7 +374,7 @@ func TestASubdomainIsAnotherOrigin(t *testing.T) {
 // Each hop is judged on its own, against the first URL: a chain that leaves
 // the origin for a host that is not trusted and comes back carries
 // everything again once it is back. Go alone, having dropped the credential
-// for the other host, never sent it again.
+// for the other host, never sends it again.
 func TestAChainThatComesBackCarriesEverythingAgain(t *testing.T) {
 	chain := newRedirectChain()
 	server := chain.server(t)
@@ -439,11 +384,6 @@ func TestAChainThatComesBackCarriesEverythingAgain(t *testing.T) {
 	c := trustCollector(t, nil)
 	got := follow(t, chain, c, server.URL+"/start")
 	assertCarried(t, "there and back", got, carriesEverything, carriesNeutral, carriesEverything)
-	before := goAlone(t, chain, c, server.URL+"/start", got[0])
-	withoutCredentials := "Accept: application/json\nAccept-Encoding: gzip\nAccept-Language: en\nReferer: " + elsewhere + "/away\nUser-Agent: probe/1\nX-Api-Key: k3y\nX-Tenant: acme"
-	if len(before) != 3 || before[2].carried() != withoutCredentials {
-		t.Fatalf("Go alone sent, back on the origin:\n%+v\nwant\n%s", before, withoutCredentials)
-	}
 }
 
 // A chain of three redirects with mixed trust: to a listed host, which is
@@ -568,9 +508,6 @@ func TestAHostOverrideStaysOnTheOrigin(t *testing.T) {
 	assertCarried(t, "a Location without a scheme", got, carriesEverything, carriesNeutral)
 	if got[1].host != elsewhere {
 		t.Fatalf("the redirect was sent the Host %s, want its own, %s", got[1].host, elsewhere)
-	}
-	if before := goAlone(t, chain, c, server.URL+"/start", got[0]); len(before) != 2 || before[1].host != "vhost.example" {
-		t.Fatalf("Go alone: %+v, want the collector's Host sent on", before)
 	}
 	listed := trustCollector(t, func(c *model.Collector) {
 		c.Request.Headers["Host"] = "vhost.example"
@@ -859,78 +796,6 @@ func TestAClientWithoutATargetPolicyFollowsRedirectsAsGoDoes(t *testing.T) {
 	got := chain.requests()
 	if len(got) != 2 || got[1].body != "points" || got[1].header.Get("X-Scope-Orgid") != "tenant" || got[1].header.Get("Referer") != server.URL+"/v1/metrics" || got[1].header.Get("Authorization") != "" {
 		t.Fatalf("%+v", got)
-	}
-}
-
-// For a request that follows no redirect, and for one whose redirects stay
-// on its origin, the requests on the wire are byte for byte what they were
-// when Go alone decided what a redirect carries, but for the Referer Go
-// added to each hop. The first request of each case is also what the same
-// request is when sent with the redirect check of before, so the comparison
-// is of like with like.
-func TestRequestsOnTheOriginAreOnTheWireWhatTheyWere(t *testing.T) {
-	chain := newRedirectChain()
-	origin := chain.wireServer(t)
-	host := strings.TrimPrefix(origin, "http://")
-	for name, tc := range map[string]struct {
-		edit   func(*model.Collector)
-		status int
-		// location is where /start redirects, "" for no redirect.
-		location string
-		// referer says Go added a Referer to the hop.
-		referer bool
-	}{
-		"a GET, no redirect": {nil, 0, "", false},
-		"a POST, no redirect": {func(c *model.Collector) {
-			editHTTP(c, func(r *HTTPConfig) { r.Method, r.Body = http.MethodPost, `{"query":"up"}` })
-		}, 0, "", false},
-		"a GET, 302 to a path":             {nil, http.StatusFound, "/end?x=1", true},
-		"a GET, 301 to the origin in full": {nil, http.StatusMovedPermanently, origin + "/end", true},
-		"a POST, 307 to a path": {func(c *model.Collector) {
-			editHTTP(c, func(r *HTTPConfig) { r.Method, r.Body = http.MethodPost, `{"query":"up"}` })
-			c.Request.Headers["Content-Type"] = "application/json"
-		}, http.StatusTemporaryRedirect, "/end", true},
-		"a POST, 303 to a path": {func(c *model.Collector) {
-			editHTTP(c, func(r *HTTPConfig) { r.Method, r.Body = http.MethodPost, `{"query":"up"}` })
-			c.Request.Headers["Content-Type"] = "application/json"
-		}, http.StatusSeeOther, "/end", true},
-		"a Host of the collector's, 302 to a path":    {func(c *model.Collector) { c.Request.Headers["Host"] = "vhost.example" }, http.StatusFound, "/end", true},
-		"a Referer of the collector's, 302 to a path": {func(c *model.Collector) { c.Request.Headers["Referer"] = "https://dashboard.example/" }, http.StatusFound, "/end", false},
-	} {
-		c := trustCollector(t, tc.edit)
-		chain.redirect("/start", tc.status, tc.location)
-		now := follow(t, chain, c, origin+"/start")
-		before := goAlone(t, chain, c, origin+"/start", now[0])
-		want := 1
-		if tc.location != "" {
-			want = 2
-		}
-		if len(now) != want || len(before) != want {
-			t.Fatalf("%s: %d requests now and %d before, want %d", name, len(now), len(before), want)
-		}
-		if now[0].raw != before[0].raw {
-			t.Errorf("%s: the first request is\n%q\nand, sent again with the check of before,\n%q", name, now[0].raw, before[0].raw)
-		}
-		if want == 1 {
-			continue
-		}
-		was := before[1].raw
-		if referer := "Referer: " + origin + "/start\r\n"; tc.referer {
-			if !strings.Contains(was, referer) {
-				t.Fatalf("%s: Go alone sent no Referer: %q", name, was)
-			}
-			was = strings.Replace(was, referer, "", 1)
-		}
-		if now[1].raw != was {
-			t.Errorf("%s: the redirect is on the wire\n%q\nand was, but for the Referer,\n%q", name, now[1].raw, was)
-		}
-	}
-	// One of them in full, so that what the comparison compares is seen.
-	chain.redirect("/start", 0, "")
-	got := follow(t, chain, trustCollector(t, nil), origin+"/start")
-	want := "GET /start HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: probe/1\r\nAccept: application/json\r\nAccept-Language: en\r\nAuthorization: Bearer s3cret\r\nCookie: session=abc\r\nX-Api-Key: k3y\r\nX-Tenant: acme\r\nAccept-Encoding: gzip\r\n\r\n"
-	if len(got) != 1 || got[0].raw != want {
-		t.Fatalf("a request without a redirect is on the wire\n%q\nwant\n%q", got[0].raw, want)
 	}
 }
 

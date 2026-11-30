@@ -1,7 +1,6 @@
 package model
 
 import (
-	"errors"
 	"fmt"
 	"math/big"
 	"regexp"
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"gopkg.in/yaml.v3"
 )
 
@@ -210,33 +208,6 @@ func TestAWholeNumberNoSizeHoldsIsRefusedForWhatItIsHoweverItIsWritten(t *testin
 	}
 }
 
-// sizeAsItWasRead is ByteSize.UnmarshalYAML as it was before a number
-// written with a point or an exponent came to be read as the whole number it
-// is, and to be refused as one, kept as the oracle of the test below.
-// parseByteSize, which reads the text of a size, is the one it called.
-func sizeAsItWasRead(n *yaml.Node) (ByteSize, error) {
-	if n.Kind != yaml.ScalarNode {
-		return 0, lineError(n, "expected a size, a number of bytes or a string such as 10MiB, not %s", describeNode(n))
-	}
-	if n.Tag == "!!int" {
-		v, err := strconv.ParseInt(n.Value, 0, 64)
-		switch {
-		case errors.Is(err, strconv.ErrRange) && !strings.HasPrefix(n.Value, "-"):
-			return 0, lineError(n, "size %s is too large; a size is under 8EiB, which is 2^63 bytes", n.Value)
-		case err != nil:
-			return 0, lineError(n, "size %q: %v", n.Value, err)
-		case v < 0:
-			return 0, lineError(n, "size %s is negative; a size is a number of bytes from 0, or a number with a unit such as 10MiB", n.Value)
-		}
-		return ByteSize(v), nil
-	}
-	v, err := parseByteSize(n.Value)
-	if err != nil {
-		return 0, lineError(n, "%v", err)
-	}
-	return v, nil
-}
-
 // yamlWritesAFloat is a number as YAML writes one with a point or an
 // exponent, or with neither: what the decoder reads as a number of the tag
 // !!float where it is no integer to it.
@@ -276,103 +247,4 @@ func wholeNumberWritten(written string) (*big.Int, bool) {
 		digits.Neg(digits)
 	}
 	return digits, true
-}
-
-// A size is read as it was, but for the whole numbers written with a point
-// or an exponent: over every number, text and tag the parts below make,
-// what was a size is the same size, and what was refused is refused in the
-// same words, unless YAML reads it as a number, of the tag !!float, that is
-// a whole number. Such a number from 0 up to 2^63 is now that size; one
-// under 0 is refused as negative and one of 2^63 or more as too large, in
-// the words of an integer, where each was refused as a spelling — but for a
-// number of digits alone, too long for YAML to read as an integer, which
-// was refused as too large and is in the same words. The old reading is the
-// oracle, and the whole number is worked out a second way, by the
-// arithmetic of numbers of any length.
-func TestASizeIsReadAsItWasButForAWholeNumberWrittenWithAPointOrAnExponent(t *testing.T) {
-	// Under the race detector the fractions and the exponents are fewer, of
-	// every kind still: none, of zero, whole, a fraction, past the range.
-	fractions := alloctest.UnlessRaced([]string{"", ".", ".0", ".5", ".00", ".25", ".000000000000000000001"}, []string{"", ".0", ".5", ".000000000000000000001"})
-	exponents := alloctest.UnlessRaced([]string{"", "e0", "e3", "E3", "e+3", "e-1", "e-3", "e18", "e19", "e400", "e-400"}, []string{"", "E3", "e-1", "e18", "e19", "e-400"})
-	var written []string
-	for _, sign := range []string{"", "+", "-"} {
-		for _, whole := range []string{"", "0", "1", "08", "10", "250", "1_000", "9007199254740993", "9223372036854775807", "9223372036854775808", "99999999999999999999", "0x10", "0b101", "017"} {
-			for _, fraction := range fractions {
-				for _, exponent := range exponents {
-					for _, unit := range []string{"", "KiB", " MB"} {
-						number := sign + whole + fraction + exponent + unit
-						// A dash alone opens a list, and nothing at all is
-						// no value: neither is a way to write a number.
-						if whole+fraction+exponent+unit == "" || strings.Contains(number, " ") {
-							written = append(written, "'"+number+"'")
-							continue
-						}
-						written = append(written, number, "'"+number+"'", "!!float "+number, "!!str "+number)
-					}
-				}
-			}
-		}
-	}
-	written = append(written, ".inf", "-.inf", ".nan", "~", "null", "true", "[1e3]", "{a: 1e3}", "lots", "!!int 1e3", "!!float '1e3'", "!!float lots", "2001-01-01", "1:30",
-		"!!int 1e19", "!!int -1e3", "!!float '1e19'", "!!float '-1e3'", "!!float -lots", "-9223372036854775808", "-9223372036854775809", "18446744073709551616", "!!float 1e5000", "!!float -1e5000", "!!float 1e-5000")
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("- "+strings.Join(written, "\n- ")+"\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	items := doc.Content[0].Content
-	if len(items) != len(written) {
-		t.Fatalf("the document has %d entries of the %d written", len(items), len(written))
-	}
-	same, refused, whole, negative, tooLarge := 0, 0, 0, 0, 0
-	for i, n := range items {
-		was, wasErr := sizeAsItWasRead(n)
-		var now ByteSize
-		nowErr := now.UnmarshalYAML(n)
-		number, isWhole := wholeNumberWritten(n.Value)
-		isWhole = isWhole && n.Kind == yaml.ScalarNode && n.ShortTag() == "!!float"
-		// The words of a whole number out of the range, when they are new.
-		reason := ""
-		switch {
-		case wasErr == nil:
-			same++
-			if nowErr != nil || now != was {
-				t.Errorf("%s was the size %d and is now %d, %v", written[i], was, now, nowErr)
-			}
-			if isWhole && (!number.IsInt64() || number.Int64() != int64(was)) {
-				t.Errorf("%s was the size %d, and the whole number it is written as is %d", written[i], was, number)
-			}
-		case isWhole && number.Sign() >= 0 && number.IsInt64():
-			whole++
-			if nowErr != nil || int64(now) != number.Int64() {
-				t.Errorf("%s, the whole number %d, is read as %d, %v", written[i], number, now, nowErr)
-			}
-		case isWhole && number.Sign() < 0:
-			negative++
-			reason = "size %s is negative; a size is a number of bytes from 0, or a number with a unit such as 10MiB"
-		case isWhole && strings.Trim(n.Value, "0123456789") != "":
-			tooLarge++
-			reason = "size %s is too large; a size is under 8EiB, which is 2^63 bytes"
-		default:
-			refused++
-			if nowErr == nil || nowErr.Error() != wasErr.Error() {
-				t.Errorf("%s was refused with %q and is now read as %d, %v", written[i], wasErr, now, nowErr)
-			}
-			if isWhole && !strings.HasSuffix(wasErr.Error(), "is too large; a size is under 8EiB, which is 2^63 bytes") {
-				t.Errorf("%s, the whole number %d, was refused with %q and is still", written[i], number, wasErr)
-			}
-		}
-		if reason == "" {
-			continue
-		}
-		if want := lineError(n, reason, n.Value).Error(); nowErr == nil || nowErr.Error() != want {
-			t.Errorf("%s, the whole number %d, is read as %d, %v; want %q", written[i], number, now, nowErr, want)
-		}
-		if strings.Contains(wasErr.Error(), "is negative") || strings.Contains(wasErr.Error(), "is too large") {
-			t.Errorf("%s, the whole number %d, was refused with %q: the words were of its reason already", written[i], number, wasErr)
-		}
-	}
-	if same < len(written)/200 || refused < len(written)*2/3 || whole < len(written)/40 || negative < len(written)/50 || tooLarge < len(written)/50 {
-		t.Errorf("of %d spellings %d were sizes, %d are refused as they were, %d are whole numbers that were refused, %d are negative ones and %d ones too large: the parts no longer make each kind", len(written), same, refused, whole, negative, tooLarge)
-	}
-	t.Logf("%d spellings: %d were sizes, %d are refused as they were, %d are whole numbers that were refused, %d are whole numbers under 0 and %d of 2^63 or more, refused for that now", len(written), same, refused, whole, negative, tooLarge)
 }

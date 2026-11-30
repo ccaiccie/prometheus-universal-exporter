@@ -95,20 +95,11 @@ func TestTheMemoryLimitRatio(t *testing.T) {
 	}
 }
 
-// oldValidateMemoryLimitRatio is ValidateMemoryLimitRatio as it was before
-// the floor, the oracle of the test below.
-func oldValidateMemoryLimitRatio(ratio float64) error {
-	if math.IsNaN(ratio) || ratio < 0 || ratio > 1 {
-		return fmt.Errorf("--runtime.memory-limit-ratio must be from 0, for off, to 1, got %v", ratio)
-	}
-	return nil
-}
-
 // A ratio above 0 and below 0.1 sets a Go memory limit of next to nothing,
 // so the runtime would collect garbage all the time: it is refused, with a
-// message saying the floor and why. Every other ratio gives what it gave
-// before, the same error or none, over a table of boundaries and generated
-// ratios.
+// message saying the floor and why. Every other ratio from 0 to 1 is taken,
+// and one outside them is refused as out of range, over a table of
+// boundaries and generated ratios.
 func TestAMemoryLimitRatioBelowATenthIsRefused(t *testing.T) {
 	for _, small := range []float64{1e-300, 1e-5, 0.0001, 0.05, 0.0999999, math.Nextafter(0.1, 0), math.SmallestNonzeroFloat64} {
 		err := ValidateMemoryLimitRatio(small)
@@ -123,9 +114,17 @@ func TestAMemoryLimitRatioBelowATenthIsRefused(t *testing.T) {
 	}
 	for _, ratio := range ratios {
 		if !(ratio > 0 && ratio < 0.1) {
-			now, before := ValidateMemoryLimitRatio(ratio), oldValidateMemoryLimitRatio(ratio)
-			if fmt.Sprint(now) != fmt.Sprint(before) {
-				t.Errorf("%v: %v, before %v", ratio, now, before)
+			err := ValidateMemoryLimitRatio(ratio)
+			want := ""
+			if math.IsNaN(ratio) || ratio < 0 || ratio > 1 {
+				want = fmt.Sprintf("--runtime.memory-limit-ratio must be from 0, for off, to 1, got %v", ratio)
+			}
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != want {
+				t.Errorf("%v: %v, want %q", ratio, err, want)
 			}
 		}
 	}

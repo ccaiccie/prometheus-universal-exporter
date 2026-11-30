@@ -4,6 +4,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -157,4 +158,15 @@ func TestNoTransformLoadsARuleThatSaysNothingOfWhatItReads(t *testing.T) {
 			}
 		}
 	}
+}
+
+// prometheusRuleOfNeither is what the load says of a prometheus rule that
+// has neither a name nor an expression, after the collector and the rule's
+// place among the collector's.
+const prometheusRuleOfNeither = `has neither a name nor an expression, and a prometheus rule needs one of them to say which of the target's metrics it passes on: an expression, a regular expression matched against a metric's name as the target gives it, anywhere in it, to match metrics by, or a name, to match the metric of that name; with neither it matches no metric, so write one, as in expression: '^node_' or name: up, or expression: '.*' for a rule about every metric, or take the rule out`
+
+// ruleOfNeither is that message for the rule at index of the collector's
+// metrics, which the load counts from 1.
+func ruleOfNeither(collector string, index int) string {
+	return fmt.Sprintf("collector %q metrics rule %d %s", collector, index+1, prometheusRuleOfNeither)
 }

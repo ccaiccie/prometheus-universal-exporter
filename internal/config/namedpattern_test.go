@@ -94,63 +94,6 @@ func keptToItsType(named, pattern model.MetricRule) bool {
 	return false
 }
 
-// checkRulesDifferBeforeNamedPatterns is checkRulesDiffer as it was before
-// a prometheus rule of a name beside one whose expression matches that name
-// was refused, kept as an oracle.
-func checkRulesDifferBeforeNamedPatterns(x *model.Collector, sound []bool) []error {
-	if x.Transform.Type == "python" {
-		return nil
-	}
-	// Rules alike in the four texts are few, and only those have their
-	// labels and value_maps compared.
-	type texts struct{ name, expression, items, timeFormat string }
-	var errs []error
-	alike := map[texts][]int{}
-	for i := range x.Metrics {
-		if !sound[i] {
-			continue
-		}
-		r := &x.Metrics[i]
-		key := texts{r.Name, r.Expression, r.Items, r.TimeFormat}
-		first := slices.IndexFunc(alike[key], func(earlier int) bool {
-			other := &x.Metrics[earlier]
-			return maps.Equal(r.ValueMap, other.ValueMap) && slices.EqualFunc(ruleLabels(x, r), ruleLabels(x, other), func(a, b model.LabelRule) bool {
-				return a.Name == b.Name && a.Value == b.Value && a.Expression == b.Expression
-			})
-		})
-		if first < 0 {
-			alike[key] = append(alike[key], i)
-			continue
-		}
-		of := fmt.Sprintf("of metric %q", r.Name)
-		if r.Name == "" {
-			of = fmt.Sprintf("of the metrics that match %q", r.Expression)
-		}
-		errs = append(errs, fmt.Errorf("collector %q metrics rule %d and rule %d are the same rule %s: alike in name, expression, items and labels, each makes every series the other makes, and a scrape that has a series twice fails, as a duplicate metric series; take one of the two out, or tell their series apart by a label, as with a static label that has another value in each", x.Name, alike[key][first]+1, i+1, of))
-	}
-	return errs
-}
-
-// validateMetricRulesBeforeNamedPatterns is validateMetricRules as it was
-// then, with that check. The checks of one rule it calls, and of the label
-// value maps of the rules together, are as they were: the change is no part
-// of them.
-func validateMetricRulesBeforeNamedPatterns(_ *model.Config, x *model.Collector) error {
-	var errs []error
-	sound := make([]bool, len(x.Metrics))
-	for i := range x.Metrics {
-		err := validateMetricRule(x, i)
-		if err == nil {
-			err = checkPrometheusRuleSelects(x, i)
-		}
-		sound[i] = err == nil
-		errs = append(errs, err)
-	}
-	errs = append(errs, transform.CheckLabelValueMapsAgree(x))
-	errs = append(errs, checkRulesDifferBeforeNamedPatterns(x, sound)...)
-	return model.JoinProblems(errs...)
-}
-
 // couldFailOnASeries is canFailOnASeries as it was while a rule of a name
 // beside a rule whose expression matches that name was refused whatever
 // that rule sets, kept as an oracle.
@@ -251,6 +194,23 @@ func checkRulesDifferWhateverAPatternSets(x *model.Collector, sound []bool) []er
 		errs = append(errs, fmt.Errorf("collector %q metrics rule %d and rule %d are the same rule %s: alike in name, expression, items and labels, each makes every series the other makes, and a scrape that has a series twice fails, as a duplicate metric series; take one of the two out, or tell their series apart by a label, as with a static label that has another value in each", x.Name, alike[key][first]+1, i+1, of))
 	}
 	return append(errs, checkNoPatternRepeatsANameWhateverItsRuleSets(x, distinct)...)
+}
+
+// eachRuleChecked puts each rule through the load's checks of one rule,
+// which fill in its defaults, and the rules through none of the checks of
+// two rules together, so that a scrape can be asked what it makes of a pair
+// the load refuses.
+func eachRuleChecked(x *model.Collector) error {
+	var errs []error
+	for i := range x.Metrics {
+		err := validateMetricRule(x, i)
+		if err == nil {
+			err = checkPrometheusRuleSelects(x, i)
+		}
+		errs = append(errs, err)
+	}
+	errs = append(errs, transform.CheckLabelValueMapsAgree(x))
+	return model.JoinProblems(errs...)
 }
 
 // validateMetricRulesWhateverAPatternSets is validateMetricRules as it was
@@ -441,7 +401,7 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 		x := &model.Collector{Name: "node", Decoder: model.DecoderConfig{Type: "prometheus"}, Transform: model.TransformConfig{Type: "prometheus"}}
 		applyLimitDefaults(&x.Limits)
 		before, now := withRules(x, tc.rules), withRules(x, tc.rules)
-		if err := validateMetricRulesBeforeNamedPatterns(nil, before); err != nil {
+		if err := eachRuleChecked(before); err != nil {
 			t.Errorf("%s: the rules were refused: %v", name, err)
 			continue
 		}
@@ -472,9 +432,9 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 //
 // What a scrape makes of each such pair is asked here of a target whose
 // metric is a gauge, a counter, untyped, a histogram and a summary, the
-// rules being as the check took them before it held such pairs. A type of
-// gauge, counter or untyped applies to the first three: each rule makes the
-// series, and the scrape fails, on a duplicate where the type is the
+// rules being as the checks of one rule each take them (eachRuleChecked). A
+// type of gauge, counter or untyped applies to the first three: each rule
+// makes the series, and the scrape fails, on a duplicate where the type is the
 // metric's own and on inconsistent types where it is not; a histogram and a
 // summary keep their type, the rule fails on them, and the scrape passes
 // with the series the rule of the name made. A scale fails the scrape of
@@ -619,7 +579,7 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 			tc.pattern.ErrorMode = mode
 			rules := []model.MetricRule{tc.named, tc.pattern}
 			before, then, now := withRules(x, rules), withRules(x, rules), withRules(x, rules)
-			if err := validateMetricRulesBeforeNamedPatterns(nil, before); err != nil {
+			if err := eachRuleChecked(before); err != nil {
 				t.Errorf("%s, %s: the rules were refused: %v", name, mode, err)
 				continue
 			}

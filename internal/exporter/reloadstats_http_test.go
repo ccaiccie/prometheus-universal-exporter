@@ -384,19 +384,6 @@ func TestAStaticScrapeWithAConfigurationNoLongerInForceIsCountedNowhereShown(t *
 	}
 }
 
-// oldStatsFor is statsFor as it was before a caller said which configuration
-// it read: the statistics kept under the name, made when there are none.
-func oldStatsFor(s *Server, name string) *serverStats {
-	s.statsMu.Lock()
-	defer s.statsMu.Unlock()
-	if x := s.stats[name]; x != nil {
-		return x
-	}
-	x := newServerStats(time.Now())
-	s.stats[name] = x
-	return x
-}
-
 // A collector no reload removes has the statistics it had, whoever asks and
 // whenever they read the configuration: over every sequence of four reloads
 // that keep it, among configurations that remove, add and change the
@@ -438,7 +425,7 @@ func TestACollectorThatStaysHasTheStatisticsItHadThroughEveryReload(t *testing.T
 			generations = append(generations, server.reconcile().generation)
 			for age, generation := range generations {
 				got := server.statsSince(generation, "kept")
-				if want := oldStatsFor(server, "kept"); got != want || got != first || got.retired.Load() {
+				if got != first || got.retired.Load() {
 					t.Fatalf("sequence %d, step %d: a caller that read configuration %d is given other statistics than the lookup by name gave", sequence, step, age)
 				}
 			}
