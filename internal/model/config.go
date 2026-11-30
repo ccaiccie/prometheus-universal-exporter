@@ -971,7 +971,7 @@ type OTLPConfig struct {
 	ResourceAttributes map[string]string `yaml:"resource_attributes"`
 	// ProbeAttributes adds collector and target attributes to the points a
 	// probe queues, so probes of different targets or collectors answering
-	// the same series are exported apart (exporter/otlp.go).
+	// the same series are exported apart (exporter/otlpqueue.go).
 	ProbeAttributes bool `yaml:"probe_attributes"`
 	// Compression of the export requests: gzip, the default, or none.
 	Compression string `yaml:"compression"`
@@ -980,7 +980,7 @@ type OTLPConfig struct {
 	MaxPendingPoints int `yaml:"max_pending_points"`
 	// BatchMaxSize and BatchMaxBytes bound one export request: the data
 	// points it carries, and the bytes of its body before compression. An
-	// export of more is sent as several requests (exporter/otlp.go).
+	// export of more is sent as several requests (exporter/otlpdeliver.go).
 	BatchMaxSize  int      `yaml:"batch_max_size"`
 	BatchMaxBytes ByteSize `yaml:"batch_max_bytes"`
 	// UnreadyAfterFailures makes /ready answer 503 after this many failed
@@ -1170,7 +1170,7 @@ func (o *OTLPConfig) UnmarshalYAML(n *yaml.Node) error {
 // otlp.unready_after_failures. The status page shows when the failed export
 // that made the exporter unready ended, under whatever threshold a reload
 // sets during a run of failures, so it keeps the end of each failure of the
-// run up to this maximum (exporter/otlp.go); the bound keeps that to a few
+// run up to this maximum (exporter/otlpstatus.go); the bound keeps that to a few
 // kilobytes. A thousand failed exports take 17 minutes at the minimum
 // otlp.interval, 1s, and over 8 hours at the default, 30s.
 const MaxOTLPUnreadyAfterFailures = 1000

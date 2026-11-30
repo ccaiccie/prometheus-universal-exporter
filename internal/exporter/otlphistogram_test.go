@@ -11,7 +11,7 @@ import (
 )
 
 // Histograms and summaries reach OTLP with their data, and every series of a
-// family is a data point of one OTLP metric (otlp.go).
+// family is a data point of one OTLP metric (otlpconvert.go).
 
 func roundTripOTLP(t *testing.T, metrics ...model.Metric) []otlpMetric {
 	t.Helper()

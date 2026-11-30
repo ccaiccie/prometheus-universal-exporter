@@ -14,7 +14,7 @@ import (
 
 // A data point exported over OTLP carries the time its value came from the
 // target, also when a cached or stale result is answered with (scrapeTime,
-// otlp.go).
+// otlpqueue.go).
 
 // pendingTimes drains the pending OTLP points and returns when each is as of,
 // by name.

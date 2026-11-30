@@ -16,7 +16,7 @@ import (
 
 // What the OTLP endpoint says about an export it did not take whole: a
 // partial success on a 2xx, and the explanation in the body of a refusal
-// (otlp.go).
+// (otlpdeliver.go).
 
 // loggedServer is an OTLP server whose log the test reads.
 func loggedServer(t *testing.T, endpoint string) (*Server, *bytes.Buffer) {
