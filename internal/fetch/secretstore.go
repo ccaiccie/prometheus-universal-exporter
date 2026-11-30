@@ -276,21 +276,6 @@ func secretTypesWanted() string {
 	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
-// secretTypeKeys are the keys of an entry that are of a type of store, by
-// their yaml names: the fields of model.SecretStore but those every type
-// takes.
-func secretTypeKeys() []string {
-	var keys []string
-	t := reflect.TypeOf(model.SecretStore{})
-	for i := range t.NumField() {
-		key, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")
-		if key != "" && key != "-" && !slices.Contains(secretCommonKeys, key) {
-			keys = append(keys, key)
-		}
-	}
-	return keys
-}
-
 // secretEntryKeys are those of them that e sets.
 func secretEntryKeys(e *model.SecretStore) []string {
 	var set []string

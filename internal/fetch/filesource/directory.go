@@ -241,6 +241,56 @@ func (p *DirectoryProgress) Snapshot(unfinished func(name string) error) *fetch.
 	return &out
 }
 
+// filePick is a file of a directory chosen to be read: its index among the
+// names listed, and its size when it was chosen.
+type filePick struct {
+	index int
+	size  int64
+}
+
+// pickFiles chooses which of names, the files listed of root/dir (full), are
+// read, by their sizes, in name order: those under the collector's limit for
+// one file and, together, within request.max_total_bytes. The others are
+// recorded in progress, as failed or as no files, and reserved is the bytes
+// of those chosen. stopped says the scrape ended meanwhile.
+func pickFiles(src FileSource, c *model.Collector, dir, full string, names []string, progress *DirectoryProgress) (picks []filePick, reserved int64, stopped bool) {
+	limit := fetch.ResponseLimit(c)
+	budget := int64(c.Request.MaxTotalBytes)
+	for i, base := range names {
+		if progress.stop.Load() {
+			return nil, 0, true
+		}
+		fileFull := filepath.Join(full, base)
+		info, err := src.Stat(filepath.Join(dir, base))
+		if err != nil {
+			progress.finish(i, fetch.FileRead{Err: FileError(fileFull, err)}, 0)
+			continue
+		}
+		if info.IsDir() {
+			// A symbolic link to a directory: not a file, and not an error.
+			progress.skipEntry(i)
+			continue
+		}
+		progress.setModTime(i, info.ModTime())
+		var refused error
+		switch {
+		case !info.Mode().IsRegular():
+			refused = fmt.Errorf("%s is not a regular file (%s)", fileFull, fileKind(info.Mode()))
+		case info.Size() > limit:
+			refused = model.MarkError(model.Errorf("file %s is %d bytes, more than the collector's limit of %d for one file; it was not read", fileFull, model.Size(info.Size()), limit), model.ErrLimitExceeded)
+		case reserved+info.Size() > budget:
+			refused = model.MarkError(model.Errorf("file %s is %d bytes, which would take this scrape past request.max_total_bytes %d after %d bytes of other files; it was not read", fileFull, model.Size(info.Size()), budget, model.Size(reserved)), model.ErrLimitExceeded)
+		}
+		if refused != nil {
+			progress.finish(i, fetch.FileRead{Err: refused}, 0)
+			continue
+		}
+		reserved += info.Size()
+		picks = append(picks, filePick{i, info.Size()})
+	}
+	return picks, reserved, false
+}
+
 // ReadDirectory reads the matching files of root/dir in src into
 // progress. It lists the directory, decides from each file's size which are
 // read, and reads those, several at a time. An error is returned only when
@@ -296,49 +346,15 @@ func ReadDirectory(src FileSource, c *model.Collector, dir string, progress *Dir
 	// any is read, so the choice does not depend on which read finishes first.
 	limit := fetch.ResponseLimit(c)
 	budget := int64(c.Request.MaxTotalBytes)
-	type pick struct {
-		index int
-		size  int64
-	}
-	var picks []pick
-	var reserved int64
-	for i, base := range names {
-		if progress.stop.Load() {
-			return nil
-		}
-		fileFull := filepath.Join(full, base)
-		info, err := src.Stat(filepath.Join(dir, base))
-		if err != nil {
-			progress.finish(i, fetch.FileRead{Err: FileError(fileFull, err)}, 0)
-			continue
-		}
-		if info.IsDir() {
-			// A symbolic link to a directory: not a file, and not an error.
-			progress.skipEntry(i)
-			continue
-		}
-		progress.setModTime(i, info.ModTime())
-		var refused error
-		switch {
-		case !info.Mode().IsRegular():
-			refused = fmt.Errorf("%s is not a regular file (%s)", fileFull, fileKind(info.Mode()))
-		case info.Size() > limit:
-			refused = model.MarkError(model.Errorf("file %s is %d bytes, more than the collector's limit of %d for one file; it was not read", fileFull, model.Size(info.Size()), limit), model.ErrLimitExceeded)
-		case reserved+info.Size() > budget:
-			refused = model.MarkError(model.Errorf("file %s is %d bytes, which would take this scrape past request.max_total_bytes %d after %d bytes of other files; it was not read", fileFull, model.Size(info.Size()), budget, model.Size(reserved)), model.ErrLimitExceeded)
-		}
-		if refused != nil {
-			progress.finish(i, fetch.FileRead{Err: refused}, 0)
-			continue
-		}
-		reserved += info.Size()
-		picks = append(picks, pick{i, info.Size()})
+	picks, reserved, stopped := pickFiles(src, c, dir, full, names, progress)
+	if stopped {
+		return nil
 	}
 	// A file may grow between its size being taken and its read. What the
 	// budget has left is shared among the files read, so the scrape never
 	// reads more than max_total_bytes in all.
 	slack := (budget - reserved) / int64(max(len(picks), 1))
-	work := make(chan pick)
+	work := make(chan filePick)
 	var wg sync.WaitGroup
 	var panicked fetch.GoroutinePanics
 	for range min(DirectoryWorkers, len(picks)) {

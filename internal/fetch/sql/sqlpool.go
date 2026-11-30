@@ -1328,13 +1328,6 @@ func (c *sqlPoolCache) collectorPools(collector string) fetch.PoolStats {
 	return stats
 }
 
-// size reports how many pools are open, for tests.
-func (c *sqlPoolCache) size() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.pools)
-}
-
 // sqlConnector makes the connections of a pool: the credential and TLS
 // files read for each, through the pool's driver.
 type sqlConnector struct {

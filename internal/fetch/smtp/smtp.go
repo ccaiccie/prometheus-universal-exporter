@@ -362,16 +362,9 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	if err != nil {
 		return nil, err
 	}
-	var addresses []string
-	for _, field := range smtpTemplates(c, overrides) {
-		filled, err := field.Render(overrides.Params)
-		if err != nil {
-			return nil, err
-		}
-		if filled != "<>" && !smtpAddress.MatchString(filled) {
-			return nil, fmt.Errorf("%s: %q is not an address once its placeholders are filled", field.Where, filled)
-		}
-		addresses = append(addresses, filled)
+	addresses, err := smtpAddresses(c, overrides)
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := fetch.NetBudget(ctx, overrides, smtpTimeout)
 	defer cancel()
@@ -462,23 +455,8 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		doc.Auth = done
 	}
 	if len(addresses) > 0 {
-		sender := addresses[0]
-		path := "<" + strings.Trim(sender, "<>") + ">"
-		reply, err := s.command("MAIL FROM:"+path, "")
-		if err != nil {
+		if err := s.envelope(addresses[0], addresses[1:], &doc); err != nil {
 			return nil, err
-		}
-		doc.MailFrom = &smtpAnswered{Address: strings.Trim(sender, "<>"), Code: reply.Code, Accepted: reply.Code/100 == 2, Text: reply.Text}
-		if doc.MailFrom.Accepted {
-			for _, recipient := range addresses[1:] {
-				reply, err := s.command("RCPT TO:<"+recipient+">", "")
-				if err != nil {
-					return nil, err
-				}
-				doc.RcptTo = append(doc.RcptTo, smtpAnswered{Address: recipient, Code: reply.Code, Accepted: reply.Code/100 == 2, Text: reply.Text})
-			}
-			// The transaction is given up: no DATA follows.
-			_, _ = s.command("RSET", "")
 		}
 	}
 	_, _ = s.command("QUIT", "")
@@ -491,6 +469,48 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
 	}
 	return resp, nil
+}
+
+// smtpAddresses are the request's sender and recipients, their placeholders
+// filled from overrides. One that is no address once filled is refused; the
+// sender may be <>, the null path.
+func smtpAddresses(c *model.Collector, overrides fetch.RequestOverrides) ([]string, error) {
+	var addresses []string
+	for _, field := range smtpTemplates(c, overrides) {
+		filled, err := field.Render(overrides.Params)
+		if err != nil {
+			return nil, err
+		}
+		if filled != "<>" && !smtpAddress.MatchString(filled) {
+			return nil, fmt.Errorf("%s: %q is not an address once its placeholders are filled", field.Where, filled)
+		}
+		addresses = append(addresses, filled)
+	}
+	return addresses, nil
+}
+
+// envelope asks the server to take a message from sender to each of
+// recipients, into doc, and gives the transaction up: no DATA follows. A
+// recipient is asked about only when the sender is taken.
+func (s *smtpSession) envelope(sender string, recipients []string, doc *smtpDocument) error {
+	path := "<" + strings.Trim(sender, "<>") + ">"
+	reply, err := s.command("MAIL FROM:"+path, "")
+	if err != nil {
+		return err
+	}
+	doc.MailFrom = &smtpAnswered{Address: strings.Trim(sender, "<>"), Code: reply.Code, Accepted: reply.Code/100 == 2, Text: reply.Text}
+	if !doc.MailFrom.Accepted {
+		return nil
+	}
+	for _, recipient := range recipients {
+		reply, err := s.command("RCPT TO:<"+recipient+">", "")
+		if err != nil {
+			return err
+		}
+		doc.RcptTo = append(doc.RcptTo, smtpAnswered{Address: recipient, Code: reply.Code, Accepted: reply.Code/100 == 2, Text: reply.Text})
+	}
+	_, _ = s.command("RSET", "")
+	return nil
 }
 
 // smtpHelloName is the name a client gives in EHLO when the collector

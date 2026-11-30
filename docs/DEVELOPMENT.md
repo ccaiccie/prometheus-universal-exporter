@@ -1985,21 +1985,26 @@ stable Go, so the pinned linter must be a release that supports that Go
 minor, here a patch) outruns it.
 
 In addition to the standard linters, it enables `bodyclose`, `dupl`,
-`errorlint`, `gocognit`, `gocritic`, `gocyclo`, `gosec`, `misspell`,
-`nestif`, `nilerr`, `noctx`, `perfsprint`, `revive`, `unconvert` and
-`usestdlibvars`. The repository is gofmt-clean, and CI fails on unformatted
-sources instead of rewriting them.
+`errorlint`, `funlen`, `gocognit`, `gocritic`, `gocyclo`, `gosec`,
+`misspell`, `nestif`, `nilerr`, `noctx`, `perfsprint`, `revive`, `unconvert`
+and `usestdlibvars`. The repository is gofmt-clean, and CI fails on
+unformatted sources instead of rewriting them.
 
-The complexity linters hold every function outside the tests to a
-cyclomatic complexity of at most 40 (`gocyclo`), a cognitive complexity of
-at most 80 (`gocognit`) and nested `if` blocks of a complexity under 12
-(`nestif`). A function that goes past one is split, each part a function
-with a name and comment of its own, rather than the limit raised. Code
-outside the tests that is written out twice, a run of 100 tokens alike
-(`dupl`), is written once and called from both places. Likewise no Go file
-of the code, tests, `testdata` and `third_party` aside, is over 2,000 lines
-(`TestNoGoFileOfTheCodeIsTooLong`): one that grows past it is split into
-files by concern within its package.
+The complexity linters hold every function outside the tests to a cyclomatic
+complexity of at most 40 (`gocyclo`), a cognitive complexity of at most 80
+(`gocognit`), nested `if` blocks of a complexity under 12 (`nestif`) and 120
+lines of code, comments not counted (`funlen`). A function that goes past
+one is split, each part a function with a name and comment of its own,
+rather than the limit raised. Code outside the tests that is written out
+twice, a run of 100 tokens alike (`dupl`), is written once and called from
+both places. Likewise no Go file of the code, tests, `testdata` and
+`third_party` aside, is over 2,000 lines (`TestNoGoFileOfTheCodeIsTooLong`):
+one that grows past it is split into files by concern within its package. No
+function of the code is called by tests alone
+(`TestNoFunctionOfTheCodeIsCalledByTestsAlone`): one that only its package's
+own tests call is in one of its `_test.go` files, and the few that the tests
+of other packages set or read through are listed, each with why
+(`testSeams`).
 
 Of gocritic's checks that are off by default, one is on: `rangeValCopy`, from
 1,024 bytes. A collector's definition (`model.Collector`) is 1,224 bytes, and

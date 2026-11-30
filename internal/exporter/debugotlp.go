@@ -32,7 +32,7 @@ import (
 //     time a series' first export gives it. The export remembers when each
 //     series started, and a run must neither read nor change that.
 //   - The points are checked against one another as the export checks
-//     those of a resource (otlpMetricsOf), and against nothing else. The
+//     those of a resource (otlpMetricsWith), and against nothing else. The
 //     points of other probes and static targets of the same resource, and
 //     the exporter's own series, are not the run's, and an export may have
 //     any of them or none.

@@ -440,6 +440,65 @@ func amqpLongString(b []byte, text string) []byte {
 	return append(binary.BigEndian.AppendUint32(b, uint32(len(text))), text...) //nolint:gosec // G115: a password and a table of a few entries
 }
 
+// queues asks, with a passive Queue.Declare on a channel of its own, about
+// each of queues: whether it is there, its messages and its consumers. A
+// queue the broker refuses closes its channel, and the next is asked on a
+// new one, up to channelMax.
+func (conn *amqpConn) queues(queues []string, channelMax uint16) ([]amqpQueueState, error) {
+	states := []amqpQueueState{}
+	// A channel a refusal closed is done with, so each queue after one
+	// is asked on the next.
+	channel, opened := uint16(1), false
+	for _, queue := range queues {
+		if !opened {
+			if channelMax != 0 && channel > channelMax {
+				return states, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", conn.address.HostPort, channelMax)
+			}
+			if err := conn.send(channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
+				return states, err
+			}
+			if _, err := conn.expect(amqpChannel, amqpChannelOpenOk, "a channel"); err != nil {
+				return states, err
+			}
+			opened = true
+		}
+		// reserved, the queue, passive alone of the bits, no arguments.
+		declare := amqpShortString([]byte{0, 0}, queue)
+		declare = amqpLongString(append(declare, 1), "")
+		if err := conn.send(channel, amqpQueue, amqpDeclare, declare); err != nil {
+			return states, err
+		}
+		state := amqpQueueState{Name: queue}
+		arguments, err := conn.expect(amqpQueue, amqpDeclareOk, "the queue "+strconv.Quote(queue))
+		var other *amqpUnexpected
+		switch {
+		case err == nil:
+			declared := amqpReader{b: arguments}
+			declared.shortString()
+			messages, consumers := int(declared.long()), int(declared.long())
+			if declared.bad {
+				return states, fmt.Errorf("%s sent a Queue.Declare-Ok that does not parse, which is %w", conn.address.HostPort, errAMQPProtocol)
+			}
+			state.Exists, state.Messages, state.Consumers = true, &messages, &consumers
+		case errors.As(err, &other) && other.class == amqpChannel && other.method == amqpChannelClose:
+			// The broker closed the channel: the queue is not there, or
+			// is not this account's to ask about.
+			code, text := amqpCloseReason(other.arguments)
+			if code != amqpNotFound {
+				state.Error = fmt.Sprintf("%d %s", code, fetch.BrokerSaid(text))
+			}
+			if err := conn.send(channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
+				return states, err
+			}
+			channel, opened = channel+1, false
+		default:
+			return states, err
+		}
+		states = append(states, state)
+	}
+	return states, nil
+}
+
 // amqpAsk connects, logs in, opens the virtual host, asks about each
 // queue and closes the connection.
 func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, secure bool, username, password string, r AMQPConfig) (amqpDocument, error) {
@@ -519,56 +578,8 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 		return doc, err
 	}
 	doc.ConnectSeconds = time.Since(start).Seconds()
-	doc.Queues = []amqpQueueState{}
-	// A channel a refusal closed is done with, so each queue after one
-	// is asked on the next.
-	channel, opened := uint16(1), false
-	for _, queue := range r.Queues {
-		if !opened {
-			if channelMax != 0 && channel > channelMax {
-				return doc, fmt.Errorf("%s allows %d channels, fewer than the queues it does not have need", address.HostPort, channelMax)
-			}
-			if err := conn.send(channel, amqpChannel, amqpChannelOpen, amqpShortString(nil, "")); err != nil {
-				return doc, err
-			}
-			if _, err := conn.expect(amqpChannel, amqpChannelOpenOk, "a channel"); err != nil {
-				return doc, err
-			}
-			opened = true
-		}
-		// reserved, the queue, passive alone of the bits, no arguments.
-		declare := amqpShortString([]byte{0, 0}, queue)
-		declare = amqpLongString(append(declare, 1), "")
-		if err := conn.send(channel, amqpQueue, amqpDeclare, declare); err != nil {
-			return doc, err
-		}
-		state := amqpQueueState{Name: queue}
-		arguments, err := conn.expect(amqpQueue, amqpDeclareOk, "the queue "+strconv.Quote(queue))
-		var other *amqpUnexpected
-		switch {
-		case err == nil:
-			declared := amqpReader{b: arguments}
-			declared.shortString()
-			messages, consumers := int(declared.long()), int(declared.long())
-			if declared.bad {
-				return doc, fmt.Errorf("%s sent a Queue.Declare-Ok that does not parse, which is %w", address.HostPort, errAMQPProtocol)
-			}
-			state.Exists, state.Messages, state.Consumers = true, &messages, &consumers
-		case errors.As(err, &other) && other.class == amqpChannel && other.method == amqpChannelClose:
-			// The broker closed the channel: the queue is not there, or
-			// is not this account's to ask about.
-			code, text := amqpCloseReason(other.arguments)
-			if code != amqpNotFound {
-				state.Error = fmt.Sprintf("%d %s", code, fetch.BrokerSaid(text))
-			}
-			if err := conn.send(channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
-				return doc, err
-			}
-			channel, opened = channel+1, false
-		default:
-			return doc, err
-		}
-		doc.Queues = append(doc.Queues, state)
+	if doc.Queues, err = conn.queues(r.Queues, channelMax); err != nil {
+		return doc, err
 	}
 	// Close as the protocol has it; a broker that is slow to say Close-Ok
 	// has answered all the same.

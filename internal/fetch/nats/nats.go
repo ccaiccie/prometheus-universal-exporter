@@ -474,11 +474,18 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	if !r.JetStream {
 		return doc, nil
 	}
+	return doc, natsJetStream(conn, r, &doc)
+}
+
+// natsJetStream asks the JetStream API, through conn, about the account,
+// and then about each stream and consumer of r, into doc. A request JetStream
+// refuses is in doc; only a failure of the connection is returned.
+func natsJetStream(conn *natsConn, r NATSConfig, doc *natsDocument) error {
 	inbox := make([]byte, 12)
 	_, _ = rand.Read(inbox)
 	reply := "_INBOX." + hex.EncodeToString(inbox)
 	if err := conn.write("SUB " + reply + ".* 1\r\n"); err != nil {
-		return doc, err
+		return err
 	}
 	asked := 0
 	ask := func(subject string) (json.RawMessage, string, bool, error) {
@@ -500,7 +507,7 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 			} `json:"error"`
 		}
 		if err := json.Unmarshal(message.payload, &answer); err != nil {
-			return nil, "", false, fmt.Errorf("%s answered %s with what is not JSON, which is %w", address.HostPort, subject, errNATSProtocol)
+			return nil, "", false, fmt.Errorf("%s answered %s with what is not JSON, which is %w", conn.address.HostPort, subject, errNATSProtocol)
 		}
 		if answer.Error != nil {
 			return nil, fmt.Sprintf("%d %s", answer.Error.Code, fetch.BrokerSaid(answer.Error.Description)), answer.Error.Code == http.StatusNotFound, nil
@@ -509,16 +516,16 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	}
 	account, refused, _, err := ask("$JS.API.INFO")
 	if err != nil {
-		return doc, err
+		return err
 	}
 	doc.JetStream, doc.JetStreamError = account, refused
 	if account == nil {
-		return doc, nil
+		return nil
 	}
 	for _, stream := range r.Streams {
 		info, refused, missing, err := ask("$JS.API.STREAM.INFO." + stream)
 		if err != nil {
-			return doc, err
+			return err
 		}
 		answer := natsAnswer{Name: stream, Found: info != nil, Info: info}
 		if !missing {
@@ -530,7 +537,7 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 		stream, name, _ := strings.Cut(consumer, "/")
 		info, refused, missing, err := ask("$JS.API.CONSUMER.INFO." + stream + "." + name)
 		if err != nil {
-			return doc, err
+			return err
 		}
 		answer := natsAnswer{Stream: stream, Name: name, Found: info != nil, Info: info}
 		if !missing {
@@ -538,7 +545,7 @@ func natsAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 		}
 		doc.Consumers = append(doc.Consumers, answer)
 	}
-	return doc, nil
+	return nil
 }
 
 // natsLoginFailure words a login the server did not take.

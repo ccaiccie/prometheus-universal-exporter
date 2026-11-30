@@ -119,20 +119,12 @@ type traceDecision struct {
 	ratioTried            bool
 }
 
-// decideTrace applies the rules to the trace of a probe or a scrape. The
+// decideTraceOf applies the rules to the trace of a probe or a scrape. The
 // trace took elapsed, failed as failed says, and its caller sent parent, if
 // any. It runs at the end of every probe while the trace export is on. It
-// builds none of the trace's spans: spans are built only for a kept trace.
-func decideTrace(cfg model.OTLPConfig, elapsed time.Duration, failed bool, parent traceParent) traceDecision {
-	id := parent.traceID
-	if !parent.ok {
-		id = newTraceID()
-	}
-	return decideTraceOf(cfg, elapsed, failed, parent, id)
-}
-
-// decideTraceOf is decideTrace of the trace whose id is id, made when it
-// began (traceLink): the caller's, or one of its own.
+// builds none of the trace's spans: spans are built only for a kept trace. id
+// is the trace's id, made when it began (traceLink): the caller's, or one of
+// its own.
 func decideTraceOf(cfg model.OTLPConfig, elapsed time.Duration, failed bool, parent traceParent, id [16]byte) traceDecision {
 	d := traceDecision{traceID: id}
 	t := cfg.Traces

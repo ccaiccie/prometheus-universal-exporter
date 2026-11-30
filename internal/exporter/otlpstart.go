@@ -22,7 +22,7 @@ import (
 //
 // A series counts as seen when an export has a point of it. This holds even
 // when the point is then left out for another kind of its name written later
-// (otlpMetricsOf). The count is one the series had, so the series starts
+// (otlpMetricsWith). The count is one the series had, so the series starts
 // where it was first seen, and a count that fell in a left-out point is a
 // real reset. Two writers of one series under a resource (for example two
 // probes that answer with one counter) are one series. A lower count of one
@@ -30,7 +30,7 @@ import (
 //
 // The exporter's own counters, histograms and summaries are not tracked
 // here. The exporter knows when each began to count, and their points carry
-// that time (selfcreated.go, otlpMetrics).
+// that time (selfcreated.go, otlpPoints).
 //
 // The remembered series are bounded by otlpStartSeriesPerPoint times
 // otlp.max_pending_points. Otherwise series whose labels keep changing (a

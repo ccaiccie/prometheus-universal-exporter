@@ -15,7 +15,7 @@ import (
 // probe's or a scrape's spans (buildSpans, queuedSpans, otlpTraceRequests),
 // from the stages and requests the run recorded the same way. The tab also
 // shows whether the export would send them, by the sampling rules that
-// decide a probe's or a scrape's trace (decideTrace): the run's duration
+// decide a probe's or a scrape's trace (decideTraceOf): the run's duration
 // against otlp.traces.threshold, whether it failed against
 // otlp.traces.errors, and its trace id against otlp.traces.sample_ratio.
 // The rate cap is not applied, since what it would leave depends on the

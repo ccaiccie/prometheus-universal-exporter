@@ -195,13 +195,6 @@ func (c *responseCache) Revalidation(key string, now time.Time) *fetch.CachedRes
 	return entry.response
 }
 
-// Put stores a private copy of set under key, which readers then share, fresh for ttl and then kept
-// stale for StaleIfError more. When both are zero the collector does not
-// cache and nothing is stored.
-func (c *responseCache) Put(key, collector string, set model.MetricSet, ttl, staleIfError time.Duration, maxEntries int, now time.Time) {
-	c.PutFor(configRead{}, key, collector, set, nil, ttl, staleIfError, maxEntries, now)
-}
-
 // PutFor is Put for a trip that read its collector as read says. Nothing is
 // stored when the collector no longer stands (configRead): since then a
 // reload removed it or changed its definition, and dropped its entries. The
@@ -265,22 +258,6 @@ func (c *responseCache) Stats(now time.Time) map[string]int {
 		counts[entry.collector]++
 	}
 	return counts
-}
-
-// probeCacheKey fingerprints a probe request. The key covers the collector
-// definition, the target, the query parameters that make the request
-// (probeKeyQuery) including per-scrape overrides, and every header forwarded
-// to the target, including a forwarded Authorization value. So a request that
-// omits a credential, a header, or a TLS override produces a different key
-// and can never read an entry populated by a request that supplied one. An
-// empty result means the request must not be cached.
-//
-// own is what a static target sets that no probe parameter can: a graphite
-// collector's targets (statictarget.go). It is written in its own section
-// after the headers. A probe never writes that section, so a probe cannot be
-// given a key that reads a result made with them.
-func probeCacheKey(c *model.Collector, target string, query url.Values, forwarded http.Header, own ...string) string {
-	return probeCacheKeyWith(collectorFingerprint(c), c, target, query, forwarded, own...)
 }
 
 // probeKeyQuery is a probe's request as its cache key holds it: collector and
@@ -363,8 +340,19 @@ func (s *Server) probeCacheKey(cfg *model.Config, c *model.Collector, target str
 	return probeCacheKeyWith(s.fingerprints.fingerprint(cfg, c), c, target, query, forwarded, own...)
 }
 
-// probeCacheKeyWith is probeCacheKey for a collector whose fingerprint is
-// already known.
+// probeCacheKeyWith fingerprints a probe request, given the fingerprint of
+// its collector's definition. The key covers the collector definition, the
+// target, the query parameters that make the request (probeKeyQuery)
+// including per-scrape overrides, and every header forwarded to the target,
+// including a forwarded Authorization value. So a request that omits a
+// credential, a header, or a TLS override produces a different key and can
+// never read an entry populated by a request that supplied one. An empty
+// result means the request must not be cached.
+//
+// own is what a static target sets that no probe parameter can: a graphite
+// collector's targets (statictarget.go). It is written in its own section
+// after the headers. A probe never writes that section, so a probe cannot be
+// given a key that reads a result made with them.
 func probeCacheKeyWith(fingerprint string, c *model.Collector, target string, query url.Values, forwarded http.Header, own ...string) string {
 	if fingerprint == "" {
 		return ""

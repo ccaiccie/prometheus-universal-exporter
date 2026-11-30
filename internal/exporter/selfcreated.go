@@ -44,7 +44,7 @@ import (
 // self-metrics endpoint, and only with web.self_metrics.created_timestamps
 // (metricsHandler), because without Prometheus' created-timestamp feature
 // each one is stored as a series of its own. OTLP has a field for the same
-// time, and it is always filled in (otlpMetrics).
+// time, and it is always filled in (otlpPoints).
 
 // loadedAt is as early as the exporter's own clock goes.
 var loadedAt = time.Now()

@@ -359,13 +359,6 @@ func (c *grpcConnCache) retireLocked(entry *grpcConnEntry) {
 	}
 }
 
-// size reports how many connections are kept, for tests.
-func (c *grpcConnCache) size() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.entries)
-}
-
 // grpcPolicyDialer connects to address, one the server's name resolved
 // to, and checks the address it connected to against policy, recording a
 // refusal in refused for the call to report as one.

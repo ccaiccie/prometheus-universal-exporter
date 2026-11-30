@@ -642,124 +642,28 @@ func configRootSchemaRules() map[string]map[string]any {
 // transform and metrics rules among them.
 func collectorKeySchemaRules() map[string]map[string]any {
 	errorPolicy := map[string]any{"enum": optionalEnum(model.ErrorPolicies), "description": "fail stops the probe, log carries on and logs why, ignore carries on quietly. Defaults to fail."}
-	libraries := map[string]any{"enum": model.SortedKeys(transform.PythonLibraries), "description": "A bundled Python library the script uses. Declared libraries are imported when the interpreter starts."}
-	return map[string]map[string]any{
+	rules := map[string]map[string]any{
 		// What a collector must have, and each of its rules a name.
-		"collectors[]":                                    collectorSchemaRule(),
-		"collectors[].name":                               {"pattern": `^[a-zA-Z_][a-zA-Z0-9_]*$`, "description": "Unique name, used as the collector parameter of /probe."},
-		"collectors[].metrics_prefix":                     {"pattern": optionalPattern(transform.MetricsPrefixRE.String()), "description": "Joined with _ to the front of every metric the collector exports, such as grafana for grafana_statuspage_status. Letters and digits, in parts joined by single underscores."},
-		"collectors[].cache":                              {"description": "The collector's response cache. See docs/RUNNING.md#response-caching."},
-		"collectors[].cache.ttl":                          {"description": "Answer a repeat of the same probe from memory for this long. Omit or 0s to always go to the target."},
-		"collectors[].cache.stale_if_error":               {"description": "After ttl, keep a result this much longer to answer a probe whose trip to the target fails, marked by http_exporter_result_stale 1. Omit or 0s to answer the failure."},
-		"collectors[].cache.revalidate":                   {"description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/RUNNING.md#revalidating-expired-responses."},
-		"collectors[].max_concurrent_probes":              {"description": "How many trips to its targets the collector makes at once; a probe over the limit is answered 503 at once, a static target waits. Omit or 0 for the default, 32."},
-		"collectors[].coalesce":                           {"description": "Share one request to the target among identical probes that arrive while it is in flight. Defaults to true."},
-		"collectors[].answer":                             {"enum": optionalEnum(model.ChainAnswers), "description": "http, with request.then: what the trip's response is. last, the default: the last step's answer, read by any decoder. all: one JSON document of every answer, keyed by step name, first for the collector's own request, each {status, body}, or for a fan-out a list of {each, status, body} or {each, error}; the decoder is json. See docs/REQUESTS.md#chained-requests."},
-		"collectors[].report_failures":                    {"description": "Answer a failed probe 200 with series saying so instead of 502: http_exporter_probe_success 0, http_exporter_probe_elapsed_seconds and http_exporter_probe_failed_stage{stage} 1, and a successful one with its series, http_exporter_probe_success 1 and http_exporter_probe_elapsed_seconds. The collector's rules may not produce those names. Static targets are not changed by it. Defaults to false. See docs/FAILURES.md#reporting-failed-probes-as-metrics."},
-		"collectors[].lint":                               {"description": "The metric lint: advice --dry-run and the debug report give about the series the collector makes, which never fails anything. See docs/DEBUGGING.md#metric-lint."},
-		"collectors[].lint.ignore":                        {"description": "The ids of the lint rules whose advice is not given for this collector."},
-		"collectors[].lint.ignore[]":                      {"enum": model.LintRules},
-		"collectors[].failure_backoff":                    {"description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/FAILURES.md#backing-off-from-failing-targets."},
-		"collectors[].failure_backoff.enabled":            {"description": "false turns the backoff off, the one the file's defaults give the collector included: every scrape contacts the target, as without the block. Defaults to true. The other keys written beside false are checked all the same."},
-		"collectors[].failure_backoff.after":              {"minimum": 1, "description": "How many consecutive failed scrapes of a target start the backoff. At least 1; defaults to 3."},
-		"collectors[].failure_backoff.initial":            {"not": positiveDuration(), "description": "The first wait, after the scrape that starts the backoff. A positive duration; defaults to 30s."},
-		"collectors[].failure_backoff.max":                {"not": positiveDuration(), "description": "The longest wait, which doubling stops at. A positive duration, not shorter than initial, which the exporter checks when the configuration loads; defaults to 10m, or initial when that is longer."},
-		"collectors[].failure_backoff.min_budget":         {"not": positiveDuration(), "description": "The least budget a scrape that timed out must have had for its timeout to count as a failure. A probe's budget comes from its caller's scrape timeout, so one asking for less time than the target needs cannot back the target off for everyone; other failures count whatever the budget. A positive duration; defaults to 1s."},
-		"collectors[].request":                            requestSchemaRule(),
-		"collectors[].request.type":                       {"enum": fetch.BuiltRequestTypes(), "description": "Required. How the collector reaches its data."},
-		"collectors[].request.path":                       {"description": "http and graphite: joined onto the target URL; it cannot hold ? or #, and query parameters go under request.query. localfile: the file, relative to request.root and joined after the target. sshfile: the file on the host, relative to request.root. s3file: the object, relative to request.root, its key the two joined. May contain {{param_name}} or {{param_name:default}} path parameters, filled by param_<name> probe parameters."},
-		"collectors[].request.root":                       {"description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md."},
-		"collectors[].request.files":                      {"description": "localfile, sshfile and s3file: read every file of the directory whose name matches one of these patterns (path.Match syntax, no /), each checked on its own and labelled file. Not with request.path. See docs/LOCALFILE.md#reading-a-directory."},
-		"collectors[].request.max_files":                  {"description": "localfile, sshfile and s3file with request.files: the most files one scrape reads, in name order; the rest are skipped and logged. Defaults to 100."},
-		"collectors[].request.max_total_bytes":            {"description": "localfile, sshfile and s3file with request.files: the most one scrape reads across every file; a file that would go past it is refused. Defaults to 64 MiB."},
-		"collectors[].request.max_age":                    {"description": "localfile, sshfile and s3file: refuse a file last modified longer ago than this, so a writer that has stopped fails the scrape instead of exporting its last values forever."},
-		"collectors[].request.username":                   {"not": onlyBlanks(), "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. Not blanks alone."},
-		"collectors[].request.private_key_file":           {"not": onlyBlanks(), "description": "sshfile and sshexec: the file of the private key the account authenticates with, tried before password_file. sql, the snowflake driver: the unencrypted PKCS#8 RSA key of key-pair authentication, instead of password_file. Read when a connection is made, so a key replaced on disk is used by the next one. See docs/SSHFILE.md#authentication and docs/SQL.md#authentication."},
-		"collectors[].request.password_file":              {"not": onlyBlanks(), "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape."},
-		"collectors[].request.auth":                       {"enum": optionalEnum([]string{"plain", "login", "cram-md5", "xoauth2", "oauthbearer", "user", "apop"}), "description": "smtp, imap and pop3: the mechanism the session logs in with: plain, login or cram-md5, with username and password_file, or xoauth2 or oauthbearer, with username and xoauth2; pop3 also takes user (USER and PASS) and apop, each with username and password_file. Left out, the type's choice of what the server offers, or xoauth2 when xoauth2 is set."},
-		"collectors[].request.allow_plaintext":            {"description": "imap and pop3: log in over a connection that is not TLS, to a server that offers none. The password is then sent as it is; left out, such a scrape fails before it logs in."},
-		"collectors[].request.xoauth2":                    {"description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2."},
-		"collectors[].request.xoauth2.grant":              {"enum": optionalEnum(model.XOAuth2Grants), "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given."},
-		"collectors[].request.xoauth2.token_file":         {"description": "A file holding an access token, read at every scrape; whatever wrote it keeps it current."},
-		"collectors[].request.xoauth2.token_url":          {"description": "The token endpoint of the grant, an https:// URL, such as https://oauth2.googleapis.com/token."},
-		"collectors[].request.xoauth2.client_id":          {"description": "The OAuth client's id, written; or client_id_file."},
-		"collectors[].request.xoauth2.client_id_file":     {"description": "A file holding the OAuth client's id."},
-		"collectors[].request.xoauth2.client_secret_file": {"description": "A file holding the OAuth client's secret; left out for a public client."},
-		"collectors[].request.xoauth2.refresh_token_file": {"description": "A file holding the refresh token the endpoint trades for an access token."},
-		"collectors[].request.xoauth2.scopes":             {"description": "The scopes asked for, sent as scope; for Gmail, https://mail.google.com/."},
-		"collectors[].request.passphrase_file":            {"not": onlyBlanks(), "description": "sshfile and sshexec, with private_key_file: the file of the passphrase an encrypted private key is decrypted with."},
-		"collectors[].request.known_hosts_file":           {"not": onlyBlanks(), "description": "sshfile and sshexec, required: the known_hosts file the host's key is verified against, as ssh-keyscan writes its lines; hashed lines and [host]:port are read. The key is always verified. See docs/SSHFILE.md#host-keys."},
-		"collectors[].request.keepalive_interval":         {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "sshfile and sshexec: how often a keepalive is sent on the connection kept to a host, and how long each is given to be answered. At least 1s; defaults to 30s; 0 sends none."},
-		"collectors[].request.keepalive_count_max":        {"minimum": 1, "description": "sshfile and sshexec: how many keepalives in a row may go unanswered before the connection is closed and the next scrape makes a new one. At least 1; defaults to 3."},
-		"collectors[].request.idle_timeout":               {"description": "sshfile and sshexec, and mqtt with keep_connection: how long a connection nothing uses is kept. Defaults to 5m; 0 keeps it as long as the collector is configured."},
-		"collectors[].request.max_open_connections":       {"minimum": 0, "description": "sshfile and sshexec: the most SSH connections the collector holds open at once, across its hosts; its connections are then its own, shared with no other collector. A scrape that needs another at the limit closes the one used longest ago that no read or command holds, or waits within its deadline for one to be free. Defaults to 0, no limit. See docs/SSHFILE.md#persistent-connections."},
-		"collectors[].request.starttls":                   {"enum": optionalEnum(model.StartTLSProtocols), "description": "tcp and tlscert: smtp, imap, pop3 or ftp: begin TLS on the plaintext connection as that protocol asks for it, after the server's greeting, which is read and must be the protocol's ready greeting (220, * OK, +OK, 220): EHLO and STARTTLS, a1 STARTTLS, STLS or AUTH TLS. A server that does not offer STARTTLS, refuses it or answers otherwise fails the scrape; it never goes on in plaintext. tcp: the handshake takes the tls block's settings, or verifies against the system's roots without one; send is written only over TLS, and without it the scrape ends with the handshake; with neither send nor send_hex, neither terminator nor answer_bytes may be set. tlscert: the certificates the handshake presents are the document, as on a TLS port, which names the protocol in starttls, and a target without a port is at the protocol's own, 25, 143, 110 or 21; write :587 for SMTP submission. See docs/TCP.md#starttls and docs/TLSCERT.md#starttls."},
-		"collectors[].request.retry.attempts":             {"maximum": fetch.MaxRetryAttempts, "description": "How many times a failed request is retried, from 0, the default, to 10."},
-		"collectors[].request.retry.non_idempotent":       {"description": "http and graphite: retry a request whose method is not idempotent, such as POST, which sending again may repeat. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE requests are retried."},
-		"collectors[].request.retry.retry_after":          {"description": "http and graphite: wait what a retried answer's Retry-After header asks for, seconds or an HTTP date, instead of backoff. A value that is neither falls back to backoff; one longer than the probe's time left ends the request at once with that answer. Off by default: the header is not read."},
-		"collectors[].request.retry.codes":                {"items": map[string]any{"type": "string", "pattern": grpcCodePattern}, "description": "grpc: the gRPC status codes that are retried, by name, such as [UNAVAILABLE, ABORTED]. Defaults to [UNAVAILABLE]; OK is refused."},
-		"collectors[].request.retry.statuses":             {"items": map[string]any{"type": []string{"integer", "string"}, "minimum": 100, "maximum": 599, "pattern": "^[1-5][xX][xX]$|^[1-5][0-9][0-9]$"}, "description": "http and graphite: the HTTP statuses that are retried, written as accept_status is, such as [404, 503] or [\"5xx\", 429]. Defaults to [408, 425, 429, \"5xx\"]; a list replaces the default, and [] retries no status, while a failed connection is retried still. An entry accept_status accepts whole is refused."},
-		"collectors[].response.graphite.value": {
-			"enum":        optionalEnum(model.GraphiteValues),
-			"description": "graphite decoder: how a series' points become its value: last, the newest point, by default, or max, min, avg or sum.",
-		},
-		"collectors[].response.graphite.max_age": {"description": "graphite decoder: leave out a series whose newest point is older than this, so a series nobody writes any more is not exported with its last value."},
-		"collectors[].response.graphite.invalid_lines": {
-			"enum":        optionalEnum(model.GraphiteInvalidLines),
-			"description": "graphite decoder: what a carbon line that cannot be read does: fail the decode, the default, or skip, leaving it out, counted in http_exporter_decoder_lines_skipped_total and logged.",
-		},
-		"collectors[].response.yaml.documents": {
-			"enum":        optionalEnum(model.YAMLDocuments),
-			"description": "yaml decoder: one, the default, refuses a body of more than one document; list makes the body a list of its documents, in their order, whether it holds one, several or none, as a stream of Kubernetes manifests is read.",
-		},
-		// What checkCSVDelimiter refuses: more than one character, which a
-		// schema counts as the exporter does, and the four that are one and
-		// cannot separate fields.
-		"collectors[].response.csv.delimiter": {
-			"type":        "string",
-			"maxLength":   1,
-			"not":         map[string]any{"enum": []string{`"`, "\r", "\n", "\x00", "\uFFFD"}},
-			"description": "csv decoder: the one character between fields, any but a double quote and a line break. Defaults to a comma. For a tab, write \"\\t\" in double quotes, where YAML reads \\t as the tab character.",
-		},
-		// What checkCSVComment refuses but the delimiter, which a schema
-		// cannot compare with another key's value: the characters listed,
-		// so that every validator reads them alike, which the classes of a
-		// pattern such as \s do not.
-		"collectors[].response.csv.comment": {
-			"type":        "string",
-			"maxLength":   1,
-			"not":         map[string]any{"enum": csvCommentRefused()},
-			"description": "csv decoder: the character that starts a comment line, which is left out, such as # for the annotation lines of InfluxDB's annotated CSV. Only a line that begins with it is a comment. One character, not the delimiter, a double quote, white space or a control character. Unset, no line is a comment.",
-		},
-		"collectors[].decoder.type": {
-			"enum":        optionalEnum(model.DecoderTypes),
-			"description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of response.binary, never chosen by auto.",
-		},
-		"collectors[].response.binary":                      {"description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers."},
-		"collectors[].response.protobuf":                    {"description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses."},
-		"collectors[].response.protobuf.message":            {"description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required."},
-		"collectors[].response.protobuf.proto_files":        {"description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads."},
-		"collectors[].response.protobuf.proto_import_paths": {"description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out."},
-		"collectors[].response.protobuf.protoset_file":      {"description": "protobuf decoder: in place of proto_files, a descriptor set written with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes."},
-		"collectors[].response.binary.byte_order":           {"enum": optionalEnum(model.BinaryByteOrders), "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little."},
-		"collectors[].response.binary.fields":               {"maxItems": model.MaxBinaryFields, "description": "binary decoder: the fields, read in order, each from the byte after the one before it unless it sets offset. A field past the end of the answer fails the decode; bytes after the last are left unread."},
-		"collectors[].response.binary.fields[]":             {"required": []string{"type"}},
-		"collectors[].response.binary.fields[].name":        {"description": "The field's name in the document, unique, such as registers; required but for a skip, which has none."},
-		"collectors[].response.binary.fields[].type":        {"enum": model.BinaryTypes, "description": "Required. u8, u16, u32, u64: unsigned integers of 1, 2, 4 and 8 bytes; i8 to i64 two's complement ones; f32, f64: IEEE 754 floats; string: length bytes of text; cstring: text up to a NUL byte; skip: length bytes passed over."},
-		"collectors[].response.binary.fields[].offset":      {"minimum": 0, "description": "The byte the field starts at, from 0 at the start of the answer; left out, right after the field before it."},
-		"collectors[].response.binary.fields[].count":       {"minimum": 0, "maximum": model.MaxBinaryCount, "description": "Numbers only: the field is a list of this many values of its type, one after another, such as a run of registers; left out, one value and no list."},
-		"collectors[].response.binary.fields[].length":      {"minimum": 0, "description": "string and skip, required: how many bytes; cstring: the most bytes read for its NUL; no number takes it."},
-		"collectors[].response.binary.fields[].byte_order":  {"enum": optionalEnum(model.BinaryByteOrders), "description": "The field's byte order, big or little, in place of the layout's."},
-		"collectors[].transform.type": {
-			"enum":        model.TransformTypes,
-			"description": "How metrics are extracted from the decoded response. Required.",
-		},
-		"collectors[].transform":                         {"required": []string{"type"}},
-		"collectors[].transform.libraries[]":             libraries,
-		"collectors[].transform.required_libs[]":         libraries,
-		"collectors[].transform.pre_script":              {"description": "Python run before the transform. It receives data and must leave its result in data."},
-		"collectors[].transform.state":                   {"description": "python: true gives the collector's scripts a dict named state that the exporter keeps from one run of a script to its next for the same target, in memory: what a run leaves in it, JSON of at most 64KiB, is what the next finds. For a script that counts what is new since it last ran. See docs/PYTHON.md#state-between-runs."},
-		"collectors[].transform.script":                  {"description": "Python for the python transform. It emits metrics with metric(...)."},
+		"collectors[]":                                   collectorSchemaRule(),
+		"collectors[].name":                              {"pattern": `^[a-zA-Z_][a-zA-Z0-9_]*$`, "description": "Unique name, used as the collector parameter of /probe."},
+		"collectors[].metrics_prefix":                    {"pattern": optionalPattern(transform.MetricsPrefixRE.String()), "description": "Joined with _ to the front of every metric the collector exports, such as grafana for grafana_statuspage_status. Letters and digits, in parts joined by single underscores."},
+		"collectors[].cache":                             {"description": "The collector's response cache. See docs/RUNNING.md#response-caching."},
+		"collectors[].cache.ttl":                         {"description": "Answer a repeat of the same probe from memory for this long. Omit or 0s to always go to the target."},
+		"collectors[].cache.stale_if_error":              {"description": "After ttl, keep a result this much longer to answer a probe whose trip to the target fails, marked by http_exporter_result_stale 1. Omit or 0s to answer the failure."},
+		"collectors[].cache.revalidate":                  {"description": "http and graphite: once a cached result has expired, ask the target with If-None-Match and If-Modified-Since whether its response, kept with it when it had an ETag or Last-Modified, is still current; a 304 Not Modified reuses the kept body, which the transforms read again. Defaults to true. See docs/RUNNING.md#revalidating-expired-responses."},
+		"collectors[].max_concurrent_probes":             {"description": "How many trips to its targets the collector makes at once; a probe over the limit is answered 503 at once, a static target waits. Omit or 0 for the default, 32."},
+		"collectors[].coalesce":                          {"description": "Share one request to the target among identical probes that arrive while it is in flight. Defaults to true."},
+		"collectors[].answer":                            {"enum": optionalEnum(model.ChainAnswers), "description": "http, with request.then: what the trip's response is. last, the default: the last step's answer, read by any decoder. all: one JSON document of every answer, keyed by step name, first for the collector's own request, each {status, body}, or for a fan-out a list of {each, status, body} or {each, error}; the decoder is json. See docs/REQUESTS.md#chained-requests."},
+		"collectors[].report_failures":                   {"description": "Answer a failed probe 200 with series saying so instead of 502: http_exporter_probe_success 0, http_exporter_probe_elapsed_seconds and http_exporter_probe_failed_stage{stage} 1, and a successful one with its series, http_exporter_probe_success 1 and http_exporter_probe_elapsed_seconds. The collector's rules may not produce those names. Static targets are not changed by it. Defaults to false. See docs/FAILURES.md#reporting-failed-probes-as-metrics."},
+		"collectors[].lint":                              {"description": "The metric lint: advice --dry-run and the debug report give about the series the collector makes, which never fails anything. See docs/DEBUGGING.md#metric-lint."},
+		"collectors[].lint.ignore":                       {"description": "The ids of the lint rules whose advice is not given for this collector."},
+		"collectors[].lint.ignore[]":                     {"enum": model.LintRules},
+		"collectors[].failure_backoff":                   {"description": "Stop contacting a target that keeps failing: after `after` consecutive failed scrapes its probes and static target scrapes fail at once, as a failed fetch, for `initial`, the wait doubling with each further failure up to `max`. Left out, or with enabled false, every scrape contacts the target. See docs/FAILURES.md#backing-off-from-failing-targets."},
+		"collectors[].failure_backoff.enabled":           {"description": "false turns the backoff off, the one the file's defaults give the collector included: every scrape contacts the target, as without the block. Defaults to true. The other keys written beside false are checked all the same."},
+		"collectors[].failure_backoff.after":             {"minimum": 1, "description": "How many consecutive failed scrapes of a target start the backoff. At least 1; defaults to 3."},
+		"collectors[].failure_backoff.initial":           {"not": positiveDuration(), "description": "The first wait, after the scrape that starts the backoff. A positive duration; defaults to 30s."},
+		"collectors[].failure_backoff.max":               {"not": positiveDuration(), "description": "The longest wait, which doubling stops at. A positive duration, not shorter than initial, which the exporter checks when the configuration loads; defaults to 10m, or initial when that is longer."},
+		"collectors[].failure_backoff.min_budget":        {"not": positiveDuration(), "description": "The least budget a scrape that timed out must have had for its timeout to count as a failure. A probe's budget comes from its caller's scrape timeout, so one asking for less time than the target needs cannot back the target off for everyone; other failures count whatever the budget. A positive duration; defaults to 1s."},
 		"collectors[].error_handling.on_fetch_error":     errorPolicy,
 		"collectors[].error_handling.on_decode_error":    errorPolicy,
 		"collectors[].error_handling.on_transform_error": errorPolicy,
@@ -829,6 +733,119 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.basic_auth_file":      basicAuthFileRule("http, graphite and grpc: the files the username and the password of the Basic credential are read from, at every request, such as a mounted Secret. Both are required. Not with basic_auth or a bearer token."),
 		"collectors[].request.basic_auth.username":  {"not": basicUsernameColon(), "description": "http, graphite and grpc: the username sent in the Basic credential. Not with a colon, which ends the username in the credential (RFC 7617)."},
 		"collectors[].request.query":                {"propertyNames": queryNames(), "description": "http and graphite: query parameters added to the request, after the target's own query, each name and value sent escaped. A name is not empty and holds no control character. Values may contain {{param_name}} placeholders."},
+	}
+	maps.Copy(rules, collectorRequestKeySchemaRules())
+	maps.Copy(rules, collectorFormatKeySchemaRules())
+	return rules
+}
+
+// collectorRequestKeySchemaRules are the rules of the keys of a collector's
+// request that a schema of every request type has.
+func collectorRequestKeySchemaRules() map[string]map[string]any {
+	return map[string]map[string]any{
+		"collectors[].request":                            requestSchemaRule(),
+		"collectors[].request.type":                       {"enum": fetch.BuiltRequestTypes(), "description": "Required. How the collector reaches its data."},
+		"collectors[].request.path":                       {"description": "http and graphite: joined onto the target URL; it cannot hold ? or #, and query parameters go under request.query. localfile: the file, relative to request.root and joined after the target. sshfile: the file on the host, relative to request.root. s3file: the object, relative to request.root, its key the two joined. May contain {{param_name}} or {{param_name:default}} path parameters, filled by param_<name> probe parameters."},
+		"collectors[].request.root":                       {"description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md."},
+		"collectors[].request.files":                      {"description": "localfile, sshfile and s3file: read every file of the directory whose name matches one of these patterns (path.Match syntax, no /), each checked on its own and labelled file. Not with request.path. See docs/LOCALFILE.md#reading-a-directory."},
+		"collectors[].request.max_files":                  {"description": "localfile, sshfile and s3file with request.files: the most files one scrape reads, in name order; the rest are skipped and logged. Defaults to 100."},
+		"collectors[].request.max_total_bytes":            {"description": "localfile, sshfile and s3file with request.files: the most one scrape reads across every file; a file that would go past it is refused. Defaults to 64 MiB."},
+		"collectors[].request.max_age":                    {"description": "localfile, sshfile and s3file: refuse a file last modified longer ago than this, so a writer that has stopped fails the scrape instead of exporting its last values forever."},
+		"collectors[].request.username":                   {"not": onlyBlanks(), "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. Not blanks alone."},
+		"collectors[].request.private_key_file":           {"not": onlyBlanks(), "description": "sshfile and sshexec: the file of the private key the account authenticates with, tried before password_file. sql, the snowflake driver: the unencrypted PKCS#8 RSA key of key-pair authentication, instead of password_file. Read when a connection is made, so a key replaced on disk is used by the next one. See docs/SSHFILE.md#authentication and docs/SQL.md#authentication."},
+		"collectors[].request.password_file":              {"not": onlyBlanks(), "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape."},
+		"collectors[].request.auth":                       {"enum": optionalEnum([]string{"plain", "login", "cram-md5", "xoauth2", "oauthbearer", "user", "apop"}), "description": "smtp, imap and pop3: the mechanism the session logs in with: plain, login or cram-md5, with username and password_file, or xoauth2 or oauthbearer, with username and xoauth2; pop3 also takes user (USER and PASS) and apop, each with username and password_file. Left out, the type's choice of what the server offers, or xoauth2 when xoauth2 is set."},
+		"collectors[].request.allow_plaintext":            {"description": "imap and pop3: log in over a connection that is not TLS, to a server that offers none. The password is then sent as it is; left out, such a scrape fails before it logs in."},
+		"collectors[].request.xoauth2":                    {"description": "smtp, imap and pop3: where the OAuth 2.0 access token of an XOAUTH2 or OAUTHBEARER login comes from: token_file, a file that holds one, or a grant at token_url, with client_id or client_id_file: the refresh token grant, with refresh_token_file and, for a confidential client, client_secret_file, or grant: client_credentials, an application's own token, with client_secret_file. See docs/SMTP.md#xoauth2."},
+		"collectors[].request.xoauth2.grant":              {"enum": optionalEnum(model.XOAuth2Grants), "description": "How a token is asked of token_url: refresh_token, the default, trades refresh_token_file for one, an account's own consent; client_credentials asks with the client's id and secret alone, an application's token, which logs in to the mailboxes the application was given."},
+		"collectors[].request.xoauth2.token_file":         {"description": "A file holding an access token, read at every scrape; whatever wrote it keeps it current."},
+		"collectors[].request.xoauth2.token_url":          {"description": "The token endpoint of the grant, an https:// URL, such as https://oauth2.googleapis.com/token."},
+		"collectors[].request.xoauth2.client_id":          {"description": "The OAuth client's id, written; or client_id_file."},
+		"collectors[].request.xoauth2.client_id_file":     {"description": "A file holding the OAuth client's id."},
+		"collectors[].request.xoauth2.client_secret_file": {"description": "A file holding the OAuth client's secret; left out for a public client."},
+		"collectors[].request.xoauth2.refresh_token_file": {"description": "A file holding the refresh token the endpoint trades for an access token."},
+		"collectors[].request.xoauth2.scopes":             {"description": "The scopes asked for, sent as scope; for Gmail, https://mail.google.com/."},
+		"collectors[].request.passphrase_file":            {"not": onlyBlanks(), "description": "sshfile and sshexec, with private_key_file: the file of the passphrase an encrypted private key is decrypted with."},
+		"collectors[].request.known_hosts_file":           {"not": onlyBlanks(), "description": "sshfile and sshexec, required: the known_hosts file the host's key is verified against, as ssh-keyscan writes its lines; hashed lines and [host]:port are read. The key is always verified. See docs/SSHFILE.md#host-keys."},
+		"collectors[].request.keepalive_interval":         {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "sshfile and sshexec: how often a keepalive is sent on the connection kept to a host, and how long each is given to be answered. At least 1s; defaults to 30s; 0 sends none."},
+		"collectors[].request.keepalive_count_max":        {"minimum": 1, "description": "sshfile and sshexec: how many keepalives in a row may go unanswered before the connection is closed and the next scrape makes a new one. At least 1; defaults to 3."},
+		"collectors[].request.idle_timeout":               {"description": "sshfile and sshexec, and mqtt with keep_connection: how long a connection nothing uses is kept. Defaults to 5m; 0 keeps it as long as the collector is configured."},
+		"collectors[].request.max_open_connections":       {"minimum": 0, "description": "sshfile and sshexec: the most SSH connections the collector holds open at once, across its hosts; its connections are then its own, shared with no other collector. A scrape that needs another at the limit closes the one used longest ago that no read or command holds, or waits within its deadline for one to be free. Defaults to 0, no limit. See docs/SSHFILE.md#persistent-connections."},
+		"collectors[].request.starttls":                   {"enum": optionalEnum(model.StartTLSProtocols), "description": "tcp and tlscert: smtp, imap, pop3 or ftp: begin TLS on the plaintext connection as that protocol asks for it, after the server's greeting, which is read and must be the protocol's ready greeting (220, * OK, +OK, 220): EHLO and STARTTLS, a1 STARTTLS, STLS or AUTH TLS. A server that does not offer STARTTLS, refuses it or answers otherwise fails the scrape; it never goes on in plaintext. tcp: the handshake takes the tls block's settings, or verifies against the system's roots without one; send is written only over TLS, and without it the scrape ends with the handshake; with neither send nor send_hex, neither terminator nor answer_bytes may be set. tlscert: the certificates the handshake presents are the document, as on a TLS port, which names the protocol in starttls, and a target without a port is at the protocol's own, 25, 143, 110 or 21; write :587 for SMTP submission. See docs/TCP.md#starttls and docs/TLSCERT.md#starttls."},
+		"collectors[].request.retry.attempts":             {"maximum": fetch.MaxRetryAttempts, "description": "How many times a failed request is retried, from 0, the default, to 10."},
+		"collectors[].request.retry.non_idempotent":       {"description": "http and graphite: retry a request whose method is not idempotent, such as POST, which sending again may repeat. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE requests are retried."},
+		"collectors[].request.retry.retry_after":          {"description": "http and graphite: wait what a retried answer's Retry-After header asks for, seconds or an HTTP date, instead of backoff. A value that is neither falls back to backoff; one longer than the probe's time left ends the request at once with that answer. Off by default: the header is not read."},
+		"collectors[].request.retry.codes":                {"items": map[string]any{"type": "string", "pattern": grpcCodePattern}, "description": "grpc: the gRPC status codes that are retried, by name, such as [UNAVAILABLE, ABORTED]. Defaults to [UNAVAILABLE]; OK is refused."},
+		"collectors[].request.retry.statuses":             {"items": map[string]any{"type": []string{"integer", "string"}, "minimum": 100, "maximum": 599, "pattern": "^[1-5][xX][xX]$|^[1-5][0-9][0-9]$"}, "description": "http and graphite: the HTTP statuses that are retried, written as accept_status is, such as [404, 503] or [\"5xx\", 429]. Defaults to [408, 425, 429, \"5xx\"]; a list replaces the default, and [] retries no status, while a failed connection is retried still. An entry accept_status accepts whole is refused."},
+	}
+}
+
+// collectorFormatKeySchemaRules are the rules of the keys of a collector's
+// response, decoder and transform.
+func collectorFormatKeySchemaRules() map[string]map[string]any {
+	libraries := map[string]any{"enum": model.SortedKeys(transform.PythonLibraries), "description": "A bundled Python library the script uses. Declared libraries are imported when the interpreter starts."}
+	return map[string]map[string]any{
+		"collectors[].response.graphite.value": {
+			"enum":        optionalEnum(model.GraphiteValues),
+			"description": "graphite decoder: how a series' points become its value: last, the newest point, by default, or max, min, avg or sum.",
+		},
+		"collectors[].response.graphite.max_age": {"description": "graphite decoder: leave out a series whose newest point is older than this, so a series nobody writes any more is not exported with its last value."},
+		"collectors[].response.graphite.invalid_lines": {
+			"enum":        optionalEnum(model.GraphiteInvalidLines),
+			"description": "graphite decoder: what a carbon line that cannot be read does: fail the decode, the default, or skip, leaving it out, counted in http_exporter_decoder_lines_skipped_total and logged.",
+		},
+		"collectors[].response.yaml.documents": {
+			"enum":        optionalEnum(model.YAMLDocuments),
+			"description": "yaml decoder: one, the default, refuses a body of more than one document; list makes the body a list of its documents, in their order, whether it holds one, several or none, as a stream of Kubernetes manifests is read.",
+		},
+		// What checkCSVDelimiter refuses: more than one character, which a
+		// schema counts as the exporter does, and the four that are one and
+		// cannot separate fields.
+		"collectors[].response.csv.delimiter": {
+			"type":        "string",
+			"maxLength":   1,
+			"not":         map[string]any{"enum": []string{`"`, "\r", "\n", "\x00", "\uFFFD"}},
+			"description": "csv decoder: the one character between fields, any but a double quote and a line break. Defaults to a comma. For a tab, write \"\\t\" in double quotes, where YAML reads \\t as the tab character.",
+		},
+		// What checkCSVComment refuses but the delimiter, which a schema
+		// cannot compare with another key's value: the characters listed,
+		// so that every validator reads them alike, which the classes of a
+		// pattern such as \s do not.
+		"collectors[].response.csv.comment": {
+			"type":        "string",
+			"maxLength":   1,
+			"not":         map[string]any{"enum": csvCommentRefused()},
+			"description": "csv decoder: the character that starts a comment line, which is left out, such as # for the annotation lines of InfluxDB's annotated CSV. Only a line that begins with it is a comment. One character, not the delimiter, a double quote, white space or a control character. Unset, no line is a comment.",
+		},
+		"collectors[].decoder.type": {
+			"enum":        optionalEnum(model.DecoderTypes),
+			"description": "How to decode the response. Defaults to auto, which the transform or the Content-Type decides. none reads no body: jq and yq rules read null, with $status and $headers, and a Python script's data is None. binary reads the answer of a binary protocol by the layout of response.binary, never chosen by auto.",
+		},
+		"collectors[].response.binary":                      {"description": "binary decoder, required with it: the layout a binary answer is read by, its fields in order, into a document of each field's name and value for a jq, yq or python transform. See docs/DECODERS.md#binary-answers."},
+		"collectors[].response.protobuf":                    {"description": "protobuf decoder: the message a body is read as and the files that describe it, .proto files or a descriptor set, as a grpc request names them. In the builds that have the grpc request type. See docs/DECODERS.md#protobuf-responses."},
+		"collectors[].response.protobuf.message":            {"description": "protobuf decoder: the message the body is, by its full name, package and all, such as metrics.v1.Report. Required."},
+		"collectors[].response.protobuf.proto_files":        {"description": "protobuf decoder: the .proto files that define the message, compiled when the configuration loads."},
+		"collectors[].response.protobuf.proto_import_paths": {"description": "protobuf decoder: the directories the imports of proto_files are resolved in, as protoc -I; each file's own directory when left out."},
+		"collectors[].response.protobuf.protoset_file":      {"description": "protobuf decoder: in place of proto_files, a descriptor set written with its imports, as protoc --descriptor_set_out --include_imports or buf build -o writes."},
+		"collectors[].response.binary.byte_order":           {"enum": optionalEnum(model.BinaryByteOrders), "description": "binary decoder: the byte order of the numbers of a field that sets none: big, the default, as network protocols write them, or little."},
+		"collectors[].response.binary.fields":               {"maxItems": model.MaxBinaryFields, "description": "binary decoder: the fields, read in order, each from the byte after the one before it unless it sets offset. A field past the end of the answer fails the decode; bytes after the last are left unread."},
+		"collectors[].response.binary.fields[]":             {"required": []string{"type"}},
+		"collectors[].response.binary.fields[].name":        {"description": "The field's name in the document, unique, such as registers; required but for a skip, which has none."},
+		"collectors[].response.binary.fields[].type":        {"enum": model.BinaryTypes, "description": "Required. u8, u16, u32, u64: unsigned integers of 1, 2, 4 and 8 bytes; i8 to i64 two's complement ones; f32, f64: IEEE 754 floats; string: length bytes of text; cstring: text up to a NUL byte; skip: length bytes passed over."},
+		"collectors[].response.binary.fields[].offset":      {"minimum": 0, "description": "The byte the field starts at, from 0 at the start of the answer; left out, right after the field before it."},
+		"collectors[].response.binary.fields[].count":       {"minimum": 0, "maximum": model.MaxBinaryCount, "description": "Numbers only: the field is a list of this many values of its type, one after another, such as a run of registers; left out, one value and no list."},
+		"collectors[].response.binary.fields[].length":      {"minimum": 0, "description": "string and skip, required: how many bytes; cstring: the most bytes read for its NUL; no number takes it."},
+		"collectors[].response.binary.fields[].byte_order":  {"enum": optionalEnum(model.BinaryByteOrders), "description": "The field's byte order, big or little, in place of the layout's."},
+		"collectors[].transform.type": {
+			"enum":        model.TransformTypes,
+			"description": "How metrics are extracted from the decoded response. Required.",
+		},
+		"collectors[].transform":                 {"required": []string{"type"}},
+		"collectors[].transform.libraries[]":     libraries,
+		"collectors[].transform.required_libs[]": libraries,
+		"collectors[].transform.pre_script":      {"description": "Python run before the transform. It receives data and must leave its result in data."},
+		"collectors[].transform.state":           {"description": "python: true gives the collector's scripts a dict named state that the exporter keeps from one run of a script to its next for the same target, in memory: what a run leaves in it, JSON of at most 64KiB, is what the next finds. For a script that counts what is new since it last ran. See docs/PYTHON.md#state-between-runs."},
+		"collectors[].transform.script":          {"description": "Python for the python transform. It emits metrics with metric(...)."},
 	}
 }
 
@@ -1065,7 +1082,7 @@ func otlpTracesOnRule() map[string]any {
 }
 
 // metricRuleSchemaRule is what the exporter refuses in a metric rule's
-// time_format and time_zone that a schema can tell (transform.CheckMetricRule):
+// time_format and time_zone that a schema can tell (transform.CheckMetricRuleAt):
 // time_zone without time_format, and time_format beside value_map, since
 // each of those turns the text into the value. Either key written "" counts
 // as left out, to the exporter and so here, like any optional free-text key

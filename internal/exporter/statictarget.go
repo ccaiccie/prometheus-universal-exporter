@@ -13,16 +13,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// scrapeTarget scrapes one static target with cfg, the configuration that was
-// in force together with it (config.Manager's InForce). The caller has just
-// read the two. When cfg is no longer in force, the scrape is still made but
-// counted nowhere that is shown: without the generation cfg was read at,
-// nothing says whether its collector has been in the configuration ever since
-// (scrapeTargetSince).
-func (s *Server) scrapeTarget(ctx context.Context, cfg *model.Config, target model.StaticTarget) {
-	s.scrapeTargetSince(ctx, cfg, s.generationOf(cfg), target)
-}
-
 // scrapeTargetSince scrapes one static target with cfg, the configuration
 // that was in force together with it, read at generation
 // (Server.followedInForce). The scrape may begin long after, when it has

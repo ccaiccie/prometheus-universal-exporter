@@ -16,7 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// One writer for each stream of an OTLP export (otlpMetricsOf), from the
+// One writer for each stream of an OTLP export (otlpMetricsWith), from the
 // targets' answers to the endpoint: what two probes of a collector, a probe
 // and a static target, and a probe of the exporter itself write under one
 // resource.

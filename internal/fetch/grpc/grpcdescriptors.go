@@ -300,15 +300,6 @@ func (slot *fileSetSlot) readLocked(read fileSetRead) (*fileSetEntry, error) {
 	return slot.entry, nil
 }
 
-// get is getStamped for a reading that does not say how its files were
-// before it read them: they are stamped when it has.
-func (s *fileSets) get(key string, read func() (*protoregistry.Files, []string, error)) (*protoregistry.Files, error) {
-	return s.getStamped(key, func() (*protoregistry.Files, []string, string, error) {
-		files, paths, err := read()
-		return files, paths, filesStamp(paths), err
-	})
-}
-
 // getStamped returns the set kept under key when its files are as they
 // were, and reads it with read otherwise.
 func (s *fileSets) getStamped(key string, read fileSetRead) (*protoregistry.Files, error) {

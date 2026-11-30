@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 
@@ -125,10 +124,4 @@ func (rt *RequestType) OwnKeys() []string {
 		keys[i] = field.key
 	}
 	return keys
-}
-
-// Keys are every request key the type accepts: the keys of the common part
-// it lists (Fields) and those of its own struct.
-func (rt *RequestType) Keys() []string {
-	return append(slices.Clip(rt.Fields), rt.OwnKeys()...)
 }

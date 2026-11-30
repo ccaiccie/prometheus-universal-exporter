@@ -14,77 +14,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// parsePrometheusText parses the Prometheus text exposition format, version
-// 0.0.4, which is what the prometheus decoder reads. It replaces the parser in
-// github.com/prometheus/common/expfmt, which brought protobuf and four other
-// modules into the binary for this one function, and it follows that parser's
-// rules:
-//
-//   - A sample's family is the one named by an earlier HELP or TYPE line, or by
-//     the sample itself. For a summary or histogram family foo, the series
-//     foo_sum and foo_count, and for a histogram foo_bucket, belong to foo.
-//   - A family with no TYPE line is untyped, and a TYPE line after the family's
-//     first sample, or a second HELP or TYPE line, is an error.
-//   - Summary and histogram series are grouped by their labels without
-//     quantile and le. A quantile or le label must be a float.
-//   - Metric and label names may be quoted UTF-8, including the braces form
-//     {"my.metric", key="value"} for a metric name that is not a bare name.
-//   - HELP text and label values unescape \\, \n and \"; any other escape is an
-//     error.
-//   - A value is a Go float without p, P or _, so NaN, +Inf and -Inf are
-//     accepted; a timestamp is an integer of milliseconds.
-//   - Comments other than HELP and TYPE, including OpenMetrics' # EOF, are
-//     ignored, and families that end up without samples are dropped.
-//
-// It is more lenient than expfmt in three ways that real endpoints trip over:
-// the last line need not end in a newline, lines may end in \r\n, and trailing
-// blanks after the value or timestamp are ignored. It is stricter where expfmt
-// produced nonsense. A histogram or summary count, or a bucket count, that is
-// negative, NaN, infinite or a fraction is an error instead of an arbitrary
-// integer. A label set with no metric name is an error instead of joining the
-// previous line's family. A name that mixes bare and quoted parts, such as
-// a"b", is an error instead of being spliced together. It never panics, where
-// expfmt did on input such as {b="c",} 1.
-//
-// A histogram or a summary is kept as the source wrote it (settle). One
-// without _sum or without _count, which OpenMetrics allows and expfmt read as
-// a sum or a count of 0, is marked as having none; a histogram's count is
-// then its +Inf bucket's. A histogram whose +Inf bucket and _count differ
-// keeps both numbers, and one with neither of the two has neither
-// (model.Histogram). A target that updates its buckets and its count without
-// a lock is now and then read between the two, and one such series must not
-// fail every family of the scrape. What cannot be one series is an error
-// naming it: a second _sum or _count, two buckets with one bound, or two
-// values of one quantile.
-//
-// A sample line that is no part of its family is left out and counted
-// (PrometheusReport). That is a sample of a histogram that is neither a
-// bucket with an le label, a _sum nor a _count, such as one named as the
-// family itself, and a sample named as its summary family without a quantile
-// label. Client libraries write such lines, and Prometheus ingests them:
-// Micrometer writes a timer's percentiles as x{quantile="0.95"} under
-// "# TYPE x histogram", and VictoriaMetrics' library writes its buckets as
-// x_bucket{vmrange="..."}. Failing the decode over one such line lost every
-// family of such a target. The line cannot be passed on either: its series
-// would be a second family named as the histogram, which an exposition
-// cannot hold. expfmt made an empty series of it.
-//
-// A label written with an empty value is left off its series (promParser.
-// empty): to Prometheus m{l=""} is the series m, and the exporter leaves an
-// empty label off wherever one comes from. The label is first read and
-// checked like any other, so a name written twice is still an error. So is
-// an empty le of a histogram or quantile of a summary, which is no number.
-// Two series that differ only in such a label are one series. A histogram's
-// or a summary's samples are then one series' samples, refused where that
-// series has a sample twice. Two plain series are the duplicates that the
-// check of every scrape refuses (model.MetricSet.Validate).
-//
-// Families come back in the order they were first seen, and series in the
-// order of their first sample, so a decode is deterministic.
-func parsePrometheusText(body []byte) ([]model.Metric, error) {
-	return parseExposition(body, promOptions{})
-}
-
 // PrometheusReport is what the prometheus decoder left out of an exposition.
 type PrometheusReport struct {
 	// LeftOutLines counts the sample lines left out as no part of their
@@ -115,7 +44,76 @@ type promOptions struct {
 	counts func(name string, typ model.MetricType) bool
 }
 
-// parseExposition parses body as options say.
+// parseExpositionReporting parses the Prometheus text exposition format,
+// version 0.0.4, which is what the prometheus decoder reads. It replaces the
+// parser in github.com/prometheus/common/expfmt, which brought protobuf and
+// four other modules into the binary for this one function, and it follows
+// that parser's rules:
+//
+//   - A sample's family is the one named by an earlier HELP or TYPE line, or by
+//     the sample itself. For a summary or histogram family foo, the series
+//     foo_sum and foo_count, and for a histogram foo_bucket, belong to foo.
+//   - A family with no TYPE line is untyped, and a TYPE line after the family's
+//     first sample, or a second HELP or TYPE line, is an error.
+//   - Summary and histogram series are grouped by their labels without
+//     quantile and le. A quantile or le label must be a float.
+//   - Metric and label names may be quoted UTF-8, including the braces form
+//     {"my.metric", key="value"} for a metric name that is not a bare name.
+//   - HELP text and label values unescape \\, \n and \"; any other escape is an
+//     error.
+//   - A value is a Go float without p, P or _, so NaN, +Inf and -Inf are
+//     accepted; a timestamp is an integer of milliseconds.
+//   - Comments other than HELP and TYPE, including OpenMetrics' # EOF, are
+//     ignored, and families that end up without samples are dropped.
+//
+// It is more lenient than expfmt in three ways that real endpoints trip over:
+// the last line need not end in a newline, lines may end in \r\n, and
+// trailing blanks after the value or timestamp are ignored. It is stricter
+// where expfmt produced nonsense. A histogram or summary count, or a bucket
+// count, that is negative, NaN, infinite or a fraction is an error instead of
+// an arbitrary integer. A label set with no metric name is an error instead
+// of joining the previous line's family. A name that mixes bare and quoted
+// parts, such as a"b", is an error instead of being spliced together. It
+// never panics, where expfmt did on input such as {b="c",} 1.
+//
+// A histogram or a summary is kept as the source wrote it (settle). One
+// without _sum or without _count, which OpenMetrics allows and expfmt read as
+// a sum or a count of 0, is marked as having none; a histogram's count is
+// then its +Inf bucket's. A histogram whose +Inf bucket and _count differ
+// keeps both numbers, and one with neither of the two has neither
+// (model.Histogram). A target that updates its buckets and its count without
+// a lock is now and then read between the two, and one such series must not
+// fail every family of the scrape. What cannot be one series is an error
+// naming it: a second _sum or _count, two buckets with one bound, or two
+// values of one quantile.
+//
+// A sample line that is no part of its family is left out and counted
+// (PrometheusReport). That is a sample of a histogram that is neither a
+// bucket with an le label, a _sum nor a _count, such as one named as the
+// family itself, and a sample named as its summary family without a quantile
+// label. Client libraries write such lines, and Prometheus ingests them:
+// Micrometer writes a timer's percentiles as x{quantile="0.95"} under "# TYPE
+// x histogram", and VictoriaMetrics' library writes its buckets as
+// x_bucket{vmrange="..."}. Failing the decode over one such line lost every
+// family of such a target. The line cannot be passed on either: its series
+// would be a second family named as the histogram, which an exposition cannot
+// hold. expfmt made an empty series of it.
+//
+// A label written with an empty value is left off its series (promParser.
+// empty): to Prometheus m{l=""} is the series m, and the exporter leaves an
+// empty label off wherever one comes from. The label is first read and
+// checked like any other, so a name written twice is still an error. So is an
+// empty le of a histogram or quantile of a summary, which is no number. Two
+// series that differ only in such a label are one series. A histogram's or a
+// summary's samples are then one series' samples, refused where that series
+// has a sample twice. Two plain series are the duplicates that the check of
+// every scrape refuses (model.MetricSet.Validate).
+//
+// Families come back in the order they were first seen, and series in the
+// order of their first sample, so a decode is deterministic.
+//
+// It parses body as options say, and reports the sample lines it left out
+// when there are any.
 //
 // A large exposition is most of what a pass-through probe costs, so the
 // parser does little for each line and keeps little of it:
@@ -140,13 +138,6 @@ type promOptions struct {
 //     (promParser.series), sized from the number of lines when every series
 //     is kept. They are put in the families' order at the end only when
 //     they were not read in it, which is rare.
-func parseExposition(body []byte, options promOptions) ([]model.Metric, error) {
-	metrics, _, err := parseExpositionReporting(body, options)
-	return metrics, err
-}
-
-// parseExpositionReporting is parseExposition, and reports the sample lines
-// it left out when there are any.
 func parseExpositionReporting(body []byte, options promOptions) ([]model.Metric, *PrometheusReport, error) {
 	p := promParser{byName: map[string]*promFamily{}, options: options}
 	if options.keep == nil {

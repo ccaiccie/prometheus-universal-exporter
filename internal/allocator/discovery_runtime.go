@@ -198,14 +198,6 @@ func (a *Allocator) startSource(s *sourceState) {
 	}()
 }
 
-// refreshSource asks s once and reports whether what it found changed. A
-// failure keeps what s found last, and is logged and counted once while
-// its text stays the same, as a refused reload is.
-func (a *Allocator) refreshSource(ctx context.Context, s *sourceState) bool {
-	found, err := a.askSource(ctx, s)
-	return a.takeAnswer(ctx, s, found, err)
-}
-
 // askSource asks s once.
 func (a *Allocator) askSource(ctx context.Context, s *sourceState) ([]discovered, error) {
 	attrs := []any{"kind", s.spec.kind, "owner", s.spec.owner, "source", s.spec.cfg.Name}

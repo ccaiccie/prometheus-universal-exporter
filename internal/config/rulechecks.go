@@ -154,7 +154,7 @@ func checkRulesDiffer(x *model.Collector, sound []bool) []error {
 // that name, a different family, and the two rules are not compared. Their
 // labels are the same when the rules are alike in them the way two identical
 // rules are (alikeInLabels). No prometheus rule has a value_map or a
-// time_format, which would tell such rules apart (transform.CheckMetricRule).
+// time_format, which would tell such rules apart (transform.CheckMetricRuleAt).
 //
 // Nothing else the rule of the name sets changes this. With a type the other
 // rule lacks, the scrape fails on a metric of inconsistent types before it
@@ -336,7 +336,7 @@ func ruleLabels(x *model.Collector, r *model.MetricRule) []model.LabelRule {
 //
 // A key written "" is the key left out, so name: "" and expression: "" count
 // as neither. A name or an expression of only blanks is refused before this,
-// as no metric name and as no pattern (transform.CheckMetricRule).
+// as no metric name and as no pattern (transform.CheckMetricRuleAt).
 //
 // The rule has no name, so the error says which rule of the collector it is,
 // counted from 1 as CheckLabelValueMapsAgree counts them. It runs after every

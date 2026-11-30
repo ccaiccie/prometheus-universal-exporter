@@ -69,7 +69,7 @@ func (t scrapeTime) covers(i int, m model.Metric) bool {
 // kept. Some things two probes write are one stream to a receiver without
 // being one series here: a gauge and an untyped series of one name, or a
 // name that is a gauge in one and a counter in the other. These are settled
-// where the export is made (otlpMetricsOf).
+// where the export is made (otlpMetricsWith).
 
 // Probe attribute names.
 const (

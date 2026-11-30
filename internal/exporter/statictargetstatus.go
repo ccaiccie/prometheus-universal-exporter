@@ -431,39 +431,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 			row.Chain = chainDiagram(trip.report, options)
 		}
 		if st := statuses[i]; st != nil {
-			last := st.last
-			age := max(now.Sub(last.started), 0).Seconds()
-			duration := last.duration.Seconds()
-			row.LastScrape = last.started.UTC().Format(time.RFC3339)
-			row.ScrapedAt = last.started.Unix()
-			row.LastScrapeAge, row.Duration = &age, &duration
-			row.Age = shortDuration(time.Duration(age * float64(time.Second)))
-			row.DurationText = shownScrapeDuration(last.duration)
-			row.Cached, row.Stale = last.cached, last.stale
-			row.Failures = st.failures
-			row.LastError = st.errorText
-			if !st.failedAt.IsZero() {
-				row.LastErrorAt = st.failedAt.UTC().Format(time.RFC3339)
-				row.LastErrorAge = shortDuration(max(now.Sub(st.failedAt), 0))
-			}
-			// A scrape that succeeded began after every one that failed
-			// before it, so the error kept is older than it.
-			row.LastErrorRecovered = errorRecovered(st.errorText, last.ok)
-			row.Result = staticResult(last)
-			row.Failing = !last.ok
-			for _, r := range st.recent {
-				row.Recent = append(row.Recent, staticStatusScrape{At: r.started.UTC().Format(time.RFC3339), Duration: r.duration.Seconds(), Result: r.result, Mark: staticMark(r.result), Good: r.result == statusSuccess})
-			}
-			if b := s.backoffs.state(target.Collector, last.backoffKey); b.backingOff {
-				row.BackoffFailure = b.failures
-				row.BackoffTrial = b.trial
-				if b.trial {
-					row.Backoff = "next try in progress"
-				} else {
-					row.BackoffUntil = b.until.UTC().Format(time.RFC3339)
-					row.Backoff = "backing off until " + row.BackoffUntil
-				}
-			}
+			s.showLastScrape(&row, target.Collector, st, now)
 		}
 		row.IntervalSeconds = time.Duration(target.Interval).Seconds()
 		results := make([]string, len(row.Recent))
@@ -493,6 +461,44 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		return page.Rows[i].Name < page.Rows[j].Name
 	})
 	return page
+}
+
+// showLastScrape fills row with what st says of the target's last scrape, as
+// of now, and of its collector's backoff for it.
+func (s *Server) showLastScrape(row *staticStatusRow, collector string, st *staticTargetStatus, now time.Time) {
+	last := st.last
+	age := max(now.Sub(last.started), 0).Seconds()
+	duration := last.duration.Seconds()
+	row.LastScrape = last.started.UTC().Format(time.RFC3339)
+	row.ScrapedAt = last.started.Unix()
+	row.LastScrapeAge, row.Duration = &age, &duration
+	row.Age = shortDuration(time.Duration(age * float64(time.Second)))
+	row.DurationText = shownScrapeDuration(last.duration)
+	row.Cached, row.Stale = last.cached, last.stale
+	row.Failures = st.failures
+	row.LastError = st.errorText
+	if !st.failedAt.IsZero() {
+		row.LastErrorAt = st.failedAt.UTC().Format(time.RFC3339)
+		row.LastErrorAge = shortDuration(max(now.Sub(st.failedAt), 0))
+	}
+	// A scrape that succeeded began after every one that failed
+	// before it, so the error kept is older than it.
+	row.LastErrorRecovered = errorRecovered(st.errorText, last.ok)
+	row.Result = staticResult(last)
+	row.Failing = !last.ok
+	for _, r := range st.recent {
+		row.Recent = append(row.Recent, staticStatusScrape{At: r.started.UTC().Format(time.RFC3339), Duration: r.duration.Seconds(), Result: r.result, Mark: staticMark(r.result), Good: r.result == statusSuccess})
+	}
+	if b := s.backoffs.state(collector, last.backoffKey); b.backingOff {
+		row.BackoffFailure = b.failures
+		row.BackoffTrial = b.trial
+		if b.trial {
+			row.Backoff = "next try in progress"
+		} else {
+			row.BackoffUntil = b.until.UTC().Format(time.RFC3339)
+			row.Backoff = "backing off until " + row.BackoffUntil
+		}
+	}
 }
 
 // allocatorBundleStatus is what the status page shows about the allocator

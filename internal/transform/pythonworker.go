@@ -379,6 +379,20 @@ func IsolatePythonWorkers() (restore func()) {
 	}
 }
 
+// shutdown stops the pool's idle workers and keeps no more; a worker still
+// busy stops when it finishes.
+func (p *PythonPool) shutdown() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closed = true
+	for key, workers := range p.idle {
+		for _, worker := range workers {
+			p.stopLocked(worker)
+		}
+		delete(p.idle, key)
+	}
+}
+
 func newPythonPool() *PythonPool {
 	pool := &PythonPool{idle: map[string][]*pythonWorker{}, stats: map[string]*PythonStats{}, busy: map[string]int{}, obsolete: map[string]bool{}, start: startPythonWorker, maxIdle: PythonDefaultMaxIdleWorkers, idleTimeout: PythonDefaultIdleTimeout}
 	pool.departed = PythonStats{pool: pool, retired: true, stops: map[string]uint64{}, runs: map[string]uint64{}}
@@ -881,20 +895,6 @@ func (p *PythonPool) reapLocked(now time.Time) {
 		} else {
 			p.idle[key] = kept
 		}
-	}
-}
-
-// shutdown stops the pool's idle workers and keeps no more; a worker still
-// busy stops when it finishes.
-func (p *PythonPool) shutdown() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.closed = true
-	for key, workers := range p.idle {
-		for _, worker := range workers {
-			p.stopLocked(worker)
-		}
-		delete(p.idle, key)
 	}
 }
 

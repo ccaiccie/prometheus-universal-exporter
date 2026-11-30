@@ -312,13 +312,6 @@ func (c *transportCache) sweepLocked(now time.Time) {
 	}
 }
 
-// size reports how many transports are cached, for tests.
-func (c *transportCache) size() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.entries)
-}
-
 // TLSFilesStamp describes the TLS files as they are on disk now.
 func TLSFilesStamp(t model.TLSConfig) string {
 	var b strings.Builder

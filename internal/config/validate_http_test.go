@@ -13,7 +13,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
 func preScriptCollector(name, script string) model.Collector {
@@ -61,7 +60,7 @@ func TestPreScriptProducingDataIsAccepted(t *testing.T) {
 	for name, script := range scripts {
 		t.Run(name, func(t *testing.T) {
 			cfg := validatedConfig(t, preScriptCollector("accepted", script))
-			if err := transform.ValidatePythonScripts("python3", cfg); err != nil {
+			if err := ValidatePythonScripts("python3", cfg); err != nil {
 				t.Fatalf("a pre-script that produces data was rejected: %v", err)
 			}
 		})
@@ -78,7 +77,7 @@ func TestPreScriptWithoutDataIsRejected(t *testing.T) {
 	for name, script := range scripts {
 		t.Run(name, func(t *testing.T) {
 			cfg := validatedConfig(t, preScriptCollector("rejected", script))
-			err := transform.ValidatePythonScripts("python3", cfg)
+			err := ValidatePythonScripts("python3", cfg)
 			if err == nil {
 				t.Fatal("a pre-script that never produces data was accepted")
 			}
@@ -110,7 +109,7 @@ func TestPreScriptThatOnlyReadsDataIsRejected(t *testing.T) {
 		"    ],\n" +
 		"}\n"
 	cfg := validatedConfig(t, preScriptCollector("misnamed", misnamed))
-	err := transform.ValidatePythonScripts("python3", cfg)
+	err := ValidatePythonScripts("python3", cfg)
 	if err == nil {
 		t.Fatal("a pre-script that assigns its result to another name was accepted")
 	}
@@ -134,7 +133,7 @@ func TestOnlyMutatingMethodsCountAsProducingData(t *testing.T) {
 	for name, script := range reads {
 		t.Run("reads/"+name, func(t *testing.T) {
 			cfg := validatedConfig(t, preScriptCollector("reader", script))
-			if err := transform.ValidatePythonScripts("python3", cfg); err == nil {
+			if err := ValidatePythonScripts("python3", cfg); err == nil {
 				t.Fatalf("%q only reads data and must be rejected", script)
 			}
 		})
@@ -150,7 +149,7 @@ func TestOnlyMutatingMethodsCountAsProducingData(t *testing.T) {
 	for name, script := range mutations {
 		t.Run("mutates/"+name, func(t *testing.T) {
 			cfg := validatedConfig(t, preScriptCollector("mutator", script))
-			if err := transform.ValidatePythonScripts("python3", cfg); err != nil {
+			if err := ValidatePythonScripts("python3", cfg); err != nil {
 				t.Fatalf("%q mutates data in place and must be accepted: %v", script, err)
 			}
 		})
@@ -179,7 +178,7 @@ func TestPreScriptChangingDataThroughAnotherNameIsAccepted(t *testing.T) {
 	for name, script := range accepted {
 		t.Run("accepted/"+name, func(t *testing.T) {
 			cfg := validatedConfig(t, preScriptCollector("accepted", script))
-			if err := transform.ValidatePythonScripts("python3", cfg); err != nil {
+			if err := ValidatePythonScripts("python3", cfg); err != nil {
 				t.Fatalf("%q changes data and was rejected: %v", script, err)
 			}
 		})
@@ -196,7 +195,7 @@ func TestPreScriptChangingDataThroughAnotherNameIsAccepted(t *testing.T) {
 	for name, script := range rejected {
 		t.Run("rejected/"+name, func(t *testing.T) {
 			cfg := validatedConfig(t, preScriptCollector("rejected", script))
-			if err := transform.ValidatePythonScripts("python3", cfg); err == nil {
+			if err := ValidatePythonScripts("python3", cfg); err == nil {
 				t.Fatalf("%q produces no data and was accepted", script)
 			}
 		})
@@ -205,7 +204,7 @@ func TestPreScriptChangingDataThroughAnotherNameIsAccepted(t *testing.T) {
 
 func TestPreScriptSyntaxErrorIsRejected(t *testing.T) {
 	cfg := validatedConfig(t, preScriptCollector("broken", "data = {'value': 1"))
-	err := transform.ValidatePythonScripts("python3", cfg)
+	err := ValidatePythonScripts("python3", cfg)
 	if err == nil || !strings.Contains(err.Error(), "syntax error") {
 		t.Fatalf("error=%v, want a syntax error for the pre-script", err)
 	}
@@ -220,14 +219,14 @@ func TestPythonTransformScriptIsCheckedForSyntaxOnly(t *testing.T) {
 	valid := testutil.Collector("emitting", "text")
 	valid.Transform = model.TransformConfig{Type: "python", Script: `metric(name="demo_value", value=1)`}
 	valid.Metrics = nil
-	if err := transform.ValidatePythonScripts("python3", validatedConfig(t, valid)); err != nil {
+	if err := ValidatePythonScripts("python3", validatedConfig(t, valid)); err != nil {
 		t.Fatalf("a transform script without data was rejected: %v", err)
 	}
 
 	broken := testutil.Collector("emitting", "text")
 	broken.Transform = model.TransformConfig{Type: "python", Script: `metric(name="demo_value", value=`}
 	broken.Metrics = nil
-	err := transform.ValidatePythonScripts("python3", validatedConfig(t, broken))
+	err := ValidatePythonScripts("python3", validatedConfig(t, broken))
 	if err == nil || !strings.Contains(err.Error(), "syntax error") {
 		t.Fatalf("error=%v, want a syntax error for the transform script", err)
 	}
@@ -239,7 +238,7 @@ func TestEveryFaultyScriptIsReported(t *testing.T) {
 		preScriptCollector("second", `data = {`),
 		preScriptCollector("third", `data = {"value": 1}`),
 	)
-	err := transform.ValidatePythonScripts("python3", cfg)
+	err := ValidatePythonScripts("python3", cfg)
 	if err == nil {
 		t.Fatal("expected the faulty scripts to be rejected")
 	}
@@ -257,14 +256,14 @@ func TestEveryFaultyScriptIsReported(t *testing.T) {
 // deployment that uses none is unaffected by this check.
 func TestConfigurationWithoutPythonNeedsNoInterpreter(t *testing.T) {
 	cfg := validatedConfig(t, testutil.Collector("plain", "text"))
-	if err := transform.ValidatePythonScripts("/nonexistent/python", cfg); err != nil {
+	if err := ValidatePythonScripts("/nonexistent/python", cfg); err != nil {
 		t.Fatalf("a configuration without Python scripts must not run an interpreter: %v", err)
 	}
 }
 
 func TestMissingInterpreterIsReportedWhenScriptsExist(t *testing.T) {
 	cfg := validatedConfig(t, preScriptCollector("scripted", `data = {"value": 1}`))
-	err := transform.ValidatePythonScripts("/nonexistent/python", cfg)
+	err := ValidatePythonScripts("/nonexistent/python", cfg)
 	if err == nil || !strings.Contains(err.Error(), "working interpreter") {
 		t.Fatalf("error=%v, want a clear interpreter error", err)
 	}
@@ -282,7 +281,7 @@ func TestConfigReloadRejectsAPreScriptThatDoesNotProduceData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := transform.ValidatePythonScripts("python3", cfg); err != nil {
+	if err := ValidatePythonScripts("python3", cfg); err != nil {
 		t.Fatal(err)
 	}
 	manager := NewManager(cfg, path, slog.Default())

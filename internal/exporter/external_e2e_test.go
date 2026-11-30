@@ -14,7 +14,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
 // These tests probe real third-party endpoints over the internet. They are
@@ -207,7 +206,7 @@ func TestExternalDemoConfigurationsStillMatchTheirSources(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", test.config, err)
 			}
-			if err := transform.ValidatePythonScripts("python3", cfg); err != nil {
+			if err := config.ValidatePythonScripts("python3", cfg); err != nil {
 				t.Fatalf("%s: %v", test.config, err)
 			}
 			server := NewServer(config.NewManager(cfg, test.config, slog.Default()), "python3", slog.Default())

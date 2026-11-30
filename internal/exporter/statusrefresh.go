@@ -34,10 +34,6 @@ func (s *Server) SetStatusRefresh(d time.Duration) {
 	s.statusRefresh = d
 }
 
-// statusRefreshText is d as the page and its URL write it
-// (pagekit.RefreshText).
-func statusRefreshText(d time.Duration) string { return pagekit.RefreshText(d) }
-
 // statusRefreshControl is the page's refresh controls (pagekit).
 type statusRefreshControl = pagekit.RefreshControl
 

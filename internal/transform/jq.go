@@ -623,36 +623,6 @@ func jqKind(v any) string {
 	return "a number"
 }
 
-// evaluateJQ runs a compiled program with input as its input and root bound
-// to $root, and collects every value it produces. A field path such as .id
-// is looked up without running the program when possible, giving the value
-// gojq would give (expr.JQProgram.Lookup). Most expressions evaluated per
-// item are field paths. The rules themselves evaluate with evaluateJQOne and
-// runJQ, which keep no list of values. Their tests hold both to the results
-// of this function.
-func evaluateJQ(ctx context.Context, input, root any, expression string) ([]any, error) {
-	program, err := expr.CompileJQProgram(expression)
-	if err != nil {
-		return nil, err
-	}
-	if value, ok := program.Lookup(input); ok {
-		return []any{value}, nil
-	}
-	iterator := runWithVariables(ctx, program, input, root)
-	values := []any{}
-	for {
-		value, ok := iterator.Next()
-		if !ok {
-			break
-		}
-		if executionErr, ok := value.(error); ok {
-			return nil, expr.JQRunError(executionErr)
-		}
-		values = append(values, value)
-	}
-	return values, nil
-}
-
 // jqValues are the values a jq program produces, taken one at a time, so a
 // caller that stops part of the way leaves the rest unmade.
 type jqValues struct {
@@ -666,8 +636,11 @@ type jqValues struct {
 	err error
 }
 
-// runJQ starts a compiled program as evaluateJQ runs one, for its values to
-// be taken as they are needed.
+// runJQ starts a compiled program with input as its input and root bound to
+// $root, for its values to be taken as they are needed. A field path such as
+// .id is looked up without running the program when possible, giving the
+// value gojq would give (expr.JQProgram.Lookup); most expressions evaluated
+// per item are field paths.
 func runJQ(ctx context.Context, input, root any, expression string) (*jqValues, error) {
 	program, err := expr.CompileJQProgram(expression)
 	if err != nil {
@@ -680,8 +653,7 @@ func runJQ(ctx context.Context, input, root any, expression string) (*jqValues, 
 }
 
 // next takes the program's next value; ok is false when there is none. An
-// error ends the values, as it ends evaluateJQ, and is given again by every
-// later call.
+// error ends the values, and is given again by every later call.
 func (v *jqValues) next() (value any, ok bool, err error) {
 	switch {
 	case v.err != nil:
@@ -851,7 +823,7 @@ func runWithVariables(ctx context.Context, program *expr.JQProgram, input, root 
 }
 
 // evaluateJQOne runs a program that must produce at most one value; no value
-// is reported as nil. It is evaluateJQ without the list of values. An
+// is reported as nil. It keeps no list of values (runJQ). An
 // expression evaluated once per item and label is nearly always a field
 // path, whose single value needs no list. For any other expression, only the
 // first value and the number of values are kept.

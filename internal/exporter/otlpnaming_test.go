@@ -235,7 +235,7 @@ func TestOTelMetricNamesLeaveAFamilyExportedAsGaugesAsWritten(t *testing.T) {
 }
 
 // Names otlp.metric_names: otel makes one are one name to the rule of two
-// writers of one name (otlpMetricsOf): a gauge jobs of one probe and a
+// writers of one name (otlpMetricsWith): a gauge jobs of one probe and a
 // counter jobs_total of another are the name jobs of two kinds, and a gauge
 // latency and a gauge latency_seconds the name latency of two units. The
 // shape written last is exported, the other left out and reported; under

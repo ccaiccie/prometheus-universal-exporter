@@ -13,6 +13,7 @@ linters:
     - copyloopvar
     - dupl
     - errorlint # wrapped errors compared with == instead of errors.Is
+    - funlen
     - gocognit
     - gocyclo
     - gocritic
@@ -32,6 +33,10 @@ linters:
     dupl:
       threshold: 100
     # A function past these is split into parts with names of their own.
+    funlen:
+      lines: 120
+      statements: -1
+      ignore-comments: true
     # The limits are above every function of the code but the tests; a
     # test may spell out a long case table, so tests are not held to them.
     gocognit:
@@ -95,6 +100,7 @@ linters:
           - bodyclose
           - dupl
           - errcheck
+          - funlen
           - gocognit
           - gocyclo
           - gosec

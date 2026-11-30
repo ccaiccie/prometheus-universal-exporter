@@ -159,35 +159,32 @@ func newTargetSchedule() *targetSchedule {
 	return &targetSchedule{states: map[string]*staticTargetState{}}
 }
 
-// plan brings the schedule in line with targets (those in force with cfg).
-// It returns the targets to scrape at now, the targets whose turn was lost
-// because their last scrape is still running, and when the next one is due.
-// A target new to the schedule restarts, and so does one that a reload
+// planFollowed brings the schedule in line with targets (those in force with
+// cfg). It returns the targets to scrape at now, the targets whose turn was
+// lost because their last scrape is still running, and when the next one is
+// due. A target new to the schedule restarts, and so does one that a reload
 // changed (its interval, address, request, params, or anything in its
 // collector's definition). It is first scraped soon, within
 // firstScrapeWindow, and then on its own cadence. So a fixed address,
-// credential or metric rule takes effect within seconds. It does not wait
-// for the old definition's next turn, which for a long interval could be an
-// hour away, with the endpoint serving the old results until then. A target
-// whose collector did not change keeps its cadence through a configuration
-// reload. A target no longer in targets is forgotten.
-func (s *targetSchedule) plan(cfg *model.Config, targets []model.StaticTarget, now time.Time) (due, skipped []dueTarget, next time.Time) {
-	return s.planFollowed(cfg, targets, nil, now)
-}
-
-// planFollowed is plan for the scrape loop. The loop reads cfg and targets
-// as followed holds them (Server.reconcile), so it knows the generation
-// since which each target and its collector have been unchanged (stay). A
-// target whose stay began after its state was made restarts like a changed
-// one, even though its definition matches its state. Since the schedule last
-// looked, reloads changed it or its collector and changed it back, or
-// removed it and restored it. A scrape of it still in flight read the ended
-// stay and publishes nothing (targetStands). Without its own first scrape,
-// the target, including its http_exporter_target_up, would be missing from
-// the static targets endpoint until its next turn, an hour for a long
-// interval. That first scrape waits for the one in flight to end, as a
-// changed target's does. A reload that left the target and its collector
-// unchanged began no stay and restarts nothing.
+// credential or metric rule takes effect within seconds. It does not wait for
+// the old definition's next turn, which for a long interval could be an hour
+// away, with the endpoint serving the old results until then. A target whose
+// collector did not change keeps its cadence through a configuration reload.
+// A target no longer in targets is forgotten.
+//
+// The scrape loop reads cfg and targets as followed holds them
+// (Server.reconcile), so it knows the generation since which each target and
+// its collector have been unchanged (stay). A target whose stay began after
+// its state was made restarts like a changed one, even though its definition
+// matches its state. Since the schedule last looked, reloads changed it or
+// its collector and changed it back, or removed it and restored it. A scrape
+// of it still in flight read the ended stay and publishes nothing
+// (targetStands). Without its own first scrape, the target, including its
+// http_exporter_target_up, would be missing from the static targets endpoint
+// until its next turn, an hour for a long interval. That first scrape waits
+// for the one in flight to end, as a changed target's does. A reload that
+// left the target and its collector unchanged began no stay and restarts
+// nothing.
 func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticTarget, followed *followedConfig, now time.Time) (due, skipped []dueTarget, next time.Time) {
 	// Only a reload puts another configuration or list in force. Until then,
 	// every state matches its target and no stay began. The collectors'

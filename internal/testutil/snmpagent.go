@@ -561,6 +561,63 @@ func agentIVs(user SNMPAgentUser, key []byte, boots, engineTime uint32, salt []b
 	return iv
 }
 
+// sendV3 writes a message of flags to userName, an answer to msgID at
+// engineTime, its scoped PDU encrypted with priv and signed with auth of user
+// when the flags say so.
+func (a *SNMPAgent) sendV3(flags byte, user SNMPAgentUser, userName string, msgID []byte, engineTime uint32, pdu []byte) []byte {
+	scoped := agentSeq(0x30, agentTLV(0x04, a.config.EngineID), agentTLV(0x04, nil), pdu)
+	var authParams, privParams []byte
+	var data []byte
+	h, trunc := agentAuth(user.Auth)
+	if flags&1 != 0 {
+		authParams = make([]byte, trunc)
+	}
+	data = scoped
+	if flags&2 != 0 {
+		key := agentPrivKey(user, a.config.EngineID)
+		privParams = []byte{1, 2, 3, 4, 5, 6, 7, 8}
+		iv := agentIVs(user, key, a.config.Boots, engineTime, privParams)
+		if user.Priv == "DES" {
+			block, _ := des.NewCipher(key[:8]) //nolint:gosec // G405: SNMPv3's DES privacy
+			padded := append(append([]byte{}, scoped...), make([]byte, (8-len(scoped)%8)%8)...)
+			sealed := make([]byte, len(padded))
+			cipher.NewCBCEncrypter(block, iv).CryptBlocks(sealed, padded)
+			data = agentTLV(0x04, sealed)
+		} else {
+			data = agentTLV(0x04, agentCFB(key, iv, scoped, true))
+		}
+	}
+	usmOut := agentSeq(0x30, agentTLV(0x04, a.config.EngineID), agentTLV(0x02, agentInt(int64(a.config.Boots))), agentTLV(0x02, agentInt(int64(engineTime))),
+		agentTLV(0x04, []byte(userName)), agentTLV(0x04, authParams), agentTLV(0x04, privParams))
+	out := agentSeq(0x30, agentTLV(0x02, agentInt(3)), agentSeq(0x30, agentTLV(0x02, msgID), agentTLV(0x02, agentInt(65507)), agentTLV(0x04, []byte{flags}), agentTLV(0x02, agentInt(3))),
+		agentTLV(0x04, usmOut), data)
+	if flags&1 != 0 {
+		mac := hmac.New(h, agentKey(h, []byte(user.AuthPassword), a.config.EngineID))
+		mac.Write(out)
+		at := bytes.Index(out, append(agentTLV(0x04, make([]byte, trunc)), agentTLV(0x04, privParams)...))
+		copy(out[at+2:], mac.Sum(nil)[:trunc])
+	}
+	return out
+}
+
+// agentRequestID is the request id of the PDU of a scoped PDU, nil for one
+// that does not parse.
+func agentRequestID(scoped []byte) []byte {
+	nodes, err := agentParse(scoped, 0, len(scoped))
+	if err != nil || len(nodes) != 1 {
+		return nil
+	}
+	inner := agentChildren(scoped, nodes[0])
+	if len(inner) != 3 {
+		return nil
+	}
+	fields := agentChildren(scoped, inner[2])
+	if len(fields) != 4 {
+		return nil
+	}
+	return fields[0].content
+}
+
 // answerV3 answers an SNMPv3 message.
 func (a *SNMPAgent) answerV3(msg []byte, parts []agentNode) []byte {
 	if len(parts) != 4 {
@@ -581,77 +638,25 @@ func (a *SNMPAgent) answerV3(msg []byte, parts []agentNode) []byte {
 	}
 	engineTime := uint32(time.Since(a.started)/time.Second) + 1000 //nolint:gosec // G115: a test's seconds
 	userName := string(usm[3].content)
-	// send writes a message of flags, its scoped PDU encrypted with priv
-	// and signed with auth of user when the flags say so.
-	send := func(flags byte, user SNMPAgentUser, pdu []byte) []byte {
-		scoped := agentSeq(0x30, agentTLV(0x04, a.config.EngineID), agentTLV(0x04, nil), pdu)
-		var authParams, privParams []byte
-		var data []byte
-		h, trunc := agentAuth(user.Auth)
-		if flags&1 != 0 {
-			authParams = make([]byte, trunc)
-		}
-		data = scoped
-		if flags&2 != 0 {
-			key := agentPrivKey(user, a.config.EngineID)
-			privParams = []byte{1, 2, 3, 4, 5, 6, 7, 8}
-			iv := agentIVs(user, key, a.config.Boots, engineTime, privParams)
-			if user.Priv == "DES" {
-				block, _ := des.NewCipher(key[:8]) //nolint:gosec // G405: SNMPv3's DES privacy
-				padded := append(append([]byte{}, scoped...), make([]byte, (8-len(scoped)%8)%8)...)
-				sealed := make([]byte, len(padded))
-				cipher.NewCBCEncrypter(block, iv).CryptBlocks(sealed, padded)
-				data = agentTLV(0x04, sealed)
-			} else {
-				data = agentTLV(0x04, agentCFB(key, iv, scoped, true))
-			}
-		}
-		usmOut := agentSeq(0x30, agentTLV(0x04, a.config.EngineID), agentTLV(0x02, agentInt(int64(a.config.Boots))), agentTLV(0x02, agentInt(int64(engineTime))),
-			agentTLV(0x04, []byte(userName)), agentTLV(0x04, authParams), agentTLV(0x04, privParams))
-		out := agentSeq(0x30, agentTLV(0x02, agentInt(3)), agentSeq(0x30, agentTLV(0x02, msgID), agentTLV(0x02, agentInt(65507)), agentTLV(0x04, []byte{flags}), agentTLV(0x02, agentInt(3))),
-			agentTLV(0x04, usmOut), data)
-		if flags&1 != 0 {
-			mac := hmac.New(h, agentKey(h, []byte(user.AuthPassword), a.config.EngineID))
-			mac.Write(out)
-			at := bytes.Index(out, append(agentTLV(0x04, make([]byte, trunc)), agentTLV(0x04, privParams)...))
-			copy(out[at+2:], mac.Sum(nil)[:trunc])
-		}
-		return out
-	}
 	report := func(flags byte, user SNMPAgentUser, id []byte, oid string) []byte {
 		if id == nil {
 			id = agentInt(0)
 		}
 		pdu := agentSeq(0xa8, agentTLV(0x02, id), agentTLV(0x02, agentInt(0)), agentTLV(0x02, agentInt(0)),
 			agentSeq(0x30, agentSeq(0x30, agentTLV(0x06, agentOIDContent(agentParseOID(oid))), agentTLV(0x41, []byte{1}))))
-		return send(flags, user, pdu)
-	}
-	requestID := func(scoped []byte) []byte {
-		nodes, err := agentParse(scoped, 0, len(scoped))
-		if err != nil || len(nodes) != 1 {
-			return nil
-		}
-		inner := agentChildren(scoped, nodes[0])
-		if len(inner) != 3 {
-			return nil
-		}
-		fields := agentChildren(scoped, inner[2])
-		if len(fields) != 4 {
-			return nil
-		}
-		return fields[0].content
+		return a.sendV3(flags, user, userName, msgID, engineTime, pdu)
 	}
 	if len(usm[0].content) == 0 {
 		a.mu.Lock()
 		a.pdus = append(a.pdus, "discovery")
 		a.mu.Unlock()
 		scoped := msg[parts[3].hdr:parts[3].end]
-		return report(0, SNMPAgentUser{}, requestID(scoped), "1.3.6.1.6.3.15.1.1.4.0")
+		return report(0, SNMPAgentUser{}, agentRequestID(scoped), "1.3.6.1.6.3.15.1.1.4.0")
 	}
 	user, known := a.config.Users[userName]
 	if !known {
 		scoped := msg[parts[3].hdr:parts[3].end]
-		return report(0, SNMPAgentUser{}, requestID(scoped), "1.3.6.1.6.3.15.1.1.3.0")
+		return report(0, SNMPAgentUser{}, agentRequestID(scoped), "1.3.6.1.6.3.15.1.1.3.0")
 	}
 	if (flags&1 != 0) != (user.Auth != "") || (flags&2 != 0) != (user.Priv != "") {
 		return report(0, SNMPAgentUser{}, nil, "1.3.6.1.6.3.15.1.1.1.0")
@@ -717,7 +722,7 @@ func (a *SNMPAgent) answerV3(msg []byte, parts []agentNode) []byte {
 	if a.config.Unencrypted {
 		flags &^= 2
 	}
-	return send(flags&3, user, pdu)
+	return a.sendV3(flags&3, user, userName, msgID, engineTime, pdu)
 }
 
 // agentScoped tells whether scoped is one scoped PDU of engine: a

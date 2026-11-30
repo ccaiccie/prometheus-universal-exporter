@@ -4,6 +4,7 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -330,9 +331,10 @@ func TestAPythonProblemComesWithItsCollectorsName(t *testing.T) {
 		problems[1].Collector != "last" || !strings.HasPrefix(problems[1].Message, "collector last pre_script has a Python syntax error on line 1: ") {
 		t.Fatalf("problems %+v", problems)
 	}
-	// The error of the whole is what it was.
-	err = transform.ValidatePythonScripts("python3", cfg)
-	if err == nil || err.Error() != "invalid collector Python scripts:\n  "+problems[0].Message+"\n  "+problems[1].Message {
+	// The error of the whole is each problem, in that order.
+	err = ValidatePythonScripts("python3", cfg)
+	var all model.Problems
+	if !errors.As(err, &all) || len(all) != 2 || all[0].Error() != problems[0].Message || all[1].Error() != problems[1].Message {
 		t.Fatalf("ValidatePythonScripts: %v", err)
 	}
 }

@@ -825,6 +825,30 @@ func tcpGreetingLines(greeting []byte) []string {
 	return lines
 }
 
+// tcpDial connects to the collector's unix socket where it names one, and
+// otherwise to address over UDP or TCP, held to the target policy.
+func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp bool) (net.Conn, error) {
+	dialer := &net.Dialer{}
+	if unixSocket != "" {
+		// The operator's socket, which no target policy holds to an
+		// address: the target's name was checked as written.
+		conn, err := dialer.DialContext(ctx, "unix", unixSocket)
+		if err != nil {
+			return nil, fetch.TCPFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
+		}
+		return conn, nil
+	}
+	network := "tcp"
+	if udp {
+		network = "udp"
+	}
+	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, network, address.hostPort)
+	if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
+		return nil, fetch.TCPFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
+	}
+	return conn, err
+}
+
 // tcpExchange connects, speaks TLS when cfg is set (from the start, or after
 // the greeting with request.starttls), reads the greeting when the
 // collector expects one, writes send and reads the answer. It reports how
@@ -832,30 +856,9 @@ func tcpGreetingLines(greeting []byte) []string {
 func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send string, steps []tcpStepRendered, c *model.Collector) (*tcpExchanged, error) {
 	r := tcpRequest(c)
 	x := &tcpExchanged{secure: cfg != nil, starttls: c.Request.StartTLS}
-	dialer := &net.Dialer{}
 	began := time.Now()
 	dialed := began
-	var conn net.Conn
-	var err error
-	switch {
-	case c.Request.UnixSocket != "":
-		// The operator's socket, which no target policy holds to an
-		// address: the target's name was checked as written.
-		conn, err = dialer.DialContext(ctx, "unix", c.Request.UnixSocket)
-		if err != nil {
-			err = fetch.TCPFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
-		}
-	case r.UDP:
-		conn, err = fetch.PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
-		if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fetch.TCPFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
-		}
-	default:
-		conn, err = fetch.PolicyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
-		if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fetch.TCPFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
-		}
-	}
+	conn, err := tcpDial(ctx, address, c.Request.UnixSocket, r.UDP)
 	if err != nil {
 		return nil, err
 	}

@@ -274,14 +274,6 @@ func (r *startedRead) done() {
 	}
 }
 
-// abandoned reports how many abandoned reads of a collector have not
-// returned, for tests.
-func (a *abandonedReads) abandoned(collector string) int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.count[collector]
-}
-
 type localFileRead struct {
 	body []byte
 	info fs.FileInfo
@@ -353,11 +345,6 @@ func readLocalFile(rootDir, name string, limit int64) ([]byte, fs.FileInfo, erro
 // readRootFile reads name in an opened root, as readLocalFile does.
 func readRootFile(root *os.Root, rootDir, name string, limit int64) ([]byte, fs.FileInfo, error) {
 	return filesource.ReadFile(rootSource{root}, rootDir, name, limit)
-}
-
-// readOpenedFile opens name in root and reads it (ReadOpened).
-func readOpenedFile(root *os.Root, name, full string, limit int64) ([]byte, fs.FileInfo, error) {
-	return filesource.ReadOpened(rootSource{root}, name, full, limit)
 }
 
 // rootSource reads files from an opened root on the exporter's own

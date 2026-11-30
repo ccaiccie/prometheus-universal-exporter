@@ -89,7 +89,7 @@ func decodeJSON(body []byte) (any, error) {
 }
 
 // sniffJSON decodes body as decodeJSON does, for format detection
-// (detectFormat). It reports whether the detection takes body for JSON: one
+// (detectFormatKeeping). It reports whether the detection takes body for JSON: one
 // value, with no number in it beyond a float64. The detection used
 // encoding/json's Unmarshal, which reads every number into a float64 and
 // refuses the document over a number no float64 holds, such as 1e400 or a

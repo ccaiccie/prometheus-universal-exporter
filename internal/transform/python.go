@@ -775,13 +775,6 @@ func PrintedBeforeFailure(err error) string {
 	return ""
 }
 
-// pythonRequest is the request line that has a worker run script: the
-// response, with its body once, and the data, unless it is the body
-// (pythonrequest.go).
-func pythonRequest(mode, script string, d *decode.Decoded, r *fetch.HTTPResponse, c *model.Collector) ([]byte, error) {
-	return new(pythonEncoder).request(mode, script, d, r, c)
-}
-
 // dataIsBody reports whether a script's data is the response's body as text,
 // as it is for the text, html and xml decoders unless a pre-script changed
 // it, so that it is sent once.

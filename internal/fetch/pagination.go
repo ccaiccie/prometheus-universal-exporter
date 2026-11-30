@@ -289,6 +289,44 @@ func fetchHTTP(ctx context.Context, target string, c *model.Collector, overrides
 	return fetchPages(ctx, target, c, overrides, forwarded)
 }
 
+// pageItemsOf is where on page the items are, by the jq path items, and
+// the items there: none where the path leads to nothing, and an error where
+// it leads to what is not an array.
+func pageItemsOf(ctx context.Context, items string, page any) (path, found []any, err error) {
+	path, err = itemsPath(ctx, items, page)
+	if err != nil {
+		return nil, nil, fmt.Errorf("request.pagination.items %w", err)
+	}
+	switch value := getPath(page, path).(type) {
+	case nil:
+	case []any:
+		found = value
+	default:
+		return nil, nil, fmt.Errorf("request.pagination.items %q is %s, not an array", items, jsonKind(value))
+	}
+	return path, found, nil
+}
+
+// checkedNextPage is next, the page page n names after it, as it is fetched:
+// on the first page's origin, or on the virtual host the request's Host
+// header asks for, and no page already fetched (seen).
+func checkedNextPage(c *model.Collector, overrides RequestOverrides, forwarded http.Header, first, next *url.URL, seen map[string]int, n int) (*url.URL, error) {
+	if !sameOrigin(first, next) {
+		onHost, err := onVirtualHost(c, overrides, forwarded, first, next)
+		if err != nil {
+			return nil, err
+		}
+		if onHost == nil {
+			return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which is not on the target's origin %s; a next page is sent the target's credentials, so it must keep the target's scheme, host and port, or name the virtual host the request's Host header asks for", n, RedactURL(next, MaskCredentialQueryValues), originOf(first))
+		}
+		next = onHost
+	}
+	if earlier, ok := seen[next.String()]; ok {
+		return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which page %d was; the pages would go round in a circle", n, RedactURL(next, MaskCredentialQueryValues), earlier)
+	}
+	return next, nil
+}
+
 // fetchPages fetches the pages of request.pagination and merges them.
 func fetchPages(ctx context.Context, target string, c *model.Collector, overrides RequestOverrides, forwarded http.Header) (*HTTPResponse, error) {
 	p := httpRequest(c).Pagination
@@ -363,17 +401,9 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 			}
 			return nil, fmt.Errorf("page %d of request.pagination, %s, is not JSON: %w", n, RedactURL(pageURL, MaskCredentialQueryValues), err)
 		}
-		pagePath, err := itemsPath(ctx, p.Items, page)
+		pagePath, pageItems, err := pageItemsOf(ctx, p.Items, page)
 		if err != nil {
-			return nil, fmt.Errorf("page %d of request.pagination: request.pagination.items %w", n, err)
-		}
-		var pageItems []any
-		switch found := getPath(page, pagePath).(type) {
-		case nil:
-		case []any:
-			pageItems = found
-		default:
-			return nil, fmt.Errorf("page %d of request.pagination: request.pagination.items %q is %s, not an array", n, p.Items, jsonKind(found))
+			return nil, fmt.Errorf("page %d of request.pagination: %w", n, err)
 		}
 		if n == 1 {
 			document, path = page, pagePath
@@ -390,20 +420,9 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 			read.MoreLeft = true
 			break
 		}
-		if !sameOrigin(first, next) {
-			onHost, err := onVirtualHost(c, overrides, forwarded, first, next)
-			if err != nil {
-				return nil, err
-			}
-			if onHost == nil {
-				return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which is not on the target's origin %s; a next page is sent the target's credentials, so it must keep the target's scheme, host and port, or name the virtual host the request's Host header asks for", n, RedactURL(next, MaskCredentialQueryValues), originOf(first))
-			}
-			next = onHost
+		if pageURL, err = checkedNextPage(c, overrides, forwarded, first, next, seen, n); err != nil {
+			return nil, err
 		}
-		if earlier, ok := seen[next.String()]; ok {
-			return nil, fmt.Errorf("page %d of request.pagination names the next page %s, which page %d was; the pages would go round in a circle", n, RedactURL(next, MaskCredentialQueryValues), earlier)
-		}
-		pageURL = next
 	}
 	firstResponse.Duration = time.Since(start)
 	read.Merged = true

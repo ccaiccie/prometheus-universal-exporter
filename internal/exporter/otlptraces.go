@@ -826,12 +826,6 @@ func otlpMaxPendingSpans(cfg model.OTLPConfig) int {
 	return model.DefaultOTLPTracesMaxPendingSpans
 }
 
-// add queues a trace's spans, or drops and counts them all when they do not
-// fit under limit.
-func (t *otlpTraces) add(spans []otlpQueuedSpan, limit int) {
-	_ = t.addWhileOn(spans, limit, nil)
-}
-
 // addWhileOn is add, except that it drops the spans, counting them nowhere,
 // when on (asked under the queue's lock) says the configuration in force no
 // longer exports traces. A reload that switches the export off empties the
@@ -930,7 +924,7 @@ func beginTrace(ctx context.Context, cfg model.OTLPConfig, parent traceParent) (
 // endTrace ends the record of a probe or a scrape that ran from start to
 // end, failed as failed says, and whose caller sent parent, if any. Nearly
 // all are not exported and are forgotten: the record is dropped and nothing
-// more is built from it. If a rule keeps it (decideTrace) and
+// more is built from it. If a rule keeps it (decideTraceOf) and
 // otlp.traces.max_per_second lets it through, root makes its span from the
 // size of the response fetched, and its spans are queued under the resource
 // that identity makes.

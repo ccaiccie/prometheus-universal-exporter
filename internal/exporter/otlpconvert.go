@@ -89,48 +89,43 @@ func otlpAttributesForLabels(labels map[string]string) []otlpAttribute {
 	return out
 }
 
-// otlpMetrics converts a metric set to OTLP metrics. Series of one family
+// otlpPoints converts a metric set to OTLP metrics. Series of one family
 // become the data points of one metric, in the order the family first
-// appears: a gauge, a monotonic cumulative sum for a counter, a
-// non-monotonic one for an OpenMetrics info or stateset, a cumulative
-// histogram, or a summary. start gives a cumulative point its start time;
-// nil omits it.
+// appears: a gauge, a monotonic cumulative sum for a counter, a non-monotonic
+// one for an OpenMetrics info or stateset, a cumulative histogram, or a
+// summary. start gives a cumulative point its start time; nil omits it.
 //
 // Some families have a series with values their type does not allow
 // (typedValues): a counter that is NaN or negative, a histogram whose bucket
 // counts fall or whose +Inf bucket and _count differ, a summary with a
 // quantile of 1.5. Such a family cannot be a monotonic sum, histogram or
-// summary in OTLP either: a bucket's own count would be negative, a
-// histogram point has one count, and OTLP quantiles lie within 0 to 1 and
-// are not negative as OpenMetrics' are. It is exported as gauges under its
-// samples' names, with the series and values the exposition formats write.
-// That is OTLP's form of OpenMetrics' unknown, which such a family is
-// written as there (planOpenMetrics). Every point is then valid, none left out.
-func otlpMetrics(set model.MetricSet, now string, start func(m model.Metric, at string) string) []otlpMetric {
-	out, _ := otlpMetricsOf(otlpResourceSet{Set: set}, now, start)
-	return out
-}
-
-// otlpPoints performs the conversion otlpMetrics describes, on the series as
-// the set holds them. own is where the exporter's own series begin in the
-// set, after the series that waited in the queue (exportOTLP). keep, when
-// set, is called for every point before it is made, with the point's series
-// (by its place in the set), the name the exposition writes the point under,
-// and the name, kind and attributes it would be exported with. A point keep
-// refuses is left out, and its series' start time is not requested.
+// summary in OTLP either: a bucket's own count would be negative, a histogram
+// point has one count, and OTLP quantiles lie within 0 to 1 and are not
+// negative as OpenMetrics' are. It is exported as gauges under its samples'
+// names, with the series and values the exposition formats write. That is
+// OTLP's form of OpenMetrics' unknown, which such a family is written as
+// there (planOpenMetrics). Every point is then valid, none left out.
 //
-// shared reports that two points of the result may be the same to a
-// receiver (one metric's, with the same attributes), or that a name is two
-// metrics of different kinds in it. otlpMetricsOf then examines it. shared
-// is decided without looking at any point's attributes, only at where a
-// metric's points come from. Series of one name and type that follow each
-// other in the set form a run. Series of a run differ in their labels, as
-// the keys they waited under and the exporter's own series do. So a metric
-// whose points all come from one run, each exported under its series' own
-// name with its labels as attributes, has no two alike. shared is set where
-// a metric gets a point from a second run, where a name is exported as a
-// second kind, and where a histogram or summary is exported as gauges under
-// its samples' names, with le or quantile among the attributes.
+// It converts the series as the set holds them. own is where the exporter's
+// own series begin in the set, after the series that waited in the queue
+// (exportOTLP). keep, when set, is called for every point before it is made,
+// with the point's series (by its place in the set), the name the exposition
+// writes the point under, and the name, kind and attributes it would be
+// exported with. A point keep refuses is left out, and its series' start time
+// is not requested.
+//
+// shared reports that two points of the result may be the same to a receiver
+// (one metric's, with the same attributes), or that a name is two metrics of
+// different kinds in it. otlpMetricsWith then examines it. shared is decided
+// without looking at any point's attributes, only at where a metric's points
+// come from. Series of one name and type that follow each other in the set
+// form a run. Series of a run differ in their labels, as the keys they waited
+// under and the exporter's own series do. So a metric whose points all come
+// from one run, each exported under its series' own name with its labels as
+// attributes, has no two alike. shared is set where a metric gets a point
+// from a second run, where a name is exported as a second kind, and where a
+// histogram or summary is exported as gauges under its samples' names, with
+// le or quantile among the attributes.
 func otlpPoints(set model.MetricSet, own int, otel bool, now string, start func(m model.Metric, at string) string, keep func(series int, source, name string, shape otlpShape, attributes []otlpAttribute) bool) (out []otlpMetric, shared bool) {
 	// Where the metric of a name is in out, and the run that made it.
 	type place struct{ at, run int }

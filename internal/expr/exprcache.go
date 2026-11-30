@@ -105,19 +105,6 @@ func (c *exprCache[T]) add(key string, value T) {
 	c.recent[key] = value
 }
 
-// len is how many distinct expressions the cache holds.
-func (c *exprCache[T]) len() int {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	n := len(c.recent)
-	for key := range c.older {
-		if _, ok := c.recent[key]; !ok {
-			n++
-		}
-	}
-	return n
-}
-
 // Every jq program also has the value-parsing helpers, parse_bytes,
 // parse_duration, parse_time, parse_percent and parse_quantity (values.go).
 

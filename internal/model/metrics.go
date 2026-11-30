@@ -394,18 +394,6 @@ func (s *seriesSet) labelHash(name, value string) uint64 {
 	return hi ^ lo
 }
 
-// add adds metrics[i]. When the series was seen already, it reports so, and
-// whether either of the two has a label with an empty value.
-func (s *seriesSet) add(i int) (duplicate, empty bool) {
-	var labels uint64
-	for k, v := range s.metrics[i].Labels {
-		if v != "" {
-			labels += s.labelHash(k, v)
-		}
-	}
-	return s.addHashed(i, labels)
-}
-
 // addHashed is add for a caller that has already gone through the labels of
 // metrics[i], as Validate does to check them, and summed the labelHash of
 // each label with a value. Going through a map a second time costs more than

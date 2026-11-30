@@ -280,13 +280,6 @@ func connSFTPClient(entry *sshclient.Conn) *sftp.Client {
 	return connSFTP(entry).Client
 }
 
-// cacheSize reports how many connections a cache keeps, for tests.
-func cacheSize(c *sshclient.ConnCache) int {
-	c.Mu.Lock()
-	defer c.Mu.Unlock()
-	return len(c.Entries)
-}
-
 // cacheSession runs read on a connection for key, with a FileSource of root on
 // it, within ctx. If a read loses its connection, it is run once more on a
 // new one while ctx lasts. shown is what a debug probe's request section
