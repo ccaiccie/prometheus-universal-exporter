@@ -1985,9 +1985,16 @@ stable Go, so the pinned linter must be a release that supports that Go
 minor, here a patch) outruns it.
 
 In addition to the standard linters, it enables `bodyclose`, `errorlint`,
-`gocritic`, `gosec`, `misspell`, `nilerr`, `noctx`, `perfsprint`, `revive`,
-`unconvert` and `usestdlibvars`. The repository is gofmt-clean, and CI fails
-on unformatted sources instead of rewriting them.
+`gocognit`, `gocritic`, `gocyclo`, `gosec`, `misspell`, `nestif`, `nilerr`,
+`noctx`, `perfsprint`, `revive`, `unconvert` and `usestdlibvars`. The
+repository is gofmt-clean, and CI fails on unformatted sources instead of
+rewriting them.
+
+The complexity linters hold every function outside the tests to a
+cyclomatic complexity of 40 (`gocyclo`), a cognitive complexity of 80
+(`gocognit`) and nested `if` blocks of complexity 12 (`nestif`). A function
+that goes past one is split, each part a function with a name and comment
+of its own, rather than the limit raised.
 
 Of gocritic's checks that are off by default, one is on: `rangeValCopy`, from
 1,024 bytes. A collector's definition (`model.Collector`) is 1,224 bytes, and

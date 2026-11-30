@@ -381,38 +381,13 @@ func verticaPartsAs(statement string, reading verticaReading) int {
 		switch {
 		case ch == '\'' || ch == '"':
 			content = true
-			escapes := ch == '\'' && (reading.backslashes || reading.escapes && i > 0 &&
-				(statement[i-1] == 'E' || statement[i-1] == 'e') && (i == 1 || !verticaWordByte(statement[i-2])))
-			for i++; i < len(statement); i++ {
-				if escapes && statement[i] == '\\' {
-					i++
-					continue
-				}
-				if statement[i] == ch {
-					if i+1 < len(statement) && statement[i+1] == ch {
-						i++
-						continue
-					}
-					break
-				}
-			}
+			i = verticaQuoteEnd(statement, i, reading)
 		case ch == '-' && i+1 < len(statement) && statement[i+1] == '-':
 			for i < len(statement) && statement[i] != '\n' && statement[i] != '\r' {
 				i++
 			}
 		case ch == '/' && i+1 < len(statement) && statement[i+1] == '*':
-			depth := 1
-			for i += 2; i < len(statement) && depth > 0; i++ {
-				switch {
-				case reading.nested && statement[i] == '/' && i+1 < len(statement) && statement[i+1] == '*':
-					depth++
-					i++
-				case statement[i] == '*' && i+1 < len(statement) && statement[i+1] == '/':
-					depth--
-					i++
-				}
-			}
-			i--
+			i = verticaCommentEnd(statement, i, reading.nested)
 		case ch == '$' && (!reading.words || i == 0 || !verticaWordByte(statement[i-1])):
 			content = true
 			if tag, ok := verticaDollarTag(statement[i:]); ok {
@@ -430,6 +405,47 @@ func verticaPartsAs(statement string, reading verticaReading) int {
 	}
 	end()
 	return parts
+}
+
+// verticaQuoteEnd is the position of the quote that ends the quoted
+// identifier or string whose opening quote is at i, as reading reads it, or
+// the statement's length when none does.
+func verticaQuoteEnd(statement string, i int, reading verticaReading) int {
+	ch := statement[i]
+	escapes := ch == '\'' && (reading.backslashes || reading.escapes && i > 0 &&
+		(statement[i-1] == 'E' || statement[i-1] == 'e') && (i == 1 || !verticaWordByte(statement[i-2])))
+	for i++; i < len(statement); i++ {
+		if escapes && statement[i] == '\\' {
+			i++
+			continue
+		}
+		if statement[i] == ch {
+			if i+1 < len(statement) && statement[i+1] == ch {
+				i++
+				continue
+			}
+			break
+		}
+	}
+	return i
+}
+
+// verticaCommentEnd is the position of the / that ends the block comment
+// whose /* is at i, nested ones within it when nested, or the last byte
+// of the statement when none does.
+func verticaCommentEnd(statement string, i int, nested bool) int {
+	depth := 1
+	for i += 2; i < len(statement) && depth > 0; i++ {
+		switch {
+		case nested && statement[i] == '/' && i+1 < len(statement) && statement[i+1] == '*':
+			depth++
+			i++
+		case statement[i] == '*' && i+1 < len(statement) && statement[i+1] == '/':
+			depth--
+			i++
+		}
+	}
+	return i - 1
 }
 
 // verticaDollarTag is the $tag$ that s begins with, tag letters, digits and

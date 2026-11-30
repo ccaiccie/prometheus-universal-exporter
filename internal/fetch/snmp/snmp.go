@@ -951,6 +951,29 @@ func (s *snmpSession) decode(msg []byte, msgIDs []int64, requestID int64) (snmpP
 	return s.decodeV3(msg, pos, end, msgIDs, requestID)
 }
 
+// report reads a Report PDU of a v3 answer: the engine's ID and counters
+// discovery asked for, the counters an answer out of the time window gives,
+// or the agent's refusal.
+func (s *snmpSession) report(pdu snmpPDU, engineID []byte, boots, engineTime int64) (snmpPDU, error) {
+	var oid string
+	if len(pdu.varbinds) > 0 {
+		oid = pdu.varbinds[0].oid.String()
+	}
+	switch {
+	case !s.discovered && oid == snmpUnknownEngineID:
+		s.engineID, s.boots, s.engineTime, s.timeRead = append([]byte{}, engineID...), uint32(boots), uint32(engineTime), time.Now() //nolint:gosec // G115: the engine's counters, 31 bits
+		return pdu, nil
+	case s.discovered && oid == snmpNotInTimeWindow:
+		s.boots, s.engineTime, s.timeRead = uint32(boots), uint32(engineTime), time.Now() //nolint:gosec // G115: the engine's counters, 31 bits
+		pdu.timeReport = true
+		return pdu, nil
+	}
+	if why, ok := snmpReports[oid]; ok {
+		return snmpPDU{}, fmt.Errorf("the agent at %s refused the request: %s", s.address.hostPort, why)
+	}
+	return snmpPDU{}, fmt.Errorf("the agent at %s refused the request with a Report of %s", s.address.hostPort, oid)
+}
+
 // malformed is the failure of an answer that is not SNMP as it should be.
 func (s *snmpSession) malformed(err error) error {
 	return fmt.Errorf("the agent at %s answered a message that is not well formed: %w", s.address.hostPort, err)
@@ -1054,23 +1077,7 @@ func (s *snmpSession) decodeV3(msg []byte, pos, end int, msgIDs []int64, request
 		return snmpPDU{}, s.malformed(err)
 	}
 	if pdu.tag == pduReport {
-		var oid string
-		if len(pdu.varbinds) > 0 {
-			oid = pdu.varbinds[0].oid.String()
-		}
-		switch {
-		case !s.discovered && oid == snmpUnknownEngineID:
-			s.engineID, s.boots, s.engineTime, s.timeRead = append([]byte{}, engineID...), uint32(boots), uint32(engineTime), time.Now() //nolint:gosec // G115: the engine's counters, 31 bits
-			return pdu, nil
-		case s.discovered && oid == snmpNotInTimeWindow:
-			s.boots, s.engineTime, s.timeRead = uint32(boots), uint32(engineTime), time.Now() //nolint:gosec // G115: the engine's counters, 31 bits
-			pdu.timeReport = true
-			return pdu, nil
-		}
-		if why, ok := snmpReports[oid]; ok {
-			return snmpPDU{}, fmt.Errorf("the agent at %s refused the request: %s", s.address.hostPort, why)
-		}
-		return snmpPDU{}, fmt.Errorf("the agent at %s refused the request with a Report of %s", s.address.hostPort, oid)
+		return s.report(pdu, engineID, boots, engineTime)
 	}
 	if pdu.requestID != requestID {
 		return snmpPDU{}, errSNMPIgnore

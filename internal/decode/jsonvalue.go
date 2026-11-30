@@ -437,13 +437,10 @@ func (d *jsonDecoder) number() (any, error) {
 		// cannot follow it.
 		i++
 	case i < len(data) && data[i] >= '1' && data[i] <= '9':
-		for i < len(data) && data[i] >= '0' && data[i] <= '9' {
-			i++
-		}
+		i = digitsEnd(data, i)
 	default:
 		return nil, d.invalid(i, "in numeric literal")
 	}
-	digits := data[start:i]
 	whole := true
 	if i < len(data) && data[i] == '.' {
 		whole = false
@@ -451,9 +448,7 @@ func (d *jsonDecoder) number() (any, error) {
 		if i >= len(data) || data[i] < '0' || data[i] > '9' {
 			return nil, d.invalid(i, "after decimal point in numeric literal")
 		}
-		for i < len(data) && data[i] >= '0' && data[i] <= '9' {
-			i++
-		}
+		i = digitsEnd(data, i)
 	}
 	if i < len(data) && (data[i] == 'e' || data[i] == 'E') {
 		whole = false
@@ -464,27 +459,39 @@ func (d *jsonDecoder) number() (any, error) {
 		if i >= len(data) || data[i] < '0' || data[i] > '9' {
 			return nil, d.invalid(i, "in exponent of numeric literal")
 		}
-		for i < len(data) && data[i] >= '0' && data[i] <= '9' {
-			i++
-		}
+		i = digitsEnd(data, i)
 	}
 	d.pos = i
 	text := data[start:i]
-	if !whole {
-		// A float64, or, when the number is beyond one, its text, which is
-		// what model.Normalize leaves of a json.Number it cannot read.
-		if f, err := strconv.ParseFloat(string(text), 64); err == nil {
-			return f, nil
-		}
-		d.beyondFloat = true
-		return string(text), nil
+	if whole {
+		return d.wholeNumber(text), nil
 	}
+	// A float64, or, when the number is beyond one, its text, which is
+	// what model.Normalize leaves of a json.Number it cannot read.
+	if f, err := strconv.ParseFloat(string(text), 64); err == nil {
+		return f, nil
+	}
+	d.beyondFloat = true
+	return string(text), nil
+}
+
+// digitsEnd is the position of the first byte from i on that is no digit.
+func digitsEnd(data []byte, i int) int {
+	for i < len(data) && data[i] >= '0' && data[i] <= '9' {
+		i++
+	}
+	return i
+}
+
+// wholeNumber is the value of a number without fraction or exponent: an int,
+// a *big.Int beyond one, or its text beyond model.MaxWholeNumberDigits.
+func (d *jsonDecoder) wholeNumber(text []byte) any {
 	// Eighteen digits are below 2^63 whatever they are, so they are added
 	// up here; longer ones are left to strconv to tell an int64 from a
 	// number beyond it.
-	if negative := digits[0] == '-'; len(digits) <= 18 || negative && len(digits) <= 19 {
+	if negative := text[0] == '-'; len(text) <= 18 || negative && len(text) <= 19 {
 		var n int64
-		for _, c := range digits {
+		for _, c := range text {
 			if c != '-' {
 				n = n*10 + int64(c-'0')
 			}
@@ -492,15 +499,15 @@ func (d *jsonDecoder) number() (any, error) {
 		if negative {
 			n = -n
 		}
-		return int(n), nil
+		return int(n)
 	}
 	if n, err := strconv.ParseInt(string(text), 10, 64); err == nil {
-		return int(n), nil
+		return int(n)
 	}
 	// A whole number of up to 308 digits is below the largest float64; a
 	// longer one is asked about only by a detection, which alone needs to
 	// know.
-	if d.sniffing && len(digits) > 308 {
+	if d.sniffing && len(text) > 308 {
 		if _, err := strconv.ParseFloat(string(text), 64); err != nil {
 			d.beyondFloat = true
 		}
@@ -508,10 +515,10 @@ func (d *jsonDecoder) number() (any, error) {
 	// Beyond model.MaxWholeNumberDigits the digits are kept as text: a
 	// *big.Int of them would take time growing with their square.
 	if len(text) > model.MaxWholeNumberDigits {
-		return string(text), nil
+		return string(text)
 	}
 	n, _ := new(big.Int).SetString(string(text), 10)
-	return n, nil
+	return n
 }
 
 // quoted reads the string whose opening quote is at pos and returns its

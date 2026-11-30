@@ -360,364 +360,426 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 	w := &writer{}
 	switch api {
 	case APIVersions:
-		spoken := map[int16][2]int16{Metadata: {0, 12}, ListOffsets: {1, 8}, OffsetFetch: {1, 9}, DescribeGroups: {0, 5}, ListGroups: {0, 5}, SaslHandshake: {0, 1}, APIVersions: {0, 3}, DescribeConfigs: {1, 4}, DescribeLogDirs: {1, 4}, SaslAuthenticate: {0, 2}, ConsumerGroupDescribe: {0, 1}}
-		for key, versions := range c.Versions {
-			spoken[key] = versions
-			if versions == [2]int16{-1, -1} {
-				delete(spoken, key)
-			}
-		}
-		w.i16(0)
-		keys := make([]int16, 0, len(spoken))
-		for key := range spoken {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		w.count(len(keys))
-		for _, key := range keys {
-			w.i16(key)
-			w.i16(spoken[key][0])
-			w.i16(spoken[key][1])
-		}
-		w.i32(0)
+		c.apiVersions(w)
 	case SaslHandshake:
-		s.mechanism = r.str()
-		switch {
-		case len(c.Mechanisms) == 0:
-			w.i16(34) // ILLEGAL_SASL_STATE, as a listener without SASL answers
-		case slices.Contains(c.Mechanisms, s.mechanism):
-			w.i16(0)
-		default:
-			w.i16(33)
-		}
-		w.count(len(c.Mechanisms))
-		for _, m := range c.Mechanisms {
-			w.str(m)
-		}
+		c.saslHandshake(w, r, s)
 	case SaslAuthenticate:
-		answer, failure := c.authenticate(s, r.bytes())
-		if failure != "" {
-			w.i16(58)
-			w.str(failure)
-		} else {
-			w.i16(0)
-			w.i16(-1)
-		}
-		w.bytes(answer)
-		if version >= 1 {
-			w.i64(0)
-		}
+		c.saslAuthenticate(w, version, r, s)
 	case Metadata:
-		w.i32(0)
-		w.count(len(c.Brokers))
-		for _, b := range c.Brokers {
-			_, port, _ := net.SplitHostPort(b.Addr)
-			w.i32(b.ID)
-			w.str(b.Host)
-			w.i32(atoi(port))
-			w.nstr(b.Rack)
-		}
-		w.str(c.ClusterID)
-		w.i32(c.Controller)
-		w.count(len(c.Topics))
-		for _, t := range c.Topics {
-			w.i16(t.Error)
-			w.str(t.Name)
-			w.bool(t.Internal)
-			w.count(len(t.Partitions))
-			for i, p := range t.Partitions {
-				w.i16(p.Error)
-				w.count(i)
-				w.i32(p.Leader)
-				w.i32(0)
-				w.i32s(p.Replicas)
-				w.i32s(p.ISR)
-				w.i32s(p.Offline)
-			}
-		}
+		c.metadata(w)
 	case ListGroups:
-		w.i32(0)
-		w.i16(0)
-		var mine []Group
-		for _, g := range c.Groups {
-			if g.Coordinator == id {
-				mine = append(mine, g)
-			}
-		}
-		w.count(len(mine))
-		for _, g := range mine {
-			w.str(g.Name)
-			w.str(g.Protocol)
-		}
+		c.listGroups(w, id)
 	case DescribeGroups:
-		n := r.i32()
-		w.i32(0)
-		w.i32(n)
-		for range n {
-			name := r.str()
-			g := c.group(name)
-			code := int16(0)
-			switch {
-			case g == nil:
-				code = GroupIDNotFound
-			case g.Coordinator != id:
-				code = 16 // NOT_COORDINATOR
-			case g.DescribeError != 0:
-				code = g.DescribeError
-			}
-			w.i16(code)
-			w.str(name)
-			if code == 0 && g.Consumer {
-				// As Kafka 4 answers DescribeGroups below v6 of a group of the
-				// consumer protocol.
-				w.str("Dead")
-				w.str("")
-				w.str("")
-				w.i32(0)
-				continue
-			}
-			if code != 0 {
-				w.str("")
-				w.str("")
-				w.str("")
-				w.i32(0)
-				continue
-			}
-			w.str(g.State)
-			w.str(g.Protocol)
-			w.str("range")
-			w.count(g.Members)
-			for m := range g.Members {
-				w.str("member-" + string(rune('a'+m)))
-				w.str("client")
-				w.str("/10.0.0.1")
-				w.bytes([]byte{0, 1})
-				w.bytes([]byte{0, 1})
-			}
-		}
+		c.describeGroups(w, id, r)
 	case OffsetFetch:
-		name := r.str()
-		w.i32(0)
-		g := c.group(name)
-		var topics []string
-		if g != nil {
-			for topic := range g.Offsets {
-				topics = append(topics, topic)
-			}
-		}
-		slices.Sort(topics)
-		w.count(len(topics))
-		for _, topic := range topics {
-			w.str(topic)
-			partitions := g.Offsets[topic]
-			keys := make([]int32, 0, len(partitions))
-			for p := range partitions {
-				keys = append(keys, p)
-			}
-			slices.Sort(keys)
-			w.count(len(keys))
-			for _, p := range keys {
-				w.i32(p)
-				w.i64(partitions[p])
-				w.i32(-1)
-				w.str("")
-				w.i16(0)
-			}
-		}
-		w.i16(0)
+		c.offsetFetch(w, r)
 	case ListOffsets:
-		r.i32()   // replica_id
-		r.take(1) // isolation_level
-		w.i32(0)
-		n := r.i32()
-		w.i32(n)
-		for range n {
-			name := r.str()
-			w.str(name)
-			m := r.i32()
-			w.i32(m)
-			for range m {
-				index := r.i32()
-				r.i32() // current_leader_epoch
-				timestamp := r.i64()
-				w.i32(index)
-				p := c.partition(name, index)
-				if p == nil || p.Leader != id {
-					w.i16(NotLeader)
-					w.i64(-1)
-					w.i64(-1)
-					w.i32(-1)
-					continue
-				}
-				offset := p.Newest
-				if timestamp == -2 {
-					offset = p.Oldest
-				}
-				w.i16(0)
-				w.i64(-1)
-				w.i64(offset)
-				w.i32(0)
-			}
-		}
+		c.listOffsets(w, id, r)
 	case DescribeLogDirs:
-		w.i32(0)
-		b := c.broker(id)
-		if b.HideLogDirs {
-			w.count(0)
-			break
-		}
-		w.count(1)
-		w.i16(b.LogDirError)
-		w.str(cmp.Or(b.LogDir, "/var/lib/kafka"))
-		type held struct {
-			index  int
-			size   int64
-			future bool
-		}
-		var topics []string
-		mine := map[string][]held{}
-		for _, t := range c.Topics {
-			for i, p := range t.Partitions {
-				if size, ok := p.Sizes[id]; ok {
-					mine[t.Name] = append(mine[t.Name], held{i, size, false})
-				}
-				if size, ok := p.Future[id]; ok {
-					mine[t.Name] = append(mine[t.Name], held{i, size, true})
-				}
-			}
-			if len(mine[t.Name]) > 0 {
-				topics = append(topics, t.Name)
-			}
-		}
-		w.count(len(topics))
-		for _, topic := range topics {
-			w.str(topic)
-			w.count(len(mine[topic]))
-			for _, h := range mine[topic] {
-				w.count(h.index)
-				w.i64(h.size)
-				w.i64(0)
-				w.bool(h.future)
-			}
-		}
+		c.describeLogDirs(w, id)
 	case DescribeConfigs:
-		n := r.i32()
-		w.i32(0)
-		w.i32(n)
-		for range n {
-			r.take(1) // resource_type
-			name := r.str()
-			var keys []string
-			for m := r.i32(); m > 0; m-- {
-				keys = append(keys, r.str())
-			}
-			var t *Topic
-			for i := range c.Topics {
-				if c.Topics[i].Name == name {
-					t = &c.Topics[i]
-				}
-			}
-			code := int16(3) // UNKNOWN_TOPIC_OR_PARTITION
-			if t != nil {
-				code = t.ConfigError
-			}
-			w.i16(code)
-			if code != 0 {
-				w.str("refused by the stand-in")
-			} else {
-				w.i16(-1)
-			}
-			w.i8(2)
-			w.str(name)
-			if code != 0 {
-				w.count(0)
-				continue
-			}
-			var shown []string
-			for _, key := range keys {
-				if _, ok := t.Configs[key]; ok {
-					shown = append(shown, key)
-				}
-			}
-			w.count(len(shown))
-			for _, key := range shown {
-				w.str(key)
-				w.nstr(t.Configs[key])
-				w.bool(false)
-				w.i8(1) // DYNAMIC_TOPIC_CONFIG
-				w.bool(slices.Contains(t.Sensitive, key))
-				w.count(0)
-			}
-		}
+		c.describeConfigs(w, r)
 	case ConsumerGroupDescribe:
-		w.uvarint(0) // the flexible header's tagged fields
-		w.i32(0)
-		n := r.uvarint()
-		w.uvarint(n)
-		for n--; n > 0; n-- {
-			name := r.cstr()
-			g := c.group(name)
-			code, said := int16(0), ""
-			switch {
-			case g == nil || !g.Consumer:
-				code, said = GroupIDNotFound, "Group "+name+" is not a consumer group."
-			case g.Coordinator != id:
-				code = 16
-			case g.ConsumerError != 0:
-				code = g.ConsumerError
-			}
-			w.i16(code)
-			if said == "" {
-				w.uvarint(0)
-			} else {
-				w.cstr(said)
-			}
-			w.cstr(name)
-			if code != 0 {
-				w.cstr("Dead")
-				w.i32(0)
-				w.i32(0)
-				w.cstr("")
-				w.uvarint(1)
-				w.i32(0)
-				w.uvarint(0)
-				continue
-			}
-			w.cstr(g.State)
-			w.i32(5)
-			w.i32(5)
-			w.cstr("uniform")
-			w.uvarint(uint64(g.Members) + 1) //nolint:gosec // a few members
-			for m := range g.Members {
-				w.cstr("member-" + string(rune('a'+m)))
-				w.uvarint(0) // instance_id
-				w.cstr("eu-1a")
-				w.i32(5)
-				w.cstr("client")
-				w.cstr("/10.0.0.1")
-				w.uvarint(2)
-				w.cstr("orders")
-				w.uvarint(0) // subscribed_topic_regex
-				for range 2 {
-					w.uvarint(2)
-					w.b = append(w.b, make([]byte, 16)...)
-					w.cstr("orders")
-					w.uvarint(2)
-					w.i32(int32(m)) //nolint:gosec // a few members
-					w.uvarint(0)
-					w.uvarint(0)
-				}
-				w.uvarint(0)
-			}
-			w.i32(0)
-			w.uvarint(0)
-		}
-		r.take(1) // include_authorized_operations
-		w.uvarint(0)
+		c.consumerGroupDescribe(w, id, r)
 	default:
 		return nil
 	}
 	return w.b
+}
+
+// apiVersions writes the answer to APIVersions: the APIs and versions the
+// cluster speaks, with Versions over the defaults.
+func (c *Cluster) apiVersions(w *writer) {
+	spoken := map[int16][2]int16{Metadata: {0, 12}, ListOffsets: {1, 8}, OffsetFetch: {1, 9}, DescribeGroups: {0, 5}, ListGroups: {0, 5}, SaslHandshake: {0, 1}, APIVersions: {0, 3}, DescribeConfigs: {1, 4}, DescribeLogDirs: {1, 4}, SaslAuthenticate: {0, 2}, ConsumerGroupDescribe: {0, 1}}
+	for key, versions := range c.Versions {
+		spoken[key] = versions
+		if versions == [2]int16{-1, -1} {
+			delete(spoken, key)
+		}
+	}
+	w.i16(0)
+	keys := make([]int16, 0, len(spoken))
+	for key := range spoken {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	w.count(len(keys))
+	for _, key := range keys {
+		w.i16(key)
+		w.i16(spoken[key][0])
+		w.i16(spoken[key][1])
+	}
+	w.i32(0)
+}
+
+// saslHandshake writes the answer to SaslHandshake: whether the mechanism
+// asked for is among Mechanisms.
+func (c *Cluster) saslHandshake(w *writer, r *reader, s *session) {
+	s.mechanism = r.str()
+	switch {
+	case len(c.Mechanisms) == 0:
+		w.i16(34) // ILLEGAL_SASL_STATE, as a listener without SASL answers
+	case slices.Contains(c.Mechanisms, s.mechanism):
+		w.i16(0)
+	default:
+		w.i16(33)
+	}
+	w.count(len(c.Mechanisms))
+	for _, m := range c.Mechanisms {
+		w.str(m)
+	}
+}
+
+// saslAuthenticate writes the answer to SaslAuthenticate: the next step of
+// the session's SASL exchange.
+func (c *Cluster) saslAuthenticate(w *writer, version int16, r *reader, s *session) {
+	answer, failure := c.authenticate(s, r.bytes())
+	if failure != "" {
+		w.i16(58)
+		w.str(failure)
+	} else {
+		w.i16(0)
+		w.i16(-1)
+	}
+	w.bytes(answer)
+	if version >= 1 {
+		w.i64(0)
+	}
+}
+
+// metadata writes the answer to Metadata: the brokers and topics.
+func (c *Cluster) metadata(w *writer) {
+	w.i32(0)
+	w.count(len(c.Brokers))
+	for _, b := range c.Brokers {
+		_, port, _ := net.SplitHostPort(b.Addr)
+		w.i32(b.ID)
+		w.str(b.Host)
+		w.i32(atoi(port))
+		w.nstr(b.Rack)
+	}
+	w.str(c.ClusterID)
+	w.i32(c.Controller)
+	w.count(len(c.Topics))
+	for _, t := range c.Topics {
+		w.i16(t.Error)
+		w.str(t.Name)
+		w.bool(t.Internal)
+		w.count(len(t.Partitions))
+		for i, p := range t.Partitions {
+			w.i16(p.Error)
+			w.count(i)
+			w.i32(p.Leader)
+			w.i32(0)
+			w.i32s(p.Replicas)
+			w.i32s(p.ISR)
+			w.i32s(p.Offline)
+		}
+	}
+}
+
+// listGroups writes the answer to ListGroups: the groups broker id coordinates.
+func (c *Cluster) listGroups(w *writer, id int32) {
+	w.i32(0)
+	w.i16(0)
+	var mine []Group
+	for _, g := range c.Groups {
+		if g.Coordinator == id {
+			mine = append(mine, g)
+		}
+	}
+	w.count(len(mine))
+	for _, g := range mine {
+		w.str(g.Name)
+		w.str(g.Protocol)
+	}
+}
+
+// describeGroups writes the answer to DescribeGroups: the groups asked for,
+// as their coordinator, id, sees them.
+func (c *Cluster) describeGroups(w *writer, id int32, r *reader) {
+	n := r.i32()
+	w.i32(0)
+	w.i32(n)
+	for range n {
+		name := r.str()
+		g := c.group(name)
+		code := int16(0)
+		switch {
+		case g == nil:
+			code = GroupIDNotFound
+		case g.Coordinator != id:
+			code = 16 // NOT_COORDINATOR
+		case g.DescribeError != 0:
+			code = g.DescribeError
+		}
+		w.i16(code)
+		w.str(name)
+		if code == 0 && g.Consumer {
+			// As Kafka 4 answers DescribeGroups below v6 of a group of the
+			// consumer protocol.
+			w.str("Dead")
+			w.str("")
+			w.str("")
+			w.i32(0)
+			continue
+		}
+		if code != 0 {
+			w.str("")
+			w.str("")
+			w.str("")
+			w.i32(0)
+			continue
+		}
+		w.str(g.State)
+		w.str(g.Protocol)
+		w.str("range")
+		w.count(g.Members)
+		for m := range g.Members {
+			w.str("member-" + string(rune('a'+m)))
+			w.str("client")
+			w.str("/10.0.0.1")
+			w.bytes([]byte{0, 1})
+			w.bytes([]byte{0, 1})
+		}
+	}
+}
+
+// offsetFetch writes the answer to OffsetFetch: the committed offsets of the group asked for.
+func (c *Cluster) offsetFetch(w *writer, r *reader) {
+	name := r.str()
+	w.i32(0)
+	g := c.group(name)
+	var topics []string
+	if g != nil {
+		for topic := range g.Offsets {
+			topics = append(topics, topic)
+		}
+	}
+	slices.Sort(topics)
+	w.count(len(topics))
+	for _, topic := range topics {
+		w.str(topic)
+		partitions := g.Offsets[topic]
+		keys := make([]int32, 0, len(partitions))
+		for p := range partitions {
+			keys = append(keys, p)
+		}
+		slices.Sort(keys)
+		w.count(len(keys))
+		for _, p := range keys {
+			w.i32(p)
+			w.i64(partitions[p])
+			w.i32(-1)
+			w.str("")
+			w.i16(0)
+		}
+	}
+	w.i16(0)
+}
+
+// listOffsets writes the answer to ListOffsets: the oldest or newest offset
+// of each partition asked for that broker id leads.
+func (c *Cluster) listOffsets(w *writer, id int32, r *reader) {
+	r.i32()   // replica_id
+	r.take(1) // isolation_level
+	w.i32(0)
+	n := r.i32()
+	w.i32(n)
+	for range n {
+		name := r.str()
+		w.str(name)
+		m := r.i32()
+		w.i32(m)
+		for range m {
+			index := r.i32()
+			r.i32() // current_leader_epoch
+			timestamp := r.i64()
+			w.i32(index)
+			p := c.partition(name, index)
+			if p == nil || p.Leader != id {
+				w.i16(NotLeader)
+				w.i64(-1)
+				w.i64(-1)
+				w.i32(-1)
+				continue
+			}
+			offset := p.Newest
+			if timestamp == -2 {
+				offset = p.Oldest
+			}
+			w.i16(0)
+			w.i64(-1)
+			w.i64(offset)
+			w.i32(0)
+		}
+	}
+}
+
+// describeLogDirs writes the answer to DescribeLogDirs: the sizes of the
+// partitions broker id holds, in one log directory.
+func (c *Cluster) describeLogDirs(w *writer, id int32) {
+	w.i32(0)
+	b := c.broker(id)
+	if b.HideLogDirs {
+		w.count(0)
+		return
+	}
+	w.count(1)
+	w.i16(b.LogDirError)
+	w.str(cmp.Or(b.LogDir, "/var/lib/kafka"))
+	type held struct {
+		index  int
+		size   int64
+		future bool
+	}
+	var topics []string
+	mine := map[string][]held{}
+	for _, t := range c.Topics {
+		for i, p := range t.Partitions {
+			if size, ok := p.Sizes[id]; ok {
+				mine[t.Name] = append(mine[t.Name], held{i, size, false})
+			}
+			if size, ok := p.Future[id]; ok {
+				mine[t.Name] = append(mine[t.Name], held{i, size, true})
+			}
+		}
+		if len(mine[t.Name]) > 0 {
+			topics = append(topics, t.Name)
+		}
+	}
+	w.count(len(topics))
+	for _, topic := range topics {
+		w.str(topic)
+		w.count(len(mine[topic]))
+		for _, h := range mine[topic] {
+			w.count(h.index)
+			w.i64(h.size)
+			w.i64(0)
+			w.bool(h.future)
+		}
+	}
+}
+
+// describeConfigs writes the answer to DescribeConfigs: the configs asked for of each topic.
+func (c *Cluster) describeConfigs(w *writer, r *reader) {
+	n := r.i32()
+	w.i32(0)
+	w.i32(n)
+	for range n {
+		r.take(1) // resource_type
+		name := r.str()
+		var keys []string
+		for m := r.i32(); m > 0; m-- {
+			keys = append(keys, r.str())
+		}
+		var t *Topic
+		for i := range c.Topics {
+			if c.Topics[i].Name == name {
+				t = &c.Topics[i]
+			}
+		}
+		code := int16(3) // UNKNOWN_TOPIC_OR_PARTITION
+		if t != nil {
+			code = t.ConfigError
+		}
+		w.i16(code)
+		if code != 0 {
+			w.str("refused by the stand-in")
+		} else {
+			w.i16(-1)
+		}
+		w.i8(2)
+		w.str(name)
+		if code != 0 {
+			w.count(0)
+			continue
+		}
+		var shown []string
+		for _, key := range keys {
+			if _, ok := t.Configs[key]; ok {
+				shown = append(shown, key)
+			}
+		}
+		w.count(len(shown))
+		for _, key := range shown {
+			w.str(key)
+			w.nstr(t.Configs[key])
+			w.bool(false)
+			w.i8(1) // DYNAMIC_TOPIC_CONFIG
+			w.bool(slices.Contains(t.Sensitive, key))
+			w.count(0)
+		}
+	}
+}
+
+// consumerGroupDescribe writes the answer to ConsumerGroupDescribe: the
+// consumer-protocol groups asked for, as their coordinator, id, sees them.
+func (c *Cluster) consumerGroupDescribe(w *writer, id int32, r *reader) {
+	w.uvarint(0) // the flexible header's tagged fields
+	w.i32(0)
+	n := r.uvarint()
+	w.uvarint(n)
+	for n--; n > 0; n-- {
+		name := r.cstr()
+		g := c.group(name)
+		code, said := int16(0), ""
+		switch {
+		case g == nil || !g.Consumer:
+			code, said = GroupIDNotFound, "Group "+name+" is not a consumer group."
+		case g.Coordinator != id:
+			code = 16
+		case g.ConsumerError != 0:
+			code = g.ConsumerError
+		}
+		w.i16(code)
+		if said == "" {
+			w.uvarint(0)
+		} else {
+			w.cstr(said)
+		}
+		w.cstr(name)
+		if code != 0 {
+			w.cstr("Dead")
+			w.i32(0)
+			w.i32(0)
+			w.cstr("")
+			w.uvarint(1)
+			w.i32(0)
+			w.uvarint(0)
+			continue
+		}
+		w.cstr(g.State)
+		w.i32(5)
+		w.i32(5)
+		w.cstr("uniform")
+		w.uvarint(uint64(g.Members) + 1) //nolint:gosec // a few members
+		for m := range g.Members {
+			w.cstr("member-" + string(rune('a'+m)))
+			w.uvarint(0) // instance_id
+			w.cstr("eu-1a")
+			w.i32(5)
+			w.cstr("client")
+			w.cstr("/10.0.0.1")
+			w.uvarint(2)
+			w.cstr("orders")
+			w.uvarint(0) // subscribed_topic_regex
+			for range 2 {
+				w.uvarint(2)
+				w.b = append(w.b, make([]byte, 16)...)
+				w.cstr("orders")
+				w.uvarint(2)
+				w.i32(int32(m)) //nolint:gosec // a few members
+				w.uvarint(0)
+				w.uvarint(0)
+			}
+			w.uvarint(0)
+		}
+		w.i32(0)
+		w.uvarint(0)
+	}
+	r.take(1) // include_authorized_operations
+	w.uvarint(0)
 }
 
 func (c *Cluster) group(name string) *Group {

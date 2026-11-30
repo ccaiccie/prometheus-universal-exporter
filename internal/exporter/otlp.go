@@ -1076,35 +1076,7 @@ func otlpPoints(set model.MetricSet, own int, otel bool, now string, start func(
 		if kind != otlpKindGauge && untyped[m.Name] {
 			// The lines the text format writes for the series, each a gauge.
 			shared = shared || kind != otlpKindSum
-			switch kind {
-			case otlpKindHistogram:
-				for _, b := range e.ascendingBuckets(m.Histogram.Buckets) {
-					if !math.IsInf(b.UpperBound, 1) {
-						gauge(m.Name+"_bucket", otlpAttributesWith(m.Labels, "le", strconv.FormatFloat(b.UpperBound, 'g', -1, 64)), float64(b.CumulativeCount))
-					}
-				}
-				if inf, has := m.Histogram.InfBucket(); has {
-					gauge(m.Name+"_bucket", otlpAttributesWith(m.Labels, "le", "+Inf"), float64(inf))
-				}
-				if !m.Histogram.NoSum {
-					gauge(m.Name+"_sum", attributes, m.Histogram.Sum)
-				}
-				if !m.Histogram.NoCount {
-					gauge(m.Name+"_count", attributes, float64(m.Histogram.Count))
-				}
-			case otlpKindSummary:
-				for _, q := range e.ascendingQuantiles(m.Summary.Quantiles) {
-					gauge(m.Name, otlpAttributesWith(m.Labels, "quantile", strconv.FormatFloat(q.Quantile, 'g', -1, 64)), q.Value)
-				}
-				if !m.Summary.NoSum {
-					gauge(m.Name+"_sum", attributes, m.Summary.Sum)
-				}
-				if !m.Summary.NoCount {
-					gauge(m.Name+"_count", attributes, float64(m.Summary.Count))
-				}
-			default:
-				gauge(m.Name, attributes, m.Value)
-			}
+			e.untypedGauges(m, kind, attributes, gauge)
 			continue
 		}
 		name, unit := otlpNameOf(m.Name, kind, otel)
@@ -1158,6 +1130,41 @@ func otlpPoints(set model.MetricSet, own int, otel bool, now string, start func(
 		}
 	}
 	return out, shared
+}
+
+// untypedGauges adds, with gauge, the points of the lines the text format
+// writes for a series of a family exported as gauges: a histogram's buckets,
+// sum and count, a summary's quantiles, sum and count, or the one value.
+func (e *expositionWriter) untypedGauges(m model.Metric, kind int, attributes []otlpAttribute, gauge func(name string, attributes []otlpAttribute, value float64)) {
+	switch kind {
+	case otlpKindHistogram:
+		for _, b := range e.ascendingBuckets(m.Histogram.Buckets) {
+			if !math.IsInf(b.UpperBound, 1) {
+				gauge(m.Name+"_bucket", otlpAttributesWith(m.Labels, "le", strconv.FormatFloat(b.UpperBound, 'g', -1, 64)), float64(b.CumulativeCount))
+			}
+		}
+		if inf, has := m.Histogram.InfBucket(); has {
+			gauge(m.Name+"_bucket", otlpAttributesWith(m.Labels, "le", "+Inf"), float64(inf))
+		}
+		if !m.Histogram.NoSum {
+			gauge(m.Name+"_sum", attributes, m.Histogram.Sum)
+		}
+		if !m.Histogram.NoCount {
+			gauge(m.Name+"_count", attributes, float64(m.Histogram.Count))
+		}
+	case otlpKindSummary:
+		for _, q := range e.ascendingQuantiles(m.Summary.Quantiles) {
+			gauge(m.Name, otlpAttributesWith(m.Labels, "quantile", strconv.FormatFloat(q.Quantile, 'g', -1, 64)), q.Value)
+		}
+		if !m.Summary.NoSum {
+			gauge(m.Name+"_sum", attributes, m.Summary.Sum)
+		}
+		if !m.Summary.NoCount {
+			gauge(m.Name+"_count", attributes, float64(m.Summary.Count))
+		}
+	default:
+		gauge(m.Name, attributes, m.Value)
+	}
 }
 
 // otlpNameClash is a name that the writers of one resource export, in one
