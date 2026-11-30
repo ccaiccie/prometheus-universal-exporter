@@ -9,7 +9,11 @@
 # side.
 # A second argument gives the build tags the packages are listed with, so a
 # package a build with those tags compiles nothing of is left out rather than
-# named to go test, which would fail on it.
+# named to go test, which would fail on it. A build that selects its request
+# types (select_request_types) has the packages of the types it leaves out,
+# internal/fetch/<name>, left out too: they build with any tags, so their
+# tests would run again in every type's build, to the same result as in the
+# build that has the type.
 #
 #   go test $(sh tools/ci-packages.sh allocator)
 #   go test -tags "$tags" $(sh tools/ci-packages.sh exporter "$tags")
@@ -28,6 +32,21 @@ allocator="^${module}/(cmd/pue-allocator|internal/allocator)(/.*)?\$"
 repository="^${module}/test/repository\$"
 core="^${module}/internal/exporter\$"
 packages="$(go list -tags "$tags" ./...)"
+case ",${tags}," in
+*,select_request_types,*)
+	for file in internal/requesttypes/*.go; do
+		name="$(basename "$file" .go)"
+		# http is internal/fetch itself; doc.go is the package's comment.
+		if [ "$name" = doc ] || [ "$name" = http ]; then
+			continue
+		fi
+		case ",${tags}," in
+		*",request_type_${name},"*) ;;
+		*) packages="$(printf '%s\n' "$packages" | grep -v -x -F "${module}/internal/fetch/${name}" || true)" ;;
+		esac
+	done
+	;;
+esac
 
 case "$side" in
 allocator)

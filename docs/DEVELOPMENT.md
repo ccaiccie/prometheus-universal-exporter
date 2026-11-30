@@ -2229,7 +2229,10 @@ longest job:
   together list each package of the side once, as a test checks).
 - `request-types`, a matrix over the request types (its checks are named
   `test (<type>)`), vets, builds and lints each type on its own under the
-  `go` output, and runs the exporter's tests with it under `exporter`.
+  `go` output, and runs the exporter's tests with it under `exporter`. Of
+  the type packages, `internal/fetch/<name>`, which build with any tags, it
+  tests the type's own alone (`tools/ci-packages.sh`); `test` tests them all
+  in the default build.
 - `scaffold` runs `TestANewRequestTypeIsWiredByTheScaffold` alone under
   `go`: the minutes that it takes to build a copy of the tree with two new
   request types. The step of `test` that runs the repository tests skips it
