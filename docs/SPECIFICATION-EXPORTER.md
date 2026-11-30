@@ -9350,6 +9350,9 @@ A future optional extension may support externally supplied Python environments,
 
 # 34. Testing requirements
 
+The chart's tests, of its monitors and its Helm tests, are in
+[SPECIFICATION-CHART.md](SPECIFICATION-CHART.md) § 34.
+
 Testing is a first-class project requirement. The implementation MUST include a comprehensive automated test suite covering unit behavior, decoder behavior, configuration validation, integration with an HTTP test server, Prometheus exposition, Python execution, Kubernetes/Prometheus Operator integration, Helm rendering, resource limits, concurrency, security restrictions, and failure modes.
 
 The repository MUST be testable with a standard, documented command such as:
@@ -11112,6 +11115,9 @@ access, and rejection of the Basic Authentication/Authorization-bridge
 combination.
 
 ## 42.6 Independent exporter authentication and target credentials
+
+The chart's Secret volume of target credentials is in
+[SPECIFICATION-CHART.md](SPECIFICATION-CHART.md) § 42.6.
 
 The exporter MUST support a configuration-only non-bridge mode in which:
 
@@ -14498,6 +14504,9 @@ probe or a static target.
 
 ## 42.15a Environment variable expansion in configuration
 
+The chart's flag, `env` and `envFrom`, which set the variables, are in
+[SPECIFICATION-CHART.md](SPECIFICATION-CHART.md) § 42.15a.
+
 The exporter MUST support an optional `--config.expand-env` flag that
 substitutes `${NAME}` references in the configuration document and in its
 collector files (§ 5.0), and an optional `--static-targets.expand-env` flag
@@ -14829,7 +14838,7 @@ the bounds MUST NOT change what a probe answers, what is cached, counted or
 exported, or the line that says what a probe would have answered. The number
 of the report's lines is bounded by the collector's limits alone: one for
 each metric name and for each series, up to `limits.max_metrics`, and one
-for each file of a directory read or skipped (§ 5.1a).
+for each file of a directory read or skipped (LOCALFILE.md § 5.1a).
 
 The report's copy of the response MUST be made before the decode and MUST
 share the fetched body rather than copy it; a trip that is not reported MUST
