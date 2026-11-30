@@ -1,0 +1,17 @@
+<label class="theme" hidden>Theme <select id="theme">
+<option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option>
+</select></label><script id="theme-script">
+(() => {
+  const picker = document.getElementById("theme"), root = document.documentElement;
+  picker.value = root.dataset.theme || "auto";
+  picker.addEventListener("change", () => {
+    if (picker.value === "auto") delete root.dataset.theme;
+    else root.dataset.theme = picker.value;
+    try {
+      if (picker.value === "auto") localStorage.removeItem("@@pagekit.ThemeStorageKey@@");
+      else localStorage.setItem("@@pagekit.ThemeStorageKey@@", picker.value);
+    } catch (error) { /* chosen for this page alone */ }
+  });
+  picker.parentElement.hidden = false;
+})();
+</script>

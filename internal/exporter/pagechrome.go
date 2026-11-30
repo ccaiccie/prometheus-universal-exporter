@@ -80,10 +80,9 @@ var chromeTemplate = pagekit.Fill(pageFile("chrome.html"), map[string]string{"th
 // (pagekit). themeHead applies the stored choice before the page is first
 // drawn, and themePicker, in the bar, changes it. The status page's refresh
 // swaps in only its content and keeps the theme.
-const (
-	themeHead   = pagekit.ThemeHead
-	themePicker = pagekit.ThemePicker
-)
+const themeHead = pagekit.ThemeHead
+
+var themePicker = pagekit.ThemePicker
 
 // pageIcon is the pages' browser-tab icon, the project's logo as a data:
 // URL (pagekit.Icon), which no request of the browser needs the exporter's

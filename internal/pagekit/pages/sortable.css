@@ -1,0 +1,11 @@
+table.sortable th button { padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+table.sortable th:not(.num) button::after { content: "\00a0\2195"; color: var(--muted); }
+table.sortable th.num button::before { content: "\2195\00a0"; color: var(--muted); }
+table.sortable th[aria-sort="ascending"]:not(.num) button::after { content: "\00a0\2191"; color: var(--accent); }
+table.sortable th[aria-sort="descending"]:not(.num) button::after { content: "\00a0\2193"; color: var(--accent); }
+table.sortable th.num[aria-sort="ascending"] button::before { content: "\2191\00a0"; color: var(--accent); }
+table.sortable th.num[aria-sort="descending"] button::before { content: "\2193\00a0"; color: var(--accent); }
+form.filter.table { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; max-width: 640px; }
+form.filter.table[hidden] { display: none; }
+form.filter.table label { font-size: 14px; font-weight: 600; }
+form.filter.table input[type="search"] { width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--field); border-radius: 6px; }
