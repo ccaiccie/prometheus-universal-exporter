@@ -2,7 +2,6 @@ package exporter
 
 import (
 	"crypto/sha256"
-	"log/slog"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -413,12 +412,4 @@ func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
 	if kept != probe.failure {
 		t.Errorf("a probe that has its key gives the key %q for its trip, want its own %q", kept.bytes, probe.failure.bytes)
 	}
-}
-
-// withoutLineTime leaves a line's time out.
-func withoutLineTime(groups []string, a slog.Attr) slog.Attr {
-	if len(groups) == 0 && a.Key == slog.TimeKey {
-		return slog.Attr{}
-	}
-	return a
 }

@@ -14,10 +14,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
-// xmlAsItWas is the error an XML document was refused with before a name in
-// it was cut, and what it was recognised by: the library's error, and for a
-// syntax error the same without its line.
-func xmlAsItWas(body string) (text, same string) {
+// xmlLibraryError is the error the XML library refuses a document with, and
+// what it is recognised by: the library's error, and for a syntax error the
+// same without its line.
+func xmlLibraryError(body string) (text, same string) {
 	_, err := xmlquery.Parse(strings.NewReader(body))
 	if err == nil {
 		return "", ""
@@ -132,7 +132,7 @@ func TestAnXMLErrorNamesTheStartOfANameAndKeepsWhatFollowsIt(t *testing.T) {
 				continue
 			}
 			short, made := decodeError(t, "xml", body, nil)
-			was, recognised := xmlAsItWas(body)
+			was, recognised := xmlLibraryError(body)
 			if want := tc.want(quote, bare, token); len(want) < 300 && short.Error() != on(want, " on line 1") {
 				t.Errorf("%s: a name of %d bytes is refused with %q, want %q", name, len(token), short, on(want, " on line 1"))
 			}
@@ -171,7 +171,7 @@ func TestAnXMLErrorWithoutALongNameIsTheLibrarysOwn(t *testing.T) {
 	}
 	refused := 0
 	for _, document := range documents {
-		was, recognised := xmlAsItWas(document)
+		was, recognised := xmlLibraryError(document)
 		_, err := ParseXML([]byte(document))
 		if (err == nil) != (was == "") {
 			t.Fatalf("%.100q is refused with %v, was with %q", document, err, was)

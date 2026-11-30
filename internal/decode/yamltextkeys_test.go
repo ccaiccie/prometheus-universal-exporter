@@ -3,28 +3,7 @@ package decode
 import (
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 )
-
-// yamlKeysAsTextNow is the outcome v, err of decoding document as the YAML
-// decoder did before a mapping two of whose keys are one text, and a null
-// key, were refused, as it is now: a document that decoded is refused for
-// them as yamlKeysAsText refuses it.
-func yamlKeysAsTextNow(document []byte, v any, err error) (any, error) {
-	if err != nil {
-		return v, err
-	}
-	root, rootErr := yamlDocumentOf(document)
-	if rootErr != nil || root == nil {
-		return v, err
-	}
-	timestampsAsText(root, map[*yaml.Node]bool{})
-	if refused := yamlKeysAsText(root); refused != nil {
-		return nil, refused
-	}
-	return v, nil
-}
 
 // Keys of one mapping written otherwise that are one text in the decoded
 // body fail the decode in the words of a key written twice, naming the text

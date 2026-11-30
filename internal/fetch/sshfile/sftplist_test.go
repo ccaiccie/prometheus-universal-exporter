@@ -75,9 +75,9 @@ func listAll(d interface {
 	}
 }
 
-// oracleSFTPDir is sftpDir as it was before listings were read in batches:
-// pkg/sftp's Client.ReadDir, the whole listing at the first ReadDir. It is
-// the oracle of the tests that the batches list what it listed.
+// oracleSFTPDir is a directory listed by pkg/sftp's own Client.ReadDir, the
+// whole listing at the first ReadDir: the library's listing, which the tests
+// hold the batches sftpDir reads to.
 type oracleSFTPDir struct {
 	client  *sftp.Client
 	path    string

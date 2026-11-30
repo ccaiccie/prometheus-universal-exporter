@@ -68,10 +68,10 @@ func generatedConfig(r *rand.Rand, dir string) *model.Config {
 	return c
 }
 
-// oldRetriedWhen is what retried_when said before imported files were
-// watched, for a file with or without stamped files, waiting for the other
-// file or not.
-func oldRetriedWhen(file, stamped string, hasStamped bool, other string, waits bool) string {
+// retriedWhenWithoutImports is what retried_when says for a file refused
+// with no imported file among those stamped for it: the file, the stamped
+// file if any, and the other file when the reload waits for it, joined.
+func retriedWhenWithoutImports(file, stamped string, hasStamped bool, other string, waits bool) string {
 	when := file
 	switch {
 	case hasStamped && waits:
@@ -84,11 +84,12 @@ func oldRetriedWhen(file, stamped string, hasStamped bool, other string, waits b
 	return when + " changes"
 }
 
-// retried_when says what it said for a file refused with no imported file
-// among those stamped for it, and names the imported files as one more
+// retried_when names the file, its stamped file and the other file for a
+// file refused with no imported file among those stamped for it
+// (retriedWhenWithoutImports), and names the imported files as one more
 // thing whose change reads the file again when there are such; without the
 // watch it says nothing either way.
-func TestRetriedWhenSaysWhatItSaidAndNamesImportedFiles(t *testing.T) {
+func TestRetriedWhenNamesWhatReadsTheFileAgain(t *testing.T) {
 	for _, watch := range []bool{true, false} {
 		m := &Manager{}
 		if watch {
@@ -111,8 +112,8 @@ func TestRetriedWhenSaysWhatItSaidAndNamesImportedFiles(t *testing.T) {
 						}
 						continue
 					}
-					if want := oldRetriedWhen(file.file, file.stamped, hasStamped, file.other, waits); len(attrs) != 4 || attrs[2] != "retried_when" || attrs[3] != want {
-						t.Errorf("stamped %v, waits %v: the line carries %v, and said %q", hasStamped, waits, attrs, want)
+					if want := retriedWhenWithoutImports(file.file, file.stamped, hasStamped, file.other, waits); len(attrs) != 4 || attrs[2] != "retried_when" || attrs[3] != want {
+						t.Errorf("stamped %v, waits %v: the line carries %v, want %q", hasStamped, waits, attrs, want)
 					}
 				}
 			}

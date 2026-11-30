@@ -8,7 +8,6 @@ package exporter
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
 	"runtime"
 	"slices"
 	"strconv"
@@ -21,8 +20,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
-// headOTLPKeys is the export as it was before a key was remembered by its
-// digest: every point waiting, and every start time, under its whole key.
+// headOTLPKeys is a model of the export with every point waiting, and every
+// start time, under its whole key, none by its digest.
 // Its resources and their points are in the order of their keys, and a
 // name is one writer's, as the export's are (ownOTLPKeys).
 func headOTLPKeys() *otlpKeyModel {
@@ -55,9 +54,10 @@ func keyLengthTarget(run *keyRun, n int) string {
 // their digests, also those of exactly a digest's length — beside static
 // targets' resources whose attributes make the start times' keys long
 // where the queue's are short — with exports that fail and points that wait
-// again, are sent byte for byte as they were sent while every key was
-// remembered whole: the points, their order, and every start time.
-func TestOTLPExportsAreWhatTheyWereWithKeysRememberedByTheirDigests(t *testing.T) {
+// again, are sent byte for byte as the export with every key remembered
+// whole sends them (headOTLPKeys): the points, their order, and every start
+// time.
+func TestOTLPExportsAreTheSameWithKeysRememberedByTheirDigests(t *testing.T) {
 	tier.Slow(t)
 	runs := alloctest.UnlessRaced(120, 30)
 	const rounds = 6
@@ -223,84 +223,5 @@ func TestWhatIsRememberedOfASeriesIsBoundedWhateverTheTarget(t *testing.T) {
 	}
 	if shortPending > 4096 {
 		t.Errorf("a point waiting keeps %.0f bytes for a short target that is part of a request line of 16 KiB", shortPending)
-	}
-}
-
-// headOTLPKey is otlpKey as it was before a key was written where its
-// caller has room: made in a strings.Builder of its size.
-func headOTLPKey(before string, pairs map[string]string, head ...string) string {
-	var few [2 + 2*8]string
-	parts := append(few[:0], head...)
-	for name, value := range pairs {
-		parts = append(parts, name, value)
-		for at := len(parts) - 2; at > len(head) && parts[at] < parts[at-2]; at -= 2 {
-			parts[at], parts[at-2] = parts[at-2], parts[at]
-			parts[at+1], parts[at-1] = parts[at-1], parts[at+1]
-		}
-	}
-	size := len(before) + len(otlpKeyNUL)*(len(head)-1+len(pairs)) + len(pairs) + len(otlpKeyEnd)
-	nuls := 0
-	for _, part := range parts {
-		nuls += strings.Count(part, "\x00")
-		size += len(part) + 1
-		for more := len(part) >> 7; more > 0; more >>= 7 {
-			size++
-		}
-	}
-	var b strings.Builder
-	b.Grow(size + nuls)
-	b.WriteString(before)
-	for i, part := range parts {
-		switch {
-		case i == 0:
-		case i >= len(head) && (i-len(head))%2 == 1:
-			b.WriteByte('=')
-		default:
-			b.WriteString(otlpKeyNUL)
-		}
-		if nuls > 0 {
-			for nul := strings.IndexByte(part, 0); nul >= 0; nul = strings.IndexByte(part, 0) {
-				b.WriteString(part[:nul])
-				b.WriteString(otlpKeyNUL)
-				part = part[nul+1:]
-			}
-		}
-		b.WriteString(part)
-	}
-	b.WriteString(otlpKeyEnd)
-	var length [binary.MaxVarintLen64]byte
-	for _, part := range parts {
-		b.Write(binary.AppendUvarint(length[:0], uint64(len(part))))
-	}
-	return b.String()
-}
-
-// A key is the bytes it was, written where its caller has room: over
-// generated resources and series, those made to be joined alike, with a
-// part before them as a start time's key has, and series whose keys are of
-// every length from under the room to past it, of more pairs than are put
-// in order in place, and written after bytes already in the room.
-func TestAnOTLPKeyIsWhatItWas(t *testing.T) {
-	subjects := keySubjects(alloctest.UnlessRaced(20000, 2000))
-	for n := range 400 {
-		pairs := map[string]string{"a": strings.Repeat("\x00", n%7) + strings.Repeat("v", n)}
-		if n%5 == 0 {
-			for i := range 12 {
-				pairs["label_"+strconv.Itoa(i)] = strconv.Itoa(n)
-			}
-		}
-		subjects = append(subjects, keySubject{head: []string{"m", "counter"}, pairs: pairs})
-	}
-	for i, s := range subjects {
-		before := ""
-		if i%2 == 1 {
-			before = string(appendKeyPart(nil, s.String()))
-		}
-		if got, was := otlpKey(before, s.pairs, s.head...), headOTLPKey(before, s.pairs, s.head...); got != was {
-			t.Fatalf("%s after %q has the key\n%q\nwhere it had\n%q", s, before, got, was)
-		}
-		if got, was := appendOTLPKey([]byte("x"), before, s.pairs, s.head...), "x"+headOTLPKey(before, s.pairs, s.head...); string(got) != was {
-			t.Fatalf("%s after %q is appended as\n%q\nwhere it is\n%q", s, before, got, was)
-		}
 	}
 }

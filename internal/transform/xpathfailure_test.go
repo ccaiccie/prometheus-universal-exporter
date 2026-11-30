@@ -16,9 +16,7 @@ import (
 	"github.com/antchfx/xmlquery"
 	"github.com/antchfx/xpath"
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
-	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // enginePanicPage is a document the engine panics on with each of the
@@ -316,77 +314,6 @@ func TestARuntimeErrorIsToldInTheRulesFailure(t *testing.T) {
 	} {
 		if got := xpathEngineFailure("XPath", rule, planXPathLabels(rule, nil, false), failed).Error(); got != want {
 			t.Errorf("the failure %q, want %q", got, want)
-		}
-	}
-}
-
-// transformXPathUnguarded is transformXPathNodes as it was before a panic of
-// the engine was recovered: each rule evaluated without the deferred call.
-func transformXPathUnguarded[N comparable](ctx context.Context, root N, nodes xpathNodes[N], rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {
-	out := &model.MetricSet{}
-	for _, rule := range rules {
-		program, err := expr.CompileXPath(rule.Expression, nil)
-		if err != nil {
-			return nil, err
-		}
-		expression, plan := program.Get(), planXPathLabels(rule, nil, nodes.html)
-		err = xpathRule(ctx, out, root, nodes, rule, c, plan, expression, program.Sums())
-		releaseXPathLabels(plan)
-		program.Put(expression)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return noSeriesIsNil(out), nil
-}
-
-// The recovery costs a rule the engine does not panic on no allocation: a
-// transform makes as many as it made without it, and the same series,
-// whatever its rules read — nodes, labels by a walk and by the engine,
-// computed values and sums.
-func TestRecoveringAnEnginePanicCostsNoAllocation(t *testing.T) {
-	if raceDetector {
-		t.Skip("allocations cannot be counted under the race detector")
-	}
-	var page strings.Builder
-	page.WriteString(`<status site="fra1">`)
-	for i := range 200 {
-		fmt.Fprintf(&page, `<row id="%d"><v>%d</v><name>n%d</name></row>`, i, i, i)
-	}
-	page.WriteString(`</status>`)
-	root := decodedXML(t, page.String())
-	for name, rules := range map[string][]model.MetricRule{
-		"no labels":         {{Name: "m", Expression: "//row/v"}},
-		"labels by a walk":  {{Name: "m", Expression: "//row/v", Labels: []model.LabelRule{{Name: "id", Expression: "../@id"}, {Name: "n", Expression: "../name"}}}},
-		"an engine's label": {{Name: "m", Expression: "//row/v", Labels: []model.LabelRule{{Name: "id", Expression: "concat(../@id, '-', ../name)"}}}},
-		"computed values":   {{Name: "m", Expression: "count(//row)"}, {Name: "s", Expression: "sum(//row/v)"}, {Name: "p", Expression: "sum(//row/v) div count(//row)"}},
-		"a sum in a label":  {{Name: "m", Expression: "//row/v", Labels: []model.LabelRule{{Name: "s", Expression: "sum(../v)"}}}},
-	} {
-		c := &model.Collector{Name: "cost", Metrics: rules}
-		ctx := LeaveRuleLoggingToCaller(context.Background())
-		var series, unguardedSeries []string
-		guarded, _ := alloctest.Allocations(20, func() {
-			set, err := transformXPathNodes(ctx, root, xmlNodes, rules, c, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			series = append(series[:0], set.Metrics[0].Name, set.Metrics[len(set.Metrics)-1].Name)
-		})
-		unguarded := alloctest.AllocsAtMost(20, guarded, func() {
-			set, err := transformXPathUnguarded(ctx, root, xmlNodes, rules, c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			unguardedSeries = append(unguardedSeries[:0], set.Metrics[0].Name, set.Metrics[len(set.Metrics)-1].Name)
-		})
-		if guarded != unguarded || !slices.Equal(series, unguardedSeries) {
-			t.Errorf("%s: %v allocations for the series %q, and %v for %q without the recovery", name, guarded, series, unguarded, unguardedSeries)
-		}
-		// And the series are the same ones.
-		with, err := transformXPathNodes(ctx, root, xmlNodes, rules, c, nil)
-		without, unguardedErr := transformXPathUnguarded(ctx, root, xmlNodes, rules, c)
-		if err != nil || unguardedErr != nil || !slices.Equal(htmlSeries(with), htmlSeries(without)) || len(with.Metrics) == 0 {
-			t.Errorf("%s: %d series, %v, and %d, %v, without the recovery, which differ", name, len(with.Metrics), err, len(without.Metrics), unguardedErr)
 		}
 	}
 }

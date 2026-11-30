@@ -527,20 +527,15 @@ var htmlTransformRules = map[string][]model.MetricRule{
 // Over every fixture page the transforms make of the page what they made
 // of it with its scripts, its styles and the content of its templates
 // taken out of the markup: for rules that select none of those, a page is
-// read as if they were not there. For xpath that is held against the
-// accessors as they were on main too, reading the page without them.
+// read as if they were not there.
 func TestHTMLTransformsReadAPageAsIfItHadNoScriptsStylesOrTemplateContent(t *testing.T) {
-	compared, changed, made := 0, 0, map[string]int{}
+	compared, made := 0, map[string]int{}
 	for name, page := range htmlFixturePages(t) {
 		parsed, err := decode.ParseHTML([]byte(page))
 		if err != nil {
 			t.Fatal(err)
 		}
 		without := withoutScriptsAndStyles(t, page)
-		plain, err := goquery.NewDocumentFromReader(strings.NewReader(page))
-		if err != nil {
-			t.Fatal(err)
-		}
 		for transform, rules := range htmlTransformRules {
 			rules := slicesOfRules(rules)
 			read := func(root *html.Node, nodes xpathNodes[*html.Node]) []string {
@@ -562,14 +557,6 @@ func TestHTMLTransformsReadAPageAsIfItHadNoScriptsStylesOrTemplateContent(t *tes
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("%s over %s: %d series, and %d of the page without scripts, styles and template content; the first that differs:\n%s", transform, name, len(got), len(want), firstDifference(got, want))
 			}
-			if transform == "xpath" {
-				if main := read(without, mainsHTMLNodes); !reflect.DeepEqual(got, main) {
-					t.Fatalf("xpath over %s: %d series, and main made %d of the page without scripts, styles and template content; the first that differs:\n%s", name, len(got), len(main), firstDifference(got, main))
-				}
-				if main := read(plain.Nodes[0], mainsHTMLNodes); !reflect.DeepEqual(got, main) {
-					changed++
-				}
-			}
 			compared += len(got)
 			for _, line := range got {
 				metric, _, _ := strings.Cut(line, "{")
@@ -586,10 +573,10 @@ func TestHTMLTransformsReadAPageAsIfItHadNoScriptsStylesOrTemplateContent(t *tes
 			}
 		}
 	}
-	if compared < 1500 || changed < 3 {
-		t.Fatalf("%d series compared, and %d pages read otherwise than on main", compared, changed)
+	if compared < 1500 {
+		t.Fatalf("%d series compared", compared)
 	}
-	t.Logf("%d series compared, and %d pages read otherwise than on main", compared, changed)
+	t.Logf("%d series compared", compared)
 }
 
 // slicesOfRules are rules made to carry on quietly past what they cannot

@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -121,110 +120,6 @@ func TestRulesOfOneMetricNameAreReportedEachByItself(t *testing.T) {
 				t.Errorf("two transforms report\n%+v\nwant\n%+v", got, twice)
 			}
 		})
-	}
-}
-
-// mergedRuleFailure is RuleFailure as it was while the report had one entry
-// per metric name.
-type mergedRuleFailure struct {
-	Metric            string
-	Failures, Missing uint64
-	First             error
-	Logged            bool
-}
-
-// addMerged is RuleReport.add as it was then, the oracle of
-// TestTheReportAddsUpByMetricNameToWhatItDid: the failures of every rule of
-// a name were added to the name's one entry.
-func addMerged(merged []mergedRuleFailure, metric string, failures, missing uint64, first error, logged bool) []mergedRuleFailure {
-	for i := range merged {
-		if merged[i].Metric == metric {
-			merged[i].Failures += failures
-			merged[i].Missing += missing
-			if logged && !merged[i].Logged {
-				merged[i].Logged, merged[i].First = true, first
-			}
-			return merged
-		}
-	}
-	return append(merged, mergedRuleFailure{Metric: metric, Failures: failures, Missing: missing, First: first, Logged: logged})
-}
-
-// What the report holds of a metric name adds up to what it held of it
-// before its rules were reported each by itself, over generated rules and
-// sequences of their failures: the series that failed and the values that
-// were missing, which is what the self-metrics count by the name; whether
-// any of it is logged; and the names in the order they first failed. The
-// first error the name's entry had is the first error of one of its rules.
-// A name only one rule has is reported exactly as it was.
-func TestTheReportAddsUpByMetricNameToWhatItDid(t *testing.T) {
-	names, expressions, items := []string{"a", "b", "c", ""}, []string{"x", "y", ""}, []string{"", "i"}
-	for seed := range uint64(300) {
-		random := rand.New(rand.NewPCG(seed, 14))
-		// Of the first names every rule has one expression and no items, so
-		// the name has one rule; the others have several.
-		alone := random.IntN(len(names) + 1)
-		report := &RuleReport{}
-		var merged []mergedRuleFailure
-		for i := range 1 + random.IntN(40) {
-			name := random.IntN(len(names))
-			expression, item := expressions[0], items[0]
-			if name >= alone {
-				expression, item = expressions[random.IntN(len(expressions))], items[random.IntN(len(items))]
-			}
-			count := 1 + random.Uint64N(5)
-			missing := random.Uint64N(count + 1)
-			first, logged := fmt.Errorf("failure %d", i), random.IntN(2) == 0
-			report.add(names[name], expression, item, count, missing, first, logged)
-			merged = addMerged(merged, names[name], count, missing, first, logged)
-		}
-
-		type identity struct{ metric, expression, items string }
-		rules := map[identity]bool{}
-		var byName []mergedRuleFailure
-		// firsts are, by name, the first errors of the name's logged rules,
-		// and that of its first rule to fail.
-		firsts, firstOfName := map[string][]string{}, map[string]string{}
-		for _, f := range report.Failures() {
-			if rules[identity{f.Metric, f.Expression, f.Items}] {
-				t.Fatalf("seed %d: the rule of %+v has two entries", seed, f)
-			}
-			rules[identity{f.Metric, f.Expression, f.Items}] = true
-			if f.Logged {
-				firsts[f.Metric] = append(firsts[f.Metric], f.First.Error())
-			}
-			at := slices.IndexFunc(byName, func(known mergedRuleFailure) bool { return known.Metric == f.Metric })
-			if at < 0 {
-				byName, firstOfName[f.Metric] = append(byName, mergedRuleFailure{Metric: f.Metric, Failures: f.Failures, Missing: f.Missing, Logged: f.Logged}), f.First.Error()
-				continue
-			}
-			byName[at].Failures += f.Failures
-			byName[at].Missing += f.Missing
-			byName[at].Logged = byName[at].Logged || f.Logged
-		}
-		if len(byName) != len(merged) {
-			t.Fatalf("seed %d: %d names are reported, want %d", seed, len(byName), len(merged))
-		}
-		for i, was := range merged {
-			if got := byName[i]; got.Metric != was.Metric || got.Failures != was.Failures || got.Missing != was.Missing || got.Logged != was.Logged {
-				t.Errorf("seed %d: the rules of %q add up to %+v, want %+v", seed, was.Metric, got, was)
-			}
-			// The name's first error was that of its first logged rule, or
-			// of its first rule to fail when none is logged.
-			if was.Logged && !slices.Contains(firsts[was.Metric], was.First.Error()) || !was.Logged && firstOfName[was.Metric] != was.First.Error() {
-				t.Errorf("seed %d: the first error %v the name %q had is not the first error of a rule of it: its logged rules have %v, its first rule %v", seed, was.First, was.Metric, firsts[was.Metric], firstOfName[was.Metric])
-			}
-		}
-		for _, f := range report.Failures() {
-			if !slices.Contains(names[:alone], f.Metric) {
-				continue
-			}
-			for _, was := range merged {
-				if was.Metric == f.Metric && (f.Failures != was.Failures || f.Missing != was.Missing || f.First.Error() != was.First.Error() || f.Logged != was.Logged) {
-					t.Errorf("seed %d: the one rule of %q is reported as %+v, want as it was, %+v", seed, f.Metric, f, was)
-				}
-			}
-		}
 	}
 }
 

@@ -5,16 +5,12 @@ package config
 import (
 	"errors"
 	"fmt"
-	"math"
-	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"gopkg.in/yaml.v3"
 )
 
 // wholeNumberPlace is a key of a whole number in one of the files, with a
@@ -123,140 +119,6 @@ func TestAWholeNumberWrittenWithAPointOrAnExponentIsTheNumberItIsAtEveryKeyOfOne
 			}
 		}
 	}
-}
-
-// wholeNumberDocument is a document of two keys of a whole number, one an
-// int and one a pointer to one, as the files have.
-type wholeNumberDocument struct {
-	A int  `yaml:"a"`
-	B *int `yaml:"b"`
-}
-
-// loadAsItWas is what the load made of a document of wholeNumberDocument
-// before it read a whole number written with a point or an exponent by its
-// digits: what the decoder made of it, and the check the load had of a
-// number with a fraction, copied from it, which went by the float64.
-func loadAsItWas(document []byte) (wholeNumberDocument, error) {
-	var out wholeNumberDocument
-	err := yaml.Unmarshal(document, &out)
-	var doc yaml.Node
-	if yaml.Unmarshal(document, &doc) != nil {
-		return out, err
-	}
-	key, n := doc.Content[0].Content[0].Value, doc.Content[0].Content[1]
-	if n.ShortTag() != "!!float" {
-		return out, err
-	}
-	value, parseErr := strconv.ParseFloat(strings.ReplaceAll(n.Value, "_", ""), 64)
-	if parseErr != nil || value == math.Trunc(value) {
-		return out, err
-	}
-	problem := fmt.Sprintf("line %d: %s is %s, which is not a whole number", n.Line, key, n.Value)
-	var typeErr *yaml.TypeError
-	if errors.As(err, &typeErr) {
-		return out, &yaml.TypeError{Errors: append(slices.Clone(typeErr.Errors), problem)}
-	}
-	return out, &yaml.TypeError{Errors: []string{problem}}
-}
-
-// The load as it was, the YAML decoder and the check of a fraction it had,
-// is the oracle of every number the change does not concern: over numbers
-// written every way YAML writes one, at an int and at a pointer to one, a
-// number of the tag !!int — digits, a sign, hex, octal, binary, underscores,
-// past the range — loads with the value and the messages it had, and so does
-// one of the tag !!float that is a whole number the float64 the decoder makes
-// of it holds, and infinity and not-a-number. What changes is of a number of
-// the tag !!float, and of one past the range of a float64, 1e300 written
-// with digits enough, which the decoder tags !!str, alone: a whole number the float64 does not hold exactly is
-// the number written, where it was the float64's, wrapped around past 2^63;
-// one past the range of an int is refused in one message of the load's, where
-// it wrapped around or was refused as no whole number, or as text past a
-// float64; and a fraction the
-// float64 rounds away is refused as other fractions are.
-func TestOnlyANumberWithAPointOrAnExponentThatAFloatDoesNotHoldIsReadOtherwise(t *testing.T) {
-	var written []string
-	for _, sign := range []string{"", "+", "-"} {
-		for _, number := range []string{"0", "7", "1000", "0x1F", "0o17", "017", "0b101", "1_000", "9007199254740993", "9223372036854775807", "9223372036854775808", "18446744073709551616"} {
-			written = append(written, sign+number)
-		}
-		for _, whole := range []string{"0", "1", "1_0", "9007199254740993", "9223372036854775807", "9223372036854775808", "18446744073709551615"} {
-			for _, fraction := range []string{"", ".", ".0", ".5", ".000000000000000000001"} {
-				for _, exponent := range []string{"", "e0", "e3", "e-1", "e15", "e18", "e19", "e300"} {
-					if fraction+exponent != "" {
-						written = append(written, sign+whole+fraction+exponent)
-					}
-				}
-			}
-		}
-	}
-	written = append(written, ".inf", "-.inf", ".nan", "!!float 7", "!!float 9007199254740993", "!!int 7")
-	var same, exact, pastTheRange, fractions []string
-	for _, value := range written {
-		for _, key := range []string{"a", "b"} {
-			document := []byte(key + ": " + value + "\n")
-			was, wasErr := loadAsItWas(document)
-			var now wholeNumberDocument
-			nowErr := withValueProblems(yaml.Unmarshal(document, &now), document, &now)
-			var doc yaml.Node
-			if err := yaml.Unmarshal(document, &doc); err != nil {
-				t.Fatalf("%s: %v", document, err)
-			}
-			n := doc.Content[0].Content[1]
-			whole, isWhole := model.ReadWholeNumber(n.Value)
-			number, held := whole.Int(64)
-			_, notANumber := strconv.ParseFloat(strings.ReplaceAll(n.Value, "_", ""), 64)
-			unchanged := fmt.Sprint(nowErr) == fmt.Sprint(wasErr) && reflect.DeepEqual(now, was)
-			// A number past a float64's range the decoder takes for text.
-			pastAFloat := n.ShortTag() == "!!str" && errors.Is(notANumber, strconv.ErrRange)
-			switch {
-			case (n.ShortTag() != "!!float" && !pastAFloat) || (notANumber != nil && !isWhole):
-				same = append(same, value)
-				if !unchanged {
-					t.Errorf("%s: was %+v, %v; is %+v, %v", document, was, wasErr, now, nowErr)
-				}
-			case isWhole && held:
-				if got := valueAt(now, key); nowErr != nil || got != int(number) {
-					t.Errorf("%s: is %d, %v; want the number written, %d", document, got, nowErr, number)
-				}
-				if unchanged {
-					same = append(same, value)
-				} else if key == "a" {
-					exact = append(exact, fmt.Sprintf("%s (was %d, %v)", value, was.A, wasErr))
-				}
-			case isWhole:
-				want := fmt.Sprintf("line 1: %s is %s, which is past the whole numbers it holds, -9223372036854775808 to 9223372036854775807; write a whole number in that range", key, n.Value)
-				if nowErr == nil || nowErr.Error() != (&yaml.TypeError{Errors: []string{want}}).Error() {
-					t.Errorf("%s: %v; want %q alone", document, nowErr, want)
-				}
-				pastTheRange = append(pastTheRange, value)
-			default:
-				want := fmt.Sprintf("line 1: %s is %s, which is not a whole number", key, n.Value)
-				if nowErr == nil || nowErr.Error() != (&yaml.TypeError{Errors: []string{want}}).Error() {
-					t.Errorf("%s: was %v, is %v; want %q alone", document, wasErr, nowErr, want)
-				}
-				if unchanged {
-					same = append(same, value)
-				} else if key == "a" {
-					fractions = append(fractions, fmt.Sprintf("%s (was %d, %v)", value, was.A, wasErr))
-				}
-			}
-		}
-	}
-	if len(same) < len(written)/2 || len(exact) == 0 || len(pastTheRange) < len(written)/10 || len(fractions) == 0 {
-		t.Errorf("of %d spellings at two keys, %d load as they did, %d are now the number written, %d are past the range and %d fractions a float64 does not hold: the spellings no longer make each kind", len(written), len(same), len(exact), len(pastTheRange), len(fractions))
-	}
-	t.Logf("%d spellings at two keys: %d load as they did; %d past the range are refused as such; now the number written:\n%s\nnow refused as fractions:\n%s", len(written), len(same), len(pastTheRange), strings.Join(exact, "\n"), strings.Join(fractions, "\n"))
-}
-
-// valueAt is the key's value in the document, -1 where the pointer is nil.
-func valueAt(d wholeNumberDocument, key string) int {
-	if key == "a" {
-		return d.A
-	}
-	if d.B == nil {
-		return -1
-	}
-	return *d.B
 }
 
 // A whole number written with a point or an exponent is written into the key

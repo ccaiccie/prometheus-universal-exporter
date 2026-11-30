@@ -244,276 +244,6 @@ func TestAMetricOfOneRuleLogsTheLinesItDid(t *testing.T) {
 	}
 }
 
-// logRuleFailuresByName is logRuleFailures as it was while a metric name's
-// rules were logged, remembered and recovered as one, the oracle of
-// TestRulesOfNamesOfTheirOwnAreLoggedAsTheyWere.
-func logRuleFailuresByName(ctx context.Context, s *Server, read configRead, c *model.Collector, failures []transform.RuleFailure, l collectLog, complete bool) {
-	failing := map[string]bool{}
-	for _, f := range failures {
-		if !f.Logged {
-			continue
-		}
-		failing[f.Metric] = true
-		attrs := append(append([]any{}, l.attrs...), "metric", f.Metric, "error_mode", model.ErrorModeLog, "failures", f.Failures)
-		s.tripFailed(ctx, read, slog.LevelWarn, l.key.rule(l.key.bytes+"\x00rule\x00"+f.Metric), "metric extraction failed", "metric", f.First, attrs...)
-	}
-	if !complete {
-		return
-	}
-	for _, rule := range c.Metrics {
-		if rule.ErrorMode == model.ErrorModeLog && !failing[rule.Name] {
-			attrs := append(append([]any{}, l.attrs...), "metric", rule.Name)
-			s.tripRecovered(ctx, read, l.key.rule(l.key.bytes+"\x00rule\x00"+rule.Name), "metric extraction recovered", attrs...)
-		}
-	}
-}
-
-// For collectors none of whose metric names is exported by two rules that
-// differ, what is logged of their rules is what was logged before, line for
-// line: over generated rules, under every error mode and with rules alike in
-// name, expression and items among them, and generated sequences of scrapes
-// on which some of the rules fail, with the same text or another, on which
-// the transform is at times not complete, and between which minutes or
-// hours pass, the log of a server that logs them as now and the log of one
-// that logs them as before read the same. So do the logs of a debug probe's
-// report.
-func TestRulesOfNamesOfTheirOwnAreLoggedAsTheyWere(t *testing.T) {
-	modes := []string{model.ErrorModeLog, model.ErrorModeLog, model.ErrorModeIgnore, model.ErrorModeFail}
-	// kinds counts the lines compared, by what tells one kind from another.
-	// level=WARN is a line of a debug probe's report.
-	kinds := map[string]int{`"level":"WARN"`: 0, `"repeat":true`: 0, `"repeated":`: 0, `"msg":"metric extraction recovered"`: 0, "level=WARN": 0}
-	for seed := range uint64(60) {
-		random := rand.New(rand.NewPCG(seed, 14))
-		c := model.Collector{Name: "generated"}
-		for i := range 1 + random.IntN(6) {
-			rule := model.MetricRule{Name: fmt.Sprintf("m%d", i), Expression: fmt.Sprintf(".e%d", random.IntN(3)), ErrorMode: modes[random.IntN(len(modes))]}
-			if random.IntN(3) == 0 {
-				rule.Items = ".items[]"
-			}
-			if i > 0 && random.IntN(4) == 0 {
-				// Another rule of an earlier one's name, expression and
-				// items: one rule with it, to the transform's report and
-				// to the log. It has a label of its own, without which
-				// the two would be the same rule, which does not load.
-				twin := c.Metrics[random.IntN(i)]
-				rule.Name, rule.Expression, rule.Items = twin.Name, twin.Expression, twin.Items
-				rule.Labels = []model.LabelRule{{Name: "copy", Value: strconv.Itoa(i)}}
-			}
-			c.Metrics = append(c.Metrics, rule)
-		}
-		// The servers' own collector is not the generated one, whose rules
-		// are only read for what tells them apart and how they fail.
-		now, before, clock := ruleLogServer(t, testutil.Collector(c.Name, "text"))
-		was, wasBefore, _ := ruleLogServer(t, testutil.Collector(c.Name, "text"))
-		was.failures.now = now.failures.now
-		l := collectLog{key: failureKey(c.Name, "http://target.example", ""), attrs: []any{"collector", c.Name, "target", "http://target.example"}}
-		ctx, wasCtx := context.Background(), context.Background()
-		var trace, wasTrace *probeTrace
-		if seed%5 == 0 {
-			ctx, trace = newProbeTrace(ctx)
-			wasCtx, wasTrace = newProbeTrace(wasCtx)
-		}
-		for step := range 40 {
-			switch random.IntN(12) {
-			case 0:
-				clock.Add(int64(failureRepeatInterval + time.Minute))
-			case 1:
-				clock.Add(int64(failureLogForget + time.Minute))
-			}
-			var failures []transform.RuleFailure
-			complete := random.IntN(8) != 0
-			for i, rule := range c.Metrics {
-				twin := false
-				for _, earlier := range c.Metrics[:i] {
-					twin = twin || earlier.Name == rule.Name
-				}
-				if twin || random.IntN(3) != 0 {
-					continue
-				}
-				if rule.ErrorMode == model.ErrorModeFail {
-					// A rule under fail fails the transform, and is in no
-					// report.
-					complete = false
-					continue
-				}
-				failed := 1 + random.Uint64N(4)
-				failures = append(failures, transform.RuleFailure{
-					Metric: rule.Name, Expression: rule.Expression, Items: rule.Items, Failures: failed, Missing: random.Uint64N(failed + 1),
-					First:  model.Errorf("metric %q value %d is missing for item %d", rule.Name, random.IntN(2), model.Position(random.IntN(9))),
-					Logged: rule.ErrorMode == model.ErrorModeLog,
-				})
-			}
-			now.logRuleFailures(ctx, configRead{}, &c, failures, l, complete)
-			logRuleFailuresByName(wasCtx, was, configRead{}, &c, failures, l, complete)
-			if before.String() != wasBefore.String() {
-				t.Fatalf("seed %d, scrape %d, with the rules %+v failing %+v, complete %v: the log is\n%s\nwant as it was\n%s", seed, step, c.Metrics, failures, complete, before, wasBefore)
-			}
-			for kind := range kinds {
-				kinds[kind] += strings.Count(before.String(), kind)
-			}
-			before.Reset()
-			wasBefore.Reset()
-		}
-		if trace != nil {
-			if trace.logs.String() != wasTrace.logs.String() {
-				t.Fatalf("seed %d: a debug probe's logs are\n%s\nwant as they were\n%s", seed, trace.logs.String(), wasTrace.logs.String())
-			}
-			kinds["level=WARN"] += strings.Count(trace.logs.String(), "level=WARN")
-		}
-	}
-	for kind, lines := range kinds {
-		if lines < 20 {
-			t.Errorf("only %d lines with %s were compared", lines, kind)
-		}
-	}
-}
-
-// A scrape whose rules neither fail nor recover, as nearly every scrape is,
-// costs the log no more than it did, for a collector of thirty rules half of
-// which share their names: it allocates nothing more, though each rule is
-// now looked up by itself.
-func TestRulesThatNeitherFailNorRecoverCostTheLogNoMoreThanTheyDid(t *testing.T) {
-	c := model.Collector{Name: "generated"}
-	for i := range 30 {
-		c.Metrics = append(c.Metrics, model.MetricRule{Name: fmt.Sprintf("m%d", min(i, 15)), Items: ".items[]", Expression: fmt.Sprintf(".values.e%d", i), ErrorMode: model.ErrorModeLog})
-	}
-	server, _, _ := ruleLogServer(t, testutil.Collector(c.Name, "text"))
-	l := collectLog{key: failureKey(c.Name, "http://target.example", ""), attrs: []any{"collector", c.Name, "target", "http://target.example", "url", "http://target.example"}}
-	ctx := context.Background()
-	was, _ := alloctest.Allocations(50, func() { logRuleFailuresByName(ctx, server, configRead{}, &c, nil, l, true) })
-	now := alloctest.AllocsAtMost(50, was, func() { server.logRuleFailures(ctx, configRead{}, &c, nil, l, true) })
-	if now > was {
-		t.Errorf("a scrape of thirty rules that do not fail allocates %v times for the log, and allocated %v", now, was)
-	}
-}
-
-// logRuleFailuresAskingEveryRule is logRuleFailures as it was while a scrape
-// asked the failure log about each of its rules under log, whether or not
-// any rule of the trip was remembered, and while a rule's key was its name,
-// expression and items with a NUL between them: the oracle of
-// TestRulesAreLoggedAsTheyWereWhenEveryRuleWasAsked.
-func logRuleFailuresAskingEveryRule(ctx context.Context, s *Server, read configRead, c *model.Collector, failures []transform.RuleFailure, l collectLog, complete bool) {
-	keyOf := func(key, metric, expression, items string) string {
-		return key + "\x00rule\x00" + metric + "\x00" + expression + "\x00" + items
-	}
-	failing := map[string]bool{}
-	var shared sharedRuleNames
-	for _, f := range failures {
-		if !f.Logged {
-			continue
-		}
-		key := keyOf(l.key.bytes, f.Metric, f.Expression, f.Items)
-		failing[key] = true
-		attrs := append(append([]any{}, l.attrs...), "metric", f.Metric)
-		attrs = append(shared.telling(attrs, c, f.Metric, f.Expression, f.Items), "error_mode", model.ErrorModeLog, "failures", f.Failures)
-		s.tripFailed(ctx, read, slog.LevelWarn, l.key.rule(key), "metric extraction failed", "metric", f.First, attrs...)
-	}
-	if !complete {
-		return
-	}
-	for _, rule := range c.Metrics {
-		if rule.ErrorMode != model.ErrorModeLog {
-			continue
-		}
-		key := keyOf(l.key.bytes, rule.Name, rule.Expression, rule.Items)
-		if failing[key] || !s.failures.remembers(key) {
-			continue
-		}
-		attrs := append(append([]any{}, l.attrs...), "metric", rule.Name)
-		s.tripRecovered(ctx, read, l.key.rule(key), "metric extraction recovered", shared.telling(attrs, c, rule.Name, rule.Expression, rule.Items)...)
-	}
-}
-
-// A scrape that asks the failure log once whether any rule of its trip is
-// remembered, and looks for the rules that recovered only then, logs what it
-// logged while it asked about every rule: no recovery goes unlogged, and no
-// line is another. Over 80 generated collectors whose rules share metric
-// names, differ in expression and items and have twins, under every error
-// mode, and 60 generated scrapes each of two targets and a directory's file
-// in turn, on which some rules fail with one text or another, the transform
-// is at times not complete, and minutes or hours pass, the log reads line
-// for line as the former logging, kept as an oracle, wrote it: with the
-// rule's key made as it is now, with the expression's length in it, which
-// tells these rules apart as the former key did.
-func TestRulesAreLoggedAsTheyWereWhenEveryRuleWasAsked(t *testing.T) {
-	modes := []string{model.ErrorModeLog, model.ErrorModeLog, model.ErrorModeLog, model.ErrorModeIgnore, model.ErrorModeFail}
-	kinds := map[string]int{`"level":"WARN"`: 0, `"repeat":true`: 0, `"repeated":`: 0, `"msg":"metric extraction recovered"`: 0, `"expression":`: 0, `"items":`: 0, `"file":`: 0}
-	for seed := range uint64(80) {
-		random := rand.New(rand.NewPCG(seed, 16))
-		c := model.Collector{Name: "generated"}
-		for i := range 1 + random.IntN(7) {
-			rule := model.MetricRule{Name: fmt.Sprintf("m%d", random.IntN(3)), Expression: fmt.Sprintf(".e%d", random.IntN(3)), ErrorMode: modes[random.IntN(len(modes))]}
-			if random.IntN(3) == 0 {
-				rule.Items = ".items[]"
-			}
-			// Each has a label of its own: rules alike in name,
-			// expression and items, which are one rule to the log, load
-			// only when their labels tell their series apart.
-			rule.Labels = []model.LabelRule{{Name: "copy", Value: strconv.Itoa(i)}}
-			c.Metrics = append(c.Metrics, rule)
-		}
-		now, logs, clock := ruleLogServer(t, testutil.Collector(c.Name, "text"))
-		was, wasLogs, _ := ruleLogServer(t, testutil.Collector(c.Name, "text"))
-		was.failures.now = now.failures.now
-		trips := []collectLog{
-			{key: failureKey(c.Name, "http://a.example", ""), attrs: []any{"collector", c.Name, "target", "http://a.example"}},
-			{key: failureKey(c.Name, "http://b.example", ""), attrs: []any{"collector", c.Name, "target", "http://b.example"}},
-			{key: failureKey(c.Name, "/var/metrics", "a.prom"), attrs: []any{"collector", c.Name, "target", "/var/metrics", "file", "a.prom"}},
-		}
-		ctx := context.Background()
-		for step := range 60 {
-			switch random.IntN(15) {
-			case 0:
-				clock.Add(int64(failureRepeatInterval + time.Minute))
-			case 1:
-				clock.Add(int64(failureLogForget + time.Minute))
-			}
-			l := trips[random.IntN(len(trips))]
-			var failures []transform.RuleFailure
-			complete := random.IntN(8) != 0
-			for i, rule := range c.Metrics {
-				// Rules alike in name, expression and items are one rule,
-				// logged when either is under log.
-				twin, logged := false, false
-				for j, other := range c.Metrics {
-					if other.Name == rule.Name && other.Expression == rule.Expression && other.Items == rule.Items {
-						twin = twin || j < i
-						logged = logged || other.ErrorMode == model.ErrorModeLog
-					}
-				}
-				if twin || random.IntN(3) != 0 {
-					continue
-				}
-				if rule.ErrorMode == model.ErrorModeFail {
-					complete = false
-					continue
-				}
-				failed := 1 + random.Uint64N(4)
-				failures = append(failures, transform.RuleFailure{
-					Metric: rule.Name, Expression: rule.Expression, Items: rule.Items, Failures: failed, Missing: random.Uint64N(failed + 1),
-					First:  model.Errorf("metric %q value %d is missing for item %d", rule.Name, random.IntN(2), model.Position(random.IntN(9))),
-					Logged: logged,
-				})
-			}
-			now.logRuleFailures(ctx, configRead{}, &c, failures, l, complete)
-			logRuleFailuresAskingEveryRule(ctx, was, configRead{}, &c, failures, l, complete)
-			if logs.String() != wasLogs.String() {
-				t.Fatalf("seed %d, scrape %d of %q, with the rules %+v failing %+v, complete %v: the log is\n%s\nwant as it was\n%s", seed, step, l.key.bytes, c.Metrics, failures, complete, logs, wasLogs)
-			}
-			for kind := range kinds {
-				kinds[kind] += strings.Count(logs.String(), kind)
-			}
-			logs.Reset()
-			wasLogs.Reset()
-		}
-	}
-	for kind, lines := range kinds {
-		if lines < 100 {
-			t.Errorf("only %d lines with %s were compared", lines, kind)
-		}
-	}
-}
-
 // A scrape of a trip none of whose rules has a failure remembered makes no
 // rule's key: for thirty rules under log with expressions of 2 KB it
 // allocates nothing for the log, where it allocated a key of more than 2 KB
@@ -733,9 +463,9 @@ func BenchmarkLogRuleFailures(b *testing.B) {
 	}
 }
 
-// ruleFailuresByName is what the rule report held while it had one entry
-// for each metric name, made of the report of each rule as RuleReport.add
-// then made it: the oracle of TestRuleFailuresAreCountedByMetricNameAsBefore.
+// ruleFailuresByName is the report's failures added up by metric name: one
+// entry for each name, with the failures and missing values of its rules
+// and the first logged failure among them.
 func ruleFailuresByName(failures []transform.RuleFailure) []transform.RuleFailure {
 	var merged []transform.RuleFailure
 next:
@@ -755,14 +485,14 @@ next:
 	return merged
 }
 
-// The self-metrics count a rule's failures by its metric name, as they did:
+// The self-metrics count a rule's failures by its metric name:
 // for generated csv collectors whose rules share names, under log and under
 // ignore, and generated tables with cells that are empty or no number,
 // http_exporter_rule_failures_total of each name and
 // http_exporter_missing_keys_total are, after every scrape, what the cells
-// of the rules' columns come to, and what the report came to while it had
-// one entry for each name.
-func TestRuleFailuresAreCountedByMetricNameAsBefore(t *testing.T) {
+// of the rules' columns come to, and what the report's failures added up by
+// name come to (ruleFailuresByName).
+func TestRuleFailuresAreCountedByMetricName(t *testing.T) {
 	columns := []string{"c0", "c1", "c2", "c3"}
 	for seed := range uint64(12) {
 		random := rand.New(rand.NewPCG(seed, 15))

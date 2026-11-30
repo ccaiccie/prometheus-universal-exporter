@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -29,46 +28,6 @@ func sameRuleSaid(collector string, first, second int, rule model.MetricRule) st
 		of = fmt.Sprintf("of the metrics that match %q", rule.Expression)
 	}
 	return fmt.Sprintf("collector %q metrics rule %d and rule %d are the same rule %s: %s", collector, first+1, second+1, of, sameRuleAdvice)
-}
-
-// theSameRule says whether two rules of the collector are the same rule,
-// by the book, written apart from checkRulesDiffer: alike in name,
-// expression, items, time_format and value_map, and with the same labels,
-// which is the same values or expressions under each label name, in the
-// order they are written under that name; and, for a prometheus rule one of
-// whose labels reads a label the rule sets under another name, the same
-// labels in the order they are written. Two python rules never are.
-func theSameRule(x *model.Collector, a, b model.MetricRule) bool {
-	if x.Transform.Type == "python" || a.Name != b.Name || a.Expression != b.Expression || a.Items != b.Items || a.TimeFormat != b.TimeFormat || len(a.ValueMap) != len(b.ValueMap) {
-		return false
-	}
-	for text, value := range a.ValueMap {
-		if other, mapped := b.ValueMap[text]; !mapped || other != value {
-			return false
-		}
-	}
-	type written struct{ name, value, expression string }
-	byName := func(rule model.MetricRule) (map[string][]written, []written) {
-		labels, list := map[string][]written{}, []written{}
-		for _, label := range rule.Labels {
-			labels[label.Name] = append(labels[label.Name], written{label.Name, label.Value, label.Expression})
-			list = append(list, written{label.Name, label.Value, label.Expression})
-		}
-		return labels, list
-	}
-	labelsA, listA := byName(a)
-	labelsB, listB := byName(b)
-	if !reflect.DeepEqual(labelsA, labelsB) {
-		return false
-	}
-	if x.Transform.Type == "prometheus" {
-		for _, label := range a.Labels {
-			if _, sets := labelsA[label.Expression]; sets && label.Expression != "" && label.Expression != label.Name {
-				return reflect.DeepEqual(listA, listB)
-			}
-		}
-	}
-	return true
 }
 
 // seriesOf is what a scrape makes of a body with the collector's rules, as

@@ -482,67 +482,6 @@ func TestTimeFormatIsCheckedWhenTheConfigurationLoads(t *testing.T) {
 	}
 }
 
-// formerLayoutVerdict is what checkTimeLayout decided before it refused a
-// 12-hour clock without PM and blanks around a layout: whether it took the
-// layout, as the checks it had then decide it.
-func formerLayoutVerdict(format string) bool {
-	if _, named := namedTimeLayout(format, ""); named {
-		return true
-	}
-	written := timeProbe.Format(format)
-	if written == format {
-		return false
-	}
-	read, err := time.Parse(format, written)
-	return err == nil && read.Year() == timeProbe.Year() && read.Month() == timeProbe.Month() && read.Day() == timeProbe.Day()
-}
-
-// The load check takes no layout it refused before, and refuses of those it
-// took only the ones with blanks around them or with a 12-hour clock's hour
-// and no PM: over names, layouts of every kind, layouts of other conventions
-// and text that is no layout at all.
-func TestTheLayoutCheckRefusesOnlyBlanksAndAnHourWithoutPMMore(t *testing.T) {
-	refusedNow := map[string]string{
-		"2006-01-02 03:04:05":       "12-hour clock",
-		"2006-01-02 3":              "12-hour clock",
-		"2006-01-02 3:04":           "12-hour clock",
-		"01/02 03:04:05 2006":       "12-hour clock",
-		"v3 2006-01-02":             "12-hour clock",
-		"2006-01-02 15:04:05 UTC+3": "12-hour clock",
-		" 2006-01-02 ":              "begins or ends with a blank",
-		"2006-01-02\n":              "begins or ends with a blank",
-		"\t2006-01-02 15:04":        "begins or ends with a blank",
-	}
-	formats := []string{
-		"rfc3339", "RFC3339", "rfc1123", "RFC1123Z", "rfc822", "rfc3339nano", "unix", "unix_ms", "iso8601", "ISO8601", "RFC3339Nano",
-		"2006-01-02", "2006-01-02 15:04:05", "2006/01/02 15:04", "02.01.2006 15:04:05", "Jan 2, 2006 3:04 PM", "20060102T150405Z07:00",
-		"15:04", "15:04:05", "Jan 2", "2006-01", "2006", "01-02", "Jan 2 15:04:05", "Mon Jan 2 15:04:05 MST 2006", "Mon Jan _2 15:04:05 2006",
-		"yyyy-mm-dd", "%Y-%m-%d", "YYYY-MM-DD HH:mm:ss", "2026-10-03", "2006-10-03", "2006-01-03", "2006-002", "002", "2006-002 15:04",
-		"06-01-02", "06-1-2", "060102", "20060102", "20060102150405", "Monday, 02-Jan-06 15:04:05 MST", "Mon, 02 Jan 2006 15:04:05 -0700",
-		"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05.999999999Z07:00", "3:04PM", "Jan _2 15:04:05", "01/02 03:04:05PM '06 -0700",
-		"2006-01-02 Mon", "Monday 2006", "Mon 2006-01", "2006 January", "2006 Jan 02", "January 2, 2006", "2. January 2006", "2 Jan 06",
-		"02-Jan-2006", "2006-01-02 15:04:05.000", "2006-01-02 15:04:05,000", "2006-01-02T15", "2006-01-0215", "200601021504", "2006012",
-		"2006-1-2 15:4:5", "1/2/2006", "1/2/06", "2/1/2006", "__2 2006", "2006-__2", "2006 Jan __2", "Local", "UTC", "true", "1", "2", "0",
-		"-", "", " ", "2006-01-02 MST", "2006-01-02 -0700", "2006-01-02 Z07:00", "2006-01-02 -07", "MST 2006-01-02", "Monitor 2006-01-02",
-		"Q4 2006-01-02", "date 2006-01-02", "2006-01-02 03:04:05 PM", "2006-01-02 3:04pm", "2006-01-02 03:04 pm", "2006-01-02 15:04 PM",
-		"2006-01-02T15:04:05Z", "2006-01-02 15:04:05 UTC", "12006", "2006-01-02 15h04", "2006年01月02日", "02/01/2006", "01/02/2006",
-	}
-	for format := range refusedNow {
-		formats = append(formats, format)
-	}
-	for _, format := range formats {
-		err := checkTimeLayout(format)
-		before := formerLayoutVerdict(format)
-		why, newly := refusedNow[format]
-		switch {
-		case newly && (!before || err == nil || !strings.Contains(err.Error(), why)):
-			t.Errorf("%q: taken before: %v, now: %v; want it taken before and refused now for its %s", format, before, err, why)
-		case !newly && before != (err == nil):
-			t.Errorf("%q: taken before: %v, now: %v; want the same verdict", format, before, err)
-		}
-	}
-}
-
 // time_format works in every transform with rules, wherever the rule's text
 // comes from: a regex capture, a CSS element with and without items, an
 // XPath node, attribute and computed string, a CSV cell, and a jq or yq

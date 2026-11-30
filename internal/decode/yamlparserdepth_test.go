@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -36,27 +35,6 @@ const yamlTooDeepText = "yaml: the document is nested more than 10000 deep, coun
 func yamlLibraryRefusal(body []byte) error {
 	var root yaml.Node
 	return yaml.NewDecoder(bytes.NewReader(body)).Decode(&root)
-}
-
-// yamlParserDepthText is the library's refusal of a document for its depth,
-// in the forms it writes it: after the line, or after none.
-var yamlParserDepthText = regexp.MustCompile(`^yaml: (line [0-9]+: )?exceeded max depth of 10000$`)
-
-// yamlDepthRefusalNow is an error of the decoder as it was, as it reads
-// now: the parser's refusal of a document for its depth in the exporter's
-// words, after the line the parser named, recognised without the line; and
-// any other error itself. It is the oracle's part of this change for the
-// tests that compare the decoder with what it was (yamlcut_test.go,
-// yamlproblems_test.go).
-func yamlDepthRefusalNow(was error) error {
-	if was == nil {
-		return nil
-	}
-	found := yamlParserDepthText.FindStringSubmatch(was.Error())
-	if found == nil {
-		return was
-	}
-	return model.SameFailureAs(errors.New("yaml: "+found[1]+strings.TrimPrefix(yamlTooDeepText, "yaml: ")), yamlTooDeepText)
 }
 
 // A document nested 10,001 deep is refused with one message whichever of

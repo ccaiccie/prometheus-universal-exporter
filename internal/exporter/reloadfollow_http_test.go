@@ -363,17 +363,12 @@ func targetNamed(targets []model.StaticTarget, name string) *model.StaticTarget 
 	return nil
 }
 
-// formerPublishes is whether publishStaticResult published a scrape's result
-// before it asked what the scrape read: whenever a target of the name was in
-// force.
-func formerPublishes(server *Server, name string) bool { return server.staticTargetInForce(name) }
-
 // A scrape made with the configuration and the static target file in force
-// publishes exactly when it did: over every file of the sequences above
-// followed after another, a scrape of each of its targets, read as it is in
-// force, is published, as it was while a target of its name was in force, and
-// one of a target the file lacks is not.
-func TestAScrapeOfTheTargetsInForcePublishesAsItDid(t *testing.T) {
+// is published exactly when a target of its name is in force: over every
+// file of the sequences above followed after another, a scrape of each of
+// its targets, read as it is in force, is published, and one of a target
+// the file lacks is not.
+func TestAScrapeOfTheTargetsInForceIsPublished(t *testing.T) {
 	testutil.CaptureLogs(t)
 	target := testutil.Serving(t, "text/plain", "value=42\n")
 	one := model.StaticTarget{Name: "one", Collector: "kept", Target: target.URL, Interval: model.Duration(time.Minute)}
@@ -396,8 +391,8 @@ func TestAScrapeOfTheTargetsInForcePublishesAsItDid(t *testing.T) {
 					delete(server.staticResults, scraped.Name)
 					server.staticMu.Unlock()
 					server.scrapeTargetSince(context.Background(), cfg, generation, scraped)
-					if got, want := len(publishedOf(server, scraped.Name)) > 0, formerPublishes(server, scraped.Name); got != want {
-						t.Fatalf("files %d then %d: the scrape of %s with what is in force is published %v, want %v as before", first, second, scraped.Name, got, want)
+					if got, want := len(publishedOf(server, scraped.Name)) > 0, server.staticTargetInForce(scraped.Name); got != want {
+						t.Fatalf("files %d then %d: the scrape of %s with what is in force is published %v, want %v", first, second, scraped.Name, got, want)
 					}
 				}
 			}

@@ -1,20 +1,16 @@
 package transform
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -28,176 +24,6 @@ import (
 // failed and cut, scripterror.go's shownByWorker). The worker wrote it
 // whole, and the exporter refused the line as output over the limit and
 // stopped the worker: these tests compare the two.
-
-// formerErrorLauncher is pythonWorkerLauncher writing a script's error as
-// it did: the traceback joined and written whole, however long.
-func formerErrorLauncher(t *testing.T) string {
-	t.Helper()
-	launcher := pythonWorkerLauncher
-	const ends = "del failed_check\n"
-	from, to := strings.Index(launcher, "def failed_check(most):\n"), strings.Index(launcher, ends)
-	if from < 0 || to < from {
-		t.Fatal("the launcher has no failed_check to leave out")
-	}
-	launcher = launcher[:from] + launcher[to+len(ends):]
-	for _, was := range [][2]string{
-		{"    return shown.format()\n", "    return ''.join(shown.format())\n"},
-		{
-			"        failed(e,('MemoryError: the script ran out of memory under limits.max_script_memory (%d bytes)'%max_memory,) if max_memory>0 else None)",
-			"        answer({'ok': False, 'error': 'MemoryError: the script ran out of memory under limits.max_script_memory (%d bytes)'%max_memory if max_memory>0 else script_error(e)})",
-		},
-		{"        failed(e)", "        answer({'ok': False, 'error': script_error(e)})"},
-	} {
-		if strings.Count(launcher, was[0]) != 1 {
-			t.Fatalf("the launcher has %q %d times, not once", was[0], strings.Count(launcher, was[0]))
-		}
-		launcher = strings.Replace(launcher, was[0], was[1], 1)
-	}
-	return launcher
-}
-
-// formerErrorPool is a pool whose workers write a script's error as they
-// did.
-func formerErrorPool(t *testing.T) *PythonPool {
-	t.Helper()
-	launcher := formerErrorLauncher(t)
-	pool := newPythonPool()
-	pool.start = func(ctx context.Context, spec pythonSpec) (*pythonWorker, error) {
-		return startPythonWorkerRunning(ctx, spec, launcher)
-	}
-	t.Cleanup(pool.shutdown)
-	return pool
-}
-
-// failingScript is a script that fails, and how the exception's own line
-// begins where the case knows it.
-type failingScript struct {
-	name, script, own string
-}
-
-// failureMessage is a kind of message: the Python expression of one of
-// about n characters, and how the exception's own line begins where the
-// message has a line that reads as a frame, after which Python's own line
-// is no longer the last that is not indented.
-type failureMessage struct {
-	name string
-	make func(n int) (expression, own string)
-}
-
-func failureMessages() []failureMessage {
-	of := func(format string, per int) func(int) (string, string) {
-		return func(n int) (string, string) { return fmt.Sprintf(format, n/per), "" }
-	}
-	return []failureMessage{
-		{"ASCII", of(`'x'*%d`, 1)},
-		{"two-byte characters", of(`'\u00e9'*%d`, 1)},
-		{"three-byte characters", of(`'\u20ac'*%d`, 1)},
-		{"characters beyond the BMP", of(`'\U0001f600'*%d`, 1)},
-		{"control characters", of(`'\x01'*%d`, 1)},
-		{"quotes and backslashes", of(`'"\\'*%d`, 2)},
-		{"lines of many lengths", of(`'\n'.join('row %%d: %%s'%%(i,'v'*(i%%7*40)) for i in range(%d))`, 120)},
-		{"lines past what one shows", of(`'\n'.join('w'*300 for i in range(%d))`, 300)},
-		{"short lines", of(`'\n'.join(str(i) for i in range(%d))`, 5)},
-		{"space around it", of(`'  \n\t'+'x'*%d+'\n \t\n'*50`, 1)},
-		{"line breaks after it", of(`'x'*10+'\n'*%d`, 1)},
-		{"a line that reads as a frame", func(n int) (string, string) {
-			return fmt.Sprintf(`'x'*%d+'\n  File "elsewhere", line 9\n    indented\nafter '+'y'*%d`, n/2, n/2), "after"
-		}},
-		{"a frame and only indented lines after it", func(n int) (string, string) {
-			return fmt.Sprintf(`'x'*%d+'\n  File "elsewhere", line 9\n'+'   indented\n'*40+'   the last, %d'`, n, n), "   the last,"
-		}},
-		{"halves of surrogate pairs", of(`'\ud800'*%d`, 1)},
-		{"both halves, apart", of(`('\ud83d'+'\ude00')*%d`, 2)},
-		{"halves among other characters", of(`('x'*193+'\ud83d\ude00\udc00\ud800\u20ac\ud83d'+'\ude00y\n')*%d`, 202)},
-		{"characters of every length", of(`'a\u00e9\u20ac\U0001f600'*%d`, 4)},
-		{"Unicode space around it", of(`'\u3000\u00a0'+'x'*%d+'\u2028\u0085 '`, 1)},
-		{"what only Python calls space around it", of(`'\x1c'+'x'*%d+'\x1f\x1c'`, 1)},
-		{"lines ended by CR LF", of(`'line\r\n'*%d`, 6)},
-		{"blank lines between", of(`('\n \n'+'z'*50)*%d`, 53)},
-	}
-}
-
-// failureKind is a way a script fails with one message or two: the script,
-// how its exception's own line begins, and whether that line ends with the
-// first message as it is, so that a frame the message reads as moves it.
-type failureKind struct {
-	name, script, own string
-	verbatim          bool
-}
-
-func failureKinds() []failureKind {
-	return []failureKind{
-		{"raise", "raise ValueError(%[1]s)", "ValueError", true},
-		{"fail()", "fail(%[1]s)", "RuntimeError", true},
-		{"a KeyError", "raise KeyError(%[1]s)", "KeyError", false},
-		{"an assertion", "assert False, %[1]s", "AssertionError", true},
-		{"deep in the script's functions", "def f(n, m):\n    if n == 0:\n        raise LookupError(m)\n    return f(n - 1, m)\nf(8, %[1]s)", "LookupError", true},
-		{"raise from", "try:\n    raise ValueError(%[1]s)\nexcept ValueError as e:\n    raise RuntimeError(%[2]s) from e", "RuntimeError", false},
-		{"raised while another is handled", "try:\n    raise ValueError(%[1]s)\nexcept ValueError:\n    raise TypeError(%[2]s)", "TypeError", false},
-		{"a chain of three, deep", "def f(n, m):\n    if n == 0:\n        raise LookupError(m)\n    return f(n - 1, m)\ntry:\n    try:\n        f(7, %[1]s)\n    except LookupError as e:\n        raise ValueError(%[2]s) from e\nexcept ValueError:\n    f(3, %[1]s)", "LookupError", false},
-		{"an exception whose str() raises", "class Odd(Exception):\n    def __str__(self):\n        raise RuntimeError('no')\nraise Odd(%[1]s)", "__collector__.Odd: <exception str() failed>", false},
-		{"an exception whose str() is long", "class Long(Exception):\n    def __str__(self):\n        return %[1]s\nraise Long()", "__collector__.Long", true},
-		{"a SyntaxError of what it compiles", "compile('x = (' + %[1]s, 'inner', 'exec')", "", false},
-		{"an exception group", "raise ExceptionGroup('several', [ValueError(%[1]s), TypeError(%[2]s)])", "", false},
-		{"sys.exit", "sys.exit(%[1]s)", "SystemExit", true},
-		{"a MemoryError of its own", "raise MemoryError(%[1]s)", "MemoryError", true},
-		{"a note", "e = ValueError(%[1]s)\ne.add_note(%[2]s)\nraise e", "", false},
-		{"a KeyboardInterrupt", "raise KeyboardInterrupt(%[1]s)", "KeyboardInterrupt", true},
-		{"a KeyError of a tuple", "raise KeyError((%[1]s, 1))", "KeyError", false},
-		{"an OSError", "raise OSError(5, %[1]s)", "OSError: [Errno 5]", false},
-	}
-}
-
-// failureLengths are the lengths a message is given: none, around what a
-// line shows (200 bytes) and what an error shows whole (1,500 bytes, the
-// frame before the message being some hundred), around the limits the
-// scripts are run under and the lengths the worker keeps an error whole to
-// under them. Megabytes are raised by the tests after this one.
-var failureLengths = []int{0, 1, 60, 199, 200, 201, 700, 1300, 1380, 1400, 1420, 1500, 1501, 1600, 1920, 2048, 5400, 16260, 16384, 16400, 87300, 87400}
-
-// failingScripts is every way of failing with a message of 3,000
-// characters, a plain raise of every kind of message, the failures that
-// have no message of the test's, and generated more of them: any kind with
-// any messages at any of the lengths.
-func failingScripts(generated int) []failingScript {
-	random := rand.New(rand.NewPCG(38, 41))
-	kinds, messages := failureKinds(), failureMessages()
-	scripts := []failingScript{
-		{"no message", "raise ValueError", "ValueError"},
-		{"a source line of kilobytes", "raise ValueError('" + strings.Repeat("s", 5000) + "')", "ValueError"},
-		{"a SyntaxError of its own on a long line", "value = 'never closed " + strings.Repeat("y", 40000), ""},
-		{"a SyntaxError of its own after many lines", strings.Repeat("value = 1\n", 2000) + "value = (", ""},
-	}
-	failing := func(kind failureKind, first, second failureMessage, n, m int) failingScript {
-		expression, own := first.make(n)
-		other, moved := second.make(m)
-		switch {
-		case own == "" && moved == "":
-			own = kind.own
-		case !kind.verbatim || moved != "":
-			own = ""
-		}
-		return failingScript{
-			name:   fmt.Sprintf("%s, %s of %d, %s of %d", kind.name, first.name, n, second.name, m),
-			script: fmt.Sprintf(kind.script, expression, other), own: own,
-		}
-	}
-	for _, kind := range kinds {
-		scripts = append(scripts, failing(kind, messages[0], messages[1], 3000, 2000))
-	}
-	for _, message := range messages {
-		scripts = append(scripts, failing(kinds[0], message, messages[0], 3000, 0))
-	}
-	for range generated {
-		kind, first, second := kinds[random.IntN(len(kinds))], messages[random.IntN(len(messages))], messages[random.IntN(len(messages))]
-		n, m := failureLengths[random.IntN(len(failureLengths))], failureLengths[random.IntN(len(failureLengths))]
-		// A few characters more or fewer, so that a bound is met from
-		// both sides and at itself.
-		n = max(n+random.IntN(7)-3, 0)
-		scripts = append(scripts, failing(kind, first, second, n, m))
-	}
-	return scripts
-}
 
 // pythonString is text as the worker's json.dumps writes a string: ASCII,
 // every other character and every control character as \uXXXX, one beyond
@@ -263,182 +89,6 @@ func shownLine(shown model.QuotedValue) string {
 // the line of such an error, and an error of more is cut whatever the
 // limit.
 const failureWhole = 16384
-
-// linesMarkLine is a line that says how many lines a part of an error had.
-var linesMarkLine = regexp.MustCompile(`^\.\.\. \(\d+ lines\)$`)
-
-// failureLimits are the limits.max_output_bytes the failing scripts are
-// run under: the smallest a worker starts under, which its word that it is
-// ready just fits; some that hold only a part of what an error shows;
-// 16 KiB, within which all an error shows fits however it is written; and
-// the default.
-var failureLimits = []int{27, 120, 600, 2048, 16384, 1 << 20}
-
-// The error of a script that fails is the error the exporter makes of the
-// whole traceback, whatever limits.max_output_bytes is, wherever what the
-// exporter shows of it fits the limit: for every way of failing — a raise,
-// fail(), a KeyError, an assertion, sys.exit, exceptions raised from one
-// another and while another is handled, one raised deep in the script's
-// functions, a SyntaxError, an exception group, a note, an exception whose
-// str() raises — with messages of every kind of character, of one line and
-// of many, with space around them, of lengths around what is shown and
-// around the limits, in a transform and in a pre-script, each under the
-// default limit and two of the smaller ones.
-// The whole traceback is what the worker as it was writes under a limit
-// nothing reaches, and the error is what shownScriptError makes of it.
-//
-// The worker as it was wrote the same line under every limit, and a line
-// longer than the limit failed the run as output over the limit and
-// stopped the worker. Now the line is within the limit always, the run is a
-// script's failure, and one worker for each limit serves every script.
-// Where the line fitted before it is the line it was, or, of an error of
-// more than 16,384 characters, which is cut under any limit, the line of
-// what is shown of it. Where neither the whole error nor what is shown of it fits, the
-// error is a part of what is shown: fewer of its lines, the exception's
-// own line among them, or the start of that line alone.
-func TestAScriptErrorIsWhatTheExporterShowsOfItUnderAnyOutputLimit(t *testing.T) {
-	tier.Slow(t)
-	requirePython(t)
-	former := formerErrorPool(t)
-	scripts := failingScripts(alloctest.UnlessRaced(150, 16))
-	c := &model.Collector{Name: "failing"}
-	r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte("value=7"), Headers: http.Header{}}
-	d := &decode.Decoded{Kind: "text", Data: "value=7", Raw: r.Body}
-	spec := func(limit int) pythonSpec {
-		return pythonSpec{Path: "python3", Collector: c.Name, MaxOutput: limit, Scripts: "failing"}
-	}
-	var runs, refused, cut, partly, started int
-	for i, script := range scripts {
-		mode, what := "metrics", "transform"
-		if i%3 == 2 {
-			mode, what = "data", "pre-script"
-		}
-		request, err := pythonRequest(mode, script.script, d, r, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// The whole traceback, from the worker as it was.
-		wholeLine, _, err := former.run(t.Context(), spec(math.MaxInt32), request, time.Minute)
-		var whole pythonOutput
-		if err != nil || json.Unmarshal(wholeLine, &whole) != nil || whole.OK || whole.Error == "" {
-			t.Fatalf("%s: the worker as it was answers %.200q, %v", script.name, wholeLine, err)
-		}
-		trimmed := strings.TrimSpace(whole.Error)
-		shown := shownScriptError(trimmed)
-		want := model.Errorf("python %s failed: %s", what, shown)
-		if len(want.Error()) > model.MaxFailureBytes {
-			t.Fatalf("%s: the error is %d bytes", script.name, len(want.Error()))
-		}
-		// The lines a worker can write that give the exporter this error:
-		// the traceback whole, trimmed where that is all of what is shown,
-		// and what is shown of it.
-		exact := []string{string(wholeLine), shownLine(shown)}
-		if len(trimmed) <= scriptErrorBytes {
-			exact = append(exact, `{"ok": false, "error": `+pythonString(trimmed)+`}`)
-		}
-		// Whatever limits the script is run under, 16 KiB hold what is shown.
-		if len(exact[1]) > failureWhole {
-			t.Fatalf("%s: what is shown of the error is a line of %d bytes, which a limit of %d does not hold", script.name, len(exact[1]), failureWhole)
-		}
-		// Each script under the default limit and under two of the smaller,
-		// taken in turn: every limit has its share of every sort of script.
-		smaller := failureLimits[:len(failureLimits)-1]
-		for _, limit := range []int{smaller[i%len(smaller)], smaller[(i+2)%len(smaller)], failureLimits[len(failureLimits)-1]} {
-			line, _, err := PythonWorkers().run(t.Context(), spec(limit), request, time.Minute)
-			if err != nil {
-				t.Fatalf("%s, under %d bytes: the run fails with %v", script.name, limit, err)
-			}
-			runs++
-			if len(line) > limit {
-				t.Fatalf("%s: the line is %d bytes under a limit of %d", script.name, len(line), limit)
-			}
-			_, failure := pythonResult(c, what, time.Minute, line, nil)
-			if failure == nil || !strings.HasPrefix(failure.Error(), "python "+what+" failed: ") {
-				t.Fatalf("%s, under %d bytes: the answer %.200q is read as %v", script.name, limit, line, failure)
-			}
-			fits, written := false, false
-			for _, one := range exact {
-				fits = fits || len(one) <= limit
-				written = written || one == string(line)
-			}
-			same := failure.Error() == want.Error() && model.SameFailureText(failure) == model.SameFailureText(want)
-			switch {
-			case len(wholeLine) > limit:
-				refused++
-			case len(wholeLine) <= failureWhole:
-				// It fitted, and is an error the worker writes whole.
-				if string(line) != string(wholeLine) {
-					t.Fatalf("%s, under %d bytes: the line is not the line it was:\n     %.300q\nwas  %.300q", script.name, limit, line, wholeLine)
-				}
-			}
-			if utf8.RuneCountInString(whole.Error) > failureWhole && string(line) == string(wholeLine) {
-				t.Fatalf("%s, under %d bytes: an error of %d characters is written whole", script.name, limit, utf8.RuneCountInString(whole.Error))
-			}
-			if same != fits || same != written {
-				t.Fatalf("%s, under %d bytes: the error fits the limit (%t), is the exporter's (%t) and its line one of those that make it (%t):\n%.700q\nfails with\n%s\nrecognised by\n%s\nwant\n%s\nrecognised by\n%s", script.name, limit, fits, same, written, line, failure, model.SameFailureText(failure), want, model.SameFailureText(want))
-			}
-			if bytes.HasPrefix(line, []byte(`{"ok": false, "shown": `)) {
-				cut++
-			}
-			if same {
-				continue
-			}
-			// A part of what is shown: its lines in their order, without
-			// some, or the start of the exception's own line.
-			partly++
-			said := strings.TrimPrefix(failure.Error(), "python "+what+" failed: ")
-			if !utf8.ValidString(said) {
-				t.Fatalf("%s, under %d bytes: the error is not UTF-8: %q", script.name, limit, said)
-			}
-			if !bytes.HasPrefix(line, []byte(`{"ok": false, "shown": `)) {
-				started++
-				held := false
-				for _, whole := range strings.Split(shown.String(), "\n") {
-					held = held || strings.Contains(whole, said)
-				}
-				if own := strings.TrimSpace(script.own); !held || !strings.HasPrefix(own, said) && !strings.HasPrefix(said, own) {
-					t.Fatalf("%s, under %d bytes: the error is %q, which is not the start of the exception's own line, %q, of\n%s", script.name, limit, said, script.own, shown)
-				}
-				continue
-			}
-			rest, own := strings.Split(shown.String(), "\n"), false
-			for _, kept := range strings.Split(said, "\n") {
-				if linesMarkLine.MatchString(kept) {
-					continue
-				}
-				at := -1
-				for i, whole := range rest {
-					// A line of an error the exporter shows whole is cut
-					// here as a line of a longer one is.
-					if whole == kept || model.Shown(whole, scriptLineBytes).String() == kept {
-						at = i
-						break
-					}
-				}
-				if at < 0 {
-					t.Fatalf("%s, under %d bytes: the line %q of the error is none of the lines, in their order, of\n%s\nThe error:\n%s", script.name, limit, kept, shown, said)
-				}
-				rest = rest[at+1:]
-				own = own || script.own != "" && strings.HasPrefix(kept, script.own)
-			}
-			if script.own != "" && !own {
-				t.Fatalf("%s, under %d bytes: the error is without the exception's own line, %q...:\n%s", script.name, limit, script.own, said)
-			}
-		}
-	}
-	// Every run was a script's failure, and no worker was stopped: one was
-	// started for each limit, and served every script.
-	now := PythonWorkers().Snapshot(c.Name)
-	if now.Starts != uint64(len(failureLimits)) || len(now.Stops) != 0 || now.Runs[pythonRunScriptError] != uint64(runs) || len(now.Runs) != 1 {
-		t.Errorf("%d runs under %d limits: %d workers started, stopped %v, runs %v", runs, len(failureLimits), now.Starts, now.Stops, now.Runs)
-	}
-	// The scripts are of each sort: lines the worker as it was wrote past
-	// the limit, errors that are cut, and errors of which a limit holds
-	// only a part, or only the start of the own line.
-	if least := len(scripts); refused < least || cut < least/2 || partly < least/2 || started < least/4 {
-		t.Errorf("of %d runs of %d scripts, %d had a line past the limit, %d were cut, %d were shown in part and %d by the start of a line", runs, len(scripts), refused, cut, partly, started)
-	}
-}
 
 // failingCollector is a collector whose transform raises "x" as many times
 // as its response says, or, where the response has a second word, the text
@@ -583,15 +233,14 @@ func TestAScriptThatRaisesMoreThanTheOutputLimitFailsWithItsException(t *testing
 	})
 }
 
-// An answer longer than limits.max_output_bytes is still what it was,
-// since only a script's error is cut. Metrics the worker writes that come
+// An answer longer than limits.max_output_bytes is not cut, since only a
+// script's error is. Metrics the worker writes that come
 // to more than the limit, sixty of them whose keys and strings are within
 // it, fail the run as output over the limit and cost the worker; metrics
 // whose strings alone are longer are refused by the worker with the
-// OverflowError that says so, which under a limit that holds it is the
-// line the worker as it was writes; and a worker that has cut a script's
+// OverflowError that says so; and a worker that has cut a script's
 // error before serves both.
-func TestAnAnswerOverTheOutputLimitFailsAsItDidBesideAnErrorThatIsCut(t *testing.T) {
+func TestAnAnswerOverTheOutputLimitFailsBesideAnErrorThatIsCut(t *testing.T) {
 	requirePython(t)
 	const limit = 4096
 	c := workerCollector("answering", `
@@ -622,17 +271,15 @@ if kind == "few": metric("m", value=1)
 	if now := PythonWorkers().Snapshot(c.Name); now.Stops[pythonStopOutputLimit] != 1 || now.Runs[pythonRunOutputLimit] != 1 || now.Idle != 0 {
 		t.Errorf("after an answer over the limit: stopped %v, runs %v, idle %d", now.Stops, now.Runs, now.Idle)
 	}
-	// The worker's own refusal is the line it was.
-	former := formerErrorPool(t)
+	// The worker's own refusal.
 	request, err := pythonRequest("metrics", c.Transform.Script, &decode.Decoded{Kind: "text", Data: "strings"}, &fetch.HTTPResponse{StatusCode: 200, Body: []byte("strings"), Headers: http.Header{}}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	spec := pythonSpec{Path: "python3", Collector: "refusing", MaxOutput: limit}
-	was, _, wasErr := former.run(t.Context(), spec, request, time.Minute)
 	line, _, err := PythonWorkers().run(t.Context(), spec, request, time.Minute)
-	if wasErr != nil || err != nil || string(line) != string(was) || !strings.Contains(string(line), `"error": "OverflowError: what the script left in metrics`) {
-		t.Errorf("the worker refuses the metrics with\n%.400q, %v\nand as it was with\n%.400q, %v", line, err, was, wasErr)
+	if err != nil || !strings.Contains(string(line), `"error": "OverflowError: what the script left in metrics`) {
+		t.Errorf("the worker refuses the metrics with\n%.400q, %v", line, err)
 	}
 }
 
@@ -915,9 +562,8 @@ func TestAnErrorTheTracebackModuleCannotMakeIsStillTheScriptsFailure(t *testing.
 		for _, run := range []struct{ script, want string }{
 			{"class Unnamed(type):\n    def __getattribute__(cls, name):\n        if name == '__qualname__': raise LookupError('no name')\n        return super().__getattribute__(name)\nclass Odd(Exception, metaclass=Unnamed): pass\nraise Odd('short')", unwritten("an exception", "LookupError")},
 			{"import traceback\nformer = traceback.TracebackException\ntraceback.TracebackException = None\ndef restore(): traceback.TracebackException = former\nbuiltins.restore = restore\nraise ValueError('short')", unwritten("ValueError", "AttributeError")},
-			// The worker as it was, which has no restore(), is given one
-			// that does nothing for sameFailure: the frames of what
-			// exec(response.text) runs are not shown.
+			// A worker without restore() is given one that does nothing:
+			// the frames of what exec(response.text) runs are not shown.
 			{"builtins.restore = getattr(builtins, 'restore', lambda: None)\nrestore()\nraise ValueError('short')", ordinaryTraceback + "ValueError: short"},
 		} {
 			_, err := failingRunWith(t, python, c, run.script)

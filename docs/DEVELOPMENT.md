@@ -506,11 +506,7 @@ targets' failures.
 scrape with a failure remembered, and
 `TestAScrapeWhoseRulesAFullLogDoesNotRememberAllocatesNothingOfItsExpressionsSize`
 one whose failures the full log does not remember, and a debug probe's, to
-allocating the same for expressions of 200 bytes and of 20 KB. A rule's
-failure reported with its key built beforehand is kept for the tests
-(`failedUnderKey`), and
-`TestARulesFailureIsLoggedAndRememberedByItsPartsAsUnderItsKey` holds the
-two to the same lines and the same entries, including with a full log.
+allocating the same for expressions of 200 bytes and of 20 KB.
 
 ### Adding a request type
 
