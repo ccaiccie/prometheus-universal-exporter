@@ -14,6 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/mem"
@@ -77,7 +78,7 @@ func TestGRPCAnAnswerWhoseJSONIsOverTheLimitIsRefusedBeforeItIsDecoded(t *testin
 	addr := startRawGRPC(t, answer)
 	dir := t.TempDir()
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) {
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) {
 		r.Descriptors, r.ProtoFiles, r.ProtoImportPaths = "proto", []string{grpctest.WriteSources(t, dir)}, []string{dir}
 	})
 	c.Request.MaxResponseBytes = 10 << 20
@@ -118,7 +119,7 @@ func TestGRPCAnAnswerTheCountLetsThroughIsMeasuredAsJSON(t *testing.T) {
 		return `{"details": [` + durations + `]}`, nil
 	}})
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) { r.RPC = grpctest.Service + "/Explain" })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.RPC = grpctest.Service + "/Explain" })
 	checked := validGRPC(t, c)
 	resp, err := fetch.FetchCollector(context.Background(), server.Addr, checked, fetch.RequestOverrides{}, nil)
 	if err != nil {

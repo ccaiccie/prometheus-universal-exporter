@@ -3,12 +3,13 @@
 package config
 
 import (
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"log/slog"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -338,10 +339,10 @@ func TestRequiredLabelsNeedAnExpression(t *testing.T) {
 // which the load warns about.
 func TestRetriesOfANonIdempotentMethodAreWarnedAbout(t *testing.T) {
 	post := testutil.Collector("post", "text")
-	editHTTP(&post, func(r *fetch.HTTPConfig) { r.Method = "POST" })
+	testutil.EditCollectorOwn(&post, func(r *fetch.HTTPConfig) { r.Method = "POST" })
 	post.Request.Retry.Attempts = 2
 	allowed := testutil.Collector("allowed", "text")
-	editHTTP(&allowed, func(r *fetch.HTTPConfig) { r.Method = "POST" })
+	testutil.EditCollectorOwn(&allowed, func(r *fetch.HTTPConfig) { r.Method = "POST" })
 	allowed.Request.Retry = model.RetryConfig{Attempts: 2, NonIdempotent: true}
 	get := testutil.Collector("get", "text")
 	get.Request.Retry.Attempts = 2

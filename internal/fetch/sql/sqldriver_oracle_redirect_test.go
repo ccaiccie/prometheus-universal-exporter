@@ -4,36 +4,17 @@ package sql
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"testing"
 	"time"
-)
 
-// oracleListenerCertificate is a self-signed certificate for 127.0.0.1, a
-// stand-in listener's.
-func oracleListenerCertificate(t *testing.T) tls.Certificate {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
-}
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+)
 
 // tnsRedirect is a TNS REDIRECT packet sending the client to address.
 func tnsRedirect(address string) []byte {
@@ -68,7 +49,7 @@ func TestAnOracleConnectionWithSSLNeverGoesUnencrypted(t *testing.T) {
 		received <- got[:n]
 	}()
 	_, plainPort, _ := net.SplitHostPort(plain.Addr().String())
-	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{oracleListenerCertificate(t)}, MinVersion: tls.VersionTLS12})
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{testutil.SelfSigned(t, "listener", "127.0.0.1").TLS}, MinVersion: tls.VersionTLS12})
 	if err != nil {
 		t.Fatal(err)
 	}

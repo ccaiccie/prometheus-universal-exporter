@@ -27,7 +27,7 @@ func chainCollector(t *testing.T, path string, extract map[string]model.ChainExt
 	c := testutil.Collector("chained", "json")
 	c.Request.Path = path
 	c.Limits.MaxResponseBytes = 1 << 20
-	editHTTP(&c, func(r *HTTPConfig) { r.Extract, r.Then = extract, then })
+	testutil.EditCollectorOwn(&c, func(r *HTTPConfig) { r.Extract, r.Then = extract, then })
 	if edit != nil {
 		edit(&c)
 	}
@@ -480,7 +480,7 @@ func TestAStepsBodySaysWhatItIs(t *testing.T) {
 		{Name: "own", Path: "/own", JSON: map[string]string{"id": "{{chain.id}}"}, Headers: map[string]string{"content-type": "application/vnd.api+json"}},
 	}, func(c *model.Collector) {
 		c.Request.Headers = map[string]string{"Content-Type": "text/plain"}
-		editHTTP(c, func(r *HTTPConfig) { r.Method, r.Body = http.MethodPost, "hello" })
+		testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method, r.Body = http.MethodPost, "hello" })
 	})
 	if _, err := fetchChained(c, server.URL, RequestOverrides{}); err != nil {
 		t.Fatal(err)

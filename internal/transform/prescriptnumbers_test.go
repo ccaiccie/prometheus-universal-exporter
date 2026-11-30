@@ -8,6 +8,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A pre-script's data comes back with its numbers read as the JSON decoder
@@ -18,7 +19,7 @@ func TestPreScriptKeepsLargeIntegersExact(t *testing.T) {
 	requirePython(t)
 	c := &model.Collector{Name: "ids", Decoder: model.DecoderConfig{Type: "json"},
 		Transform: model.TransformConfig{Type: "jq", PreScript: `data = data`},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics: []model.MetricRule{{Name: "item_up", Type: model.GaugeMetricType, Expression: `.up`, Labels: []model.LabelRule{
 			{Name: "id", Expression: ".id"},
 			{Name: "big", Expression: ".big"},
@@ -51,7 +52,7 @@ func TestPythonNumbersReadAsJSONNumbers(t *testing.T) {
 	requirePython(t)
 	c := &model.Collector{Name: "prom", Decoder: model.DecoderConfig{Type: "prometheus"},
 		Transform: model.TransformConfig{Type: "prometheus", PreScript: "for m in data['metrics']:\n    m['labels']['id'] = 1500000000000000001"},
-		Limits:    scriptLimits()}
+		Limits:    testutil.ScriptLimits()}
 	body := "# TYPE h histogram\nh_bucket{le=\"1\"} 2 1700000000000\nh_bucket{le=\"+Inf\"} 3 1700000000000\nh_sum 4 1700000000000\nh_count 3 1700000000000\ng 7\n"
 	r := &fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}
 	d, err := decode.Decode(r, c)
@@ -76,7 +77,7 @@ func TestPythonNumbersReadAsJSONNumbers(t *testing.T) {
 
 	py := &model.Collector{Name: "py", Decoder: model.DecoderConfig{Type: "json"},
 		Transform: model.TransformConfig{Type: "python", Script: "metrics.append({'name': 'n', 'value': 3, 'timestamp': 1700000000000, 'labels': {'id': 1500000000000000001}})"},
-		Limits:    scriptLimits()}
+		Limits:    testutil.ScriptLimits()}
 	r = &fetch.HTTPResponse{Body: []byte(`{}`), Headers: http.Header{}}
 	d, err = decode.Decode(r, py)
 	if err != nil {

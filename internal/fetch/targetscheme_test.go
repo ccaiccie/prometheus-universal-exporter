@@ -3,6 +3,8 @@ package fetch
 import (
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // Prometheus service discovery produces __address__ as host:port, with no
@@ -25,7 +27,7 @@ func TestATargetWithoutASchemeMeansHTTP(t *testing.T) {
 		{"https://secure.example:8443", "https://secure.example:8443/status"},
 		{"http://legacy.example:8080", "http://legacy.example:8080/status"},
 	}
-	c := pathCollector("/status")
+	c := testutil.PathCollector("/status")
 	for _, test := range tests {
 		t.Run(test.target, func(t *testing.T) {
 			u, err := ResolveRequestURL(test.target, &c, RequestOverrides{})
@@ -42,7 +44,7 @@ func TestATargetWithoutASchemeMeansHTTP(t *testing.T) {
 // Credentials in a scheme-less target still reach the request, and are still
 // redacted wherever the target is shown.
 func TestCredentialsInASchemeLessTarget(t *testing.T) {
-	c := pathCollector("/status")
+	c := testutil.PathCollector("/status")
 	u, err := ResolveRequestURL("operator:s3cret@10.0.0.5:8080", &c, RequestOverrides{})
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +78,7 @@ func TestSafeTargetNeverPanics(t *testing.T) {
 // allowed_schemes still governs the result: a bare target is http, so a
 // collector that only allows https rejects it rather than upgrading it.
 func TestABareTargetIsSubjectToAllowedSchemes(t *testing.T) {
-	c := pathCollector("/status")
+	c := testutil.PathCollector("/status")
 	c.Request.AllowedSchemes = []string{"https"}
 	if _, err := ResolveRequestURL("10.0.0.5:8080", &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), `scheme "http" is not allowed`) {
 		t.Fatalf("err=%v", err)

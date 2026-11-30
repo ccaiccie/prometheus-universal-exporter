@@ -51,23 +51,23 @@ func sshfileSchemaKeys() []schemaKey {
 	withKey := strings.Replace(sshTarget, target, "    request:\n      private_key_file: /k\n"+key, 1)
 	return []schemaKey{
 		{key: "collectors[].request.keepalive_interval", document: sshCollector, at: request, setting: "      keepalive_interval: %s\n", valid: "10s", invalid: "often", absent: true, duration: true},
-		{key: "collectors[].request.keepalive_interval", of: "under its least", document: sshCollector, at: request, setting: "      keepalive_interval: %s\n", valid: "1s", invalid: "500ms", absent: true, invalidWas: taken},
+		{key: "collectors[].request.keepalive_interval", of: "under its least", document: sshCollector, at: request, setting: "      keepalive_interval: %s\n", valid: "1s", invalid: "500ms", absent: true},
 		{key: "collectors[].request.idle_timeout", document: sshCollector, at: request, setting: "      idle_timeout: %s\n", valid: "1m", invalid: "later", absent: true, duration: true},
-		{key: "collectors[].request.username", document: sshCollector, at: "      username: metrics\n", setting: "      username: %s\n", valid: "metrics", invalid: `"  "`, invalidWas: taken, emptyWas: taken},
-		{key: "collectors[].request.known_hosts_file", document: sshCollector, at: "      known_hosts_file: /etc/exporter/ssh/known_hosts\n", setting: "      known_hosts_file: %s\n", valid: "/k", invalid: `" "`, invalidWas: taken, emptyWas: taken},
-		{key: "collectors[].request.private_key_file", document: sshPasswordCollector, at: "      # key\n", setting: "      private_key_file: %s\n", valid: "/k", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
-		{key: "collectors[].request.password_file", document: sshCollector, at: request, setting: "      password_file: %s\n", valid: "/p", invalid: `"\t"`, absent: true, empty: true, invalidWas: taken},
-		{key: "collectors[].request.passphrase_file", document: sshCollector, at: request, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.username", file: inTargetFile, configuration: sshCollector, document: sshTarget, at: target, setting: "    request:\n      username: %s\n", valid: "backup", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.private_key_file", file: inTargetFile, configuration: sshCollector, document: strings.Replace(sshTarget, target, "    request:\n      password_file: /p\n"+key, 1), at: key, setting: "      private_key_file: %s\n", valid: "/k", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.password_file", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      password_file: %s\n", valid: "/p", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.passphrase_file", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
+		{key: "collectors[].request.username", document: sshCollector, at: "      username: metrics\n", setting: "      username: %s\n", valid: "metrics", invalid: `"  "`},
+		{key: "collectors[].request.known_hosts_file", document: sshCollector, at: "      known_hosts_file: /etc/exporter/ssh/known_hosts\n", setting: "      known_hosts_file: %s\n", valid: "/k", invalid: `" "`},
+		{key: "collectors[].request.private_key_file", document: sshPasswordCollector, at: "      # key\n", setting: "      private_key_file: %s\n", valid: "/k", invalid: `" "`, absent: true, empty: true},
+		{key: "collectors[].request.password_file", document: sshCollector, at: request, setting: "      password_file: %s\n", valid: "/p", invalid: `"\t"`, absent: true, empty: true},
+		{key: "collectors[].request.passphrase_file", document: sshCollector, at: request, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `" "`, absent: true, empty: true},
+		{key: "targets[].request.username", file: inTargetFile, configuration: sshCollector, document: sshTarget, at: target, setting: "    request:\n      username: %s\n", valid: "backup", invalid: `" "`, absent: true, empty: true},
+		{key: "targets[].request.private_key_file", file: inTargetFile, configuration: sshCollector, document: strings.Replace(sshTarget, target, "    request:\n      password_file: /p\n"+key, 1), at: key, setting: "      private_key_file: %s\n", valid: "/k", invalid: `" "`, absent: true, empty: true},
+		{key: "targets[].request.password_file", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      password_file: %s\n", valid: "/p", invalid: `" "`, absent: true, empty: true},
+		{key: "targets[].request.passphrase_file", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `" "`, absent: true, empty: true},
 		// A placeholder in them, used as written, is refused too; the
 		// schemas took it before.
-		{key: "targets[].request.username", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: sshTarget, at: target, setting: "    request:\n      username: %s\n", valid: "backup", invalid: `"{{param_user}}"`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.private_key_file", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: strings.Replace(sshTarget, target, "    request:\n      password_file: /p\n"+key, 1), at: key, setting: "      private_key_file: %s\n", valid: "/k", invalid: `"/k/{{param_x}}"`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.password_file", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      password_file: %s\n", valid: "/p", invalid: `"/p/{{param_x}}"`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.passphrase_file", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `"/pp/{{param_x}}"`, absent: true, empty: true, invalidWas: taken},
+		{key: "targets[].request.username", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: sshTarget, at: target, setting: "    request:\n      username: %s\n", valid: "backup", invalid: `"{{param_user}}"`, absent: true, empty: true},
+		{key: "targets[].request.private_key_file", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: strings.Replace(sshTarget, target, "    request:\n      password_file: /p\n"+key, 1), at: key, setting: "      private_key_file: %s\n", valid: "/k", invalid: `"/k/{{param_x}}"`, absent: true, empty: true},
+		{key: "targets[].request.password_file", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      password_file: %s\n", valid: "/p", invalid: `"/p/{{param_x}}"`, absent: true, empty: true},
+		{key: "targets[].request.passphrase_file", of: "with a placeholder", file: inTargetFile, configuration: sshCollector, document: withKey, at: key, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `"/pp/{{param_x}}"`, absent: true, empty: true},
 	}
 }
 

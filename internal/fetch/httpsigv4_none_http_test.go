@@ -14,7 +14,7 @@ import (
 // it.
 func TestABuildWithoutS3FileRefusesAWSSigning(t *testing.T) {
 	c := testutil.Collector("queue", "text")
-	httpOwn(&c.Request, func(own *HTTPConfig) { own.AWSSigV4 = &SigV4Config{Service: "sqs"} })
+	testutil.EditOwn(&c.Request, func(own *HTTPConfig) { own.AWSSigV4 = &SigV4Config{Service: "sqs"} })
 	if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), "this build does not sign with AWS Signature Version 4, which comes with the s3file request type") {
 		t.Errorf("err=%v", err)
 	}

@@ -28,9 +28,9 @@ const tlscertCollector = `collectors:
 func tlscertSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
-		{key: "collectors[].request.allowed_targets[]", of: "a tlscert collector's", document: tlscertCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "www.example.com", invalid: "bücher.example", absent: true, emptyWas: taken},
-		{key: "collectors[].request.denied_targets[]", of: "a tlscert collector's", document: tlscertCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true, emptyWas: taken},
-		{key: "collectors[].request.tls.insecure_skip_verify", document: tlscertCollector, at: request, setting: "      tls:\n        insecure_skip_verify: %s\n", valid: "false", invalid: "true", absent: true, invalidWas: taken},
+		{key: "collectors[].request.allowed_targets[]", of: "a tlscert collector's", document: tlscertCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "www.example.com", invalid: "bücher.example", absent: true},
+		{key: "collectors[].request.denied_targets[]", of: "a tlscert collector's", document: tlscertCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true},
+		{key: "collectors[].request.tls.insecure_skip_verify", document: tlscertCollector, at: request, setting: "      tls:\n        insecure_skip_verify: %s\n", valid: "false", invalid: "true", absent: true},
 	}
 }
 

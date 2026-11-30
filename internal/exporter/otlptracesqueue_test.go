@@ -53,7 +53,7 @@ func TestALowerPendingBoundDropsTheOldestWholeTraces(t *testing.T) {
 	if got, want := queuedNames(traces), []string{"c0", "c1", "c2", "c3"}; !slices.Equal(got, want) {
 		t.Errorf("under a bound of 6 the spans waiting are %v, want the newest trace whole, %v", got, want)
 	}
-	if got := traces.dropped[otlpTraceDropPendingCap]; got != 8 || traces.pending() != 4 {
+	if got := traces.dropped[otlpItemDropPendingCap]; got != 8 || traces.pending() != 4 {
 		t.Errorf("%d spans counted dropped, want the two oldest traces' 8", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestARequeueDropsTheOldestWholeTraces(t *testing.T) {
 	if got, want := queuedNames(traces), []string{"d0", "d1", "d2"}; !slices.Equal(got, want) {
 		t.Errorf("the spans waiting are %v, want %v: the rest of b and c dropped whole", got, want)
 	}
-	if got := traces.dropped[otlpTraceDropPendingCap]; got != 5 {
+	if got := traces.dropped[otlpItemDropPendingCap]; got != 5 {
 		t.Errorf("%d spans counted dropped, want b's 2 left and c's 3", got)
 	}
 	traces = &otlpTraces{}
@@ -86,7 +86,7 @@ func TestARequeueDropsTheOldestWholeTraces(t *testing.T) {
 	if got, want := queuedNames(traces), []string{"b1", "b2", "c0", "c1", "c2"}; !slices.Equal(got, want) {
 		t.Errorf("the spans waiting are %v, want %v", got, want)
 	}
-	if traces.dropped[otlpTraceDropPendingCap] != 0 || !slices.Equal(traces.traces, []int{2, 3}) {
-		t.Errorf("within the bound: dropped %d, traces %v", traces.dropped[otlpTraceDropPendingCap], traces.traces)
+	if traces.dropped[otlpItemDropPendingCap] != 0 || !slices.Equal(traces.traces, []int{2, 3}) {
+		t.Errorf("within the bound: dropped %d, traces %v", traces.dropped[otlpItemDropPendingCap], traces.traces)
 	}
 }

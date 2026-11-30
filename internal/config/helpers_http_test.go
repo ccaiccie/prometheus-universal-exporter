@@ -3,20 +3,9 @@
 package config
 
 import (
-	"time"
-
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-func pathCollector(path string) model.Collector {
-	c := testutil.Collector("tenants", "text")
-	c.Request.Path = path
-	return c
-}
-
-func scriptLimits() model.Limits { return model.Limits{ScriptTimeout: model.Duration(5 * time.Second)} }
 
 // The image installs lxml, PyYAML and python-dateutil. BeautifulSoup is no
 // longer installed: lxml.html parses HTML, and BeautifulSoup could not even be

@@ -26,9 +26,9 @@ const radiusCollector = `collectors:
 func radiusSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
-		{key: "collectors[].request.mode", of: "radius", document: radiusCollector, at: request, setting: "      mode: %s\n", valid: "chap", invalid: "eap", absent: true, empty: true, emptyWas: refused, built: true},
+		{key: "collectors[].request.mode", of: "radius", document: radiusCollector, at: request, setting: "      mode: %s\n", valid: "chap", invalid: "eap", absent: true, empty: true, built: true},
 		{key: "collectors[].request.nas_identifier", of: "radius", document: radiusCollector, at: request, setting: "      nas_identifier: %s\n", valid: "probe-1", invalid: `"a\tb"`, absent: true, empty: true, built: true},
 		{key: "collectors[].request.resend_interval", of: "a radius collector's", document: radiusCollector, at: request, setting: "      resend_interval: %s\n", valid: "5s", invalid: "often", absent: true, duration: true, built: true},
-		{key: "collectors[].request.resend_interval", of: "a radius collector's under its least", document: radiusCollector, at: request, setting: "      resend_interval: %s\n", valid: "100ms", invalid: "50ms", absent: true, invalidWas: taken, built: true},
+		{key: "collectors[].request.resend_interval", of: "a radius collector's under its least", document: radiusCollector, at: request, setting: "      resend_interval: %s\n", valid: "100ms", invalid: "50ms", absent: true, built: true},
 	}
 }

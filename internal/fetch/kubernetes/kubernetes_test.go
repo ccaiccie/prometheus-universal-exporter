@@ -18,6 +18,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // kubeAPI is a stand-in API server the exporter's pod reaches as its own
@@ -46,20 +47,6 @@ func deployments(namespace string, n int) []map[string]any {
 		}
 	}
 	return out
-}
-
-// kubernetesOwn edits a kubernetes request's own keys.
-func kubernetesOwn(r *model.RequestConfig, edit func(*KubernetesConfig)) {
-	own, _ := r.Own.(KubernetesConfig)
-	edit(&own)
-	r.Own = own
-}
-
-// editKubernetes edits a kubernetes collector's own keys.
-func editKubernetes(c *model.Collector, edit func(*KubernetesConfig)) {
-	r := kubernetesRequest(c)
-	edit(&r)
-	c.Request.Own = r
 }
 
 // kubernetesCollector is a validated kubernetes collector of resource in
@@ -121,7 +108,7 @@ func TestAKubernetesCollectorListsEveryPageAsADocument(t *testing.T) {
 	s := kubeAPI(t)
 	s.Serve("/apis/apps/v1/namespaces/monitoring/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("monitoring", 250)})
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.LabelSelector, r.FieldSelector = "app=shop", "metadata.name!=other" })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.LabelSelector, r.FieldSelector = "app=shop", "metadata.name!=other" })
 	})
 	doc, err := listDoc(t, c)
 	if err != nil {
@@ -164,7 +151,7 @@ func TestAKubernetesCollectorListsTheNamespacesItNames(t *testing.T) {
 	s.Serve("/api/v1/namespaces/monitoring/pods", kubetest.List{Kind: "PodList", APIVersion: "v1"})
 
 	doc, err := listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop", "billing"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop", "billing"} })
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -173,13 +160,13 @@ func TestAKubernetesCollectorListsTheNamespacesItNames(t *testing.T) {
 		t.Errorf("listed %v", got)
 	}
 	doc, err = listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.AllNamespaces = true })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.AllNamespaces = true })
 	}))
 	if err != nil || doc.Count != 2 {
 		t.Errorf("every namespace: %+v, %v", doc, err)
 	}
 	doc, err = listDoc(t, kubernetesCollector(t, "", "nodes", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.AllNamespaces = true })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.AllNamespaces = true })
 	}))
 	if err != nil || doc.Kind != "Node" || doc.APIVersion != "v1" || !slices.Equal(itemNames(t, doc), []string{"/node-1"}) {
 		t.Errorf("nodes: %+v, %v", doc, err)
@@ -228,13 +215,13 @@ func TestAKubernetesListingIsBounded(t *testing.T) {
 		t.Errorf("max_objects left out is %d", got)
 	}
 	_, err := listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.MaxObjects = 29 })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.MaxObjects = 29 })
 	}))
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "more than the 29 objects request.max_objects allows") {
 		t.Errorf("30 objects over a bound of 29: %v", err)
 	}
 	if _, err := listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.MaxObjects = 30 })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.MaxObjects = 30 })
 	})); err != nil {
 		t.Errorf("30 objects at a bound of 30: %v", err)
 	}
@@ -244,7 +231,7 @@ func TestAKubernetesListingIsBounded(t *testing.T) {
 	s.Serve("/apis/apps/v1/namespaces/big/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: huge})
 	_, err = listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
 		c.Request.MaxResponseBytes = 5000
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"big"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"big"} })
 	}))
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "a page of a single one of the deployments, the least a listing can ask for, is larger than 5000 bytes, the response limit") {
 		t.Errorf("an object over the limit: %v", err)
@@ -255,14 +242,14 @@ func TestAKubernetesListingIsBounded(t *testing.T) {
 	s.Serve("/apis/apps/v1/namespaces/b/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("b", 20)})
 	_, err = listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
 		c.Request.MaxResponseBytes = 5000
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	}))
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "come to more than the response limit, 5000 bytes") {
 		t.Errorf("two pages under the limit whose objects come to more: %v", err)
 	}
 	if _, err := listDoc(t, kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
 		c.Request.MaxResponseBytes = 6000
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	})); err != nil {
 		t.Errorf("two pages whose objects come to less than the limit without their managed fields: %v", err)
 	}
@@ -279,7 +266,7 @@ func TestAKubernetesPageOverTheLimitIsAskedForAgainSmaller(t *testing.T) {
 	s.Serve("/apis/apps/v1/namespaces/monitoring/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("monitoring", 30)})
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
 		c.Request.MaxResponseBytes = 5000
-		editKubernetes(c, func(r *KubernetesConfig) { r.MaxObjects = 30 })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.MaxObjects = 30 })
 	})
 	ctx, trace := fetch.WithRequestTrace(context.Background())
 	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
@@ -320,7 +307,7 @@ func TestAKubernetesListingsFailuresSayWhatToDo(t *testing.T) {
 		t.Errorf("forbidden: %v", err)
 	}
 	_, err = listDoc(t, kubernetesCollector(t, "example.com", "widgets", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.AllNamespaces = true })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.AllNamespaces = true })
 	}))
 	if err == nil || !strings.Contains(err.Error(), "across the cluster answered 404 Not Found") || !strings.Contains(err.Error(), "kubectl api-resources") {
 		t.Errorf("not found: %v", err)
@@ -355,10 +342,10 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 	s := kubetest.New(t)
 	s.Serve("/apis/cert-manager.io/v1/namespaces/shop/certificates", kubetest.List{Kind: "CertificateList", APIVersion: "cert-manager.io/v1", Items: []map[string]any{{"apiVersion": "cert-manager.io/v1", "kind": "Certificate", "metadata": map[string]any{"name": "web", "namespace": "shop"}}}})
 	c := kubernetesCollector(t, "cert-manager.io", "certificates", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.APIServer = s.URL + "/" })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.APIServer = s.URL + "/" })
 		c.Request.TLS.CAFile = filepath.Join(s.Dir, "ca.crt")
 		c.Request.BearerTokenFile = filepath.Join(s.Dir, "token")
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
 	})
 	ctx, trace := fetch.WithRequestTrace(context.Background())
 	resp, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil)
@@ -385,8 +372,8 @@ func TestAKubernetesCollectorReachesTheAPIServerItNames(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 	missing := kubernetesCollector(t, "", "pods", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.APIServer = s.URL })
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.APIServer = s.URL })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
 		c.Request.TLS.CAFile = filepath.Join(t.TempDir(), "ca.crt")
 		c.Request.BearerTokenFile = filepath.Join(t.TempDir(), "token")
 	})
@@ -433,80 +420,82 @@ func TestAKubernetesCollectorsKeysAreCheckedAtLoad(t *testing.T) {
 		edit func(*model.RequestConfig)
 		want string
 	}{
-		"no resource": {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource = "" }) }, "has no request.resource"},
+		"no resource": {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource = "" }) }, "has no request.resource"},
 		"a subresource": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource = "pods/status" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource = "pods/status" })
 		}, "subresource"},
-		"a kind":        {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource = "Pod" }) }, "plural name"},
-		"group core":    {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.Group = "core" }) }, "leave group out"},
-		"a bad group":   {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.Group = "Apps" }) }, "not an API group"},
-		"a bad version": {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.Version = "V1" }) }, "not an API version"},
-		"secrets":       {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource = "secrets" }) }, "lists secrets whole"},
+		"a kind":        {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource = "Pod" }) }, "plural name"},
+		"group core":    {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.Group = "core" }) }, "leave group out"},
+		"a bad group":   {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.Group = "Apps" }) }, "not an API group"},
+		"a bad version": {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.Version = "V1" }) }, "not an API version"},
+		"secrets": {func(r *model.RequestConfig) {
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource = "secrets" })
+		}, "lists secrets whole"},
 		"another kubelet path": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource, o.AllNamespaces, o.Kubelet = "nodes", true, "metrics/cadvisor" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource, o.AllNamespaces, o.Kubelet = "nodes", true, "metrics/cadvisor" })
 		}, "is asked for stats/summary, its Summary API, alone"},
 		"kubelet of pods": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.AllNamespaces, o.Kubelet = true, "stats/summary" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.AllNamespaces, o.Kubelet = true, "stats/summary" })
 		}, "so list nodes"},
 		"kubelet of nodes of a group": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) {
+			testutil.EditOwn(r, func(o *KubernetesConfig) {
 				o.Group, o.Resource, o.AllNamespaces, o.Kubelet = "example.com", "nodes", true, "stats/summary"
 			})
 		}, "so list nodes"},
 		"kubelet without all_namespaces": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource, o.Kubelet = "nodes", "stats/summary" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource, o.Kubelet = "nodes", "stats/summary" })
 		}, "set all_namespaces: true"},
 		"kubelet of metadata alone": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) {
+			testutil.EditOwn(r, func(o *KubernetesConfig) {
 				o.Resource, o.AllNamespaces, o.Kubelet, o.MetadataOnly = "nodes", true, "stats/summary", true
 			})
 		}, "both request.kubelet and request.metadata_only"},
 		"kubelet both ways": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) {
+			testutil.EditOwn(r, func(o *KubernetesConfig) {
 				o.Resource, o.AllNamespaces, o.Kubelet, o.KubeletViaAPIServer, o.KubeletCAFile = "nodes", true, "stats/summary", true, "/ca"
 			})
 		}, "both request.kubelet_via_api_server and request.kubelet_ca_file"},
 		"kubelet_via_api_server alone": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.KubeletViaAPIServer = true })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.KubeletViaAPIServer = true })
 		}, "kubelet_via_api_server without request.kubelet"},
 		"kubelet_ca_file alone": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.KubeletCAFile = "/ca" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.KubeletCAFile = "/ca" })
 		}, "kubelet_ca_file without request.kubelet"},
 		"both namespace keys": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Namespaces, o.AllNamespaces = []string{"a"}, true })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Namespaces, o.AllNamespaces = []string{"a"}, true })
 		}, "not both"},
 		"a bad namespace": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Namespaces = []string{"a_b"} })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Namespaces = []string{"a_b"} })
 		}, "not a namespace's name"},
 		"a namespace twice": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Namespaces = []string{"a", "a"} })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Namespaces = []string{"a", "a"} })
 		}, "twice"},
-		"a blank selector":            {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.LabelSelector = " " }) }, "label_selector is written with blanks alone"},
-		"negative max_objects":        {func(r *model.RequestConfig) { kubernetesOwn(r, func(o *KubernetesConfig) { o.MaxObjects = -1 }) }, "must not be negative"},
+		"a blank selector":            {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.LabelSelector = " " }) }, "label_selector is written with blanks alone"},
+		"negative max_objects":        {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *KubernetesConfig) { o.MaxObjects = -1 }) }, "must not be negative"},
 		"tls in the cluster":          {func(r *model.RequestConfig) { r.TLS.CAFile = "/ca" }, "without request.api_server"},
 		"a token file in the cluster": {func(r *model.RequestConfig) { r.BearerTokenFile = "/t" }, "without request.api_server"},
 		"an http api_server": {func(r *model.RequestConfig) {
 			r.BearerTokenFile = "/t"
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "http://k8s.example:6443" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "http://k8s.example:6443" })
 		}, "not an https URL"},
 		"a user in api_server": {func(r *model.RequestConfig) {
 			r.BearerTokenFile = "/t"
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://u:p@k8s.example" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://u:p@k8s.example" })
 		}, "has a user"},
 		"a query in api_server": {func(r *model.RequestConfig) {
 			r.BearerTokenFile = "/t"
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example/?a=b" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example/?a=b" })
 		}, "query or fragment"},
 		"no credential": {func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example" })
 		}, "no credential"},
 		"insecure_skip_verify": {func(r *model.RequestConfig) {
 			r.BearerTokenFile, r.TLS.InsecureSkipVerify = "/t", true
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example" })
 		}, "always verified"},
 		"a lone cert_file": {func(r *model.RequestConfig) {
 			r.TLS.CertFile = "/c"
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example" })
 		}, "only one of cert_file and key_file"},
 		"a path":          {func(r *model.RequestConfig) { r.Path = "/x" }, "request.path, which does not apply"},
 		"allowed_targets": {func(r *model.RequestConfig) { r.AllowedTargets = []string{"10.0.0.0/8"} }, "request.allowed_targets, which does not apply"},
@@ -519,25 +508,25 @@ func TestAKubernetesCollectorsKeysAreCheckedAtLoad(t *testing.T) {
 	}
 	for name, edit := range map[string]func(*model.RequestConfig){
 		"secrets of another group": func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Group, o.Resource = "example.com", "secrets" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Group, o.Resource = "example.com", "secrets" })
 		},
 		"a client certificate": func(r *model.RequestConfig) {
 			r.TLS.CertFile, r.TLS.KeyFile = "/c", "/k"
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example:6443/proxy/" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.APIServer = "https://k8s.example:6443/proxy/" })
 		},
 		"a version": func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Group, o.Version = "example.com", "v1beta2" })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Group, o.Version = "example.com", "v1beta2" })
 		},
 		"the metadata of secrets": func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) { o.Resource, o.MetadataOnly = "secrets", true })
+			testutil.EditOwn(r, func(o *KubernetesConfig) { o.Resource, o.MetadataOnly = "secrets", true })
 		},
 		"kubelet statistics": func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) {
+			testutil.EditOwn(r, func(o *KubernetesConfig) {
 				o.Resource, o.AllNamespaces, o.Kubelet, o.KubeletCAFile = "nodes", true, "stats/summary", "/ca"
 			})
 		},
 		"kubelet statistics through the API server": func(r *model.RequestConfig) {
-			kubernetesOwn(r, func(o *KubernetesConfig) {
+			testutil.EditOwn(r, func(o *KubernetesConfig) {
 				o.Resource, o.AllNamespaces, o.Kubelet, o.KubeletViaAPIServer = "nodes", true, "stats/summary", true
 			})
 		},
@@ -558,7 +547,7 @@ func TestAKubernetesCollectorsKeysAreCheckedAtLoad(t *testing.T) {
 // token (ConfiguredQuery).
 func TestADebugReportShowsAKubernetesListingsOwnQuery(t *testing.T) {
 	c := kubernetesCollector(t, "", "pods", func(c *model.Collector) {
-		editKubernetes(c, func(k *KubernetesConfig) { k.LabelSelector, k.FieldSelector = "app=shop", "status.phase=Running" })
+		testutil.EditCollectorOwn(c, func(k *KubernetesConfig) { k.LabelSelector, k.FieldSelector = "app=shop", "status.phase=Running" })
 	})
 	raw := "https://10.0.0.1/api/v1/pods?continue=eyJ0b2tlbiI6MX0&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dshop&limit=50"
 	want := "https://10.0.0.1/api/v1/pods?continue=<redacted>&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dshop&limit=50"
@@ -623,7 +612,7 @@ func TestAKubernetesCollectorReadsItsTokenFromASecretStore(t *testing.T) {
 	s.Serve("/api/v1/namespaces/shop/pods", kubetest.List{Kind: "PodList", APIVersion: "v1"})
 	fetchtest.MemorySecrets(t, "m", map[string]string{"kube": " token-1\n", "none": "\n"})
 	c := kubernetesCollector(t, "", "pods", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.APIServer, r.Namespaces = s.URL, []string{"shop"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.APIServer, r.Namespaces = s.URL, []string{"shop"} })
 		c.Request.TLS.CAFile = filepath.Join(s.Dir, "ca.crt")
 		c.Request.BearerTokenFile = "secret://m/kube"
 	})

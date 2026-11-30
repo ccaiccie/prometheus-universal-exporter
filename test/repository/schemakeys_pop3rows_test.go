@@ -23,6 +23,6 @@ const pop3Collector = `collectors:
 // and user beside the mechanisms the other mail types speak.
 func pop3SchemaKeys() []schemaKey {
 	return []schemaKey{
-		{key: "collectors[].request.auth", of: "pop3", document: pop3Collector, at: "      # request\n", setting: "      auth: %s\n", valid: "apop", invalid: "ntlm", absent: true, empty: true, emptyWas: refused, built: true},
+		{key: "collectors[].request.auth", of: "pop3", document: pop3Collector, at: "      # request\n", setting: "      auth: %s\n", valid: "apop", invalid: "ntlm", absent: true, empty: true, built: true},
 	}
 }

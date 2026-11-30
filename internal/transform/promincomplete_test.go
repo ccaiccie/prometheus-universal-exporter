@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 const incompleteExposition = "# TYPE h histogram\nh_bucket{le=\"1\"} 5\nh_bucket{le=\"+Inf\"} 7\n# TYPE s summary\ns{quantile=\"0.5\"} 2\n# TYPE full histogram\nfull_bucket{le=\"+Inf\"} 2\nfull_sum 3\nfull_count 2\n"
@@ -15,7 +16,7 @@ const incompleteExposition = "# TYPE h histogram\nh_bucket{le=\"1\"} 5\nh_bucket
 // histogram's count being its +Inf bucket's.
 func TestAPrometheusPreScriptKeepsASeriesWithoutSumOrCount(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(),
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "prometheus", PreScript: `
 for s in data["metrics"]:
     if s["name"] in ("h", "s") and ("sum" in s or "count" in s):
@@ -45,7 +46,7 @@ for s in data["metrics"]:
 // naming the series.
 func TestAPrometheusPreScriptMustLeaveEachHistogramOneSeries(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
 	for script, want := range map[string]string{
 		`data["metrics"][0]["buckets"].append({"le": 1.0, "count": 6})`:         `the histogram h has two buckets with the upper bound 1`,
 		`data["metrics"][1]["quantiles"].append({"quantile": 0.5, "value": 3})`: `the summary s has two values for the quantile 0.5`,
@@ -69,7 +70,7 @@ func TestAPrometheusPreScriptMustLeaveEachHistogramOneSeries(t *testing.T) {
 func TestAPrometheusPreScriptSeesAndLeavesAnInfBucketAndACountThatDiffer(t *testing.T) {
 	requirePython(t)
 	const torn = "# TYPE h histogram\nh_bucket{le=\"1\"} 5\nh_bucket{le=\"+Inf\"} 7\nh_sum 3\nh_count 8\n"
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
 	for name, tc := range map[string]struct {
 		body, script string
 		inf          uint64

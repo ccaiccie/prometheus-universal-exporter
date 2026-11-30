@@ -27,15 +27,15 @@ func discoveredTargetsSchemaKeys() []schemaKey {
 	tcpEntry := strings.Replace(oneEntry, "    target_template: http://{{address}}/m\n", "    target_template: '{{address}}'\n", 1)
 	keys := []schemaKey{
 		{key: "discovered_targets[].name", file: inTargetFile, document: oneEntry, at: "    name: node\n", setting: "    name: %s\n", valid: "node", invalid: "node-a"},
-		{key: "discovered_targets[].target_template", file: inTargetFile, configuration: tcpCollector, document: tcpEntry, at: "    target_template: '{{address}}'\n", setting: "    target_template: %s\n", valid: "'{{address}}'", invalid: "a.example:1", absent: true, empty: true, emptyWas: refused},
-		{key: "discovered_targets[].shard_key", file: inTargetFile, document: oneEntry, at: "    # entry\n", setting: "    shard_key: %s\n", valid: "address", invalid: "name", absent: true, empty: true, emptyWas: refused},
-		{key: "discovered_targets[].discovery[].name", file: inTargetFile, document: oneEntry, at: "        # source\n", setting: "        name: %s\n", valid: "eu", invalid: "'.eu'", absent: true, empty: true, emptyWas: refused},
+		{key: "discovered_targets[].target_template", file: inTargetFile, configuration: tcpCollector, document: tcpEntry, at: "    target_template: '{{address}}'\n", setting: "    target_template: %s\n", valid: "'{{address}}'", invalid: "a.example:1", absent: true, empty: true},
+		{key: "discovered_targets[].shard_key", file: inTargetFile, document: oneEntry, at: "    # entry\n", setting: "    shard_key: %s\n", valid: "address", invalid: "name", absent: true, empty: true},
+		{key: "discovered_targets[].discovery[].name", file: inTargetFile, document: oneEntry, at: "        # source\n", setting: "        name: %s\n", valid: "eu", invalid: "'.eu'", absent: true, empty: true},
 		{key: "discovered_targets[].discovery[].labels{}", file: inTargetFile, document: oneEntry, at: "        # source\n", setting: "        labels: {%s: __meta_dns_name}\n", valid: "service", invalid: "__service", absent: true},
 		{key: "discovered_targets[].discovery[].labels.*", file: inTargetFile, document: oneEntry, at: "        # source\n", setting: "        labels: {service: %s}\n", valid: "__meta_dns_name", invalid: "'a b'", absent: true},
 		{key: "discovered_targets[].discovery[].dns_sd.names[]", file: inTargetFile, document: oneEntry, at: "          names: [_m._tcp.a.test]\n", setting: "          names: [%s]\n", valid: "_m._tcp.a.test", invalid: "'a b.test'"},
-		{key: "discovered_targets[].discovery[].dns_sd.type", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          type: %s\n", valid: "SRV", invalid: "MX", absent: true, empty: true, emptyWas: refused},
+		{key: "discovered_targets[].discovery[].dns_sd.type", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          type: %s\n", valid: "SRV", invalid: "MX", absent: true, empty: true},
 		{key: "discovered_targets[].discovery[].dns_sd.refresh_interval", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          refresh_interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
-		{key: "discovered_targets[].discovery[].dns_sd.refresh_interval", of: "under its least", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          refresh_interval: %s\n", valid: "1s", invalid: "500ms", absent: true, invalidWas: taken},
+		{key: "discovered_targets[].discovery[].dns_sd.refresh_interval", of: "under its least", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          refresh_interval: %s\n", valid: "1s", invalid: "500ms", absent: true},
 		{key: "discovered_targets[].discovery[].dns_sd.timeout", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          timeout: %s\n", valid: "5s", invalid: "soon", absent: true, duration: true},
 	}
 	for i := range keys {

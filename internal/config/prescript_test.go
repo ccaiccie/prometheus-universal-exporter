@@ -11,6 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -40,7 +41,7 @@ func TestPreScriptScalarResultKeepsDecodedFormat(t *testing.T) {
 	c := validated(t, model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "scalar",
 		Transform: model.TransformConfig{Type: "regex", PreScript: `data = data.replace("cpu", "value")`},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics:   []model.MetricRule{{Name: "worker_value", Type: model.GaugeMetricType, Expression: `value=(\d+)`}},
 	})
 	set, err := transformResponse(t, c, "cpu=42\n", "text/plain")
@@ -57,7 +58,7 @@ func TestPreScriptStillReparsesHTML(t *testing.T) {
 		Name:      "html_prescript",
 		Decoder:   model.DecoderConfig{Type: "html"},
 		Transform: model.TransformConfig{Type: "css", PreScript: `data = data.replace("42", "7")`},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics:   []model.MetricRule{{Name: "page_value", Type: model.GaugeMetricType, Expression: "#value"}},
 	})
 	set, err := transformResponse(t, c, `<html><body><span id="value">42</span></body></html>`, "text/html")
@@ -73,7 +74,7 @@ func TestPreScriptDoesNotPromoteForTheCSVTransform(t *testing.T) {
 	c := validated(t, model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "csv_prescript",
 		Transform: model.TransformConfig{Type: "csv", PreScript: `data = data + [{"server": "extra", "cpu": "9"}]`},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics: []model.MetricRule{{
 			Name:       "server_cpu",
 			Type:       model.GaugeMetricType,
@@ -99,7 +100,7 @@ func TestUnstructuredPreScriptResultStillFailsStructuredTransforms(t *testing.T)
 	c := validated(t, model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "unstructured",
 		Transform: model.TransformConfig{Type: "jq", PreScript: `data = "still plain text"`},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics:   []model.MetricRule{{Name: "value", Type: model.GaugeMetricType, Expression: ".value"}},
 	})
 	_, err := transformResponse(t, c, "cpu=42\n", "text/plain")
@@ -112,7 +113,7 @@ func TestPreScriptPromotionSupportsArrayResults(t *testing.T) {
 	c := validated(t, model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "array_prescript",
 		Transform: model.TransformConfig{Type: "jq", PreScript: `data = [{"zone": "a", "cpu": 1}, {"zone": "b", "cpu": 2}]`},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics: []model.MetricRule{{
 			Name:       "zone_cpu",
 			Type:       model.GaugeMetricType,

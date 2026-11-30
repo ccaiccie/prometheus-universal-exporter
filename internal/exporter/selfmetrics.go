@@ -689,20 +689,36 @@ func secretStoreMetrics() []model.Metric {
 		const name = "http_exporter_secret_store_secrets"
 		out = append(out, model.Metric{Name: name, Help: exporterMetricHelp[name], Type: model.GaugeMetricType, Value: float64(count.Secrets), Labels: map[string]string{"store": count.Name}})
 	}
-	for _, family := range []struct {
-		name  string
-		value func(fetch.SecretStoreCount) uint64
-	}{
-		{"http_exporter_secret_store_requests_total", func(c fetch.SecretStoreCount) uint64 { return c.Requests }},
-		{"http_exporter_secret_store_failures_total", func(c fetch.SecretStoreCount) uint64 { return c.Failed }},
-		{"http_exporter_secret_store_stale_reads_total", func(c fetch.SecretStoreCount) uint64 { return c.Stale }},
-	} {
+	storeOf := func(c fetch.SecretStoreCount) (string, time.Time) { return c.Name, c.Since }
+	return append(out, entryCounters(counts, "store", storeOf,
+		entryCounterFamily[fetch.SecretStoreCount]{"http_exporter_secret_store_requests_total", func(c fetch.SecretStoreCount) uint64 { return c.Requests }},
+		entryCounterFamily[fetch.SecretStoreCount]{"http_exporter_secret_store_failures_total", func(c fetch.SecretStoreCount) uint64 { return c.Failed }},
+		entryCounterFamily[fetch.SecretStoreCount]{"http_exporter_secret_store_stale_reads_total", func(c fetch.SecretStoreCount) uint64 { return c.Stale }},
+	)...)
+}
+
+// entryCounterFamily is a counter family of the entries of a part of the
+// configuration, such as secret_stores or rate_limits, and its value of
+// each.
+type entryCounterFamily[C any] struct {
+	name  string
+	value func(C) uint64
+}
+
+// entryCounters are a series of each family for every one of counts,
+// labelled by its entry's name under label. entry gives the name, and when
+// the entry began to count: an entry the exporter started with counts since
+// its start, one a reload added since then.
+func entryCounters[C any](counts []C, label string, entry func(C) (string, time.Time), families ...entryCounterFamily[C]) []model.Metric {
+	var out []model.Metric
+	for _, family := range families {
 		for _, count := range counts {
+			name, since := entry(count)
 			created := exporterStart()
-			if !count.Since.IsZero() {
-				created = count.Since
+			if !since.IsZero() {
+				created = since
 			}
-			out = append(out, model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: model.CounterMetricType, Value: float64(family.value(count)), Labels: map[string]string{"store": count.Name}, Created: createdMillis(created)})
+			out = append(out, model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: model.CounterMetricType, Value: float64(family.value(count)), Labels: map[string]string{label: name}, Created: createdMillis(created)})
 		}
 	}
 	return out
@@ -757,26 +773,11 @@ func (s *Server) pythonStateMetrics(values map[string]statsValues) []model.Metri
 // buckets are the exporter's, shared by every collector, so the families
 // have no collector label.
 func hostRateLimitMetrics() []model.Metric {
-	counts := fetch.HostRateLimitCounts()
-	var out []model.Metric
-	for _, family := range []struct {
-		name  string
-		value func(fetch.HostRateLimitCount) uint64
-	}{
-		{"http_exporter_host_rate_limit_waits_total", func(c fetch.HostRateLimitCount) uint64 { return c.Waited }},
-		{"http_exporter_host_rate_limit_refused_total", func(c fetch.HostRateLimitCount) uint64 { return c.Refused }},
-	} {
-		for _, count := range counts {
-			// An entry the exporter started with counts since its start,
-			// one a reload added since then.
-			created := exporterStart()
-			if !count.Since.IsZero() {
-				created = count.Since
-			}
-			out = append(out, model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: model.CounterMetricType, Value: float64(family.value(count)), Labels: map[string]string{"rule": count.Name}, Created: createdMillis(created)})
-		}
-	}
-	return out
+	ruleOf := func(c fetch.HostRateLimitCount) (string, time.Time) { return c.Name, c.Since }
+	return entryCounters(fetch.HostRateLimitCounts(), "rule", ruleOf,
+		entryCounterFamily[fetch.HostRateLimitCount]{"http_exporter_host_rate_limit_waits_total", func(c fetch.HostRateLimitCount) uint64 { return c.Waited }},
+		entryCounterFamily[fetch.HostRateLimitCount]{"http_exporter_host_rate_limit_refused_total", func(c fetch.HostRateLimitCount) uint64 { return c.Refused }},
+	)
 }
 
 // ruleFailureMetrics is http_exporter_rule_failures_total: a series for every

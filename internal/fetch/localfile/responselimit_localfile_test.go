@@ -9,6 +9,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
@@ -23,7 +24,7 @@ func TestALocalFileIsNotReadPastTheLimit(t *testing.T) {
 	if err := os.Truncate(filepath.Join(root, "huge.prom"), 1<<30); err != nil {
 		t.Skipf("cannot make a sparse file here: %v", err)
 	}
-	c := fileCollector("files", root, "huge.prom")
+	c := testutil.FileCollector("files", root, "huge.prom")
 	c.Request.MaxResponseBytes = 1024
 	var err error
 	allocated := alloctest.BytesAtMost(1, 256<<20, func() {

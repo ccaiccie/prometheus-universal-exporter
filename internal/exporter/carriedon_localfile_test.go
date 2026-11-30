@@ -62,9 +62,9 @@ func TestALocalFileProbeThatCarriesOnIsAnsweredWithAnEmptyExposition(t *testing.
 	} {
 		for _, policy := range []string{model.ErrorPolicyLog, model.ErrorPolicyIgnore} {
 			t.Run(tc.name+"/"+policy, func(t *testing.T) {
-				carried := fileCollector("carried", root, "")
+				carried := testutil.FileCollector("carried", root, "")
 				tc.setup(&carried, policy)
-				server := fileServer(t, carried, fileCollector("none", root, "empty.prom"))
+				server := fileServer(t, carried, testutil.FileCollector("none", root, "empty.prom"))
 				probes := 0
 				for _, format := range fileFormats {
 					for _, encoding := range []string{"", "gzip"} {

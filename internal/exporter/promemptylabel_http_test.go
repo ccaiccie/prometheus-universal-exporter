@@ -137,7 +137,7 @@ func TestAPassThroughPreScriptAnswersAsTheCollectorWithoutIt(t *testing.T) {
 	requirePython(t)
 	target := testutil.Serving(t, "text/plain; version=0.0.4", emptyLabelTarget)
 	scripted := passthrough("scripted", "", "")
-	scripted.Limits, scripted.Transform.PreScript = scriptLimits(), "data = data"
+	scripted.Limits, scripted.Transform.PreScript = testutil.ScriptLimits(), "data = data"
 	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{passthrough("pass", "", ""), scripted}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}, nil)
 	server.logger = testutil.QuietLogger(t)
 	for format, header := range map[string]http.Header{"text": nil, "OpenMetrics": {"Accept": {openMetricsAccept}}} {

@@ -46,8 +46,8 @@ const smtpTokenCollector = `collectors:
 func smtpSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
-		{key: "collectors[].request.starttls_mode", document: smtpCollector, at: request, setting: "      starttls_mode: %s\n", valid: "required", invalid: "always", absent: true, empty: true, emptyWas: refused, built: true},
-		{key: "collectors[].request.auth", document: smtpCollector, at: request, setting: "      auth: %s\n", valid: "cram-md5", invalid: "apop", invalidWas: taken, absent: true, empty: true, emptyWas: refused, built: true},
-		{key: "collectors[].request.xoauth2.grant", document: smtpTokenCollector, at: "        # xoauth2\n", setting: "        grant: %s\n", valid: "refresh_token", invalid: "password", absent: true, empty: true, emptyWas: refused, built: true},
+		{key: "collectors[].request.starttls_mode", document: smtpCollector, at: request, setting: "      starttls_mode: %s\n", valid: "required", invalid: "always", absent: true, empty: true, built: true},
+		{key: "collectors[].request.auth", document: smtpCollector, at: request, setting: "      auth: %s\n", valid: "cram-md5", invalid: "apop", absent: true, empty: true, built: true},
+		{key: "collectors[].request.xoauth2.grant", document: smtpTokenCollector, at: "        # xoauth2\n", setting: "        grant: %s\n", valid: "refresh_token", invalid: "password", absent: true, empty: true, built: true},
 	}
 }

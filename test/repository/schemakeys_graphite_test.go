@@ -28,10 +28,10 @@ const graphiteCollector = `collectors:
 func graphiteSchemaKeys() []schemaKey {
 	collector := "    # collector\n"
 	return []schemaKey{
-		{key: "collectors[].response.graphite.value", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        value: %s\n", valid: "max", invalid: "median", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].response.graphite.invalid_lines", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        invalid_lines: %s\n", valid: "skip", invalid: "drop", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].response.graphite.value", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        value: %s\n", valid: "max", invalid: "median", absent: true, empty: true},
+		{key: "collectors[].response.graphite.invalid_lines", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        invalid_lines: %s\n", valid: "skip", invalid: "drop", absent: true, empty: true},
 		{key: "collectors[].response.graphite.max_age", document: graphiteCollector, at: collector, setting: "    response:\n      graphite:\n        max_age: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
-		{key: "collectors[].request.method", of: "of a graphite collector", document: graphiteCollector, at: "      # request\n", setting: "      method: %s\n", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.method", of: "of a graphite collector", document: graphiteCollector, at: "      # request\n", setting: "      method: %s\n", absent: true, empty: true},
 	}
 }
 

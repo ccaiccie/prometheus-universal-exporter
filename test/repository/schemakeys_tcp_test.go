@@ -69,11 +69,11 @@ const tcpConnect = `collectors:
 func tcpSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
-		{key: "collectors[].request.allowed_targets[]", of: "a tcp collector's", document: tcpCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "memcached.cache", invalid: "bücher.example", absent: true, emptyWas: taken},
-		{key: "collectors[].request.starttls", of: "a tcp collector's", document: tcpCollector, at: request, setting: "      starttls: %s\n", valid: "smtp", invalid: "SMTP", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.allowed_targets[]", of: "a tcp collector's", document: tcpCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "memcached.cache", invalid: "bücher.example", absent: true},
+		{key: "collectors[].request.starttls", of: "a tcp collector's", document: tcpCollector, at: request, setting: "      starttls: %s\n", valid: "smtp", invalid: "SMTP", absent: true, empty: true},
 		{key: "collectors[].request.steps[].send", document: tcpSteps, at: "          send: \"EHLO x\\r\\n\"\n", setting: "          send: %s\n", valid: `"HELO x\r\n"`},
 		{key: "collectors[].request.connect_timeout", of: "a tcp collector's", document: tcpConnect, at: request, setting: "      connect_timeout: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
-		{key: "collectors[].request.connect_timeout", of: "a tcp collector's under its least", document: tcpConnect, at: request, setting: "      connect_timeout: %s\n", valid: "10ms", invalid: "1ms", absent: true, invalidWas: taken},
-		{key: "collectors[].request.denied_targets[]", of: "a tcp collector's", document: tcpCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true, emptyWas: taken},
+		{key: "collectors[].request.connect_timeout", of: "a tcp collector's under its least", document: tcpConnect, at: request, setting: "      connect_timeout: %s\n", valid: "10ms", invalid: "1ms", absent: true},
+		{key: "collectors[].request.denied_targets[]", of: "a tcp collector's", document: tcpCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true},
 	}
 }

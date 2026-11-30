@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A probe parameter that fills a label value is used, whatever the request
@@ -22,7 +23,7 @@ func TestAParameterThatFillsALabelIsUsed(t *testing.T) {
 	body := "{}"
 	c := labelCollector(map[string]string{"tenant": "{{param_tenant}}", "region": "{{param_region:eu}}"}, model.LabelRule{Name: "source", Value: "api-{{param_source:x}}"})
 	c.Request.Type, c.Request.Path = RequestTypeHTTP, "/api/{{param_tenant}}/{{param_version:2}}"
-	editHTTP(&c, func(r *HTTPConfig) { r.Body = `{"service": {{param_service:web|json}}}` })
+	testutil.EditCollectorOwn(&c, func(r *HTTPConfig) { r.Body = `{"service": {{param_service:web|json}}}` })
 	labelledCollector := labelled(t, c)
 	for name, tc := range map[string]struct {
 		overrides RequestOverrides

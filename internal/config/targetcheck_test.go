@@ -8,15 +8,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The check of a static target file against a configuration found each
-// target's collector by going through the configuration's collectors
-// (model.CollectorByName), four times for a target, and targetsChecked once
-// more for each configuration. Both now find it where collectorsByName noted
-// it. The two as they were are kept here, and the tests below hold the
-// present ones to them. The old check also found a collector's placeholders
-// for every target (fetch.CheckRequestParams), where the present one finds
-// them once for each collector (fetch.RequestParamsCheck); fetch's tests
-// hold CheckRequestParams to what it was before that.
+// The check of a static target file against a configuration finds each
+// target's collector where collectorsByName noted it, going through the
+// configuration's collectors once, and a collector's placeholders once for
+// each collector (fetch.RequestParamsCheck), not for every target.
 
 // countCollectorIndexes counts, until the test or the benchmark ends, how
 // many times the collectors of a configuration are gone through to note

@@ -274,7 +274,7 @@ func TestTheCallerIsNotToldOfTheCollectorsProxy(t *testing.T) {
 // presented and used to the target through the tunnel.
 func TestAnHTTPSProxyIsGreetedWithoutTheTargetsTLSSettings(t *testing.T) {
 	proxyEnvironment(t)
-	proxyCert, proxyKey := selfSigned(t, "proxy", "localhost")
+	proxyCert, proxyKey := testutil.SelfSigned(t, "proxy", "localhost").Files(t)
 	cert, err := tls.LoadX509KeyPair(proxyCert, proxyKey)
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func TestAnHTTPSProxyIsGreetedWithoutTheTargetsTLSSettings(t *testing.T) {
 	targetURL, targetCA := identityServer(t, func(w http.ResponseWriter, _ *http.Request, presented string) {
 		_, _ = io.WriteString(w, "value=1\npresented="+presented+"\n")
 	})
-	clientCert, clientKey := selfSigned(t, "scraper")
+	clientCert, clientKey := testutil.SelfSigned(t, "scraper").Files(t)
 	c := proxiedCollector(t, "api", strings.Replace(proxy.URL, "127.0.0.1", "localhost", 1))
 	c.Request.TLS = model.TLSConfig{CAFile: targetCA, CertFile: clientCert, KeyFile: clientKey}
 	response, err := FetchCollector(context.Background(), targetURL+"/status", c, RequestOverrides{}, nil)

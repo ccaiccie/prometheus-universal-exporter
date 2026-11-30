@@ -5,20 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-func pathCollector(path string) model.Collector {
-	c := testutil.Collector("tenants", "text")
-	c.Request.Path = path
-	return c
-}
 
 // The token that holds a value's place through path.Join must never reach the
 // wire, whatever the value.
 func TestNoPlaceholderTokenLeaksIntoTheURL(t *testing.T) {
-	c := pathCollector("/{{param_a}}/{{param_b:x}}/{{param_a}}/")
+	c := testutil.PathCollector("/{{param_a}}/{{param_b:x}}/{{param_a}}/")
 	for _, value := range []string{"v", "a/b", "%00", "0", "1"} {
 		u, err := ResolveRequestURL("http://h.example/base", &c, RequestOverrides{Params: map[string]string{"param_a": value}})
 		if err != nil {

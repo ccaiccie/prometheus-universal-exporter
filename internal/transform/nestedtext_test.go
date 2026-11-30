@@ -10,6 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // An XPath that selects nodes nested in one another reads what is beneath
@@ -118,7 +119,7 @@ func sameTexts[N comparable](t *testing.T, name string, nodes xpathNodes[N], roo
 // refused.
 func TestAPreScriptsXMLIsHeldToTheNestingBound(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "deep", Decoder: model.DecoderConfig{Type: "xml"}, Limits: scriptLimits(),
+	c := model.Collector{Name: "deep", Decoder: model.DecoderConfig{Type: "xml"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "xpath", PreScript: `data = "<a>" * 600 + "1" + "</a>" * 600`},
 		Metrics:   []model.MetricRule{{Name: "v", Expression: "//a"}}}
 	_, err := runBody(t, c, "application/xml", "<a>1</a>")

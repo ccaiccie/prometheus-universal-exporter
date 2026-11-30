@@ -6,6 +6,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/ldaptest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // An ldap connection's phases are its first operation's: with StartTLS,
@@ -16,7 +17,7 @@ func TestAnLDAPConnectionsPhasesAreItsFirstOperations(t *testing.T) {
 	ldapPeople(server)
 	startTLS := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS.CAFile = server.CAFile
-		editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
 	})
 	requests := fetchtest.SpanTracedRequests(t, startTLS, server.Addr)
 	var got []string

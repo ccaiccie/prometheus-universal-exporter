@@ -25,7 +25,7 @@ func ntpSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
 		{key: "collectors[].request.sample_interval", of: "an ntp collector's", document: ntpCollector, at: request, setting: "      sample_interval: %s\n", valid: "5s", invalid: "often", absent: true, duration: true},
-		{key: "collectors[].request.sample_interval", of: "an ntp collector's under its least", document: ntpCollector, at: request, setting: "      sample_interval: %s\n", valid: "1s", invalid: "500ms", absent: true, invalidWas: taken},
+		{key: "collectors[].request.sample_interval", of: "an ntp collector's under its least", document: ntpCollector, at: request, setting: "      sample_interval: %s\n", valid: "1s", invalid: "500ms", absent: true},
 	}
 }
 

@@ -146,7 +146,7 @@ type OTLPTracesStatusDetails struct {
 }
 
 // otlpTraceDroppedKind is the spans given up on, by why
-// (otlpTraceDropReason).
+// (otlpItemDropReason).
 type otlpTraceDroppedKind struct {
 	PendingCap int `json:"over_max_pending_spans"`
 	Refused    int `json:"refused"`
@@ -174,10 +174,7 @@ func (s *Server) otlpTracesSectionFor(cfg model.OTLPConfig, now time.Time) otlpT
 	if !otlpTracesOn(cfg) {
 		return otlpTracesSection{}
 	}
-	interval := time.Duration(cfg.Traces.Interval)
-	if interval <= 0 {
-		interval = model.DefaultOTLPTracesInterval
-	}
+	interval := otlpIntervalOr(cfg.Traces.Interval, model.DefaultOTLPTracesInterval)
 	d := &OTLPTracesStatusDetails{Endpoint: redactedOTLPEndpoint(cfg.Traces.Endpoint), Threshold: otlpTraceThreshold(cfg).String(), Errors: cfg.Traces.Errors, Interval: interval.String(), MaxPending: otlpMaxPendingSpans(cfg),
 		ParentBased: cfg.Traces.ParentBased, SampleRatio: cfg.Traces.SampleRatio, SampleRatioText: ratioText(cfg.Traces.SampleRatio), MaxPerSecond: cfg.Traces.MaxPerSecond}
 	t := s.otlpTraces
@@ -189,27 +186,11 @@ func (s *Server) otlpTracesSectionFor(cfg model.OTLPConfig, now time.Time) otlpT
 	defer t.mu.Unlock()
 	d.Pending, d.Sent, d.Succeeded, d.FailedAll = len(t.queue), t.sent, t.successes, t.failures
 	d.Dropped = t.droppedLocked()
-	d.DroppedBy = otlpTraceDroppedKind{PendingCap: t.dropped[otlpTraceDropPendingCap], Refused: t.dropped[otlpTraceDropRefused], Shutdown: t.dropped[otlpTraceDropShutdown]}
-	// The record of another endpoint is not this one's.
-	if t.endpoint != cfg.Traces.Endpoint {
-		return otlpTracesSection{Enabled: true, OTLPTracesStatusDetails: d}
-	}
-	h := t.history
-	if !h.lastStarted.IsZero() {
-		d.LastExport, d.LastResult, d.LastSpans = h.lastStarted.UTC().Format(time.RFC3339), statusFailed, h.lastRecords
-		if h.lastOK {
-			d.LastResult = statusSuccess
-		}
-	}
-	if !h.lastSuccess.IsZero() {
-		d.LastSuccess = h.lastSuccess.UTC().Format(time.RFC3339)
-	}
-	d.Failures, d.Failing, d.LastError = h.failures, h.failures > 0, h.errorText
-	if !h.failedAt.IsZero() {
-		d.LastErrorAt = h.failedAt.UTC().Format(time.RFC3339)
-		d.LastErrorAge = shortDuration(max(now.Sub(h.failedAt), 0))
-	}
-	d.LastErrorRecovered = errorRecovered(d.LastError, !d.Failing)
+	d.DroppedBy = otlpTraceDroppedKind{PendingCap: t.dropped[otlpItemDropPendingCap], Refused: t.dropped[otlpItemDropRefused], Shutdown: t.dropped[otlpItemDropShutdown]}
+	h := t.shownLocked(cfg.Traces.Endpoint, now)
+	d.LastExport, d.LastResult, d.LastSpans, d.LastSuccess = h.LastExport, h.LastResult, h.LastItems, h.LastSuccess
+	d.Failing, d.Failures, d.LastError, d.LastErrorAt = h.Failing, h.Failures, h.LastError, h.LastErrorAt
+	d.LastErrorRecovered, d.LastErrorAge = h.LastErrorRecovered, h.LastErrorAge
 	return otlpTracesSection{Enabled: true, OTLPTracesStatusDetails: d}
 }
 
@@ -257,7 +238,7 @@ type OTLPLogsStatusDetails struct {
 }
 
 // otlpLogDroppedKind is the log records given up on, by why
-// (otlpLogDropReason).
+// (otlpItemDropReason).
 type otlpLogDroppedKind struct {
 	PendingCap int `json:"over_max_pending_records"`
 	Refused    int `json:"refused"`
@@ -270,10 +251,7 @@ func (s *Server) otlpLogsSectionFor(cfg model.OTLPConfig, now time.Time) otlpLog
 	if s.otlpLogs == nil || !otlpLogsOn(cfg) {
 		return otlpLogsSection{}
 	}
-	interval := time.Duration(cfg.Logs.Interval)
-	if interval <= 0 {
-		interval = model.DefaultOTLPLogsInterval
-	}
+	interval := otlpIntervalOr(cfg.Logs.Interval, model.DefaultOTLPLogsInterval)
 	maxPending := cfg.Logs.MaxPendingRecords
 	if maxPending <= 0 {
 		maxPending = model.DefaultOTLPLogsMaxPendingRecords
@@ -284,27 +262,11 @@ func (s *Server) otlpLogsSectionFor(cfg model.OTLPConfig, now time.Time) otlpLog
 	defer l.mu.Unlock()
 	d.Pending, d.Sent, d.Succeeded, d.FailedAll = len(l.queue), l.sent, l.successes, l.failures
 	d.Dropped = l.droppedLocked()
-	d.DroppedBy = otlpLogDroppedKind{PendingCap: l.dropped[otlpLogDropPendingCap], Refused: l.dropped[otlpLogDropRefused], Shutdown: l.dropped[otlpLogDropShutdown]}
-	// The record of another endpoint is not this one's.
-	if l.endpoint != cfg.Logs.Endpoint {
-		return otlpLogsSection{Enabled: true, OTLPLogsStatusDetails: d}
-	}
-	h := l.history
-	if !h.lastStarted.IsZero() {
-		d.LastExport, d.LastResult, d.LastRecords = h.lastStarted.UTC().Format(time.RFC3339), statusFailed, h.lastRecords
-		if h.lastOK {
-			d.LastResult = statusSuccess
-		}
-	}
-	if !h.lastSuccess.IsZero() {
-		d.LastSuccess = h.lastSuccess.UTC().Format(time.RFC3339)
-	}
-	d.Failures, d.Failing, d.LastError = h.failures, h.failures > 0, h.errorText
-	if !h.failedAt.IsZero() {
-		d.LastErrorAt = h.failedAt.UTC().Format(time.RFC3339)
-		d.LastErrorAge = shortDuration(max(now.Sub(h.failedAt), 0))
-	}
-	d.LastErrorRecovered = errorRecovered(d.LastError, !d.Failing)
+	d.DroppedBy = otlpLogDroppedKind{PendingCap: l.dropped[otlpItemDropPendingCap], Refused: l.dropped[otlpItemDropRefused], Shutdown: l.dropped[otlpItemDropShutdown]}
+	h := l.shownLocked(cfg.Logs.Endpoint, now)
+	d.LastExport, d.LastResult, d.LastRecords, d.LastSuccess = h.LastExport, h.LastResult, h.LastItems, h.LastSuccess
+	d.Failing, d.Failures, d.LastError, d.LastErrorAt = h.Failing, h.Failures, h.LastError, h.LastErrorAt
+	d.LastErrorRecovered, d.LastErrorAge = h.LastErrorRecovered, h.LastErrorAge
 	return otlpLogsSection{Enabled: true, OTLPLogsStatusDetails: d}
 }
 

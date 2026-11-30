@@ -15,6 +15,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	goora "github.com/sijms/go-ora/v2"
 	"github.com/sijms/go-ora/v2/configurations"
@@ -35,7 +36,7 @@ func TestTheOracleDriver(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 	f := newSQLFixture(t)
-	c := f.collector(t, "db", fetch.SQLDriverOracle, "SELECT 1 AS one FROM dual", func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.ServiceName = "ORCL" }) })
+	c := f.collector(t, "db", fetch.SQLDriverOracle, "SELECT 1 AS one FROM dual", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.ServiceName = "ORCL" }) })
 	if address, err := parseSQLTarget(c, "db.example"); err != nil || address.hostPort != "db.example:1521" {
 		t.Errorf("%+v %v", address, err)
 	}
@@ -43,11 +44,11 @@ func TestTheOracleDriver(t *testing.T) {
 		change func(*model.RequestConfig)
 		want   string
 	}{
-		{func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.ServiceName = "" }) }, "request.service_name is required for the oracle driver"},
-		{func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Database = "app" }) }, "sets request.database, which the oracle driver does not take"},
+		{func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.ServiceName = "" }) }, "request.service_name is required for the oracle driver"},
+		{func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "app" }) }, "sets request.database, which the oracle driver does not take"},
 		{func(r *model.RequestConfig) { r.TLS.ServerName = "db" }, "sets request.tls.server_name, which the oracle driver cannot honour"},
 		{func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"ssl": "yes"} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"ssl": "yes"} })
 		}, `request.options.ssl is "yes"; the oracle driver takes one of false, true`},
 	} {
 		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", Own: SQLConfig{Driver: fetch.SQLDriverOracle, Statement: "q", ServiceName: "ORCL"}}}

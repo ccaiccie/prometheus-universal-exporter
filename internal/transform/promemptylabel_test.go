@@ -10,6 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A label with an empty value is on no series the exporter makes: to
@@ -255,14 +256,14 @@ func TestAPassThroughPreScriptChangesNothingOfAnExpositionWithEmptyLabels(t *tes
 		for _, pair := range promPairs {
 			plain := collectors[name]
 			scripted := plain
-			scripted.Limits.ScriptTimeout, scripted.Transform.PreScript = scriptLimits().ScriptTimeout, "data = data"
+			scripted.Limits.ScriptTimeout, scripted.Transform.PreScript = testutil.ScriptLimits().ScriptTimeout, "data = data"
 			alone := resultText(withoutEmptyMaps(transformedBody(t, plain, pair[0])))
 			if passed := resultText(withoutEmptyMaps(transformedBody(t, scripted, pair[0]))); alone != passed {
 				t.Errorf("%s: %q is transformed as\n%s\nand through a pre-script that changes nothing as\n%s", name, pair[0], alone, passed)
 			}
 		}
 	}
-	python := model.Collector{Name: "reads", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "python", Script: `
+	python := model.Collector{Name: "reads", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "python", Script: `
 for series in data["metrics"]:
     metric("seen", "gauge", 1, {"labels": ",".join(sorted(series["labels"]))})
 `}}

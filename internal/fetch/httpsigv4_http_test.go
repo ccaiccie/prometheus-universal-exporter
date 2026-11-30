@@ -77,7 +77,7 @@ func TestARequestIsSignedForAWS(t *testing.T) {
 	defer target.Close()
 	c := testutil.Collector("queue", "text")
 	c.Request.Headers = map[string]string{"X-Amz-Target": "AmazonSQS.GetQueueAttributes", "Content-Type": "application/x-amz-json-1.0"}
-	httpOwn(&c.Request, func(own *HTTPConfig) {
+	testutil.EditOwn(&c.Request, func(own *HTTPConfig) {
 		own.Method, own.Body = http.MethodPost, `{"QueueUrl":"q"}`
 		own.AWSSigV4 = &SigV4Config{Service: "sqs", Region: "eu-west-1", AccessKeyIDFile: testutil.WriteFile(t, "id", "AKIDEXAMPLE\n"),
 			SecretAccessKeyFile: testutil.WriteFile(t, "secret", "wJalrXUtnFEMI/s3cret\n"), SessionTokenFile: testutil.WriteFile(t, "token", "session-token\n")}
@@ -90,7 +90,7 @@ func TestARequestIsSignedForAWS(t *testing.T) {
 	}
 	// A key file that is missing fails the scrape, naming the key and not
 	// the secret, before anything is sent.
-	httpOwn(&c.Request, func(own *HTTPConfig) {
+	testutil.EditOwn(&c.Request, func(own *HTTPConfig) {
 		missing := *own.AWSSigV4
 		missing.SessionTokenFile = "/nonexistent/token"
 		own.AWSSigV4 = &missing
@@ -118,7 +118,7 @@ func TestAWSRequestSigningIsChecked(t *testing.T) {
 		c := testutil.Collector("queue", "text")
 		s := SigV4Config{}
 		edit(&c, &s)
-		httpOwn(&c.Request, func(own *HTTPConfig) { own.AWSSigV4 = &s })
+		testutil.EditOwn(&c.Request, func(own *HTTPConfig) { own.AWSSigV4 = &s })
 		if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err=%v, want %q", err, want)
 		}

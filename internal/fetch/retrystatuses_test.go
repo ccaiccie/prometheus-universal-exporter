@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // answering is a target that answers every request with status, and how
@@ -222,7 +223,7 @@ func TestRetriesOfSaysWhichStatusesAreRetried(t *testing.T) {
 	if got := RetriesOf(c, RequestOverrides{RetryAttempts: &none}); got != "" {
 		t.Errorf("no attempts: %q", got)
 	}
-	editHTTP(c, func(r *HTTPConfig) { r.Method = http.MethodPost })
+	testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = http.MethodPost })
 	if got := RetriesOf(c, RequestOverrides{}); got != "" {
 		t.Errorf("a POST without non_idempotent: %q", got)
 	}

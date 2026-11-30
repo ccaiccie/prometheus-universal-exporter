@@ -1,13 +1,10 @@
 package exporter
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -125,19 +122,7 @@ func (s *Server) debugOTLPTracesOf(cfg model.OTLPConfig, report *debugReport) *d
 	case err != nil:
 		out.Body = err.Error()
 	default:
-		var bodies []string
-		for _, request := range requestsOut {
-			var b bytes.Buffer
-			if err := json.Indent(&b, request.body, "", "  "); err != nil {
-				bodies = append(bodies, string(request.body))
-				continue
-			}
-			bodies = append(bodies, b.String())
-		}
-		if len(requestsOut) > 1 {
-			out.Notes = append(out.Notes, fmt.Sprintf("The spans are more than one request holds: the trace export sends them in %d requests, one after another below.", len(requestsOut)))
-		}
-		out.Body = strings.Join(bodies, "\n\n")
+		out.Body = debugRequestBodies(requestsOut, "spans", "trace", &out.Notes)
 	}
 	return out
 }

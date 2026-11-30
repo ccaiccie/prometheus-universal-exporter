@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // requestRecorder is a target that remembers the request line of every
@@ -497,13 +498,13 @@ func TestAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
 	}{
 		"a word as a number": {
 			func(c *model.Collector) {
-				editHTTP(c, func(r *HTTPConfig) { r.Method, r.Body = "POST", `{"n": {{param_limit:ten|number}}}` })
+				testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method, r.Body = "POST", `{"n": {{param_limit:ten|number}}}` })
 			},
 			[]string{`collector "web"`, "request.body", "param_limit", `"ten"`, "default"},
 		},
 		"beside a placeholder without a default": {
 			func(c *model.Collector) {
-				editHTTP(c, func(r *HTTPConfig) {
+				testutil.EditCollectorOwn(c, func(r *HTTPConfig) {
 					r.Method, r.Body = "POST", `{"s": {{param_service|json}}, "n": {{param_limit:1.|number}}}`
 				})
 			},
@@ -511,7 +512,7 @@ func TestAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
 		},
 		"an empty default as a number": {
 			func(c *model.Collector) {
-				editHTTP(c, func(r *HTTPConfig) { r.Method, r.Body = "POST", `{"n": {{param_limit:|number}}}` })
+				testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method, r.Body = "POST", `{"n": {{param_limit:|number}}}` })
 			},
 			[]string{`collector "web"`, "request.body", "param_limit", "default"},
 		},
@@ -539,11 +540,11 @@ func TestAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
 	}
 	// Defaults that can be written, and placeholders without one, load.
 	good := httpCollector(t, func(c *model.Collector) {
-		editHTTP(c, func(r *HTTPConfig) { r.Method = "POST" })
+		testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = "POST" })
 		c.Request.Path = "/api/{{param_tenant:acme}}/{{param_suffix:}}"
 		c.Request.Headers = map[string]string{"X-Tenant": "{{param_tenant:a\tb}}"}
 		c.Request.Query = map[string]string{"region": "{{param_region:eu&west}}"}
-		editHTTP(c, func(r *HTTPConfig) {
+		testutil.EditCollectorOwn(c, func(r *HTTPConfig) {
 			r.Body = `{"s": {{param_service|json}}, "n": {{param_limit:10|number}}, "q": {{param_q:a "b"|json}}, "r": {{param_r:}}}`
 		})
 	})

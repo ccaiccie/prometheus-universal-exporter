@@ -9,6 +9,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // What a localfile collector's request must be: a root, a path beneath it,
@@ -16,7 +17,7 @@ import (
 // other side, an http collector that sets localfile's keys.
 func TestLocalFileValidation(t *testing.T) {
 	root := t.TempDir()
-	valid := fileCollector("files", root+"/", "app.prom")
+	valid := testutil.FileCollector("files", root+"/", "app.prom")
 	cfg := &model.Config{Collectors: []model.Collector{valid}}
 	if err := Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -41,7 +42,7 @@ func TestLocalFileValidation(t *testing.T) {
 		"negative size limit": {func(c *model.Collector) { c.Request.MaxResponseBytes = -1 }, "max_response_bytes must not be negative"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := fileCollector("files", root, "app.prom")
+			c := testutil.FileCollector("files", root, "app.prom")
 			tc.change(&c)
 			err := Validate(&model.Config{Collectors: []model.Collector{c}})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

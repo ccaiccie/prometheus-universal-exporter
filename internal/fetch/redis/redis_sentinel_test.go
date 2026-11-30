@@ -12,6 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/redistest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // redisSentinelOf is a stand-in Sentinel that knows mymaster as the
@@ -37,7 +38,7 @@ func redisSentinelOf(t *testing.T, address string) *redistest.Server {
 // withSentinel has a redis collector ask its target, a Sentinel, for the
 // primary mymaster.
 func withSentinel(s RedisSentinel) func(*model.Collector) {
-	return func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.Sentinel = &s }) }
+	return func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Sentinel = &s }) }
 }
 
 // With request.sentinel, the target is a Sentinel: the scrape asks it which

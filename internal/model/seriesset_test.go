@@ -1,93 +1,46 @@
 package model
 
 import (
-	"bytes"
 	"fmt"
-	"hash/maphash"
+	"maps"
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
-// keyedSeriesSet is the duplicate check as it was before seriesSet hashed a
-// series where it lies: it writes a key for every series, its name and its
-// labels in sorted order, and tells series apart by their keys. It is kept
-// here, unchanged, as what the tests below hold seriesSet against. A key is
-// the series exactly as long as no label name holds a "=" and nothing holds a
-// 0xff byte, which is so for every set that reaches the check in Validate:
-// label names are classic names by then, and values valid UTF-8.
-type keyedSeriesSet struct {
-	metrics    []Metric
-	hash       func([]byte) uint64
-	byHash     map[uint64]int
-	others     map[string]bool
-	key, other []byte
-	names      []string
-}
-
-func newKeyedSeriesSet(metrics []Metric) *keyedSeriesSet {
-	seed := maphash.MakeSeed()
-	return &keyedSeriesSet{
-		metrics: metrics,
-		hash:    func(key []byte) uint64 { return maphash.Bytes(seed, key) },
-		byHash:  make(map[uint64]int, len(metrics)),
-	}
-}
-
-func appendSeriesKey(m *Metric, key []byte, names []string) ([]byte, []string, bool) {
-	names = names[:0]
-	empty := false
-	for k, v := range m.Labels {
-		if v == "" {
-			empty = true
-			continue
+// sameSeriesAs is what a duplicate is, compared series by series: an
+// earlier series of the same name with the same labels, a label of an empty
+// value being no label. It gives whether series i is one, and whether it or
+// the first earlier one it repeats has a label of an empty value, which
+// Prometheus reads as no label.
+func sameSeriesAs(metrics []Metric, i int) (duplicate, empty bool) {
+	present := func(m Metric) (map[string]string, bool) {
+		labels, empty := map[string]string{}, false
+		for k, v := range m.Labels {
+			if v == "" {
+				empty = true
+				continue
+			}
+			labels[k] = v
 		}
-		names = append(names, k)
+		return labels, empty
 	}
-	slices.Sort(names)
-	key = append(key, m.Name...)
-	for _, k := range names {
-		key = append(key, '\xff')
-		key = append(key, k...)
-		key = append(key, '=')
-		key = append(key, m.Labels[k]...)
+	labels, emptyHere := present(metrics[i])
+	for j := range i {
+		if earlier, emptyThere := present(metrics[j]); metrics[j].Name == metrics[i].Name && maps.Equal(earlier, labels) {
+			return true, emptyHere || emptyThere
+		}
 	}
-	return key, names, empty
-}
-
-func (s *keyedSeriesSet) add(i int) (duplicate, empty bool) {
-	s.key, s.names, empty = appendSeriesKey(&s.metrics[i], s.key[:0], s.names)
-	h := s.hash(s.key)
-	first, taken := s.byHash[h]
-	if !taken {
-		s.byHash[h] = i
-		return false, false
-	}
-	var firstEmpty bool
-	s.other, s.names, firstEmpty = appendSeriesKey(&s.metrics[first], s.other[:0], s.names)
-	if bytes.Equal(s.key, s.other) {
-		return true, empty || firstEmpty
-	}
-	if earlierEmpty, seen := s.others[string(s.key)]; seen {
-		return true, empty || earlierEmpty
-	}
-	if s.others == nil {
-		s.others = map[string]bool{}
-	}
-	s.others[string(s.key)] = empty
 	return false, false
 }
 
-// keyedValidateError is the error Validate gave for a duplicate when it
-// checked by key: that of the first series the keyed set calls a duplicate,
-// or none.
-func keyedValidateError(metrics []Metric) string {
-	set := newKeyedSeriesSet(metrics)
+// duplicateError is the error Validate gives for a duplicate: that of the
+// first series that repeats an earlier one, or none.
+func duplicateError(metrics []Metric) string {
 	for i := range metrics {
-		switch duplicate, empty := set.add(i); {
+		switch duplicate, empty := sameSeriesAs(metrics, i); {
 		case duplicate && empty:
 			return fmt.Sprintf("duplicate metric series %q: Prometheus reads a label with an empty value as no label, so series that differ only in one are the same series", metrics[i].Name)
 		case duplicate:
@@ -108,17 +61,16 @@ var weakSeriesHashes = map[string]func([]byte) uint64{
 	"by labels alone":  func(digest []byte) uint64 { return uint64(digest[8] & 7) },
 }
 
-// checkSeriesSetAgainstKeys holds seriesSet against the keyed check for one
-// set of series: the same verdict for every series, the set gone through to
-// its end, with the real hash and with every weak one, and the same error
-// from Validate. It returns how many verdicts it compared.
-func checkSeriesSetAgainstKeys(t *testing.T, metrics []Metric) int {
+// checkSeriesSet holds seriesSet to what a duplicate is (sameSeriesAs) for
+// one set of series: the verdict of every series, the set gone through to
+// its end, with the real hash and with every weak one, and the error from
+// Validate. It returns how many verdicts it compared.
+func checkSeriesSet(t *testing.T, metrics []Metric) int {
 	t.Helper()
 	type verdict struct{ duplicate, empty bool }
-	keyed := newKeyedSeriesSet(metrics)
 	want := make([]verdict, len(metrics))
 	for i := range metrics {
-		want[i].duplicate, want[i].empty = keyed.add(i)
+		want[i].duplicate, want[i].empty = sameSeriesAs(metrics, i)
 	}
 	compared := 0
 	check := func(hashName string, hash func([]byte) uint64) {
@@ -128,7 +80,7 @@ func checkSeriesSetAgainstKeys(t *testing.T, metrics []Metric) int {
 		}
 		for i := range metrics {
 			if duplicate, empty := set.add(i); duplicate != want[i].duplicate || empty != want[i].empty {
-				t.Errorf("%s: series %d of %s: duplicate=%v empty=%v, by key %v %v", hashName, i, showSeries(metrics), duplicate, empty, want[i].duplicate, want[i].empty)
+				t.Errorf("%s: series %d of %s: duplicate=%v empty=%v, want %v %v", hashName, i, showSeries(metrics), duplicate, empty, want[i].duplicate, want[i].empty)
 			}
 			compared++
 		}
@@ -141,8 +93,8 @@ func checkSeriesSetAgainstKeys(t *testing.T, metrics []Metric) int {
 		if err := (&MetricSet{Metrics: metrics}).validate(Limits{}, set, false); err != nil {
 			got = err.Error()
 		}
-		if wantError := keyedValidateError(metrics); got != wantError && validSeriesNames(metrics) {
-			t.Errorf("%s: Validate of %s: %q, by key %q", hashName, showSeries(metrics), got, wantError)
+		if wantError := duplicateError(metrics); got != wantError && validSeriesNames(metrics) {
+			t.Errorf("%s: Validate of %s: %q, want %q", hashName, showSeries(metrics), got, wantError)
 		}
 	}
 	check("the real hash", nil)
@@ -197,13 +149,13 @@ func gauge(name string, labels ...string) Metric {
 	return m
 }
 
-// The duplicate check by hash and comparison gives the verdicts the check by
-// key gave, series by series, and Validate the same error: for the same
+// The duplicate check by hash and comparison tells a duplicate, series by
+// series, and Validate gives its error: for the same
 // series twice, series that differ in one label's value or in having a label,
 // labels with empty values on either or both, labels written in another
 // order, text beyond ASCII, a label set of one being a part of another's, a
 // name and a value changing places, and none of these.
-func TestSeriesSetAgreesWithTheKeyedCheckOnATable(t *testing.T) {
+func TestSeriesSetTellsDuplicatesOnATable(t *testing.T) {
 	for name, metrics := range map[string][]Metric{
 		"no series":           nil,
 		"one series":          {gauge("a")},
@@ -233,7 +185,7 @@ func TestSeriesSetAgreesWithTheKeyedCheckOnATable(t *testing.T) {
 			gauge("b", "y", ""), gauge("a", "x", "1"), gauge("a", "x", "3"),
 		},
 	} {
-		t.Run(name, func(t *testing.T) { checkSeriesSetAgainstKeys(t, metrics) })
+		t.Run(name, func(t *testing.T) { checkSeriesSet(t, metrics) })
 	}
 }
 
@@ -304,19 +256,19 @@ func randomSeries(r *rand.Rand) []Metric {
 	return metrics
 }
 
-// The same agreement over sets made at random from a fixed seed, so the test
+// The same over sets made at random from a fixed seed, so the test
 // goes through the same ones every time: 3,000 sets of up to 40 series, each
 // checked with the real hash and with every weak one, under which different
 // series share a hash throughout.
-func TestSeriesSetAgreesWithTheKeyedCheckOnRandomSets(t *testing.T) {
+func TestSeriesSetTellsDuplicatesOnRandomSets(t *testing.T) {
 	r := rand.New(rand.NewPCG(20261002, 1))
 	sets, duplicates, verdicts := 3000, 0, 0
 	for i := 0; i < sets && !t.Failed(); i++ {
 		metrics := randomSeries(r)
-		if keyedValidateError(metrics) != "" {
+		if duplicateError(metrics) != "" {
 			duplicates++
 		}
-		verdicts += checkSeriesSetAgainstKeys(t, metrics)
+		verdicts += checkSeriesSet(t, metrics)
 	}
 	// A generator that made no duplicates, or nothing else, would show
 	// nothing.
@@ -326,18 +278,18 @@ func TestSeriesSetAgreesWithTheKeyedCheckOnRandomSets(t *testing.T) {
 	t.Logf("%d sets, %d of them with a duplicate, %d verdicts compared", sets, duplicates, verdicts)
 }
 
-func FuzzSeriesSetAgreesWithTheKeyedCheck(f *testing.F) {
+func FuzzSeriesSetTellsDuplicates(f *testing.F) {
 	for seed := uint64(0); seed < 8; seed++ {
 		f.Add(seed, seed*7)
 	}
 	f.Fuzz(func(t *testing.T, seed1, seed2 uint64) {
-		checkSeriesSetAgainstKeys(t, randomSeries(rand.New(rand.NewPCG(seed1, seed2))))
+		checkSeriesSet(t, randomSeries(rand.New(rand.NewPCG(seed1, seed2))))
 	})
 }
 
 // A series is compared with another itself, not through a key written for
 // each, so text that would read as two labels in a key is still one value:
-// the keyed check took a{x="1\xffy=2"} for a{x="1",y="2"}, which the bytes of
+// a check by key took a{x="1\xffy=2"} for a{x="1",y="2"}, which the bytes of
 // a value that is not valid UTF-8 could bring about, though Validate is given
 // none.
 func TestSeriesSetTellsApartWhatAKeyRunsTogether(t *testing.T) {
@@ -347,11 +299,6 @@ func TestSeriesSetTellsApartWhatAKeyRunsTogether(t *testing.T) {
 		if duplicate, _ := set.add(i); duplicate {
 			t.Errorf("series %d of %s is taken for an earlier one", i, showSeries(metrics))
 		}
-	}
-	keyed := newKeyedSeriesSet(metrics)
-	keyed.add(0)
-	if duplicate, _ := keyed.add(1); !duplicate {
-		t.Error("the keyed check tells the first two apart, so this test shows nothing")
 	}
 }
 
@@ -382,7 +329,7 @@ func seriesMapAllocations(n int) float64 {
 
 // Seeing a series allocates nothing: a set and its 2,000 series of 16 labels
 // cost what the set's own map does and 2 allocations more, and none for any
-// series. The keyed check wrote every series' key into a buffer and its label
+// series. A check by key wrote every series' key into a buffer and its label
 // names into a slice, and grew both as it went, which was 13 allocations more
 // than the map's for these series; a check that sorted or copied each series'
 // labels would allocate thousands of times. The bound is between the two.
@@ -404,7 +351,7 @@ func TestSeeingASeriesAllocatesNothing(t *testing.T) {
 // Validate of one family allocates what the map of its series does and 2
 // allocations more, however many series and labels it has: it goes through
 // each series' labels once, hashing them as it checks them, and writes no
-// key. With the keyed check it was 13 more than the map's for these series;
+// key. A check by key made 13 more than the map's for these series;
 // the bound is between the two.
 func TestValidateAllocatesNothingForASeries(t *testing.T) {
 	limits := Limits{MaxMetrics: 100000, MaxLabelsPerMetric: 30, MaxLabelValueLength: 1000, MaxMetricNameLength: 200}

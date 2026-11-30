@@ -13,15 +13,9 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
-
-// editGraphite edits a graphite collector's own keys.
-func editGraphite(c *model.Collector, edit func(*GraphiteConfig)) {
-	r := graphiteRequest(c)
-	edit(&r)
-	c.Request.Own = r
-}
 
 // graphiteCollector asks the render API for the given expressions.
 func graphiteCollector(targets ...string) model.Collector {
@@ -70,7 +64,7 @@ func TestGraphiteRequestURL(t *testing.T) {
 
 	c = graphiteCollector("a.b")
 	c.Request.Path = "/graphite/render"
-	editGraphite(&c, func(r *GraphiteConfig) { r.From, r.Until = " -1h ", "-5min" })
+	testutil.EditCollectorOwn(&c, func(r *GraphiteConfig) { r.From, r.Until = " -1h ", "-5min" })
 	if err := fetch.ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
@@ -237,29 +231,31 @@ func TestGraphiteRequestValidation(t *testing.T) {
 		edit func(*model.Collector)
 		want string
 	}{
-		"no targets": {func(c *model.Collector) { editGraphite(c, func(r *GraphiteConfig) { r.Targets = nil }) }, "has no request.targets"},
+		"no targets": {func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = nil }) }, "has no request.targets"},
 		"an empty target": {func(c *model.Collector) {
-			editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"a.b", " "} })
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"a.b", " "} })
 		}, `request.targets[1] " ": is empty`},
 		"an open bracket": {func(c *model.Collector) {
-			editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"sumSeries(a.b"} })
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"sumSeries(a.b"} })
 		}, "has a ( that is never closed"},
-		"a stray bracket": {func(c *model.Collector) { editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"a.b)"} }) }, "has a ) that closes nothing"},
+		"a stray bracket": {func(c *model.Collector) {
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"a.b)"} })
+		}, "has a ) that closes nothing"},
 		"crossed brackets": {func(c *model.Collector) {
-			editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"f(a.{b,c)}"} })
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"f(a.{b,c)}"} })
 		}, "has a ) that closes nothing"},
 		"an open quote": {func(c *model.Collector) {
-			editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"alias(a.b, 'x)"} })
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"alias(a.b, 'x)"} })
 		}, "has a ' that is never closed"},
 		"a line break": {func(c *model.Collector) {
-			editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"a.b\nc.d"} })
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"a.b\nc.d"} })
 		}, "control character"},
 		"a bad placeholder": {func(c *model.Collector) {
-			editGraphite(c, func(r *GraphiteConfig) { r.Targets = []string{"a.{{param_}}"} })
+			testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.Targets = []string{"a.{{param_}}"} })
 		}, "is not a path parameter"},
 		"its own query":   {func(c *model.Collector) { c.Request.Query = map[string]string{"Target": "x"} }, "sets request.query Target, which a graphite collector sets itself"},
 		"format":          {func(c *model.Collector) { c.Request.Query = map[string]string{"format": "csv"} }, "format always json"},
-		"a spaced window": {func(c *model.Collector) { editGraphite(c, func(r *GraphiteConfig) { r.From = "-5 min" }) }, `request.from: "-5 min" has a space in it`},
+		"a spaced window": {func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *GraphiteConfig) { r.From = "-5 min" }) }, `request.from: "-5 min" has a space in it`},
 		"an http key":     {func(c *model.Collector) { c.Request.Foreign = []string{"method"} }, `request.method, which does not apply to request.type "graphite"`},
 		"a body":          {func(c *model.Collector) { c.Request.Foreign = []string{"body"} }, `request.body, which does not apply`},
 		"a localfile key": {func(c *model.Collector) { c.Request.Root = "/tmp" }, `request.root, which does not apply`},
@@ -350,7 +346,7 @@ func TestGraphiteWindowProbeParameters(t *testing.T) {
 // as it is for an http one (TestRequestMaxResponseBytesCanRaiseTheLimit).
 func TestANegativeMaxResponseBytesIsRefusedForAGraphiteCollector(t *testing.T) {
 	negative := model.Collector{Name: "n", Request: model.RequestConfig{Type: fetch.RequestTypeGraphite, MaxResponseBytes: -1}}
-	editGraphite(&negative, func(r *GraphiteConfig) { r.Targets = []string{"a.b"} })
+	testutil.EditCollectorOwn(&negative, func(r *GraphiteConfig) { r.Targets = []string{"a.b"} })
 	if err := fetch.ValidateRequest(&negative); err == nil || !strings.Contains(err.Error(), "max_response_bytes must not be negative") {
 		t.Errorf("%s: %v", fetch.RequestTypeGraphite, err)
 	}
@@ -401,7 +397,7 @@ func TestADebugReportShowsAGraphiteCollectorsOwnQuery(t *testing.T) {
 		t.Errorf("a window of the probe's is shown: %s", got)
 	}
 	// Written from: ${GRAPHITE_FROM}, which expanded to -5min.
-	editGraphite(&c, func(g *GraphiteConfig) { g.From = "-5min" })
+	testutil.EditCollectorOwn(&c, func(g *GraphiteConfig) { g.From = "-5min" })
 	c.Written = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		{Kind: yaml.ScalarNode, Value: "request"}, {Kind: yaml.MappingNode, Content: []*yaml.Node{
 			{Kind: yaml.ScalarNode, Value: "from"}, {Kind: yaml.ScalarNode, Value: "${GRAPHITE_FROM}"},

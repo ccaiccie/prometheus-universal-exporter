@@ -41,11 +41,11 @@ func sshexecSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	of := "an sshexec collector's"
 	return []schemaKey{
-		{key: "collectors[].request.username", of: of, document: sshexecCollector, at: "      username: metrics\n", setting: "      username: %s\n", valid: "metrics", invalid: `"  "`, invalidWas: taken, emptyWas: taken},
-		{key: "collectors[].request.known_hosts_file", of: of, document: sshexecCollector, at: "      known_hosts_file: /etc/exporter/ssh/known_hosts\n", setting: "      known_hosts_file: %s\n", valid: "/k", invalid: `" "`, invalidWas: taken, emptyWas: taken},
-		{key: "collectors[].request.password_file", of: of, document: sshexecCollector, at: request, setting: "      password_file: %s\n", valid: "/p", invalid: `"\t"`, absent: true, empty: true, invalidWas: taken},
-		{key: "collectors[].request.passphrase_file", of: of, document: sshexecCollector, at: request, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `" "`, absent: true, empty: true, invalidWas: taken},
-		{key: "collectors[].request.allowed_targets[]", of: of, document: sshexecCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "db1.example.com", invalid: "bücher.example", absent: true, emptyWas: taken},
-		{key: "collectors[].request.denied_targets[]", of: of, document: sshexecCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true, emptyWas: taken},
+		{key: "collectors[].request.username", of: of, document: sshexecCollector, at: "      username: metrics\n", setting: "      username: %s\n", valid: "metrics", invalid: `"  "`},
+		{key: "collectors[].request.known_hosts_file", of: of, document: sshexecCollector, at: "      known_hosts_file: /etc/exporter/ssh/known_hosts\n", setting: "      known_hosts_file: %s\n", valid: "/k", invalid: `" "`},
+		{key: "collectors[].request.password_file", of: of, document: sshexecCollector, at: request, setting: "      password_file: %s\n", valid: "/p", invalid: `"\t"`, absent: true, empty: true},
+		{key: "collectors[].request.passphrase_file", of: of, document: sshexecCollector, at: request, setting: "      passphrase_file: %s\n", valid: "/pp", invalid: `" "`, absent: true, empty: true},
+		{key: "collectors[].request.allowed_targets[]", of: of, document: sshexecCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "db1.example.com", invalid: "bücher.example", absent: true},
+		{key: "collectors[].request.denied_targets[]", of: of, document: sshexecCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true},
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
@@ -52,7 +53,7 @@ func TestAFilesFailureIsAnsweredLoggedAndRememberedWithinTheBound(t *testing.T) 
 	write("merge/b.prom", families(clashing, "counter"))
 	name := "m" + strings.Repeat("a", alloctest.UnlessRaced(5<<20, 1<<20))
 	write("named/a.prom", name+" 1\n")
-	single := fileCollector("single", root, "")
+	single := testutil.FileCollector("single", root, "")
 	merged := dirCollector("merged", filepath.Join(root, "merge"), "*.prom")
 	merged.Limits = model.Limits{MaxMetrics: 100000}
 	named := dirCollector("named", filepath.Join(root, "named"), "*.prom")

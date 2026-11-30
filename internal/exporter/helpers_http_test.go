@@ -17,7 +17,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -56,14 +55,6 @@ func (s *Server) staticTargetResults() []namedSet {
 // collector_files lists further files of collectors (config/collectorfiles.go). Each
 // holds a collectors list and nothing else, and a collector name is unique
 // across the configuration and every file.
-
-func pathCollector(path string) model.Collector {
-	c := testutil.Collector("tenants", "text")
-	c.Request.Path = path
-	return c
-}
-
-func scriptLimits() model.Limits { return model.Limits{ScriptTimeout: model.Duration(5 * time.Second)} }
 
 // holdScriptsToTheirTimeout makes limits.script_timeout what ends a script
 // in the test's pool, as it is in the exporter: for the tests of the timeout,

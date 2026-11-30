@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A label a script gave as the empty string was exported as l="", where a
@@ -47,7 +48,7 @@ metric("written", "gauge", 1, {"l": Nothing(), "k": "v"})
 		t.Errorf("a python transform is read as %q, want %q", labels(set), want)
 	}
 
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
 	c.Transform.PreScript = `
 by_name = {series["name"]: series for series in data["metrics"]}
 by_name["added"]["labels"]["l"] = ""
@@ -82,7 +83,7 @@ func TestSeriesAScriptTellsApartByAnEmptyLabelAreDuplicates(t *testing.T) {
 			t.Errorf("%s: checked as %v, want the duplicate refused", script, err)
 		}
 	}
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
 	c.Transform.PreScript = `data["metrics"].append({"name": "m", "type": "gauge", "value": 2, "labels": {"l": ""}})`
 	set, err := runBody(t, c, "text/plain", "# TYPE m gauge\nm 1\n")
 	if err != nil || len(set.Metrics) != 2 {
@@ -101,7 +102,7 @@ func TestSeriesAScriptTellsApartByAnEmptyLabelAreDuplicates(t *testing.T) {
 // missing.
 func TestAnEmptyLabelOfAScriptIsLeftOffBeforeTheRulesReadIt(t *testing.T) {
 	requirePython(t)
-	python := model.Collector{Name: "cut", Decoder: model.DecoderConfig{Type: "text"}, Limits: scriptLimits(),
+	python := model.Collector{Name: "cut", Decoder: model.DecoderConfig{Type: "text"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "python", Script: `metric("m", "gauge", 1, {"note": "", "id": "1"}); metric("m", "gauge", 2, {"note": "a long note", "id": "2"})`},
 		Metrics:   []model.MetricRule{{Name: "m", Labels: []model.LabelRule{{Name: "note", Expression: "note", Truncate: true}}}}}
 	python.Limits.MaxLabelValueLength = 6
@@ -113,7 +114,7 @@ func TestAnEmptyLabelOfAScriptIsLeftOffBeforeTheRulesReadIt(t *testing.T) {
 		t.Errorf("the series have the labels %q and %q, want id alone and a note cut to 6 bytes", first, second)
 	}
 
-	rules := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(),
+	rules := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "prometheus", PreScript: `data["metrics"][0]["labels"]["site"] = ""`},
 		Metrics:   []model.MetricRule{{Name: "up_thing", Labels: []model.LabelRule{{Name: "location", Expression: "site"}}}}}
 	set, err = runBody(t, rules, "text/plain", "# TYPE up_thing gauge\nup_thing{site=\"rack1\",a=\"b\"} 1\n")

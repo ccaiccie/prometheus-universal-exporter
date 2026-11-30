@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 const reviewExposition = "# HELP req_total Requests.\n# TYPE req_total counter\nreq_total{code=\"200\"} 5\n# TYPE lat histogram\nlat_bucket{le=\"1\"} 1\nlat_bucket{le=\"+Inf\"} 2\nlat_sum 3\nlat_count 2\n# TYPE q summary\nq{quantile=\"0.9\"} 7\nq_sum 1\nq_count 1\n"
@@ -15,7 +16,7 @@ const reviewExposition = "# HELP req_total Requests.\n# TYPE req_total counter\n
 // {"metrics": [...]} and what it leaves is read back into series.
 func TestAPrometheusPreScriptIsReadBack(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(),
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "prometheus", PreScript: `
 data["metrics"] = [s for s in data["metrics"] if s["name"] != "q"]
 for s in data["metrics"]:
@@ -116,7 +117,7 @@ metric(name="a", value=1)
 // the other transforms write one, and None leaves the label out.
 func TestCSVLabelsFromAPreScript(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "csvpre", Decoder: model.DecoderConfig{Type: "csv"}, Limits: scriptLimits(),
+	c := model.Collector{Name: "csvpre", Decoder: model.DecoderConfig{Type: "csv"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "csv", PreScript: `
 for row in data:
     row["id"] = 1234567
@@ -170,7 +171,7 @@ func TestAMarkupPreScriptMustLeaveText(t *testing.T) {
 		if tc.decoder == "xml" {
 			script = `data = [1]`
 		}
-		c := model.Collector{Name: "markup", Decoder: model.DecoderConfig{Type: tc.decoder}, Limits: scriptLimits(),
+		c := model.Collector{Name: "markup", Decoder: model.DecoderConfig{Type: tc.decoder}, Limits: testutil.ScriptLimits(),
 			Transform: model.TransformConfig{Type: tc.transform, PreScript: script},
 			Metrics:   []model.MetricRule{{Name: "v", Type: model.GaugeMetricType, Expression: tc.rule}}}
 		if _, err := runBody(t, c, tc.contentType, tc.body); err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "use a jq or yq transform") {

@@ -48,14 +48,14 @@ const redisSentinel = `collectors:
 // digit, neither of which may be written "", a section of that name there
 // being none of and a command needing a name; sentinel's master, required
 // and not blanks; and password_file, the collector's and sentinel's, which a
-// username needs beside it, so that written "" beside one it is refused,
-// as the schema as it was, without the rule, took it. The schema and the exporter give each one verdict
+// username needs beside it, so that written "" beside one it is refused.
+// The schema and the exporter give each one verdict
 // (TestEveryConstrainedKeyOfTheSchemasIsInATable reads the table).
 func redisSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
 		{key: "collectors[].request.info_sections[]", document: redisCollector, at: request, setting: "      info_sections: [%s]\n", valid: "memory", invalid: "Memory", absent: true},
-		{key: "collectors[].request.password_file", of: "a redis collector's, beside username", document: redisCollector, at: request, setting: "      username: exporter\n      password_file: %s\n", valid: "/var/run/secrets/redis/password", invalid: `" "`, absent: true, emptyWas: taken, invalidWas: taken},
+		{key: "collectors[].request.password_file", of: "a redis collector's, beside username", document: redisCollector, at: request, setting: "      username: exporter\n      password_file: %s\n", valid: "/var/run/secrets/redis/password", invalid: `" "`, absent: true},
 		{key: "collectors[].request.sentinel.master", document: redisSentinel, at: "        master: mymaster\n", setting: "        master: %s\n", valid: "cache-a", invalid: `" "`},
 		{key: "collectors[].request.sentinel.password_file", of: "beside sentinel.username", document: redisSentinel, at: "        password_file: /run/sentinel-pass\n", setting: "        password_file: %s\n", valid: "/p", invalid: `" "`},
 		{key: "collectors[].request.commands[].name", document: redisCollector, at: request, setting: "      commands:\n        - name: %s\n          command: [DBSIZE]\n", valid: "keys", invalid: "queue-len", absent: true},

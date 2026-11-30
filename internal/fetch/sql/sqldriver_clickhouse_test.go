@@ -19,6 +19,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // The clickhouse driver's port is its protocol's, plain or with TLS; every
@@ -45,7 +46,7 @@ func TestTheClickHouseDriver(t *testing.T) {
 	}
 	f := newSQLFixture(t)
 	c := f.collector(t, "db", fetch.SQLDriverClickHouse, "SELECT 1 AS one", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"protocol": "http"} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"protocol": "http"} })
 	})
 	if address, err := parseSQLTarget(c, "db.example"); err != nil || address.hostPort != "db.example:8123" {
 		t.Errorf("%+v %v", address, err)

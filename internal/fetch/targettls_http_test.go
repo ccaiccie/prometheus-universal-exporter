@@ -47,8 +47,8 @@ func fetchPresented(t *testing.T, target string, c *model.Collector, settings *m
 // block, is not taken; and tls: {} verifies with the system roots alone, so
 // a server only the collector's CA verifies is refused for it.
 func TestAnHTTPStaticTargetsOwnTLSBlockIsTheOneItsRequestIsMadeWith(t *testing.T) {
-	collectorCert, collectorKey := selfSigned(t, "collector-identity")
-	targetCert, targetKey := selfSigned(t, "target-identity")
+	collectorCert, collectorKey := testutil.SelfSigned(t, "collector-identity").Files(t)
+	targetCert, targetKey := testutil.SelfSigned(t, "target-identity").Files(t)
 	server, ca := identityServer(t, answerPresented, targetCert)
 	c := httpCollector(t, func(c *model.Collector) {
 		c.Request.TLS = model.TLSConfig{CAFile: ca, CertFile: collectorCert, KeyFile: collectorKey}
@@ -87,9 +87,9 @@ func TestAnHTTPStaticTargetsOwnTLSBlockIsTheOneItsRequestIsMadeWith(t *testing.T
 // connection the other's certificate made: each request is answered as
 // its target's, and each target keeps its one connection.
 func TestStaticTargetsWithTheirOwnCertificatesShareNoConnection(t *testing.T) {
-	aCert, aKey := selfSigned(t, "tenant-a")
-	bCert, bKey := selfSigned(t, "tenant-b")
-	certFile, keyFile := selfSigned(t, "server", "localhost")
+	aCert, aKey := testutil.SelfSigned(t, "tenant-a").Files(t)
+	bCert, bKey := testutil.SelfSigned(t, "tenant-b").Files(t)
+	certFile, keyFile := testutil.SelfSigned(t, "server", "localhost").Files(t)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answerPresented(w, r, r.TLS.PeerCertificates[0].Subject.CommonName)
 	}))
@@ -129,8 +129,8 @@ func TestStaticTargetsWithTheirOwnCertificatesShareNoConnection(t *testing.T) {
 // token the other's certificate was given.
 func TestStaticTargetsWithTheirOwnCertificatesShareNoLoginToken(t *testing.T) {
 	freshLogins(t)
-	aCert, aKey := selfSigned(t, "tenant-a")
-	bCert, bKey := selfSigned(t, "tenant-b")
+	aCert, aKey := testutil.SelfSigned(t, "tenant-a").Files(t)
+	bCert, bKey := testutil.SelfSigned(t, "tenant-b").Files(t)
 	var logins, refused atomic.Int64
 	server, ca := identityServer(t, func(w http.ResponseWriter, r *http.Request, presented string) {
 		if r.URL.Path == "/login" {
@@ -172,7 +172,7 @@ func TestStaticTargetsWithTheirOwnCertificatesShareNoLoginToken(t *testing.T) {
 // made there, naming the target's certificate, though the collector has
 // none; without the target's block the same redirect is followed.
 func TestAStaticTargetsClientCertificateIsNotPresentedToAnUntrustedHost(t *testing.T) {
-	certFile, keyFile := selfSigned(t, "target-identity")
+	certFile, keyFile := testutil.SelfSigned(t, "target-identity").Files(t)
 	other := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "elsewhere") }))
 	connections := &countingListener{Listener: other.Listener}
 	other.Listener = connections

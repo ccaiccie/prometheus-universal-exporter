@@ -7,6 +7,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -16,7 +17,7 @@ import (
 // dirCollector reads the files matching patterns under root, passing
 // Prometheus text through.
 func dirCollector(name, root string, patterns ...string) model.Collector {
-	c := fileCollector(name, root, "")
+	c := testutil.FileCollector(name, root, "")
 	c.Request.Files = patterns
 	return c
 }

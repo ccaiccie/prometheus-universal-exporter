@@ -29,7 +29,7 @@ import (
 func TestLocalFileProbeReadsTheConfiguredFile(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", promFile)
-	server := fileServer(t, fileCollector("files", root, "app.prom"))
+	server := fileServer(t, testutil.FileCollector("files", root, "app.prom"))
 	probeFile(t, server, "collector=files").must(t, http.StatusOK, `app_jobs_total{queue="default"} 7`)
 }
 
@@ -83,7 +83,7 @@ func TestLocalFilePathParameters(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "billing.prom", promFile)
 	testutil.WriteIn(t, root, "default.prom", strings.Replace(promFile, "7", "1", 1))
-	server := fileServer(t, fileCollector("apps", root, "{{param_app:default}}.prom"))
+	server := fileServer(t, testutil.FileCollector("apps", root, "{{param_app:default}}.prom"))
 	probeFile(t, server, "collector=apps&param_app=billing").must(t, http.StatusOK, "} 7")
 	probeFile(t, server, "collector=apps").must(t, http.StatusOK, "} 1")
 	probeFile(t, server, "collector=apps&param_app="+url.QueryEscape("../billing")).must(t, http.StatusBadGateway, "single file or directory name")
@@ -112,7 +112,7 @@ func TestLocalFileRefusesWhatIsNotARegularFileUnderRoot(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "dir.prom"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	server := fileServer(t, fileCollector("files", root, ""))
+	server := fileServer(t, testutil.FileCollector("files", root, ""))
 	// A link that stays inside root is followed.
 	probeFile(t, server, "collector=files&target=inside.prom").must(t, http.StatusOK, "} 7")
 	// One that leaves it is not.
@@ -146,7 +146,7 @@ func TestLocalFileRefusesWhatIsNotARegularFileUnderRoot(t *testing.T) {
 func TestLocalFileSizeLimit(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "big.prom", promFile+strings.Repeat("# padding\n", 200))
-	c := fileCollector("files", root, "big.prom")
+	c := testutil.FileCollector("files", root, "big.prom")
 	c.Request.MaxResponseBytes = 1024
 	server := fileServer(t, c)
 	probeFile(t, server, "collector=files").must(t, http.StatusBadGateway, "response size exceeds limit 1024")
@@ -160,7 +160,7 @@ func TestLocalFileSizeLimit(t *testing.T) {
 func TestLocalFileMaxAge(t *testing.T) {
 	root := t.TempDir()
 	file := testutil.WriteIn(t, root, "app.prom", promFile)
-	c := fileCollector("files", root, "app.prom")
+	c := testutil.FileCollector("files", root, "app.prom")
 	c.Request.MaxAge = model.Duration(time.Hour)
 	server := fileServer(t, c)
 	probeFile(t, server, "collector=files").must(t, http.StatusOK)
@@ -176,7 +176,7 @@ func TestLocalFileMaxAge(t *testing.T) {
 func TestLocalFileVerboseLabels(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "billing.prom", promFile)
-	c := fileCollector("apps", root, "{{param_app}}.prom")
+	c := testutil.FileCollector("apps", root, "{{param_app}}.prom")
 	cfg := &model.Config{Collectors: []model.Collector{c}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestLocalFileStaticTargets(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", promFile)
 	testutil.WriteIn(t, root, "batch/app.prom", strings.Replace(promFile, "7", "3", 1))
-	cfg := &model.Config{Collectors: []model.Collector{fileCollector("files", root, "app.prom")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
+	cfg := &model.Config{Collectors: []model.Collector{testutil.FileCollector("files", root, "app.prom")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestLocalFileCarbonLines(t *testing.T) {
 	testutil.WriteIn(t, root, "backup.graphite", lines(42))
 	testutil.WriteIn(t, root, "batch/backup.carbon", lines(5))
 	testutil.WriteIn(t, root, "backup.txt", lines(9))
-	c := fileCollector("carbon", root, "")
+	c := testutil.FileCollector("carbon", root, "")
 	c.Transform = model.TransformConfig{Type: "jq"}
 	c.Response.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour)}
 	c.Metrics = []model.MetricRule{{Name: "backup_duration_seconds", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "host", Expression: ".segments[1]"}}}}
@@ -290,7 +290,7 @@ func TestLocalFileCarbonLinesSkipped(t *testing.T) {
 	root := t.TempDir()
 	now := strconv.FormatInt(time.Now().Unix(), 10)
 	file := testutil.WriteIn(t, root, "jobs.graphite", "jobs.a.done 1 "+now+"\njobs.b.do\njobs.old.done 1 1000\n")
-	c := fileCollector("carbon", root, "jobs.graphite")
+	c := testutil.FileCollector("carbon", root, "jobs.graphite")
 	c.Transform = model.TransformConfig{Type: "jq"}
 	c.Response.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour), InvalidLines: "skip"}
 	c.Metrics = []model.MetricRule{{Name: "jobs_done", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "job", Expression: ".segments[1]"}}}}
@@ -327,7 +327,7 @@ func TestLocalFileCarbonLinesSkipped(t *testing.T) {
 func TestADebugProbeOfALocalFileCollector(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", promFile)
-	server := fileServer(t, fileCollector("files", root, "app.prom"))
+	server := fileServer(t, testutil.FileCollector("files", root, "app.prom"))
 	server.SetDebug(DebugFull)
 	recorder := httptest.NewRecorder()
 	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector=files&debug=true", nil))
@@ -345,7 +345,7 @@ func TestADebugProbeOfALocalFileCollector(t *testing.T) {
 func TestALocalFileProbeTakesATimeout(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", promFile)
-	server := fileServer(t, fileCollector("files", root, "app.prom"))
+	server := fileServer(t, testutil.FileCollector("files", root, "app.prom"))
 	// timeout is shared.
 	probeFile(t, server, "collector=files&timeout=50s").must(t, http.StatusOK)
 }

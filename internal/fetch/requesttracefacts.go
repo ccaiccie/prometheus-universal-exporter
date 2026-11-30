@@ -10,13 +10,5 @@ import "context"
 // (TracedRequest.Facts). A debug run keeps them too, for the spans its
 // debug page shows.
 func TraceFacts(ctx context.Context, facts ...TraceFact) {
-	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
-	if !ok {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if n := len(t.requests); n > 0 {
-		t.requests[n-1].Facts = append(t.requests[n-1].Facts, facts...)
-	}
+	onLastRequest(ctx, func(r *TracedRequest) { r.Facts = append(r.Facts, facts...) })
 }

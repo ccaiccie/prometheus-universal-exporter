@@ -25,6 +25,6 @@ const imapCollector = `collectors:
 // schema does.
 func imapSchemaKeys() []schemaKey {
 	return []schemaKey{
-		{key: "collectors[].request.auth", of: "imap", document: imapCollector, at: "      # request\n", setting: "      auth: %s\n", valid: "login", invalid: "user", invalidWas: taken, absent: true, empty: true, emptyWas: refused, built: true},
+		{key: "collectors[].request.auth", of: "imap", document: imapCollector, at: "      # request\n", setting: "      auth: %s\n", valid: "login", invalid: "user", absent: true, empty: true, built: true},
 	}
 }

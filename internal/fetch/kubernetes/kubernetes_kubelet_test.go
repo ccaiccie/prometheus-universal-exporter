@@ -22,6 +22,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // kubeletNodeObject is a Node named name whose kubelet is the stand-in at
@@ -55,7 +56,7 @@ func summary(node string, used int) string {
 func kubeletCollector(t *testing.T, edit ...func(*KubernetesConfig)) *model.Collector {
 	t.Helper()
 	return kubernetesCollector(t, "", "nodes", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) {
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) {
 			r.AllNamespaces, r.Kubelet = true, "stats/summary"
 			for _, e := range edit {
 				e(r)

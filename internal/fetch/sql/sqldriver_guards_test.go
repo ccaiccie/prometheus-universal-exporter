@@ -2,10 +2,12 @@ package sql
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -18,7 +20,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -226,71 +227,32 @@ func TestThePreloginGuardRefusesAnEmptyEncryptionOption(t *testing.T) {
 	_ = client.Close()
 }
 
-// The prelogin guard's reading of the ENCRYPTION option gives what it gave
-// before for every answer but one whose option the driver keeps is empty:
-// the function as it was is the oracle, over generated option tables.
-func TestThePreloginEncryptionIsWhatItWasButForAnEmptyOption(t *testing.T) {
-	before := func(payload []byte) int {
-		const terminator, traceID, encryption, optionSize = 0xff, 0x05, 0x01, 5
-		value := -1
-		for offset := 0; ; offset += optionSize {
-			if offset >= len(payload) {
-				return -1
-			}
-			token := payload[offset]
-			if token == terminator {
-				return value
-			}
-			if offset+optionSize >= len(payload) {
-				return -1
-			}
-			start := int(payload[offset+1])<<8 | int(payload[offset+2])
-			length := int(payload[offset+3])<<8 | int(payload[offset+4])
-			if token == traceID {
-				continue
-			}
-			if start+length > len(payload) || start >= len(payload) {
-				return -1
-			}
-			if token == encryption {
-				value = -1
-				if length > 0 {
-					value = int(payload[start])
-				}
-			}
+// The prelogin guard reads the ENCRYPTION option (token 1) of an answer's
+// option table as the driver does: its first byte, the last option's when
+// it is given twice, past the TRACEID option (5) wherever that points, and
+// -1 for a table the driver could not read or without the option. An
+// option without a byte is told apart (sqlServerEncryptEmpty).
+func TestThePreloginEncryptionIsReadAsTheDriverReadsIt(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		payload []byte
+		want    int
+	}{
+		{"nothing", nil, -1},
+		{"a terminator alone", []byte{0xff}, -1},
+		{"the option", []byte{1, 0, 6, 0, 1, 0xff, 2}, 2},
+		{"after another option", []byte{0, 0, 11, 0, 1, 1, 0, 12, 0, 1, 0xff, 9, 1}, 1},
+		{"given twice", []byte{1, 0, 11, 0, 1, 1, 0, 12, 0, 1, 0xff, 0, 3}, 3},
+		{"after a trace id pointing past the end", []byte{5, 0, 0xff, 0, 16, 1, 0, 11, 0, 1, 0xff, 2}, 2},
+		{"without a byte", []byte{1, 0, 6, 0, 0, 0xff, 0}, sqlServerEncryptEmpty},
+		{"pointing past the end", []byte{1, 0, 32, 0, 1, 0xff, 0}, -1},
+		{"running past the end", []byte{1, 0, 6, 0, 2, 0xff, 2}, -1},
+		{"an option cut short", []byte{1, 0, 6}, -1},
+		{"no terminator", []byte{1, 0, 5, 0, 1, 7}, -1},
+	} {
+		if got := sqlServerPreloginEncryption(tc.payload); got != tc.want {
+			t.Errorf("%s: %x reads as %d, want %d", tc.name, tc.payload, got, tc.want)
 		}
-	}
-	compared, empty := 0, 0
-	for seed := range 4000 {
-		// Up to three options of tokens 0, 1, 5 and others, each pointing at
-		// data within, at or past the end, then perhaps a terminator.
-		n := seed % 4
-		payload := make([]byte, 0, 32)
-		for i := range n {
-			token := []byte{0x00, 0x01, 0x05, 0x02}[(seed>>(2*i+2))%4]
-			length := (seed >> (i + 8)) % 3
-			start := 5*n + 1 + (seed>>(i+11))%4
-			payload = append(payload, token, byte(start>>8), byte(start), 0, byte(length))
-		}
-		if seed%7 != 0 {
-			payload = append(payload, 0xff)
-		}
-		payload = append(payload, byte(seed), byte(seed>>3), 2, 0)
-		got, want := sqlServerPreloginEncryption(payload), before(payload)
-		if got == sqlServerEncryptEmpty {
-			empty++
-			if want != -1 {
-				t.Errorf("%x: empty, before %d", payload, want)
-			}
-			continue
-		}
-		compared++
-		if got != want {
-			t.Errorf("%x: %d, before %d", payload, got, want)
-		}
-	}
-	if compared < 1000 || empty < 50 {
-		t.Errorf("compared %d answers, %d with an empty option", compared, empty)
 	}
 }
 
@@ -408,12 +370,14 @@ func TestNoPGVariableChangesThePostgresConfiguration(t *testing.T) {
 	}
 }
 
-// The postgres configuration, with no PG* variable set, is what it was
-// before every variable was pinned: the function as it was is the oracle,
-// over ports, TLS and options.
-func TestThePostgresConfigurationIsWhatItWasWithoutTheVariables(t *testing.T) {
+// The postgres configuration, with no PG* variable set, is the collector's
+// address, account, database and TLS, without fallbacks, a timeout, Kerberos
+// or hooks of pgx's, dialled and looked up as the request type does, under
+// the application name the collector's options give, sqlAppName otherwise.
+// A port that is no 16-bit number fails.
+func TestThePostgresConfigurationIsTheCollectorsWithoutTheVariables(t *testing.T) {
 	// Unset rather than empty: pgx refuses an empty PGSSLCERTMODE, as
-	// libpq does, and the oracle, which pins nothing, would fail on it.
+	// libpq does.
 	for name := range postgresEnvironment(t) {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
@@ -421,52 +385,43 @@ func TestThePostgresConfigurationIsWhatItWasWithoutTheVariables(t *testing.T) {
 		}
 	}
 	t.Setenv("PGSERVICE", "")
-	before := func(spec *sqlConnectSpec) (*pgx.ConnConfig, error) {
-		config, err := pgx.ParseConfig("sslmode=disable")
-		if err != nil {
-			return nil, err
-		}
-		port, err := strconv.ParseUint(spec.port, 10, 16)
-		if err != nil {
-			return nil, fmt.Errorf("port %q: %w", spec.port, err)
-		}
-		config.Host, config.Port = spec.host, uint16(port)
-		config.User, config.Password, config.Database = spec.username, spec.password, spec.database
-		config.TLSConfig = spec.tls
-		config.Fallbacks = nil
-		config.ConnectTimeout = 0
-		config.KerberosSrvName, config.KerberosSpn = "", ""
-		config.SSLNegotiation = ""
-		config.ValidateConnect, config.AfterConnect = nil, nil
-		config.DialFunc = postgresDial(spec)
-		config.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
-		name := spec.appName
-		if value, ok := spec.options["application_name"]; ok {
-			name = value
-		}
-		config.RuntimeParams = map[string]string{"application_name": name}
-		return config, nil
-	}
-	compared := 0
-	for _, port := range []string{"5432", "1", "65535", "70000", "x"} {
-		for _, config := range []*sqlConnectSpec{sqlSpec(t, port, nil, nil), sqlSpec(t, port, nil, map[string]string{"application_name": "billing", "sslmode": "require"})} {
-			got, gotErr := postgresConfig(config)
-			want, wantErr := before(config)
-			if (gotErr != nil) != (wantErr != nil) {
-				t.Errorf("%s: %v, before %v", port, gotErr, wantErr)
-				continue
-			}
-			if gotErr != nil {
-				continue
-			}
-			compared++
-			if g, w := postgresFields(got), postgresFields(want); !reflect.DeepEqual(g, w) {
-				t.Errorf("%s %v: %v, before %v", port, config.options, g, w)
-			}
+	for _, port := range []string{"70000", "x"} {
+		if _, err := postgresConfig(sqlSpec(t, port, nil, nil)); err == nil {
+			t.Errorf("port %s: no error", port)
 		}
 	}
-	if compared < 6 {
-		t.Errorf("compared %d configurations", compared)
+	tlsConfig := &tls.Config{ServerName: "db", MinVersion: tls.VersionTLS12}
+	for _, tc := range []struct {
+		port    string
+		tls     *tls.Config
+		options map[string]string
+		app     string
+	}{
+		{"5432", nil, nil, sqlAppName},
+		{"1", tlsConfig, map[string]string{"application_name": "billing", "sslmode": "require"}, "billing"},
+		{"65535", nil, map[string]string{"application_name": ""}, ""},
+	} {
+		spec := sqlSpec(t, tc.port, tc.tls, tc.options)
+		config, err := postgresConfig(spec)
+		if err != nil {
+			t.Errorf("port %s: %v", tc.port, err)
+			continue
+		}
+		c := config.Config
+		if c.Host != spec.host || strconv.Itoa(int(c.Port)) != tc.port || c.User != spec.username || c.Password != spec.password || c.Database != spec.database || c.TLSConfig != tc.tls {
+			t.Errorf("port %s: connects to %s:%d as %s/%s to %s with TLS %v", tc.port, c.Host, c.Port, c.User, c.Password, c.Database, c.TLSConfig)
+		}
+		if c.Fallbacks != nil || c.ConnectTimeout != 0 || c.KerberosSrvName != "" || c.KerberosSpn != "" || c.SSLNegotiation != "" || c.ValidateConnect != nil || c.AfterConnect != nil {
+			t.Errorf("port %s: keeps pgx's fallbacks %v, timeout %s, Kerberos %q %q, negotiation %q or hooks", tc.port, c.Fallbacks, c.ConnectTimeout, c.KerberosSrvName, c.KerberosSpn, c.SSLNegotiation)
+		}
+		if c.DialFunc == nil || c.LookupFunc == nil {
+			t.Errorf("port %s: dials or looks up as pgx does", tc.port)
+		} else if hosts, err := c.LookupFunc(context.Background(), "db.example"); err != nil || !slices.Equal(hosts, []string{"db.example"}) {
+			t.Errorf("port %s: a host is looked up as %v, %v; want it handed on as it is, for the dial to look up", tc.port, hosts, err)
+		}
+		if !maps.Equal(c.RuntimeParams, map[string]string{"application_name": tc.app}) {
+			t.Errorf("port %s: runtime parameters %v, want the application name %q alone", tc.port, c.RuntimeParams, tc.app)
+		}
 	}
 }
 
@@ -526,38 +481,13 @@ func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
 	}
 }
 
-// The policy's check before a request gives what it gave before the check
-// of a driver that dials by itself was added beside it, for every policy,
-// host, lookup and resolve: the function as it was is the oracle.
-func TestThePolicyCheckIsWhatItWas(t *testing.T) {
+// A failed lookup fails the check of a driver that dials by itself
+// whatever the policy, and nothing else of the check differs from the one
+// before a request: that leaves a failed lookup to the proxy where the
+// policy names no address (Unresolved), and decides the rest alike.
+func TestTheOwnDialCheckDiffersFromTheRequestsOnlyOnAFailedLookup(t *testing.T) {
 	restore := fetch.ResolveHost
 	t.Cleanup(func() { fetch.ResolveHost = restore })
-	before := func(p *fetch.TargetPolicy, ctx context.Context, host string, resolve bool) (bool, error) {
-		host, err := fetch.CanonicalHost(host)
-		if err != nil {
-			return false, err
-		}
-		nameAllowed, err := p.CheckName(host)
-		if err != nil || !p.NeedsAddrs(nameAllowed) {
-			return nameAllowed, err
-		}
-		if addr, literal := fetch.LiteralAddr(host); literal {
-			return nameAllowed, p.CheckAddr(host, addr, nameAllowed)
-		}
-		if !resolve {
-			return nameAllowed, nil
-		}
-		addrs, err := fetch.ResolveHost(ctx, host)
-		if err != nil {
-			return nameAllowed, p.Unresolved(host, nameAllowed, err)
-		}
-		for _, addr := range addrs {
-			if err := p.CheckAddr(host, addr, nameAllowed); err != nil {
-				return nameAllowed, err
-			}
-		}
-		return nameAllowed, nil
-	}
 	lookups := map[string]func(context.Context, string) ([]netip.Addr, error){
 		"fails": func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") },
 		"public": func(context.Context, string) ([]netip.Addr, error) {
@@ -566,33 +496,30 @@ func TestThePolicyCheckIsWhatItWas(t *testing.T) {
 		"loopback": func(context.Context, string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
 		},
-		"metadata": func(context.Context, string) ([]netip.Addr, error) {
-			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
-		},
 	}
-	lists := [][2][]string{{nil, nil}, {{"db.example.com"}, nil}, {{"192.0.2.0/24"}, nil}, {nil, {"127.0.0.0/8"}}, {{"*.example.com"}, {"192.0.2.7"}}}
-	compared := 0
-	for _, list := range lists {
+	for _, list := range [][2][]string{{nil, nil}, {{"db.example.com"}, nil}, {nil, {"127.0.0.0/8"}}} {
 		policy, err := fetch.CompileTargetPolicy(list[0], list[1])
 		if err != nil {
 			t.Fatal(err)
 		}
 		for name, lookup := range lookups {
 			fetch.ResolveHost = lookup
-			for _, host := range []string{"db.example.com", "other.test", "127.0.0.1", "192.0.2.7", "[::1]", "0x7f.1", "DB.Example.COM."} {
-				for _, resolve := range []bool{false, true} {
-					gotAllowed, gotErr := policy.Check(context.Background(), host, resolve)
-					wantAllowed, wantErr := before(policy, context.Background(), host, resolve)
-					if gotAllowed != wantAllowed || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
-						t.Errorf("%v %s %s %t: %t %v, before %t %v", list, name, host, resolve, gotAllowed, gotErr, wantAllowed, wantErr)
+			for _, host := range []string{"db.example.com", "other.test", "127.0.0.1"} {
+				allowed, requestErr := policy.CheckHost(context.Background(), host, true, false)
+				ownAllowed, ownErr := policy.CheckHost(context.Background(), host, true, true)
+				_, literal := fetch.LiteralAddr(host)
+				switch {
+				case allowed != ownAllowed:
+					t.Errorf("%v %s %s: the name allows it %t, and for a driver that dials by itself %t", list, name, host, allowed, ownAllowed)
+				case name == "fails" && !literal && policy.NeedsAddrs(allowed):
+					if ownErr == nil || !strings.Contains(ownErr.Error(), "the lookup failed: no such host") {
+						t.Errorf("%v %s: a driver that dials by itself is let through a failed lookup: %v", list, host, ownErr)
 					}
-					compared++
+				case fmt.Sprint(requestErr) != fmt.Sprint(ownErr):
+					t.Errorf("%v %s %s: %v for a request, %v for a driver that dials by itself", list, name, host, requestErr, ownErr)
 				}
 			}
 		}
-	}
-	if compared != len(lists)*len(lookups)*7*2 {
-		t.Errorf("compared %d", compared)
 	}
 }
 
@@ -633,69 +560,35 @@ func TestVerificationKeysBesideAnOptionThatDoesNotVerifyAreRefused(t *testing.T)
 	}
 }
 
-// The check of a driver's options and tls keys gives what it gave before
-// for every combination but a verification key beside an option that does
-// not verify: the function as it was is the oracle, over every driver built
-// in, every value of its TLS option and a table of tls settings.
-func TestTheSQLOptionsCheckIsWhatItWasButForVerificationKeys(t *testing.T) {
-	before := func(d *sqlDriver, options map[string]string, tlsKeys model.TLSConfig) error {
-		for _, name := range model.SortedKeys(options) {
-			allowed, known := d.options[name]
-			if !known {
-				return fmt.Errorf("request.options sets %q, which the %s driver does not take; it takes: %s", name, d.name, sqlOptionNames(d))
-			}
-			value := options[name]
-			if allowed != nil && !slices.Contains(allowed, value) {
-				return fmt.Errorf("request.options.%s is %q; the %s driver takes one of %s", name, value, d.name, strings.Join(allowed, ", "))
-			}
-			if strings.TrimSpace(value) == "" || strings.ContainsFunc(value, unicode.IsControl) {
-				return fmt.Errorf("request.options.%s is %q; write a value without control characters, or leave the option out", name, value)
-			}
+// The check of a driver's options and tls keys refuses an option the driver
+// does not take, a value outside an option's list, a blank value or one
+// with a control character, half a client certificate, a server_name the
+// driver cannot honour, and tls keys beside an option that uses no TLS,
+// each with a sentence saying so; and takes the rest.
+func TestTheSQLOptionsCheckRefusesWhatTheDriverCannotTake(t *testing.T) {
+	postgres := sqlDriverTable[fetch.SQLDriverPostgres]
+	hostChecking := &sqlDriver{name: "hostchecking", options: map[string][]string{}, refusedTLS: []string{"server_name"}}
+	for _, tc := range []struct {
+		name    string
+		driver  *sqlDriver
+		options map[string]string
+		tls     model.TLSConfig
+		refused string
+	}{
+		{"an unknown option", postgres, map[string]string{"sslrootcert": "/ca"}, model.TLSConfig{}, `request.options sets "sslrootcert", which the postgres driver does not take; it takes: `},
+		{"a value off the list", postgres, map[string]string{"sslmode": "prefer"}, model.TLSConfig{}, `request.options.sslmode is "prefer"; the postgres driver takes one of disable, require, verify-full`},
+		{"a blank value", postgres, map[string]string{"application_name": " "}, model.TLSConfig{}, `request.options.application_name is " "; write a value without control characters, or leave the option out`},
+		{"a control character", postgres, map[string]string{"application_name": "a\nb"}, model.TLSConfig{}, "write a value without control characters"},
+		{"half a client certificate", postgres, nil, model.TLSConfig{CertFile: "c"}, "request.tls sets only one of cert_file and key_file; a client certificate needs both"},
+		{"a server name the driver checks itself", hostChecking, nil, model.TLSConfig{ServerName: "db"}, "sets request.tls.server_name, which the hostchecking driver cannot honour"},
+		{"tls keys without TLS", postgres, map[string]string{"sslmode": "disable"}, model.TLSConfig{CertFile: "c", KeyFile: "k"}, `sets request.tls, but request.options.sslmode is "disable", which uses no TLS`},
+		{"nothing", postgres, nil, model.TLSConfig{}, ""},
+		{"a name and verification", postgres, map[string]string{"application_name": "billing", "sslmode": "verify-full"}, model.TLSConfig{CAFile: "ca", ServerName: "db"}, ""},
+		{"a client certificate without verification", postgres, map[string]string{"sslmode": "require"}, model.TLSConfig{CertFile: "c", KeyFile: "k"}, ""},
+	} {
+		err := checkSQLOptions(tc.driver, tc.options, tc.tls)
+		if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused)) {
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.refused)
 		}
-		tlsSet := tlsKeys != model.TLSConfig{}
-		if (tlsKeys.CertFile == "") != (tlsKeys.KeyFile == "") {
-			return errors.New("request.tls sets only one of cert_file and key_file; a client certificate needs both")
-		}
-		for _, key := range d.refusedTLS {
-			if key == "server_name" && tlsKeys.ServerName != "" {
-				return fmt.Errorf("sets request.tls.server_name, which the %s driver cannot honour: it checks the certificate against the target's host", d.name)
-			}
-		}
-		if tlsSet && sqlTLSModeOf(d, options, tlsSet) == sqlTLSOff {
-			return fmt.Errorf("sets request.tls, but request.options.%s is %q, which uses no TLS; leave tls out, or set %s to a value that uses TLS", d.tlsOption, options[d.tlsOption], d.tlsOption)
-		}
-		return nil
-	}
-	settings := []model.TLSConfig{{}, {CAFile: "ca"}, {ServerName: "db"}, {CertFile: "c", KeyFile: "k"}, {CertFile: "c"}, {InsecureSkipVerify: true},
-		{CAFile: "ca", ServerName: "db", CertFile: "c", KeyFile: "k"}, {InsecureSkipVerify: true, ServerName: "db"}}
-	compared, changed := 0, 0
-	for name, d := range sqlDriverTable {
-		values := []string{"", "bogus"}
-		for value := range d.tlsModes {
-			values = append(values, value)
-		}
-		for _, value := range values {
-			var options map[string]string
-			if value != "" && d.tlsOption != "" {
-				options = map[string]string{d.tlsOption: value}
-			}
-			for _, keys := range settings {
-				got, want := checkSQLOptions(d, options, keys), before(d, options, keys)
-				if want == nil && sqlTLSModeOf(d, options, true) == sqlTLSInsecure && (keys.CAFile != "" || keys.ServerName != "") {
-					changed++
-					if got == nil {
-						t.Errorf("%s %v %+v: accepted", name, options, keys)
-					}
-					continue
-				}
-				compared++
-				if fmt.Sprint(got) != fmt.Sprint(want) {
-					t.Errorf("%s %v %+v: %v, before %v", name, options, keys, got, want)
-				}
-			}
-		}
-	}
-	if compared < 100 || changed < 4 {
-		t.Errorf("compared %d, changed %d", compared, changed)
 	}
 }

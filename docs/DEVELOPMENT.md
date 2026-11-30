@@ -157,7 +157,7 @@ ones above them in this list:
 | `internal/pagekit` | What the HTML pages of the exporter and of the target allocator share, so they look and behave alike: the stylesheet with its light and dark colours, the theme picker and the head script that applies the theme kept, the logo as the browser-tab icon (`logo.svg`, a copy of `docs/logo.svg`), the pages' Content-Security-Policy, the refresh controls of a page that refreshes itself, and how a page writes a duration (`1m`, not `1m0s`). The stylesheets, scripts and theme picker are files of their own under `pages/`, which the package embeds, as the exporter's and the allocator's pages are. |
 | `internal/exporter` | The HTTP server and the one pipeline probes and static targets share (`pipeline.go`): cache, shared probes, limits, self-metrics, readiness, static targets and OTLP export. The OTLP metrics export is in files by concern: the OTLP/JSON model and the resource (`otlp.go`), the conversion of a series' points (`otlpconvert.go`) and of names that clash (`otlpclashes.go`), the queue of points waiting (`otlpqueue.go`), the export loop (`otlpexport.go`), its delivery in requests (`otlpdeliver.go`) and its status (`otlpstatus.go`). Its pages' HTML is in `pages/`, embedded (`pages.go`), each placing what the pages share, written once in Go, by its name, `@@name@@` (`pagekit.Fill`). |
 | `internal/allocator` | The target allocator, whose command line is `cmd/pue-allocator`: its input files and the probe targets file, the member list from heartbeats, allocation and handover, bundles, service discovery and its HTTP API, its status page's HTML and stylesheet in `pages/`, embedded as the exporter's are. Its time goes through a `Clock`, so its tests move a clock of their own by hand ([Target allocator](ALLOCATOR.md)). |
-| `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them the HTTP targets, each closed when the test ends: those that answer every request alike (`Serving`, `Target`, `Failing`, `HeaderTarget`, `TLSServing`, `SlowTarget`, `CountedTarget`), one whose answer the test changes (`SwitchTarget`), and one that holds requests until the test releases them (`HeldTarget`), and `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
+| `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them the HTTP targets, each closed when the test ends: those that answer every request alike (`Serving`, `Target`, `Failing`, `HeaderTarget`, `TLSServing`, `SlowTarget`, `CountedTarget`), one whose answer the test changes (`SwitchTarget`), and one that holds requests until the test releases them (`HeldTarget`), and `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. Also certificates made for a test (`SelfSigned`, `ExpiredCertificate`), and `EditOwn` and `EditCollectorOwn`, which edit the keys a request type keeps of its own, of any type. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
 | `internal/grpctest` | An in-process gRPC server for the `grpc` type's tests, with a queue service compiled from `.proto` sources at run time, reflection and TLS; imported only by tests, so no build links it. |
 | `internal/sqltest` | A stand-in database for the `sql` type's tests: a `database/sql/driver` that answers each statement with the rows the test gave it, holds a query until its context ends, fails pings or connections, and records the transactions begun and how, the statements run before the query, the values bound and the connections opened and closed. It imports `database/sql/driver` alone, and the exporter reaches it through the type's own pools (`fetch.UseSQLTestDriver`). |
 | `internal/kubetest` | A stand-in Kubernetes API server for the tests of `internal/kubeapi` and of the `kubernetes` type: an HTTPS server answering a listing of the objects a test gave it a page at a time, as the limit asks, with continue tokens, refusing a request without the token of its service account directory with `401`, answering `403` and `404` as the API server does, slow to answer when told to, and recording the requests; it writes the service account directory and sets the environment of a pod. It imports nothing but the standard library. |
@@ -1984,20 +1984,22 @@ stable Go, so the pinned linter must be a release that supports that Go
 (v2.14.0 for Go 1.27.2), and needs a bump when a Go release (usually a new
 minor, here a patch) outruns it.
 
-In addition to the standard linters, it enables `bodyclose`, `errorlint`,
-`gocognit`, `gocritic`, `gocyclo`, `gosec`, `misspell`, `nestif`, `nilerr`,
-`noctx`, `perfsprint`, `revive`, `unconvert` and `usestdlibvars`. The
-repository is gofmt-clean, and CI fails on unformatted sources instead of
-rewriting them.
+In addition to the standard linters, it enables `bodyclose`, `dupl`,
+`errorlint`, `gocognit`, `gocritic`, `gocyclo`, `gosec`, `misspell`,
+`nestif`, `nilerr`, `noctx`, `perfsprint`, `revive`, `unconvert` and
+`usestdlibvars`. The repository is gofmt-clean, and CI fails on unformatted
+sources instead of rewriting them.
 
 The complexity linters hold every function outside the tests to a
 cyclomatic complexity of at most 40 (`gocyclo`), a cognitive complexity of
 at most 80 (`gocognit`) and nested `if` blocks of a complexity under 12
 (`nestif`). A function that goes past one is split, each part a function
-with a name and comment of its own, rather than the limit raised. Likewise
-no Go file of the code, tests, `testdata` and `third_party` aside, is over
-2,000 lines (`TestNoGoFileOfTheCodeIsTooLong`): one that grows past it is
-split into files by concern within its package.
+with a name and comment of its own, rather than the limit raised. Code
+outside the tests that is written out twice, a run of 100 tokens alike
+(`dupl`), is written once and called from both places. Likewise no Go file
+of the code, tests, `testdata` and `third_party` aside, is over 2,000 lines
+(`TestNoGoFileOfTheCodeIsTooLong`): one that grows past it is split into
+files by concern within its package.
 
 Of gocritic's checks that are off by default, one is on: `rangeValCopy`, from
 1,024 bytes. A collector's definition (`model.Collector`) is 1,224 bytes, and

@@ -45,8 +45,8 @@ func TestATargetKeepsNoMoreSQLPoolsThanItsMaxPerTarget(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two} })
 	})
 	for _, database := range []string{"a", "b", "a", "c"} {
 		if err := sqlProbe(c, "db.example", database, 0); err != nil {
@@ -60,8 +60,8 @@ func TestATargetKeepsNoMoreSQLPoolsThanItsMaxPerTarget(t *testing.T) {
 
 	one := 1
 	busy := f.collector(t, "busy", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
 	})
 	f.db.Block, f.db.Started = make(chan struct{}), make(chan string, 1)
 	first := make(chan error, 1)
@@ -89,8 +89,8 @@ func TestATargetWithoutMaxPerTargetKeepsABoundedNumberOfSQLPools(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	zero := 0
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &zero} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &zero} })
 	})
 	for i := range sqlMaxPoolsPerTarget + 1 {
 		if err := sqlProbe(c, "db.example", fmt.Sprintf("d%d", i), 0); err != nil {
@@ -155,7 +155,7 @@ func TestAReloadClosesASQLPoolsIdleConnectionsOutsideThePoolsLock(t *testing.T) 
 	armed, closing, release := slowCloses(t, f)
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxIdlePerTarget: &two} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxIdlePerTarget: &two} })
 	})
 	f.db.Block, f.db.Started = make(chan struct{}), make(chan string, 4)
 	errs := make(chan error, 3)
@@ -175,7 +175,7 @@ func TestAReloadClosesASQLPoolsIdleConnectionsOutsideThePoolsLock(t *testing.T) 
 	<-f.db.Started
 	armed.Store(true)
 	changed := *c
-	editSQL(&changed, func(r *SQLConfig) { r.Database = "other" })
+	testutil.EditCollectorOwn(&changed, func(r *SQLConfig) { r.Database = "other" })
 	followed := make(chan struct{})
 	go func() { fetch.FollowConfiguration([]model.Collector{changed}, nil); close(followed) }()
 	<-closing
@@ -199,8 +199,8 @@ func TestMakingRoomAtMaxPerTargetDoesNotHoldTheScrapePastItsDeadline(t *testing.
 	armed, closing, _ := slowCloses(t, f)
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two, MaxIdlePerTarget: &two} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two, MaxIdlePerTarget: &two} })
 	})
 	// Database a's pool keeps two connections idle.
 	f.db.Block, f.db.Started = make(chan struct{}), make(chan string, 2)
@@ -279,7 +279,7 @@ func TestAStatementsEndThatHangsDoesNotHoldTheSQLScrapePastItsDeadline(t *testin
 	sqlConnectHook.Store(&hook)
 	one := 1
 	c := f.collector(t, "db", fetch.SQLDriverMySQL, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
 	})
 	target := server.Addr().String()
 	returned := make(chan struct{})
@@ -363,7 +363,7 @@ func TestSQLTransactionsEndedAtTheirDeadlineAtOnceEachFailSo(t *testing.T) {
 	f.db.Results["slow"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	workers := 16
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "slow", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &workers} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &workers} })
 	})
 	var scrapes sync.WaitGroup
 	for range workers {
@@ -390,7 +390,7 @@ func TestADrainingSQLPoolOfARemovedCollectorIsNoLongerCounted(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	one := 1
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
 	})
 	first, second := make(chan error, 1), make(chan error, 1)
 	go func() {
@@ -404,7 +404,7 @@ func TestADrainingSQLPoolOfARemovedCollectorIsNoLongerCounted(t *testing.T) {
 	}()
 	events.await(t, "waiting: max_per_target", 1)
 	changed := *c
-	editSQL(&changed, func(r *SQLConfig) { r.Database = "other" })
+	testutil.EditCollectorOwn(&changed, func(r *SQLConfig) { r.Database = "other" })
 	fetch.FollowConfiguration([]model.Collector{changed}, nil)
 	fetch.FollowConfiguration(nil, nil)
 	close(f.db.Block)
@@ -487,8 +487,8 @@ func TestMaxIdlePerTargetBoundsTheIdleSQLConnectionsAcrossTheTargetsDatabases(t 
 	for _, limit := range []int{1, 2} {
 		name := fmt.Sprintf("idle%d", limit)
 		c := f.collector(t, name, fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-			sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxIdlePerTarget: &limit} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxIdlePerTarget: &limit} })
 		})
 		for _, database := range []string{"a", "b", "a", "b"} {
 			if err := sqlProbe(c, "db.example", database, 0); err != nil {

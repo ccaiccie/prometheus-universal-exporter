@@ -72,7 +72,7 @@ func TestALateScrapeWritesNothingToTheFailureLogOfAFileRead(t *testing.T) {
 
 	lines := t.TempDir()
 	now := strconv.FormatInt(time.Now().Unix(), 10)
-	carbon := fileCollector("carbon", lines, "jobs.graphite")
+	carbon := testutil.FileCollector("carbon", lines, "jobs.graphite")
 	carbon.Transform = model.TransformConfig{Type: "jq"}
 	carbon.Response.Graphite = model.GraphiteConfig{MaxAge: model.Duration(time.Hour), InvalidLines: "skip"}
 	carbon.Metrics = []model.MetricRule{{Name: "jobs_done", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "job", Expression: ".segments[1]"}}}}

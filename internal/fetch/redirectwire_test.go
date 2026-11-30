@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A redirect is judged by the host Go routes it by (redirecttrust.go,
@@ -424,7 +425,7 @@ func (c *redirectChain) certificateServer(t *testing.T) (*httptest.Server, *coun
 // host are presented the certificate as before, and a redirect over plain
 // http, where nothing is presented, is followed with the neutral headers.
 func TestAClientCertificateIsNotPresentedToAnUntrustedHost(t *testing.T) {
-	certFile, keyFile := selfSigned(t, "collector-identity")
+	certFile, keyFile := testutil.SelfSigned(t, "collector-identity").Files(t)
 	chain := newRedirectChain()
 	origin, _ := chain.certificateServer(t)
 	other, connections := chain.certificateServer(t)
@@ -496,7 +497,7 @@ func TestAClientCertificateIsNotPresentedToAnUntrustedHost(t *testing.T) {
 func TestAServerNameOverrideHoldsForEveryHop(t *testing.T) {
 	chain := newRedirectChain()
 	origin, sibling := chain.tlsServer(t), chain.tlsServer(t)
-	otherCert, otherKey := selfSigned(t, "other.test", "other.test", "localhost")
+	otherCert, otherKey := testutil.SelfSigned(t, "other.test", "other.test", "localhost").Files(t)
 	pair, err := tls.LoadX509KeyPair(otherCert, otherKey)
 	if err != nil {
 		t.Fatal(err)

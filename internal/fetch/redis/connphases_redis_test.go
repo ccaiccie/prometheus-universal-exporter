@@ -6,6 +6,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/redistest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A redis connection's phases are those of the first command sent on it,
@@ -16,7 +17,7 @@ func TestARedisConnectionsPhasesAreItsFirstCommands(t *testing.T) {
 	secure := redistest.NewTLS(t)
 	secure.SetInfo(redisInfo...)
 	sections := redisCollector(t, func(c *model.Collector) { c.Request.TLS.CAFile = secure.CAFile }, func(c *model.Collector) {
-		editRedis(c, func(r *RedisConfig) { r.InfoSections = []string{"server", "memory"} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"server", "memory"} })
 	})
 	requests := fetchtest.SpanTracedRequests(t, sections, secure.Addr)
 	if len(requests) != 2 || fetchtest.PhaseNames(t, requests[0]) != "connection.connect,connection.tls" || len(requests[1].Phases) != 0 {

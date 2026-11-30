@@ -90,7 +90,7 @@ func TestHTTPRulesStillApply(t *testing.T) {
 		adjust func(*model.RequestConfig)
 		want   string
 	}{
-		{"unsupported method", func(r *model.RequestConfig) { httpOwn(r, func(o *fetch.HTTPConfig) { o.Method = "TRACE" }) }, "unsupported method"},
+		{"unsupported method", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *fetch.HTTPConfig) { o.Method = "TRACE" }) }, "unsupported method"},
 		{"two bearer sources", func(r *model.RequestConfig) { r.BearerToken, r.BearerTokenFile = "t", "/f" }, "bearer_token_file"},
 		{"two basic sources", func(r *model.RequestConfig) {
 			r.BasicAuth, r.BasicAuthFile = &model.BasicAuth{Username: "u"}, &model.BasicAuthFile{Username: "/u", Password: "/p"}
@@ -114,7 +114,7 @@ func TestHTTPRulesStillApply(t *testing.T) {
 func TestAKeyThatBelongsToAnotherTypeIsRejected(t *testing.T) {
 	registerFixtureType(t)
 	c := fixtureCollector()
-	editHTTP(&c, func(r *fetch.HTTPConfig) { r.Method = "GET" })
+	testutil.EditCollectorOwn(&c, func(r *fetch.HTTPConfig) { r.Method = "GET" })
 	err := Validate(&model.Config{Collectors: []model.Collector{c}})
 	if err == nil || !strings.Contains(err.Error(), `request.method, which does not apply to request.type "fixture"`) {
 		t.Fatalf("err=%v", err)

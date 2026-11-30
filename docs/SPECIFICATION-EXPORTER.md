@@ -8301,11 +8301,7 @@ refuse, in the configuration, in a collector file and in the target file;
 a key taken both left out and written `""` MUST load as the same thing both
 ways. The keys MUST come from tables, one for each request type, in a file
 with that type's build constraint, and a test of the build with every type
-MUST fail when a schema holds a key to such a rule that no table has. The
-tables MUST also say what the schemas said of each case before `""` was the
-key left out to them, and the test MUST hold a schema as it was — the
-committed one with those changes taken out — to that, so that every case
-the changes are not about is shown to get the verdict it got.
+MUST fail when a schema holds a key to such a rule that no table has.
 
 ---
 

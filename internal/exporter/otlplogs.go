@@ -3,13 +3,11 @@ package exporter
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"reflect"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -51,19 +49,11 @@ type OTLPLogs struct {
 	// on every line without a lock.
 	taking atomic.Pointer[otlpLogsTaking]
 
-	mu sync.Mutex
+	// otlpSignalState holds the counts and the record of the exports, and
+	// its mu the queue too.
+	otlpSignalState
 	// queue holds the records waiting, the oldest first.
 	queue []otlpQueuedRecord
-	// The counts since the start, the status page's and the
-	// self-metrics'.
-	sent                int
-	dropped             [otlpLogDropReasons]int
-	successes, failures int
-	// endpoint and history are what the status page shows of the exports
-	// to the endpoint in force; a reload that changes it starts them
-	// again.
-	endpoint string
-	history  otlpLogsHistory
 }
 
 // otlpQueuedRecord is a waiting record: the JSON of one OTLP LogRecord, and
@@ -82,33 +72,6 @@ type otlpLogsTaking struct {
 	level slog.Level
 	max   int
 }
-
-// otlpLogsHistory is the status page's record of the exports to one
-// endpoint.
-type otlpLogsHistory struct {
-	lastStarted time.Time
-	lastOK      bool
-	lastRecords int
-	lastSuccess time.Time
-	failures    int
-	errorText   string
-	failedAt    time.Time
-}
-
-// otlpLogDropReason is why log records were given up on.
-type otlpLogDropReason int
-
-const (
-	// otlpLogDropPendingCap: the queue was at otlp.logs.max_pending_records.
-	otlpLogDropPendingCap otlpLogDropReason = iota
-	// otlpLogDropRefused: the endpoint refused a request with an answer
-	// that is not retried, or rejected some records of one it accepted.
-	otlpLogDropRefused
-	// otlpLogDropShutdown: those of the last export before exiting, which
-	// failed.
-	otlpLogDropShutdown
-	otlpLogDropReasons
-)
 
 // NewOTLPLogs makes the log export's tee over base, which the lines are
 // written to as before; it takes nothing until the server switches it on.
@@ -168,7 +131,7 @@ func (l *OTLPLogs) add(record otlpQueuedRecord) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.queue) >= taking.max {
-		l.dropped[otlpLogDropPendingCap]++
+		l.dropped[otlpItemDropPendingCap]++
 		return
 	}
 	l.queue = append(l.queue, record)
@@ -233,46 +196,9 @@ func (l *OTLPLogs) requeue(records [][]byte) {
 // capLocked drops the oldest records past limit, under mu.
 func (l *OTLPLogs) capLocked(limit int) {
 	if over := len(l.queue) - limit; over > 0 {
-		l.dropped[otlpLogDropPendingCap] += over
+		l.dropped[otlpItemDropPendingCap] += over
 		l.queue = append([]otlpQueuedRecord(nil), l.queue[over:]...)
 	}
-}
-
-// drop counts records given up on.
-func (l *OTLPLogs) drop(records int, why otlpLogDropReason) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.dropped[why] += records
-}
-
-// droppedLocked is every record given up on, under mu.
-func (l *OTLPLogs) droppedLocked() int {
-	n := 0
-	for _, records := range l.dropped {
-		n += records
-	}
-	return n
-}
-
-// record records an export of records to endpoint, of which sent got
-// through, that failed with err unless err is nil.
-func (l *OTLPLogs) record(endpoint string, started time.Time, records, sent int, err error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if endpoint != l.endpoint {
-		l.endpoint, l.history = endpoint, otlpLogsHistory{}
-	}
-	l.sent += sent
-	h := &l.history
-	h.lastStarted, h.lastOK, h.lastRecords = started, err == nil, records
-	if err == nil {
-		l.successes++
-		h.lastSuccess, h.failures = time.Now(), 0
-		return
-	}
-	l.failures++
-	h.failures++
-	h.errorText, h.failedAt = shownOTLPError(err), started
 }
 
 // otlpLogHandler is the tee: every line goes to base as before, and the lines
@@ -523,13 +449,6 @@ func otlpAnyLogValue(value any) (out otlpAnyValue) {
 	return otlpString(fmt.Sprintf("%+v", value))
 }
 
-// otlpLogRequest is one request of a log export: its body, and which of the
-// export's records it carries, from up to to.
-type otlpLogRequest struct {
-	body     []byte
-	from, to int
-}
-
 // otlpLogRequests makes the requests that send records to the endpoint under
 // the exporter-wide resource. The debug page shows them for a run's records
 // too (debugotlp.go). Each request has at most otlp.batch_max_size records
@@ -537,7 +456,7 @@ type otlpLogRequest struct {
 // A record larger than that goes alone in a request of its own. The records
 // are already JSON, so a request is made by writing them into the envelope
 // one after another, and its size is known as it is filled.
-func otlpLogRequests(cfg model.OTLPConfig, records [][]byte) ([]otlpLogRequest, error) {
+func otlpLogRequests(cfg model.OTLPConfig, records [][]byte) ([]otlpItemRequest, error) {
 	resource, err := json.Marshal(otlpResource{Attributes: defaultResourceIdentity(cfg).attributes()})
 	if err != nil {
 		return nil, err
@@ -549,7 +468,7 @@ func otlpLogRequests(cfg model.OTLPConfig, records [][]byte) ([]otlpLogRequest, 
 	head := `{"resourceLogs":[{"resource":` + string(resource) + `,"scopeLogs":[{"scope":` + string(scope) + `,"logRecords":[`
 	const tail = `]}]}]}`
 	maxRecords, maxBytes := otlpBatchBounds(cfg)
-	var requests []otlpLogRequest
+	var requests []otlpItemRequest
 	for from := 0; from < len(records); {
 		size, to := len(head)+len(tail)+len(records[from]), from+1
 		for to < len(records) && to-from < maxRecords && size+1+len(records[to]) <= maxBytes {
@@ -569,7 +488,7 @@ func otlpLogRequests(cfg model.OTLPConfig, records [][]byte) ([]otlpLogRequest, 
 		if err != nil {
 			return nil, err
 		}
-		requests = append(requests, otlpLogRequest{body: body, from: from, to: to})
+		requests = append(requests, otlpItemRequest{body: body, from: from, to: to})
 		from = to
 	}
 	return requests, nil
@@ -607,18 +526,13 @@ func (s *Server) OTLPLogExportLoop(ctx context.Context) {
 	if s.otlpLogs == nil {
 		return
 	}
-	s.otlpEvery(ctx, func(cfg model.OTLPConfig) time.Duration {
-		if interval := time.Duration(cfg.Logs.Interval); interval > 0 {
-			return interval
-		}
-		return model.DefaultOTLPLogsInterval
-	}, func(cfg model.OTLPConfig, interval time.Duration) {
+	s.otlpSignalEvery(ctx, func(cfg model.OTLPConfig) model.Duration { return cfg.Logs.Interval }, model.DefaultOTLPLogsInterval, func(cfg model.OTLPConfig, interval time.Duration) {
 		s.exportOTLPLogs(ctx, cfg, interval, false)
 	})
 }
 
 // flushOTLPLogs makes the last log export at shutdown, until deadline and for
-// at least otlpLogsLastAttempt: what is left of otlp.timeout after the
+// at least otlpSignalLastAttempt: what is left of otlp.timeout after the
 // metrics' last export. The lines that export logged are among those sent.
 // The tee takes nothing after it.
 func (s *Server) flushOTLPLogs(cfg model.OTLPConfig, deadline time.Time) {
@@ -626,102 +540,27 @@ func (s *Server) flushOTLPLogs(cfg model.OTLPConfig, deadline time.Time) {
 		return
 	}
 	s.otlpLogs.stop()
-	s.exportOTLPLogs(context.Background(), cfg, max(time.Until(deadline), otlpLogsLastAttempt), true)
+	s.exportOTLPLogs(context.Background(), cfg, max(time.Until(deadline), otlpSignalLastAttempt), true)
 }
 
-// otlpLogsLastAttempt is the least time the last log export at shutdown is
-// given, however long the metrics' took.
-const otlpLogsLastAttempt = time.Second
-
 // exportOTLPLogs sends every waiting record, retrying within budget, in as
-// many requests as otlp.batch_max_size and otlp.batch_max_bytes make of them,
-// one after another. It works like the metrics' export:
-//   - what could not be delivered for a reason worth retrying waits for the
-//     next export, before the records queued since;
-//   - what the endpoint refused outright is dropped and counted, and the
-//     export goes on with the next request;
-//   - at shutdown, when last says there is no next export, what is left is
-//     dropped and counted.
+// many requests as otlp.batch_max_size and otlp.batch_max_bytes make of them
+// (exportOTLPItems).
 func (s *Server) exportOTLPLogs(ctx context.Context, cfg model.OTLPConfig, budget time.Duration, last bool) {
 	l := s.otlpLogs
 	records := l.drain()
 	if !otlpLogsOn(cfg) || len(records) == 0 {
 		return
 	}
-	signal := otlpSignal{kind: otlpSignalLogs, logger: s.otlpLogsLogger}
 	target := cfg
 	target.Endpoint = cfg.Logs.Endpoint
-	start := time.Now()
-	deadline := start.Add(budget)
 	requests, err := otlpLogRequests(cfg, records)
-	sent, retries := 0, 0
-	var rest [][]byte
-	// failure is why the export failed: the error that left records
-	// undelivered, or else the last refusal.
-	var failure error
-	var partial otlpPartialSuccess
-	for k := 0; err == nil && k < len(requests); k++ {
-		request := requests[k]
-		if k > 0 && time.Until(deadline) < otlpMinAttempt {
-			err = fmt.Errorf("the log export ran out of time after %d of its %d requests", k, len(requests))
-			rest = records[request.from:]
-			break
-		}
-		var tries int
-		var answer otlpPartialSuccess
-		tries, answer, err = s.deliverOTLPOf(ctx, signal, target, request.body, deadline)
-		retries += tries
-		if err != nil && ctx.Err() != nil {
-			// Shutting down: the last export sends these.
-			l.requeue(records[request.from:])
-			return
-		}
-		count := request.to - request.from
-		if err == nil {
-			rejected := int(min(answer.rejected, int64(count)))
-			sent += count - rejected
-			if rejected > 0 || answer.message != "" {
-				partial.rejected += int64(rejected)
-				partial.message = answer.message
-				l.drop(rejected, otlpLogDropRefused)
-			}
-			continue
-		}
-		var refused *otlpRefusedError
-		if errors.As(err, &refused) {
-			l.drop(count, otlpLogDropRefused)
-			failure, err = err, nil
-			continue
-		}
-		rest = records[request.from:]
-	}
-	if err != nil {
-		failure = err
-	}
-	l.record(target.Endpoint, start, len(records), sent, failure)
-	attrs := []any{"endpoint", redactedOTLPEndpoint(target.Endpoint), "records", len(records), "retries", retries}
-	switch {
-	case failure != nil && len(rest) > 0 && last:
-		l.drop(len(rest), otlpLogDropShutdown)
-		s.failures.failed(s.otlpLogsLogger, slog.LevelWarn, otlpLogsKey, "the last OTLP log export before exiting failed; its log records are dropped; this line is not exported", "export", failure, append(attrs, "dropped_records", len(rest))...)
-	case failure != nil && len(rest) > 0:
-		l.requeue(rest)
-		s.failures.failed(s.otlpLogsLogger, slog.LevelWarn, otlpLogsKey, "OTLP log export failed; its log records are kept for the next export; this line is not exported", "export", failure, append(attrs, "kept_records", len(rest))...)
-	case failure != nil:
-		var refused *otlpRefusedError
-		if errors.As(failure, &refused) && refused.body != "" {
-			attrs = append(attrs, "response_body", refused.body)
-		}
-		s.failures.failed(s.otlpLogsLogger, slog.LevelWarn, otlpLogsKey, "OTLP endpoint refused a log export; its log records are dropped; this line is not exported", "refused", failure, attrs...)
-	case partial.rejected > 0 || partial.message != "":
-		why := partial.message
-		if why == "" {
-			why = "the OTLP endpoint gave no reason"
-		}
-		s.failures.failed(s.otlpLogsLogger, slog.LevelWarn, otlpLogsKey, "OTLP endpoint accepted a log export but rejected some of its log records; they are dropped; this line is not exported", "partial_success", errors.New(why), append(attrs, "rejected_records", partial.rejected)...)
-	default:
-		s.failures.recovered(s.otlpLogsLogger, otlpLogsKey, "OTLP log export recovered; this line is not exported", "endpoint", redactedOTLPEndpoint(target.Endpoint))
-	}
+	s.exportOTLPItems(ctx, otlpItemExport{
+		signal: otlpSignal{kind: otlpSignalLogs, logger: s.otlpLogsLogger}, key: otlpLogsKey, state: &l.otlpSignalState,
+		target: target, items: len(records), requests: requests, err: err,
+		requeue: func(from int) { l.requeue(records[from:]) },
+		name:    "log", noun: "log records", attr: "records",
+	}, budget, last)
 }
 
 // redactedOTLPEndpoint is an endpoint as the log and the status page show
@@ -736,16 +575,5 @@ func (s *Server) otlpLogStatusMetrics() []model.Metric {
 	if s.otlpLogs == nil || !otlpLogsOn(s.manager.Get().OTLP) {
 		return nil
 	}
-	l := s.otlpLogs
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	metric := func(name string, value int, labels map[string]string) model.Metric {
-		return model.Metric{Name: name, Help: exporterMetricHelp[name], Type: model.CounterMetricType, Value: float64(value), Labels: labels}
-	}
-	return []model.Metric{
-		metric("http_exporter_otlp_log_exports_total", l.successes, map[string]string{"result": "success"}),
-		metric("http_exporter_otlp_log_exports_total", l.failures, map[string]string{"result": "failure"}),
-		metric("http_exporter_otlp_log_records_sent_total", l.sent, nil),
-		metric("http_exporter_otlp_log_records_dropped_total", l.droppedLocked(), nil),
-	}
+	return s.otlpLogs.counterMetrics("http_exporter_otlp_log_exports_total", "http_exporter_otlp_log_records_sent_total", "http_exporter_otlp_log_records_dropped_total")
 }

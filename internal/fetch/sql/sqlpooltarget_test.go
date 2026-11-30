@@ -10,6 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sqltest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
@@ -143,9 +144,9 @@ func TestTheSQLPoolsOfOneServersDatabasesAreOneTarget(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	two, three := 2, 3
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
 		// A target keeps no more pools than its max_per_target.
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxTargets: &two, MaxPerTarget: &three} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxTargets: &two, MaxPerTarget: &three} })
 	})
 	scrape := func(target, database string) {
 		t.Helper()
@@ -187,8 +188,8 @@ func TestMaxPerTargetBoundsTheConnectionsToAServerAcrossItsDatabases(t *testing.
 	// Two places, so that the target may keep two pools.
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two, MaxIdlePerTarget: &two} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two, MaxIdlePerTarget: &two} })
 	})
 	of := func(database string) fetch.RequestOverrides {
 		return fetch.RequestOverrides{Params: map[string]string{"param_db": database}}
@@ -236,7 +237,7 @@ func TestAStaticTargetWithItsOwnConnectionSettingsIsATargetOfItsOwn(t *testing.T
 	// accounts.
 	two, three := 2, 3
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &two} })
 	})
 	own := &model.StaticTarget{Name: "own", Collector: "db", Target: "db.example", Request: model.TargetRequestConfig{Username: "owner", Connections: &model.SQLConnections{MaxPerTarget: &three}}}
 	account := &model.StaticTarget{Name: "account", Collector: "db", Target: "db.example", Request: model.TargetRequestConfig{Username: "reader"}}

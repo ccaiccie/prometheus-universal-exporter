@@ -7,6 +7,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/ldaptest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // sasl_external binds as the client certificate TLS presented, over
@@ -25,7 +26,7 @@ func TestAnLDAPCollectorBindsAsItsClientCertificate(t *testing.T) {
 		ldapPeople(tc.server)
 		c := ldapCollector(t, func(c *model.Collector) {
 			c.Request.TLS = model.TLSConfig{CAFile: tc.server.CAFile, CertFile: certFile, KeyFile: keyFile}
-			editLDAP(c, func(r *LDAPConfig) { r.SASLExternal, r.StartTLS = true, tc.startTLS })
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal, r.StartTLS = true, tc.startTLS })
 		})
 		target := tc.server.Addr
 		if !tc.startTLS {
@@ -56,17 +57,17 @@ func TestAnLDAPCollectorBindsAsItsClientCertificate(t *testing.T) {
 	})
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS = model.TLSConfig{CAFile: server.CAFile, CertFile: certFile, KeyFile: keyFile}
-		editLDAP(c, func(r *LDAPConfig) { r.SASLExternal, r.StartTLS = true, true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal, r.StartTLS = true, true })
 	})
 	if _, err := ldapScrape(t, c, server.Addr, nil); err == nil || !strings.Contains(err.Error(), "BIND SASL EXTERNAL") {
 		t.Errorf("a refused bind: %v", err)
 	}
 	for name, edit := range map[string]func(*model.Collector){
-		"no certificate": func(c *model.Collector) { editLDAP(c, func(r *LDAPConfig) { r.SASLExternal = true }) },
+		"no certificate": func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal = true }) },
 		"beside bind_dn": func(c *model.Collector) {
 			c.Request.TLS = model.TLSConfig{CertFile: certFile, KeyFile: keyFile}
 			c.Request.PasswordFile = "/p"
-			editLDAP(c, func(r *LDAPConfig) { r.SASLExternal, r.BindDN = true, "cn=reader,dc=example,dc=org" })
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal, r.BindDN = true, "cn=reader,dc=example,dc=org" })
 		},
 	} {
 		c := &model.Collector{Name: "directory", Request: model.RequestConfig{Type: fetch.RequestTypeLDAP, Own: LDAPConfig{Searches: []LDAPSearch{{Name: "people", Base: "dc=example,dc=org"}}}}}
@@ -84,7 +85,7 @@ func TestAStaticTargetOfASASLExternalCollectorKeepsToTheCertificate(t *testing.T
 	certFile, keyFile := ldaptest.WriteClientCertificate(t, "exporter")
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS = model.TLSConfig{CertFile: certFile, KeyFile: keyFile}
-		editLDAP(c, func(r *LDAPConfig) { r.SASLExternal = true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.SASLExternal = true })
 	})
 	for name, tc := range map[string]struct {
 		request model.TargetRequestConfig

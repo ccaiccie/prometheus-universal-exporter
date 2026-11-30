@@ -59,6 +59,41 @@ func Collector(name, format string) model.Collector {
 	return model.Collector{Name: name, Request: model.RequestConfig{Type: "http"}, Decoder: model.DecoderConfig{Type: format}, Transform: model.TransformConfig{Type: "regex"}, Metrics: []model.MetricRule{{Name: "demo_value", Type: model.GaugeMetricType, Expression: `value=(\d+)`}}, ErrorHandling: model.ErrorHandling{OnFetchError: "fail", OnDecodeError: "fail", OnTransformError: "fail"}, Limits: model.Limits{MaxResponseBytes: 1024}}
 }
 
+// PathCollector is Collector named tenants, reading text, whose request has
+// path.
+func PathCollector(path string) model.Collector {
+	c := Collector("tenants", "text")
+	c.Request.Path = path
+	return c
+}
+
+// FileCollector is a localfile collector named name that reads path under
+// root as Prometheus text and fails on every error.
+func FileCollector(name, root, path string) model.Collector {
+	return model.Collector{
+		Name:          name,
+		Request:       model.RequestConfig{Type: "localfile", Root: root, Path: path},
+		Transform:     model.TransformConfig{Type: "prometheus"},
+		ErrorHandling: model.ErrorHandling{OnFetchError: "fail", OnDecodeError: "fail", OnTransformError: "fail"},
+	}
+}
+
+// ScriptLimits are limits with a script timeout of five seconds.
+func ScriptLimits() model.Limits { return model.Limits{ScriptTimeout: model.Duration(5 * time.Second)} }
+
+// EditOwn edits the keys of request r that are its type's own, which the
+// type keeps as a T.
+func EditOwn[T any](r *model.RequestConfig, edit func(*T)) {
+	own, _ := r.Own.(T)
+	edit(&own)
+	r.Own = own
+}
+
+// EditCollectorOwn is EditOwn of c's request.
+func EditCollectorOwn[T any](c *model.Collector, edit func(*T)) {
+	EditOwn(&c.Request, edit)
+}
+
 // CollectorYAML is one regex collector named name, indented as an item of a
 // top-level collectors list.
 func CollectorYAML(name string) string {

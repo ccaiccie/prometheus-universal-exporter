@@ -21,7 +21,7 @@ func TestAStaticTargetWithoutATargetIsServedWithoutATargetLabel(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", "# TYPE jobs gauge\njobs{queue=\"\",kind=\"batch\"} 7\n")
 	testutil.WriteIn(t, root, "batch/app.prom", "# TYPE jobs gauge\njobs{queue=\"default\"} 3\n")
-	cfg := &model.Config{Collectors: []model.Collector{fileCollector("files", root, "app.prom")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
+	cfg := &model.Config{Collectors: []model.Collector{testutil.FileCollector("files", root, "app.prom")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{ExportViaOTLP: true, Name: "main", Collector: "files"},
 		{ExportViaOTLP: true, Name: "batch", Collector: "files", Target: "batch"},

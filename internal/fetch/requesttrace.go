@@ -330,6 +330,12 @@ func traceBodyError(ctx context.Context, err error) {
 // traceWait records, on the last request recorded, the wait before its
 // retry or why it was not retried (TracedRequest.Wait).
 func traceWait(ctx context.Context, wait string) {
+	onLastRequest(ctx, func(r *TracedRequest) { r.Wait = joinWaits(r.Wait, wait) })
+}
+
+// onLastRequest calls change with the last request the trace of ctx has
+// recorded, under the trace's lock; with none, nothing.
+func onLastRequest(ctx context.Context, change func(r *TracedRequest)) {
 	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	if !ok {
 		return
@@ -337,7 +343,7 @@ func traceWait(ctx context.Context, wait string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if n := len(t.requests); n > 0 {
-		t.requests[n-1].Wait = joinWaits(t.requests[n-1].Wait, wait)
+		change(&t.requests[n-1])
 	}
 }
 

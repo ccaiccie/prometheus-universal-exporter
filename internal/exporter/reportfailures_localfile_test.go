@@ -18,9 +18,9 @@ func TestReportFailuresOfALocalFileCollector(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "up.prom", "up_value 1\n")
 	testutil.WriteIn(t, root, "broken.prom", "this is { not prometheus\n")
-	missing := fileCollector("missing", root, "missing.prom")
-	broken := fileCollector("broken", root, "broken.prom")
-	up := fileCollector("up", root, "up.prom")
+	missing := testutil.FileCollector("missing", root, "missing.prom")
+	broken := testutil.FileCollector("broken", root, "broken.prom")
+	up := testutil.FileCollector("up", root, "up.prom")
 	missing.ReportFailures, broken.ReportFailures, up.ReportFailures = true, true, true
 	collectors := []string{"missing", "broken", "up"}
 	server := fileServer(t, missing, broken, up)

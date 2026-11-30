@@ -27,7 +27,7 @@ func TestPreScriptReshapesTextForOrdinaryMetricRules(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "worker_cpu",
 		Transform: model.TransformConfig{Type: "jq", PreScript: workerReshapeScript},
-		Limits:    scriptLimits(),
+		Limits:    testutil.ScriptLimits(),
 		Metrics: []model.MetricRule{{
 			Name:        "vendor_worker_cpu",
 			Description: "Worker CPU utilization",

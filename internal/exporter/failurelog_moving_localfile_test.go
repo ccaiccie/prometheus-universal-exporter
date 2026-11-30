@@ -30,7 +30,7 @@ func debugLogs(server *Server) *bytes.Buffer {
 func TestAFileOlderOnEveryScrapeIsOneFailureToTheLog(t *testing.T) {
 	root := t.TempDir()
 	file := testutil.WriteIn(t, root, "app.prom", promFile)
-	c := fileCollector("files", root, "app.prom")
+	c := testutil.FileCollector("files", root, "app.prom")
 	c.Request.MaxAge = model.Duration(time.Hour)
 	server := fileServer(t, c)
 	logs := debugLogs(server)
@@ -68,7 +68,7 @@ func TestALineSkippedFurtherDownTheFileIsOneFailureToTheLog(t *testing.T) {
 			other:    "jobs.a.done 1 " + now + "\njobs.c.done 1 " + now + "\njobs.d.do\n",
 			firstErr: `carbon line 2: \"jobs.b.do\" has 1 fields`, movedErr: `carbon line 3: \"jobs.b.do\" has 1 fields`, next: `carbon line 3: \"jobs.d.do\" has 1 fields`,
 			collector: func(root string) model.Collector {
-				c := fileCollector("lines", root, "jobs.graphite")
+				c := testutil.FileCollector("lines", root, "jobs.graphite")
 				c.Transform = model.TransformConfig{Type: "jq"}
 				c.Response.Graphite = model.GraphiteConfig{InvalidLines: "skip"}
 				c.Metrics = []model.MetricRule{{Name: "jobs_done", Items: ".series[]", Expression: ".value", Labels: []model.LabelRule{{Name: "job", Expression: ".segments[1]"}}}}
@@ -81,7 +81,7 @@ func TestALineSkippedFurtherDownTheFileIsOneFailureToTheLog(t *testing.T) {
 			moved:    "up 1\n# TYPE job_seconds histogram\njob_seconds_sum 9\njob_seconds{quantile=\"0.5\"} 2\njob_seconds_count 3\n",
 			other:    "up 1\n# TYPE task_seconds histogram\ntask_seconds_sum 9\ntask_seconds{quantile=\"0.5\"} 2\ntask_seconds_count 3\n",
 			firstErr: `"error":"line 2: expected job_seconds_bucket`, movedErr: `"error":"line 4: expected job_seconds_bucket`, next: `"error":"line 4: expected task_seconds_bucket`,
-			collector: func(root string) model.Collector { return fileCollector("lines", root, "jobs.prom") },
+			collector: func(root string) model.Collector { return testutil.FileCollector("lines", root, "jobs.prom") },
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

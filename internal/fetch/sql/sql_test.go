@@ -30,20 +30,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// sqlOwn edits a sql request's own keys.
-func sqlOwn(r *model.RequestConfig, edit func(*SQLConfig)) {
-	own, _ := r.Own.(SQLConfig)
-	edit(&own)
-	r.Own = own
-}
-
-// editSQL edits a sql collector's own keys.
-func editSQL(c *model.Collector, edit func(*SQLConfig)) {
-	r := sqlRequest(c)
-	edit(&r)
-	c.Request.Own = r
-}
-
 // sqlFixture is a stand-in database that every connection of the sql
 // request type reaches in place of its driver, through the type's pools and
 // connectors, and a password file to reach it with. specs are what each
@@ -233,7 +219,7 @@ func TestTheRowsOfASQLStatementAreBounded(t *testing.T) {
 	} {
 		c := f.collector(t, "db", fetch.SQLDriverMySQL, "three", func(r *model.RequestConfig) {
 			r.MaxResponseBytes = tc.maxBytes
-			sqlOwn(r, func(o *SQLConfig) { o.MaxRows = tc.maxRows })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.MaxRows = tc.maxRows })
 		})
 		resp, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil)
 		switch {
@@ -365,8 +351,8 @@ func TestSQLArgsAndDatabaseTakeTheProbesParameters(t *testing.T) {
 	f := newSQLFixture(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Args = []string{"{{param_queue}}", "fixed", "{{param_state:open}}"} })
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "app_{{param_tenant}}" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Args = []string{"{{param_queue}}", "fixed", "{{param_state:open}}"} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "app_{{param_tenant}}" })
 	})
 	params := map[string]string{"param_queue": "it's; DROP TABLE x", "param_tenant": "acme"}
 	if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{Params: params}, nil); err != nil {
@@ -397,7 +383,7 @@ func TestSQLArgsAndDatabaseTakeTheProbesParameters(t *testing.T) {
 func TestASQLConnectionIsMadeWithTheCollectorsSettings(t *testing.T) {
 	f := newSQLFixture(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
-	c := f.collector(t, "db", fetch.SQLDriverMySQL, "q", func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Database = "app" }) })
+	c := f.collector(t, "db", fetch.SQLDriverMySQL, "q", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "app" }) })
 	if _, err := fetch.FetchCollector(context.Background(), "DB.Example", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +421,7 @@ func TestASQLPoolHasTheCollectorsConnectionSettings(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	three := 3
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &three} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &three} })
 	})
 	for range 3 {
 		if _, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{}, nil); err != nil {
@@ -479,7 +465,7 @@ func TestASQLScrapeWaitsAtMaxPerTarget(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	one := 1
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
 	})
 	first := make(chan error, 1)
 	go func() {
@@ -517,7 +503,7 @@ func TestASQLCollectorKeepsAtMostMaxTargetsPools(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	two := 2
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxTargets: &two} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxTargets: &two} })
 	})
 	for _, target := range []string{"a.example", "b.example", "a.example", "c.example"} {
 		if _, err := fetch.FetchCollector(context.Background(), target, c, fetch.RequestOverrides{}, nil); err != nil {
@@ -581,7 +567,7 @@ func TestFollowingAConfigurationClosesTheSQLPoolsItNoLongerUses(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := *changed
-	editSQL(&now, func(r *SQLConfig) { r.Database = "elsewhere" })
+	testutil.EditCollectorOwn(&now, func(r *SQLConfig) { r.Database = "elsewhere" })
 	fetch.FollowConfiguration([]model.Collector{*kept, now}, []model.StaticTarget{target})
 	events.await(t, "closed: reload", 2)
 	if size := sqlPools.size(); size != 2 {
@@ -625,8 +611,8 @@ func TestADebugProbeShowsTheSQLStatementWithoutSecrets(t *testing.T) {
 	f := newSQLFixture(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"state", "n"}, Rows: [][]driver.Value{{"open", int64(3)}}}
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Database = "app" })
-		sqlOwn(r, func(o *SQLConfig) { o.Args = []string{"secret-arg"} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "app" })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Args = []string{"secret-arg"} })
 	})
 	var requests []fetch.TracedRequest
 	for range 2 {
@@ -661,7 +647,9 @@ func TestADebugProbeShowsTheSQLStatementWithoutSecrets(t *testing.T) {
 // and withheld when it holds anything else.
 func TestTheVerboseLabelsOfASQLStatement(t *testing.T) {
 	f := newSQLFixture(t)
-	c := f.collector(t, "db", fetch.SQLDriverSQLServer, "SELECT 1 AS one", func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Database = "app_{{param_tenant}}" }) })
+	c := f.collector(t, "db", fetch.SQLDriverSQLServer, "SELECT 1 AS one", func(r *model.RequestConfig) {
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "app_{{param_tenant}}" })
+	})
 	label, err := fetch.RequestLabelFor("db.example", c, fetch.RequestOverrides{})
 	if err != nil || label != "sqlserver://db.example:1433/app_{{param_tenant}}" || fetch.RequestMethodFor(c, fetch.RequestOverrides{}) != "QUERY" {
 		t.Errorf("label %q %v, method %q", label, err, fetch.RequestMethodFor(c, fetch.RequestOverrides{}))
@@ -773,48 +761,48 @@ func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 		change func(*model.RequestConfig)
 		want   string
 	}{
-		"no driver":             {func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Driver = "" }) }, `collector "db" has no request.driver; a sql collector names its database's driver, one of: `},
-		"an unknown driver":     {func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Driver = "db2" }) }, `collector "db" has unknown request.driver "db2"; the sql drivers are clickhouse, mysql, oracle, postgres, snowflake, sqlserver, vertica`},
-		"no statement":          {func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Statement = " " }) }, `collector "db" has no request.statement`},
+		"no driver":             {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.Driver = "" }) }, `collector "db" has no request.driver; a sql collector names its database's driver, one of: `},
+		"an unknown driver":     {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.Driver = "db2" }) }, `collector "db" has unknown request.driver "db2"; the sql drivers are clickhouse, mysql, oracle, postgres, snowflake, sqlserver, vertica`},
+		"no statement":          {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.Statement = " " }) }, `collector "db" has no request.statement`},
 		"no username":           {func(r *model.RequestConfig) { r.Username = "" }, `collector "db" request.username is required for request.type sql`},
 		"a blank password file": {func(r *model.RequestConfig) { r.PasswordFile = " " }, "request.password_file is written with blanks alone"},
 		"a private key":         {func(r *model.RequestConfig) { r.PrivateKeyFile = "/k" }, "sets request.private_key_file, which only the snowflake driver takes"},
 		"a passphrase":          {func(r *model.RequestConfig) { r.Foreign = []string{"passphrase_file"} }, `collector "db" sets request.passphrase_file, which does not apply to request.type "sql"`},
-		"a service name":        {func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.ServiceName = "ORCL" }) }, "sets request.service_name, which only the oracle driver takes"},
-		"a blank database":      {func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Database = "  " }) }, "request.database is written with blanks alone"},
+		"a service name":        {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.ServiceName = "ORCL" }) }, "sets request.service_name, which only the oracle driver takes"},
+		"a blank database":      {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "  " }) }, "request.database is written with blanks alone"},
 		// A default the database's name cannot be, and a clock format that
 		// writes one, loaded, and answered every probe 400.
 		"a database default that is no name": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Database = "{{param_db:a b}}" })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "{{param_db:a b}}" })
 		}, `request.database: the value of param_db, "a b", may hold only letters, digits and _ - . $, since it names the database the statement runs on; that value is the placeholder's default, so every probe that leaves param_db out would fail`},
 		"a database of a clock format with slashes": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Database = "app_{{date_us}}" })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "app_{{date_us}}" })
 		}, `may hold only letters, digits and _ - . $, since it names the database the statement runs on; the clock placeholder writes values such as that one, so every probe would fail`},
 		"an unknown option": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslrootcert": "/ca"} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslrootcert": "/ca"} })
 		}, `request.options sets "sslrootcert", which the postgres driver does not take; it takes: application_name, sslmode`},
 		"an option's value": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "prefer"} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "prefer"} })
 		}, `request.options.sslmode is "prefer"; the postgres driver takes one of disable, require, verify-full`},
 		"tls without tls": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "disable"} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "disable"} })
 			r.TLS.CAFile = "/ca"
 		}, `sets request.tls, but request.options.sslmode is "disable", which uses no TLS`},
 		"half a certificate": {func(r *model.RequestConfig) { r.TLS.CertFile = "/c" }, "request.tls sets only one of cert_file and key_file"},
-		"negative max_rows":  {func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.MaxRows = -1 }) }, "request.max_rows must not be negative"},
+		"negative max_rows":  {func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.MaxRows = -1 }) }, "request.max_rows must not be negative"},
 		"a negative limit": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &negative} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &negative} })
 		}, "request.connections.max_per_target must not be negative"},
 		"a negative lifetime": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxLifetime: &half} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxLifetime: &half} })
 		}, "request.connections.max_lifetime must not be negative"},
 		"a short keepalive": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) {
+			testutil.EditOwn(r, func(o *SQLConfig) {
 				o.Connections = &model.SQLConnections{Keepalive: &model.SQLKeepalive{Interval: &short}}
 			})
 		}, "request.connections.keepalive.interval 500ms is under the least, 1s"},
 		"an unknown check": {func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) {
+			testutil.EditOwn(r, func(o *SQLConfig) {
 				o.Connections = &model.SQLConnections{Keepalive: &model.SQLKeepalive{Check: "icmp"}}
 			})
 		}, `request.connections.keepalive.check is "icmp"; want tcp`},
@@ -828,7 +816,7 @@ func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 	}
 	// Taken: no limits at all, and a keepalive switched off.
 	c := f.collector(t, "db", " PostgreS ", "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) {
+		testutil.EditOwn(r, func(o *SQLConfig) {
 			o.Connections = &model.SQLConnections{MaxPerTarget: &zero, MaxTargets: &zero, Keepalive: &model.SQLKeepalive{Interval: new(model.Duration)}}
 		})
 	})
@@ -1038,7 +1026,9 @@ func TestACollectorIsWrittenWithoutTheSQLKeysItLeavesOut(t *testing.T) {
 // shows, is escaped as a URL's path is: a space is %20, a placeholder kept.
 func TestASQLLabelEscapesTheDatabase(t *testing.T) {
 	f := newSQLFixture(t)
-	c := f.collector(t, "db", fetch.SQLDriverSQLServer, "SELECT 1 AS one", func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.Database = "my app_{{param_tenant}}" }) })
+	c := f.collector(t, "db", fetch.SQLDriverSQLServer, "SELECT 1 AS one", func(r *model.RequestConfig) {
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Database = "my app_{{param_tenant}}" })
+	})
 	if label, err := fetch.RequestLabelFor("db.example", c, fetch.RequestOverrides{}); err != nil || label != "sqlserver://db.example:1433/my%20app_{{param_tenant}}" {
 		t.Errorf("label %q, %v", label, err)
 	}
@@ -1120,7 +1110,7 @@ func TestSQLArgsAreBoundAsTheirTypes(t *testing.T) {
 	f := newSQLFixture(t)
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	c := f.collector(t, "typed", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) {
+		testutil.EditOwn(r, func(o *SQLConfig) {
 			o.Args = []string{"{{param_limit:100}}", "{{param_ratio}}", "{{param_on}}", "007", "{{param_name}}"}
 			o.ArgTypes = []string{"int", "float", "bool", "text", "text"}
 		})

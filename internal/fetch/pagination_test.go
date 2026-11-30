@@ -26,7 +26,7 @@ import (
 func pagedCollector(t *testing.T, p model.PaginationConfig) *model.Collector {
 	t.Helper()
 	c := testutil.Collector("paged", "json")
-	editHTTP(&c, func(r *HTTPConfig) { r.Pagination = &p })
+	testutil.EditCollectorOwn(&c, func(r *HTTPConfig) { r.Pagination = &p })
 	c.Limits.MaxResponseBytes = 1 << 20
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
@@ -509,12 +509,12 @@ func TestPaginationValidation(t *testing.T) {
 		"size negative":    {model.PaginationConfig{Type: "offset", Param: "p", Size: -5, Items: "."}, nil, `request.pagination.size must not be negative: 0, as the key left out`},
 		"max pages":        {model.PaginationConfig{Type: "link", MaxPages: 1001, Items: "."}, nil, `collector "paged" request.pagination.max_pages must be from 1 to 1000`},
 		"max pages low":    {model.PaginationConfig{Type: "link", MaxPages: -1, Items: "."}, nil, `request.pagination.max_pages must be from 1 to 1000`},
-		"head":             {model.PaginationConfig{Type: "link", Items: "."}, func(c *model.Collector) { editHTTP(c, func(r *HTTPConfig) { r.Method = "head" }) }, `collector "paged" sets request.pagination with method HEAD`},
+		"head":             {model.PaginationConfig{Type: "link", Items: "."}, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = "head" }) }, `collector "paged" sets request.pagination with method HEAD`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := testutil.Collector("paged", "json")
 			p := tc.pagination
-			editHTTP(&c, func(r *HTTPConfig) { r.Pagination = &p })
+			testutil.EditCollectorOwn(&c, func(r *HTTPConfig) { r.Pagination = &p })
 			if tc.change != nil {
 				tc.change(&c)
 			}
@@ -527,20 +527,20 @@ func TestPaginationValidation(t *testing.T) {
 	// The type is taken as the schemas take it, in lower case and without
 	// blanks around it.
 	for _, written := range []string{" Offset ", "OFFSET", "offset "} {
-		editHTTP(&c, func(r *HTTPConfig) { r.Pagination = &model.PaginationConfig{Type: written, Param: "o", Items: "."} })
+		testutil.EditCollectorOwn(&c, func(r *HTTPConfig) { r.Pagination = &model.PaginationConfig{Type: written, Param: "o", Items: "."} })
 		if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("request.pagination.type is %q; want one of link, next_url, cursor, page, offset, in lower case", written)) {
 			t.Fatalf("%q: err=%v", written, err)
 		}
 	}
 	c = testutil.Collector("paged", "json")
-	editHTTP(&c, func(r *HTTPConfig) { r.Pagination = &model.PaginationConfig{Type: "offset", Param: "o", Items: "."} })
+	testutil.EditCollectorOwn(&c, func(r *HTTPConfig) { r.Pagination = &model.PaginationConfig{Type: "offset", Param: "o", Items: "."} })
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
 	if p := httpRequest(&c).Pagination; p.Type != "offset" || p.MaxPages != model.DefaultMaxPages || p.Start == nil || *p.Start != 0 {
 		t.Fatalf("defaults %+v", p)
 	}
-	editHTTP(&c, func(r *HTTPConfig) {
+	testutil.EditCollectorOwn(&c, func(r *HTTPConfig) {
 		r.Pagination = &model.PaginationConfig{Type: "page", Param: "p", Items: ".data[0].items # the list"}
 	})
 	if err := ValidateRequest(&c); err != nil || *httpRequest(&c).Pagination.Start != 1 {

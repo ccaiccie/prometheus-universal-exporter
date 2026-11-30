@@ -142,7 +142,7 @@ func TestTheTLSConnectionIsTheTargets(t *testing.T) {
 	// A plain HTTP request through an https:// proxy is answered on the
 	// TLS connection to the proxy, which is not the target's.
 	proxyEnvironment(t)
-	proxyCert, proxyKey := selfSigned(t, "proxy", "localhost")
+	proxyCert, proxyKey := testutil.SelfSigned(t, "proxy", "localhost").Files(t)
 	cert, err := tls.LoadX509KeyPair(proxyCert, proxyKey)
 	if err != nil {
 		t.Fatal(err)

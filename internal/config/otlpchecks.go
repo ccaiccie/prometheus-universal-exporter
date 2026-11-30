@@ -216,18 +216,8 @@ func validateOTLPLogs(l *model.OTLPLogsConfig, metrics *url.URL) error {
 	if !l.Enabled {
 		return nil
 	}
-	switch {
-	case strings.TrimSpace(l.Endpoint) != "":
-		if _, ok := otlpEndpointURL(l.Endpoint); !ok {
-			return errors.New("otlp.logs.endpoint must be an http or https URL")
-		}
-	case strings.HasSuffix(metrics.Path, otlpMetricsPath):
-		derived := *metrics
-		derived.Path = strings.TrimSuffix(metrics.Path, otlpMetricsPath) + otlpLogsPath
-		derived.RawPath = ""
-		l.Endpoint = derived.String()
-	default:
-		return fmt.Errorf("otlp.logs.endpoint is required when otlp.endpoint does not end in %s, which would be made %s for the logs", otlpMetricsPath, otlpLogsPath)
+	if err := otlpSignalEndpoint("logs", &l.Endpoint, metrics, otlpLogsPath); err != nil {
+		return err
 	}
 	level, ok := model.LogLevel(l.Level)
 	switch {
@@ -238,11 +228,8 @@ func validateOTLPLogs(l *model.OTLPLogsConfig, metrics *url.URL) error {
 	default:
 		l.Level = strings.ToLower(level.String())
 	}
-	switch {
-	case l.Interval == 0:
-		l.Interval = model.Duration(model.DefaultOTLPLogsInterval)
-	case l.Interval < model.Duration(time.Second):
-		return fmt.Errorf("otlp.logs.interval %s is under the least, 1s; leave it out for the default, %s", time.Duration(l.Interval), model.DefaultOTLPLogsInterval)
+	if err := otlpSignalInterval("logs", &l.Interval, model.DefaultOTLPLogsInterval); err != nil {
+		return err
 	}
 	switch {
 	case l.MaxPendingRecords < 0:
@@ -262,18 +249,8 @@ func validateOTLPTraces(t *model.OTLPTracesConfig, metrics *url.URL) error {
 	if !t.Enabled {
 		return nil
 	}
-	switch {
-	case strings.TrimSpace(t.Endpoint) != "":
-		if _, ok := otlpEndpointURL(t.Endpoint); !ok {
-			return errors.New("otlp.traces.endpoint must be an http or https URL")
-		}
-	case strings.HasSuffix(metrics.Path, otlpMetricsPath):
-		derived := *metrics
-		derived.Path = strings.TrimSuffix(metrics.Path, otlpMetricsPath) + otlpTracesPath
-		derived.RawPath = ""
-		t.Endpoint = derived.String()
-	default:
-		return fmt.Errorf("otlp.traces.endpoint is required when otlp.endpoint does not end in %s, which would be made %s for the traces", otlpMetricsPath, otlpTracesPath)
+	if err := otlpSignalEndpoint("traces", &t.Endpoint, metrics, otlpTracesPath); err != nil {
+		return err
 	}
 	// A threshold under a millisecond would export the trace of nearly
 	// every probe, which is no longer the slow ones.
@@ -283,11 +260,8 @@ func validateOTLPTraces(t *model.OTLPTracesConfig, metrics *url.URL) error {
 	case t.Threshold < model.Duration(model.MinOTLPTracesThreshold):
 		return fmt.Errorf("otlp.traces.threshold %s is under the least, 1ms; leave it out for the default, %s", time.Duration(t.Threshold), model.DefaultOTLPTracesThreshold)
 	}
-	switch {
-	case t.Interval == 0:
-		t.Interval = model.Duration(model.DefaultOTLPTracesInterval)
-	case t.Interval < model.Duration(time.Second):
-		return fmt.Errorf("otlp.traces.interval %s is under the least, 1s; leave it out for the default, %s", time.Duration(t.Interval), model.DefaultOTLPTracesInterval)
+	if err := otlpSignalInterval("traces", &t.Interval, model.DefaultOTLPTracesInterval); err != nil {
+		return err
 	}
 	// A ratio outside 0 to 1 is no share of the traces; NaN is none either,
 	// and fails both comparisons.
@@ -302,6 +276,38 @@ func validateOTLPTraces(t *model.OTLPTracesConfig, metrics *url.URL) error {
 		return errors.New("otlp.traces.max_pending_spans must not be negative")
 	case t.MaxPendingSpans == 0:
 		t.MaxPendingSpans = model.DefaultOTLPTracesMaxPendingSpans
+	}
+	return nil
+}
+
+// otlpSignalEndpoint checks otlp.<signal>.endpoint, or, left out, makes it
+// that of the metrics with path in place of their standard path, which an
+// endpoint that does not end in it lacks.
+func otlpSignalEndpoint(signal string, endpoint *string, metrics *url.URL, path string) error {
+	switch {
+	case strings.TrimSpace(*endpoint) != "":
+		if _, ok := otlpEndpointURL(*endpoint); !ok {
+			return fmt.Errorf("otlp.%s.endpoint must be an http or https URL", signal)
+		}
+	case strings.HasSuffix(metrics.Path, otlpMetricsPath):
+		derived := *metrics
+		derived.Path = strings.TrimSuffix(metrics.Path, otlpMetricsPath) + path
+		derived.RawPath = ""
+		*endpoint = derived.String()
+	default:
+		return fmt.Errorf("otlp.%s.endpoint is required when otlp.endpoint does not end in %s, which would be made %s for the %s", signal, otlpMetricsPath, path, signal)
+	}
+	return nil
+}
+
+// otlpSignalInterval checks otlp.<signal>.interval, at least a second, and
+// makes it fallback where it is left out.
+func otlpSignalInterval(signal string, interval *model.Duration, fallback time.Duration) error {
+	switch {
+	case *interval == 0:
+		*interval = model.Duration(fallback)
+	case *interval < model.Duration(time.Second):
+		return fmt.Errorf("otlp.%s.interval %s is under the least, 1s; leave it out for the default, %s", signal, time.Duration(*interval), fallback)
 	}
 	return nil
 }
