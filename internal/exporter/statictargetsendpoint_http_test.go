@@ -22,7 +22,7 @@ import (
 // labelled with its target, with the target's health metrics, and without
 // OTLP export being involved at all.
 func TestTheStaticTargetsEndpointServesEveryTarget(t *testing.T) {
-	up := servedTarget(t, "text/plain", "value=42\n")
+	up := testutil.Serving(t, "text/plain", "value=42\n")
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "nope", http.StatusInternalServerError)
 	}))
@@ -66,7 +66,7 @@ func TestTheStaticTargetsEndpointServesEveryTarget(t *testing.T) {
 // With export_via_otlp a target is queued for OTLP as well as served; without
 // it, only served.
 func TestExportViaOTLPAlsoQueuesTheTargetForOTLP(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=7\n")
+	target := testutil.Serving(t, "text/plain", "value=7\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "exported", Collector: "text", Target: target.URL, ExportViaOTLP: true, Labels: map[string]string{"via": "otlp"}},
@@ -118,7 +118,7 @@ func TestAFamilyTypeClashLeavesOutTheLaterTarget(t *testing.T) {
 
 // A target removed from the file leaves the endpoint with the reload.
 func TestARemovedTargetLeavesTheEndpoint(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	both := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "kept", Collector: "text", Target: target.URL},
@@ -277,7 +277,7 @@ func staticTargetsIn(body string) []string {
 // commas or as the parameter repeated, which is how Prometheus renders a
 // scrape config's params; without it every target is served.
 func TestTheStaticTargetsEndpointServesTheNamedTargets(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=5\n")
+	target := testutil.Serving(t, "text/plain", "value=5\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "eu", Collector: "text", Target: target.URL},
@@ -322,7 +322,7 @@ func TestTheStaticTargetsEndpointServesTheNamedTargets(t *testing.T) {
 // target fails the scrape where it shows. A target that exists but has not
 // been scraped yet is simply absent.
 func TestTheStaticTargetsParameterRefusesUnknownNames(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=5\n")
+	target := testutil.Serving(t, "text/plain", "value=5\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "eu", Collector: "text", Target: target.URL},
@@ -384,7 +384,7 @@ func TestANarrowedReadKeepsTheClashAsAWholeReadDoes(t *testing.T) {
 // own, share a resource. Over OTLP each series carries static_target, as on
 // the endpoint, so neither target's values replace the other's.
 func TestStaticTargetsSharingAResourceStayApartOverOTLP(t *testing.T) {
-	eu, us := servedTarget(t, "text/plain", "value=1\n"), servedTarget(t, "text/plain", "value=2\n")
+	eu, us := testutil.Serving(t, "text/plain", "value=1\n"), testutil.Serving(t, "text/plain", "value=2\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "eu", Collector: "text", Target: eu.URL, ExportViaOTLP: true},
@@ -435,7 +435,7 @@ func TestStaticTargetsSharingAResourceStayApartOverOTLP(t *testing.T) {
 // targets makes the next read merge again, and a filtered read of the kept
 // merge serves only the targets it names, leaving the merge whole.
 func TestTheStaticTargetsEndpointKeepsItsMergeBetweenScrapes(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "eu", Collector: "text", Target: target.URL},
@@ -477,7 +477,7 @@ func TestTheStaticTargetsEndpointKeepsItsMergeBetweenScrapes(t *testing.T) {
 // Reading the results against a file a reload has since replaced does not
 // forget the result of a target the new file added.
 func TestAReadAgainstAReplacedFileForgetsNothing(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	old := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "eu", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, old)

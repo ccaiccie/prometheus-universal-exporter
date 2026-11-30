@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -690,10 +692,7 @@ func TestADeletedCookieIsNotRead(t *testing.T) {
 // other's token is refused.
 func TestAStepsLoginWithAStepAtTheTargetKeepsATokenForEachTarget(t *testing.T) {
 	freshLogins(t)
-	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"ticket": "t"}`)
-	}))
-	defer idp.Close()
+	idp := testutil.Serving(t, "", `{"ticket": "t"}`)
 	target := func(name string) *httptest.Server {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/session" {

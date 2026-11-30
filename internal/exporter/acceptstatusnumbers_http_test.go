@@ -3,9 +3,7 @@
 package exporter
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -23,11 +21,7 @@ import (
 // Quoted, "503" is text the schemas take; "0503" and '+503' are text they
 // refuse, and the load refuses them too.
 func TestAStatusWrittenAsANumberIsTheStatusARequestAccepts(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = fmt.Fprint(w, "value=4\n")
-	}))
-	defer target.Close()
+	target := testutil.Target(t, http.StatusServiceUnavailable, "", "value=4\n")
 	collector := func(list string) string {
 		return "collectors:\n  - name: text\n    request:\n      type: http\n      accept_status: [" + list + "]\n    transform: {type: regex}\n    metrics:\n      - name: demo_value\n        expression: 'value=(\\d+)'\n"
 	}

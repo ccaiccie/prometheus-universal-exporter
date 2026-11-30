@@ -33,7 +33,7 @@ func TestWatchIntervalIsReported(t *testing.T) {
 // descriptor loses its description, and a descriptor for a family nothing emits
 // documents something that does not exist.
 func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := verboseServer(t, false, testutil.Collector("described", "text"))
 	probeOnce(t, server, "/probe?target="+target.URL+"&collector=described", nil)
 	exposition := selfMetrics(t, server)

@@ -61,10 +61,7 @@ func TestAnAbandonedProbeIsNotAFailure(t *testing.T) {
 // in the failure log, so a later skip is not reported as one long failure.
 func TestAStaticTargetBackOnScheduleIsRecovered(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprint(w, "value=1\n")
-	}))
-	defer target.Close()
+	target := testutil.Serving(t, "", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Second), Targets: []model.StaticTarget{{Name: "t", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -95,10 +92,7 @@ func TestAStaticTargetBackOnScheduleIsRecovered(t *testing.T) {
 // On the static targets endpoint a result's age is how old its data is when
 // the endpoint is read, not how old it was when the scrape made it.
 func TestAStaticResultAgesUntilTheNextScrape(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprint(w, "value=1\n")
-	}))
-	defer target.Close()
+	target := testutil.Serving(t, "", "value=1\n")
 	c := testutil.Collector("aged", "text")
 	c.Cache = model.CacheConfig{TTL: model.Duration(time.Minute), StaleIfError: model.Duration(time.Hour)}
 	cfg := &model.Config{Collectors: []model.Collector{c}}
@@ -148,12 +142,7 @@ func TestAStaticResultAgesUntilTheNextScrape(t *testing.T) {
 // refuses is answered 403, not sent, and counted; a static target so refused
 // fails in the target_policy stage.
 func TestARefusedTargetIsAnswered403(t *testing.T) {
-	var hits atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = fmt.Fprint(w, "value=1\n")
-	}))
-	defer target.Close()
+	target, hits := testutil.CountedTarget(t, http.StatusOK, "", "value=1\n")
 	c := testutil.Collector("guarded", "text")
 	c.Request.DeniedTargets = []string{"127.0.0.0/8"}
 	c.ErrorHandling.OnFetchError = model.ErrorPolicyLog
@@ -217,11 +206,7 @@ func TestAnAcceptedStatusIsDecoded(t *testing.T) {
 // A static target's request.accept_status replaces its collector's for that
 // target alone, and is part of its cache key.
 func TestAStaticTargetAcceptsItsOwnStatuses(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = fmt.Fprint(w, "value=4\n")
-	}))
-	defer target.Close()
+	target := testutil.Target(t, http.StatusServiceUnavailable, "", "value=4\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "tolerant", Collector: "text", Target: target.URL, Request: model.TargetRequestConfig{AcceptStatus: []string{"2XX", "503"}}},

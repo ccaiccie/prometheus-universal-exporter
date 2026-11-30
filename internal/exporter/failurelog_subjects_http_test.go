@@ -4,12 +4,13 @@ package exporter
 
 import (
 	"bytes"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -79,7 +80,7 @@ func TestAProbeOfATargetNamedAsAStaticTargetIsNotForgottenWithThatTarget(t *test
 // control character, so it is no failure of the log at all: the rule's
 // failure alone is remembered, logged in full once and then as a repeat.
 func TestATargetWithNULsHasNoOtherSubjectsKey(t *testing.T) {
-	target := servedTarget(t, "application/json", `{"other": 1}`)
+	target := testutil.Serving(t, "application/json", `{"other": 1}`)
 	const expression = ".value #\x00"
 	c := model.Collector{
 		Name: "unkeyed", Request: model.RequestConfig{Type: "http", Own: fetch.HTTPConfig{Method: "GET"}}, Transform: model.TransformConfig{Type: "jq"},

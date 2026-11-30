@@ -567,7 +567,7 @@ func TestTheLogExportsLastRecordsAreMutedUnderItsResult(t *testing.T) {
 // The line that a debug probe or a debug scrape was served goes to stderr
 // alone: a debug run is not exported over OTLP, its log line among it.
 func TestTheLogExportTakesNoDebugProbesLine(t *testing.T) {
-	target := servedTarget(t, "", "value=1")
+	target := testutil.Serving(t, "", "value=1")
 	receiver := newLogReceiver(t)
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig(receiver.server.URL + "/v1/metrics")}
 	cfg.OTLP.Compression = model.OTLPCompressionNone

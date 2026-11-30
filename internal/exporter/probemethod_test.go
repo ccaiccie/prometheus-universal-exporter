@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -15,12 +14,7 @@ import (
 // /probe only reads: a method other than GET or HEAD is refused with 405 and
 // an Allow header, before the target is contacted or anything counted.
 func TestProbeRefusesMethodsOtherThanGetAndHead(t *testing.T) {
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		_, _ = w.Write([]byte("value=7\n"))
-	}))
-	defer target.Close()
+	target, requests := testutil.CountedTarget(t, http.StatusOK, "", "value=7\n")
 	server, _ := newCacheTestServer(t, testutil.Collector("demo", "text"))
 	path := "/probe?collector=demo&target=" + target.URL
 

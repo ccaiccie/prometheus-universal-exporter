@@ -3,12 +3,12 @@
 package exporter
 
 import (
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -20,10 +20,7 @@ import (
 // every scrape a limit rejected; a scrape that another limit rejected is
 // not, so the two apart say which limit a collector keeps reaching.
 func TestAScrapeStoppedForItsExpressionsMemoryIsCountedApart(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"items":[1,2,3]}`)
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "", `{"items":[1,2,3]}`)
 	// A text doubled until it is past the megabyte it may take: stopped
 	// when the value is made, with no look at the heap.
 	const doubled = `reduce range(30) as $i ("x"; . + .) | length`

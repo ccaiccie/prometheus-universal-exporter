@@ -7,30 +7,16 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // What the OTLP endpoint says about an export it did not take whole: a
 // partial success on a 2xx, and the explanation in the body of a refusal
 // (otlp.go).
-
-// otlpAnswering is an endpoint that answers every export with status, body
-// and content type.
-func otlpAnswering(t *testing.T, status int, contentType, body string) *httptest.Server {
-	t.Helper()
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if contentType != "" {
-			w.Header().Set("Content-Type", contentType)
-		}
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
-	}))
-	t.Cleanup(endpoint.Close)
-	return endpoint
-}
 
 // loggedServer is an OTLP server whose log the test reads.
 func loggedServer(t *testing.T, endpoint string) (*Server, *bytes.Buffer) {
@@ -47,7 +33,7 @@ func loggedServer(t *testing.T, endpoint string) (*Server, *bytes.Buffer) {
 func TestAnOTLPPartialSuccessCountsTheRejectedPoints(t *testing.T) {
 	for name, count := range map[string]string{"as a string, as OTLP/JSON writes an int64": `"2"`, "as a number": `2`} {
 		t.Run(name, func(t *testing.T) {
-			endpoint := otlpAnswering(t, http.StatusOK, "application/json", `{"partialSuccess":{"rejectedDataPoints":`+count+`,"errorMessage":"metric name too long"}}`)
+			endpoint := testutil.Target(t, http.StatusOK, "application/json", `{"partialSuccess":{"rejectedDataPoints":`+count+`,"errorMessage":"metric name too long"}}`)
 			server, logs := loggedServer(t, endpoint.URL)
 			queueProbeMetric(server, "first_value", 1)
 			server.exportOTLP(context.Background(), time.Minute)
@@ -73,7 +59,7 @@ func TestAnOTLPPartialSuccessCountsTheRejectedPoints(t *testing.T) {
 // A message without rejected points is a warning from the endpoint: logged,
 // with nothing dropped.
 func TestAnOTLPPartialSuccessWarningIsLogged(t *testing.T) {
-	endpoint := otlpAnswering(t, http.StatusOK, "application/json", `{"partialSuccess":{"errorMessage":"deprecated attribute"}}`)
+	endpoint := testutil.Target(t, http.StatusOK, "application/json", `{"partialSuccess":{"errorMessage":"deprecated attribute"}}`)
 	server, logs := loggedServer(t, endpoint.URL)
 	queueProbeMetric(server, "first_value", 1)
 	server.exportOTLP(context.Background(), time.Minute)
@@ -96,7 +82,7 @@ func TestAnOTLPFullSuccessReportsNothing(t *testing.T) {
 		"a body that is not JSON": {"application/json", "ok"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			endpoint := otlpAnswering(t, http.StatusOK, answer.contentType, answer.body)
+			endpoint := testutil.Target(t, http.StatusOK, answer.contentType, answer.body)
 			server, logs := loggedServer(t, endpoint.URL)
 			queueProbeMetric(server, "first_value", 1)
 			server.exportOTLP(context.Background(), time.Minute)
@@ -112,7 +98,7 @@ func TestAnOTLPFullSuccessReportsNothing(t *testing.T) {
 
 // A refused export's log carries the start of the endpoint's explanation.
 func TestARefusedOTLPExportLogsTheEndpointsExplanation(t *testing.T) {
-	endpoint := otlpAnswering(t, http.StatusBadRequest, "application/json", `{"code":3,"message":"invalid metric type"}`)
+	endpoint := testutil.Target(t, http.StatusBadRequest, "application/json", `{"code":3,"message":"invalid metric type"}`)
 	server, logs := loggedServer(t, endpoint.URL)
 	queueProbeMetric(server, "first_value", 1)
 	server.exportOTLP(context.Background(), time.Minute)

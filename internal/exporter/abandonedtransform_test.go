@@ -19,7 +19,7 @@ import (
 // rule it was at, as a trip cancelled in any other stage is not counted as
 // that stage's failure; the answer it had decoded stays counted.
 func TestATripAbandonedInItsTransformIsNotAFailedTransform(t *testing.T) {
-	target := servedTarget(t, "application/json", `{"a":1}`)
+	target := testutil.Serving(t, "application/json", `{"a":1}`)
 	c := model.Collector{
 		Name: "abandoned", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"},
 		// The rule runs until its trip is cancelled.

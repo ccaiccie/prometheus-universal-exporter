@@ -62,7 +62,7 @@ func TestEveryAnswerIsWrittenUnderADeadline(t *testing.T) {
 	if AnswerWriteTimeout != 30*time.Second {
 		t.Fatalf("AnswerWriteTimeout is %s, want 30s", AnswerWriteTimeout)
 	}
-	target := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=1\n")
 	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}},
 		&model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "text", Target: target.URL}}})
 	server.SetDebug(DebugFull)
@@ -257,7 +257,7 @@ func serveExporter(t *testing.T, server *Server) *servedExporter {
 // made is one a test that got no CPU in those 300ms never saw.
 func TestAClientThatStopsReadingIsDropped(t *testing.T) {
 	exposition := largeExposition()
-	target := servedTarget(t, "text/plain; version=0.0.4", exposition)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", exposition)
 	server := verboseServer(t, false, passthrough("pass", "", ""))
 	logs := &syncedBuffer{}
 	server.logger = slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))

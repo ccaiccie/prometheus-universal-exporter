@@ -33,6 +33,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // staticLookupSizes are how many static targets, each of a collector of its
@@ -66,7 +67,7 @@ func staticLookupServer(tb testing.TB, n int, address string) (*Server, *followe
 // BenchmarkStaticTargetLookup is the lookups by a static target's name: see
 // the top of the file.
 func BenchmarkStaticTargetLookup(b *testing.B) {
-	target := servedTarget(b, "", "value=42\n")
+	target := testutil.Serving(b, "", "value=42\n")
 	for _, n := range staticLookupSizes {
 		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
 			server, followed := staticLookupServer(b, n, target.URL)

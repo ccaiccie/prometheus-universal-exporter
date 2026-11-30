@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -47,12 +46,7 @@ func crossSiteRequests(server *Server, target string) map[string]func() *http.Re
 // contacted or the configuration reloaded; same-origin, none and no
 // Sec-Fetch-Site at all pass.
 func TestEveryEndpointRefusesRequestsAnotherSiteMakes(t *testing.T) {
-	var contacted atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		contacted.Add(1)
-		_, _ = w.Write([]byte("up 1\n"))
-	}))
-	defer target.Close()
+	target, contacted := testutil.CountedTarget(t, http.StatusOK, "", "up 1\n")
 	for _, auth := range []bool{true, false} {
 		web := ""
 		if auth {

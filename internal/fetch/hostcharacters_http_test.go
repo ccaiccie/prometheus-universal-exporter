@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -153,10 +155,8 @@ func behindProxy(t *testing.T, proxy string) {
 // spelling is refused before the proxy is asked anything, whatever the
 // collector's lists are.
 func TestAPercentInAHostNeverReachesTheProxy(t *testing.T) {
-	secret := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("SECRET")) }))
-	defer secret.Close()
-	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("public")) }))
-	defer public.Close()
+	secret := testutil.Serving(t, "", "SECRET")
+	public := testutil.Serving(t, "", "public")
 	proxy := newDecodingProxy(t, map[string]string{
 		"internal.example": strings.TrimPrefix(secret.URL, "http://"),
 		"169.254.169.254":  strings.TrimPrefix(secret.URL, "http://"),
@@ -228,8 +228,7 @@ func TestAPercentInAHostNeverReachesTheProxy(t *testing.T) {
 // address with a digit written as one — is not followed there, behind a
 // proxy that would decode it.
 func TestARedirectToAHostWithAPercentIsNotFollowed(t *testing.T) {
-	secret := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("SECRET")) }))
-	defer secret.Close()
+	secret := testutil.Serving(t, "", "SECRET")
 	var redirect atomic.Pointer[string]
 	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Location", *redirect.Load())

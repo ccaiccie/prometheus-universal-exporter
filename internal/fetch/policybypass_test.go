@@ -6,12 +6,12 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -21,8 +21,7 @@ import (
 // dials, and is now refused for its characters, whatever the lists are
 // (CanonicalHost).
 func TestFullWidthHostsAreCheckedAsTheyAreDialed(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("reached")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "reached")
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
 	for _, tc := range []struct{ allowed, denied []string }{
 		{nil, []string{"127.0.0.0/8", "localhost"}},
@@ -47,8 +46,7 @@ func TestFullWidthHostsAreCheckedAsTheyAreDialed(t *testing.T) {
 // before it is dialed, where it was checked as the ASCII form the transport
 // dials.
 func TestInternationalisedNamesAreCheckedAsTheyAreDialed(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "ok")
 	backend := strings.TrimPrefix(server.URL, "http://")
 	// Every name resolves to the test server, 127.0.0.1, as DNS might.
 	var dialed []string
@@ -77,8 +75,7 @@ func TestInternationalisedNamesAreCheckedAsTheyAreDialed(t *testing.T) {
 // An idle connection one collector opened does not carry another's request
 // past its own target lists.
 func TestAPooledConnectionKeepsEachCollectorsPolicy(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "ok")
 	transports = newTransportCache()
 	defer func() { transports = newTransportCache() }()
 	target := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)

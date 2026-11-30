@@ -335,8 +335,7 @@ func owners(replicas ...*replica) map[string][]string {
 // configuration reaches every replica, and the SD answer of a probe job of
 // it points only at the replica that has it in force until the others do.
 func TestTheAllocatorAndItsReplicasEndToEnd(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("value=7\n")) }))
-	defer target.Close()
+	target := testutil.Serving(t, "", "value=7\n")
 	var static strings.Builder
 	static.WriteString("interval: 30s\ntargets:\n")
 	var all []string

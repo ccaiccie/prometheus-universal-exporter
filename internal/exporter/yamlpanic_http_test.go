@@ -20,7 +20,7 @@ import (
 // stack logged on every scrape, and then the library's words for its panic.
 func TestAYAMLDocumentTheLibraryPanicsOnFailsTheDecodeStage(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "application/yaml", "used: 5\n2: 3\n<<: {[x]: 1}\n")
+	target := testutil.Serving(t, "application/yaml", "used: 5\n2: 3\n<<: {[x]: 1}\n")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)

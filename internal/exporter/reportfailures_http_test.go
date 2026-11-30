@@ -37,18 +37,14 @@ var elapsedRE = regexp.MustCompile(`(?m)^http_exporter_probe_elapsed_seconds ([0
 // logged and counted in the self-metrics as before.
 func TestReportFailuresAnswersAFailedProbeWithSeries(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	up := servedTarget(t, "text/plain", "value=42\n")
+	up := testutil.Serving(t, "text/plain", "value=42\n")
 	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "secret-body", http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(unavailable.Close)
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
-	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"secret-value": [`)
-	}))
-	t.Cleanup(broken.Close)
+	broken := testutil.Serving(t, "application/json", `{"secret-value": [`)
 
 	reporting := reportingCollector("uptime")
 	decoding := reportingCollector("decoding")
@@ -71,7 +67,7 @@ func TestReportFailuresAnswersAFailedProbeWithSeries(t *testing.T) {
 		{"uptime", gone.URL, "http"},
 		{"uptime", unavailable.URL, "http_status"},
 		{"decoding", broken.URL, "decode"},
-		{"strict", servedTarget(t, "text/plain", "no value here\n").URL, "metric"},
+		{"strict", testutil.Serving(t, "text/plain", "no value here\n").URL, "metric"},
 	} {
 		got := probeOnce(t, server, probeOf(failure.collector, failure.target), nil)
 		body := got.Body.String()
@@ -129,7 +125,7 @@ func TestReportFailuresLeavesARefusedOrRejectedProbeAsItWas(t *testing.T) {
 	single := reportingCollector("single")
 	single.MaxConcurrentProbes = 1
 	server := modeServer(t, guarded, single)
-	if got := probeOnce(t, server, probeOf("guarded", servedTarget(t, "text/plain", "value=1\n").URL), nil); got.Code != http.StatusForbidden || strings.Contains(got.Body.String(), "probe_success") {
+	if got := probeOnce(t, server, probeOf("guarded", testutil.Serving(t, "text/plain", "value=1\n").URL), nil); got.Code != http.StatusForbidden || strings.Contains(got.Body.String(), "probe_success") {
 		t.Errorf("a refused target: %d %s", got.Code, got.Body)
 	}
 	held := newHeldTarget(t)
@@ -172,7 +168,7 @@ func TestReportFailuresWithCarryingOnCachingAndStaleResults(t *testing.T) {
 		t.Errorf("a probe that carried on under report_failures is counted a success")
 	}
 
-	up := servedTarget(t, "text/plain", "value=7\n")
+	up := testutil.Serving(t, "text/plain", "value=7\n")
 	for range 2 {
 		got := probeOnce(t, server, probeOf("cached", up.URL), nil)
 		if body := got.Body.String(); got.Code != http.StatusOK || !strings.Contains(body, "demo_value 7\nhttp_exporter_probe_success 1\n") && !strings.Contains(body, "demo_value 7\n# HELP http_exporter_probe_success") {
@@ -267,7 +263,7 @@ func TestReportFailuresOnTheStatusPageAndInADebugProbe(t *testing.T) {
 // which the answer reports; a collector without it answers the series.
 func TestAProbeSeriesNameMadeOnTheScrapeFailsValidation(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "# TYPE http_exporter_probe_success gauge\nhttp_exporter_probe_success 1\nother 2\n")
+	target := testutil.Serving(t, "text/plain", "# TYPE http_exporter_probe_success gauge\nhttp_exporter_probe_success 1\nother 2\n")
 	passing := reportingCollector("passing")
 	passing.Decoder.Type, passing.Transform.Type, passing.Metrics = "prometheus", "prometheus", nil
 	plain := passing
@@ -288,7 +284,7 @@ func TestAProbeSeriesNameMadeOnTheScrapeFailsValidation(t *testing.T) {
 // as before: a failure is http_exporter_target_up 0, with no probe series.
 func TestReportFailuresLeavesTheOTLPExportAndStaticTargetsAsTheyWere(t *testing.T) {
 	testutil.CaptureLogs(t)
-	up := servedTarget(t, "text/plain", "value=5\n")
+	up := testutil.Serving(t, "text/plain", "value=5\n")
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
 	cfg := &model.Config{Collectors: []model.Collector{reportingCollector("uptime")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}

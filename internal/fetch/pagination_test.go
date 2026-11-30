@@ -631,10 +631,7 @@ func TestPaginationFollowsTheHostOverridesVirtualHost(t *testing.T) {
 // one that gives values without end is refused at its second: neither
 // holds the trip, its slot and a CPU for ever.
 func TestAPaginationExpressionThatNeverEndsEndsWithTheTrip(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"items":[1],"n":"x"}`)
-	}))
-	t.Cleanup(server.Close)
+	server := testutil.Serving(t, "", `{"items":[1],"n":"x"}`)
 	for next, want := range map[string]string{
 		`def f: f; f`:       "deadline exceeded",
 		`.n, repeat("y")`:   "gave more than one value",

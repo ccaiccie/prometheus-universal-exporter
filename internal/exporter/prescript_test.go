@@ -11,6 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 const workerReshapeScript = `import re
@@ -21,7 +22,7 @@ data = {"workers": [{"name": m.group(1), "cpu": int(m.group(2))}
 // The headline case: a pre-script reshapes an unstructured response and the
 // metrics are then declared exactly like any other collector's.
 func TestPreScriptReshapesTextForOrdinaryMetricRules(t *testing.T) {
-	target := servedTarget(t, "text/plain", "Worker a CPU: 42%\nWorker b CPU: 7%\n")
+	target := testutil.Serving(t, "text/plain", "Worker a CPU: 42%\nWorker b CPU: 7%\n")
 
 	cfg := &model.Config{Collectors: []model.Collector{{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 		Name:      "worker_cpu",

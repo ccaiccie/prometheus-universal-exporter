@@ -271,8 +271,7 @@ func TestACutShowsNothingTheReportWithholds(t *testing.T) {
 func TestWhatAScriptPrintedIsInTheReportWhole(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"n":1}`)) }))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "", `{"n":1}`)
 	server, _ := errorLengthServer(t, `{name: c, request: {type: http}, decoder: {type: json}, transform: {type: python, script: "print('x' * 5000)\nmetric(name='m', type='gauge', value=1)"}}`)
 	trip := debugTripOf(t, server, "c", target.URL, url.Values{})
 	report := trip.report()

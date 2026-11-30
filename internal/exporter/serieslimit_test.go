@@ -10,6 +10,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A transform or the prometheus decoder stops at the first series past
@@ -32,7 +33,7 @@ func TestSeriesLimitFailsTheScrapeAsValidation(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			target := servedTarget(t, tc.contentType, tc.body)
+			target := testutil.Serving(t, tc.contentType, tc.body)
 			c := tc.collector
 			c.Name = "limited"
 			c.Request = model.RequestConfig{Type: fetch.RequestTypeHTTP, Own: fetch.HTTPConfig{Method: "GET"}}

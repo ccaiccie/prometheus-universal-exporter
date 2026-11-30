@@ -22,7 +22,7 @@ import (
 
 func TestAShownTargetWithholdsItsQueryCredentials(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	up := servedTarget(t, "text/plain", "value=1\n")
+	up := testutil.Serving(t, "text/plain", "value=1\n")
 	otlp := otlpConfig("http://collector.invalid/v1/metrics")
 	otlp.ProbeAttributes = true
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlp}

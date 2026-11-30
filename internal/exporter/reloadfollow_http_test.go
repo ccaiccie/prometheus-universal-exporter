@@ -152,8 +152,8 @@ func TestFollowingAReloadForgetsTheFailuresOfAChangedCollector(t *testing.T) {
 // the target's next turn, a whole interval later.
 func TestALateStaticScrapePublishesNothingUnderATargetBroughtBack(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
-	other := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
+	other := testutil.Serving(t, "text/plain", "value=1\n")
 	r := newReloadable(t, testutil.CollectorsDocument("kept", "gone"), staticDocument("one", "gone", target.URL))
 	oldCfg, oldFile, oldGeneration := r.server.inForce()
 	r.reloadBoth(testutil.CollectorsDocument("kept"), staticDocument("stays", "kept", other.URL))
@@ -262,7 +262,7 @@ func TestALateStaticScrapePublishesOnlyForTheTargetItRead(t *testing.T) {
 // publishes nothing.
 func TestAReloadOfTheStaticTargetFileAloneIsFollowed(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	r := newReloadable(t, testutil.CollectorsDocument("kept"), labelledDocument(target.URL, "", false))
 	r.manager.SetWatchInterval(5 * time.Millisecond)
 	ctx, stop := context.WithCancel(context.Background())
@@ -375,7 +375,7 @@ func formerPublishes(server *Server, name string) bool { return server.staticTar
 // one of a target the file lacks is not.
 func TestAScrapeOfTheTargetsInForcePublishesAsItDid(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	one := model.StaticTarget{Name: "one", Collector: "kept", Target: target.URL, Interval: model.Duration(time.Minute)}
 	two := one
 	two.Name = "two"

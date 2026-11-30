@@ -10,6 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -73,8 +75,7 @@ func TestFetchRejectsDisallowedSchemeAndOversizedResponse(t *testing.T) {
 	if _, err := FetchOverHTTP(context.Background(), "http://example.com", &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("scheme error=%v", err)
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("123456789")) }))
-	defer target.Close()
+	target := testutil.Serving(t, "", "123456789")
 	c.Request.AllowedSchemes = []string{"http"}
 	c.Limits.MaxResponseBytes = 4
 	if _, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "exceeds limit") {

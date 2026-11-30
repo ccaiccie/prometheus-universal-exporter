@@ -58,7 +58,7 @@ func sameGrowth(got map[string]int, endpoint string, want int) bool {
 // refused are counted as they were written, uncompressed. Nothing else
 // moves.
 func TestAnswerBytesCountTheAnswerBeforeAndAfterCompression(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := flightServer(t, testutil.Collector("text", "text"))
 	probe := probePath("text", target.URL, "")
 
@@ -101,7 +101,7 @@ func TestAnswerBytesCountTheAnswerBeforeAndAfterCompression(t *testing.T) {
 // At --web.gzip-level 0 an answer is sent as it is to a client that
 // accepts gzip too, and both counters grow by its length.
 func TestAnswerBytesAtGzipLevelZeroAreTheBytesSent(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := flightServer(t, testutil.Collector("text", "text"))
 	server.SetGzipLevel(0)
 	writtenBefore, sentBefore := answerBytes(t, server)
@@ -123,7 +123,7 @@ func TestAnswerBytesAtGzipLevelZeroAreTheBytesSent(t *testing.T) {
 // was rendered before it was written: it does not hold its own bytes, which
 // the next one does, exactly.
 func TestTheSelfMetricsAndStaticTargetsCountTheirOwnAnswers(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -214,7 +214,7 @@ func TestTheGzipLevelIsPublishedWithVerboseSelfMetricsOnly(t *testing.T) {
 // http_exporter_answer_bytes and http_exporter_answer_sent_bytes, and the
 // verbose gauge.
 func TestTheStrictOpenMetricsParserReadsTheAnswerBytes(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := createdServer(t, true, false)
 	probeOnce(t, server, probePath("kept", target.URL, ""), nil)
 	_, body := answerOf(t, server, "/self-metrics", prometheus2Accept)

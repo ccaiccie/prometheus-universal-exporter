@@ -152,7 +152,7 @@ func TestADerivedEntryFailureIsLoggedAndRecovers(t *testing.T) {
 // had none, also through a hidden entry the exported one reads.
 func TestADerivedEntryOfAPassThroughNamedOrReadingWhatTheTargetHasNot(t *testing.T) {
 	out := testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain; version=0.0.4", "# TYPE requests_total counter\nrequests_total 10\n# TYPE requests_ratio gauge\nrequests_ratio 0.5\n")
+	target := testutil.Serving(t, "text/plain; version=0.0.4", "# TYPE requests_total counter\nrequests_total 10\n# TYPE requests_ratio gauge\nrequests_ratio 0.5\n")
 	document := `collectors:
   - name: node
     request:

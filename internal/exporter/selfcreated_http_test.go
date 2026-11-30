@@ -138,7 +138,7 @@ func TestCreatedTimestampsAreOffUnlessConfigured(t *testing.T) {
 // no other line changes. The setting does not change which format an Accept
 // header is answered in.
 func TestCreatedSamplesAreWrittenOnlyWithTheSettingAndOnlyInOpenMetrics(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := createdServer(t, false, false)
 	// Prometheus 3's Accept asks for protobuf first, which the self-metrics
 	// answer only while native histograms are on; the creation times in
@@ -194,7 +194,7 @@ func TestCreatedSamplesAreWrittenOnlyWithTheSettingAndOnlyInOpenMetrics(t *testi
 // exporter's start and not in the future, and the answer is one a strict
 // parser reads.
 func TestEveryOwnCounterHistogramAndSummaryIsFollowedByItsCreatedSample(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := createdServer(t, true, true)
 	probeOnce(t, server, probePath("kept", target.URL, ""), nil)
 	_, body := answerOf(t, server, "/self-metrics", prometheus2Accept)
@@ -262,7 +262,7 @@ func TestEveryOwnCounterHistogramAndSummaryIsFollowedByItsCreatedSample(t *testi
 // The strict reference parser, prometheus_client's, reads the self-metrics
 // with their _created samples, and reads every one of those samples.
 func TestTheStrictOpenMetricsParserReadsTheCreatedSamples(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := createdServer(t, true, true)
 	probeOnce(t, server, probePath("kept", target.URL, ""), nil)
 	_, body := answerOf(t, server, "/self-metrics", prometheus2Accept)
@@ -289,7 +289,7 @@ func TestTheStrictOpenMetricsParserReadsTheCreatedSamples(t *testing.T) {
 // its scrape-time histogram, the reload, OTLP and Python worker counters. A
 // request of the verbose mode counts since the first probe of it began.
 func TestCreatedIsTheExportersStartForASeriesThatExistsFromTheStart(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := createdServer(t, true, false)
 	probed := time.Unix(1_700_000_000, 250_000_000)
 	server.requests.now = func() time.Time { return probed }
@@ -357,7 +357,7 @@ func TestResourceCountersCountSinceTheProcessStarted(t *testing.T) {
 // counts from then, whether a probe or a read of the self-metrics is the
 // first to ask for it; one that stayed keeps the time it had.
 func TestACollectorThatStartsAgainHasALaterCreated(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	kept, gone := testutil.Collector("kept", "text"), testutil.Collector("gone", "text")
 	server := verboseServer(t, true, kept, gone)
 	server.logger = testutil.QuietLogger(t)
@@ -417,7 +417,7 @@ func TestACollectorThatStartsAgainHasALaterCreated(t *testing.T) {
 // with verbose mode switched off, starts from zero when it is probed again,
 // and its _created is the time of that probe, not of the first.
 func TestARequestTrackedAgainHasALaterCreated(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("kept", "text"))
 	server.logger = testutil.QuietLogger(t)
 	setCreatedTimestamps(server, true)
@@ -472,7 +472,7 @@ func TestARequestTrackedAgainHasALaterCreated(t *testing.T) {
 // A static target's request counts since it was registered, which its first
 // scrape does when it comes before the first read of the self-metrics.
 func TestAStaticTargetsRequestCountsSinceItsFirstScrape(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text")},
 		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true, CreatedTimestamps: true}},
@@ -730,7 +730,7 @@ func TestARequestsCreatedNeverMovesEarlier(t *testing.T) {
 // A request whose first probe shares its trip (probeflight.go) counts since
 // that probe began, on a clock that moves with every reading too.
 func TestARequestCountsSinceItsFirstProbeBeganWhateverItsTripCounts(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := verboseServer(t, true, testutil.Collector("kept", "text"))
 	server.logger = testutil.QuietLogger(t)
 	setCreatedTimestamps(server, true)
@@ -797,7 +797,7 @@ func TestProbeAndStaticTargetAnswersAreTheSameWithCreatedTimestamps(t *testing.T
 	exposition := "# TYPE requests_total counter\nrequests_total{code=\"200\"} 7\n" +
 		"# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"1\"} 2\nlatency_seconds_bucket{le=\"+Inf\"} 3\nlatency_seconds_sum 4.5\nlatency_seconds_count 3\n" +
 		"# TYPE size_bytes summary\nsize_bytes{quantile=\"0.5\"} 10\nsize_bytes_sum 30\nsize_bytes_count 3\n"
-	target := servedTarget(t, "text/plain; version=0.0.4", exposition)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", exposition)
 	cfg := &model.Config{Collectors: []model.Collector{passthrough("pass", "", "")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "pass", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -845,7 +845,7 @@ func TestProbeAndStaticTargetAnswersAreTheSameWithCreatedTimestamps(t *testing.T
 // answer with _created samples without an error, and gives the very series it
 // gives when the other writes none.
 func TestAChainedExporterReadsTheSelfMetricsWithCreatedSamples(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	inner := createdServer(t, true, false)
 	probeOnce(t, inner, probePath("kept", target.URL, ""), nil)
 	var served []string
@@ -899,7 +899,7 @@ func TestAChainedExporterReadsTheSelfMetricsWithCreatedSamples(t *testing.T) {
 // for it; a series read from a target, which has no such time, starts when it
 // was first exported, as before.
 func TestOTLPStartsTheExportersOwnSeriesAtTheirCreation(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := createdServer(t, false, true)
 	probed := time.Unix(1_700_000_000, 250_000_000)
 	server.requests.now = func() time.Time { return probed }

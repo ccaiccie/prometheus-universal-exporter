@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -92,12 +94,7 @@ func TestABrokenBodyIsRetried(t *testing.T) {
 }
 
 func TestOnlyIdempotentRequestsAreRetried(t *testing.T) {
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(target.Close)
+	target, requests := testutil.CountedTarget(t, http.StatusServiceUnavailable, "", "")
 	for _, test := range []struct {
 		method        string
 		nonIdempotent bool

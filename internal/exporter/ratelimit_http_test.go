@@ -3,7 +3,6 @@
 package exporter
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -28,8 +27,7 @@ func TestAProbeRefusedByTheRateLimitIsCounted(t *testing.T) {
 			t.Errorf("%s is of %v, want http and graphite", family, only)
 		}
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "value=1") }))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "", "value=1")
 	burst := 1
 	limited := testutil.Collector("legacy", "text")
 	limited.Request.RateLimit = &model.RateLimitConfig{RequestsPerSecond: 0.1, Burst: &burst}
@@ -63,7 +61,7 @@ func TestAProbeRefusedByTheRateLimitIsCounted(t *testing.T) {
 func TestHostRateLimitsAreSharedAndFollowReloads(t *testing.T) {
 	fetch.CloseConnections()
 	t.Cleanup(fetch.CloseConnections)
-	target := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=1\n")
 	document := func(rate string) string {
 		doc := testutil.CollectorsDocument("first", "second")
 		if rate != "" {

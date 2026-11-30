@@ -527,7 +527,7 @@ func TestTheScheduleEncodesNoCollectorAfterAReload(t *testing.T) {
 func TestTheScrapeLoopEncodesNoCollectorAfterAReload(t *testing.T) {
 	tier.Slow(t)
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	collectors := followBenchNames(0, 4)
 	names := soonScraped(t, time.Hour, len(collectors))
 	var targets strings.Builder
@@ -578,7 +578,7 @@ func TestTheScrapeLoopEncodesNoCollectorAfterAReload(t *testing.T) {
 // neither does another look.
 func TestTheScheduleSharesItsFingerprintsWithTheProbes(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	r := newReloadable(t, cachedDocument("x", "y", "z"), staticDocument("one", "x", target.URL))
 	encoded, _ := countFingerprints(t, r.server)
 	schedule := newTargetSchedule()
@@ -751,7 +751,7 @@ func countCollectorScans(t *testing.T) *atomic.Int64 {
 func TestTheCollectorsOfAConfigurationAreGoneThroughOnce(t *testing.T) {
 	tier.Slow(t)
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	scans := countCollectorScans(t)
 	n := alloctest.UnlessRaced(60, 12)
 	for _, size := range []struct{ collectors, each int }{{n, 1}, {4 * n, 1}, {n, 5}} {

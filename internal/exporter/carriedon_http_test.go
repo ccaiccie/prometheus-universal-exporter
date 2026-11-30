@@ -154,7 +154,7 @@ func TestAProbeThatCarriesOnIsAnsweredWithAnEmptyExposition(t *testing.T) {
 				server := flightServer(t, carried, noSeriesCollector("none"))
 				exporter := httptest.NewServer(server.Handler())
 				t.Cleanup(exporter.Close)
-				failing, working := probePath("carried", tc.target(t), ""), probePath("none", servedTarget(t, "text/plain", "nothing\n").URL, "")
+				failing, working := probePath("carried", tc.target(t), ""), probePath("none", testutil.Serving(t, "text/plain", "nothing\n").URL, "")
 
 				probes := 0
 				for _, method := range []string{http.MethodGet, http.MethodHead} {
@@ -237,7 +237,7 @@ func TestAProbeThatCarriesOnIsAnsweredWithAnEmptyExposition(t *testing.T) {
 // 200 with no Content-Type at all. It is answered the text format's.
 func TestACSVProbeThatCarriesOnPastAFailedDecodeHasAContentType(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/csv", "host,cpu,cpu\nweb01,1,2\n")
+	target := testutil.Serving(t, "text/csv", "host,cpu,cpu\nweb01,1,2\n")
 	exporter := httptest.NewServer(csvFixtureServer(t, `
 collectors:
   - name: carried_on
@@ -321,7 +321,7 @@ func TestAProbeThatCarriesOnIsNotAnsweredStaleAndHasTheFreshnessSeries(t *testin
 			exporter := httptest.NewServer(server.Handler())
 			t.Cleanup(exporter.Close)
 			path := probePath("carried", target.URL, "")
-			working := probePath("none", servedTarget(t, "text/plain", "nothing\n").URL, "")
+			working := probePath("none", testutil.Serving(t, "text/plain", "nothing\n").URL, "")
 
 			good := "# TYPE demo_value gauge\ndemo_value 42\n" + freshnessOnly()
 			if first := scrapeAs(t, exporter.URL, http.MethodGet, path, "", false); first.status != http.StatusOK || first.body != good {
@@ -821,7 +821,7 @@ func TestProbesThatDoNotCarryOnAreAnsweredAsBefore(t *testing.T) {
 	server := flightServer(t, testutil.Collector("plain", "text"), noSeriesCollector("none"), strict)
 	exporter := httptest.NewServer(server.Handler())
 	t.Cleanup(exporter.Close)
-	good, nothing, down := servedTarget(t, "text/plain", "value=42\n"), servedTarget(t, "text/plain", "nothing\n"), errorStageTarget(t, errorStageCases[0])
+	good, nothing, down := testutil.Serving(t, "text/plain", "value=42\n"), testutil.Serving(t, "text/plain", "nothing\n"), errorStageTarget(t, errorStageCases[0])
 
 	exposition := func(series string) func(contentType, ending string) (int, http.Header, string) {
 		return func(contentType, ending string) (int, http.Header, string) {

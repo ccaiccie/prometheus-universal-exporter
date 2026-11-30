@@ -4,23 +4,18 @@ package fetch
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A graphite collector's requests wait their turn under its
 // request.rate_limit, as an http collector's do.
 func TestAGraphiteCollectorsRateLimitSpacesItsRequests(t *testing.T) {
 	clock := freshRateLimits(t)
-	var hits atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte(`[]`))
-	}))
-	t.Cleanup(server.Close)
+	server, hits := testutil.CountedTarget(t, http.StatusOK, "", `[]`)
 	c := graphiteCollector("a.b")
 	c.Request.RateLimit = rateLimitOf(4, 1)
 	if err := ValidateRequest(&c); err != nil {

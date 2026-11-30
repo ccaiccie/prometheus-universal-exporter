@@ -20,7 +20,7 @@ import (
 // body holds, as Prometheus text exposition.
 func labelNameTarget(t *testing.T) (string, *atomic.Pointer[string]) {
 	t.Helper()
-	target, body := changingTarget(t, "text/plain", "")
+	target, body := testutil.ChangingTarget(t, "text/plain", "")
 	return target.URL, body
 }
 

@@ -38,7 +38,7 @@ func TestStaticTargetsAreScrapedOnTheirOwnIntervals(t *testing.T) {
 	}
 	slotWaitHook.Store(&hook)
 	t.Cleanup(func() { slotWaitHook.Store(nil) })
-	target := servedTarget(t, "", "value=1\n")
+	target := testutil.Serving(t, "", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -83,12 +83,7 @@ func TestStaticTargetsAreScrapedOnTheirOwnIntervals(t *testing.T) {
 // body that broke off, which is no export and fails nothing; only exports
 // that arrived whole are counted.
 func TestTheExportLoopDoesNotScrape(t *testing.T) {
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(target.Close)
+	target, requests := testutil.CountedTarget(t, http.StatusOK, "", "value=1\n")
 	var exports atomic.Int64
 	endpoint := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err == nil {

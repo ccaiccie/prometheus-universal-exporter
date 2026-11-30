@@ -20,7 +20,7 @@ import (
 // histogram's series are the prefixed family, other collectors are untouched,
 // and the exporter's own metrics are never prefixed.
 func TestMetricsPrefixOnTheProbeResponse(t *testing.T) {
-	upstream := servedTarget(t, "text/plain; version=0.0.4", "# HELP upstream_latency_seconds Latency\n# TYPE upstream_latency_seconds histogram\nupstream_latency_seconds_bucket{le=\"1\"} 2\nupstream_latency_seconds_bucket{le=\"+Inf\"} 3\nupstream_latency_seconds_sum 1.5\nupstream_latency_seconds_count 3\n")
+	upstream := testutil.Serving(t, "text/plain; version=0.0.4", "# HELP upstream_latency_seconds Latency\n# TYPE upstream_latency_seconds histogram\nupstream_latency_seconds_bucket{le=\"1\"} 2\nupstream_latency_seconds_bucket{le=\"+Inf\"} 3\nupstream_latency_seconds_sum 1.5\nupstream_latency_seconds_count 3\n")
 
 	prefixed := model.Collector{Name: "prefixed", MetricsPrefix: "acme", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Transform: model.TransformConfig{Type: "prometheus"}}
 	plain := model.Collector{Name: "plain", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Transform: model.TransformConfig{Type: "prometheus"}}
@@ -62,7 +62,7 @@ func TestMetricsPrefixOnTheProbeResponse(t *testing.T) {
 // alike; a static target's health metrics are the exporter's and stay
 // unprefixed.
 func TestMetricsPrefixOnOTLPExport(t *testing.T) {
-	upstream := servedTarget(t, "text/plain", "value=42\n")
+	upstream := testutil.Serving(t, "text/plain", "value=42\n")
 
 	c := testutil.Collector("text", "text")
 	c.MetricsPrefix = "acme"

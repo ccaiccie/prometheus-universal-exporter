@@ -538,7 +538,7 @@ func TestAChangedCollectorStartsItsTargetsAgain(t *testing.T) {
 // target's interval is an hour and its own definition did not change.
 func TestAReloadedCollectorShowsOnTheEndpointPromptly(t *testing.T) {
 	tier.Slow(t)
-	target := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=1\n")
 	dir := t.TempDir()
 	configPath, targetsPath := filepath.Join(dir, "config.yaml"), filepath.Join(dir, "targets.yaml")
 	writeConfig := func(metric string) {

@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -260,10 +259,7 @@ func TestShutdownTimeoutBoundsTheWait(t *testing.T) {
 func TestShutdownDelayKeepsServingWhileUnready(t *testing.T) {
 	tier.Slow(t)
 	p := startHeldExporter(t, "--web.shutdown-delay=1s", "--web.shutdown-timeout=1s")
-	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("v=7\n"))
-	}))
-	defer fast.Close()
+	fast := testutil.Serving(t, "", "v=7\n")
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 30 * time.Second}
 	read := func(path string) (int, string, error) {
 		resp, err := client.Get("http://" + p.address + path)
@@ -335,12 +331,7 @@ func TestNoShutdownDelayStopsListeningAtOnce(t *testing.T) {
 // against it.
 func TestStaticTargetsAreScrapedThroughTheShutdownDelay(t *testing.T) {
 	tier.Slow(t)
-	var scrapes atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		scrapes.Add(1)
-		_, _ = w.Write([]byte("v=1\n"))
-	}))
-	defer target.Close()
+	target, scrapes := testutil.CountedTarget(t, http.StatusOK, "", "v=1\n")
 	targets := testutil.WriteIn(t, t.TempDir(), "targets.yaml", "interval: 1s\ntargets:\n  - name: fast\n    collector: slow\n    target: "+target.URL+"\n")
 	p := startHeldExporter(t, "--static-targets-file="+targets, "--web.shutdown-delay=1s", "--web.shutdown-timeout=1s")
 	testutil.WaitFor(t, "the static target to be scraped", func() bool { return scrapes.Load() >= 1 })
@@ -418,12 +409,7 @@ func TestASIGHUPDuringTheShutdownDoesNotEndIt(t *testing.T) {
 // (endDelay), however long the machine takes to make one.
 func TestOTLPExportsThroughTheShutdownDelay(t *testing.T) {
 	tier.Slow(t)
-	var exports atomic.Int64
-	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		exports.Add(1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer collector.Close()
+	collector, exports := testutil.CountedTarget(t, http.StatusOK, "", "")
 	// 1s is the least otlp.interval a configuration may set.
 	p := startHeldExporterWith(t, "otlp:\n  enabled: true\n  endpoint: "+collector.URL+"/v1/metrics\n  interval: 1s\n", "--web.shutdown-delay=1s", "--web.shutdown-timeout=1s")
 	testutil.WaitFor(t, "an export", func() bool { return exports.Load() >= 1 })

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -134,8 +136,7 @@ func TestNewConnectionIsAStaticTargetsKeyAndAProbeParameter(t *testing.T) {
 		t.Errorf("a static target's new_connection: %v", overrides.NewConnection)
 	}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "ok")
 	c := httpCollector(t, nil)
 	// The first probe connects, the second reuses its connection, and
 	// each with new_connection makes one of its own.

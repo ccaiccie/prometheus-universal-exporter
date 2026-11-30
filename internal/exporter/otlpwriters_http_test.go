@@ -71,8 +71,8 @@ func writersLines(t *testing.T, body []byte, names ...string) []string {
 // bucket twice, the name as a gauge and a sum, and the untyped series and
 // the gauge as two points of one.
 func TestTwoProbesOfOneStreamAreExportedAsTheLater(t *testing.T) {
-	one := servedTarget(t, "text/plain", "# TYPE h histogram\nh_bucket{le=\"1\"} 3\nh_bucket{le=\"+Inf\"} 4\nh_sum 1.5\nh_count 5\n# TYPE m gauge\nm 1\nu 1\n")
-	two := servedTarget(t, "text/plain", "# TYPE h_bucket gauge\nh_bucket{le=\"1\"} 9\n# TYPE m counter\nm 2\n# TYPE u gauge\nu 2\n")
+	one := testutil.Serving(t, "text/plain", "# TYPE h histogram\nh_bucket{le=\"1\"} 3\nh_bucket{le=\"+Inf\"} 4\nh_sum 1.5\nh_count 5\n# TYPE m gauge\nm 1\nu 1\n")
+	two := testutil.Serving(t, "text/plain", "# TYPE h_bucket gauge\nh_bucket{le=\"1\"} 9\n# TYPE m counter\nm 2\n# TYPE u gauge\nu 2\n")
 	endpoint := newOTLPEndpoint(t)
 	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{passedOn()}, OTLP: otlpConfig(endpoint.server.URL + "/v1/metrics")}, nil)
 	logs := testutil.CaptureLogs(t)
@@ -128,7 +128,7 @@ func TestOneProbesAnswerHasNoStreamTwice(t *testing.T) {
 		"a bucket twice":                           "# TYPE h histogram\nh_bucket{le=\"1\"} 3\nh_bucket{le=\"1.0\"} 3\nh_bucket{le=\"+Inf\"} 4\nh_sum 1\nh_count 4\n",
 		"a gauge as a bucket beside its histogram": "# TYPE h histogram\nh_bucket{le=\"+Inf\"} 4\nh_sum 1\nh_count 5\n# TYPE h_bucket gauge\nh_bucket{le=\"1\"} 4\n",
 	} {
-		target := servedTarget(t, "text/plain", body)
+		target := testutil.Serving(t, "text/plain", body)
 		server := newStaticServer(t, &model.Config{Collectors: []model.Collector{passedOn()}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}, nil)
 		server.logger = testutil.QuietLogger(t)
 		answer := probeOnce(t, server, "/probe?collector=passthrough&target="+url.QueryEscape(target.URL), nil)
@@ -144,8 +144,8 @@ func TestOneProbesAnswerHasNoStreamTwice(t *testing.T) {
 // logged, while a static target with a resource of its own keeps its gauge
 // beside them.
 func TestAStaticTargetAndAProbeUnderOneResourceAreTwoWriters(t *testing.T) {
-	gauge := servedTarget(t, "text/plain", "# TYPE m gauge\nm 1\n")
-	counter := servedTarget(t, "text/plain", "# TYPE m counter\nm 2\n")
+	gauge := testutil.Serving(t, "text/plain", "# TYPE m gauge\nm 1\n")
+	counter := testutil.Serving(t, "text/plain", "# TYPE m counter\nm 2\n")
 	endpoint := newOTLPEndpoint(t)
 	cfg := &model.Config{Collectors: []model.Collector{passedOn()}, OTLP: otlpConfig(endpoint.server.URL + "/v1/metrics")}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
@@ -220,7 +220,7 @@ func TestAProbeOfTheExporterItselfIsNotExportedBesideItsOwnMetrics(t *testing.T)
 // export is made once (otlpPoints), with nothing gone through again, at
 // every interval of an exporter whose metrics are named apart.
 func TestAnExportOfTheExportersOwnMetricsAndProbesIsMadeOnce(t *testing.T) {
-	one, two := servedTarget(t, "text/plain", "value=1\n"), servedTarget(t, "text/plain", "# TYPE jobs_total counter\njobs_total{queue=\"a\"} 4\njobs_total{queue=\"b\"} 5\n# TYPE depth gauge\ndepth 2\n")
+	one, two := testutil.Serving(t, "text/plain", "value=1\n"), testutil.Serving(t, "text/plain", "# TYPE jobs_total counter\njobs_total{queue=\"a\"} 4\njobs_total{queue=\"b\"} 5\n# TYPE depth gauge\ndepth 2\n")
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text"), passedOn()},
 		OTLP:       otlpConfig("http://collector.invalid/v1/metrics"),

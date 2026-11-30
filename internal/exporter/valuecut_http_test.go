@@ -43,7 +43,7 @@ collectors:
 // and one that starts otherwise is a new failure.
 func TestALongValueFailsTheProbeInAShortErrorThatIsWhole(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target, body := changingTarget(t, "text/plain", "")
+	target, body := testutil.ChangingTarget(t, "text/plain", "")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", valueCutCollectors))
 	if err != nil {
 		t.Fatal(err)

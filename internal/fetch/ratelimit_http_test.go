@@ -22,13 +22,7 @@ import (
 // valueServer answers every request with value=1 and counts them.
 func valueServer(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
-	var hits atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte("value=1"))
-	}))
-	t.Cleanup(server.Close)
-	return server, &hits
+	return testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 }
 
 // limitedCollector is an http collector named name with the rate limit l.

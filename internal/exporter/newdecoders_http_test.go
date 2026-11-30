@@ -60,7 +60,7 @@ func TestTheNewDecodersFeedAJQTransform(t *testing.T) {
 			[]string{"uptime_seconds 3600", "pool_active 4"}},
 	} {
 		t.Run(tc.decoder+" "+tc.contentType, func(t *testing.T) {
-			target := servedTarget(t, tc.contentType, tc.body)
+			target := testutil.Serving(t, tc.contentType, tc.body)
 			c := model.Collector{
 				Name:          "c",
 				Request:       model.RequestConfig{Type: fetch.RequestTypeHTTP, Own: fetch.HTTPConfig{Method: "GET"}},

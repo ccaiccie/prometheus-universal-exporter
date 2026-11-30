@@ -51,7 +51,7 @@ func TestATargetChangedAndChangedBackBetweenTwoLooksIsScrapedAnew(t *testing.T) 
 	for _, reloads := range []string{"change the collector and change it back", "change the target and change it back", "remove the target and bring it back"} {
 		t.Run(reloads, func(t *testing.T) {
 			testutil.CaptureLogs(t)
-			target := servedTarget(t, "text/plain", "value=42\n")
+			target := testutil.Serving(t, "text/plain", "value=42\n")
 			conf, targets := testutil.CollectorsDocument("x"), hourlyDocument("one", target.URL, "")
 			r := newReloadable(t, conf, targets)
 			schedule := newTargetSchedule()

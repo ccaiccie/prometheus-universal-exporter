@@ -4,15 +4,15 @@ package exporter
 
 import (
 	"context"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -62,13 +62,7 @@ latency_seconds_bucket{handler="/a",le="+Inf"} 2
 latency_seconds_sum{handler="/a"} 0.5
 latency_seconds_count{handler="/a"} 2
 `
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte(exposition))
-	}))
-	defer target.Close()
+	target, requests := testutil.CountedTarget(t, http.StatusOK, "text/plain; version=0.0.4", exposition)
 	collector := func(name string, rules ...model.MetricRule) model.Collector {
 		return model.Collector{Name: name, Request: model.RequestConfig{Type: "http", Own: fetch.HTTPConfig{Method: http.MethodGet}}, Transform: model.TransformConfig{Type: "prometheus"}, Metrics: rules,
 			Cache:         model.CacheConfig{TTL: model.Duration(time.Minute), StaleIfError: model.Duration(time.Minute)},

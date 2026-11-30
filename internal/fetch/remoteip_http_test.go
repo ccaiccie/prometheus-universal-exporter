@@ -12,6 +12,8 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -50,8 +52,7 @@ func http10Server(t *testing.T) string {
 // whole, and a collector's own, asked for a tunnel — and one over a Unix
 // socket.
 func TestTheTripHasTheAnswersHTTPVersionAndRemoteIP(t *testing.T) {
-	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer plain.Close()
+	plain := testutil.Serving(t, "", "ok")
 	h2 := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
 	h2.EnableHTTP2 = true
 	h2.StartTLS()
