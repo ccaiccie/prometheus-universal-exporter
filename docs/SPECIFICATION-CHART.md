@@ -917,7 +917,7 @@ timeout rounded up to whole seconds, plus 15, the 10 seconds the allocator
 takes to stop its server and 5 for its exit, so Kubernetes does not kill a
 peer still telling its peers it stops; without one it MUST NOT be rendered
 while that need, of no check, is 30 seconds or less. A preStop sleep and
-`allocator.terminationGracePeriodSeconds` change it as § 42.6a says.
+`allocator.terminationGracePeriodSeconds` change it as § 42.6e says.
 The peers' timings MUST NOT change `minReadySeconds`. The chart
 README MUST say how to reach an allocator pod's status page with `kubectl
 port-forward`, give the token as a browser asks for it, and find the leader's
@@ -2303,7 +2303,7 @@ README MUST show how a further database's Secret is mounted through
 `extraVolumes` and `extraVolumeMounts`, and an egress rule for the
 databases' ports for use with `networkPolicy.egress`.
 
-### 42.6a Shutdown and the grace period
+### 42.6e Shutdown and the grace period
 
 A stopping pod needs `server.shutdownDelay` (none when empty), during which it
 answers probes while `/ready` answers `503` so Kubernetes removes it from its
@@ -2331,7 +2331,7 @@ guessed.
 The chart MUST offer `allocator.terminationGracePeriodSeconds`, null by
 default. An allocator instance needs its preStop's sleep, its shutdown
 delay, with a discovery source a check interval and a check timeout rounded
-up to whole seconds (§ 42.1, the allocator's peers), and 15 seconds, the 10
+up to whole seconds (SPECIFICATION-EXPORTER.md § 42.14d, the allocator's peers), and 15 seconds, the 10
 it takes to stop its server and 5 for its exit. Null, it MUST render, with a
 discovery source, the larger of 30 and that need, and without one the need
 only when it is more than 30. Set, it MUST be rendered, a whole number from
