@@ -16,31 +16,30 @@ import (
 
 // The prometheus decoder leaves a label with an empty value off its series:
 // to Prometheus m{l=""} is the series m, and the exporter leaves an empty
-// label off wherever one comes from. These tests say what that changes by
-// the parser as it was, without its switch (promoracle_test.go): a body is
-// read as the parser it was reads the same body with those labels not
-// written, to the series, their order and the error's words. What follows
-// from the labels being off is then in that reading too: two series that
-// were told apart by one are one series.
+// label off wherever one comes from. These tests hold the parser to reading
+// a body as it reads the same body with those labels not written, to the
+// series, their order and the error's words. What follows from the labels
+// being off is then in that reading too: two series that were told apart by
+// one are one series.
 
-// sameAsWithout parses with by the parser and without by the parser as it
-// was, both read one way, and reports any difference between the two. It
-// says whether the body was accepted.
+// sameAsWithout parses with and without by the parser, both read one way,
+// and reports any difference between the two. It says whether the body was
+// accepted.
 func sameAsWithout(t *testing.T, with, without string, reading promReading) bool {
 	t.Helper()
 	var askedOld, asked []string
-	old, oldErr := oracleParseExposition([]byte(without), reading.options(&askedOld))
+	old, oldErr := parseExposition([]byte(without), reading.options(&askedOld))
 	got, err := parseExposition([]byte(with), reading.options(&asked))
 	switch {
 	case (err == nil) != (oldErr == nil) || err != nil && err.Error() != oldErr.Error():
-		t.Errorf("%q (%s): err=%v, and the parser it was reads %q as err=%v", with, reading, err, without, oldErr)
+		t.Errorf("%q (%s): err=%v, and %q is read as err=%v", with, reading, err, without, oldErr)
 	case errors.Is(err, model.ErrLimitExceeded) != errors.Is(oldErr, model.ErrLimitExceeded):
 		t.Errorf("%q (%s): err=%#v, was %#v", with, reading, err, oldErr)
 	case !reflect.DeepEqual(asked, askedOld):
 		t.Errorf("%q (%s): the filter was asked about %q, and about %q for %q", with, reading, asked, askedOld, without)
 	default:
 		if diff := sameMetrics(old, got); diff != "" {
-			t.Errorf("%q (%s) is not read as the parser it was reads %q: %s", with, reading, without, diff)
+			t.Errorf("%q (%s) is not read as %q is: %s", with, reading, without, diff)
 		}
 	}
 	return err == nil
@@ -150,8 +149,8 @@ func TestAnEmptyLabelIsStillRefusedForWhatItWas(t *testing.T) {
 			t.Errorf("%q: err=%v, want %q", body, err, want)
 		}
 	}
-	// What is refused before any label is left off is refused in the words
-	// of the parser as it was, reading the body itself.
+	// What is refused before any label is left off is refused in the same
+	// words whatever the readings.
 	for _, body := range []string{`m{l="",l="x"} 1`, `m{l="",l=""} 1`, "# TYPE h histogram\nh_bucket{le=\"\"} 1\n", "# TYPE s summary\ns{quantile=\"\"} 1\n", `m{__name__=""} 1`, `m{l="",k="v"} x`, `m{l=""`, `{l=""} 1`} {
 		for _, reading := range promReadings {
 			if sameAsWithout(t, body, body, reading) {
@@ -188,9 +187,6 @@ func TestSeriesToldApartByAnEmptyLabelAreOneSeries(t *testing.T) {
 	twice := "# TYPE h histogram\nh_bucket{l=\"\",le=\"+Inf\"} 1\nh_sum{l=\"\"} 1\nh_count{l=\"\"} 1\nh_bucket{le=\"+Inf\"} 1\nh_sum 1\nh_count 1\n"
 	if _, err := parsePrometheusText([]byte(twice)); err == nil || err.Error() != "text format parsing error in line 6: second h_sum sample for the histogram h" {
 		t.Errorf("%q: err=%v, want the second _sum refused", twice, err)
-	}
-	if old, err := oracleParseExposition([]byte(twice), promOptions{}); err != nil || len(old) != 2 {
-		t.Errorf("%q was read as %+v, %v: the parser it was is to make two series of it", twice, old, err)
 	}
 }
 
@@ -476,24 +472,20 @@ func (g *emptyLabelGenerator) exposition() (with, without string) {
 // 6,000 generated expositions, each written twice, as a target writes it
 // and without the labels it gives an empty value, and each read two ways,
 // as the text format or OpenMetrics, with a filter or without, with a limit
-// or without: 12,000 times the parser reads the first as the parser it was
-// reads the second, to the series, their order and the error's words. The
+// or without: 12,000 times the parser reads the first as it reads the
+// second, to the series, their order and the error's words. The
 // expositions have histograms and summaries, complete and incomplete,
 // quoted names, the braces form, escapes, timestamps, exemplars, labels
 // named le and quantile on series that have none of their own, names
 // written twice and values that are no numbers; a third of their labels
 // are empty, and one histogram or summary series in four is the one before
-// it but for such labels. Of the readings of an exposition that has such a
-// label, the parser it was read an eighth at least otherwise when it kept
-// the label, in more than the label: series that are one series now, or
-// the error they make. An exposition that happens to have none is read as
-// it was, as every one of the differential test's is (promdiff_test.go).
-// Under the race detector 600 expositions, 1,200 readings.
-func TestGeneratedExpositionsAreReadAsTheyWereWithoutTheirEmptyLabels(t *testing.T) {
+// it but for such labels. Under the race detector 600 expositions, 1,200
+// readings.
+func TestGeneratedExpositionsAreReadAsWithoutTheirEmptyLabels(t *testing.T) {
 	tier.Slow(t)
 	g := &emptyLabelGenerator{random: rand.New(rand.NewPCG(2026, 1006))}
 	expositions := alloctest.UnlessRaced(6000, 600)
-	accepted, refused, same, labelled, followed := 0, 0, 0, 0, 0
+	accepted, refused, same, labelled := 0, 0, 0, 0
 	for i := 0; i < expositions && !t.Failed(); i++ {
 		g.left = 0
 		with, without := g.exposition()
@@ -514,19 +506,10 @@ func TestGeneratedExpositionsAreReadAsTheyWereWithoutTheirEmptyLabels(t *testing
 				continue
 			}
 			labelled++
-			// What the parser it was made of the exposition as written,
-			// with the labels kept: other than now in more than the labels
-			// when it has another number of series or another error.
-			var asked []string
-			kept, keptErr := oracleParseExposition([]byte(with), reading.options(&asked))
-			got, err := parseExposition([]byte(with), reading.options(&asked))
-			if len(kept) != len(got) || (keptErr == nil) != (err == nil) || err != nil && keptErr.Error() != err.Error() {
-				followed++
-			}
 		}
 	}
-	t.Logf("%d readings accepted, %d refused; %d of expositions without an empty label, %d of expositions with one, of which the parser it was read %d otherwise in more than the label", accepted, refused, same, labelled, followed)
-	if accepted < expositions/2 || refused < expositions/2 || same < expositions/20 || labelled < expositions || followed < labelled/8 {
+	t.Logf("%d readings accepted, %d refused; %d of expositions without an empty label, %d of expositions with one", accepted, refused, same, labelled)
+	if accepted < expositions/2 || refused < expositions/2 || same < expositions/20 || labelled < expositions {
 		t.Fatal("the generator no longer writes expositions of every kind")
 	}
 }

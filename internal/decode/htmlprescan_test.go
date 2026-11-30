@@ -1,12 +1,15 @@
 package decode
 
 import (
+	"bytes"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -433,5 +436,19 @@ func TestTheXMLDeclarationOfAnHTMLPageInTheOrderOfDeclarations(t *testing.T) {
 		if want == "" && (err != nil || !strings.Contains(string(r.Body), "София")) || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%q as XML: %v, a body of %q; want %q", body, err, r.Body, want)
 		}
+	}
+}
+
+// A meta is looked for in a document that names its encoding no other way,
+// once for each decode, in at most 1024 bytes: the prescan allocates
+// nothing but the name it returns.
+func TestThePrescanAllocatesOnlyTheNameItReturns(t *testing.T) {
+	head := bytes.Repeat([]byte(`<link rel="stylesheet" href="/a.css?v=1" media="screen">`+"\n"), 16)
+	declared := append(slices.Clone(head), `<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">`...)
+	if allocs := alloctest.AllocsAtMost(100, 0, func() { _ = metaDeclaredCharset(head) }); allocs != 0 {
+		t.Errorf("a head without a meta: %v allocations, want none", allocs)
+	}
+	if allocs := alloctest.AllocsAtMost(100, 1, func() { _ = metaDeclaredCharset(declared) }); allocs > 1 {
+		t.Errorf("a head with a meta: %v allocations, want one", allocs)
 	}
 }

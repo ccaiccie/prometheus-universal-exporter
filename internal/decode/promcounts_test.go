@@ -1,17 +1,9 @@
 package decode
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
-	"math/rand/v2"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
 // The decoder of a prometheus transform stops at the first series past
@@ -20,10 +12,8 @@ import (
 // scrape of which the rules kept a few failed for the many they dropped.
 // Now a family counts only when a rule is sure to make a series of each of
 // its series (prometheusCounts), and the others are kept without counting,
-// for the transform to count what it makes of them. These tests hold the
-// two halves of that apart: which rule is sure to, for a metric of each
-// type, and what the parser does with a family that does not count,
-// against the parser it was (promoracle_test.go).
+// for the transform to count what it makes of them. These tests say which
+// rule is sure to, for a metric of each type.
 
 // Which series of a prometheus transform count while they are decoded is
 // asked of the rules that match their metric's name, by its type: a rule
@@ -103,116 +93,4 @@ func TestWhichSeriesOfAPrometheusTransformCountWhileTheyAreDecoded(t *testing.T)
 			t.Errorf("%s: some series do not count", name)
 		}
 	}
-}
-
-// lineStoppedIn is the line a parse stopped in with an error of that line,
-// which the error names first.
-func lineStoppedIn(err error) (line int, ok bool) {
-	if err == nil {
-		return 0, false
-	}
-	const stopped = "text format parsing error in line "
-	text, found := strings.CutPrefix(err.Error(), stopped)
-	if !found {
-		return 0, false
-	}
-	digits, _, _ := strings.Cut(text, ":")
-	line, convErr := strconv.Atoi(digits)
-	return line, convErr == nil
-}
-
-// linesBefore is body up to its line of that number, the first being 1.
-func linesBefore(body []byte, line int) []byte {
-	at := 0
-	for ; line > 1; line-- {
-		end := bytes.IndexByte(body[at:], '\n')
-		if end < 0 {
-			return body
-		}
-		at += end + 1
-	}
-	return body[:at]
-}
-
-// The parser stops at the first series past the limit among those that
-// count, and keeps the others whatever the limit: for thousands of random
-// expositions and a corruption of each, read with a random choice of which
-// names are kept and which of them count, it returns what the parser it
-// was returns when that one is told to stop for the counted families alone
-// and, where it does not stop, what it returns without a limit: the same
-// series in the same order, or the same error. A family that does not
-// count is still kept, so what is wrong with a line of it is still said,
-// which the parser it was, not keeping the family, passed over: where the
-// body has such a line before the place it stops for the limit, that
-// line's error is what is wanted. So nothing but the count moved: a
-// family that does not count is parsed, checked and kept as any other.
-// Many of the readings are of bodies the plain limit refused and this one
-// takes, and many of bodies both refuse. Under the race detector the
-// expositions are a twelfth as many, drawn as the first twelfth is.
-func TestThePromParserStopsOnlyForTheSeriesThatCount(t *testing.T) {
-	tier.Slow(t)
-	g := &promGenerator{random: rand.New(rand.NewPCG(2026, 1006))}
-	expositions := alloctest.UnlessRaced(6000, 500)
-	spared, stopped, taken := 0, 0, 0
-	compare := func(body []byte) {
-		t.Helper()
-		// Names are kept, and counted, by a letter they have, and a
-		// histogram or a summary may count where another metric does not.
-		kept, counted, shaped := g.pick("", "a", "e", "s"), g.pick("", "a", "h", "t", "_"), g.random.IntN(3)
-		openMetrics, limit := g.random.IntN(2) == 0, 1+g.random.IntN(4)
-		keeps := func(name string) bool { return strings.Contains(name, kept) }
-		counts := func(name string, typ model.MetricType) bool {
-			isShaped := typ == model.HistogramMetricType || typ == model.SummaryMetricType
-			return strings.Contains(name, counted) && (shaped == 0 || (shaped == 1) == isShaped)
-		}
-		where := fmt.Sprintf("%q (OpenMetrics %v, limit %d, kept by %q, counted by %q and %d)", clip(body), openMetrics, limit, kept, counted, shaped)
-		// The types the parser gave the families it asked about, for the
-		// parser it was to be asked about the same families.
-		types := map[string]model.MetricType{}
-		got, err := parseExposition(bytes.Clone(body), promOptions{openMetrics: openMetrics, keep: keeps, limit: limit, counts: func(name string, typ model.MetricType) bool {
-			types[name] = typ
-			return counts(name, typ)
-		}})
-		empty := mayHoldAnEmptyLabel(body)
-		// The parser it was, stopping for the counted families alone.
-		countedAlone := promOptions{openMetrics: openMetrics, limit: limit, keep: func(name string) bool {
-			typ, asked := types[name]
-			return keeps(name) && asked && counts(name, typ)
-		}}
-		old, oldErr := oracleParse(bytes.Clone(body), promOptions{openMetrics: openMetrics, keep: keeps}, empty)
-		// Up to the line that is wrong, if one is: what stops the parse
-		// first is the limit there or that line.
-		upTo := body
-		if line, ok := lineStoppedIn(oldErr); ok {
-			upTo = linesBefore(body, line)
-		}
-		if _, countedErr := oracleParse(bytes.Clone(upTo), countedAlone, empty); errors.Is(countedErr, model.ErrLimitExceeded) {
-			stopped++
-			if err == nil || err.Error() != countedErr.Error() || !errors.Is(err, model.ErrLimitExceeded) {
-				t.Errorf("%s: err=%v, want the limit's error %v", where, err, countedErr)
-			}
-			return
-		}
-		switch {
-		case (err == nil) != (oldErr == nil) || err != nil && !isCutOf(err.Error(), oldErr.Error()):
-			t.Errorf("%s: err=%v, and without a limit it was %v", where, err, oldErr)
-		case err == nil:
-			if diff := sameMetrics(old, got); diff != "" {
-				t.Errorf("%s: %s", where, diff)
-			}
-			taken++
-			if _, plainErr := oracleParse(bytes.Clone(body), promOptions{openMetrics: openMetrics, keep: keeps, limit: limit}, empty); errors.Is(plainErr, model.ErrLimitExceeded) {
-				spared++
-			}
-		}
-	}
-	for i := 0; i < expositions && !t.Failed(); i++ {
-		body := g.exposition()
-		compare(body)
-		compare(g.corrupt(body))
-	}
-	if spared < expositions/20 || stopped < expositions/20 || taken < expositions/2 {
-		t.Fatalf("of %d expositions and their corruptions, %d are taken, %d of them past the plain limit, and %d refused for the limit: the generator should write many of each", expositions, taken, spared, stopped)
-	}
-	t.Logf("%d expositions and a corruption of each: %d taken, %d of them refused by a limit that counts every kept series, %d refused for the series that count", expositions, taken, spared, stopped)
 }

@@ -9,9 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
 // A reload asks whether a static target file agrees with a configuration up
@@ -159,33 +156,4 @@ func BenchmarkRefusedPairReload(b *testing.B) {
 			b.ReportMetric(float64(checks.Load())/float64(b.N), "checks/op")
 		})
 	}
-}
-
-// Over generated sequences of reloads of http collectors and their targets —
-// a configuration accepted, refused for itself or refused for the target
-// file, a target file likewise, one read or both, with the watch on and off
-// — a reload that checks each pair once leaves what the reload that checked
-// a pair each time it asked left (oldApply): the same files in force, the
-// same errors and log lines in the same order, the same reload metrics and
-// the same files watched, stamped alike.
-func TestAReloadThatChecksEachPairOnceDoesWhatItDid(t *testing.T) {
-	tier.Slow(t)
-	otlp := "otlp:\n  enabled: true\n  endpoint: http://collector.invalid/v1/metrics\n"
-	exported := strings.Replace(pairTargets(2, "b"), "    target: http://t1.invalid\n", "    target: http://t1.invalid\n    export_via_otlp: true\n", 1)
-	sequences := alloctest.UnlessRaced(100, 20)
-	outcomes := compareReloads(t, sequences, func(_ *testing.T, dir string) []reloadFile {
-		return []reloadFile{
-			{path: filepath.Join(dir, "config.yaml"), variants: []string{
-				pairCollectors("a", "b"), pairCollectors("a"), pairCollectors("a", "c"), pairCollectors("b"), pairCollectors("a", "b", "c"),
-				otlp + pairCollectors("a", "b"), "collectors: [\n",
-			}},
-			{path: filepath.Join(dir, "targets.yaml"), variants: []string{
-				pairTargets(2, "b"), pairTargets(2, "a"), pairTargets(2, "c"), pairTargets(1, "b"), pairTargets(2, "missing"),
-				exported, "targets: [\n", "interval: soon\ntargets: []\n",
-			}},
-		}
-	})
-	least := sequences / 10
-	wantOutcomes(t, outcomes, least, "file installed", "refused for itself, watch true", "refused for itself, watch false", "refused for the other, watch true",
-		"refused for the other, watch false", "one went alone, the other refused for it", "both refused for each other")
 }

@@ -1,11 +1,8 @@
 package transform
 
 import (
-	"context"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +10,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // A label with an empty value is on no series the exporter makes: to
@@ -272,159 +268,6 @@ for series in data["metrics"]:
 `}}
 	if got := seriesOf(runBody(t, python, "text/plain", "m{l=\"\",k=\"v\",j=\"\"} 1\n")); got != "seen{labels=\"k\"}\n" {
 		t.Errorf("a python transform is given the series as %q, want k alone", got)
-	}
-}
-
-// promPipeline is a prometheus transform and the cut of its rules' labels,
-// as Transform runs the two, with the oracle's functions or the code's.
-type promPipeline struct {
-	apply    func(context.Context, model.MetricSet, *model.Collector, model.TransformConfig, []model.MetricRule) (*model.MetricSet, bool, error)
-	truncate func(*model.MetricSet, *model.Collector)
-}
-
-// run gives in to the pipeline and says what it made: the series, which
-// are a copy when the transform handed on the decoded ones, the error, and
-// the failures of the rules that carried on.
-func (p promPipeline) run(t *testing.T, in model.MetricSet, c *model.Collector) (*model.MetricSet, string) {
-	t.Helper()
-	ctx, failures := withRuleFailures(LeaveRuleLoggingToCaller(withSeriesBudget(t.Context(), c.Limits.MaxMetrics)))
-	set, borrowed, err := p.apply(ctx, in, c, c.Transform, c.Metrics)
-	var said strings.Builder
-	fmt.Fprintf(&said, "borrowed=%v err=%v nil=%v", borrowed, err, set == nil)
-	for _, failed := range failures.rules {
-		fmt.Fprintf(&said, " failed(%q %q %d %d %v %v)", failed.rule.Name, failed.rule.Expression, failed.count, failed.missing, failed.first, failed.logged)
-	}
-	if err != nil || set == nil {
-		return nil, said.String()
-	}
-	if borrowed {
-		set = &model.MetricSet{Metrics: slices.Clone(set.Metrics)}
-	}
-	p.truncate(set, c)
-	return set, said.String()
-}
-
-// generatedPromSeries are series as the decoder hands them to a prometheus
-// transform: of a few names and every type, each with a few labels, none of
-// them empty, of values short and long, of one byte to a character and of
-// several.
-func generatedPromSeries(random *rand.Rand) model.MetricSet {
-	pick := func(choices ...string) string { return choices[random.IntN(len(choices))] }
-	var set model.MetricSet
-	for i, n := 0, random.IntN(7); i < n; i++ {
-		m := model.Metric{Name: pick("up", "m", "m", "m_total", "h", "s", "node_load"), Type: model.GaugeMetricType, Value: float64(random.IntN(100)), Labels: map[string]string{}}
-		switch m.Name {
-		case "h":
-			m.Type, m.Histogram = model.HistogramMetricType, &model.Histogram{Count: 2, Sum: 3, Buckets: []model.Bucket{{UpperBound: 1, CumulativeCount: 1}}}
-		case "s":
-			m.Type, m.Summary = model.SummaryMetricType, &model.Summary{Count: 2, Sum: 3, Quantiles: []model.Quantile{{Quantile: 0.5, Value: 1}}}
-		case "m_total":
-			m.Type = model.CounterMetricType
-		}
-		for j, labels := 0, random.IntN(4); j < labels; j++ {
-			m.Labels[pick("a", "k", "l", "site", "job", "note")] = pick("v", "1", "rack1", "日本", "日本語のノート", "é", "éa", "x", "a long note of many bytes", "…", "ab", "abc", " ")
-		}
-		if random.IntN(12) == 0 {
-			m.Labels = nil
-		}
-		set.Metrics = append(set.Metrics, m)
-	}
-	return set
-}
-
-// generatedPromCollector is a prometheus collector of a shape drawn at
-// random: with rules, each with labels of every kind, or picking and
-// renaming, under a limit on a label's length that is often very short and
-// now and then one on the number of series.
-func generatedPromCollector(random *rand.Rand) *model.Collector {
-	pick := func(choices ...string) string { return choices[random.IntN(len(choices))] }
-	c := &model.Collector{Name: "generated", Transform: model.TransformConfig{Type: "prometheus"}}
-	c.Limits.MaxLabelValueLength = []int{0, 1, 1, 2, 2, 3, 4, 8, 500}[random.IntN(9)]
-	if random.IntN(6) == 0 {
-		c.Limits.MaxMetrics = 1 + random.IntN(4)
-	}
-	if random.IntN(5) == 0 {
-		c.Transform.Labels = map[string]string{"env": "prod"}
-	}
-	labels := []model.LabelRule{
-		{Name: "site", Value: "dc1"}, {Name: "site", Value: "日本語のノート", Truncate: true}, {Name: "j", Value: "éa", Truncate: true}, {Name: "j", Value: "a long constant", Truncate: true},
-		{Name: "x", Expression: "a"}, {Name: "a", Expression: "a", Required: true}, {Name: "k", Expression: "l"}, {Name: "b", Expression: "missing"}, {Name: "b", Expression: "missing", Required: true},
-		{Name: "note", Expression: "note", Truncate: true}, {Name: "note", Expression: "note", Truncate: true, Required: true}, {Name: "copy", Expression: "site", Truncate: true}, {Name: "l", Expression: "l", Truncate: true},
-	}
-	switch random.IntN(5) {
-	case 0:
-	case 1:
-		c.Transform.Include, c.Transform.Exclude, c.Transform.Rename = []string{pick("^m", "^(up|h|s)$", ".")}, []string{pick("_total$", "^x$")}, map[string]string{"m": "renamed"}
-	default:
-		scale := 0.5
-		for i, n := 0, 1+random.IntN(3); i < n; i++ {
-			rule := model.MetricRule{Name: pick("m", "h", "s", "up", "renamed", "", "", ""), Expression: pick("", "", "^m", "^(up|h|s)$", ".*", "^m$"), ErrorMode: pick(model.ErrorModeFail, model.ErrorModeLog, model.ErrorModeIgnore)}
-			if rule.Name == "" && rule.Expression == "" {
-				rule.Expression = "^(m|up)$"
-			}
-			switch random.IntN(8) {
-			case 0:
-				rule.Type = model.CounterMetricType
-			case 1:
-				rule.Scale = &scale
-			case 2:
-				rule.Description = "Described."
-			}
-			for j, m := 0, random.IntN(4); j < m; j++ {
-				rule.Labels = append(rule.Labels, labels[random.IntN(len(labels))])
-			}
-			c.Metrics = append(c.Metrics, rule)
-		}
-	}
-	return c
-}
-
-// The prometheus transform and the cut of its rules' labels make what they
-// made, series for series, error for error and failure for failure, of
-// 20,000 generated sets of series under as many generated collectors (2,000
-// under the race detector), but for one thing: a label that truncate: true
-// cut to nothing, under a limit of one or two bytes that the value's first
-// character does not fit, was exported as l="" where the rule's label was a
-// constant or the rule has a name, and is left off. The series are as the
-// decoder hands them on, without a label of an empty value, and neither
-// function writes to them.
-func TestAPrometheusTransformMakesWhatItMadeButForALabelCutToNothing(t *testing.T) {
-	random := rand.New(rand.NewPCG(2026, 1006))
-	old := promPipeline{applyPrometheusTransformAsItWas, truncateLabelsAsItWas}
-	code := promPipeline{applyPrometheusTransform, truncateLabels}
-	sets := alloctest.UnlessRaced(20000, 2000)
-	same, cut, cutLabels, failed, series := 0, 0, 0, 0, 0
-	for i := 0; i < sets && !t.Failed(); i++ {
-		generated, c := generatedPromSeries(random), generatedPromCollector(random)
-		in, given := model.CloneMetricSet(generated), model.CloneMetricSet(generated)
-		was, wasSaid := old.run(t, model.CloneMetricSet(in), c)
-		got, gotSaid := code.run(t, given, c)
-		if !reflect.DeepEqual(given, in) {
-			t.Fatalf("%+v under %+v: the transform changed the series it was given to %+v", in, c, given)
-		}
-		if wasSaid != gotSaid {
-			t.Fatalf("%+v under %+v: %s, was %s", in, c, gotSaid, wasSaid)
-		}
-		if was == nil {
-			failed++
-			continue
-		}
-		// What it was, without the labels that were cut to nothing.
-		without, emptied := withoutEmptyLabels(was.Metrics)
-		if g, w := setText(got.Metrics), setText(without); g != w {
-			t.Fatalf("%+v under %+v:\n%s\nwas, without its labels cut to nothing,\n%s", in, c, g, w)
-		}
-		series += len(got.Metrics)
-		if emptied > 0 {
-			cut++
-			cutLabels += emptied
-		} else {
-			same++
-		}
-	}
-	t.Logf("%d sets are transformed as they were, %d but for %d labels cut to nothing, and %d fail as they did; %d series", same, cut, cutLabels, failed, series)
-	if same < sets/2 || cut < sets/200 || failed < sets/50 || series < sets {
-		t.Fatal("the generator no longer makes sets and collectors of every kind")
 	}
 }
 

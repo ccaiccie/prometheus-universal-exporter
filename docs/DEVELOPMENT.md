@@ -1676,7 +1676,7 @@ here, as they hold only for the code they measured.
 | `AnHTTPProbe` | `internal/fetch/tripcost_http_test.go` | What one `http` request costs the fetch. |
 | `CSVDecode`, `CSVPaddedBody` | `internal/decode/csvrows_bench_test.go`, `csvquotesallocs_test.go` | The csv decoder over wide headers, short rows and long bodies, with what the decoded rows hold. |
 | `YAMLDecode`, `YAMLMerge` | `internal/decode/yamlkeys_test.go`, `yamlkeysmerge_test.go` | A YAML body, and one with a merge (`<<: *base`) of a large mapping. |
-| `DocumentCharset` | `internal/decode/textencodingdiff_test.go` | Finding and converting a body's character encoding. |
+| `DocumentCharset` | `internal/decode/documentcharset_bench_test.go` | Finding and converting a body's character encoding. |
 | `JQCompiledOnce`, `JQPerItemField`, `JQItems`, `JQCompiledPerEvaluation` | `internal/transform/exprcache_test.go`, `internal/expr/exprcache_test.go` | jq programs compiled once and run per item. |
 | `MetricSetValidate` | `internal/model/validate_test.go` | Checking a probe's series. |
 | `Exposition` | `internal/exporter/exposition_test.go` | Writing an answer in the text format and in OpenMetrics. |
@@ -1700,13 +1700,12 @@ go test -run '^$' -bench 'FollowReload' -benchtime 20x ./internal/exporter/
 benchmarks:
 
 - The decoders, the transforms, the duplicate check and the body read each
-  have a test that bounds their allocations per series or per body, and a
-  test that compares them, over a table and tens of thousands of generated
-  inputs, with the simpler code they replaced, which is kept next to the
-  tests.
-- The hand-over to Python is compared in the same way, down to the worker's
-  previous script (`internal/transform/pythonoracle_test.go`), which a second
-  pool of workers runs next to the current one.
+  have a test that bounds their allocations per series or per body.
+- The JSON decoder is compared with `encoding/json`, over a table and
+  generated bodies (`internal/decode/jsondiff_test.go`).
+- A rewrite made for speed may keep the code it replaced next to its tests
+  while it is reviewed, to compare the two; once it is merged, that copy is
+  deleted, and the tests of what the code does stay.
 - What the failure log costs a scrape whose rules fail has its own
   benchmark, `LogRuleFailures` (nothing failing; one rule and thirty failing
   and remembered; and, as `/full_log`, one and thirty failing while the log
