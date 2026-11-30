@@ -948,11 +948,7 @@ func TestAnOAuth2AnswerTheLibraryCannotReadIsTheOperators(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			freshLogins(t)
-			idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", tc.contentType)
-				_, _ = io.WriteString(w, tc.body)
-			}))
-			defer idp.Close()
+			idp := testutil.Serving(t, tc.contentType, tc.body)
 			files := secretFiles(t, map[string]string{"secret": "very-secret"})
 			c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: idp.URL, ClientID: "exporter", ClientSecretFile: files["secret"]})
 			_, err := FetchCollector(context.Background(), "http://127.0.0.1:1", c, RequestOverrides{}, nil)

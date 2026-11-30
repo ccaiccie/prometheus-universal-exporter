@@ -61,10 +61,7 @@ func TestACollectorsProxyCarriesItsRequestsInPlaceOfTheEnvironments(t *testing.T
 		t.Fatalf("the answer is %q, want the proxy's", response.Body)
 	}
 
-	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "value=9\n")
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.TLSServing(t, "", "value=9\n")
 	c.Request.TLS = model.TLSConfig{InsecureSkipVerify: true}
 	response, err = FetchCollector(context.Background(), target.URL+"/status", c, RequestOverrides{}, nil)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -28,10 +27,7 @@ import (
 // leaves the probe's, which goes on as a repeat and is logged as recovered
 // with all its failures counted.
 func TestAProbeOfATargetNamedAsAStaticTargetIsNotForgottenWithThatTarget(t *testing.T) {
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "down", http.StatusServiceUnavailable)
-	}))
-	defer down.Close()
+	down := testutil.Failing(t, http.StatusServiceUnavailable, "down")
 	document := func(site string) string {
 		return staticDocument("one", "x", down.URL) + "    labels:\n      site: " + site + "\n"
 	}

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A label name a rule or transform.labels writes that the load takes because
@@ -18,7 +20,8 @@ import (
 // a histogram whose family name is at the limit and its _bucket samples' past
 // it: the scrape measures the family's name, as the load does.
 func TestANameTheLoadTakesAtTheEdgeOfTheNameChecksIsServed(t *testing.T) {
-	address, body := labelNameTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "")
+	address := target.URL
 	at := strings.Repeat("h", 200)
 	const pre = `{name: c, request: {type: http}, decoder: {type: prometheus}, `
 	rule := func(label string) string {
@@ -40,7 +43,7 @@ func TestANameTheLoadTakesAtTheEdgeOfTheNameChecksIsServed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, _ := errorLengthServer(t, test.collector)
-			body.Store(&test.body)
+			target.Answer(http.StatusOK, test.body)
 			got := probeOnce(t, server, probePath("c", address, ""), nil)
 			if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), test.want+"\n") {
 				t.Fatalf("answered %d %.500q; want %q", got.Code, got.Body, test.want)

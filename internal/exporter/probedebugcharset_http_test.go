@@ -3,8 +3,6 @@
 package exporter
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -20,11 +18,7 @@ import (
 func TestADebugProbeShowsTheResponseAsTheTargetSentIt(t *testing.T) {
 	testutil.CaptureLogs(t)
 	sent := windows1251(`{"up":1,"name":"Привет"}`)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=windows-1251")
-		_, _ = w.Write(sent)
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "application/json; charset=windows-1251", string(sent))
 	c := debugCollector("dbg")
 	c.Metrics[0].Labels = []model.LabelRule{{Name: "name", Expression: ".name"}}
 	server := modeServer(t, c)

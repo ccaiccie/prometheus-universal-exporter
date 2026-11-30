@@ -33,10 +33,7 @@ import (
 // status page shows (recentprobes.go), some 450 bytes a probe and 880
 // under the race detector — which was counted as the failure log's.
 func TestTheFailureLogHoldsLittleOfProbesOfLongFailingTargets(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "down", http.StatusInternalServerError)
-	}))
-	defer target.Close()
+	target := testutil.Failing(t, http.StatusInternalServerError, "down")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("app", "text")}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)

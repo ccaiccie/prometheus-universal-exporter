@@ -40,6 +40,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 const probeBenchConfig = `
@@ -290,11 +291,7 @@ func BenchmarkProbeFilebeatExample(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(stats)
-	}))
-	b.Cleanup(target.Close)
+	target := testutil.Serving(b, "application/json", string(stats))
 	cfg, err := config.Load("../../examples/config.filebeat.json-test.yaml")
 	if err != nil {
 		b.Fatal(err)

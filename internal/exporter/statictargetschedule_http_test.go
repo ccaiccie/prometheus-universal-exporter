@@ -197,26 +197,8 @@ func TestTheScrapeLoopKeepsToTheFilesConcurrency(t *testing.T) {
 // hold the rest.
 func TestHungTargetsOfOneCollectorLeaveASlotForAnother(t *testing.T) {
 	tier.Slow(t)
-	release := make(chan struct{})
-	letGo := sync.OnceFunc(func() { close(release) })
-	var hung, fastScraped atomic.Int64
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hung.Add(1)
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fastScraped.Add(1)
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(func() {
-		letGo()
-		slow.Close()
-		fast.Close()
-	})
+	slow := testutil.HeldTarget(t, "", "value=1\n", testutil.HoldAll)
+	fast, fastScraped := testutil.CountedTarget(t, http.StatusOK, "", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("slow", "text"), testutil.Collector("fast", "text")}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -244,12 +226,12 @@ func TestHungTargetsOfOneCollectorLeaveASlotForAnother(t *testing.T) {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		letGo()
+		slow.Release()
 		<-done
 	})
-	testutil.WaitFor(t, "the hung targets to hold the slots they may", func() bool { return hung.Load() >= 3 })
+	testutil.WaitFor(t, "the hung targets to hold the slots they may", func() bool { return slow.Requests() >= 3 })
 	testutil.WaitFor(t, "the other collector's target to be scraped while they hang", func() bool { return fastScraped.Load() >= 1 })
-	if got := hung.Load(); got != 3 {
+	if got := slow.Requests(); got != 3 {
 		t.Errorf("%d hung scrapes hold slots of four, want three, one left for the other collector", got)
 	}
 }

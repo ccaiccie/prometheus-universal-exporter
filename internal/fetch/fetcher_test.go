@@ -132,10 +132,7 @@ func TestFetchDoesNotRetryNonTransientHTTPStatus(t *testing.T) {
 }
 
 func TestFetchTLSVerificationCanBeConfiguredAndOverridden(t *testing.T) {
-	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("secure response"))
-	}))
-	defer target.Close()
+	target := testutil.TLSServing(t, "", "secure response")
 	c := model.Collector{Name: "tls", Request: model.RequestConfig{Type: RequestTypeHTTP, AllowedSchemes: []string{"https"}}, Limits: model.Limits{MaxResponseBytes: 1024}}
 
 	if _, err := FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{}); err == nil {

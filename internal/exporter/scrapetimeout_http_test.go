@@ -29,15 +29,7 @@ import (
 // is not answered before the budget is over. How soon after is the
 // machine's to say and not measured.
 func TestProbeAnswersBeforePrometheusGivesUp(t *testing.T) {
-	release := make(chan struct{})
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(func() { close(release); target.Close() })
+	target := testutil.HeldTarget(t, "", "value=1\n", testutil.HoldAll)
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("slow", "text")}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -75,10 +67,7 @@ func TestProbeAnswersBeforePrometheusGivesUp(t *testing.T) {
 // longer.
 func TestAProbeWhoseRetryRunsOutOfTimeReportsTheTargetsAnswer(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "maintenance until noon", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Failing(t, http.StatusServiceUnavailable, "maintenance until noon")
 	c := testutil.Collector("retrying", "text")
 	c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(time.Hour)}
 	// round probes with the budget, and reports whether the exporter had read
@@ -125,15 +114,7 @@ func TestAProbeWhoseRetryRunsOutOfTimeReportsTheTargetsAnswer(t *testing.T) {
 // only that a context deadline was exceeded.
 func TestAStaticTargetScrapeSaysItsIntervalRanOut(t *testing.T) {
 	tier.Slow(t)
-	release := make(chan struct{})
-	hang := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-	}))
-	defer hang.Close()
-	defer close(release)
+	hang := testutil.HeldTarget(t, "", "", testutil.HoldAll)
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	target := model.StaticTarget{Name: "slow", Collector: "text", Target: hang.URL, Interval: model.Duration(time.Second)}
 	server := newStaticServer(t, cfg, &model.StaticTargetFile{Interval: model.Duration(time.Second), Targets: []model.StaticTarget{target}})

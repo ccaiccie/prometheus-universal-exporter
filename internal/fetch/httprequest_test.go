@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -59,8 +61,7 @@ func TestAHostHeaderIsTheRequestsHost(t *testing.T) {
 // request.tls.server_name is what the certificate is checked against: the
 // test server's certificate names example.com, reached here by an IP address.
 func TestTLSServerName(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer server.Close()
+	server := testutil.TLSServing(t, "", "ok")
 	ca := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
 		t.Fatal(err)

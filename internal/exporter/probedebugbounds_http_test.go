@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 
@@ -142,13 +141,7 @@ func TestAProbeServesTheLongLinesItsDebugReportCuts(t *testing.T) {
 	testutil.CaptureLogs(t)
 	size := alloctest.UnlessRaced(1<<20, 64<<10)
 	name, value := "n"+strings.Repeat("a", size), strings.Repeat("v", size)
-	var hits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = fmt.Fprintf(w, "# HELP short A series within every bound.\n# TYPE short gauge\nshort 1\n%s 2\nlabelled{l=%q} 3\n", name, value)
-	}))
-	t.Cleanup(target.Close)
+	target, hits := testutil.CountedTarget(t, http.StatusOK, "text/plain; version=0.0.4", fmt.Sprintf("# HELP short A series within every bound.\n# TYPE short gauge\nshort 1\n%s 2\nlabelled{l=%q} 3\n", name, value))
 	server, _ := errorLengthServer(t, `{name: c, request: {type: http}, decoder: {type: prometheus}, transform: {type: prometheus}, cache: {ttl: 1m}, limits: {max_metric_name_length: 2097152, max_label_value_length: 2097152}}`)
 
 	before := probeOnce(t, server, probePath("c", target.URL, ""), nil)
@@ -207,11 +200,7 @@ func TestAProbeServesTheLongLinesItsDebugReportCuts(t *testing.T) {
 // whole wherever its value would have been cut.
 func TestACutShowsNothingTheReportWithholds(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Set-Cookie", "session=s3cret-cookie-"+strings.Repeat("c", 4*debugHeaderValueLimit))
-		_, _ = w.Write([]byte(`{"up":1,"temperature":21.5}`))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.HeaderTarget(t, http.StatusOK, http.Header{"Set-Cookie": {"session=s3cret-cookie-" + strings.Repeat("c", 4*debugHeaderValueLimit)}}, `{"up":1,"temperature":21.5}`)
 	server := modeServer(t, debugCollector("dbg"))
 	server.SetDebug(DebugFull)
 	partial := regexp.MustCompile(`<[a-z]{0,8}\.\.\. \(`)
@@ -354,11 +343,7 @@ func TestTheReportsOfTheExamplesHaveEverySection(t *testing.T) {
 func TestTheDebugPagesReportIsBoundedAsAProbesIs(t *testing.T) {
 	testutil.CaptureLogs(t)
 	size := alloctest.UnlessRaced(1<<20-2048, 1<<16)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Long", strings.Repeat("h", size))
-		_, _ = w.Write([]byte(`{"up":1,"temperature":21.5}`))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.HeaderTarget(t, http.StatusOK, http.Header{"X-Long": {strings.Repeat("h", size)}}, `{"up":1,"temperature":21.5}`)
 	server := modeServer(t, debugCollector("dbg"))
 	server.SetDebug(DebugFull)
 	form := url.Values{"collector": {"dbg"}, "target": {target.URL}, "debug": {"true"}}

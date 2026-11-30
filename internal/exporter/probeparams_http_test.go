@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -118,17 +117,8 @@ func TestSpellingsOfOneRequestShareACacheEntry(t *testing.T) {
 // of one request arriving together make one trip.
 func TestSpellingsOfOneRequestShareATrip(t *testing.T) {
 	testutil.CaptureLogs(t)
-	entered, release := make(chan struct{}, 2), make(chan struct{})
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		entered <- struct{}{}
-		<-release
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(target.Close)
-	// Released before the target is closed, also when the test fails.
-	var once sync.Once
-	letGo := func() { once.Do(func() { close(release) }) }
-	t.Cleanup(letGo)
+	target := testutil.HeldTarget(t, "", "value=1\n", testutil.HoldAll)
+	entered, letGo := target.Arrived, target.Release
 	server, _ := newCacheTestServer(t, testutil.Collector("text", "text"))
 	probe := "/probe?collector=text&target=" + url.QueryEscape(target.URL)
 	answers := make(chan int, 2)
@@ -314,12 +304,7 @@ func TestTheHTTPServerBoundsARequestsLineAndHeaders(t *testing.T) {
 // a line feed at its end still reaches its server.
 func TestAProbeTargetWithAControlCharacterIsRefused(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	var hits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target, hits := testutil.CountedTarget(t, http.StatusOK, "", "value=42\n")
 	c := testutil.Collector("text", "text")
 	c.Request.Retry.Attempts = 3
 	server := verboseServer(t, true, c)

@@ -433,17 +433,7 @@ func TestRuleFailuresThatCarryOnAreCounted(t *testing.T) {
 func TestARuleFailureIsLoggedOnce(t *testing.T) {
 	t.Run("log", func(t *testing.T) {
 		out := testutil.CaptureLogs(t)
-		var missing atomic.Bool
-		missing.Store(true)
-		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			if missing.Load() {
-				_, _ = w.Write([]byte(`{"up":1}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"up":1,"latency":0.5}`))
-		}))
-		t.Cleanup(target.Close)
+		target := testutil.SwitchTarget(t, http.StatusOK, "application/json", `{"up":1}`)
 		server := modeServer(t, modeCollector("modes", model.ErrorModeLog))
 		for i := 0; i < 3; i++ {
 			if response := probe(t, server, target.URL, "modes"); response.Code != http.StatusOK {
@@ -470,7 +460,7 @@ func TestARuleFailureIsLoggedOnce(t *testing.T) {
 			t.Errorf("rule failures=%d, want 3", got)
 		}
 
-		missing.Store(false)
+		target.Answer(http.StatusOK, `{"up":1,"latency":0.5}`)
 		probe(t, server, target.URL, "modes")
 		probe(t, server, target.URL, "modes")
 		recovered := 0

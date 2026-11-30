@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -66,8 +67,8 @@ func recordOf(t *testing.T, records []otlpLogRecord, msg, address string) otlpLo
 // none of them; with otlp.traces off no record does. stderr's lines are as
 // they were: no trace or span id, linked or not.
 func TestALogRecordIsLinkedToItsProbesTraceOnlyWhenExported(t *testing.T) {
-	slow := tracedTarget(t, 60*time.Millisecond, http.StatusInternalServerError)
-	fast := tracedTarget(t, 0, http.StatusInternalServerError)
+	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusInternalServerError, "text/plain", "value=3\n")
+	fast := testutil.Target(t, http.StatusInternalServerError, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
 	server, stderr := linkedServer(t, receiver, 40*time.Millisecond, nil)
 	for _, target := range []string{slow.URL, fast.URL} {
@@ -370,8 +371,8 @@ func TestTheOTLPHistogramPointsCarryTheExemplars(t *testing.T) {
 // none.
 func TestAnExportedProbesTripIsItsBucketsExemplar(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := tracedTarget(t, 60*time.Millisecond, http.StatusOK)
-	fast := tracedTarget(t, 0, http.StatusOK)
+	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
+	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
 	server := tracesServer(t, receiver, 40*time.Millisecond, func(c *model.Config) { c.Web.SelfMetrics.Verbose = true }, nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(slow.URL), nil)
@@ -536,7 +537,7 @@ func TestPropagateWithTheTraceExportOffPassesTheCallersOn(t *testing.T) {
 // never exported.
 func TestTheDebugPageShowsTheTraceparentSentAndTheLinks(t *testing.T) {
 	target := newHeaderTarget(t, 0)
-	failing := tracedTarget(t, 0, http.StatusInternalServerError)
+	failing := testutil.Target(t, http.StatusInternalServerError, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
 	server, _ := linkedServer(t, receiver, time.Hour, func(c *model.Config) { c.OTLP.Traces.Propagate = true })
 	server.SetDebug(DebugFull)

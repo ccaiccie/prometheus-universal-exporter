@@ -3,10 +3,8 @@
 package exporter
 
 import (
-	"bytes"
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -139,11 +137,7 @@ func TestAStaticTargetsRefusedTargetGetsNoStaleResult(t *testing.T) {
 // which makes each invalid byte a three-byte U+FFFD, comes first.
 func TestATruncatedLabelStaysWithinItsLimitAfterAUTF8Repair(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write(append([]byte("v=1 note="), bytes.Repeat([]byte("\xe9a"), 30)...))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "text/plain; charset=utf-8", "v=1 note="+strings.Repeat("\xe9a", 30))
 	c := testutil.Collector("latin", "text")
 	c.Metrics = []model.MetricRule{{Name: "v", Type: model.GaugeMetricType, Expression: `v=(\d+) note=(.*)`,
 		Labels: []model.LabelRule{{Name: "note", Expression: "2", Truncate: true}}}}

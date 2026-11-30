@@ -705,8 +705,7 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 		t.Errorf("a timeout: %+v", answer)
 	}
 	slow.Store(false)
-	tlsEndpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
-	defer tlsEndpoint.Close()
+	tlsEndpoint := testutil.TLSServing(t, "", "")
 	tlsServer := otlpDebugServer(t, tlsEndpoint.URL+"/v1/metrics", nil)
 	tlsServer.SetDebug(DebugFull)
 	if answer = postOTLPTest(t, tlsServer, "", http.StatusOK); answer.OK || !strings.Contains(answer.Failure, "certificate") || answer.Signal != "metrics" {
@@ -742,9 +741,7 @@ func TestTheOTLPEndpointTestOfTheLogsEndpoint(t *testing.T) {
 // without the run header, for another site, and while another
 // is in progress.
 func TestTheOTLPEndpointTestIsGuarded(t *testing.T) {
-	var requests atomic.Int32
-	endpoint := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
-	defer endpoint.Close()
+	endpoint, requests := testutil.CountedTarget(t, http.StatusOK, "", "")
 	server := otlpDebugServer(t, endpoint.URL+"/v1/metrics", nil)
 	if answer := postOTLPTest(t, server, "metrics", http.StatusForbidden); !strings.Contains(answer.Error, "--web.debug=full") {
 		t.Errorf("at edit: %+v", answer)

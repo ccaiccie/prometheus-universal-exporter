@@ -66,10 +66,7 @@ func TestDockerTagsFollowsEveryPage(t *testing.T) {
 // would be indistinguishable from being current, and the schedule would go
 // quietly stale.
 func TestDockerTagsReportsAFailingRegistry(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(server.Close)
+	server := testutil.Failing(t, http.StatusServiceUnavailable, "unavailable")
 	dockerAuthBase, registryBase = server.URL, server.URL
 	t.Cleanup(func() { dockerAuthBase, registryBase = "https://auth.docker.io", "https://registry-1.docker.io" })
 

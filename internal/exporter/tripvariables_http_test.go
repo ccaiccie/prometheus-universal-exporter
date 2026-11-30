@@ -41,11 +41,7 @@ const tripConfig = `collectors:
 // probe's report and the debug page show $timings beside the status.
 func TestAProbeReadsTheTimingsOfItsRequest(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(60 * time.Millisecond)
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	defer target.Close()
+	target := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusServiceUnavailable, "", "")
 	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", tripConfig))
 	if err != nil {
 		t.Fatal(err)
@@ -84,8 +80,7 @@ func TestAProbeReadsTheTimingsOfItsRequest(t *testing.T) {
 // insecure_skip_verify. A debug probe's report shows $tls under $timings.
 func TestAProbeReadsTheTLSConnectionOfItsRequest(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
-	defer target.Close()
+	target := testutil.TLSServing(t, "", "")
 	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
   - name: up
     request: {type: http, method: HEAD, accept_status: [any], tls: {insecure_skip_verify: true}}
@@ -230,15 +225,7 @@ func TestASessionInThePathAndACodeInTheQueryAreMaskedWhereverShown(t *testing.T)
 // a request line is, every query value and the credential's path parameter
 // <redacted>, and the rest of each header as it came.
 func TestTheURLOfARedirectsHeadersIsMaskedInTheDebugReport(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Location", "/app;jsessionid=S3CRET?code=S3CRET2&state=x")
-		w.Header().Set("Content-Location", "https://other.example/c;sid=S3CRET3?token=S3CRET4")
-		w.Header().Set("Refresh", "0; url=/next?ticket=S3CRET5")
-		w.Header().Set("Link", `</n;jsessionid=S3CRET6>; rel="next", <https://cdn.example/s.css?sig=S3CRET7>; rel=preload`)
-		w.Header().Set("X-Plain", "/kept;v=2?lang=en")
-		w.WriteHeader(http.StatusFound)
-	}))
-	defer target.Close()
+	target := testutil.HeaderTarget(t, http.StatusFound, http.Header{"Location": {"/app;jsessionid=S3CRET?code=S3CRET2&state=x"}, "Content-Location": {"https://other.example/c;sid=S3CRET3?token=S3CRET4"}, "Refresh": {"0; url=/next?ticket=S3CRET5"}, "Link": {`</n;jsessionid=S3CRET6>; rel="next", <https://cdn.example/s.css?sig=S3CRET7>; rel=preload`}, "X-Plain": {"/kept;v=2?lang=en"}}, "")
 	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:
   - name: up
     request: {type: http, follow_redirects: false, accept_status: [any]}

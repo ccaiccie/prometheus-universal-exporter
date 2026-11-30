@@ -92,13 +92,13 @@ func TestAReloadIsFollowedWhenItIsMade(t *testing.T) {
 // remembered, and the first failure of the new definition is logged in full,
 // as a first failure.
 func TestALateFailureGoesNowhereAsSoonAsTheReloadIsMade(t *testing.T) {
-	target, _, failing := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	r := newReloadable(t, testutil.CollectorsDocument("x"), staticDocument("one", "x", target.URL))
 	logs := testutil.CaptureLogs(t)
 	r.server.logger = slog.Default()
 	cfg, file, generation := r.server.inForce()
 	r.reloadBoth(strings.Replace(testutil.CollectorsDocument("x"), "x_value", "renamed_value", 1), staticDocument("one", "x", target.URL))
-	failing.Store(true)
+	target.Fail(http.StatusInternalServerError, "down")
 	r.server.scrapeTargetSince(context.Background(), cfg, generation, file.Targets[0])
 	if remembered := rememberedOf(r.server, "x"); len(remembered) != 0 || strings.Contains(logs.String(), "static target scrape failed") {
 		t.Errorf("the failure of the definition the reload replaced is remembered as %v, or logged above debug level:\n%s", remembered, logs)
@@ -119,7 +119,7 @@ func TestALateFailureGoesNowhereAsSoonAsTheReloadIsMade(t *testing.T) {
 // at debug level only.
 func TestFollowingAReloadForgetsTheFailuresOfAChangedCollector(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target, _, failing := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	old, changed := windowCollector("x", "ttl"), windowCollector("x", "ttl")
 	changed.Metrics[0].Name = "renamed_value"
 	static := model.StaticTarget{Name: "one", Collector: "x", Target: target.URL, Interval: model.Duration(time.Minute)}
@@ -128,7 +128,7 @@ func TestFollowingAReloadForgetsTheFailuresOfAChangedCollector(t *testing.T) {
 	read := server.reconcile()
 	// The manager is replaced, so nothing tells the server of the reload.
 	reloadTo(t, server, changed)
-	failing.Store(true)
+	target.Fail(http.StatusInternalServerError, "down")
 	server.scrapeTargetSince(context.Background(), read.config, read.generation, static)
 	if remembered := rememberedOf(server, "x"); !slices.Equal(remembered, []string{"http_status x1"}) {
 		t.Fatalf("before the reload is followed the failure is remembered as %v, want once", remembered)

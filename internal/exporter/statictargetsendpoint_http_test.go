@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,10 +22,7 @@ import (
 // OTLP export being involved at all.
 func TestTheStaticTargetsEndpointServesEveryTarget(t *testing.T) {
 	up := testutil.Serving(t, "text/plain", "value=42\n")
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "nope", http.StatusInternalServerError)
-	}))
-	t.Cleanup(down.Close)
+	down := testutil.Failing(t, http.StatusInternalServerError, "nope")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "eu", Collector: "text", Target: up.URL, Labels: map[string]string{"region": "eu"}},
@@ -172,28 +168,20 @@ func TestTheStaticTargetsEndpointPathAndProtection(t *testing.T) {
 // succeeds, and kept through later failures, so how old the values it serves
 // are can be alerted on.
 func TestTheLastSuccessOfAStaticTargetIsServed(t *testing.T) {
-	var failing atomic.Bool
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if failing.Load() {
-			http.Error(w, "down", http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.SwitchTarget(t, http.StatusOK, "", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "t", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
 	server.logger = testutil.QuietLogger(t)
 	series := `http_exporter_target_last_success_timestamp_seconds{collector="text",static_target="t",target="` + target.URL + `"}`
 
-	failing.Store(true)
+	target.Fail(http.StatusServiceUnavailable, "down")
 	server.scrapeStaticTargets(context.Background(), 0)
 	if got := metricValue(t, getStaticTargets(t, server, "/static-targets"), series); got != 0 {
 		t.Fatalf("before any success the timestamp is %v, want 0", got)
 	}
 
-	failing.Store(false)
+	target.Recover()
 	before := float64(time.Now().Unix())
 	server.scrapeStaticTargets(context.Background(), 0)
 	succeeded := metricValue(t, getStaticTargets(t, server, "/static-targets"), series)
@@ -201,7 +189,7 @@ func TestTheLastSuccessOfAStaticTargetIsServed(t *testing.T) {
 		t.Fatalf("after a success the timestamp is %v, want about %v", succeeded, before)
 	}
 
-	failing.Store(true)
+	target.Fail(http.StatusServiceUnavailable, "down")
 	server.scrapeStaticTargets(context.Background(), 0)
 	body := getStaticTargets(t, server, "/static-targets")
 	if got := metricValue(t, body, series); got != succeeded {

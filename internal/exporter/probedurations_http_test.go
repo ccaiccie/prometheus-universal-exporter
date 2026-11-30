@@ -166,8 +166,8 @@ func TestTheProbeDurationHistogramHasNativeAndExponentialBuckets(t *testing.T) {
 // whose trace was dropped, makes none.
 func TestAnExportedProbeIsItsProbeDurationBucketsExemplar(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := tracedTarget(t, 60*time.Millisecond, http.StatusOK)
-	fast := tracedTarget(t, 0, http.StatusOK)
+	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
+	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
 	server := tracesServer(t, receiver, 40*time.Millisecond, nil, nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(slow.URL), nil)

@@ -117,19 +117,6 @@ func exportTracesNow(server *Server) {
 	server.exportOTLPTraces(context.Background(), server.manager.Get().OTLP, time.Minute, false)
 }
 
-// tracedTarget answers value=3 after wait, or with status when it is not 200.
-func tracedTarget(t *testing.T, wait time.Duration, status int) *httptest.Server {
-	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(wait)
-		w.Header().Set("Content-Type", "text/plain")
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte("value=3\n"))
-	}))
-	t.Cleanup(target.Close)
-	return target
-}
-
 var (
 	hexTraceID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	hexSpanID  = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -147,8 +134,8 @@ var (
 // masked, as an error in the log quotes one.
 func TestTheTraceOfASlowProbeIsExported(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := tracedTarget(t, 60*time.Millisecond, http.StatusOK)
-	fast := tracedTarget(t, 0, http.StatusOK)
+	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
+	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
 	server := tracesServer(t, receiver, 40*time.Millisecond, nil, nil)
 	withSecrets := strings.Replace(slow.URL, "http://", "http://user:hunter2@", 1) + "/metrics?token=s3cret&tenant=a"
 	if answer := probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil); answer.Code != http.StatusOK {
@@ -231,7 +218,7 @@ func TestTheTraceOfASlowProbeIsExported(t *testing.T) {
 // otlp.traces.errors alone, its span an ERROR with the probe's failure and
 // error.type, and the failed request's span an ERROR with its status.
 func TestTheTraceOfAFailedProbeIsExportedWithErrors(t *testing.T) {
-	failing := tracedTarget(t, 0, http.StatusInternalServerError)
+	failing := testutil.Target(t, http.StatusInternalServerError, "text/plain", "value=3\n")
 	for _, errorsToo := range []bool{false, true} {
 		receiver := newLogReceiver(t)
 		server := tracesServer(t, receiver, time.Hour, func(c *model.Config) { c.OTLP.Traces.Errors = errorsToo }, nil)
@@ -325,7 +312,7 @@ func TestEveryAttemptAndPageIsASpan(t *testing.T) {
 // otlp.exporter_instance names the replica on both, and otlp.scope is the
 // spans' scope.
 func TestAStaticTargetsTraceIsUnderItsOwnResource(t *testing.T) {
-	slow := tracedTarget(t, 30*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 30*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "own", ExportViaOTLP: true, Collector: "text", Target: slow.URL, OTLP: model.TargetOTLPConfig{ServiceName: "legacy", InstanceID: true}},
@@ -362,7 +349,7 @@ func TestAStaticTargetsTraceIsUnderItsOwnResource(t *testing.T) {
 // trace, the caller's span its parent; one that cannot be read is no
 // parent.
 func TestAProbeContinuesItsCallersTrace(t *testing.T) {
-	slow := tracedTarget(t, 20*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 20*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
 	server := tracesServer(t, receiver, 5*time.Millisecond, nil, nil)
 	const traceID, parent = "4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7"
@@ -444,7 +431,7 @@ func TestATraceOverThePendingBoundIsDropped(t *testing.T) {
 // the next export, which the last export at shutdown is, and which sends
 // them.
 func TestTheTraceExportLogsToStderrAloneAndFlushesAtShutdown(t *testing.T) {
-	slow := tracedTarget(t, 10*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 10*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
 	server, _, stderr := logExportServer(t, receiver, func(o *model.OTLPConfig) {
 		o.Traces = model.OTLPTracesConfig{Enabled: true, Endpoint: receiver.server.URL + "/v1/traces", Threshold: model.Duration(time.Millisecond)}
@@ -477,7 +464,7 @@ func TestTheTraceExportLogsToStderrAloneAndFlushesAtShutdown(t *testing.T) {
 // the status page and the self-metrics follow.
 func TestAReloadSwitchesTheOTLPTraceExport(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := tracedTarget(t, 10*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 10*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	document := func(on string) string {
 		return "otlp:\n  enabled: true\n  endpoint: " + receiver.server.URL + "/v1/metrics\n  compression: none\n  traces:\n    enabled: " + on + "\n    threshold: 1ms\n" + testutil.MinimalConfig
 	}
@@ -566,7 +553,7 @@ func orphanSpans(spans []receivedSpan) []string {
 // both, drops the oldest trace whole: the trace exported next is whole,
 // with no span whose parent was dropped.
 func TestAFailedExportPutsBackWholeTraces(t *testing.T) {
-	slow := tracedTarget(t, 3*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 3*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	var failing atomic.Bool
 	failing.Store(true)
 	var during func()
@@ -625,7 +612,7 @@ func (w slowReader) Write(b []byte) (int, error) {
 // read it: a fast probe whose caller reads slowly is no slow probe, and
 // its trace is not exported.
 func TestASlowReaderMakesNoProbeSlow(t *testing.T) {
-	fast := tracedTarget(t, 0, http.StatusOK)
+	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
 	server := tracesServer(t, receiver, 200*time.Millisecond, nil, nil)
 	request := httptest.NewRequest(http.MethodGet, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil)

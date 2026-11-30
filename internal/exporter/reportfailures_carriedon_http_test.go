@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,10 +17,7 @@ import (
 // unavailableTarget answers 503 to every request.
 func unavailableTarget(t *testing.T) *httptest.Server {
 	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "down for maintenance", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Failing(t, http.StatusServiceUnavailable, "down for maintenance")
 	return target
 }
 
@@ -258,13 +254,7 @@ func TestTheTraceOfAFailedProbeUnderReportFailuresNamesItsStage(t *testing.T) {
 // 0 and the stage, as the probe is; not the failure's own answer.
 func TestADebugProbeSaysAStaleResultStandsInUnderReportFailures(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var body atomic.Value
-	body.Store(`{"v": 3}`)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(body.Load().(string)))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.SwitchTarget(t, http.StatusOK, "application/json", `{"v": 3}`)
 	c := staleCollector(time.Millisecond, time.Hour)
 	c.Decoder.Type, c.Transform.Type = "json", "jq"
 	c.Metrics = []model.MetricRule{{Name: "demo_value", Type: model.GaugeMetricType, Expression: ".v"}}
@@ -275,7 +265,7 @@ func TestADebugProbeSaysAStaleResultStandsInUnderReportFailures(t *testing.T) {
 		t.Fatalf("the first probe: %d %s", got.Code, got.Body)
 	}
 	ageEntries(server, 5*time.Second)
-	body.Store("not json")
+	target.Answer(http.StatusOK, "not json")
 	server.SetDebug(DebugFull)
 	report := probeOnce(t, server, probeOf("flaky", target.URL)+"&debug=true", nil).Body.String()
 	want := "A probe would have answered 200 with the last good result, 5s old, marked stale (cache.stale_if_error), with http_exporter_probe_success 0 and the decode stage failed (report_failures)."

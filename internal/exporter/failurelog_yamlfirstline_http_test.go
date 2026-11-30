@@ -6,9 +6,7 @@ import (
 	"bytes"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -26,13 +24,8 @@ import (
 // when the mistake came to the first line and again when it left it.
 func TestAYAMLDocumentThatFailsOnItsFirstLineIsTheSameFailureToTheLog(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var body atomic.Pointer[string]
-	answerWith := func(document string) { body.Store(&document) }
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/yaml")
-		_, _ = w.Write([]byte(*body.Load()))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.SwitchTarget(t, http.StatusOK, "application/yaml", "")
+	answerWith := func(document string) { target.Answer(http.StatusOK, document) }
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)

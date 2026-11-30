@@ -5,9 +5,7 @@ package allocator
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"strings"
@@ -65,15 +63,7 @@ func TestAFollowerLeadsAfterTheConfiguredFailedChecks(t *testing.T) {
 // and knowing its own address.
 func slowPeer(t *testing.T, delay time.Duration) netip.AddrPort {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-time.After(delay):
-		case <-r.Context().Done():
-			return
-		}
-		fmt.Fprint(w, `{"id":"slow","discovering":true,"address_known":true}`)
-	}))
-	t.Cleanup(srv.Close)
+	srv := testutil.SlowTarget(t, delay, http.StatusOK, "", `{"id":"slow","discovering":true,"address_known":true}`)
 	return netip.MustParseAddrPort(srv.Listener.Addr().String())
 }
 

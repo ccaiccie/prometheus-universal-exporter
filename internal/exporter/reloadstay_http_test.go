@@ -248,10 +248,10 @@ func TestWhatATripTellsTheFailureLogIsHeldToAsItWasButForATargetThatMoved(t *tes
 // succeeds while the new definition fails is no recovery of it.
 func TestAStaticTargetChangedInItsFileIsAnotherTargetToTheFailureLog(t *testing.T) {
 	testutil.CaptureLogs(t)
-	down, _, downFails := failableTarget(t)
-	moved, _, movedFails := failableTarget(t)
-	downFails.Store(true)
-	movedFails.Store(true)
+	down := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
+	moved := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
+	down.Fail(http.StatusInternalServerError, "down")
+	moved.Fail(http.StatusInternalServerError, "down")
 	conf := testutil.CollectorsDocument("x")
 	r := newReloadable(t, conf, staticDocument("one", "x", down.URL))
 	logs := loopLog(r.server)
@@ -276,18 +276,18 @@ func TestAStaticTargetChangedInItsFileIsAnotherTargetToTheFailureLog(t *testing.
 		t.Errorf("the first failure of the changed target is remembered as %v, want as a first, and each definition's failure logged in full:\n%s", remembered, logs)
 	}
 	// A scrape of the old definition succeeds: no recovery of the new one.
-	downFails.Store(false)
+	down.Recover()
 	late()
 	if remembered := rememberedOf(r.server, "x"); !slices.Equal(remembered, []string{"http_status x1"}) || logged("INFO", "static target recovered") != 0 {
 		t.Errorf("after the success of a scrape of the old definition the target has %v remembered, want its failure, and no recovery logged:\n%s", remembered, logs)
 	}
 	// The new definition recovers, and a scrape of the old one fails.
-	movedFails.Store(false)
+	moved.Recover()
 	inForce()
 	if remembered := rememberedOf(r.server, "x"); len(remembered) != 0 || logged("INFO", "static target recovered") != 1 {
 		t.Fatalf("after its own success the target has %v remembered, want nothing, and its recovery logged once:\n%s", remembered, logs)
 	}
-	downFails.Store(true)
+	down.Fail(http.StatusInternalServerError, "down")
 	late()
 	if remembered := rememberedOf(r.server, "x"); len(remembered) != 0 || logged("ERROR", "static target scrape failed") != 2 || !strings.Contains(logs.String(), `"superseded":true`) {
 		t.Errorf("the failure of a scrape of the old definition is remembered as %v, or logged above debug level, or not as superseded:\n%s", remembered, logs)

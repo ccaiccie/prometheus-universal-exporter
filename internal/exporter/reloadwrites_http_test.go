@@ -26,24 +26,6 @@ import (
 // failure log — goes nowhere once a reload has removed the collector it read,
 // or changed its definition (reconcile.go).
 
-// failableTarget is a target that answers value=42, or 500 while failing is
-// set, and counts the requests it got.
-func failableTarget(t *testing.T) (target *httptest.Server, requests *atomic.Int64, failing *atomic.Bool) {
-	t.Helper()
-	requests, failing = &atomic.Int64{}, &atomic.Bool{}
-	target = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		if failing.Load() {
-			http.Error(w, "down", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	t.Cleanup(target.Close)
-	return target, requests, failing
-}
-
 // windowCollector is a collector that keeps its results for an hour: fresh,
 // under cache.ttl, or as a fallback only, under cache.stale_if_error.
 func windowCollector(name, window string) model.Collector {
@@ -103,7 +85,7 @@ func TestAProbeThatEndsAfterItsCollectorWasRemovedLeavesNothingUnderItsName(t *t
 			for _, followedFirst := range []bool{true, false} {
 				where := fmt.Sprintf("cache.%s, the late probe fails %v, the reload followed before it goes on %v", window, fails, followedFirst)
 				logs := testutil.CaptureLogs(t)
-				target, requests, failing := failableTarget(t)
+				target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 				kept, gone := windowCollector("kept", window), windowCollector("gone", window)
 				server, _ := newCacheTestServer(t, kept, gone)
 				goOn := heldProbe(t, server, "gone", target.URL)
@@ -111,13 +93,13 @@ func TestAProbeThatEndsAfterItsCollectorWasRemovedLeavesNothingUnderItsName(t *t
 				if followedFirst {
 					selfMetrics(t, server)
 				}
-				failing.Store(fails)
+				setFailing(target, fails)
 				wantCode := http.StatusOK
 				if fails {
 					wantCode = http.StatusBadGateway
 				}
-				if outcome := goOn(); outcome.code != wantCode || requests.Load() != 1 {
-					t.Fatalf("%s: the probe that had read the configuration was answered %d after %d requests, want %d after 1: %s", where, outcome.code, requests.Load(), wantCode, outcome.body)
+				if outcome := goOn(); outcome.code != wantCode || target.Requests() != 1 {
+					t.Fatalf("%s: the probe that had read the configuration was answered %d after %d requests, want %d after 1: %s", where, outcome.code, target.Requests(), wantCode, outcome.body)
 				}
 				selfMetrics(t, server)
 				if held, remembered := cachedOf(server, "gone"), rememberedOf(server, "gone"); held != 0 || len(remembered) != 0 {
@@ -129,16 +111,17 @@ func TestAProbeThatEndsAfterItsCollectorWasRemovedLeavesNothingUnderItsName(t *t
 				// The collector is back as it was: its key in the cache and
 				// in the failure log is the one the late probe had.
 				reloadTo(t, server, kept, gone)
-				failing.Store(window == "stale_if_error" || fails)
+				failsNow := window == "stale_if_error" || fails
+				setFailing(target, failsNow)
 				first := probeOnce(t, server, probePath("gone", target.URL, ""), nil)
 				wantCode = http.StatusOK
-				if failing.Load() {
+				if failsNow {
 					wantCode = http.StatusBadGateway
 				}
-				if first.Code != wantCode || requests.Load() != 2 {
-					t.Errorf("%s: the first probe of the collector brought back was answered %d after %d requests, want %d from its own trip, the second request: %s", where, first.Code, requests.Load(), wantCode, first.Body)
+				if first.Code != wantCode || target.Requests() != 2 {
+					t.Errorf("%s: the first probe of the collector brought back was answered %d after %d requests, want %d from its own trip, the second request: %s", where, first.Code, target.Requests(), wantCode, first.Body)
 				}
-				if failing.Load() {
+				if failsNow {
 					if remembered := rememberedOf(server, "gone"); !slices.Equal(remembered, []string{"http_status x1"}) {
 						t.Errorf("%s: the first failure of the collector brought back is remembered as %v, want as a first failure", where, remembered)
 					}
@@ -166,7 +149,7 @@ func TestAProbeThatEndsAfterItsCollectorWasReplacedLeavesNothingUnderItsName(t *
 
 	t.Run("its result is not cached", func(t *testing.T) {
 		testutil.CaptureLogs(t)
-		target, requests, _ := failableTarget(t)
+		target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 		server, _ := newCacheTestServer(t, old)
 		goOn := heldProbe(t, server, "swapped", target.URL)
 		reloadTo(t, server, replaced)
@@ -178,23 +161,23 @@ func TestAProbeThatEndsAfterItsCollectorWasReplacedLeavesNothingUnderItsName(t *
 			t.Errorf("the result of the definition that is gone is cached under the collector's name: %d entries", held)
 		}
 		first := probeOnce(t, server, probePath("swapped", target.URL, ""), nil)
-		if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), "renamed_value 42") || requests.Load() != 2 {
-			t.Fatalf("the new collector's first probe was answered %d after %d requests, want from the target, the second request: %s", first.Code, requests.Load(), first.Body)
+		if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), "renamed_value 42") || target.Requests() != 2 {
+			t.Fatalf("the new collector's first probe was answered %d after %d requests, want from the target, the second request: %s", first.Code, target.Requests(), first.Body)
 		}
 		second := probeOnce(t, server, probePath("swapped", target.URL, ""), nil)
-		if second.Code != http.StatusOK || requests.Load() != 2 || cachedOf(server, "swapped") != 1 {
-			t.Errorf("the new collector's second probe was answered %d after %d requests with %d entries cached, want from its own entry, after 2 requests", second.Code, requests.Load(), cachedOf(server, "swapped"))
+		if second.Code != http.StatusOK || target.Requests() != 2 || cachedOf(server, "swapped") != 1 {
+			t.Errorf("the new collector's second probe was answered %d after %d requests with %d entries cached, want from its own entry, after 2 requests", second.Code, target.Requests(), cachedOf(server, "swapped"))
 		}
 	})
 
 	t.Run("its failure is not remembered", func(t *testing.T) {
 		logs := testutil.CaptureLogs(t)
-		target, _, failing := failableTarget(t)
+		target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 		server, _ := newCacheTestServer(t, old)
 		goOn := heldProbe(t, server, "swapped", target.URL)
 		reloadTo(t, server, replaced)
 		selfMetrics(t, server)
-		failing.Store(true)
+		target.Fail(http.StatusInternalServerError, "down")
 		if outcome := goOn(); outcome.code != http.StatusBadGateway {
 			t.Fatalf("the probe that had read the old definition was answered %d: %s", outcome.code, outcome.body)
 		}
@@ -214,26 +197,26 @@ func TestAProbeThatEndsAfterItsCollectorWasReplacedLeavesNothingUnderItsName(t *
 // remembered, and its result does not answer that collector's next probe.
 func TestAProbeThatEndsAfterItsCollectorCameBackIsNotThatCollectorsRecovery(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target, requests, failing := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	kept, gone := windowCollector("kept", "ttl"), windowCollector("gone", "ttl")
 	server, _ := newCacheTestServer(t, kept, gone)
 	goOn := heldProbe(t, server, "gone", target.URL)
 	reloadTo(t, server, kept)
 	selfMetrics(t, server)
 	reloadTo(t, server, kept, gone)
-	failing.Store(true)
+	target.Fail(http.StatusInternalServerError, "down")
 	if first := probeOnce(t, server, probePath("gone", target.URL, ""), nil); first.Code != http.StatusBadGateway {
 		t.Fatalf("the probe of the collector brought back was answered %d: %s", first.Code, first.Body)
 	}
-	failing.Store(false)
-	if outcome := goOn(); outcome.code != http.StatusOK || requests.Load() != 2 {
-		t.Fatalf("the probe that had read the configuration was answered %d after %d requests: %s", outcome.code, requests.Load(), outcome.body)
+	target.Recover()
+	if outcome := goOn(); outcome.code != http.StatusOK || target.Requests() != 2 {
+		t.Fatalf("the probe that had read the configuration was answered %d after %d requests: %s", outcome.code, target.Requests(), outcome.body)
 	}
 	if held, remembered := cachedOf(server, "gone"), rememberedOf(server, "gone"); held != 0 || !slices.Equal(remembered, []string{"http_status x1"}) || strings.Contains(logs.String(), "probe recovered") {
 		t.Errorf("after the success of the collector that was removed, the one brought back has %d cached results and the failures %v remembered, want none cached, its failure kept and no recovery logged:\n%s", held, remembered, logs)
 	}
-	if next := probeOnce(t, server, probePath("gone", target.URL, ""), nil); next.Code != http.StatusOK || requests.Load() != 3 {
-		t.Errorf("the next probe of the collector brought back was answered %d after %d requests, want from its own trip, the third request", next.Code, requests.Load())
+	if next := probeOnce(t, server, probePath("gone", target.URL, ""), nil); next.Code != http.StatusOK || target.Requests() != 3 {
+		t.Errorf("the next probe of the collector brought back was answered %d after %d requests, want from its own trip, the third request", next.Code, target.Requests())
 	}
 	if remembered := rememberedOf(server, "gone"); len(remembered) != 0 || strings.Count(logs.String(), "probe recovered") != 1 {
 		t.Errorf("after its own success the collector brought back has the failures %v remembered, want recovered and logged once:\n%s", remembered, logs)
@@ -247,7 +230,7 @@ func TestAProbeThatEndsAfterItsCollectorCameBackIsNotThatCollectorsRecovery(t *t
 // result and has its failure remembered as ever.
 func TestAStaticScrapeOfACollectorNoLongerInForceLeavesNothingUnderItsName(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target, requests, failing := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	kept, gone := windowCollector("kept", "ttl"), windowCollector("gone", "ttl")
 	changed := windowCollector("gone", "ttl")
 	changed.Metrics[0].Name = "renamed_value"
@@ -264,15 +247,15 @@ func TestAStaticScrapeOfACollectorNoLongerInForceLeavesNothingUnderItsName(t *te
 					reloadTo(t, server, kept, changed)
 				}
 				server.reconcile()
-				before := requests.Load()
-				failing.Store(fails)
+				before := target.Requests()
+				setFailing(target, fails)
 				if saysWhen {
 					server.scrapeTargetSince(context.Background(), read.config, read.generation, static)
 				} else {
 					server.scrapeTarget(context.Background(), read.config, static)
 				}
-				if held, remembered := cachedOf(server, "gone"), rememberedOf(server, "gone"); requests.Load() != before+1 || held != 0 || len(remembered) != 0 {
-					t.Errorf("%s: after %d requests the collector has %d cached results and the failures %v remembered, want nothing after one request", where, requests.Load()-before, held, remembered)
+				if held, remembered := cachedOf(server, "gone"), rememberedOf(server, "gone"); target.Requests() != before+1 || held != 0 || len(remembered) != 0 {
+					t.Errorf("%s: after %d requests the collector has %d cached results and the failures %v remembered, want nothing after one request", where, target.Requests()-before, held, remembered)
 				}
 			}
 		}
@@ -281,7 +264,7 @@ func TestAStaticScrapeOfACollectorNoLongerInForceLeavesNothingUnderItsName(t *te
 		server, manager := newCacheTestServer(t, kept, gone)
 		manager.SetTargets("", &model.StaticTargetFile{Targets: []model.StaticTarget{static}})
 		reloadTo(t, server, gone)
-		failing.Store(fails)
+		setFailing(target, fails)
 		cfg, _, generation := server.inForce()
 		server.scrapeTargetSince(context.Background(), cfg, generation, static)
 		wantHeld, wantRemembered := 1, 0
@@ -404,7 +387,7 @@ func writesOf(server *Server) string {
 func TestACollectorThatStaysCachesAndLogsAsItDidThroughReloads(t *testing.T) {
 	tier.Slow(t)
 	testutil.CaptureLogs(t)
-	target, _, failing := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	kept, gone, added := windowCollector("kept", "ttl"), windowCollector("gone", "ttl"), windowCollector("added", "ttl")
 	steps := []string{"probe", "failed probe", "remove", "add", "held", "held failing"}
 	const length = 3
@@ -421,7 +404,7 @@ func TestACollectorThatStaysCachesAndLogsAsItDidThroughReloads(t *testing.T) {
 		for rest := sequence; len(taken) < length; rest /= len(steps) {
 			step := steps[rest%len(steps)]
 			taken = append(taken, step)
-			failing.Store(strings.Contains(step, "fail"))
+			setFailing(target, strings.Contains(step, "fail"))
 			switch step {
 			case "probe", "failed probe":
 				probeOnce(t, reloaded, probePath("kept", target.URL, ""), nil)
@@ -452,4 +435,14 @@ func TestACollectorThatStaysCachesAndLogsAsItDidThroughReloads(t *testing.T) {
 			}
 		}
 	}
+}
+
+// setFailing makes target answer 500 and "down", or what it was made to
+// answer.
+func setFailing(target *testutil.Switch, on bool) {
+	if on {
+		target.Fail(http.StatusInternalServerError, "down")
+		return
+	}
+	target.Recover()
 }

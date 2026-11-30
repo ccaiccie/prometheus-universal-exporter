@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -104,17 +103,7 @@ func TestDerivedSeriesOnTheProbeResponse(t *testing.T) {
 // once the operand is a gauge again and the entry makes its series.
 func TestADerivedEntryFailureIsLoggedAndRecovers(t *testing.T) {
 	out := testutil.CaptureLogs(t)
-	var histogram atomic.Bool
-	histogram.Store(true)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		if histogram.Load() {
-			_, _ = w.Write([]byte("# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"+Inf\"} 1\nlatency_seconds_sum 1\nlatency_seconds_count 1\n"))
-			return
-		}
-		_, _ = w.Write([]byte("# TYPE latency_seconds gauge\nlatency_seconds 2\n"))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain; version=0.0.4", "# TYPE latency_seconds histogram\nlatency_seconds_bucket{le=\"+Inf\"} 1\nlatency_seconds_sum 1\nlatency_seconds_count 1\n")
 	path := testutil.WriteFile(t, "config.yaml", "collectors:\n  - name: node\n    request:\n      type: http\n    transform:\n      type: prometheus\n    derived:\n      - name: latency_twice\n        sum: [latency_seconds, latency_seconds]\n")
 	cfg, err := config.Load(path)
 	if err != nil {
@@ -123,7 +112,7 @@ func TestADerivedEntryFailureIsLoggedAndRecovers(t *testing.T) {
 	server := NewServer(config.NewManager(cfg, path, slog.Default()), "python3", slog.Default())
 	probe(t, server, target.URL, "node")
 	probe(t, server, target.URL, "node")
-	histogram.Store(false)
+	target.Answer(http.StatusOK, "# TYPE latency_seconds gauge\nlatency_seconds 2\n")
 	if body := probe(t, server, target.URL, "node").Body.String(); !strings.Contains(body, "latency_twice 4\n") {
 		t.Fatalf("the recovered entry:\n%s", body)
 	}

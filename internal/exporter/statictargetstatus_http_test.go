@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,23 +24,12 @@ import (
 func statusTargets(t *testing.T) *Server {
 	t.Helper()
 	up := testutil.Serving(t, "text/plain", "value=42\n")
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "nope", http.StatusInternalServerError)
-	}))
-	t.Cleanup(down.Close)
+	down := testutil.Failing(t, http.StatusInternalServerError, "nope")
 	// The hostile target answers with a page whose value cannot be read,
 	// which its collector fails on, quoting the page.
 	hostile := testutil.Serving(t, "text/plain", "value=<script>alert(1)</script>\n")
 	dead := newDeadTarget(t)
-	var flakyDown atomic.Bool
-	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if flakyDown.Load() {
-			http.Error(w, "down", http.StatusInternalServerError)
-			return
-		}
-		_, _ = w.Write([]byte("value=7\n"))
-	}))
-	t.Cleanup(flaky.Close)
+	flaky := testutil.SwitchTarget(t, http.StatusOK, "", "value=7\n")
 	strict := testutil.Collector("strict", "text")
 	strict.Metrics[0].ErrorMode = "fail"
 	strict.Metrics[0].Expression = `value=(.+)`
@@ -83,7 +71,7 @@ func statusTargets(t *testing.T) *Server {
 	// The flaky target's result is in the cache; once it is out of date
 	// and the target is down, the scrape serves it stale.
 	ageEntries(server, time.Second)
-	flakyDown.Store(true)
+	flaky.Fail(http.StatusInternalServerError, "down")
 	scrape("stale")
 	return server
 }
@@ -397,10 +385,7 @@ func checkedTargets(t *testing.T, cfg *model.Config, targets ...model.StaticTarg
 // targets endpoint between, the page shows it not yet scraped, with no
 // failures and no error, and not the last scrape of the one removed.
 func TestATargetBroughtBackIsNotYetScraped(t *testing.T) {
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "nope", http.StatusInternalServerError)
-	}))
-	t.Cleanup(down.Close)
+	down := testutil.Failing(t, http.StatusInternalServerError, "nope")
 	up := testutil.Serving(t, "text/plain", "value=1\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	broken := model.StaticTarget{Name: "broken", Collector: "text", Target: down.URL}

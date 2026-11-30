@@ -55,13 +55,7 @@ var errorStageCases = []errorStageCase{
 
 func errorStageTarget(t *testing.T, tc errorStageCase) *httptest.Server {
 	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		w.WriteHeader(tc.status)
-		_, _ = w.Write([]byte(tc.body))
-	}))
-	t.Cleanup(target.Close)
-	return target
+	return testutil.Target(t, tc.status, "text/plain", tc.body)
 }
 
 // A static target follows the collector's error_handling as a probe does:

@@ -5,9 +5,7 @@ package exporter
 import (
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -124,15 +122,8 @@ func TestProbeNamesTheMissingParameter(t *testing.T) {
 
 // Through probes: a target down for many probes logs once, and its recovery.
 func TestAFailingTargetLogsOnceAndItsRecovery(t *testing.T) {
-	var up atomic.Bool
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if !up.Load() {
-			http.Error(w, "down", http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	defer target.Close()
+	target := testutil.SwitchTarget(t, http.StatusOK, "", "value=1\n")
+	target.Fail(http.StatusServiceUnavailable, "down")
 	server := verboseServer(t, false, testutil.Collector("web", "text"))
 	logs := testutil.CaptureLogs(t)
 	server.logger = slog.Default()
@@ -144,7 +135,7 @@ func TestAFailingTargetLogsOnceAndItsRecovery(t *testing.T) {
 	if got := strings.Count(logs.String(), `"msg":"probe failed"`); got != 1 {
 		t.Fatalf("4 identical failures logged %d lines:\n%s", got, logs.String())
 	}
-	up.Store(true)
+	target.Recover()
 	probeOnce(t, server, "/probe?collector=web&target="+target.URL, nil)
 	if !strings.Contains(logs.String(), `"msg":"probe recovered"`) || !strings.Contains(logs.String(), `"failures":4`) || !strings.Contains(logs.String(), `"stage":"http_status"`) {
 		t.Fatalf("recovery not logged:\n%s", logs.String())
@@ -157,15 +148,8 @@ func TestAFailingTargetLogsOnceAndItsRecovery(t *testing.T) {
 
 // A static target that keeps failing logs once, and its recovery.
 func TestAFailingStaticTargetLogsOnce(t *testing.T) {
-	var up atomic.Bool
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if !up.Load() {
-			http.Error(w, "down", http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	defer target.Close()
+	target := testutil.SwitchTarget(t, http.StatusOK, "", "value=1\n")
+	target.Fail(http.StatusServiceUnavailable, "down")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	server := newStaticServer(t, cfg, &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "api", Collector: "text", Target: target.URL}}})
 	logs := testutil.CaptureLogs(t)
@@ -176,7 +160,7 @@ func TestAFailingStaticTargetLogsOnce(t *testing.T) {
 	if got := strings.Count(logs.String(), `"msg":"static target scrape failed"`); got != 1 {
 		t.Fatalf("3 identical failures logged %d lines:\n%s", got, logs.String())
 	}
-	up.Store(true)
+	target.Recover()
 	server.scrapeStaticTargets(t.Context(), 0)
 	if !strings.Contains(logs.String(), `"msg":"static target recovered","target":"api"`) || !strings.Contains(logs.String(), `"failures":3`) {
 		t.Fatalf("recovery not logged:\n%s", logs.String())

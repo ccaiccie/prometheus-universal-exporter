@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -506,34 +505,6 @@ func (r *reloadable) reloadTo(document string) {
 	}
 }
 
-// slowFirstTarget is a target that answers value=42 at once, except to the
-// first request it gets, which waits until release is called. arrived has a
-// value for every request that reached it.
-func slowFirstTarget(t *testing.T) (target *httptest.Server, arrived <-chan struct{}, release func()) {
-	t.Helper()
-	var first atomic.Bool
-	var once sync.Once
-	held, reached := make(chan struct{}), make(chan struct{}, 16)
-	release = func() { once.Do(func() { close(held) }) }
-	target = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wait := first.CompareAndSwap(false, true)
-		reached <- struct{}{}
-		if wait {
-			select {
-			case <-held:
-			case <-r.Context().Done():
-				return
-			}
-		}
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	t.Cleanup(func() {
-		release()
-		target.Close()
-	})
-	return target, reached, release
-}
-
 // strictlyRead fails the test unless every answer is one a strict parser
 // reads: by the rules the tests keep, and by the strict reference parser,
 // prometheus_client's, where there is one.
@@ -562,7 +533,8 @@ func strictlyRead(t *testing.T, answers ...string) {
 // before the collector is back or after it was probed again.
 func TestATripEndingAfterItsCollectorWasRemovedIsNotCountedInTheOneBroughtBack(t *testing.T) {
 	for _, endsLate := range []bool{false, true} {
-		target, arrived, release := slowFirstTarget(t)
+		heldTarget := testutil.HeldTarget(t, "", "value=42\n", testutil.HoldFirst)
+		target, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 		r := newReloadable(t, createdDocument(true, "kept", "gone"), "")
 		read := func() (string, map[string]int64) {
 			_, body := answerOf(t, r.server, "/self-metrics", prometheus2Accept)
@@ -651,7 +623,8 @@ func TestARequestsCreatedNeverMovesEarlier(t *testing.T) {
 		{"dropped, and the early probe ends first", true, false},
 		{"dropped, and probed again before the early probe ends", true, true},
 	} {
-		target, arrived, release := slowFirstTarget(t)
+		heldTarget := testutil.HeldTarget(t, "", "value=42\n", testutil.HoldFirst)
+		target, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 		r := newReloadable(t, createdDocument(true, "kept"), "")
 		var mu sync.Mutex
 		now := time.Unix(1_700_000_000, 0)

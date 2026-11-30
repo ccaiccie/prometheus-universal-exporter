@@ -7,7 +7,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -298,10 +297,7 @@ func TestAFailingSourceLeavesTheRest(t *testing.T) {
 // error of a URL refused at load.
 func TestAnHTTPSDFailureMasksTheURLsToken(t *testing.T) {
 	const secret = "SEKRET-sd-token"
-	sd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "down", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(sd.Close)
+	sd := testutil.Failing(t, http.StatusServiceUnavailable, "down")
 	probes := `probe_jobs:
   - name: websites
     collector: demo

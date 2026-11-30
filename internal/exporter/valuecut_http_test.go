@@ -43,7 +43,7 @@ collectors:
 // and one that starts otherwise is a new failure.
 func TestALongValueFailsTheProbeInAShortErrorThatIsWhole(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target, body := testutil.ChangingTarget(t, "text/plain", "")
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", valueCutCollectors))
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestALongValueFailsTheProbeInAShortErrorThatIsWhole(t *testing.T) {
 		scrape := func(token string, after int) map[string]any {
 			t.Helper()
 			response, said := tc.body(token, after), tc.said(token, after)
-			body.Store(&response)
+			target.Answer(http.StatusOK, response)
 			logs.Reset()
 			answer := probeOnce(t, server, probePath(collector, target.URL, ""), nil)
 			logged := logs.Len()

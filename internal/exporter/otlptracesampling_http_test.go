@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // The sampling rules of otlp.traces end to end: the traces kept by the
@@ -26,7 +27,7 @@ const sampledCaller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 // by a ratio of 1, its spans carrying ot=th:0; and the root of each says
 // why. One whose caller did not sample it, at a ratio of 0, is not kept.
 func TestTracesKeptByTheCallerAndTheRatioSayWhy(t *testing.T) {
-	fast := tracedTarget(t, 0, http.StatusOK)
+	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
 	probe := "/probe?collector=text&target=" + url.QueryEscape(fast.URL)
 	receiver := newLogReceiver(t)
 	server := tracesServer(t, receiver, time.Hour, func(c *model.Config) {
@@ -78,7 +79,7 @@ func TestTracesKeptByTheCallerAndTheRatioSayWhy(t *testing.T) {
 // as over the rate, and a second later as many go again. The status page
 // shows the rules in force and the traces by why, as the JSON does.
 func TestTheRateCapDropsKeptTracesOverIt(t *testing.T) {
-	slow := tracedTarget(t, 2*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 2*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	probe := "/probe?collector=text&target=" + url.QueryEscape(slow.URL)
 	receiver := newLogReceiver(t)
 	server := tracesServer(t, receiver, time.Millisecond, func(c *model.Config) {
@@ -131,7 +132,7 @@ func TestTheRateCapDropsKeptTracesOverIt(t *testing.T) {
 // A trace the queue has no room for is counted as dropped for the queue,
 // as a whole trace, beside its spans.
 func TestATraceWithNoRoomIsCountedAsATrace(t *testing.T) {
-	slow := tracedTarget(t, 2*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 2*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	probe := "/probe?collector=text&target=" + url.QueryEscape(slow.URL)
 	receiver := newLogReceiver(t)
 	server := tracesServer(t, receiver, time.Millisecond, func(c *model.Config) { c.OTLP.Traces.MaxPendingSpans = 8 }, nil)
@@ -147,7 +148,7 @@ func TestATraceWithNoRoomIsCountedAsATrace(t *testing.T) {
 // before them: its root says no sampling.reason, and no span has a
 // traceState, whatever max_per_second says.
 func TestWithoutSamplingRulesTheTraceIsAsBefore(t *testing.T) {
-	slow := tracedTarget(t, 2*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 2*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	probe := "/probe?collector=text&target=" + url.QueryEscape(slow.URL)
 	for _, perSecond := range []int{0, 100} {
 		receiver := newLogReceiver(t)
@@ -167,7 +168,7 @@ func TestWithoutSamplingRulesTheTraceIsAsBefore(t *testing.T) {
 // ratio's randomness and threshold, or why none would, and that the rate
 // cap is not taken by a run.
 func TestTheOTLPTabSaysWhichRuleWouldKeepTheRun(t *testing.T) {
-	fast := tracedTarget(t, 0, http.StatusOK)
+	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
 	for _, test := range []struct {
 		ratio    float64
 		perSec   int

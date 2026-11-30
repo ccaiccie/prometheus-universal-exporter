@@ -664,15 +664,7 @@ func TestAnUnsetTimeoutIsCutToTheRefreshInterval(t *testing.T) {
 
 	// An http_sd source asked every second, its timeout left out, gives up
 	// on an answer that takes longer.
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-time.After(3 * time.Second):
-		case <-r.Context().Done():
-			return
-		}
-		_, _ = w.Write([]byte(`[{"targets":["a:1"]}]`))
-	}))
-	defer server.Close()
+	server := testutil.SlowTarget(t, 3*time.Second, http.StatusOK, "", `[{"targets":["a:1"]}]`)
 	a, s := testSource(t, DiscoveryConfig{HTTPSD: &HTTPSDConfig{URL: server.URL + "/sd", RefreshInterval: model.Duration(time.Second)}}, 3)
 	start := time.Now()
 	if a.refreshSource(context.Background(), s) || s.failures != 1 {

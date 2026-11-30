@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -600,15 +599,7 @@ func TestAReloadedCollectorShowsOnTheEndpointPromptly(t *testing.T) {
 // or cut short by a shutdown — leaves the last result standing.
 func TestAFailedScrapeLeavesOnlyTheHealthSeries(t *testing.T) {
 	for _, stale := range []bool{false, true} {
-		var down atomic.Bool
-		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			if down.Load() {
-				http.Error(w, "down", http.StatusInternalServerError)
-				return
-			}
-			_, _ = w.Write([]byte("value=1\n"))
-		}))
-		t.Cleanup(target.Close)
+		target := testutil.SwitchTarget(t, http.StatusOK, "", "value=1\n")
 		collector := testutil.Collector("text", "text")
 		if stale {
 			collector.Cache.StaleIfError = model.Duration(time.Hour)
@@ -621,7 +612,7 @@ func TestAFailedScrapeLeavesOnlyTheHealthSeries(t *testing.T) {
 		if !strings.Contains(body, `demo_value{static_target="app"} 1`) || !strings.Contains(body, "http_exporter_target_up{") {
 			t.Fatalf("stale_if_error %t, after a good scrape:\n%s", stale, body)
 		}
-		down.Store(true)
+		target.Fail(http.StatusInternalServerError, "down")
 		server.scrapeStaticTargets(t.Context(), 0)
 		body = getStaticTargets(t, server, "/static-targets")
 		if !strings.Contains(body, `http_exporter_target_up{collector="text",static_target="app",target="`+target.URL+`"} 0`) ||
@@ -654,7 +645,7 @@ func TestAScrapeUsesTheConfigurationItsTargetWasReadWith(t *testing.T) {
 	hook := func(name string) { waiting <- name }
 	slotWaitHook.Store(&hook)
 	t.Cleanup(func() { slotWaitHook.Store(nil) })
-	held, hits, release := holdingTarget(t, 0)
+	held := testutil.HeldTarget(t, "text/plain", "value=1\n", testutil.HoldAfter(0))
 	names := soonScraped(t, time.Minute, 2)
 	dir := t.TempDir()
 	configPath, targetsPath := filepath.Join(dir, "config.yaml"), filepath.Join(dir, "targets.yaml")
@@ -704,7 +695,7 @@ func TestAScrapeUsesTheConfigurationItsTargetWasReadWith(t *testing.T) {
 		<-done
 	})
 	// One scrape holds the only slot, at the target; the other waits for it.
-	testutil.WaitFor(t, "a scrape to take the only slot", func() bool { return hits.Load() >= 1 })
+	testutil.WaitFor(t, "a scrape to take the only slot", func() bool { return held.Requests() >= 1 })
 	for begun := map[string]bool{}; len(begun) < 2; {
 		select {
 		case name := <-waiting:
@@ -717,13 +708,13 @@ func TestAScrapeUsesTheConfigurationItsTargetWasReadWith(t *testing.T) {
 	if err := manager.Reload(config.ReloadTriggerHTTP); err != nil {
 		t.Fatal(err)
 	}
-	close(release)
+	held.Release()
 	testutil.WaitFor(t, "the renamed collector's targets to be scraped again", func() bool {
 		return strings.Count(getStaticTargets(t, server, "/static-targets"), `http_exporter_target_up{collector="after"`) == 2
 	})
 	// Both scrapes begun before the reload reached the target, and both
 	// targets were scraped again after it.
-	if got := hits.Load(); got != 4 {
+	if got := held.Requests(); got != 4 {
 		t.Errorf("the target was asked %d times, want 4: each target before the reload and after it", got)
 	}
 	if text := logs.String(); strings.Contains(text, "unknown collector") {
