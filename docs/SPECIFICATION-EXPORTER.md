@@ -1231,6 +1231,9 @@ in `http_exporter_chain_requests_total`,
 `http_exporter_chain_step_duration_seconds`. The debug report, the debug
 page and the status page MUST show the chain step by step, the page as a
 workflow diagram in which each state has its word as well as its colour.
+The status page MUST show each chained collector's last trip that was not a
+debug run, and say whether a static target's scrape, naming it, or a probe
+made it, with its target as the log shows it.
 
 ##### Rate limiting
 

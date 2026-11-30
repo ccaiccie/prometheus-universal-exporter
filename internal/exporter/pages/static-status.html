@@ -270,11 +270,11 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 
 {{- if .Chains}}
 <h2 id="chains">Chained collectors</h2>
-<p>The last trip of each collector with <code>request.then</code>, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached.</p>
+<p>The last trip of each collector with <code>request.then</code>, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone.</p>
 {{- range .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
 <h3><a href="{{$.CollectorsLink}}#collector-{{.Collector}}">{{.Collector}}</a></h3>
-<p class="muted">{{if .At}}last trip {{template "at" .At}}, {{.Age}} ago; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip{{else}}no trip yet{{end}}</p>
+<p class="muted">{{if .At}}last trip {{template "at" .At}}, {{.Age}} ago, {{if .StaticTarget}}a scrape of the static target <strong>{{.StaticTarget}}</strong>{{else}}a probe{{end}}{{if .Target}} of {{.Target}}{{end}}; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip{{else}}no trip yet{{end}}</p>
 {{.Diagram}}
 </section>
 {{- end}}
@@ -282,7 +282,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 
 <h2>Recent probes</h2>
 {{- if .ProbeKeys}}
-<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first.</p>
+<p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the debug page's runs are not listed.</p>
 <div class="scroll">
 <table>
 <thead><tr><th>Probe</th><th>Last probe</th><th>Result</th><th>Recent</th><th>Last error</th></tr></thead>
@@ -300,7 +300,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </table>
 </div>
 {{- else}}
-<p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed.</p>
+<p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed. Debug probes (<code>debug=true</code>) and the debug page's runs are not listed: each is shown in its own report.</p>
 {{- end}}
 
 <h2 id="otlp">OTLP export</h2>

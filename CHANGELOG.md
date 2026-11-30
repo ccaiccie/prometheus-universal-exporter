@@ -24,6 +24,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- The [status page](docs/ENDPOINTS.md#status-page)'s chained collectors say
+  what made each one's last trip: a scrape of a static target, named, or a
+  probe, with its target. Its *Recent probes* say that debug probes and the
+  debug page's runs are not listed, where an empty section looked as if
+  they had been lost.
 - An opt-in `kafka` request type reads a Kafka cluster over Kafka's own
   protocol: its brokers, topics, partitions and offsets, and each consumer
   group's state, members and lag, logging in with PLAIN, SCRAM or

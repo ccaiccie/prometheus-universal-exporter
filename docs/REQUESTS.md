@@ -2843,7 +2843,10 @@ per step, with the values each read; a value marked `secret` shows as
 per step, with arrows between them. A step that went through is green; one
 that failed or timed out is red, with its error inside; a fan-out is a
 stacked block, amber when its failed items were skipped; a step not reached
-is grey and dashed. Each block also says its state in words. On the debug
+is grey and dashed. Each block also says its state in words. The status
+page draws each chained collector's last trip, and says what made it: a
+scrape of a static target, which it names, or a probe, with the target. A
+debug run's trip is in its own report alone. On the debug
 page, each block links to its step's details: its request, status and
 time, the values it read, then its answer as the *Response* panel shows
 one, its headers, a blank line and the start of its body; a fan-out lists
