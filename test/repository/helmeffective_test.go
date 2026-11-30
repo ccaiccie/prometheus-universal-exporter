@@ -1217,8 +1217,8 @@ var helmCheckMutations = []struct {
 		[]string{".github/workflows/ci.yml:34: the job test: the job has an `if`", "\tif: github.event_name == 'workflow_dispatch'"},
 	},
 	{
-		"the chart filter of the workflow no longer names the chart", "ci.yml",
-		"            chart:\n              - 'charts/**'\n", "            chart:\n              - 'chart/**'\n",
+		"the step the chart steps run by no longer passes the chart output on", "ci.yml",
+		"          OUTPUTS: go chart exporter allocator\n", "          OUTPUTS: go exporter allocator\n",
 		[]string{".github/workflows/ci.yml:", "no step before it with the id `changes` sets that for a change under charts/**"},
 	},
 	{

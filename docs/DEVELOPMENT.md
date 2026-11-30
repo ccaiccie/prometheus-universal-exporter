@@ -2130,8 +2130,9 @@ every Go version that the workflows request, and the one that the Dockerfile
 pins, satisfies the go directive, so `go test ./...` catches the mismatch
 instead of the next red build.
 
-**Changed paths.** GitHub Actions uses changed-path detection
-(`.github/workflows/ci.yml`).
+**Changed paths.** GitHub Actions uses changed-path detection. Every job of
+`.github/workflows/ci.yml` runs `dorny/paths-filter` with the one filter in
+`.github/ci-filters.yml`, which the repository tests read too.
 
 - The checks of the whole repository (formatting, lint, gopls, vet and build,
   also with each request type on its own, and the repository's own tests,
@@ -2148,7 +2149,7 @@ instead of the next red build.
   repository, from its root, and fails for a file that no pattern of the
   `go` output matches: a file that those tests read, whose change alone
   skipped them, would be merged unchecked. When it fails, add the file to the
-  `go` output in every job.
+  `go` output of `.github/ci-filters.yml`.
 - Under the same output, `build` builds the code for `darwin` on `amd64` and
   `arm64`, linking both commands, because the release builds archives for
   macOS from it. `image` builds the image from the `Dockerfile` with
@@ -2162,10 +2163,10 @@ instead of the next red build.
   it.
 - A tag push runs everything. The filter compares a tag with its merge base
   on `main`, which for a tag on `main`'s newest commit finds no change, so
-  the steps run under the outputs of the step `changes` after the filter:
-  all true on a tag push, and the filter's own otherwise
-  (`TestATagPushRunsEveryStepOfCI` runs that step's script). A step reads
-  those outputs, never the filter's own.
+  the steps run under the outputs of the step `changes` after the filter,
+  which runs `tools/ci-changes.sh`: all true on a tag push, and the filter's
+  own otherwise (`TestATagPushRunsEveryStepOfCI` runs that step). A step
+  reads those outputs, never the filter's own.
 
 **Sides.** The tests of the packages themselves are split into two sides,
 each run only when something that it depends on changed.
@@ -2180,7 +2181,7 @@ each run only when something that it depends on changed.
   built from (`go list -deps -test`); the files outside those that its tests
   open (the exporter's tests read `examples/`, `configs/`, `testdata/`,
   `charts/`, `docs/`, the README and the `Dockerfile`); and what CI runs them
-  with (`go.mod`, `go.sum`, `ci.yml`, the scripts, and for the exporter
+  with (`go.mod`, `go.sum`, `ci.yml`, its filter, the scripts, and for the exporter
   `test/python/`).
 - A change to only `internal/allocator` runs the allocator's tests and the
   repository checks, not the exporter's. A change to only
@@ -2194,7 +2195,7 @@ each run only when something that it depends on changed.
   and the `go` output does not (the setup steps run under `go`), and for a
   package tested by no side or by both. When it fails for a new package or a
   new file that a test reads, add its directory or the file to the side's
-  list in every job.
+  list in `.github/ci-filters.yml`.
 
 **Jobs.** CI runs its jobs side by side, so it takes about as long as its
 longest job:

@@ -28,7 +28,7 @@ import (
 
 // CI runs the target allocator's tests when its filter output, allocator,
 // names a change, and the exporter's when exporter does. The two lists are
-// written out in ci.yml, so a package one side comes to import, or a file its
+// written out in .github/ci-filters.yml, so a package one side comes to import, or a file its
 // tests come to open, would be left out of its list without anybody noticing:
 // a change to it would then merge with that side's tests never run. These
 // tests work out what each side needs and hold the lists to it.
@@ -39,34 +39,52 @@ var ciSides = []string{"allocator", "exporter"}
 
 // ciSideRuns are the files outside any package each side's run needs beside
 // those its packages are built from and their tests open: the module files,
-// the workflow that runs the tests and the script listing the packages, and
+// the workflow that runs the tests, its filter, the script that sets the
+// outputs the steps run by and the one listing the packages, and
 // for the exporter the script of the request types' tags its matrix job runs
 // and what its Python tests run with, the Python version the Dockerfile
 // names and the modules test/python pins.
 var ciSideRuns = map[string][]string{
-	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", "tools/ci-packages.sh"},
+	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile, "tools/ci-changes.sh", "tools/ci-packages.sh"},
 	"exporter": {
-		"go.mod", "go.sum", ".github/workflows/ci.yml", "tools/ci-packages.sh",
-		"tools/request-type-tags.sh", "Dockerfile", "test/python/requirements.txt",
+		"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile, "tools/ci-changes.sh",
+		"tools/ci-packages.sh", "tools/request-type-tags.sh", "Dockerfile", "test/python/requirements.txt",
 	},
 }
 
+// ciFilterFile is the changed-path filter every job of ci.yml names, which
+// tools/ci-changes.sh then gives the job's steps.
+const ciFilterFile = ".github/ci-filters.yml"
+
+// pathFilters reads the filters of a paths-filter step, each output with its
+// patterns. The step must name ciFilterFile rather than write them out, so
+// the jobs and these tests share one list.
+func pathFilters(t *testing.T, with any) map[string][]string {
+	t.Helper()
+	named, _ := with.(map[string]any)["filters"].(string)
+	if named != ciFilterFile {
+		t.Fatalf("a changed-path filter of ci.yml has the filters %q rather than the file %s", named, ciFilterFile)
+	}
+	text, err := os.ReadFile(ciFilterFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var filters map[string][]string
+	if err := yaml.Unmarshal(text, &filters); err != nil {
+		t.Fatalf("%s is no mapping of outputs to patterns: %v", ciFilterFile, err)
+	}
+	return filters
+}
+
 // ciFilters reads the changed-path filter of ci.yml's job test, each output
-// with its patterns. The other jobs carry the same filter, which
+// with its patterns. The other jobs carry the same filter step, which
 // TestTheGoJobsOfCIStartWithTheSetupOfTest keeps so.
 func ciFilters(t *testing.T) map[string][]string {
 	t.Helper()
 	for _, step := range workflowSteps(t, ".github/workflows/ci.yml")["test"] {
-		if uses, _ := step["uses"].(string); !strings.HasPrefix(uses, "dorny/paths-filter@") {
-			continue
+		if uses, _ := step["uses"].(string); strings.HasPrefix(uses, "dorny/paths-filter@") {
+			return pathFilters(t, step["with"])
 		}
-		with, _ := step["with"].(map[string]any)
-		text, _ := with["filters"].(string)
-		var filters map[string][]string
-		if err := yaml.Unmarshal([]byte(text), &filters); err != nil {
-			t.Fatalf("ci.yml's changed-path filter is no mapping of outputs to patterns: %v", err)
-		}
-		return filters
 	}
 	t.Fatal("ci.yml's job test has no changed-path filter")
 	return nil
@@ -320,12 +338,12 @@ func sideFilterProblems(side string, patterns []string, needed map[string]bool) 
 	sort.Strings(files)
 	for _, file := range files {
 		if !matchesAny(patterns, file) {
-			problems = append(problems, "ci.yml's "+side+" filter matches no pattern for "+file+", which the "+side+"'s tests need: a change to it would merge without them run")
+			problems = append(problems, "the "+side+" filter matches no pattern for "+file+", which the "+side+"'s tests need: a change to it would merge without them run")
 		}
 	}
 	for _, pattern := range patterns {
 		if !slices.ContainsFunc(files, func(file string) bool { return filterMatch(pattern, file) }) {
-			problems = append(problems, "ci.yml's "+side+" filter has the pattern "+pattern+", which matches no file the "+side+"'s tests need")
+			problems = append(problems, "the "+side+" filter has the pattern "+pattern+", which matches no file the "+side+"'s tests need")
 		}
 	}
 	return problems
@@ -348,7 +366,7 @@ func TestEachSideOfCIRunsWhenAFileItsTestsNeedChanges(t *testing.T) {
 	for _, side := range ciSides {
 		patterns, ok := filters[side]
 		if !ok {
-			t.Errorf("ci.yml's changed-path filter has no %s output", side)
+			t.Errorf("the changed-path filter has no %s output", side)
 			continue
 		}
 		for _, problem := range sideFilterProblems(side, patterns, needed[side]) {
@@ -356,7 +374,7 @@ func TestEachSideOfCIRunsWhenAFileItsTestsNeedChanges(t *testing.T) {
 		}
 		for _, file := range files {
 			if matchesAny(patterns, file) && !matchesAny(filters["go"], file) {
-				t.Errorf("ci.yml's %s filter matches %s and its go filter does not, so the setup steps a change to it needs would not run", side, file)
+				t.Errorf("the %s filter matches %s and the go filter does not, so the setup steps a change to it needs would not run", side, file)
 			}
 		}
 	}
@@ -378,7 +396,7 @@ func TestAFilterMissingOrPastWhatItsSideNeedsIsNoticed(t *testing.T) {
 	}
 	patterns := ciFilters(t)["allocator"]
 	if problems := sideFilterProblems("allocator", patterns, needed["allocator"]); len(problems) != 0 {
-		t.Fatalf("the allocator's filter as ci.yml has it was found wrong: %q", problems)
+		t.Fatalf("the allocator's filter as it is was found wrong: %q", problems)
 	}
 	for _, c := range []struct{ name, remove, add, want string }{
 		{"a directory its tests import left out", "internal/config/**", "", "matches no pattern for internal/config/config.go"},
@@ -480,8 +498,9 @@ var stepOutputCondition = regexp.MustCompile(`steps\.changes\.outputs\.([A-Za-z0
 // The steps of ci.yml are part of what each filter output guards: a pull
 // request that changes only the helm steps, or only the go steps, must run
 // them. So every output a step of a ci.yml job runs under matches ci.yml
-// itself; the chart filter once listed only the chart and the files it
-// renders, and a change to its steps alone skipped them.
+// itself, the filter and the script that set the outputs; the chart filter
+// once listed only the chart and the files it renders, and a change to its
+// steps alone skipped them.
 func TestEveryFilterACIStepRunsUnderMatchesCIItself(t *testing.T) {
 	const workflow = ".github/workflows/ci.yml"
 	filters := ciFilters(t)
@@ -505,8 +524,10 @@ func TestEveryFilterACIStepRunsUnderMatchesCIItself(t *testing.T) {
 			t.Errorf("a step of ci.yml runs under steps.changes.outputs.%s, which its changed-path filter does not define", output)
 			continue
 		}
-		if !matchesAny(patterns, workflow) {
-			t.Errorf("ci.yml's %s filter does not match %s, so a change to the steps it runs alone would skip them", output, workflow)
+		for _, file := range []string{workflow, ciFilterFile, "tools/ci-changes.sh"} {
+			if !matchesAny(patterns, file) {
+				t.Errorf("the %s filter does not match %s, so a change to what decides its steps alone would skip them", output, file)
+			}
 		}
 	}
 }
@@ -598,7 +619,7 @@ func TestTheGoFilterMatchesEveryFileTheRepositoryTestsRead(t *testing.T) {
 	}
 	patterns := ciFilters(t)["go"]
 	for _, file := range goFilterMisses(patterns, read) {
-		t.Errorf("ci.yml's go filter matches no pattern for %s, which test/repository reads: a change to it alone would merge with the Go suite skipped", file)
+		t.Errorf("the go filter matches no pattern for %s, which test/repository reads: a change to it alone would merge with the Go suite skipped", file)
 	}
 	// And the check tells a filter that lost a pattern apart.
 	without := slices.DeleteFunc(slices.Clone(patterns), func(pattern string) bool { return filterMatch(pattern, "LICENSE") })
