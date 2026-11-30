@@ -5,10 +5,8 @@ package exporter
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,33 +14,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-// holdingTarget answers value=<n> to its first answers requests, then holds every
-// later one until release is closed. hits counts the requests.
-func holdingTarget(t *testing.T, answers int64) (server *httptest.Server, hits *atomic.Int64, release chan struct{}) {
-	t.Helper()
-	hits, release = &atomic.Int64{}, make(chan struct{})
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if hits.Add(1) > answers {
-			select {
-			case <-release:
-			case <-r.Context().Done():
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=1\n"))
-	}))
-	t.Cleanup(func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-		server.Close()
-	})
-	return server, hits, release
-}
 
 // loopServer runs the scrape loop over targets, which are not validated so
 // their intervals may be short, and returns the server, a function that
@@ -107,23 +78,23 @@ func targetUp(server *Server, name string) (float64, bool) {
 // first scrape is due at once (soonScraped). At 300ms a test that gets no
 // CPU for 200ms lets the scrape go when its interval has ended it.
 func TestAStoppingLoopFinishesTheScrapesInFlight(t *testing.T) {
-	target, hits, release := holdingTarget(t, 0)
+	target := testutil.HeldTarget(t, "text/plain", "value=1\n", testutil.HoldAfter(0))
 	name := soonScraped(t, time.Minute, 1)[0]
 	server, stop, done := loopServer(t, 0, model.StaticTarget{Name: name, Collector: "text", Target: target.URL, Interval: model.Duration(time.Minute)})
-	testutil.WaitFor(t, "the scrape to reach the target", func() bool { return hits.Load() >= 1 })
+	testutil.WaitFor(t, "the scrape to reach the target", func() bool { return target.Requests() >= 1 })
 	stop()
 	select {
 	case <-done:
 		t.Fatal("the loop returned with a scrape in flight")
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(release)
+	target.Release()
 	<-done
 	if up, ok := targetUp(server, name); !ok || up != 1 {
 		t.Fatalf("the finished scrape published up=%v, %v; want 1", up, ok)
 	}
-	if hits.Load() != 1 {
-		t.Fatalf("the stopped loop started %d scrapes", hits.Load())
+	if target.Requests() != 1 {
+		t.Fatalf("the stopped loop started %d scrapes", target.Requests())
 	}
 }
 
@@ -139,7 +110,7 @@ func TestAStoppingLoopFinishesTheScrapesInFlight(t *testing.T) {
 // target that was down.
 func TestAbortedScrapesPublishNothing(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target, hits, _ := holdingTarget(t, 1)
+	target := testutil.HeldTarget(t, "text/plain", "value=1\n", testutil.HoldAfter(1))
 	name := soonScraped(t, time.Minute, 1)[0]
 	server := loopServerAtRest(t, 0, model.StaticTarget{Name: name, Collector: "text", Target: target.URL, Interval: model.Duration(time.Minute), ExportViaOTLP: true})
 	server.scrapeStaticTargets(t.Context(), 0)
@@ -147,7 +118,7 @@ func TestAbortedScrapesPublishNothing(t *testing.T) {
 		t.Fatalf("the first scrape published up=%v, %v", up, ok)
 	}
 	stop, done := startLoop(t, server)
-	testutil.WaitFor(t, "the loop's scrape to be held", func() bool { return hits.Load() >= 2 })
+	testutil.WaitFor(t, "the loop's scrape to be held", func() bool { return target.Requests() >= 2 })
 	stop()
 	server.AbortStaticScrapes()
 	select {
@@ -193,14 +164,14 @@ func TestAStoppingLoopDropsScrapesWaitingForASlot(t *testing.T) {
 	// would never return.
 	letGo := sync.OnceFunc(func() { close(slotTaken) })
 	defer letGo()
-	held, heldHits, release := holdingTarget(t, 0)
+	held := testutil.HeldTarget(t, "text/plain", "value=1\n", testutil.HoldAfter(0))
 	queued, queuedHits := countingTarget(func(*http.Request) string { return "value=1\n" })
 	defer queued.Close()
 	_, stop, done := loopServer(t, 1,
 		model.StaticTarget{Name: "held50", Collector: "text", Target: held.URL, Interval: model.Duration(time.Minute)},
 		model.StaticTarget{Name: "queued3", Collector: "text", Target: queued.URL, Interval: model.Duration(time.Minute)},
 	)
-	testutil.WaitFor(t, "the held scrape to take the only slot", func() bool { return heldHits.Load() >= 1 })
+	testutil.WaitFor(t, "the held scrape to take the only slot", func() bool { return held.Requests() >= 1 })
 	letGo()
 	for name := ""; name != "queued3"; {
 		select {
@@ -210,7 +181,7 @@ func TestAStoppingLoopDropsScrapesWaitingForASlot(t *testing.T) {
 		}
 	}
 	stop()
-	close(release)
+	held.Release()
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):

@@ -107,10 +107,7 @@ func TestAStatusAfterAnUntrustedRedirectSaysWhatWasNotSent(t *testing.T) {
 		t.Errorf("the listed host: answered %d %q, and was sent %q", got.Code, got.Body.String(), target.sentTo("/end"))
 	}
 	// The target's own status says nothing of redirects.
-	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "no", http.StatusUnauthorized)
-	}))
-	t.Cleanup(refusing.Close)
+	refusing := testutil.Failing(t, http.StatusUnauthorized, "no")
 	got := probeOnce(t, server, probePath("wary", refusing.URL, ""), nil)
 	if body := strings.TrimSpace(got.Body.String()); got.Code != http.StatusBadGateway || !strings.HasSuffix(body, "http_status failed: received HTTP status 401") {
 		t.Errorf("the target's own 401: answered %d %q", got.Code, body)

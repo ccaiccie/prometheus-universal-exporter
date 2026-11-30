@@ -144,29 +144,7 @@ func checkMetricRule(x *model.Collector, r *model.MetricRule, where string) erro
 			}
 		}
 	case x.Transform.Type == "xpath":
-		// xml is bound without being mapped, as XML binds it.
-		namespaces := boundNamespaces(x.Response.Namespaces)
-		if _, err := expr.CompileXPath(r.Expression, namespaces); err != nil {
-			fail(fmt.Errorf("%s XPath %q: %w", where, r.Expression, err))
-		}
-		for _, label := range expressionLabels(r) {
-			// An attribute read from the node by its name as written is
-			// not compiled (ownAttributeLabel, xpathLabelShape); anything
-			// else is XPath, with the collector's namespaces.
-			if xpathLabelReadByName(label.Expression, x.Decoder.Type, namespaces) {
-				continue
-			}
-			if _, err := expr.CompileXPath(label.Expression, namespaces); err != nil {
-				// A label only HTML reads, of a collector taken to read XML
-				// for its namespaces alone: the way out is not in the
-				// XPath error.
-				hint := ""
-				if x.Decoder.Type != "xml" && x.Decoder.Type != "html" && len(namespaces) > 0 && xpathLabelReadByName(label.Expression, "html", nil) {
-					hint = "; response.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
-				}
-				fail(fmt.Errorf("%s label %q XPath %q: %w%s", where, label.Name, label.Expression, err, hint))
-			}
-		}
+		checkXPathRule(x, r, where, fail)
 	case x.Transform.Type == "prometheus":
 		if pattern := r.Expression; pattern != "" {
 			fail(checkRulePattern(where, pattern))
@@ -176,6 +154,34 @@ func checkMetricRule(x *model.Collector, r *model.MetricRule, where string) erro
 		}
 	}
 	return model.JoinProblems(errs...)
+}
+
+// checkXPathRule compiles an xpath rule's expression and the labels the
+// XPath engine reads, with the collector's namespaces.
+func checkXPathRule(x *model.Collector, r *model.MetricRule, where string, fail func(error)) {
+	// xml is bound without being mapped, as XML binds it.
+	namespaces := boundNamespaces(x.Response.Namespaces)
+	if _, err := expr.CompileXPath(r.Expression, namespaces); err != nil {
+		fail(fmt.Errorf("%s XPath %q: %w", where, r.Expression, err))
+	}
+	for _, label := range expressionLabels(r) {
+		// An attribute read from the node by its name as written is
+		// not compiled (ownAttributeLabel, xpathLabelShape); anything
+		// else is XPath, with the collector's namespaces.
+		if xpathLabelReadByName(label.Expression, x.Decoder.Type, namespaces) {
+			continue
+		}
+		if _, err := expr.CompileXPath(label.Expression, namespaces); err != nil {
+			// A label only HTML reads, of a collector taken to read XML
+			// for its namespaces alone: the way out is not in the
+			// XPath error.
+			hint := ""
+			if x.Decoder.Type != "xml" && x.Decoder.Type != "html" && len(namespaces) > 0 && xpathLabelReadByName(label.Expression, "html", nil) {
+				hint = "; response.namespaces is set, so the labels are checked as those of an XML document: if the target answers HTML, where this label is an attribute's name as written, set decoder.type to html"
+			}
+			fail(fmt.Errorf("%s label %q XPath %q: %w%s", where, label.Name, label.Expression, err, hint))
+		}
+	}
 }
 
 // xpathLabelReadByName reports whether a label of an xpath collector is an

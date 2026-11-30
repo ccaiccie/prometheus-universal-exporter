@@ -152,12 +152,12 @@ ones above them in this list:
 | `internal/discovery` | What the target allocator and the exporter's static target file share of discovering targets: the `dns_sd` source, which both run, and the names, targets and labels a `discovered_targets` entry makes of what a source found. The exporter's reading and running of an entry is in `internal/config` (`staticdiscovery.go`, `staticdiscoveryrun.go`). |
 | `internal/decode` | Decoders for every response format, the Prometheus text parser, and charset conversion. The `protobuf` decoder's descriptors are read in `internal/fetch/grpc` (`protobufdecoder.go`), with the `grpc` type's, which registers the decoder with `internal/fetch`. |
 | `internal/transform` | The transforms and metric rules, each transform in a file of its own (`jq.go`, `regex.go`, `xpath.go`, `css.go`, `csv.go`, `prometheus.go`) beside what they share (`transform.go`), the Python worker pool and the worker itself, a Python program (`pythonworker.py`) the binary embeds and runs with `python3 -c`, the states scripts keep between runs (`pythonstate.go`), the checks run on rules and scripts at load, and the metric lint (`lint.go`), the advice on the series a collector makes that `--dry-run` and the debug report give. |
-| `internal/config` | Loading, validating and reloading the configuration, collector and target files, and their JSON Schemas. |
+| `internal/config` | Loading, validating and reloading the configuration, collector and target files, and their JSON Schemas. A file for each concern: reading and loading a document (`load.go`); checking a collector (`config.go`), its metric rules (`rulechecks.go`) and the `otlp` section (`otlpchecks.go`); the `Manager` that holds what is in force and watches the files (`manager.go`), and its reloads (`reload.go`). |
 | `internal/allocclient` | The exporter's side of the target allocator in allocator mode (`--allocator.url`): the heartbeats to every instance of the allocator, the long poll for its bundle, and the cache directory a bundle is written into, checked in and put in force by swapping one symbolic link, for the configuration manager to reload ([Target allocator](ALLOCATOR.md)). |
 | `internal/pagekit` | What the HTML pages of the exporter and of the target allocator share, so they look and behave alike: the stylesheet with its light and dark colours, the theme picker and the head script that applies the theme kept, the logo as the browser-tab icon (`logo.svg`, a copy of `docs/logo.svg`), the pages' Content-Security-Policy, the refresh controls of a page that refreshes itself, and how a page writes a duration (`1m`, not `1m0s`). The stylesheets, scripts and theme picker are files of their own under `pages/`, which the package embeds, as the exporter's and the allocator's pages are. |
-| `internal/exporter` | The HTTP server and the one pipeline probes and static targets share (`pipeline.go`): cache, shared probes, limits, self-metrics, readiness, static targets and OTLP export. Its pages' HTML is in `pages/`, embedded (`pages.go`), each placing what the pages share, written once in Go, by its name, `@@name@@` (`pagekit.Fill`). |
+| `internal/exporter` | The HTTP server and the one pipeline probes and static targets share (`pipeline.go`): cache, shared probes, limits, self-metrics, readiness, static targets and OTLP export. The OTLP metrics export is in files by concern: the OTLP/JSON model and the resource (`otlp.go`), the conversion of a series' points (`otlpconvert.go`) and of names that clash (`otlpclashes.go`), the queue of points waiting (`otlpqueue.go`), the export loop (`otlpexport.go`), its delivery in requests (`otlpdeliver.go`) and its status (`otlpstatus.go`). Its pages' HTML is in `pages/`, embedded (`pages.go`), each placing what the pages share, written once in Go, by its name, `@@name@@` (`pagekit.Fill`). |
 | `internal/allocator` | The target allocator, whose command line is `cmd/pue-allocator`: its input files and the probe targets file, the member list from heartbeats, allocation and handover, bundles, service discovery and its HTTP API, its status page's HTML and stylesheet in `pages/`, embedded as the exporter's are. Its time goes through a `Clock`, so its tests move a clock of their own by hand ([Target allocator](ALLOCATOR.md)). |
-| `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them the HTTP targets that answer every request alike (`Serving`, `Target`, `CountedTarget`, `ChangingTarget`, closed when the test ends), and `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
+| `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them the HTTP targets, each closed when the test ends: those that answer every request alike (`Serving`, `Target`, `Failing`, `HeaderTarget`, `TLSServing`, `SlowTarget`, `CountedTarget`), one whose answer the test changes (`SwitchTarget`), and one that holds requests until the test releases them (`HeldTarget`), and `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
 | `internal/grpctest` | An in-process gRPC server for the `grpc` type's tests, with a queue service compiled from `.proto` sources at run time, reflection and TLS; imported only by tests, so no build links it. |
 | `internal/sqltest` | A stand-in database for the `sql` type's tests: a `database/sql/driver` that answers each statement with the rows the test gave it, holds a query until its context ends, fails pings or connections, and records the transactions begun and how, the statements run before the query, the values bound and the connections opened and closed. It imports `database/sql/driver` alone, and the exporter reaches it through the type's own pools (`fetch.UseSQLTestDriver`). |
 | `internal/kubetest` | A stand-in Kubernetes API server for the tests of `internal/kubeapi` and of the `kubernetes` type: an HTTPS server answering a listing of the objects a test gave it a page at a time, as the limit asks, with continue tokens, refusing a request without the token of its service account directory with `401`, answering `403` and `404` as the API server does, slow to answer when told to, and recording the requests; it writes the service account directory and sets the environment of a pod. It imports nothing but the standard library. |
@@ -1985,9 +1985,19 @@ stable Go, so the pinned linter must be a release that supports that Go
 minor, here a patch) outruns it.
 
 In addition to the standard linters, it enables `bodyclose`, `errorlint`,
-`gocritic`, `gosec`, `misspell`, `nilerr`, `noctx`, `perfsprint`, `revive`,
-`unconvert` and `usestdlibvars`. The repository is gofmt-clean, and CI fails
-on unformatted sources instead of rewriting them.
+`gocognit`, `gocritic`, `gocyclo`, `gosec`, `misspell`, `nestif`, `nilerr`,
+`noctx`, `perfsprint`, `revive`, `unconvert` and `usestdlibvars`. The
+repository is gofmt-clean, and CI fails on unformatted sources instead of
+rewriting them.
+
+The complexity linters hold every function outside the tests to a
+cyclomatic complexity of at most 40 (`gocyclo`), a cognitive complexity of
+at most 80 (`gocognit`) and nested `if` blocks of a complexity under 12
+(`nestif`). A function that goes past one is split, each part a function
+with a name and comment of its own, rather than the limit raised. Likewise
+no Go file of the code, tests, `testdata` and `third_party` aside, is over
+2,000 lines (`TestNoGoFileOfTheCodeIsTooLong`): one that grows past it is
+split into files by concern within its package.
 
 Of gocritic's checks that are off by default, one is on: `rangeValCopy`, from
 1,024 bytes. A collector's definition (`model.Collector`) is 1,224 bytes, and
@@ -2130,8 +2140,9 @@ every Go version that the workflows request, and the one that the Dockerfile
 pins, satisfies the go directive, so `go test ./...` catches the mismatch
 instead of the next red build.
 
-**Changed paths.** GitHub Actions uses changed-path detection
-(`.github/workflows/ci.yml`).
+**Changed paths.** GitHub Actions uses changed-path detection. Every job of
+`.github/workflows/ci.yml` runs `dorny/paths-filter` with the one filter in
+`.github/ci-filters.yml`, which the repository tests read too.
 
 - The checks of the whole repository (formatting, lint, gopls, vet and build,
   also with each request type on its own, and the repository's own tests,
@@ -2148,7 +2159,7 @@ instead of the next red build.
   repository, from its root, and fails for a file that no pattern of the
   `go` output matches: a file that those tests read, whose change alone
   skipped them, would be merged unchecked. When it fails, add the file to the
-  `go` output in every job.
+  `go` output of `.github/ci-filters.yml`.
 - Under the same output, `build` builds the code for `darwin` on `amd64` and
   `arm64`, linking both commands, because the release builds archives for
   macOS from it. `image` builds the image from the `Dockerfile` with
@@ -2162,10 +2173,10 @@ instead of the next red build.
   it.
 - A tag push runs everything. The filter compares a tag with its merge base
   on `main`, which for a tag on `main`'s newest commit finds no change, so
-  the steps run under the outputs of the step `changes` after the filter:
-  all true on a tag push, and the filter's own otherwise
-  (`TestATagPushRunsEveryStepOfCI` runs that step's script). A step reads
-  those outputs, never the filter's own.
+  the steps run under the outputs of the step `changes` after the filter,
+  which runs `tools/ci-changes.sh`: all true on a tag push, and the filter's
+  own otherwise (`TestATagPushRunsEveryStepOfCI` runs that step). A step
+  reads those outputs, never the filter's own.
 
 **Sides.** The tests of the packages themselves are split into two sides,
 each run only when something that it depends on changed.
@@ -2180,7 +2191,7 @@ each run only when something that it depends on changed.
   built from (`go list -deps -test`); the files outside those that its tests
   open (the exporter's tests read `examples/`, `configs/`, `testdata/`,
   `charts/`, `docs/`, the README and the `Dockerfile`); and what CI runs them
-  with (`go.mod`, `go.sum`, `ci.yml`, the scripts, and for the exporter
+  with (`go.mod`, `go.sum`, `ci.yml`, its filter, the scripts, and for the exporter
   `test/python/`).
 - A change to only `internal/allocator` runs the allocator's tests and the
   repository checks, not the exporter's. A change to only
@@ -2194,7 +2205,7 @@ each run only when something that it depends on changed.
   and the `go` output does not (the setup steps run under `go`), and for a
   package tested by no side or by both. When it fails for a new package or a
   new file that a test reads, add its directory or the file to the side's
-  list in every job.
+  list in `.github/ci-filters.yml`.
 
 **Jobs.** CI runs its jobs side by side, so it takes about as long as its
 longest job:

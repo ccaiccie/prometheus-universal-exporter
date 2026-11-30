@@ -36,8 +36,7 @@ import (
 // credential file that cannot be read, and no slot of the collector's
 // max_concurrent_probes within the scrape's time.
 func TestALateScrapeWritesNothingToTheFailureLogWhereverItFails(t *testing.T) {
-	target, _, failing := failableTarget(t)
-	body := func(text string) *string { return &text }
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	static := func(collector, address string) model.StaticTarget {
 		return model.StaticTarget{Name: "one", Collector: collector, Target: address, Interval: model.Duration(time.Minute)}
 	}
@@ -46,32 +45,32 @@ func TestALateScrapeWritesNothingToTheFailureLogWhereverItFails(t *testing.T) {
 	carriesOn.ErrorHandling.OnFetchError = model.ErrorPolicyLog
 	checkLateSite(t, lateSite{
 		name: "a stage carried on under error_handling log", collector: carriesOn, static: static("carries_on", target.URL),
-		fail: func(*lateScrape) { failing.Store(true) }, mend: func(*lateScrape) { failing.Store(false) },
+		fail: func(*lateScrape) { target.Fail(http.StatusInternalServerError, "down") }, mend: func(*lateScrape) { target.Recover() },
 		stage: "http_status", failure: "static target stage failed; continuing", recovery: "static target recovered",
 	})
 
-	document, held := testutil.ChangingTarget(t, "text/plain; version=0.0.4", "")
+	document := testutil.SwitchTarget(t, http.StatusOK, "text/plain; version=0.0.4", "")
 	checkLateSite(t, lateSite{
 		name: "a metric rule under error_mode log", collector: modeCollector("rules", model.ErrorModeLog), static: static("rules", document.URL),
-		fail: func(*lateScrape) { held.Store(body(`{"up":1}`)) }, mend: func(*lateScrape) { held.Store(body(`{"up":1,"latency":0.5}`)) },
+		fail: func(*lateScrape) { document.Answer(http.StatusOK, `{"up":1}`) }, mend: func(*lateScrape) { document.Answer(http.StatusOK, `{"up":1,"latency":0.5}`) },
 		stage: "metric", failure: "metric extraction failed", recovery: "metric extraction recovered",
 	})
 
-	text, said := testutil.ChangingTarget(t, "text/plain; version=0.0.4", "")
+	text := testutil.SwitchTarget(t, http.StatusOK, "text/plain; version=0.0.4", "")
 	checkLateSite(t, lateSite{
 		name: "label values that are not valid UTF-8", collector: regexCollector("repaired"), static: static("repaired", text.URL),
-		fail: func(*lateScrape) { said.Store(body("v=1 caf\xe9\n")) }, mend: func(*lateScrape) { said.Store(body("v=1 cafe\n")) },
+		fail: func(*lateScrape) { text.Answer(http.StatusOK, "v=1 caf\xe9\n") }, mend: func(*lateScrape) { text.Answer(http.StatusOK, "v=1 cafe\n") },
 		stage: "utf8", failure: "label values or help text were not valid UTF-8", recovery: "output is valid UTF-8 again",
 	})
 
-	exposition, written := testutil.ChangingTarget(t, "text/plain; version=0.0.4", "")
+	exposition := testutil.SwitchTarget(t, http.StatusOK, "text/plain; version=0.0.4", "")
 	checkLateSite(t, lateSite{
 		name: "sample lines the prometheus decoder leaves out", collector: passthrough("left_out", "", ""), static: static("left_out", exposition.URL),
-		fail: func(*lateScrape) { written.Store(body(micrometerTimer(true))) }, mend: func(*lateScrape) { written.Store(body(micrometerTimer(false))) },
+		fail: func(*lateScrape) { exposition.Answer(http.StatusOK, micrometerTimer(true)) }, mend: func(*lateScrape) { exposition.Answer(http.StatusOK, micrometerTimer(false)) },
 		stage: "decode", failure: "sample lines left out", recovery: "every sample line is part of its family again",
 	})
 
-	failing.Store(false)
+	target.Recover()
 	token := filepath.Join(t.TempDir(), "token")
 	withToken := static("credential", target.URL)
 	withToken.Request.BearerTokenFile = token
@@ -133,15 +132,15 @@ func TestALateProbeWritesNothingToTheFailureLogWhereOnlyAProbeDoes(t *testing.T)
 
 	t.Run("rejected for max_concurrent_probes", func(t *testing.T) {
 		logs := testutil.CaptureLogs(t)
-		target, requests, _ := failableTarget(t)
+		target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 		limited := testutil.Collector("limited", "text")
 		limited.MaxConcurrentProbes = 1
 		server, goOn := late(t, limited, target.URL)
 		if full := server.trips.tryAcquire("limited", 1); full != nil {
 			t.Fatal(full.message)
 		}
-		if outcome := goOn(); outcome.code != http.StatusServiceUnavailable || requests.Load() != 0 {
-			t.Fatalf("the late probe was answered %d after %d requests, want 503 and none: %s", outcome.code, requests.Load(), outcome.body)
+		if outcome := goOn(); outcome.code != http.StatusServiceUnavailable || target.Requests() != 0 {
+			t.Fatalf("the late probe was answered %d after %d requests, want 503 and none: %s", outcome.code, target.Requests(), outcome.body)
 		}
 		if remembered := rememberedOf(server, "limited"); len(remembered) != 0 || strings.Contains(logs.String(), "probe rejected") {
 			t.Errorf("the rejection of a probe of a stay that ended is remembered as %v, or logged above debug level:\n%s", remembered, logs)
@@ -154,14 +153,14 @@ func TestALateProbeWritesNothingToTheFailureLogWhereOnlyAProbeDoes(t *testing.T)
 
 	t.Run("answered with a stale result", func(t *testing.T) {
 		logs := testutil.CaptureLogs(t)
-		target, _, failing := failableTarget(t)
+		target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 		server, goOn := late(t, windowCollector("stale", "stale_if_error"), target.URL)
 		// The collector in force has a result to fall back on, under the key
 		// the late probe has.
 		if first := probeOnce(t, server, probePath("stale", target.URL, ""), nil); first.Code != http.StatusOK {
 			t.Fatalf("the probe of the collector in force was answered %d: %s", first.Code, first.Body)
 		}
-		failing.Store(true)
+		target.Fail(http.StatusInternalServerError, "down")
 		if outcome := goOn(); outcome.code != http.StatusOK || !strings.Contains(outcome.body, "http_exporter_result_stale 1") {
 			t.Fatalf("the late probe was answered %d, want the stale result: %s", outcome.code, outcome.body)
 		}
@@ -176,15 +175,15 @@ func TestALateProbeWritesNothingToTheFailureLogWhereOnlyAProbeDoes(t *testing.T)
 
 	t.Run("answered with a fresh result again", func(t *testing.T) {
 		logs := testutil.CaptureLogs(t)
-		target, _, failing := failableTarget(t)
+		target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 		server, goOn := late(t, windowCollector("stale", "stale_if_error"), target.URL)
 		for _, fails := range []bool{false, true} {
-			failing.Store(fails)
+			setFailing(target, fails)
 			if got := probeOnce(t, server, probePath("stale", target.URL, ""), nil); got.Code != http.StatusOK {
 				t.Fatalf("the probe of the collector in force, its target failing %v, was answered %d: %s", fails, got.Code, got.Body)
 			}
 		}
-		failing.Store(false)
+		target.Recover()
 		if outcome := goOn(); outcome.code != http.StatusOK || !strings.Contains(outcome.body, "http_exporter_result_stale 0") {
 			t.Fatalf("the late probe was answered %d, want a fresh result: %s", outcome.code, outcome.body)
 		}
@@ -342,7 +341,7 @@ func TestAScrapeThatFindsNoSlotAfterItsCollectorWasRemovedIsNotRemembered(t *tes
 					waiter = name
 				}
 			}
-			held, heldHits, release := holdingTarget(t, 0)
+			held := testutil.HeldTarget(t, "text/plain", "value=1\n", testutil.HoldAfter(0))
 			queued, queuedHits := countingTarget(func(*http.Request) string { return "value=1\n" })
 			defer queued.Close()
 			// The scrape that will find no slot waits until the reload is
@@ -371,7 +370,7 @@ func TestAScrapeThatFindsNoSlotAfterItsCollectorWasRemovedIsNotRemembered(t *tes
 			r := newReloadable(t, testutil.CollectorsDocument("kept", "gone"), targets(true))
 			logs := loopLog(r.server)
 			stop := runLoop(t, r.server)
-			testutil.WaitFor(t, "the other scrape to take the only slot", func() bool { return heldHits.Load() >= 1 })
+			testutil.WaitFor(t, "the other scrape to take the only slot", func() bool { return held.Requests() >= 1 })
 			select {
 			case <-waiting:
 			case <-time.After(30 * time.Second):
@@ -384,7 +383,7 @@ func TestAScrapeThatFindsNoSlotAfterItsCollectorWasRemovedIsNotRemembered(t *tes
 			}
 			letGo()
 			testutil.WaitFor(t, "the scrape without a slot to give up", func() bool { return strings.Contains(logs.String(), `"superseded":true`) })
-			close(release)
+			held.Release()
 			stop()
 			text := logs.String()
 			if remembered := rememberedOf(r.server, "gone"); len(remembered) != 0 || !strings.Contains(text, `"level":"DEBUG","msg":"static target scrape skipped"`) || queuedHits.Load() != 0 {

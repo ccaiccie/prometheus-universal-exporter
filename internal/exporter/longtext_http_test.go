@@ -4,7 +4,6 @@ package exporter
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -21,10 +20,7 @@ import (
 func longErrorServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	long := testutil.Serving(t, "text/plain", "value=<script>alert(1)</script>"+strings.Repeat(" and more of the page", 20)+"\n")
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "nope", http.StatusInternalServerError)
-	}))
-	t.Cleanup(down.Close)
+	down := testutil.Failing(t, http.StatusInternalServerError, "nope")
 	strict := testutil.Collector("strict", "text")
 	strict.Metrics[0].ErrorMode = "fail"
 	strict.Metrics[0].Expression = `value=(.+)`

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,14 +14,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
-
-// labelNameTarget is a target that answers every request with the body
-// body holds, as Prometheus text exposition.
-func labelNameTarget(t *testing.T) (string, *atomic.Pointer[string]) {
-	t.Helper()
-	target, body := testutil.ChangingTarget(t, "text/plain", "")
-	return target.URL, body
-}
 
 // A label name the target writes longer than limits.max_label_name_length,
 // 200 bytes by default, fails the scrape at validation, as a metric name over
@@ -33,7 +24,8 @@ func labelNameTarget(t *testing.T) (string, *atomic.Pointer[string]) {
 // does not carry such a scrape on, for a label name as for a metric name. A
 // name at the limit passes, and one over the default passes a raised limit.
 func TestALabelNameOverItsLimitFailsTheScrape(t *testing.T) {
-	address, body := labelNameTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "")
+	address := target.URL
 	over := "l" + strings.Repeat("a", alloctest.UnlessRaced(1<<20, 1<<16))
 	// The name as the failure quotes it, a value of the answer, which a
 	// probe's caller is not told (answeredAs).
@@ -56,7 +48,7 @@ func TestALabelNameOverItsLimitFailsTheScrape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, logs := errorLengthServer(t, test.collector)
-			body.Store(&test.body)
+			target.Answer(http.StatusOK, test.body)
 			got := probeOnce(t, server, probePath("c", address, ""), nil)
 			if answered := answeredAs(test.want, test.quoted); got.Code != http.StatusBadGateway || !strings.Contains(got.Body.String(), answered) {
 				t.Fatalf("answered %d %.600q, want 502 with %.600q", got.Code, got.Body, answered)
@@ -77,7 +69,7 @@ func TestALabelNameOverItsLimitFailsTheScrape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, _ := errorLengthServer(t, test.collector)
-			body.Store(&test.body)
+			target.Answer(http.StatusOK, test.body)
 			if got := probeOnce(t, server, probePath("c", address, ""), nil); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "m") {
 				t.Fatalf("answered %d %.600q", got.Code, got.Body)
 			}
@@ -90,7 +82,8 @@ func TestALabelNameOverItsLimitFailsTheScrape(t *testing.T) {
 // families, labels, histograms and summaries, at the default limit, the
 // limit at the longest name, and one far over it.
 func TestAScrapeWithinTheLabelNameLimitAnswersAsWithoutIt(t *testing.T) {
-	address, body := labelNameTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "")
+	address := target.URL
 	answers := []string{
 		"# HELP up Up.\n# TYPE up gauge\nup 1\n",
 		"m{a=\"1\",b=\"2\"} 1\nm{a=\"2\",b=\"2\"} 2\nn{" + strings.Repeat("k", 200) + "=\"v\"} 3\n",
@@ -103,7 +96,7 @@ func TestAScrapeWithinTheLabelNameLimitAnswersAsWithoutIt(t *testing.T) {
 	for _, limits := range []string{"", ", limits: {max_label_name_length: 200}", ", limits: {max_label_name_length: 1000000}"} {
 		server, _ := errorLengthServer(t, passthrough+limits+"}")
 		for i := range answers {
-			body.Store(&answers[i])
+			target.Answer(http.StatusOK, answers[i])
 			got := probeOnce(t, server, probePath("c", address, ""), nil)
 			if got.Code != http.StatusOK {
 				t.Fatalf("answer %d with %q: %d %s", i, limits, got.Code, got.Body)
@@ -132,7 +125,8 @@ func TestAScrapeWithinTheLabelNameLimitAnswersAsWithoutIt(t *testing.T) {
 // own rule does, and so is a long transform.labels key renamed. The rules'
 // were refused at load, by the name as written, though their scrape passed.
 func TestALongLabelNameRenamedOrRemovedIsServed(t *testing.T) {
-	address, body := labelNameTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "")
+	address := target.URL
 	long := strings.Repeat("l", 201)
 	for name, test := range map[string]struct{ collector, body, want string }{
 		"a pass-through's label renamed": {`{name: c, request: {type: http}, decoder: {type: prometheus}, transform: {type: prometheus, rename_labels: {` + long + `: short}}}`,
@@ -146,7 +140,7 @@ func TestALongLabelNameRenamedOrRemovedIsServed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, _ := errorLengthServer(t, test.collector)
-			body.Store(&test.body)
+			target.Answer(http.StatusOK, test.body)
 			got := probeOnce(t, server, probePath("c", address, ""), nil)
 			if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), test.want+"\n") {
 				t.Fatalf("answered %d %.300q; want %q", got.Code, got.Body, test.want)

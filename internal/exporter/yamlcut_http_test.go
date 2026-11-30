@@ -28,7 +28,7 @@ import (
 // kilobyte the answer and the log are held to.
 func TestAYAMLKeyOfAnySizeFailsTheProbeInAShortError(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target, document := testutil.ChangingTarget(t, "application/yaml", "")
+	target := testutil.SwitchTarget(t, http.StatusOK, "application/yaml", "")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestAYAMLKeyOfAnySizeFailsTheProbeInAShortError(t *testing.T) {
 	scrape := func(from, count int) map[string]any {
 		t.Helper()
 		doc, said := keyed(from, count)
-		document.Store(&doc)
+		target.Answer(http.StatusOK, doc)
 		answer := probeOnce(t, server, probePath("document", target.URL, ""), nil)
 		logged := logs.Len()
 		lines := linesOf(t, logs, "probe failed")

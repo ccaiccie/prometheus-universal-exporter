@@ -16,7 +16,7 @@ import (
 // The configuration and the static target file are only valid together, so a
 // change that spans both — removing a collector and the target that uses it —
 // must reload as a whole, whichever file is written first and however the
-// reload is triggered (reloadtogether in config.go's apply).
+// reload is triggered (reloadtogether in reload.go's apply).
 
 const twoCollectors = "collectors:\n" +
 	"  - name: a\n    request:\n      type: http\n    transform:\n      type: regex\n    metrics:\n      - name: a_value\n        expression: 'value=(\\d+)'\n" +

@@ -547,16 +547,7 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 func (s *pop3Session) login(c *model.Collector, password, timestamp string, capabilities, sasl []string, known bool, hostPort string) (string, error) {
 	user, mechanism := c.Request.Username, c.Request.Auth
 	if mechanism == "" {
-		switch {
-		case !known || slices.Contains(capabilities, "USER"):
-			mechanism = pop3AuthUser
-		case slices.Contains(sasl, "PLAIN"):
-			mechanism = mailauth.AuthPlain
-		case slices.Contains(sasl, "LOGIN"):
-			mechanism = mailauth.AuthLogin
-		default:
-			mechanism = pop3AuthUser
-		}
+		mechanism = pop3DefaultAuth(capabilities, sasl, known)
 	}
 	// A line ends the command it is in: a name or a password with one
 	// would be two commands.
@@ -659,6 +650,19 @@ func (s *pop3Session) login(c *model.Collector, password, timestamp string, capa
 		return "", model.Errorf("the server %s refused %s for %s with %s %s", hostPort, how, user, answer.status(), model.Bare(answer.text))
 	}
 	return mechanism, nil
+}
+
+// pop3DefaultAuth is the mechanism login uses where request.auth names none.
+func pop3DefaultAuth(capabilities, sasl []string, known bool) string {
+	switch {
+	case !known || slices.Contains(capabilities, "USER"):
+		return pop3AuthUser
+	case slices.Contains(sasl, "PLAIN"):
+		return mailauth.AuthPlain
+	case slices.Contains(sasl, "LOGIN"):
+		return mailauth.AuthLogin
+	}
+	return pop3AuthUser
 }
 
 // pop3KeyRules is what the configuration schema says of a pop3 collector's

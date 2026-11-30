@@ -591,8 +591,7 @@ func ciChartBlocks(t *testing.T, workflow string) []helmBlock {
 	chartFilters := map[string]bool{}
 	for _, step := range job.Steps {
 		if strings.HasPrefix(step.Uses, "dorny/paths-filter@") && step.ID != "" {
-			var filters map[string][]string
-			_ = yaml.Unmarshal([]byte(step.With.Filters), &filters)
+			filters := filtersOf(t, step.With.Filters)
 			chartFilters[step.ID] = slices.Contains(filters["chart"], "charts/**")
 		}
 		if step.ID == "changes" {

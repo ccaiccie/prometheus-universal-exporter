@@ -26,12 +26,7 @@ import (
 func TestOTLPExportsDoNotFollowRedirects(t *testing.T) {
 	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect, http.StatusFound} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			var elsewhere atomic.Int32
-			other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				elsewhere.Add(1)
-				w.WriteHeader(http.StatusOK)
-			}))
-			t.Cleanup(other.Close)
+			other, elsewhere := testutil.CountedTarget(t, http.StatusOK, "", "")
 			var asked atomic.Int32
 			endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				asked.Add(1)

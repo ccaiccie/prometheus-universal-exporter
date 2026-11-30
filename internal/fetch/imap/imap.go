@@ -617,16 +617,8 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 			return nil, err
 		}
 		if own.Quota && slices.Contains(doc.Capabilities, "QUOTA") {
-			of := "INBOX"
-			if len(doc.Mailboxes) > 0 {
-				of = doc.Mailboxes[0].Name
-			}
-			answer, err := s.command("GETQUOTAROOT "+imapQuoted(imapEncodeName(of)), "")
-			if err != nil {
+			if doc.Quota, err = s.quota(doc.Mailboxes); err != nil {
 				return nil, err
-			}
-			if answer.status == "OK" {
-				doc.Quota = imapQuotas(answer.untagged)
 			}
 		}
 		if doc.Counts, err = s.counts(own.Counts, counts, doc.Capabilities); err != nil {
@@ -867,6 +859,24 @@ func (s *imapSession) mailboxes(named, capabilities []string, hostPort string) (
 		}
 	}
 	return out, nil
+}
+
+// quota asks GETQUOTAROOT of the first mailbox of those the document
+// lists, or of INBOX, and reads the quotas of the answer; a refusal leaves
+// none.
+func (s *imapSession) quota(mailboxes []imapMailbox) ([]imapQuota, error) {
+	of := "INBOX"
+	if len(mailboxes) > 0 {
+		of = mailboxes[0].Name
+	}
+	answer, err := s.command("GETQUOTAROOT "+imapQuoted(imapEncodeName(of)), "")
+	if err != nil {
+		return nil, err
+	}
+	if answer.status != "OK" {
+		return []imapQuota{}, nil
+	}
+	return imapQuotas(answer.untagged), nil
 }
 
 // counts answers each of request.counts. Its mailbox is opened read-only

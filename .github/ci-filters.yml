@@ -1,0 +1,136 @@
+# The changed-path filter of every job of .github/workflows/ci.yml: each
+# output is true when a file one of its patterns matches changed, and the
+# job runs its steps by them through tools/ci-changes.sh.
+go:
+  - '**/*.go'
+  # The pages a package embeds, which its build compiles in.
+  - 'internal/*/pages/**'
+  - 'go.mod'
+  - 'go.sum'
+  # Workflow validity is checked by a Go test, so a change to these
+  # files must still run the Go suite.
+  - '.github/workflows/**'
+  - '.github/ci-filters.yml'
+  # So is chart manifest separation, and that guard is worth least
+  # on exactly the changes that would break it.
+  - 'charts/**'
+  # The repository tests read these: the schemas are checked
+  # against what the code generates, the examples and configs
+  # must load, the README's flag table must match the flags, and
+  # the Dockerfile, Makefile and tools are checked too.
+  - 'configs/**'
+  - 'examples/**'
+  - 'testdata/**'
+  - 'docs/**'
+  - '*.md'
+  - 'Dockerfile'
+  - '.dockerignore'
+  - 'Makefile'
+  - 'tools/**'
+  # The copy of gojq the exporter is built from, which a test holds
+  # to upstream's checksums (third_party/gojq/PATCH.md).
+  - 'third_party/**'
+  - '.golangci.yml'
+  # The Python modules the tests use: a new version of the
+  # reference parser has to be run against the suite.
+  - 'test/python/**'
+  # And the other files test/repository reads: the update
+  # rules, the ignore files, the pre-commit hook, the licence
+  # the README's badge names and Artifact Hub's repository file.
+  # test/repository/cisides_test.go fails for a file those tests
+  # name that this list leaves out.
+  - '.github/dependabot.yml'
+  - '.gitignore'
+  - '.githooks/**'
+  - 'LICENSE'
+  - '.artifacthub-repo.yml'
+  # The pages' icon, which the pagekit package embeds: a copy
+  # of docs/logo.svg, which a test holds it to.
+  - 'internal/pagekit/logo.svg'
+  # The Python worker, which the transform package embeds.
+  - 'internal/transform/pythonworker.py'
+chart:
+  - 'charts/**'
+  # The chart steps render configs and testdata files.
+  - 'configs/**'
+  - 'testdata/chart/**'
+  # And CI runs them by these: a change to them alone must run
+  # them.
+  - '.github/workflows/ci.yml'
+  - '.github/ci-filters.yml'
+  - 'tools/ci-changes.sh'
+# Each side's tests run when a file they need changed: the
+# directories of the module's packages tools/ci-packages.sh lists
+# for that side and of every package of the module their tests
+# import, the files outside those directories the tests open, and
+# what CI runs them with. test/repository/cisides_test.go fails
+# for a file a side needs that its list leaves out, and for an
+# entry that covers none of them.
+exporter:
+  - '*.go'
+  - 'go.mod'
+  - 'go.sum'
+  - '.github/workflows/ci.yml'
+  - '.github/ci-filters.yml'
+  - 'tools/ci-changes.sh'
+  - 'tools/ci-packages.sh'
+  - 'tools/request-type-tags.sh'
+  - 'internal/allocapi/**'
+  - 'internal/allocclient/**'
+  - 'internal/config/**'
+  - 'internal/decode/**'
+  - 'internal/discovery/**'
+  - 'internal/exporter/**'
+  - 'internal/expr/**'
+  - 'third_party/gojq/**'
+  - 'internal/fetch/**'
+  - 'internal/requesttypes/**'
+  - 'internal/grpctest/**'
+  - 'internal/kubeapi/**'
+  - 'internal/kafkatest/**'
+  - 'internal/kubetest/**'
+  - 'internal/ldaptest/**'
+  - 'internal/model/**'
+  - 'internal/pagekit/**'
+  - 'internal/redistest/**'
+  - 'internal/sqltest/**'
+  - 'internal/sshtest/**'
+  - 'internal/testutil/**'
+  - 'internal/transform/**'
+  - 'tools/depupdate/**'
+  # The tests load the examples and configs, read the test data,
+  # the chart, the docs and the README, and run the Python of the
+  # Dockerfile with the modules test/python pins.
+  - 'charts/**'
+  - 'configs/**'
+  - 'docs/**'
+  - 'examples/**'
+  - 'testdata/**'
+  - 'README.md'
+  - 'Dockerfile'
+  - 'test/python/**'
+allocator:
+  - 'go.mod'
+  - 'go.sum'
+  - '.github/workflows/ci.yml'
+  - '.github/ci-filters.yml'
+  - 'tools/ci-changes.sh'
+  - 'tools/ci-packages.sh'
+  - 'cmd/pue-allocator/**'
+  - 'internal/allocapi/**'
+  - 'internal/allocator/**'
+  - 'internal/allocclient/**'
+  - 'internal/config/**'
+  - 'internal/decode/**'
+  - 'internal/discovery/**'
+  - 'internal/exporter/**'
+  - 'internal/expr/**'
+  - 'third_party/gojq/**'
+  - 'internal/fetch/**'
+  - 'internal/requesttypes/**'
+  - 'internal/kubeapi/**'
+  - 'internal/kubetest/**'
+  - 'internal/model/**'
+  - 'internal/pagekit/**'
+  - 'internal/testutil/**'
+  - 'internal/transform/**'

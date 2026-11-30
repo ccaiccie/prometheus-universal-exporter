@@ -1218,7 +1218,12 @@ var helmCheckMutations = []struct {
 	},
 	{
 		"the chart filter of the workflow no longer names the chart", "ci.yml",
-		"            chart:\n              - 'charts/**'\n", "            chart:\n              - 'chart/**'\n",
+		"          filters: .github/ci-filters.yml\n", "          filters: |\n            chart:\n              - 'chart/**'\n",
+		[]string{".github/workflows/ci.yml:", "no step before it with the id `changes` sets that for a change under charts/**"},
+	},
+	{
+		"the step the chart steps run by no longer passes the chart output on", "ci.yml",
+		"          OUTPUTS: go chart exporter allocator\n", "          OUTPUTS: go exporter allocator\n",
 		[]string{".github/workflows/ci.yml:", "no step before it with the id `changes` sets that for a change under charts/**"},
 	},
 	{

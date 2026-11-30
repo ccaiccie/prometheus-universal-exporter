@@ -40,10 +40,7 @@ func probeRows(t *testing.T, server *Server) map[string]probeStatusRow {
 // failing keys come first, and the summary counts them.
 func TestTheStatusPageShowsTheRecentProbes(t *testing.T) {
 	up := testutil.Serving(t, "text/plain", "value=42\n")
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "nope", http.StatusInternalServerError)
-	}))
-	t.Cleanup(down.Close)
+	down := testutil.Failing(t, http.StatusInternalServerError, "nope")
 	held := newHeldTarget(t)
 	dead := newDeadTarget(t)
 	flaky := newDeadTarget(t)
@@ -212,10 +209,7 @@ func TestTheRecentProbesAreBounded(t *testing.T) {
 // detector.
 func TestTheRecentProbesHoldLittleOfLongTargets(t *testing.T) {
 	tier.Slow(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "down", http.StatusInternalServerError)
-	}))
-	defer target.Close()
+	target := testutil.Failing(t, http.StatusInternalServerError, "down")
 	app := testutil.Collector("app", "text")
 	app.Request.Path = "/{{param_tenant}}"
 	server := modeServer(t, app)

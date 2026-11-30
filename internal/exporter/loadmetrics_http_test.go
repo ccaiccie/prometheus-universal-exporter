@@ -5,7 +5,6 @@ package exporter
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -13,18 +12,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-// slowTarget answers after delay, so a scrape or probe of it takes at least
-// that long.
-func slowTarget(t *testing.T, delay time.Duration) *httptest.Server {
-	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(delay)
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	t.Cleanup(target.Close)
-	return target
-}
 
 // Both load counters are in the default self-metrics, without verbose mode,
 // at 0 before anything was scraped or probed, and without a label: one
@@ -51,7 +38,7 @@ func TestLoadCountersAreDefaultSelfMetrics(t *testing.T) {
 // probes' counter; a second scrape adds its own.
 func TestStaticTargetScrapeSecondsAddUp(t *testing.T) {
 	const delay = 20 * time.Millisecond
-	target := slowTarget(t, delay)
+	target := testutil.SlowTarget(t, delay, http.StatusOK, "", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "slow", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -80,7 +67,7 @@ func TestStaticTargetScrapeSecondsAddUp(t *testing.T) {
 // its own, shorter time.
 func TestProbeSecondsAddUp(t *testing.T) {
 	const delay = 20 * time.Millisecond
-	target := slowTarget(t, delay)
+	target := testutil.SlowTarget(t, delay, http.StatusOK, "", "value=42\n")
 	c := testutil.Collector("text", "text")
 	c.Cache.TTL = model.Duration(time.Minute)
 	server := flightServer(t, c)

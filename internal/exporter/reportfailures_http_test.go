@@ -38,10 +38,7 @@ var elapsedRE = regexp.MustCompile(`(?m)^http_exporter_probe_elapsed_seconds ([0
 func TestReportFailuresAnswersAFailedProbeWithSeries(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	up := testutil.Serving(t, "text/plain", "value=42\n")
-	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "secret-body", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(unavailable.Close)
+	unavailable := testutil.Failing(t, http.StatusServiceUnavailable, "secret-body")
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
 	broken := testutil.Serving(t, "application/json", `{"secret-value": [`)

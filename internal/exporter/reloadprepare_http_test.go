@@ -121,7 +121,7 @@ func TestAReloadedConfigurationGoesInForceWithItsFingerprintsMade(t *testing.T) 
 // result cached for it and the one of the collector it changed by its
 // target.
 func TestAProbeBeforeAReloadIsFollowedEncodesNoCollector(t *testing.T) {
-	target, requests, _ := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	documents := []string{
 		cachedDocument("kept", "changed"),
 		strings.Replace(cachedDocument("kept", "changed"), "changed_value", "renamed_value", 1),
@@ -145,7 +145,7 @@ func TestAProbeBeforeAReloadIsFollowedEncodesNoCollector(t *testing.T) {
 		if w.manager.Get() == before.config || w.server.followed.Load() != before {
 			t.Fatalf("reload %d: where the reload is held, its configuration is not in force, or is followed already", reload)
 		}
-		whenInForce, asked := encoded.Load(), requests.Load()
+		whenInForce, asked := encoded.Load(), target.Requests()
 		// The two collectors of its configuration, and for the first reload
 		// the two the exporter started with as well, which it compares them
 		// with and nothing had asked for.
@@ -163,7 +163,7 @@ func TestAProbeBeforeAReloadIsFollowedEncodesNoCollector(t *testing.T) {
 		}
 		// The first reload's probes go to the target, nothing cached yet; at
 		// the second the collector kept is answered with its cached result.
-		if got, want := requests.Load()-asked, map[int]int64{1: 2, 2: 1}[reload]; got != want {
+		if got, want := target.Requests()-asked, map[int]int64{1: 2, 2: 1}[reload]; got != want {
 			t.Errorf("reload %d: the two probes made %d requests of the target, want %d", reload, got, want)
 		}
 		if got := encoded.Load() - whenInForce; got != 0 {
@@ -201,7 +201,7 @@ func TestAProbeBeforeAReloadIsFollowedEncodesNoCollector(t *testing.T) {
 // it and no definition encoded; after the reload the collector is answered
 // by its new definition, from its target.
 func TestAProbeIsAnsweredByTheFormerConfigurationWhileAReloadPrepares(t *testing.T) {
-	target, requests, _ := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	r := newReloadable(t, cachedDocument("kept", "changed"), "")
 	for _, name := range []string{"kept", "changed"} {
 		if outcome := probeOnce(t, r.server, probePath(name, target.URL, ""), nil); outcome.Code != http.StatusOK {
@@ -223,8 +223,8 @@ func TestAProbeIsAnsweredByTheFormerConfigurationWhileAReloadPrepares(t *testing
 			return
 		}
 		outcome := probeOnce(t, r.server, probePath("changed", target.URL, ""), nil)
-		if outcome.Code != http.StatusOK || !strings.Contains(outcome.Body.String(), "changed_value 42") || requests.Load() != 2 {
-			t.Errorf("the probe that came while the reload prepared was answered %d after %d requests of the target, want by the former definition, with the result cached after 2: %s", outcome.Code, requests.Load(), outcome.Body)
+		if outcome.Code != http.StatusOK || !strings.Contains(outcome.Body.String(), "changed_value 42") || target.Requests() != 2 {
+			t.Errorf("the probe that came while the reload prepared was answered %d after %d requests of the target, want by the former definition, with the result cached after 2: %s", outcome.Code, target.Requests(), outcome.Body)
 		}
 		whilePreparing.Store(encoded.Load() - 1)
 	}
@@ -240,8 +240,8 @@ func TestAProbeIsAnsweredByTheFormerConfigurationWhileAReloadPrepares(t *testing
 	if encoded.Load() != 2 {
 		t.Errorf("the reload encoded %d collectors' definitions, want 2, each collector of its configuration once", encoded.Load())
 	}
-	if outcome := probeOnce(t, r.server, probePath("changed", target.URL, ""), nil); outcome.Code != http.StatusOK || !strings.Contains(outcome.Body.String(), "renamed_value 42") || requests.Load() != 3 {
-		t.Errorf("the probe after the reload was answered %d after %d requests of the target, want by the new definition, from its target, the third request: %s", outcome.Code, requests.Load(), outcome.Body)
+	if outcome := probeOnce(t, r.server, probePath("changed", target.URL, ""), nil); outcome.Code != http.StatusOK || !strings.Contains(outcome.Body.String(), "renamed_value 42") || target.Requests() != 3 {
+		t.Errorf("the probe after the reload was answered %d after %d requests of the target, want by the new definition, from its target, the third request: %s", outcome.Code, target.Requests(), outcome.Body)
 	}
 }
 

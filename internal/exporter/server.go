@@ -118,7 +118,7 @@ type Server struct {
 	load loadCounters
 	// lifecycle enables POST /-/reload (lifecycle.go).
 	lifecycle bool
-	// otlp is how exports are going (otlp.go).
+	// otlp is how exports are going (otlpstatus.go).
 	otlp *otlpStatus
 	// otlpLogs is the tee the exporter's log goes through, nil unless the
 	// exporter set one (SetOTLPLogs), and otlpLogsLogger the logger beneath

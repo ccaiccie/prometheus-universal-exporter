@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // Each of the OTLP tab's three request bodies is headed Request body alone:
@@ -34,7 +35,7 @@ func TestTheOTLPTabsRequestBodiesAreHeadedRequestBody(t *testing.T) {
 // ExportTraceServiceRequest to the traces endpoint.
 func TestTheOTLPTabShowsTheRunsSpans(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := tracedTarget(t, 20*time.Millisecond, http.StatusOK)
+	slow := testutil.SlowTarget(t, 20*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	server := tracesServer(t, receiver, 5*time.Millisecond, nil, nil)
 	server.SetDebug(DebugFull)
 	page := getPage(t, server, debugPagePath)

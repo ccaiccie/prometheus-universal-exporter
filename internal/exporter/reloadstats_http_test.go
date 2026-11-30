@@ -223,7 +223,8 @@ func TestACollectorBroughtBackStartsFromZeroWhereverAProbeOfItWas(t *testing.T) 
 				old, goOn = probeAsync(context.Background(), r.server, probePath("gone", target.URL, ""), nil), resume
 				<-reached
 			case "waiting for its target":
-				target, arrived, release := slowFirstTarget(t)
+				heldTarget := testutil.HeldTarget(t, "", "value=42\n", testutil.HoldFirst)
+				target, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 				old, goOn = probeAsync(context.Background(), r.server, probePath("gone", target.URL, ""), nil), release
 				<-arrived
 			case "reading its target's answer":

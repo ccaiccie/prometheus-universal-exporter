@@ -335,7 +335,7 @@ func holdFirstFollowing(t *testing.T) (reached <-chan struct{}, resume func(), w
 // dropped, and the reload then finds its following made, one generation and
 // not two.
 func TestAProbeIsAnsweredWhileAReloadWorksOutItsFollowing(t *testing.T) {
-	target, requests, _ := failableTarget(t)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	r := newReloadable(t, cachedDocument("kept", "changed"), "")
 	for _, name := range []string{"kept", "changed"} {
 		if outcome := probeOnce(t, r.server, probePath(name, target.URL, ""), nil); outcome.Code != http.StatusOK {
@@ -355,8 +355,8 @@ func TestAProbeIsAnsweredWhileAReloadWorksOutItsFollowing(t *testing.T) {
 		t.Fatal("the reload holds the statistics lock where it has worked out its following and not yet made it")
 	}
 	r.server.statsMu.Unlock()
-	if outcome := probeOnce(t, r.server, probePath("changed", target.URL, ""), nil); outcome.Code != http.StatusOK || !strings.Contains(outcome.Body.String(), "renamed_value 42") || requests.Load() != 3 {
-		t.Fatalf("the probe that came while the reload worked out its following was answered %d after %d requests, want by the new definition, from its target, the third request: %s", outcome.Code, requests.Load(), outcome.Body)
+	if outcome := probeOnce(t, r.server, probePath("changed", target.URL, ""), nil); outcome.Code != http.StatusOK || !strings.Contains(outcome.Body.String(), "renamed_value 42") || target.Requests() != 3 {
+		t.Fatalf("the probe that came while the reload worked out its following was answered %d after %d requests, want by the new definition, from its target, the third request: %s", outcome.Code, target.Requests(), outcome.Body)
 	}
 	followed := r.server.followed.Load()
 	if followed.config != r.manager.Get() || followed.generation != before.generation+1 || followed.defined["kept"] != before.defined["kept"] || followed.defined["changed"] != followed.generation {

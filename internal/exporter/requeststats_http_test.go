@@ -243,16 +243,7 @@ func TestPerCollectorTotalsMatchTheSumOfItsRequests(t *testing.T) {
 // sum and that probe.
 func TestAProbeItsCallerAbandonedStartsNoTrackedRequest(t *testing.T) {
 	for _, coalesce := range []bool{true, false} {
-		entered, release := make(chan struct{}, 4), make(chan struct{})
-		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			entered <- struct{}{}
-			select {
-			case <-release:
-			case <-r.Context().Done():
-				return
-			}
-			_, _ = w.Write([]byte("value=1\n"))
-		}))
+		target := testutil.HeldTarget(t, "", "value=1\n", testutil.HoldAll)
 		c := testutil.Collector("text", "text")
 		c.Coalesce = &coalesce
 		server := verboseServer(t, true, c)
@@ -269,7 +260,7 @@ func TestAProbeItsCallerAbandonedStartsNoTrackedRequest(t *testing.T) {
 				_ = resp.Body.Close()
 			}
 		}()
-		<-entered
+		<-target.Arrived
 		leave()
 		<-gone
 		testutil.WaitFor(t, "the abandoned trip to end", func() bool {
@@ -282,7 +273,7 @@ func TestAProbeItsCallerAbandonedStartsNoTrackedRequest(t *testing.T) {
 		}
 
 		// The same probe, waited for, is tracked from then on.
-		close(release)
+		target.Release()
 		resp, err := http.Get(probe)
 		if err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("coalesce %v: the probe waited for: %v %v", coalesce, resp, err)
@@ -299,10 +290,7 @@ func TestAProbeItsCallerAbandonedStartsNoTrackedRequest(t *testing.T) {
 }
 
 func TestVerboseRequestMetricsRecordFailures(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-	}))
-	defer target.Close()
+	target := testutil.Failing(t, http.StatusServiceUnavailable, "unavailable")
 	server := verboseServer(t, true, testutil.Collector("failing", "text"))
 
 	if response := probeOnce(t, server, "/probe?target="+target.URL+"&collector=failing", nil); response.Code != http.StatusBadGateway {

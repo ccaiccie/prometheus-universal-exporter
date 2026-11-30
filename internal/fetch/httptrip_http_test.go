@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -65,8 +67,7 @@ func TestTimingsAreOfTheAnsweredRequest(t *testing.T) {
 		t.Errorf("a target by name: %+v", named)
 	}
 
-	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer secure.Close()
+	secure := testutil.TLSServing(t, "", "ok")
 	insecure := httpCollector(t, func(c *model.Collector) {
 		c.Request.TLS.InsecureSkipVerify = true
 		c.Request.FollowRedirects = true
@@ -228,8 +229,7 @@ func TestTheURLIsWhereTheRedirectsLed(t *testing.T) {
 // trace although no rule of the collector reads $timings. A trip that is
 // not traced records none.
 func TestATracedTripRecordsEachRequestsPhases(t *testing.T) {
-	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer secure.Close()
+	secure := testutil.TLSServing(t, "", "ok")
 	redirecting := httptest.NewServer(http.RedirectHandler(strings.Replace(secure.URL, "127.0.0.1", "localhost", 1)+"/there", http.StatusFound))
 	defer redirecting.Close()
 	c := httpCollector(t, func(c *model.Collector) {

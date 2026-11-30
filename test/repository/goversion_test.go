@@ -391,12 +391,8 @@ func TestThePythonModulesOfTheTestsArePinnedAndKeptCurrent(t *testing.T) {
 		t.Errorf(".github/dependabot.yml has no pip update for %s, so the pinned modules are never proposed newer", directory)
 	}
 
-	ci, err := os.ReadFile(".github/workflows/ci.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(ci), "- '"+filepath.ToSlash(filepath.Dir(pythonTestRequirements))+"/**'") {
-		t.Errorf("ci.yml's go filter does not name %s/**, so a new version of a module is merged without the suite having run with it", filepath.Dir(pythonTestRequirements))
+	if !slices.Contains(ciFilters(t)["go"], filepath.ToSlash(filepath.Dir(pythonTestRequirements))+"/**") {
+		t.Errorf("CI's go filter does not name %s/**, so a new version of a module is merged without the suite having run with it", filepath.Dir(pythonTestRequirements))
 	}
 
 	test, err := os.ReadFile("internal/exporter/openmetricsstrict_test.go")

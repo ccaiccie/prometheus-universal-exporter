@@ -92,10 +92,7 @@ func TestStaticScrapeGroupsMetricsByTargetResource(t *testing.T) {
 }
 
 func TestStaticScrapeReportsFailureAsTargetDown(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-	}))
-	defer target.Close()
+	target := testutil.Failing(t, http.StatusServiceUnavailable, "unavailable")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{ExportViaOTLP: true, Name: "down", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)

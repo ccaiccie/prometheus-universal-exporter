@@ -87,7 +87,8 @@ func TestAProbeOfARemovedCollectorLeavesNoWorkerToTheCollectorAddedAgain(t *test
 				}
 			}
 			// A probe of the collector waits for its target.
-			slow, arrived, release := slowFirstTarget(t)
+			heldTarget := testutil.HeldTarget(t, "", "value=42\n", testutil.HoldFirst)
+			slow, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 			old := probeAsync(context.Background(), r.server, probePath("gone", slow.URL, ""), nil)
 			<-arrived
 			r.reloadTo(pythonDocument(kept))

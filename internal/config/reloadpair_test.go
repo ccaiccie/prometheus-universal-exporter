@@ -18,7 +18,7 @@ import (
 // The configuration and the static target file in force are one pair: a
 // reload puts both in force in one step, and checks them against each other
 // without writing into either, since scrapes are reading them (Manager's
-// inForce and install in config.go).
+// inForce in manager.go and install in reload.go).
 
 // onReloadLog is a log handler that calls back at each line a reload logs
 // once a file is in force, which is as close to the moment between two

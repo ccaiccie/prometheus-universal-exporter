@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
@@ -1288,8 +1290,7 @@ func TestARepeatedHeartbeatErrorIsLoggedOncePerAddress(t *testing.T) {
 	// take it as a closed one's could, and answers every heartbeat at
 	// 127.0.0.1 with a failure; 127.0.0.2, where nothing may listen on the
 	// port while it holds it, refuses the connection.
-	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) }))
-	t.Cleanup(failing.Close)
+	failing := testutil.Failing(t, http.StatusServiceUnavailable, "down")
 	port := failing.URL[strings.LastIndex(failing.URL, ":")+1:]
 	var logs syncBuffer
 	c := newTestClient(t, newFakeAllocator(t), t.TempDir(), func(o *Options) {

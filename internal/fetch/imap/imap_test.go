@@ -41,6 +41,8 @@ type imapStub struct {
 	searches map[string]string
 	// dates are the arrival dates FETCH answers, by mailbox and message.
 	dates map[string]string
+	// refuseQuota answers GETQUOTAROOT with NO.
+	refuseQuota bool
 	// boxes are its mailboxes in the order LIST gives them: the name as
 	// the server writes it, its flags, and the counts of its STATUS, ""
 	// for one STATUS is refused for.
@@ -227,6 +229,10 @@ func (s *imapStub) serve(conn net.Conn, upgrade func() (net.Conn, error)) {
 				say(tag + " OK FETCH completed (Success)")
 			}
 		case "GETQUOTAROOT":
+			if s.refuseQuota {
+				say(tag + " NO [NONEXISTENT] no such mailbox")
+				continue
+			}
 			say(`* QUOTAROOT ` + args + ` ""`)
 			say(`* QUOTA "" (STORAGE 1024 15728640 MESSAGE 12 1000)`)
 			say(tag + " OK done")
@@ -394,6 +400,20 @@ func TestAnIMAPScrapeLogsInWithTheMechanismItNames(t *testing.T) {
 	_, err = fetch.FetchCollector(context.Background(), plain.Addr, imapCollector(t, plain, IMAPConfig{}, testutil.WithLogin("", &model.XOAuth2Config{TokenFile: token}, testutil.WithAccount("me@example.com", ""))), fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "does not offer AUTH=XOAUTH2, which request.auth asks for") || strings.Contains(strings.Join(plain.sent(), "|"), "AUTHENTICATE") {
 		t.Errorf("a mechanism that is not offered: err=%v, sent %v", err, plain.sent())
+	}
+}
+
+// A server that refuses GETQUOTAROOT leaves the quota an empty list in the
+// document, as one that has no QUOTA does, and fails nothing.
+func TestARefusedIMAPQuotaIsAnEmptyList(t *testing.T) {
+	s := newIMAPStub(t, func(s *imapStub) { s.refuseQuota = true })
+	c := imapCollector(t, s, IMAPConfig{Mailboxes: []string{"INBOX"}, Quota: true}, testutil.WithAccount("me@example.com", imapPassword(t)))
+	resp, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(resp.Body), `"quota":[]`) || !strings.Contains(strings.Join(s.sent(), "|"), "GETQUOTAROOT") {
+		t.Errorf("the document is %s", resp.Body)
 	}
 }
 

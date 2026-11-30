@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
@@ -27,13 +25,8 @@ import (
 // in under a kilobyte.
 func TestAYAMLDocumentWithMoreOfTheSameProblemIsOneFailureToTheLog(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var document atomic.Pointer[string]
-	answerWith := func(doc string) { document.Store(&doc) }
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/yaml")
-		_, _ = w.Write([]byte(*document.Load()))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.SwitchTarget(t, http.StatusOK, "application/yaml", "")
+	answerWith := func(doc string) { target.Answer(http.StatusOK, doc) }
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)

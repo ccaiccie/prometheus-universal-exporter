@@ -34,12 +34,7 @@ func debugCollector(name string) model.Collector {
 // debug=false is a normal probe.
 func TestDebugProbesAreOffByDefault(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var hits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte(`{"up":1}`))
-	}))
-	t.Cleanup(target.Close)
+	target, hits := testutil.CountedTarget(t, http.StatusOK, "", `{"up":1}`)
 	server := modeServer(t, debugCollector("dbg"))
 	query := "collector=dbg&target=" + url.QueryEscape(target.URL)
 	if r := debugProbeGet(t, server, query+"&debug=true"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "--web.debug=full") {
@@ -118,12 +113,7 @@ func TestADebugProbeReportsTheTrip(t *testing.T) {
 // even when a probe would have been answered from the cache.
 func TestADebugProbeLeavesNothingBehind(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var hits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte(`{"up":1,"temperature":21.5}`))
-	}))
-	t.Cleanup(target.Close)
+	target, hits := testutil.CountedTarget(t, http.StatusOK, "", `{"up":1,"temperature":21.5}`)
 	c := debugCollector("dbg")
 	c.Cache = model.CacheConfig{TTL: model.Duration(time.Minute)}
 	cfg := &model.Config{Collectors: []model.Collector{c}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
@@ -159,10 +149,7 @@ func TestADebugProbeLeavesNothingBehind(t *testing.T) {
 // answered, shows the target's body, and leaves the failure log alone.
 func TestADebugProbeReportsAFailure(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "the database is down", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Failing(t, http.StatusServiceUnavailable, "the database is down")
 	server := modeServer(t, debugCollector("dbg"))
 	server.SetDebug(DebugFull)
 	body := debugProbeGet(t, server, "collector=dbg&debug=true&target="+url.QueryEscape(target.URL)).Body.String()
@@ -188,9 +175,7 @@ func TestADebugProbeReportsAFailure(t *testing.T) {
 // never contacted.
 func TestADebugProbeKeepsTheTargetPolicy(t *testing.T) {
 	testutil.CaptureLogs(t)
-	var hits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
-	t.Cleanup(target.Close)
+	target, hits := testutil.CountedTarget(t, http.StatusOK, "", "")
 	c := debugCollector("dbg")
 	c.Request.DeniedTargets = []string{"127.0.0.0/8", "::1"}
 	server := modeServer(t, c)

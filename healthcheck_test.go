@@ -12,6 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // --healthcheck (healthcheck.go): a container health check without curl.
@@ -87,10 +88,7 @@ func TestTheHealthcheckGivesUpOnAnExporterThatDoesNotAnswer(t *testing.T) {
 	previous := healthcheckTimeout
 	healthcheckTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { healthcheckTimeout = previous })
-	release := make(chan struct{})
-	hung := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
-	t.Cleanup(hung.Close)
-	t.Cleanup(func() { close(release) })
+	hung := testutil.HeldTarget(t, "", "", testutil.HoldAll)
 	start := time.Now()
 	out := runCLI(t, "--healthcheck", "--web.listen-address="+hung.Listener.Addr().String())
 	if out.code != 1 || len(out.logs) != 1 || out.logs[0]["error"] != "no answer within 200ms" {

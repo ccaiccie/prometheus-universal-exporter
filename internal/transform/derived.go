@@ -220,13 +220,8 @@ func checkDerivedEntry(x *model.Collector, index int, ruleTypes map[string]model
 		return fmt.Errorf("%s %s reads %d families, and takes two, [a, b]: %s", where, op, len(operands), map[string]string{"difference": "a - b", "ratio": "a / b"}[op])
 	}
 	if d.By != nil {
-		for i, label := range *d.By {
-			if !TakesLabelNameBeforeRenames(x, label) {
-				return fmt.Errorf("%s by has invalid label name %q%s", where, label, EscapingAdvice(label))
-			}
-			if slices.Contains((*d.By)[:i], label) {
-				return fmt.Errorf("%s by lists the label %q twice; list each once", where, label)
-			}
+		if err := checkDerivedBy(x, where, *d.By); err != nil {
+			return err
 		}
 	}
 	for _, operand := range operands {
@@ -251,6 +246,19 @@ func checkDerivedEntry(x *model.Collector, index int, ruleTypes map[string]model
 		}
 		if t == model.HistogramMetricType || t == model.SummaryMetricType {
 			return fmt.Errorf("%s %s reads %q, a %s, which has no one value to compute with; read a counter, a gauge or an untyped family", where, op, operand, t)
+		}
+	}
+	return nil
+}
+
+// checkDerivedBy checks the labels a derived entry's by lists.
+func checkDerivedBy(x *model.Collector, where string, by []string) error {
+	for i, label := range by {
+		if !TakesLabelNameBeforeRenames(x, label) {
+			return fmt.Errorf("%s by has invalid label name %q%s", where, label, EscapingAdvice(label))
+		}
+		if slices.Contains(by[:i], label) {
+			return fmt.Errorf("%s by lists the label %q twice; list each once", where, label)
 		}
 	}
 	return nil

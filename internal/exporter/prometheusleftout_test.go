@@ -98,7 +98,7 @@ func leftOutWarnings(logs *bytes.Buffer) int {
 // each line nor again at the next scrape; when the target stops writing them
 // the end is logged.
 func TestAMicrometerTimerWithPercentilesIsServedWithoutThePercentileLines(t *testing.T) {
-	target, body := testutil.ChangingTarget(t, "text/plain; version=0.0.4", micrometerTimer(true))
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain; version=0.0.4", micrometerTimer(true))
 	server, logs := passthroughWithLog(t, passthrough("micrometer", "", ""))
 	probe := "/probe?collector=micrometer&target=" + url.QueryEscape(target.URL)
 	rest := `method="GET",outcome="SUCCESS",status="200",uri="/api/orders"`
@@ -142,7 +142,7 @@ func TestAMicrometerTimerWithPercentilesIsServedWithoutThePercentileLines(t *tes
 		t.Fatal("the decode is counted as failed")
 	}
 	without := micrometerTimer(false)
-	body.Store(&without)
+	target.Answer(http.StatusOK, without)
 	if r := probeOnce(t, server, probe, nil); r.Code != http.StatusOK {
 		t.Fatalf("status=%d: %s", r.Code, r.Body.String())
 	}

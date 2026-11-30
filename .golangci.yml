@@ -12,9 +12,12 @@ linters:
     - bodyclose # HTTP response bodies must be closed
     - copyloopvar
     - errorlint # wrapped errors compared with == instead of errors.Is
+    - gocognit
+    - gocyclo
     - gocritic
     - gosec
     - misspell
+    - nestif
     - nilerr
     - noctx # outbound requests must carry a context
     - perfsprint
@@ -23,6 +26,15 @@ linters:
     - usestdlibvars # http.MethodGet over "GET", and friends
 
   settings:
+    # A function past these is split into parts with names of their own.
+    # The limits are above every function of the code but the tests; a
+    # test may spell out a long case table, so tests are not held to them.
+    gocognit:
+      min-complexity: 80
+    gocyclo:
+      min-complexity: 40
+    nestif:
+      min-complexity: 12
     revive:
       rules:
         - name: empty-block
@@ -77,7 +89,10 @@ linters:
         linters:
           - bodyclose
           - errcheck
+          - gocognit
+          - gocyclo
           - gosec
+          - nestif
           - noctx
       # G704 reports the outbound request as server-side request forgery, which
       # is an accurate description of what this program is: an exporter whose

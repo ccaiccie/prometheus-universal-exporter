@@ -230,21 +230,9 @@ func tomlNesting(body []byte) error {
 			continue
 		}
 		if atKey && c == '[' && len(open) == 0 {
-			// A table header, [a.b] or [[a.b]].
-			i++
-			if i < len(body) && body[i] == '[' {
-				i++
-			}
-			parts, next, ok := tomlKey(body, i)
-			if !ok || next >= len(body) || body[next] != ']' {
-				return model.Errorf("line %d: expected a table header, [name] or [[name]]", line)
-			}
-			header, i = parts, next+1
-			if i < len(body) && body[i] == ']' {
-				i++
-			}
-			if header > maxTOMLTables {
-				return tomlTooManyTables(line)
+			var err error
+			if header, i, err = tomlHeader(body, i, line); err != nil {
+				return err
 			}
 			atKey = false
 			continue
@@ -309,6 +297,28 @@ func tomlNesting(body []byte) error {
 		i++
 	}
 	return nil
+}
+
+// tomlHeader reads the table header, [a.b] or [[a.b]], whose first bracket
+// is at i, and returns how many parts its name has and the position after
+// it.
+func tomlHeader(body []byte, i int, line model.Position) (parts, next int, err error) {
+	i++
+	if i < len(body) && body[i] == '[' {
+		i++
+	}
+	parts, next, ok := tomlKey(body, i)
+	if !ok || next >= len(body) || body[next] != ']' {
+		return 0, 0, model.Errorf("line %d: expected a table header, [name] or [[name]]", line)
+	}
+	next++
+	if next < len(body) && body[next] == ']' {
+		next++
+	}
+	if parts > maxTOMLTables {
+		return 0, 0, tomlTooManyTables(line)
+	}
+	return parts, next, nil
 }
 
 // tomlTooManyTables is the error of a value at line named by more than

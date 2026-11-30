@@ -102,24 +102,8 @@ func validatePagination(c *model.Collector) error {
 			return fmt.Errorf("collector %q request.pagination.next %q does not compile: %w", c.Name, p.Next, err)
 		}
 	}
-	usesParam := p.Type == model.PaginationCursor || p.Type == model.PaginationPage || p.Type == model.PaginationOffset
-	switch {
-	case usesParam && strings.TrimSpace(p.Param) == "":
-		return fmt.Errorf("collector %q request.pagination.param is required with type %s: the query parameter the %s is sent in", c.Name, p.Type, map[string]string{model.PaginationCursor: "cursor", model.PaginationPage: "page number", model.PaginationOffset: "offset"}[p.Type])
-	case !usesParam && p.Param != "":
-		return fmt.Errorf("collector %q sets request.pagination.param, which applies to type cursor, page and offset; type %s finds the next page %s", c.Name, p.Type, nextPageBy(p.Type))
-	}
-	if usesParam {
-		for _, r := range p.Param {
-			if r < 0x20 || r == 0x7f {
-				return fmt.Errorf("collector %q request.pagination.param %q has the control character %q in it; a parameter's name is sent as written, escaped", c.Name, p.Param, r)
-			}
-		}
-		for name := range c.Request.Query {
-			if strings.EqualFold(name, p.Param) {
-				return fmt.Errorf("collector %q sets request.query %q, the parameter request.pagination.param sets on every page; leave it out of request.query, or set request.pagination.start for the first page's", c.Name, name)
-			}
-		}
+	if err := validatePaginationParam(c, p); err != nil {
+		return err
 	}
 	countsPages := p.Type == model.PaginationPage || p.Type == model.PaginationOffset
 	switch {
@@ -144,6 +128,33 @@ func validatePagination(c *model.Collector) error {
 	}
 	if p.MaxPages < 1 || p.MaxPages > model.MaxMaxPages {
 		return fmt.Errorf("collector %q request.pagination.max_pages must be from 1 to %d", c.Name, model.MaxMaxPages)
+	}
+	return nil
+}
+
+// validatePaginationParam checks request.pagination.param: required by the
+// types that send the next page's cursor, number or offset in it, refused by
+// the others, and no parameter request.query sets too.
+func validatePaginationParam(c *model.Collector, p *model.PaginationConfig) error {
+	usesParam := p.Type == model.PaginationCursor || p.Type == model.PaginationPage || p.Type == model.PaginationOffset
+	switch {
+	case usesParam && strings.TrimSpace(p.Param) == "":
+		return fmt.Errorf("collector %q request.pagination.param is required with type %s: the query parameter the %s is sent in", c.Name, p.Type, map[string]string{model.PaginationCursor: "cursor", model.PaginationPage: "page number", model.PaginationOffset: "offset"}[p.Type])
+	case !usesParam && p.Param != "":
+		return fmt.Errorf("collector %q sets request.pagination.param, which applies to type cursor, page and offset; type %s finds the next page %s", c.Name, p.Type, nextPageBy(p.Type))
+	}
+	if !usesParam {
+		return nil
+	}
+	for _, r := range p.Param {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("collector %q request.pagination.param %q has the control character %q in it; a parameter's name is sent as written, escaped", c.Name, p.Param, r)
+		}
+	}
+	for name := range c.Request.Query {
+		if strings.EqualFold(name, p.Param) {
+			return fmt.Errorf("collector %q sets request.query %q, the parameter request.pagination.param sets on every page; leave it out of request.query, or set request.pagination.start for the first page's", c.Name, name)
+		}
 	}
 	return nil
 }
@@ -677,23 +688,7 @@ func parseLinks(value string) []link {
 			if i < len(value) && value[i] == '=' {
 				i++
 				skipBlanks()
-				if i < len(value) && value[i] == '"' {
-					var b strings.Builder
-					for i++; i < len(value) && value[i] != '"'; i++ {
-						if value[i] == '\\' && i+1 < len(value) {
-							i++
-						}
-						b.WriteByte(value[i])
-					}
-					i++
-					paramValue = b.String()
-				} else {
-					valueStart := i
-					for i < len(value) && value[i] != ';' && value[i] != ',' && value[i] != ' ' && value[i] != '\t' {
-						i++
-					}
-					paramValue = value[valueStart:i]
-				}
+				paramValue, i = linkParamValue(value, i)
 			}
 			// Only the first rel counts (RFC 8288, section 3.3).
 			if strings.EqualFold(name, "rel") && !relSeen {
@@ -703,6 +698,26 @@ func parseLinks(value string) []link {
 		links = append(links, l)
 	}
 	return links
+}
+
+// linkParamValue reads the value of a link's parameter that starts at i,
+// quoted or bare, and returns it and the position after it.
+func linkParamValue(value string, i int) (string, int) {
+	if i < len(value) && value[i] == '"' {
+		var b strings.Builder
+		for i++; i < len(value) && value[i] != '"'; i++ {
+			if value[i] == '\\' && i+1 < len(value) {
+				i++
+			}
+			b.WriteByte(value[i])
+		}
+		return b.String(), i + 1
+	}
+	start := i
+	for i < len(value) && value[i] != ';' && value[i] != ',' && value[i] != ' ' && value[i] != '\t' {
+		i++
+	}
+	return value[start:i], i
 }
 
 // withPage marks the requests made with ctx as asking for page n. It lives

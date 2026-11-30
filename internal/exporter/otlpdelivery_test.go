@@ -13,8 +13,8 @@ import (
 
 // Delivering OTLP exports: compression, retries, what happens to data that
 // did not get through, the export status self-metrics, the last export at
-// shutdown, readiness and the proxy from the environment (otlp.go,
-// otlp.go, readiness.go, fetch/transport.go).
+// shutdown, readiness and the proxy from the environment (otlpdeliver.go,
+// otlpstatus.go, otlpexport.go, readiness.go, fetch/transport.go).
 
 func TestOTLPCompressionIsValidated(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlpConfig("http://otel:4318/v1/metrics")}

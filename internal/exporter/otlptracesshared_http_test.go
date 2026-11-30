@@ -5,11 +5,9 @@ package exporter
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,29 +18,6 @@ import (
 // are in the trace of every probe that used it, the one that started it
 // included, whether or not that one's caller stayed; and a trace that ends
 // after a reload switched the export off is never sent.
-
-// answerOnRelease answers value=3 once release is closed, and tells arrived of
-// each request it is sent.
-func answerOnRelease(t *testing.T) (target *httptest.Server, arrived chan struct{}, release func()) {
-	t.Helper()
-	arrived = make(chan struct{}, 16)
-	held := make(chan struct{})
-	var once sync.Once
-	release = func() { once.Do(func() { close(held) }) }
-	target = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		arrived <- struct{}{}
-		select {
-		case <-held:
-		case <-r.Context().Done():
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=3\n"))
-	}))
-	t.Cleanup(target.Close)
-	t.Cleanup(release)
-	return target, arrived, release
-}
 
 // waitOutcome waits for a probe's outcome.
 func waitOutcome(t *testing.T, outcome <-chan probeOutcome, what string) probeOutcome {
@@ -86,7 +61,8 @@ func spanNamed(trace []receivedSpan, name string) (receivedSpan, bool) {
 // span whose parent is not in its trace.
 func TestASharedTripsSpansAreInTheTraceOfEveryProbeThatUsedIt(t *testing.T) {
 	receiver := newLogReceiver(t)
-	target, arrived, release := answerOnRelease(t)
+	heldTarget := testutil.HeldTarget(t, "text/plain", "value=3\n", testutil.HoldAll)
+	target, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 	server := tracesServer(t, receiver, time.Millisecond, nil, nil)
 	path := "/probe?collector=text&target=" + url.QueryEscape(target.URL)
 	ctxA, leaveA := context.WithCancel(context.Background())
@@ -167,7 +143,8 @@ func TestASharedTripsSpansAreInTheTraceOfEveryProbeThatUsedIt(t *testing.T) {
 // trip had done by then under it.
 func TestAProbeThatLeftAJoinedTripSaysItWaitedForIt(t *testing.T) {
 	receiver := newLogReceiver(t)
-	target, arrived, release := answerOnRelease(t)
+	heldTarget := testutil.HeldTarget(t, "text/plain", "value=3\n", testutil.HoldAll)
+	target, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 	server := tracesServer(t, receiver, time.Millisecond, nil, nil)
 	path := "/probe?collector=text&target=" + url.QueryEscape(target.URL)
 	doneA := probeAsync(context.Background(), server, path, nil)
@@ -219,7 +196,8 @@ func TestAProbeThatLeftAJoinedTripSaysItWaitedForIt(t *testing.T) {
 // before the next export sends nothing of it.
 func TestATraceEndedAfterAReloadSwitchedTracesOffIsNeverSent(t *testing.T) {
 	receiver := newLogReceiver(t)
-	target, arrived, release := answerOnRelease(t)
+	heldTarget := testutil.HeldTarget(t, "text/plain", "value=3\n", testutil.HoldAll)
+	target, arrived, release := heldTarget.Server, heldTarget.Arrived, heldTarget.Release
 	document := func(on string) string {
 		return "otlp:\n  enabled: true\n  endpoint: " + receiver.server.URL + "/v1/metrics\n  compression: none\n  traces:\n    enabled: " + on + "\n    threshold: 1ms\n" + testutil.MinimalConfig
 	}

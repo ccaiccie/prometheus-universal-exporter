@@ -19,7 +19,7 @@ import (
 // of 1.5 — cannot be a monotonic sum, a histogram or a summary in OTLP any
 // more than in OpenMetrics. It is exported as gauges under the names of its
 // samples, with the series and values the exposition writes, so every point
-// of an export is valid and none is left out (otlp.go: otlpMetrics).
+// of an export is valid and none is left out (otlpconvert.go: otlpMetrics).
 
 // otlpError is why an export's metrics are not valid OTLP of their kinds, or
 // nil: a monotonic sum is neither NaN nor negative; a histogram has bounds

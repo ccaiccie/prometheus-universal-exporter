@@ -3,8 +3,10 @@ package testutil
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Target is a target that answers every request with status, a
@@ -12,17 +14,7 @@ import (
 // asked. It is closed when the test ends.
 func Target(t testing.TB, status int, contentType, body string) *httptest.Server {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if contentType != "" {
-			w.Header().Set("Content-Type", contentType)
-		}
-		if status != http.StatusOK {
-			w.WriteHeader(status)
-		}
-		if body != "" {
-			_, _ = w.Write([]byte(body))
-		}
-	}))
+	server := httptest.NewServer(answering(status, nil, contentType, body))
 	t.Cleanup(server.Close)
 	return server
 }
@@ -34,28 +26,70 @@ func Serving(t testing.TB, contentType, body string) *httptest.Server {
 	return Target(t, http.StatusOK, contentType, body)
 }
 
-// ChangingTarget is a Serving target whose body the test replaces between
-// requests, through the pointer it returns.
-func ChangingTarget(t testing.TB, contentType, body string) (*httptest.Server, *atomic.Pointer[string]) {
-	t.Helper()
-	var held atomic.Pointer[string]
-	held.Store(&body)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if contentType != "" {
-			w.Header().Set("Content-Type", contentType)
-		}
-		_, _ = w.Write([]byte(*held.Load()))
-	}))
-	t.Cleanup(server.Close)
-	return server, &held
-}
-
 // CountedTarget is a Target that counts the requests it is sent.
 func CountedTarget(t testing.TB, status int, contentType, body string) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var requests atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	answer := answering(status, nil, contentType, body)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
+		answer(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return server, &requests
+}
+
+// Failing is a target that refuses every request as http.Error does: status,
+// a Content-Type of text/plain, and text with a new line.
+func Failing(t testing.TB, status int, text string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, text, status)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// TLSServing is a Serving target over TLS, with the certificate httptest
+// makes (server.Client() trusts it).
+func TLSServing(t testing.TB, contentType, body string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewTLSServer(answering(http.StatusOK, nil, contentType, body))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// HeaderTarget is a Target that answers with the headers given besides.
+func HeaderTarget(t testing.TB, status int, header http.Header, body string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(answering(status, header, "", body))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// SlowTarget is a Target that answers each request after delay.
+func SlowTarget(t testing.TB, delay time.Duration, status int, contentType, body string) *httptest.Server {
+	t.Helper()
+	answer := answering(status, nil, contentType, body)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+		answer(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// answering is a handler that answers every request with status, header,
+// a Content-Type of contentType when it is not empty, and body.
+func answering(status int, header http.Header, contentType, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		for name, values := range header {
+			w.Header()[name] = values
+		}
 		if contentType != "" {
 			w.Header().Set("Content-Type", contentType)
 		}
@@ -65,7 +99,121 @@ func CountedTarget(t testing.TB, status int, contentType, body string) (*httptes
 		if body != "" {
 			_, _ = w.Write([]byte(body))
 		}
-	}))
-	t.Cleanup(server.Close)
-	return server, &requests
+	}
 }
+
+// Switch is a target whose answer the test changes between requests, and
+// that counts the requests it is sent.
+type Switch struct {
+	*httptest.Server
+	requests atomic.Int64
+	answer   atomic.Pointer[switchAnswer]
+	first    *switchAnswer
+}
+
+type switchAnswer struct {
+	status      int
+	contentType string
+	body        string
+	// failing says the answer is http.Error's of body.
+	failing bool
+}
+
+// SwitchTarget is a Switch that answers status, of contentType when it is
+// not empty, and body until the test says otherwise.
+func SwitchTarget(t testing.TB, status int, contentType, body string) *Switch {
+	t.Helper()
+	s := &Switch{first: &switchAnswer{status: status, contentType: contentType, body: body}}
+	s.answer.Store(s.first)
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.requests.Add(1)
+		a := s.answer.Load()
+		if a.failing {
+			http.Error(w, a.body, a.status)
+			return
+		}
+		answering(a.status, nil, a.contentType, a.body)(w, r)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Answer makes the target answer status and body, of its Content-Type, from
+// the next request on.
+func (s *Switch) Answer(status int, body string) {
+	s.answer.Store(&switchAnswer{status: status, contentType: s.first.contentType, body: body})
+}
+
+// Fail makes the target refuse as Failing does, from the next request on.
+func (s *Switch) Fail(status int, text string) {
+	s.answer.Store(&switchAnswer{status: status, body: text, failing: true})
+}
+
+// Recover makes the target answer as it was made to, from the next request
+// on.
+func (s *Switch) Recover() { s.answer.Store(s.first) }
+
+// Requests is how many requests the target has been sent.
+func (s *Switch) Requests() int64 { return s.requests.Load() }
+
+// Held is a target that holds some of its requests until the test releases
+// them.
+type Held struct {
+	*httptest.Server
+	// Arrived has a value for every request that reaches the target, held or
+	// not, in the order they arrive, up to 1024 the test has not read. A
+	// request that comes while it is full is not told of, so a test that
+	// never reads it does not stop the target.
+	Arrived  <-chan struct{}
+	requests atomic.Int64
+	release  func()
+}
+
+// HeldTarget is a Held that answers 200, of contentType when it is not
+// empty, and body: at once, except to the requests hold says to hold, by
+// their number from 1, which it answers when Release is called. A held
+// request whose client goes away is not answered. The target is released
+// when the test ends, before it is closed.
+func HeldTarget(t testing.TB, contentType, body string, hold func(request int64) bool) *Held {
+	t.Helper()
+	arrived, held := make(chan struct{}, 1024), make(chan struct{})
+	var once sync.Once
+	h := &Held{Arrived: arrived, release: func() { once.Do(func() { close(held) }) }}
+	answer := answering(http.StatusOK, nil, contentType, body)
+	h.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := h.requests.Add(1)
+		select {
+		case arrived <- struct{}{}:
+		default:
+		}
+		if hold(n) {
+			select {
+			case <-held:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		answer(w, r)
+	}))
+	t.Cleanup(func() {
+		h.Release()
+		h.Close()
+	})
+	return h
+}
+
+// Release answers the held requests, and every later one at once.
+func (h *Held) Release() { h.release() }
+
+// Requests is how many requests the target has been sent.
+func (h *Held) Requests() int64 { return h.requests.Load() }
+
+// HoldAll makes a HeldTarget hold every request.
+func HoldAll(int64) bool { return true }
+
+// HoldFirst makes a HeldTarget hold its first request alone.
+func HoldFirst(request int64) bool { return request == 1 }
+
+// HoldAfter makes a HeldTarget answer its first n requests at once and hold
+// every later one.
+func HoldAfter(n int64) func(int64) bool { return func(request int64) bool { return request > n } }

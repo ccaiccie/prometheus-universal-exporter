@@ -367,34 +367,9 @@ func decodeCSV(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 			return nil, err
 		}
 		heads := rows[0]
-		// A header that names one column twice, or leaves two unnamed, would
-		// let the later column silently overwrite the earlier in every row.
-		// An unnamed column that is empty in every row, as a delimiter at the
-		// end of each line leaves, holds nothing to lose and is left out.
-		column := map[string]int{}
-		var filled []bool
-		for i := range heads {
-			if cfg.TrimSpace {
-				heads[i] = strings.TrimSpace(heads[i])
-			}
-			if heads[i] == "" {
-				// Which columns hold a value is found once, in one pass
-				// over the cells, at the first unnamed column. Scanning
-				// every row for each one cost the unnamed columns times the
-				// rows: a body of 450 kB of empty columns held a processor
-				// longer than a probe may take.
-				if filled == nil {
-					filled = filledColumns(rows[1:], len(heads), cfg.TrimSpace)
-				}
-				if !filled[i] {
-					continue
-				}
-				return nil, fmt.Errorf("CSV header leaves column %d unnamed, and it holds values; name it, or set response.csv.header: false and read the columns by number", i+1)
-			}
-			if first, seen := column[heads[i]]; seen {
-				return nil, model.Errorf("CSV header names column %s twice, as columns %d and %d; rename one, or set response.csv.header: false and read the columns by number", model.Quoted(heads[i]), first+1, i+1)
-			}
-			column[heads[i]] = i
+		column, err := csvColumns(heads, rows[1:], cfg.TrimSpace)
+		if err != nil {
+			return nil, err
 		}
 		data := rows[1:]
 		for n, row := range data {
@@ -425,6 +400,41 @@ func decodeCSV(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 		}
 	}
 	return &Decoded{Kind: "csv", Data: &CSVRows{rows: rows}, Raw: r.Body}, nil
+}
+
+// csvColumns is the column of each name of a CSV header, heads, which it
+// trims with trimSpace, over the data rows below it.
+func csvColumns(heads []string, data [][]string, trimSpace bool) (map[string]int, error) {
+	// A header that names one column twice, or leaves two unnamed, would
+	// let the later column silently overwrite the earlier in every row.
+	// An unnamed column that is empty in every row, as a delimiter at the
+	// end of each line leaves, holds nothing to lose and is left out.
+	column := map[string]int{}
+	var filled []bool
+	for i := range heads {
+		if trimSpace {
+			heads[i] = strings.TrimSpace(heads[i])
+		}
+		if heads[i] == "" {
+			// Which columns hold a value is found once, in one pass
+			// over the cells, at the first unnamed column. Scanning
+			// every row for each one cost the unnamed columns times the
+			// rows: a body of 450 kB of empty columns held a processor
+			// longer than a probe may take.
+			if filled == nil {
+				filled = filledColumns(data, len(heads), trimSpace)
+			}
+			if !filled[i] {
+				continue
+			}
+			return nil, fmt.Errorf("CSV header leaves column %d unnamed, and it holds values; name it, or set response.csv.header: false and read the columns by number", i+1)
+		}
+		if first, seen := column[heads[i]]; seen {
+			return nil, model.Errorf("CSV header names column %s twice, as columns %d and %d; rename one, or set response.csv.header: false and read the columns by number", model.Quoted(heads[i]), first+1, i+1)
+		}
+		column[heads[i]] = i
+	}
+	return column, nil
 }
 
 // withoutTableHeaders returns rows without the header of each table after the

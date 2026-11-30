@@ -595,8 +595,15 @@ func (p *peers) round(ctx context.Context) {
 			p.a.logger.Info("this allocator instance follows: it takes the discovered targets of the leader in place of asking the discovery sources", "leader", leader.String(), "self", addrText(self))
 		}
 	}
+	p.act(ctx, leader, leading, !wasLeading && !hadSnapshot, others)
+}
+
+// act does what the round decided: leading, it asks its discovery sources,
+// after taking a live peer's snapshot first when it comes to lead without
+// ever having followed (fresh); following, it takes the leader's snapshot.
+func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, fresh bool, others []livePeer) {
 	if leading {
-		if !wasLeading && !hadSnapshot && len(others) > 0 {
+		if fresh && len(others) > 0 {
 			// An instance that leads before it ever followed (as a new
 			// instance with the lowest address does) starts from what another
 			// instance has. So its discovered targets do not leave the bundles

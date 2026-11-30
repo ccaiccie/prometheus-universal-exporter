@@ -13,7 +13,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -266,27 +265,6 @@ collectors:
 	}
 }
 
-// switchedTarget answers what a test tells it to, and counts its requests.
-type switchedTarget struct {
-	*httptest.Server
-	status   atomic.Int64
-	requests atomic.Int64
-}
-
-func newSwitchedTarget(t *testing.T) *switchedTarget {
-	t.Helper()
-	target := &switchedTarget{}
-	target.status.Store(http.StatusOK)
-	target.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		target.requests.Add(1)
-		w.Header().Set("Content-Type", "text/plain")
-		w.WriteHeader(int(target.status.Load()))
-		_, _ = io.WriteString(w, "value=42\n")
-	}))
-	t.Cleanup(target.Close)
-	return target
-}
-
 // freshnessOnly is the text exposition of an answer holding nothing but the
 // freshness series of a result just fetched.
 func freshnessOnly() string {
@@ -307,7 +285,7 @@ func TestAProbeThatCarriesOnIsNotAnsweredStaleAndHasTheFreshnessSeries(t *testin
 	for _, policy := range []string{model.ErrorPolicyLog, model.ErrorPolicyIgnore} {
 		t.Run(policy, func(t *testing.T) {
 			logs := testutil.CaptureLogs(t)
-			target := newSwitchedTarget(t)
+			target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
 			carried := testutil.Collector("carried", "text")
 			carried.ErrorHandling.OnFetchError = policy
 			carried.Cache.StaleIfError = model.Duration(5 * time.Minute)
@@ -327,7 +305,7 @@ func TestAProbeThatCarriesOnIsNotAnsweredStaleAndHasTheFreshnessSeries(t *testin
 			if queued := server.drainOTLP(); len(queued) != 1 || metricByName(queued[0].Set, "demo_value") == nil {
 				t.Fatalf("the first probe queued %+v for OTLP, want its result", queued)
 			}
-			target.status.Store(http.StatusServiceUnavailable)
+			target.Answer(http.StatusServiceUnavailable, "value=42\n")
 			// Nothing was read from the target, so nothing is exported over
 			// OTLP, not even the freshness series.
 			if got := scrapeAs(t, exporter.URL, http.MethodGet, path, "", false); got.body != freshnessOnly() {
@@ -372,9 +350,9 @@ func TestAProbeThatCarriesOnIsNotAnsweredStaleAndHasTheFreshnessSeries(t *testin
 				t.Errorf("a probe that carried on was answered stale:\n%s", logs)
 			}
 			// The target is asked on every probe, and answers again.
-			target.status.Store(http.StatusOK)
-			if again := scrapeAs(t, exporter.URL, http.MethodGet, path, "", false); again.body != good || target.requests.Load() != 9 {
-				t.Errorf("after the target recovered: answered\n%s\nafter %d requests to it, want the series again and 9", again.body, target.requests.Load())
+			target.Answer(http.StatusOK, "value=42\n")
+			if again := scrapeAs(t, exporter.URL, http.MethodGet, path, "", false); again.body != good || target.Requests() != 9 {
+				t.Errorf("after the target recovered: answered\n%s\nafter %d requests to it, want the series again and 9", again.body, target.Requests())
 			}
 		})
 	}
@@ -385,8 +363,8 @@ func TestAProbeThatCarriesOnIsNotAnsweredStaleAndHasTheFreshnessSeries(t *testin
 // empty result from memory, and the result of that one is what is stored.
 func TestAProbeThatCarriesOnIsNotCached(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := newSwitchedTarget(t)
-	target.status.Store(http.StatusServiceUnavailable)
+	target := testutil.SwitchTarget(t, http.StatusOK, "text/plain", "value=42\n")
+	target.Answer(http.StatusServiceUnavailable, "value=42\n")
 	carried := cachingCollector("carried", time.Minute)
 	carried.ErrorHandling.OnFetchError = model.ErrorPolicyLog
 	server := flightServer(t, carried)
@@ -398,14 +376,14 @@ func TestAProbeThatCarriesOnIsNotCached(t *testing.T) {
 	if entries := seriesValue(t, selfMetrics(t, server), `http_exporter_cache_entries{collector="carried"}`); entries != 0 {
 		t.Fatalf("the probe that carried on left %v cache entries", entries)
 	}
-	target.status.Store(http.StatusOK)
-	if second := probeOnce(t, server, path, nil); second.Body.String() != "# TYPE demo_value gauge\ndemo_value 42\n" || target.requests.Load() != 2 {
-		t.Fatalf("the next probe answered\n%s\nafter %d requests to the target, want its series and 2", second.Body, target.requests.Load())
+	target.Answer(http.StatusOK, "value=42\n")
+	if second := probeOnce(t, server, path, nil); second.Body.String() != "# TYPE demo_value gauge\ndemo_value 42\n" || target.Requests() != 2 {
+		t.Fatalf("the next probe answered\n%s\nafter %d requests to the target, want its series and 2", second.Body, target.Requests())
 	}
 	// That one is cached, and answers while the target fails again.
-	target.status.Store(http.StatusServiceUnavailable)
-	if third := probeOnce(t, server, path, nil); third.Body.String() != "# TYPE demo_value gauge\ndemo_value 42\n" || target.requests.Load() != 2 {
-		t.Fatalf("the cached result answered\n%s\nafter %d requests to the target", third.Body, target.requests.Load())
+	target.Answer(http.StatusServiceUnavailable, "value=42\n")
+	if third := probeOnce(t, server, path, nil); third.Body.String() != "# TYPE demo_value gauge\ndemo_value 42\n" || target.Requests() != 2 {
+		t.Fatalf("the cached result answered\n%s\nafter %d requests to the target", third.Body, target.Requests())
 	}
 }
 

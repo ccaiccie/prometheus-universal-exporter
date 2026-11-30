@@ -308,7 +308,7 @@ func TestRulesThatDifferOnlyInItemsAreLoggedEachByItself(t *testing.T) {
 		{Name: "queue_jobs", Type: model.GaugeMetricType, Items: ".fast[]", Expression: ".jobs", ErrorMode: model.ErrorModeLog, Labels: queue},
 		{Name: "queue_jobs", Type: model.GaugeMetricType, Items: ".slow[]", Expression: ".jobs", ErrorMode: model.ErrorModeLog, Labels: queue},
 	}
-	target, body := testutil.ChangingTarget(t, "application/json", "")
+	target := testutil.SwitchTarget(t, http.StatusOK, "application/json", "")
 	server, logs, _ := ruleLogServer(t, c)
 	const missing = `metric "queue_jobs" value is missing for item 0`
 	failed := func(level, items string, more ...any) map[string]any {
@@ -330,7 +330,7 @@ func TestRulesThatDifferOnlyInItemsAreLoggedEachByItself(t *testing.T) {
 		{"nothing fails", "1", "1", nil},
 	} {
 		answer := fmt.Sprintf(`{"fast":[{"name":"a","jobs":%s},{"name":"b","jobs":2}],"slow":[{"name":"c","jobs":%s}]}`, step.fast, step.slow)
-		body.Store(&answer)
+		target.Answer(http.StatusOK, answer)
 		if answer := probeOnce(t, server, probePath("queues", target.URL, ""), nil); answer.Code != http.StatusOK {
 			t.Fatalf("%s: answered %d: %s", step.what, answer.Code, answer.Body)
 		}
@@ -357,7 +357,7 @@ func TestTwinRulesUnderIgnoreAndLogAreLoggedInEitherOrder(t *testing.T) {
 				{Name: "twin", Type: model.GaugeMetricType, Expression: ".t", ErrorMode: modes[0], Labels: []model.LabelRule{{Name: "k", Value: "1"}}},
 				{Name: "twin", Type: model.GaugeMetricType, Expression: ".t", ErrorMode: modes[1], Labels: []model.LabelRule{{Name: "k", Value: "2"}}},
 			}
-			target, body := testutil.ChangingTarget(t, "application/json", "")
+			target := testutil.SwitchTarget(t, http.StatusOK, "application/json", "")
 			server, logs, _ := ruleLogServer(t, c)
 			failed := func(level string, more ...any) map[string]any {
 				pairs := append([]any{"metric", "twin", "error_mode", "log", "failures", float64(2), "error", `metric "twin" value is missing`}, more...)
@@ -372,7 +372,7 @@ func TestTwinRulesUnderIgnoreAndLogAreLoggedInEitherOrder(t *testing.T) {
 				{`{"t":1}`, []map[string]any{ruleLine("INFO", "metric extraction recovered", "twins", target.URL, "metric", "twin", "stage", "metric", "failed_for", "0s", "failures", float64(2))}},
 				{`{"t":1}`, nil},
 			} {
-				body.Store(&step.body)
+				target.Answer(http.StatusOK, step.body)
 				if answer := probeOnce(t, server, probePath("twins", target.URL, ""), nil); answer.Code != http.StatusOK {
 					t.Fatalf("answered %d: %s", answer.Code, answer.Body)
 				}
@@ -510,7 +510,7 @@ func TestRuleFailuresAreCountedByMetricName(t *testing.T) {
 				Labels: []model.LabelRule{{Name: "rule", Value: strconv.Itoa(i)}, {Name: "host", Expression: "host"}},
 			})
 		}
-		target, body := testutil.ChangingTarget(t, "text/csv", "")
+		target := testutil.SwitchTarget(t, http.StatusOK, "text/csv", "")
 		server, _, _ := ruleLogServer(t, c)
 		validated := server.manager.Get().Collectors[0]
 
@@ -540,7 +540,7 @@ func TestRuleFailuresAreCountedByMetricName(t *testing.T) {
 				}
 			}
 			text := table.String()
-			body.Store(&text)
+			target.Answer(http.StatusOK, text)
 
 			response := &fetch.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(text), Headers: http.Header{"Content-Type": {"text/csv"}}}
 			decoded, err := decode.Decode(response, &validated)
@@ -754,7 +754,7 @@ func TestAnEngineFailureOfTheSecondRuleOfANameIsLogged(t *testing.T) {
 		{Name: "cells", Type: model.GaugeMetricType, Expression: value, ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{{Name: "kind", Value: "value"}}},
 		{Name: "cells", Type: model.GaugeMetricType, Expression: marked, ErrorMode: model.ErrorModeLog, Labels: []model.LabelRule{{Name: "kind", Value: "marked"}}},
 	}
-	target, body := testutil.ChangingTarget(t, "application/xml", "")
+	target := testutil.SwitchTarget(t, http.StatusOK, "application/xml", "")
 	server, logs, _ := ruleLogServer(t, c)
 	failed := func(level, expression, said string, more ...any) map[string]any {
 		pairs := append([]any{"metric", "cells", "expression", expression, "error_mode", "log", "failures", float64(1), "error", said}, more...)
@@ -778,7 +778,7 @@ func TestAnEngineFailureOfTheSecondRuleOfANameIsLogged(t *testing.T) {
 			[]map[string]any{failed("DEBUG", value, blank, "repeat", true),
 				ruleLine("INFO", "metric extraction recovered", "cells", target.URL, "metric", "cells", "expression", marked, "stage", "metric", "failed_for", "0s", "failures", float64(2))}},
 	} {
-		body.Store(&step.body)
+		target.Answer(http.StatusOK, step.body)
 		answer := probeOnce(t, server, probePath("cells", target.URL, ""), nil)
 		if answer.Code != http.StatusOK {
 			t.Fatalf("%s: answered %d: %s", step.what, answer.Code, answer.Body)
