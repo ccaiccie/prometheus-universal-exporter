@@ -928,10 +928,11 @@ func reflectionUnavailable(err error) error {
 	return fmt.Errorf("the target has no reflection service (grpc.reflection.v1 or v1alpha); register it on the server, or use descriptors: protoset or proto: %w", err)
 }
 
-// The probe opening a stream asks with neither symbol nor name, which a
-// server answers with an error that is not UNIMPLEMENTED if it serves
+// ask asks for the file that defines symbol, or the file named filename,
+// and the files it imports, as the server chooses. Asked with neither, as
+// openReflection asks when it opens a stream, it lists the services, which
+// a server answers with an error that is not UNIMPLEMENTED if it serves
 // reflection at all; it is used to tell whether v1 is there.
-
 func (s *reflectionStream) ask(symbol, filename string) ([][]byte, error) {
 	req := &reflectionv1.ServerReflectionRequest{}
 	switch {
@@ -955,6 +956,7 @@ func (s *reflectionStream) ask(symbol, filename string) ([][]byte, error) {
 	return resp.GetFileDescriptorResponse().GetFileDescriptorProto(), nil
 }
 
+// close ends the stream.
 func (s *reflectionStream) close() { _ = s.stream.CloseSend() }
 
 // reflectionV1alpha is a v1alpha stream sent and answered in v1's messages,

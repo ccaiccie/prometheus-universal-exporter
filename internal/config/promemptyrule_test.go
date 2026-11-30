@@ -31,9 +31,8 @@ func ruleOfNeither(collector string, index int) string {
 // defaults, unless one of them is such a rule. The check of one rule it
 // calls, validateMetricRule, is as it was: this change is no part of it.
 // Nor is the check that came after it, of two rules that are the same rule
-// (checkRulesDiffer, held to what was by
-// TestOnlyTheSameRuleTwiceIsRefusedAnew), which it makes as the check does,
-// of the rules it takes.
+// (checkRulesDiffer), which it makes as the check does, of the rules it
+// takes.
 func validateMetricRulesBeforeRulesOfNeither(_ *model.Config, x *model.Collector) error {
 	var errs []error
 	sound := make([]bool, len(x.Metrics))
