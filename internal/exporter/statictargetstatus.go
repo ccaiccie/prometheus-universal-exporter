@@ -626,14 +626,17 @@ var staticStatusTemplate = pageTemplate("static-status", page("static-status.htm
 var staticStatusContentTemplate = staticStatusTemplate.Lookup("content")
 
 // chainStatusRow is a chained collector's last trip as the status page
-// shows it: when it ended, how many requests it sent, and its workflow
-// diagram.
+// shows it: when it ended, what made it (a scrape of a static target, or a
+// probe) and of which target, how many requests it sent, and its workflow
+// diagram. A debug run's trip is in its own report alone.
 type chainStatusRow struct {
-	Collector string        `json:"collector"`
-	At        string        `json:"last_trip,omitempty"`
-	Requests  int           `json:"requests_per_trip"`
-	Age       string        `json:"-"`
-	Diagram   template.HTML `json:"-"`
+	Collector    string        `json:"collector"`
+	At           string        `json:"last_trip,omitempty"`
+	StaticTarget string        `json:"static_target,omitempty"`
+	Target       string        `json:"target,omitempty"`
+	Requests     int           `json:"requests_per_trip"`
+	Age          string        `json:"-"`
+	Diagram      template.HTML `json:"-"`
 }
 
 // chainStatusRows are the chained collectors of cfg, each with its last
@@ -648,6 +651,7 @@ func (s *Server) chainStatusRows(cfg *model.Config, now time.Time) []chainStatus
 		row := chainStatusRow{Collector: c.Name}
 		if trip, ok := s.chains.ofCollector(c.Name); ok {
 			row.At, row.Age = trip.at.UTC().Format(time.RFC3339), shortDuration(max(now.Sub(trip.at), 0))
+			row.StaticTarget, row.Target = trip.staticTarget, trip.target
 			row.Requests, row.Diagram = trip.requests(), chainDiagram(trip.report, chainDiagramOptions{})
 		}
 		rows = append(rows, row)

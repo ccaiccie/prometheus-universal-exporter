@@ -196,7 +196,8 @@ request of its own, a tenant or a path.
 - A probe answered from the response cache, or by a trip that another
   identical probe started at the same moment, is recorded too, marked
   `cached` or shared: it is what Prometheus was given.
-- A debug probe (`&debug=true`) is not recorded, nor is a probe refused for
+- A debug probe (`&debug=true`), or a run on the debug page, is not
+  recorded, which the section says, nor is a probe refused for
   its parameters (`400`), nor one whose caller went away before it was
   answered.
 

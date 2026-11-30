@@ -92,7 +92,7 @@ func (s *Server) noteChain(ctx context.Context, report *fetch.ChainReport, c *mo
 		// The status pages draw each chained collector's last trip and
 		// each static target's last scrape; a debug run is in its own
 		// report alone.
-		s.chains.note(c.Name, staticName, report.Summary(), time.Now())
+		s.chains.note(c.Name, staticName, target, report.Summary(), time.Now())
 	}
 	verbose := s.verboseSelfMetrics()
 	rec.update(func(x *serverStats) {
@@ -230,23 +230,26 @@ type chainTrips struct {
 	byTarget    map[string]chainTrip
 }
 
-// chainTrip is a trip's chain report, when it ended, and the collector it
-// was made with.
+// chainTrip is a trip's chain report, when it ended, the collector it was
+// made with, and what made it: the static target it was a scrape of, "" for
+// a probe, and the target as logs show it.
 type chainTrip struct {
-	report    *fetch.ChainReport
-	at        time.Time
-	collector string
+	report       *fetch.ChainReport
+	at           time.Time
+	collector    string
+	staticTarget string
+	target       string
 }
 
 // note keeps report as the collector's last trip, and the static target's
 // when staticName is not "".
-func (c *chainTrips) note(collector, staticName string, report *fetch.ChainReport, at time.Time) {
+func (c *chainTrips) note(collector, staticName, target string, report *fetch.ChainReport, at time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.byCollector == nil {
 		c.byCollector, c.byTarget = map[string]chainTrip{}, map[string]chainTrip{}
 	}
-	trip := chainTrip{report: report, at: at, collector: collector}
+	trip := chainTrip{report: report, at: at, collector: collector, staticTarget: staticName, target: target}
 	c.byCollector[collector] = trip
 	if staticName != "" {
 		c.byTarget[staticName] = trip

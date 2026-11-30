@@ -232,12 +232,43 @@ func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
 		t.Fatalf("answered %d: %s", r.Code, r.Body)
 	}
 	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
-	assertContains(t, status, `<h2 id="chains">Chained collectors</h2>`, `id="chain-chained"`, "4 requests per trip", "<svg", "failed items skipped")
+	assertContains(t, status, `<h2 id="chains">Chained collectors</h2>`, `id="chain-chained"`, "ago, a probe of "+target.URL+"; 4 requests per trip", "<svg", "failed items skipped")
 	collectors := getPath(server, http.MethodGet, "/collectors").Body.String()
 	assertContains(t, collectors, "a chain of 2 requests; the last trip sent 4 requests")
 	// What is kept of the trip is what the diagram shows, not the answers.
 	if trip, ok := server.chains.ofCollector("chained"); !ok || trip.report.Steps[1].Items[0].Body != nil || trip.report.Steps[0].Excerpt != "" {
 		t.Fatal("the status page keeps the answers of the last trip")
+	}
+}
+
+// The status page says what made a chained collector's last trip: a
+// scrape of a static target, named, or a probe, each with its target. A
+// debug run's trip is in its own report alone and does not replace it.
+func TestTheStatusPageSaysWhatMadeAChainsLastTrip(t *testing.T) {
+	testutil.CaptureLogs(t)
+	target := jenkinsTarget(t)
+	cfg := &model.Config{Collectors: []model.Collector{jenkinsCollector("chained", model.ChainItemSkip, false)}}
+	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "ci", Collector: "chained", Target: target.URL}}}
+	server := newStaticServer(t, cfg, file)
+	server.logger = testutil.QuietLogger(t)
+	server.scrapeStaticTargets(t.Context(), 0)
+	rows := server.chainStatusRows(cfg, time.Now())
+	if len(rows) != 1 || rows[0].StaticTarget != "ci" || rows[0].Target != target.URL {
+		t.Fatalf("after a static target's scrape: %+v", rows)
+	}
+	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
+	assertContains(t, status, "ago, a scrape of the static target <strong>ci</strong> of "+target.URL+"; 4 requests per trip")
+	if r := probeOnce(t, server, "/probe?collector=chained&target="+url.QueryEscape(target.URL)+"&debug=true", nil); r.Code != http.StatusForbidden && r.Code != http.StatusOK {
+		t.Fatalf("a debug probe answered %d", r.Code)
+	}
+	if rows = server.chainStatusRows(cfg, time.Now()); rows[0].StaticTarget != "ci" {
+		t.Fatalf("a debug probe replaced the last trip: %+v", rows[0])
+	}
+	if r := probeOnce(t, server, "/probe?collector=chained&target="+url.QueryEscape(target.URL), nil); r.Code != http.StatusOK {
+		t.Fatalf("answered %d: %s", r.Code, r.Body)
+	}
+	if rows = server.chainStatusRows(cfg, time.Now()); rows[0].StaticTarget != "" || rows[0].Target != target.URL {
+		t.Fatalf("after a probe: %+v", rows[0])
 	}
 }
 
