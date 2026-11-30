@@ -5,7 +5,6 @@ package exporter
 import (
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -17,11 +16,7 @@ import (
 // and the probe's answer does not.
 func TestAnErrorStatusLogsTheStartOfTheBody(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte("<html>\n  <body>maintenance until 10:00</body>\n</html>"))
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Target(t, http.StatusServiceUnavailable, "", "<html>\n  <body>maintenance until 10:00</body>\n</html>")
 	server, _ := newCacheTestServer(t, testutil.Collector("down", "text"))
 	server.logger = slog.Default()
 	response := probeOnce(t, server, "/probe?collector=down&target="+url.QueryEscape(target.URL), nil)

@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -480,7 +482,7 @@ func TestAStepsLoginIsCheckedWhenItLoads(t *testing.T) {
 		return map[string]model.LoginExtract{name: {JSON: "." + name}}
 	}
 	ok := model.LoginConfig{Type: "steps", Steps: []model.LoginStep{{URL: "/a", Extract: read("tok")}}, Token: "tok"}
-	if err := validateLogin(&ok, nil, "request.login", nil); err != nil {
+	if err := validateLogin(&ok, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
@@ -522,13 +524,13 @@ func TestAStepsLoginIsCheckedWhenItLoads(t *testing.T) {
 		l := ok
 		l.Steps = []model.LoginStep{{URL: "/a", Extract: read("tok")}}
 		tc.edit(&l)
-		if err := validateLogin(&l, nil, "request.login", nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := validateLogin(&l, nil, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v\nwant %s", name, err, tc.want)
 		}
 	}
 	// A json login takes no key of a steps login.
 	json := model.LoginConfig{Type: "json", URL: "/login", Token: ".t", FieldFiles: map[string]string{"p": "/f"}, KeepFile: "/k"}
-	if err := validateLogin(&json, nil, "request.login", nil); err == nil || !strings.Contains(err.Error(), "sets keep_file, which a login of type json does not take") {
+	if err := validateLogin(&json, nil, nil); err == nil || !strings.Contains(err.Error(), "sets keep_file, which a login of type json does not take") {
 		t.Fatalf("a json login with keep_file: %v", err)
 	}
 }
@@ -659,7 +661,7 @@ func TestRefreshStepsMayReadAValueKeptAnew(t *testing.T) {
 	// A value given by values may not be read: only a value kept may.
 	given := model.LoginConfig{Type: "steps", Values: map[string]string{"user": "me"},
 		Steps: []model.LoginStep{{URL: "/login", Extract: map[string]model.LoginExtract{"session": {Cookie: "SESSION"}, "user": {JSON: ".user"}}}}, Token: "session"}
-	if err := validateLogin(&given, nil, "request.login", nil); err == nil || !strings.Contains(err.Error(), "extract reads user, which values gives") {
+	if err := validateLogin(&given, nil, nil); err == nil || !strings.Contains(err.Error(), "extract reads user, which values gives") {
 		t.Fatalf("a values name read by a step: %v", err)
 	}
 }
@@ -690,10 +692,7 @@ func TestADeletedCookieIsNotRead(t *testing.T) {
 // other's token is refused.
 func TestAStepsLoginWithAStepAtTheTargetKeepsATokenForEachTarget(t *testing.T) {
 	freshLogins(t)
-	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"ticket": "t"}`)
-	}))
-	defer idp.Close()
+	idp := testutil.Serving(t, "", `{"ticket": "t"}`)
 	target := func(name string) *httptest.Server {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/session" {

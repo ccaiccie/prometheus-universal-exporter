@@ -282,19 +282,9 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := fetch.NetTLSConfig(c, secured != "")
+	cfg, err := ftpTLSConfig(c, secured, address)
 	if err != nil {
 		return nil, err
-	}
-	if cfg != nil {
-		// The data connection resumes the control connection's session,
-		// which servers ask for so that no one else can take the transfer
-		// (vsftpd's require_ssl_reuse, ProFTPD's default).
-		cfg = cfg.Clone()
-		cfg.ClientSessionCache = tls.NewLRUClientSessionCache(1)
-		if cfg.ServerName == "" {
-			cfg.ServerName = address.Host
-		}
 	}
 	if ctx, err = fetch.NetGuard(ctx, c, "ftp", address.HostPort); err != nil {
 		return nil, err
@@ -331,62 +321,13 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 			return nil, err
 		}
 	}
-	user := c.Request.Username
-	if user == "" {
-		user, password = "anonymous", "exporter@"
-	}
-	if strings.ContainsAny(user+password, "\r\n") {
-		return nil, errors.New("the account's name or password holds a line break, which a command cannot carry")
-	}
-	reply, err := s.must("USER "+user, "", 230, 331)
-	if err != nil {
-		return nil, err
-	}
-	if reply.code == 331 {
-		if password == "" {
-			return nil, fmt.Errorf("the server asks for the password of %s, and the collector has no request.password_file", user)
-		}
-		if _, err := s.must("PASS "+password, "PASS ***", 230, 202); err != nil {
-			return nil, err
-		}
-	}
-	if secured != "" {
-		// The data connection is protected as the control connection is.
-		if _, err := s.must("PBSZ 0", "", 200); err != nil {
-			return nil, err
-		}
-		if _, err := s.must("PROT P", "", 200); err != nil {
-			return nil, err
-		}
-	}
-	if _, err := s.must("TYPE I", "", 200); err != nil {
+	if err := s.login(c, password, secured != ""); err != nil {
 		return nil, err
 	}
 	limit := fetch.ResponseLimit(c)
-	tooLarge := func(size int64) error {
-		return model.MarkError(model.Errorf("file %s is %d bytes, larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes", full, model.Size(size)), model.ErrLimitExceeded)
-	}
-	// SIZE and MDTM (RFC 3659) are asked of a server that has them; one
-	// that has not answers 500 or 502, and the file is read all the same.
-	if reply, err = s.command("SIZE "+full, ""); err != nil {
+	modified, err := s.fileFacts(c, full, limit)
+	if err != nil {
 		return nil, err
-	} else if size, err := strconv.ParseInt(reply.text, 10, 64); reply.code == 213 && err == nil && size > limit {
-		return nil, tooLarge(size)
-	}
-	var modified time.Time
-	if reply, err = s.command("MDTM "+full, ""); err != nil {
-		return nil, err
-	} else if reply.code == 213 {
-		stamp, _, _ := strings.Cut(reply.text, ".")
-		modified, _ = time.Parse("20060102150405", stamp)
-	}
-	if c.Request.MaxAge > 0 {
-		if modified.IsZero() {
-			return nil, model.Errorf("the server did not say when %s was last modified (MDTM answered %d %s), so request.max_age cannot be held; leave max_age out for this server", full, reply.code, model.Bare(reply.text))
-		}
-		if err := fetch.CheckMaxAge(c, full, modified); err != nil {
-			return nil, err
-		}
 	}
 	data, err := s.passive(address)
 	if err != nil {
@@ -406,7 +347,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return fail(fetch.NetFailure(ctx, fmt.Errorf("reading %s: %w", label, err)))
 	}
 	if int64(len(body)) > limit {
-		return nil, tooLarge(int64(len(body)))
+		return nil, ftpTooLarge(full, int64(len(body)))
 	}
 	data.End()
 	// The transfer's end: 226, or a failure the data connection's end did
@@ -420,6 +361,109 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	}
 	_, _ = s.command("QUIT", "")
 	fetch.TraceFacts(ctx, fetch.IntFact("ftp.bytes", len(body)))
+	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
+	if state := conn.TLSState(); state != nil {
+		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
+	}
+	return resp, nil
+}
+
+// ftpTLSConfig is the TLS of a target secured implicitly or explicitly, nil
+// for one that is not.
+func ftpTLSConfig(c *model.Collector, secured string, address fetch.NetAddress) (*tls.Config, error) {
+	cfg, err := fetch.NetTLSConfig(c, secured != "")
+	if err != nil {
+		return nil, err
+	}
+	if cfg != nil {
+		// The data connection resumes the control connection's session,
+		// which servers ask for so that no one else can take the transfer
+		// (vsftpd's require_ssl_reuse, ProFTPD's default).
+		cfg = cfg.Clone()
+		cfg.ClientSessionCache = tls.NewLRUClientSessionCache(1)
+		if cfg.ServerName == "" {
+			cfg.ServerName = address.Host
+		}
+	}
+	return cfg, nil
+}
+
+// login logs in as the collector's account, or anonymously without one,
+// protects the data connection of a secured target, and asks for binary
+// transfers.
+func (s *ftpSession) login(c *model.Collector, password string, secured bool) error {
+	user := c.Request.Username
+	if user == "" {
+		user, password = "anonymous", "exporter@"
+	}
+	if strings.ContainsAny(user+password, "\r\n") {
+		return errors.New("the account's name or password holds a line break, which a command cannot carry")
+	}
+	reply, err := s.must("USER "+user, "", 230, 331)
+	if err != nil {
+		return err
+	}
+	if reply.code == 331 {
+		if password == "" {
+			return fmt.Errorf("the server asks for the password of %s, and the collector has no request.password_file", user)
+		}
+		if _, err := s.must("PASS "+password, "PASS ***", 230, 202); err != nil {
+			return err
+		}
+	}
+	if secured {
+		// The data connection is protected as the control connection is.
+		if _, err := s.must("PBSZ 0", "", 200); err != nil {
+			return err
+		}
+		if _, err := s.must("PROT P", "", 200); err != nil {
+			return err
+		}
+	}
+	if _, err := s.must("TYPE I", "", 200); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ftpTooLarge is the failure of a file of size bytes, past the response
+// limit.
+func ftpTooLarge(full string, size int64) error {
+	return model.MarkError(model.Errorf("file %s is %d bytes, larger than the response limit; raise request.max_response_bytes or limits.max_response_bytes", full, model.Size(size)), model.ErrLimitExceeded)
+}
+
+// fileFacts asks a server that has them for the file's size, refused past
+// limit, and when it was last modified, held to request.max_age; zero when
+// the server does not say.
+func (s *ftpSession) fileFacts(c *model.Collector, full string, limit int64) (modified time.Time, err error) {
+	var reply ftpReply
+	// SIZE and MDTM (RFC 3659) are asked of a server that has them; one
+	// that has not answers 500 or 502, and the file is read all the same.
+	if reply, err = s.command("SIZE "+full, ""); err != nil {
+		return time.Time{}, err
+	} else if size, err := strconv.ParseInt(reply.text, 10, 64); reply.code == 213 && err == nil && size > limit {
+		return time.Time{}, ftpTooLarge(full, size)
+	}
+	if reply, err = s.command("MDTM "+full, ""); err != nil {
+		return time.Time{}, err
+	} else if reply.code == 213 {
+		stamp, _, _ := strings.Cut(reply.text, ".")
+		modified, _ = time.Parse("20060102150405", stamp)
+	}
+	if c.Request.MaxAge > 0 {
+		if modified.IsZero() {
+			return time.Time{}, model.Errorf("the server did not say when %s was last modified (MDTM answered %d %s), so request.max_age cannot be held; leave max_age out for this server", full, reply.code, model.Bare(reply.text))
+		}
+		if err := fetch.CheckMaxAge(c, full, modified); err != nil {
+			return time.Time{}, err
+		}
+	}
+	return modified, nil
+}
+
+// ftpResponse is the answer of a file read: its body, its type by its
+// name, and when it was last modified.
+func ftpResponse(target string, c *model.Collector, file string, body []byte, modified time.Time, took time.Duration) *fetch.HTTPResponse {
 	headers := http.Header{}
 	if contentType := fetch.LocalFileContentType(file); contentType != "" {
 		headers.Set("Content-Type", contentType)
@@ -428,11 +472,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if !modified.IsZero() {
 		headers.Set("Last-Modified", modified.UTC().Format(http.TimeFormat))
 	}
-	resp := &fetch.HTTPResponse{StatusCode: http.StatusOK, NoStatus: true, Headers: headers, Body: body, Target: target, Collector: c.Name, Duration: time.Since(start)}
-	if state := conn.TLSState(); state != nil {
-		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
-	}
-	return resp, nil
+	return &fetch.HTTPResponse{StatusCode: http.StatusOK, NoStatus: true, Headers: headers, Body: body, Target: target, Collector: c.Name, Duration: took}
 }
 
 // passive asks the server for a data connection and opens it. It uses EPSV,

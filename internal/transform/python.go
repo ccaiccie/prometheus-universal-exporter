@@ -428,6 +428,7 @@ func prometheusSeries(series map[string]any) (model.Metric, error) {
 	if name == "" {
 		return model.Metric{}, errors.New("has no name")
 	}
+	r := pythonSeriesReading{name: name, series: series}
 	m := model.Metric{Name: name, Type: model.UntypedMetricType}
 	// A type, help or labels of the wrong kind is the script's mistake, like
 	// a value of the wrong kind. Read as not given, the series was exported
@@ -449,7 +450,34 @@ func prometheusSeries(series map[string]any) (model.Metric, error) {
 	default:
 		return m, fmt.Errorf("%s help %s is not a string", name, model.ShowValue(help))
 	}
-	switch labels := series["labels"].(type) {
+	if err := r.labels(&m); err != nil {
+		return m, err
+	}
+	if err := r.timestamp(&m); err != nil {
+		return m, err
+	}
+	var err error
+	switch m.Type {
+	case model.HistogramMetricType:
+		err = r.histogram(&m)
+	case model.SummaryMetricType:
+		err = r.summary(&m)
+	default:
+		m.Value, err = r.number("value")
+	}
+	return m, err
+}
+
+// pythonSeriesReading reads the parts of a series a pre-script left for a
+// prometheus transform, a mapping, named name.
+type pythonSeriesReading struct {
+	name   string
+	series map[string]any
+}
+
+// labels reads the series' labels into m.
+func (r pythonSeriesReading) labels(m *model.Metric) error {
+	switch labels := r.series["labels"].(type) {
 	case nil:
 	case map[string]any:
 		if len(labels) > 0 {
@@ -462,7 +490,7 @@ func prometheusSeries(series map[string]any) (model.Metric, error) {
 			text, err := labelText(value)
 			if err != nil {
 				key, err = firstUnreadableLabel(labels, func(value any) any { return value })
-				return m, fmt.Errorf("%s label %q %w", name, key, err)
+				return fmt.Errorf("%s label %q %w", r.name, key, err)
 			}
 			// An empty value leaves the label off, as None does and as a
 			// rule's expression label does (missingRequiredLabel).
@@ -472,102 +500,110 @@ func prometheusSeries(series map[string]any) (model.Metric, error) {
 			m.Labels[key] = text
 		}
 	default:
-		return m, fmt.Errorf("%s labels are %s, not a mapping of label names to values", name, model.ShowValue(labels))
+		return fmt.Errorf("%s labels are %s, not a mapping of label names to values", r.name, model.ShowValue(labels))
 	}
-	if at, ok := series["timestamp"]; ok && at != nil {
+	return nil
+}
+
+// timestamp reads the series' timestamp, in milliseconds, into m.
+func (r pythonSeriesReading) timestamp(m *model.Metric) error {
+	if at, ok := r.series["timestamp"]; ok && at != nil {
 		value, err := pythonNumber(at)
 		if err != nil {
-			return m, fmt.Errorf("%s timestamp %s is not a number of milliseconds", name, model.ShowValue(at))
+			return fmt.Errorf("%s timestamp %s is not a number of milliseconds", r.name, model.ShowValue(at))
 		}
 		ms, err := timestampMillis(value)
 		if err != nil {
-			return m, fmt.Errorf("%s timestamp %w", name, err)
+			return fmt.Errorf("%s timestamp %w", r.name, err)
 		}
 		m.Timestamp = &ms
 	}
-	number := func(key string) (float64, error) {
-		value, err := pythonNumber(series[key])
-		if err != nil || series[key] == nil {
-			return 0, fmt.Errorf("%s %s %s is not a number", name, key, model.ShowValue(series[key]))
-		}
-		return value, nil
+	return nil
+}
+
+// number is the value of key, which is to be a number.
+func (r pythonSeriesReading) number(key string) (float64, error) {
+	value, err := pythonNumber(r.series[key])
+	if err != nil || r.series[key] == nil {
+		return 0, fmt.Errorf("%s %s %s is not a number", r.name, key, model.ShowValue(r.series[key]))
 	}
-	// sumAndCount reads the series' sum and count, and whether it has
-	// neither: a key that is missing or None.
-	sumAndCount := func() (sum float64, n uint64, noSum, noCount bool, err error) {
-		if noSum = series["sum"] == nil; !noSum {
-			if sum, err = number("sum"); err != nil {
-				return 0, 0, false, false, err
-			}
+	return value, nil
+}
+
+// sumAndCount reads the series' sum and count, and whether it has neither:
+// a key that is missing or None.
+func (r pythonSeriesReading) sumAndCount() (sum float64, n uint64, noSum, noCount bool, err error) {
+	if noSum = r.series["sum"] == nil; !noSum {
+		if sum, err = r.number("sum"); err != nil {
+			return 0, 0, false, false, err
 		}
-		if noCount = series["count"] == nil; !noCount {
-			total, err := number("count")
-			if err != nil {
-				return 0, 0, false, false, err
-			}
-			if n, err = observationCount(total); err != nil {
-				return 0, 0, false, false, fmt.Errorf("%s count %w", name, err)
-			}
-		}
-		return sum, n, noSum, noCount, nil
 	}
-	switch m.Type {
-	case model.HistogramMetricType:
-		buckets, _ := series["buckets"].([]any)
-		sum, n, noSum, noCount, err := sumAndCount()
+	if noCount = r.series["count"] == nil; !noCount {
+		total, err := r.number("count")
 		if err != nil {
-			return m, err
+			return 0, 0, false, false, err
 		}
-		m.Histogram = &model.Histogram{Sum: sum, Count: n, NoSum: noSum, NoCount: noCount}
-		for _, raw := range buckets {
-			b, _ := raw.(map[string]any)
-			le, errLe := pythonNumber(b["le"])
-			c, errCount := pythonNumber(b["count"])
-			if b == nil || b["le"] == nil || errLe != nil || errCount != nil {
-				return m, fmt.Errorf("%s has a bucket that is not {\"le\": <number>, \"count\": <number>}", name)
-			}
-			cumulative, err := observationCount(c)
-			if err != nil {
-				return m, fmt.Errorf("%s bucket count %w", name, err)
-			}
-			m.Histogram.Buckets = append(m.Histogram.Buckets, model.Bucket{UpperBound: le, CumulativeCount: cumulative})
+		if n, err = observationCount(total); err != nil {
+			return 0, 0, false, false, fmt.Errorf("%s count %w", r.name, err)
 		}
-		if len(buckets) == 0 && noSum && noCount {
-			return m, emptySeriesError("histogram", name, "buckets", series)
-		}
-		if err := m.Histogram.Settle(); err != nil {
-			return m, fmt.Errorf("the histogram %s %w", name, err)
-		}
-	case model.SummaryMetricType:
-		quantiles, _ := series["quantiles"].([]any)
-		sum, n, noSum, noCount, err := sumAndCount()
-		if err != nil {
-			return m, err
-		}
-		m.Summary = &model.Summary{Sum: sum, Count: n, NoSum: noSum, NoCount: noCount}
-		for _, raw := range quantiles {
-			q, _ := raw.(map[string]any)
-			quantile, errQ := pythonNumber(q["quantile"])
-			value, errV := pythonNumber(q["value"])
-			if q == nil || q["quantile"] == nil || errQ != nil || errV != nil {
-				return m, fmt.Errorf("%s has a quantile that is not {\"quantile\": <number>, \"value\": <number>}", name)
-			}
-			m.Summary.Quantiles = append(m.Summary.Quantiles, model.Quantile{Quantile: quantile, Value: value})
-		}
-		if len(quantiles) == 0 && noSum && noCount {
-			return m, emptySeriesError("summary", name, "quantiles", series)
-		}
-		if err := m.Summary.Settle(); err != nil {
-			return m, fmt.Errorf("the summary %s %w", name, err)
-		}
-	default:
-		value, err := number("value")
-		if err != nil {
-			return m, err
-		}
-		m.Value = value
 	}
-	return m, nil
+	return sum, n, noSum, noCount, nil
+}
+
+// histogram reads the series' buckets, sum and count into m.
+func (r pythonSeriesReading) histogram(m *model.Metric) error {
+	buckets, _ := r.series["buckets"].([]any)
+	sum, n, noSum, noCount, err := r.sumAndCount()
+	if err != nil {
+		return err
+	}
+	m.Histogram = &model.Histogram{Sum: sum, Count: n, NoSum: noSum, NoCount: noCount}
+	for _, raw := range buckets {
+		b, _ := raw.(map[string]any)
+		le, errLe := pythonNumber(b["le"])
+		c, errCount := pythonNumber(b["count"])
+		if b == nil || b["le"] == nil || errLe != nil || errCount != nil {
+			return fmt.Errorf("%s has a bucket that is not {\"le\": <number>, \"count\": <number>}", r.name)
+		}
+		cumulative, err := observationCount(c)
+		if err != nil {
+			return fmt.Errorf("%s bucket count %w", r.name, err)
+		}
+		m.Histogram.Buckets = append(m.Histogram.Buckets, model.Bucket{UpperBound: le, CumulativeCount: cumulative})
+	}
+	if len(buckets) == 0 && noSum && noCount {
+		return emptySeriesError("histogram", r.name, "buckets", r.series)
+	}
+	if err := m.Histogram.Settle(); err != nil {
+		return fmt.Errorf("the histogram %s %w", r.name, err)
+	}
+	return nil
+}
+
+// summary reads the series' quantiles, sum and count into m.
+func (r pythonSeriesReading) summary(m *model.Metric) error {
+	quantiles, _ := r.series["quantiles"].([]any)
+	sum, n, noSum, noCount, err := r.sumAndCount()
+	if err != nil {
+		return err
+	}
+	m.Summary = &model.Summary{Sum: sum, Count: n, NoSum: noSum, NoCount: noCount}
+	for _, raw := range quantiles {
+		q, _ := raw.(map[string]any)
+		quantile, errQ := pythonNumber(q["quantile"])
+		value, errV := pythonNumber(q["value"])
+		if q == nil || q["quantile"] == nil || errQ != nil || errV != nil {
+			return fmt.Errorf("%s has a quantile that is not {\"quantile\": <number>, \"value\": <number>}", r.name)
+		}
+		m.Summary.Quantiles = append(m.Summary.Quantiles, model.Quantile{Quantile: quantile, Value: value})
+	}
+	if len(quantiles) == 0 && noSum && noCount {
+		return emptySeriesError("summary", r.name, "quantiles", r.series)
+	}
+	if err := m.Summary.Settle(); err != nil {
+		return fmt.Errorf("the summary %s %w", r.name, err)
+	}
+	return nil
 }
 
 // emptySeriesError is the error for a histogram or summary that a
@@ -665,7 +701,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 	if timer != nil && ran > 0 {
 		timer.add(ran)
 	}
-	out, err := countedPythonResult(spec.stats, c, what, timeout, line, err)
+	out, err := countedPythonResult(spec.stats, what, timeout, line, err)
 	// What a script that ran to its end left in state is kept for its
 	// next run, unless the run is a debug probe's (WithMemoryMeasured is
 	// what marks one), which changes nothing of what a scrape finds.
@@ -766,7 +802,7 @@ func showScriptValue(v any) string {
 
 // countedPythonResult reads a worker's answer, counting how the run ended in
 // st, the statistics the run took when it began.
-func countedPythonResult(st *PythonStats, c *model.Collector, what string, timeout time.Duration, line []byte, err error) (*pythonOutput, error) {
+func countedPythonResult(st *PythonStats, what string, timeout time.Duration, line []byte, err error) (*pythonOutput, error) {
 	pool := st.pool
 	var deadline pythonDeadlineError
 	switch {

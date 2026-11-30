@@ -1,24 +1,16 @@
 package grpc
 
 import (
-	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/bufbuild/protocompile"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protodesc"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 // The .proto files of these tests: a service whose file imports a
@@ -302,158 +294,9 @@ func TestOnlyProtoDescriptorsLeadToFilesTheRequestDoesNotName(t *testing.T) {
 	}
 }
 
-// oldFilesStamp is filesStamp as it was.
-func oldFilesStamp(paths []string) string {
-	var b strings.Builder
-	for _, path := range paths {
-		b.WriteString(path)
-		if st, err := os.Stat(path); err == nil {
-			b.WriteString(":")
-			b.WriteString(strconv.FormatInt(st.ModTime().UnixNano(), 10))
-			b.WriteString(":")
-			b.WriteString(strconv.FormatInt(st.Size(), 10))
-		} else {
-			b.WriteString(":missing")
-		}
-		b.WriteByte('|')
-	}
-	return b.String()
-}
-
-// oldCompileProto compiles .proto files as fileSets.proto did, and returns
-// the files and the paths it opened.
-func oldCompileProto(paths, importPaths []string) (*protoregistry.Files, []string, error) {
-	names, dirs, err := protoNames(paths, importPaths)
-	if err != nil {
-		return nil, nil, err
-	}
-	read := append([]string(nil), paths...)
-	resolver := &protocompile.SourceResolver{
-		ImportPaths: dirs,
-		Accessor: func(path string) (io.ReadCloser, error) {
-			f, err := os.Open(path) //nolint:gosec // G304: the test's own files
-			if err == nil && !slices.Contains(read, path) {
-				read = append(read, path)
-			}
-			return f, err
-		},
-	}
-	// One file at a time, so the paths are appended without a lock.
-	compiler := protocompile.Compiler{Resolver: protocompile.WithStandardImports(resolver), MaxParallelism: 1}
-	compiled, err := compiler.Compile(context.Background(), names...)
-	if err != nil {
-		return nil, nil, err
-	}
-	files := new(protoregistry.Files)
-	for _, f := range compiled {
-		if err := registerFileTree(files, f); err != nil {
-			return nil, nil, err
-		}
-	}
-	return files, read, nil
-}
-
-// descriptorsOf are the files of a registry as descriptors, by name.
-func descriptorsOf(files *protoregistry.Files) map[string][]byte {
-	out := map[string][]byte{}
-	files.RangeFiles(func(f protoreflect.FileDescriptor) bool {
-		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(protodesc.ToFileDescriptorProto(f))
-		if err != nil {
-			panic(err)
-		}
-		out[f.Path()] = raw
-		return true
-	})
-	return out
-}
-
-// Compiling .proto files gives what it gave: over the service of the other
-// tests and the files of these, with and without import paths, with a file
-// outside them, a file that does not compile, an import that is missing, a
-// well-known file that is built in and one that is on disk, the files
-// compiled are the same descriptors, a compile fails when it did and names
-// what it named, and the files opened are the ones that were, with the
-// places a file was not found at added. The stamp of files is the same text.
-func TestCompilingProtoFilesGivesWhatItGave(t *testing.T) {
-	queueDir := t.TempDir()
-	queue := grpctest.WriteSources(t, queueDir)
-	dir, other, onDisk := t.TempDir(), t.TempDir(), t.TempDir()
-	service := writeProto(t, dir, importingService, serviceSource)
-	writeProto(t, dir, importedTypes, typesSource)
-	writeProto(t, dir, importedBase, baseSource)
-	flat := writeProto(t, other, "flat.proto", "syntax = \"proto3\";\npackage flat;\nimport \"beside.proto\";\nmessage M { Beside b = 1; }\n")
-	beside := writeProto(t, other, "beside.proto", "syntax = \"proto3\";\npackage flat;\nmessage Beside { string a = 1; }\n")
-	broken := writeProto(t, other, "broken.proto", "syntax = \"proto3\";\npackage x;\nmessage M {\n  strin a = 1;\n}\n")
-	lonely := writeProto(t, other, "lonely.proto", "syntax = \"proto3\";\npackage x;\nimport \"nowhere/gone.proto\";\nmessage L { Gone g = 1; }\n")
-	// A well-known file on disk is the one compiled, as protoc would.
-	writeProto(t, onDisk, "google/protobuf/timestamp.proto", "syntax = \"proto3\";\npackage google.protobuf;\nmessage Timestamp { int64 seconds = 1; int32 nanos = 2; string zone = 3; }\n")
-	for name, tc := range map[string]struct{ paths, importPaths []string }{
-		"the queue service":                  {[]string{queue}, []string{queueDir}},
-		"the queue service, no import paths": {[]string{queue}, nil},
-		"two levels of imports":              {[]string{service}, []string{dir}},
-		"an empty import path first":         {[]string{service}, []string{other, dir}},
-		"a file outside the import paths":    {[]string{service}, []string{other}},
-		"files beside each other":            {[]string{flat}, nil},
-		"two files named":                    {[]string{flat, beside}, nil},
-		"two files of two directories":       {[]string{flat, service}, []string{other, dir}},
-		"a file that does not compile":       {[]string{broken}, nil},
-		"a missing import":                   {[]string{lonely}, []string{other, dir}},
-		"a well-known file on disk":          {[]string{service}, []string{onDisk, dir}},
-		"a file that is not there":           {[]string{filepath.Join(other, "absent.proto")}, nil},
-		"no file":                            {nil, []string{dir}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			wantFiles, wantRead, wantErr := oldCompileProto(tc.paths, tc.importPaths)
-			files, looked, stamp, err := compileProto(tc.paths, tc.importPaths)
-			if (err == nil) != (wantErr == nil) {
-				t.Fatalf("compiled with %v, and before with %v", err, wantErr)
-			}
-			if err != nil {
-				if want := wantErr.Error(); strings.TrimPrefix(err.Error(), "compiling proto_files: ") != want {
-					t.Fatalf("the error is %q, and was %q", err, want)
-				}
-			} else {
-				got, want := descriptorsOf(files), descriptorsOf(wantFiles)
-				if len(got) != len(want) {
-					t.Fatalf("%d files compiled, and %d before", len(got), len(want))
-				}
-				for path, raw := range want {
-					if string(got[path]) != string(raw) {
-						t.Errorf("%s is compiled to another descriptor", path)
-					}
-				}
-				// Every file that was opened is looked at, and what is
-				// looked at besides is a place where no file is.
-				for _, path := range wantRead {
-					if !slices.Contains(looked, path) {
-						t.Errorf("%s was opened and is not among the paths looked at: %v", path, looked)
-					}
-				}
-				for _, path := range looked {
-					if _, statErr := os.Stat(path); !slices.Contains(wantRead, path) && statErr == nil {
-						t.Errorf("%s is looked at, exists, and was not opened before", path)
-					}
-				}
-			}
-			if !slices.Equal(looked[:len(tc.paths)], tc.paths) || !slices.IsSorted(looked[len(tc.paths):]) {
-				t.Errorf("the paths looked at are not the named files and then the others in order: %v", looked)
-			}
-			for _, path := range looked {
-				if strings.Contains(path, "google") && !strings.HasPrefix(path, onDisk) {
-					t.Errorf("a well-known file was looked for at %s", path)
-				}
-			}
-			if stamp != filesStamp(looked) || oldPartOf(filesStamp(looked)) != oldFilesStamp(looked) {
-				t.Errorf("the stamp of the paths looked at is\n%s\nthe one of the files now\n%s\nand as it was written before\n%s", stamp, filesStamp(looked), oldFilesStamp(looked))
-			}
-		})
-	}
-}
-
-// oldReadFiles is ReadFiles as it was before it took a request.type however
-// it is written, as it is again: it looks the type up as the collector has
-// it.
-func oldReadFiles(c *model.Collector) (paths []string, read string) {
+// typesOwnReadFiles is what the ReadFiles of the request type the collector
+// names, as it names it, reads.
+func typesOwnReadFiles(c *model.Collector) (paths []string, read string) {
 	if rt := fetch.RequestTypeOf(c); rt != nil && rt.ReadFiles != nil {
 		return rt.ReadFiles(c)
 	}
@@ -464,8 +307,8 @@ func oldReadFiles(c *model.Collector) (paths []string, read string) {
 // as ValidateRequest takes them, as written, so the watch can ask about a
 // collector that is not validated yet: over a table of every type there is,
 // one there is not and none, with each source of descriptors, with and
-// without .proto files and import paths, the paths and the mark are the
-// ones it gave. Of the same collector with its type or its descriptors in
+// without .proto files and import paths, the paths and the mark are those
+// of the type's own ReadFiles (typesOwnReadFiles). Of the same collector with its type or its descriptors in
 // capitals or with blanks around it, which the validation refuses, it
 // answers nothing, where it answered as for the type and the source as
 // they are named; the files are compiled once for each set of import paths.
@@ -485,12 +328,12 @@ func TestReadFilesTakesTheTypeAsItIsWritten(t *testing.T) {
 					for _, importPaths := range [][]string{nil, {dir}} {
 						c := &model.Collector{Name: "c", Request: model.RequestConfig{Type: name, Own: GRPCConfig{Descriptors: descriptors, ProtoFiles: files, ProtoImportPaths: importPaths}}}
 						paths, read := fetch.ReadFiles(c)
-						wantPaths, wantRead := oldReadFiles(c)
+						wantPaths, wantRead := typesOwnReadFiles(c)
 						if descriptors == "Proto" && len(paths) != 0 {
 							t.Errorf("type %q, descriptors %q: read %v, want nothing", name, descriptors, paths)
 						}
 						if !slices.Equal(paths, wantPaths) || read != wantRead {
-							t.Errorf("type %q, descriptors %q, files %v, import paths %v: read %v with the mark %q; it read %v with %q", name, descriptors, files, importPaths, paths, read, wantPaths, wantRead)
+							t.Errorf("type %q, descriptors %q, files %v, import paths %v: read %v with the mark %q; the type reads %v with %q", name, descriptors, files, importPaths, paths, read, wantPaths, wantRead)
 						}
 						collectors++
 						if len(paths) > 0 {

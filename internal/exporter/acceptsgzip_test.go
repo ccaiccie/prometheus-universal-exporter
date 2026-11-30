@@ -8,38 +8,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
-// splitAcceptsGzip is acceptsGzip as it was, splitting the header and its
-// parameters into slices and lower-casing each coding: what the reading in
-// place must say of every header.
-func splitAcceptsGzip(header string) bool {
-	named, wildcard := -1.0, -1.0
-	for _, part := range strings.Split(header, ",") {
-		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		coding = strings.ToLower(strings.TrimSpace(coding))
-		if coding != "gzip" && coding != "x-gzip" && coding != "*" {
-			continue
-		}
-		quality := 1.0
-		for _, param := range strings.Split(params, ";") {
-			name, value, found := strings.Cut(strings.TrimSpace(param), "=")
-			if found && strings.EqualFold(strings.TrimSpace(name), "q") {
-				if q, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {
-					quality = q
-				}
-			}
-		}
-		if coding == "*" {
-			wildcard = max(wildcard, quality)
-		} else {
-			named = max(named, quality)
-		}
-	}
-	if named >= 0 {
-		return named > 0
-	}
-	return wildcard > 0
-}
-
 // acceptEncodingParts are the pieces the headers acceptEncodingHeaders
 // joins are made of: codings in several cases, with and without blanks and
 // a quality, qualities of zero, of numbers written in other ways and of no
@@ -69,9 +37,42 @@ func acceptEncodingHeaders() []string {
 	return append(headers, ",", ",,", ";", "gzip,", ",gzip", strings.Repeat("br, ", 40)+"gzip;q=0.1")
 }
 
-// Reading Accept-Encoding where it lies says of every header what
-// splitting it did: tens of thousands of headers made of codings in any
-// case, with blanks and qualities of every kind, * and identity, all agree.
+// splitAcceptsGzip is a plain reading of Accept-Encoding, splitting the
+// header and its parameters into slices and lower-casing each coding: the
+// model that the reading in place must agree with on every header.
+func splitAcceptsGzip(header string) bool {
+	named, wildcard := -1.0, -1.0
+	for _, part := range strings.Split(header, ",") {
+		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		coding = strings.ToLower(strings.TrimSpace(coding))
+		if coding != "gzip" && coding != "x-gzip" && coding != "*" {
+			continue
+		}
+		quality := 1.0
+		for _, param := range strings.Split(params, ";") {
+			name, value, found := strings.Cut(strings.TrimSpace(param), "=")
+			if found && strings.EqualFold(strings.TrimSpace(name), "q") {
+				if q, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {
+					quality = q
+				}
+			}
+		}
+		if coding == "*" {
+			wildcard = max(wildcard, quality)
+		} else {
+			named = max(named, quality)
+		}
+	}
+	if named >= 0 {
+		return named > 0
+	}
+	return wildcard > 0
+}
+
+// Reading Accept-Encoding where it lies says of every header what splitting
+// it says (splitAcceptsGzip): tens of thousands of headers made of codings
+// in any case, with blanks and qualities of every kind, * and identity, all
+// agree.
 func TestAcceptsGzipSaysWhatSplittingTheHeaderSaid(t *testing.T) {
 	headers := acceptEncodingHeaders()
 	for _, header := range headers {

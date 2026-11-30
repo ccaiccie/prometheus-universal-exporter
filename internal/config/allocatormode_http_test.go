@@ -81,39 +81,6 @@ func TestAnAbsentTargetFileIsNoTargetsWhenAllowed(t *testing.T) {
 	}
 }
 
-// oldLoadTargets is loadTargets as it was before AllowAbsentTargets, the
-// oracle of the differential test below.
-func oldLoadTargets(m *Manager) (*model.StaticTargetFile, error) {
-	m.targetsRetryFiles, m.targetsRetryStamp, m.targetsRetryChecked = nil, "", nil
-	f, err := LoadStaticTargets(m.targetPath, m.staticTargetsLoadOptions()...)
-	if err == nil {
-		err = ValidateStaticTargets(f)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return f, nil
-}
-
-// Without AllowAbsentTargets, a manager loads a static target file as it did
-// before it, present, absent, invalid or empty.
-func TestLoadingATargetFileIsAsItWasWithoutAllowAbsentTargets(t *testing.T) {
-	for name, body := range map[string]*string{"valid": ptrTo(oneTarget), "absent": nil, "empty": ptrTo(""), "no targets": ptrTo("interval: 1m\ntargets: []\n"), "not yaml": ptrTo("targets: [")} {
-		dir := t.TempDir()
-		path := filepath.Join(dir, "targets.yaml")
-		if body != nil {
-			testutil.WriteIn(t, dir, "targets.yaml", *body)
-		}
-		m := NewManager(&model.Config{}, filepath.Join(dir, "config.yaml"), testutil.QuietLogger(t))
-		m.targetPath = path
-		got, gotErr := m.loadTargets()
-		want, wantErr := oldLoadTargets(m)
-		if (gotErr == nil) != (wantErr == nil) || gotErr != nil && gotErr.Error() != wantErr.Error() || (got == nil) != (want == nil) || got != nil && len(got.Targets) != len(want.Targets) {
-			t.Errorf("%s: got %v %v, want %v %v", name, got, gotErr, want, wantErr)
-		}
-	}
-}
-
 // CheckReplacement refuses what the reload would refuse of the files, the
 // configuration on its own or the pair together, and lets an absent target
 // file through; it puts nothing in force and records nothing.

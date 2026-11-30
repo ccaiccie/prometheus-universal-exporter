@@ -86,6 +86,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -754,6 +756,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -1024,6 +1028,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -1279,6 +1285,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -1461,6 +1469,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -1690,6 +1700,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -1913,6 +1925,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -2169,6 +2183,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.
@@ -2426,6 +2442,8 @@ jobs:
               # The pages' icon, which the pagekit package embeds: a copy
               # of docs/logo.svg, which a test holds it to.
               - 'internal/pagekit/logo.svg'
+              # The Python worker, which the transform package embeds.
+              - 'internal/transform/pythonworker.py'
             chart:
               - 'charts/**'
               # The chart steps render configs and testdata files.

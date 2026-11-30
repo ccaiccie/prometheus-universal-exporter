@@ -199,87 +199,14 @@ func checkLoginSteps(steps []model.LoginStep, allowedSchemes []string, where str
 	for i := range steps {
 		s := &steps[i]
 		at := fmt.Sprintf("%s[%d]", where, i)
-		if err := checkLoginURL(s.URL, allowedSchemes); err != nil {
-			return nil, fmt.Errorf("%s.url %w", at, err)
-		}
-		if s.Method != "" && !slices.Contains(loginStepMethods, s.Method) {
-			return nil, fmt.Errorf("%s.method is %q; a step is sent with %s", at, s.Method, strings.Join(loginStepMethods, ", "))
-		}
-		if len(s.Form) > 0 && len(s.JSON) > 0 {
-			return nil, fmt.Errorf("%s sets form and json; a step sends one body", at)
-		}
-		if s.Method == http.MethodGet && (len(s.Form) > 0 || len(s.JSON) > 0) {
-			return nil, fmt.Errorf("%s sends a body with GET; leave method out, which is POST with a body", at)
-		}
-		uses := func(key, text string) error {
-			for _, m := range loginValueRef.FindAllStringSubmatch(text, -1) {
-				if !known[m[1]] {
-					return fmt.Errorf("%s.%s holds {{login.%s}}, which is not a value given or read by a step before it", at, key, m[1])
-				}
-			}
-			return nil
-		}
-		for _, group := range []struct {
-			key    string
-			values map[string]string
-		}{{"query", s.Query}, {"headers", s.Headers}, {"form", s.Form}, {"json", s.JSON}} {
-			for _, name := range model.SortedKeys(group.values) {
-				if name == "" {
-					return nil, fmt.Errorf("%s.%s has an entry without a name", at, group.key)
-				}
-				if err := uses(group.key+"."+name, group.values[name]); err != nil {
-					return nil, err
-				}
-			}
-		}
-		for _, name := range model.SortedKeys(s.Headers) {
-			if !httpguts.ValidHeaderFieldName(name) {
-				return nil, fmt.Errorf("%s.headers %q is not a header name", at, name)
-			}
-			switch http.CanonicalHeaderKey(name) {
-			case "Host", "Content-Length", "Content-Type", "Transfer-Encoding", "Connection", "Cookie", "Accept-Encoding":
-				return nil, fmt.Errorf("%s.headers sets %s, which the step sets itself: the Host of the url, the body's type and length, the connection, the cookies of the steps before it, and the compression it reads the answer in", at, http.CanonicalHeaderKey(name))
-			}
-			if s.OAuth1 != nil && strings.EqualFold(name, "Authorization") {
-				return nil, fmt.Errorf("%s.headers sets Authorization, which oauth1 signs the step with", at)
-			}
-			if text := loginValueRef.ReplaceAllString(s.Headers[name], ""); CheckHeaderValue(text) != nil {
-				return nil, fmt.Errorf("%s.headers.%s holds a control character, which a header may not", at, name)
-			}
-		}
-		if o := s.OAuth1; o != nil {
-			if o.ConsumerKey == "" || o.ConsumerSecret == "" {
-				return nil, fmt.Errorf("%s.oauth1 needs consumer_key and consumer_secret", at)
-			}
-			if (o.Token == "") != (o.TokenSecret == "") {
-				return nil, fmt.Errorf("%s.oauth1 sets one of token and token_secret; a token is signed with its secret, so set both or neither", at)
-			}
-			for _, field := range []struct{ key, text string }{{"consumer_key", o.ConsumerKey}, {"consumer_secret", o.ConsumerSecret}, {"token", o.Token}, {"token_secret", o.TokenSecret}} {
-				if err := uses("oauth1."+field.key, field.text); err != nil {
-					return nil, err
-				}
-			}
-		}
-		for j, status := range s.Status {
-			if status < 100 || status > 599 {
-				return nil, fmt.Errorf("%s.status[%d] is %d, which is no HTTP status", at, j, status)
-			}
+		if err := checkLoginStep(s, at, allowedSchemes, known); err != nil {
+			return nil, err
 		}
 		if len(s.Extract) == 0 && i == len(steps)-1 {
 			return nil, fmt.Errorf("%s reads nothing; the last step reads the token, at least", at)
 		}
-		for _, name := range model.SortedKeys(s.Extract) {
-			if !loginValueName.MatchString(name) {
-				return nil, fmt.Errorf("%s.extract has %q, which is no value's name; a name is letters, digits and _, not first a digit", at, name)
-			}
-			// A value kept may be read anew by refresh_steps, as a refresh
-			// token an endpoint rotates is, and replaces the one kept.
-			if from, ok := given[name]; ok && from != "keep" {
-				return nil, fmt.Errorf("%s.extract reads %s, which %s gives; name it otherwise", at, name, from)
-			}
-			if err := checkLoginExtract(s.Extract[name], at+".extract."+name); err != nil {
-				return nil, err
-			}
+		if err := checkLoginStepExtract(s, at, given); err != nil {
+			return nil, err
 		}
 		// What a step reads is known to the steps after it, not to itself.
 		for name := range s.Extract {
@@ -288,6 +215,112 @@ func checkLoginSteps(steps []model.LoginStep, allowedSchemes []string, where str
 		}
 	}
 	return read, nil
+}
+
+// checkLoginStep holds the step at, the request it sends, to its rules:
+// what it sends reads only the values known before it.
+func checkLoginStep(s *model.LoginStep, at string, allowedSchemes []string, known map[string]bool) error {
+	if err := checkLoginURL(s.URL, allowedSchemes); err != nil {
+		return fmt.Errorf("%s.url %w", at, err)
+	}
+	if s.Method != "" && !slices.Contains(loginStepMethods, s.Method) {
+		return fmt.Errorf("%s.method is %q; a step is sent with %s", at, s.Method, strings.Join(loginStepMethods, ", "))
+	}
+	if len(s.Form) > 0 && len(s.JSON) > 0 {
+		return fmt.Errorf("%s sets form and json; a step sends one body", at)
+	}
+	if s.Method == http.MethodGet && (len(s.Form) > 0 || len(s.JSON) > 0) {
+		return fmt.Errorf("%s sends a body with GET; leave method out, which is POST with a body", at)
+	}
+	uses := func(key, text string) error {
+		return loginValuesKnown(at+"."+key, text, known)
+	}
+	for _, group := range []struct {
+		key    string
+		values map[string]string
+	}{{"query", s.Query}, {"headers", s.Headers}, {"form", s.Form}, {"json", s.JSON}} {
+		for _, name := range model.SortedKeys(group.values) {
+			if name == "" {
+				return fmt.Errorf("%s.%s has an entry without a name", at, group.key)
+			}
+			if err := uses(group.key+"."+name, group.values[name]); err != nil {
+				return err
+			}
+		}
+	}
+	if err := checkLoginStepHeaders(s, at); err != nil {
+		return err
+	}
+	if o := s.OAuth1; o != nil {
+		if o.ConsumerKey == "" || o.ConsumerSecret == "" {
+			return fmt.Errorf("%s.oauth1 needs consumer_key and consumer_secret", at)
+		}
+		if (o.Token == "") != (o.TokenSecret == "") {
+			return fmt.Errorf("%s.oauth1 sets one of token and token_secret; a token is signed with its secret, so set both or neither", at)
+		}
+		for _, field := range []struct{ key, text string }{{"consumer_key", o.ConsumerKey}, {"consumer_secret", o.ConsumerSecret}, {"token", o.Token}, {"token_secret", o.TokenSecret}} {
+			if err := uses("oauth1."+field.key, field.text); err != nil {
+				return err
+			}
+		}
+	}
+	for j, status := range s.Status {
+		if status < 100 || status > 599 {
+			return fmt.Errorf("%s.status[%d] is %d, which is no HTTP status", at, j, status)
+		}
+	}
+	return nil
+}
+
+// loginValuesKnown fails for a {{login.<name>}} in text, the value of
+// place, whose name is not known.
+func loginValuesKnown(place, text string, known map[string]bool) error {
+	for _, m := range loginValueRef.FindAllStringSubmatch(text, -1) {
+		if !known[m[1]] {
+			return fmt.Errorf("%s holds {{login.%s}}, which is not a value given or read by a step before it", place, m[1])
+		}
+	}
+	return nil
+}
+
+// checkLoginStepHeaders holds the headers of the step at to what a header
+// may be, and leaves to the step those it sets itself.
+func checkLoginStepHeaders(s *model.LoginStep, at string) error {
+	for _, name := range model.SortedKeys(s.Headers) {
+		if !httpguts.ValidHeaderFieldName(name) {
+			return fmt.Errorf("%s.headers %q is not a header name", at, name)
+		}
+		switch http.CanonicalHeaderKey(name) {
+		case "Host", "Content-Length", "Content-Type", "Transfer-Encoding", "Connection", "Cookie", "Accept-Encoding":
+			return fmt.Errorf("%s.headers sets %s, which the step sets itself: the Host of the url, the body's type and length, the connection, the cookies of the steps before it, and the compression it reads the answer in", at, http.CanonicalHeaderKey(name))
+		}
+		if s.OAuth1 != nil && strings.EqualFold(name, "Authorization") {
+			return fmt.Errorf("%s.headers sets Authorization, which oauth1 signs the step with", at)
+		}
+		if text := loginValueRef.ReplaceAllString(s.Headers[name], ""); CheckHeaderValue(text) != nil {
+			return fmt.Errorf("%s.headers.%s holds a control character, which a header may not", at, name)
+		}
+	}
+	return nil
+}
+
+// checkLoginStepExtract holds what the step at reads to its rules: a
+// value's name, not one given, read one way.
+func checkLoginStepExtract(s *model.LoginStep, at string, given map[string]string) error {
+	for _, name := range model.SortedKeys(s.Extract) {
+		if !loginValueName.MatchString(name) {
+			return fmt.Errorf("%s.extract has %q, which is no value's name; a name is letters, digits and _, not first a digit", at, name)
+		}
+		// A value kept may be read anew by refresh_steps, as a refresh
+		// token an endpoint rotates is, and replaces the one kept.
+		if from, ok := given[name]; ok && from != "keep" {
+			return fmt.Errorf("%s.extract reads %s, which %s gives; name it otherwise", at, name, from)
+		}
+		if err := checkLoginExtract(s.Extract[name], at+".extract."+name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkLoginExtract holds where a value is read from to exactly one place,

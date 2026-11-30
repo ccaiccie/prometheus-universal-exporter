@@ -151,13 +151,13 @@ ones above them in this list:
 | `internal/requesttypes` | The imports of the request types that are packages of their own, one file a type under the build constraint that decides whether a build has it; `internal/config` imports it, so every program and test that reads a configuration knows its build's types. |
 | `internal/discovery` | What the target allocator and the exporter's static target file share of discovering targets: the `dns_sd` source, which both run, and the names, targets and labels a `discovered_targets` entry makes of what a source found. The exporter's reading and running of an entry is in `internal/config` (`staticdiscovery.go`, `staticdiscoveryrun.go`). |
 | `internal/decode` | Decoders for every response format, the Prometheus text parser, and charset conversion. The `protobuf` decoder's descriptors are read in `internal/fetch/grpc` (`protobufdecoder.go`), with the `grpc` type's, which registers the decoder with `internal/fetch`. |
-| `internal/transform` | The transforms and metric rules, each transform in a file of its own (`jq.go`, `regex.go`, `xpath.go`, `css.go`, `csv.go`, `prometheus.go`) beside what they share (`transform.go`), the Python worker pool, the states scripts keep between runs (`pythonstate.go`), the checks run on rules and scripts at load, and the metric lint (`lint.go`), the advice on the series a collector makes that `--dry-run` and the debug report give. |
+| `internal/transform` | The transforms and metric rules, each transform in a file of its own (`jq.go`, `regex.go`, `xpath.go`, `css.go`, `csv.go`, `prometheus.go`) beside what they share (`transform.go`), the Python worker pool and the worker itself, a Python program (`pythonworker.py`) the binary embeds and runs with `python3 -c`, the states scripts keep between runs (`pythonstate.go`), the checks run on rules and scripts at load, and the metric lint (`lint.go`), the advice on the series a collector makes that `--dry-run` and the debug report give. |
 | `internal/config` | Loading, validating and reloading the configuration, collector and target files, and their JSON Schemas. |
 | `internal/allocclient` | The exporter's side of the target allocator in allocator mode (`--allocator.url`): the heartbeats to every instance of the allocator, the long poll for its bundle, and the cache directory a bundle is written into, checked in and put in force by swapping one symbolic link, for the configuration manager to reload ([Target allocator](ALLOCATOR.md)). |
-| `internal/pagekit` | What the HTML pages of the exporter and of the target allocator share, so they look and behave alike: the stylesheet with its light and dark colours, the theme picker and the head script that applies the theme kept, the logo as the browser-tab icon (`logo.svg`, a copy of `docs/logo.svg`), the pages' Content-Security-Policy, the refresh controls of a page that refreshes itself, and how a page writes a duration (`1m`, not `1m0s`). |
+| `internal/pagekit` | What the HTML pages of the exporter and of the target allocator share, so they look and behave alike: the stylesheet with its light and dark colours, the theme picker and the head script that applies the theme kept, the logo as the browser-tab icon (`logo.svg`, a copy of `docs/logo.svg`), the pages' Content-Security-Policy, the refresh controls of a page that refreshes itself, and how a page writes a duration (`1m`, not `1m0s`). The stylesheets, scripts and theme picker are files of their own under `pages/`, which the package embeds, as the exporter's and the allocator's pages are. |
 | `internal/exporter` | The HTTP server and the one pipeline probes and static targets share (`pipeline.go`): cache, shared probes, limits, self-metrics, readiness, static targets and OTLP export. Its pages' HTML is in `pages/`, embedded (`pages.go`), each placing what the pages share, written once in Go, by its name, `@@name@@` (`pagekit.Fill`). |
 | `internal/allocator` | The target allocator, whose command line is `cmd/pue-allocator`: its input files and the probe targets file, the member list from heartbeats, allocation and handover, bundles, service discovery and its HTTP API, its status page's HTML and stylesheet in `pages/`, embedded as the exporter's are. Its time goes through a `Clock`, so its tests move a clock of their own by hand ([Target allocator](ALLOCATOR.md)). |
-| `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
+| `internal/testutil` | Helpers shared by the tests of several packages; imported only by tests. Among them the HTTP targets that answer every request alike (`Serving`, `Target`, `CountedTarget`, `ChangingTarget`, closed when the test ends), and `TCPStub`, the stand-in server of the `tcp` type's tests in `internal/fetch` and `internal/exporter`: a TCP or TLS server, its certificate written to a file, handing each connection to the test, which plays memcached, ZooKeeper or a server that never ends its answer; `DNSStub`, the stand-in DNS server of the `dns` type's tests and the allocator's `dns_sd` tests, over UDP, TCP and TLS; and `SNMPAgent`, the stand-in agent of the `snmp` type's, answering v1, v2c and v3 at every security level. The package within it, `internal/testutil/alloctest`, is how a test measures what a function allocates and how it takes a smaller input under the race detector ("Repeatable tests" below), and imports nothing of the module so that the tests of `internal/model` can use it too. `internal/testutil/tier`, which imports nothing of the module either, holds `tier.Slow`, the first line of a slow test, which `make test-quick` leaves out ("Running the tests" below). |
 | `internal/grpctest` | An in-process gRPC server for the `grpc` type's tests, with a queue service compiled from `.proto` sources at run time, reflection and TLS; imported only by tests, so no build links it. |
 | `internal/sqltest` | A stand-in database for the `sql` type's tests: a `database/sql/driver` that answers each statement with the rows the test gave it, holds a query until its context ends, fails pings or connections, and records the transactions begun and how, the statements run before the query, the values bound and the connections opened and closed. It imports `database/sql/driver` alone, and the exporter reaches it through the type's own pools (`fetch.UseSQLTestDriver`). |
 | `internal/kubetest` | A stand-in Kubernetes API server for the tests of `internal/kubeapi` and of the `kubernetes` type: an HTTPS server answering a listing of the objects a test gave it a page at a time, as the limit asks, with continue tokens, refusing a request without the token of its service account directory with `401`, answering `403` and `404` as the API server does, slow to answer when told to, and recording the requests; it writes the service account directory and sets the environment of a pod. It imports nothing but the standard library. |
@@ -430,8 +430,7 @@ one subject's key could equal, or be read as, another's:
 
 - the key of a directory's file named `rule` ended as the marker of a rule's
   key begins, and read at its first marker, a rule of that file was counted
-  for a key that no scrape asks with, so its recovery was never logged
-  (`TestARulesFailureIsCountedForTheTripItsScrapeAsksWith`);
+  for a key that no scrape asks with, so its recovery was never logged;
 - what was remembered of a probe of the target `static target one` was
   forgotten with the static target `one`;
 - a file named `schedule` in a directory of that name had the key of that
@@ -463,11 +462,10 @@ it was built from, which only a test does.
   static target's own). A reload goes by that when it forgets
   (`forgetCollectorsLocked`, `forgetStaticTargetsLocked`), and a trip is
   held to it (`logStands`), so the two drop exactly what belongs to the
-  collector and the static target
-  (`TestForgettingDropsExactlyWhatIsTheCollectorsOrTheStaticTargets`).
+  collector and the static target.
 - A new thing to remember gets its own constructor or aspect, with a line in
-  the tables of those two tests, never a string appended to a key where the
-  failure is reported.
+  the table of `TestNoTwoSubjectsHaveOneKey`, never a string appended to a
+  key where the failure is reported.
 - A trip's key is built once, in one allocation, and the key of an aspect
   with its aspect (`aspectKey`).
 
@@ -502,18 +500,13 @@ remembers a failure.
 
 **Measuring it.** What the log costs a scrape is measured with
 `go test -run '^$' -bench 'LogRuleFailures' ./internal/exporter/`, where
-`/every_key` is the scrape as it was while it built every rule's key, and
 `/full_log` is the scrape whose rules fail while the log is full of other
 targets' failures.
 `TestAScrapeWithARuleRememberedAllocatesNothingOfItsExpressionsSize` holds a
 scrape with a failure remembered, and
 `TestAScrapeWhoseRulesAFullLogDoesNotRememberAllocatesNothingOfItsExpressionsSize`
 one whose failures the full log does not remember, and a debug probe's, to
-allocating the same for expressions of 200 bytes and of 20 KB. A rule's
-failure reported with its key built beforehand is kept for the tests
-(`failedUnderKey`), and
-`TestARulesFailureIsLoggedAndRememberedByItsPartsAsUnderItsKey` holds the
-two to the same lines and the same entries, including with a full log.
+allocating the same for expressions of 200 bytes and of 20 KB.
 
 ### Adding a request type
 
@@ -1233,11 +1226,10 @@ reading them.
   PATH=/tmp/py:$PATH go test . ./internal/transform/ ./internal/exporter/`).
   Those three packages pass this way with 3.11, 3.12 and 3.13, and a test of
   a library that the interpreter lacks is skipped with what is missing.
-- A test that expects the text of a traceback takes it from the interpreter
-  it runs: from what the previous worker writes for the same script there
-  (`formerFailure`), or, for a literal example, without the markers that
-  3.13 draws under a source line (`withoutMarkers`, on both sides). A new
-  test should do the same instead of holding one release's text.
+- A test that expects the text of a traceback compares it without the
+  markers that 3.13 draws under a source line (`withoutMarkers`, on both
+  sides). A new test should do the same instead of holding one release's
+  text.
 
 **Test-only Python modules.** Some tests use a Python module that the image
 does not ship. The tests named `TestTheStrictOpenMetricsParser…`, and the
@@ -1676,7 +1668,7 @@ here, as they hold only for the code they measured.
 | `AnHTTPProbe` | `internal/fetch/tripcost_http_test.go` | What one `http` request costs the fetch. |
 | `CSVDecode`, `CSVPaddedBody` | `internal/decode/csvrows_bench_test.go`, `csvquotesallocs_test.go` | The csv decoder over wide headers, short rows and long bodies, with what the decoded rows hold. |
 | `YAMLDecode`, `YAMLMerge` | `internal/decode/yamlkeys_test.go`, `yamlkeysmerge_test.go` | A YAML body, and one with a merge (`<<: *base`) of a large mapping. |
-| `DocumentCharset` | `internal/decode/textencodingdiff_test.go` | Finding and converting a body's character encoding. |
+| `DocumentCharset` | `internal/decode/documentcharset_bench_test.go` | Finding and converting a body's character encoding. |
 | `JQCompiledOnce`, `JQPerItemField`, `JQItems`, `JQCompiledPerEvaluation` | `internal/transform/exprcache_test.go`, `internal/expr/exprcache_test.go` | jq programs compiled once and run per item. |
 | `MetricSetValidate` | `internal/model/validate_test.go` | Checking a probe's series. |
 | `Exposition` | `internal/exporter/exposition_test.go` | Writing an answer in the text format and in OpenMetrics. |
@@ -1700,13 +1692,12 @@ go test -run '^$' -bench 'FollowReload' -benchtime 20x ./internal/exporter/
 benchmarks:
 
 - The decoders, the transforms, the duplicate check and the body read each
-  have a test that bounds their allocations per series or per body, and a
-  test that compares them, over a table and tens of thousands of generated
-  inputs, with the simpler code they replaced, which is kept next to the
-  tests.
-- The hand-over to Python is compared in the same way, down to the worker's
-  previous script (`internal/transform/pythonoracle_test.go`), which a second
-  pool of workers runs next to the current one.
+  have a test that bounds their allocations per series or per body.
+- The JSON decoder is compared with `encoding/json`, over a table and
+  generated bodies (`internal/decode/jsondiff_test.go`).
+- A rewrite made for speed may keep the code it replaced next to its tests
+  while it is reviewed, to compare the two; once it is merged, that copy is
+  deleted, and the tests of what the code does stay.
 - What the failure log costs a scrape whose rules fail has its own
   benchmark, `LogRuleFailures` (nothing failing; one rule and thirty failing
   and remembered; and, as `/full_log`, one and thirty failing while the log

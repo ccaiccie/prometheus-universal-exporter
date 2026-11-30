@@ -291,7 +291,7 @@ func (s *Server) currentStaticView() *staticTargetsView {
 	v.utf8Names = hasUTF8Names(&v.merged)
 	if len(v.aged) == 0 && !v.utf8Names {
 		v.rendered = appendMetricSet(nil, &v.merged)
-		v.renderedOM = appendOpenMetrics(nil, &v.merged)
+		v.renderedOM = appendOpenMetrics(&v.merged)
 	}
 	s.staticView = v
 	return v

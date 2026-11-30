@@ -238,7 +238,7 @@ func TestADebugProbeListsRedirectsAndTheStaleAnswer(t *testing.T) {
 
 // The requests a trip sent are recorded only for a trip with a trace.
 func TestRequestTraceIsOnlyKeptWhenAsked(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=1\n")
+	target := testutil.Serving(t, "text/plain", "value=1\n")
 	c := testutil.Collector("text", "text")
 	if _, err := fetch.FetchCollector(t.Context(), target.URL, &c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)

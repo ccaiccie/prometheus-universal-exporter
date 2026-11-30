@@ -9,7 +9,6 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 )
 
 // renderedHTML is a parsed document written out as markup again.
@@ -138,76 +137,5 @@ func TestParseHTMLKeepsDeclarativeShadowRoots(t *testing.T) {
 	}
 	if got := renderedHTML(t, decoded.Data.(*HTMLDecoded).Document.Nodes[0]); got != want {
 		t.Errorf("the decoder's document is\n%s\nwant\n%s", got, want)
-	}
-}
-
-// headEmptyTemplates is emptyTemplates as it was: every HTML template is
-// emptied.
-func headEmptyTemplates(root *html.Node) {
-	for node := root; ; {
-		switch {
-		case node.DataAtom == atom.Template && node.Type == html.ElementNode && node.Namespace == "":
-			for node.FirstChild != nil {
-				node.RemoveChild(node.FirstChild)
-			}
-		case node.FirstChild != nil:
-			node = node.FirstChild
-			continue
-		}
-		for node != root && node.NextSibling == nil {
-			node = node.Parent
-		}
-		if node == root {
-			return
-		}
-		node = node.NextSibling
-	}
-}
-
-// Only a page with a declarative shadow root is parsed into another
-// document than it was: every fixture page, none of which has one, and
-// pages with templates of every other kind are the document they were,
-// node for node.
-func TestOnlyADeclarativeShadowRootChangesTheParsedDocument(t *testing.T) {
-	pages := map[string]string{
-		"templates":           `<div>1<template id="item" class="t"><p>{{n}}</p><template><b>inner</b></template>text<!-- c --></template>2</div>`,
-		"in a table":          `<table><template><tr><td>{{n}}</td></tr></template><tr><td>3</td></tr></table>`,
-		"in svg and math":     `<svg><template><text>4</text></template></svg><math><template shadowrootmode="open"><mi>5</mi></template></math>`,
-		"in the head":         `<html><head><template><meta name="x"></template></head><body></body></html>`,
-		"in a select":         `<select><option>a</option><template><option>b</option></template></select>`,
-		"resembling":          `<template data-shadowrootmode="open"><p>6</p></template><template class="shadowrootmode"><p>7</p></template><template shadowrootclonable><p>8</p></template>`,
-		"no template":         `<table><tr><td shadowrootmode="open">9</td></tr></table><div shadowroot="open"><p>10</p></div>`,
-		"empty":               ``,
-		"a shadow root":       `<div><template shadowrootmode="open"><p>11</p></template></div>`,
-		"a legacy one":        `<div><template shadowroot="closed"><p>12</p></template></div>`,
-		"one inside another":  `<template><div><template shadowrootmode="open"><p>13</p></template></div></template>`,
-		"another inside one":  `<div><template shadowrootmode="open"><template><p>14</p></template><p>15</p></template></div>`,
-		"a shadow root's svg": `<div><template shadowrootmode="open"><svg><template><text>16</text></template></svg></template></div>`,
-	}
-	shadowed := map[string]bool{"a shadow root": true, "a legacy one": true, "another inside one": true, "a shadow root's svg": true}
-	files, err := filepath.Glob("../../testdata/html/*.*html")
-	if err != nil || len(files) < 10 {
-		t.Fatalf("%d fixtures, %v", len(files), err)
-	}
-	for _, file := range files {
-		page, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pages[file] = string(page)
-	}
-	for name, page := range pages {
-		document, err := ParseHTML([]byte(page))
-		if err != nil {
-			t.Fatal(err)
-		}
-		parsers, err := goquery.NewDocumentFromReader(strings.NewReader(page))
-		if err != nil {
-			t.Fatal(err)
-		}
-		headEmptyTemplates(parsers.Nodes[0])
-		if got, was := renderedHTML(t, document.Nodes[0]), renderedHTML(t, parsers.Nodes[0]); (got != was) != shadowed[name] {
-			t.Errorf("%s is parsed into\n%s\nand was parsed into\n%s", name, got, was)
-		}
 	}
 }

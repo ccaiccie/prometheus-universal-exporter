@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // stubRegistry serves the two calls the Docker registry requires — an anonymous
@@ -77,11 +79,7 @@ func TestDockerTagsReportsAFailingRegistry(t *testing.T) {
 }
 
 func TestPypiVersionsReadsTheReleaseIndex(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"releases":{"5.3.0":[{"yanked":false}],"5.3.1":[{"yanked":true}],"5.4.0":[{"yanked":false}]}}`))
-	}))
-	t.Cleanup(server.Close)
+	server := testutil.Serving(t, "application/json", `{"releases":{"5.3.0":[{"yanked":false}],"5.3.1":[{"yanked":true}],"5.4.0":[{"yanked":false}]}}`)
 	pypiBase = server.URL
 	t.Cleanup(func() { pypiBase = "https://pypi.org" })
 

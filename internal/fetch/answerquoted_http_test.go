@@ -5,8 +5,6 @@ package fetch
 import (
 	"context"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -54,8 +52,7 @@ func bannerServer(t *testing.T, banner string) string {
 func TestWhatGoQuotesOfAnAnswerThatIsNoHTTPIsTheOperators(t *testing.T) {
 	freshLogins(t)
 	banner := bannerServer(t, "SSH-2.0-OpenSSH_9.6 secret-host\r\n")
-	data := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) }))
-	t.Cleanup(data.Close)
+	data := testutil.Serving(t, "", "{}")
 	plain := testutil.Collector("c", "json")
 	for name, fetch := range map[string]func(ctx context.Context) error{
 		"the target": func(ctx context.Context) error {

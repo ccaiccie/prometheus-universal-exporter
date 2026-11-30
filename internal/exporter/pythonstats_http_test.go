@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -153,7 +154,7 @@ func pythonFamiliesOf(server *Server) []model.Metric {
 // first probe as a first.
 func TestACollectorsPythonWorkerStatisticsFollowAReload(t *testing.T) {
 	requirePython(t)
-	good, bad := servedTarget(t, "text/plain", "value=42\n"), servedTarget(t, "text/plain", "bad\n")
+	good, bad := testutil.Serving(t, "text/plain", "value=42\n"), testutil.Serving(t, "text/plain", "bad\n")
 	const script = "if \"bad\" in data:\n    fail(\"refused\")\nmetric(name=\"v\", value=1)"
 	document := func(gone bool, changed, retuned string) string {
 		collectors := []string{pythonScripted("changed", changed, ""), pythonScripted("retuned", script, retuned), pythonScripted("kept", script, "")}
@@ -347,7 +348,7 @@ func TestAProbeOfARemovedCollectorRunsItsScriptUnderNoName(t *testing.T) {
 			var goOn func()
 			switch held {
 			case "when it had read the configuration":
-				target := servedTarget(t, "text/plain", "value=42\n")
+				target := testutil.Serving(t, "text/plain", "value=42\n")
 				reached, resume := holdFirstProbeOf(t, "gone")
 				old, goOn = probeAsync(context.Background(), r.server, probePath("gone", target.URL, ""), nil), resume
 				<-reached
@@ -400,7 +401,7 @@ func TestAProbeOfARemovedCollectorRunsItsScriptUnderNoName(t *testing.T) {
 // the collector is back, is counted under no collector's name; and the
 // first scrape of the collector that is back is counted as a first.
 func TestAStaticTargetsCollectorHasItsPythonWorkerStatisticsFollowAReload(t *testing.T) {
-	target, other := servedTarget(t, "text/plain", "value=42\n"), servedTarget(t, "text/plain", "value=1\n")
+	target, other := testutil.Serving(t, "text/plain", "value=42\n"), testutil.Serving(t, "text/plain", "value=1\n")
 	kept := pythonScripted("kept", "metric(name=\"v\", value=1)", "")
 	both := pythonDocument(kept, pythonScripted("gone", "metric(name=\"v\", value=1)", ""))
 	r := newUninterpreted(t, both, staticDocument("scraped", "gone", target.URL))
@@ -445,7 +446,7 @@ func TestProbesAndReloadsTogetherCountEveryPythonRunOnce(t *testing.T) {
 	kept := pythonScripted("kept", "metric(name=\"v\", value=1)", "")
 	both := pythonDocument(kept, pythonScripted("gone", "metric(name=\"v\", value=1)", ""))
 	r := newUninterpreted(t, both, "")
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	const probers, each = 3, 8
 	var ran [2]atomic.Int64
 	var probing sync.WaitGroup

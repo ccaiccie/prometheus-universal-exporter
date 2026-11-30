@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
@@ -118,8 +120,7 @@ func TestTheIPFamilyIsTheNetworkDialed(t *testing.T) {
 // connection the collector kept over IPv4 does not carry a probe that asked
 // for IPv6.
 func TestARequestConnectsOverItsIPFamily(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "ok")
 	for _, c := range []struct {
 		family string
 		fails  bool
@@ -286,8 +287,7 @@ func TestNoAddressOfTheFamily(t *testing.T) {
 // Dialer's timeout.
 func TestPreferIP6FallsBackWithinTheProbeWhenIPv6NeverAnswers(t *testing.T) {
 	tier.Slow(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "ok")
 	collector := httpCollector(t, func(x *model.Collector) { x.Request.IPFamily = "prefer_ip6"; x.Request.NewConnection = true })
 	if _, err := FetchCollector(context.Background(), server.URL, collector, RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)

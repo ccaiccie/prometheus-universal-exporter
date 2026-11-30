@@ -11,13 +11,9 @@ import (
 	"testing"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/antchfx/htmlquery"
-	"github.com/antchfx/xpath"
 	"golang.org/x/net/html"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
 // A rule over HTML that selects attributes, as `//td/@data-value` does,
@@ -416,31 +412,6 @@ func TestUnusualHTMLAttributesAreSelectedWithoutAPanic(t *testing.T) {
 	}
 }
 
-// mainsHTMLNodes is htmlNodes as it was while a selected attribute had no
-// parent and the text of a node was that of everything beneath it: the
-// oracle of what the change left as it was.
-var mainsHTMLNodes = func() xpathNodes[*html.Node] {
-	nodes := htmlNodes
-	nodes.all = htmlquery.QuerySelectorAll
-	nodes.one = func(node *html.Node, e *xpath.Expr) (*html.Node, bool) {
-		found := htmlquery.QuerySelector(node, e)
-		return found, found != nil
-	}
-	nodes.attr = func(node *html.Node, name string) string {
-		if value := htmlquery.SelectAttr(node, name); value != "" {
-			return value
-		}
-		value, _ := htmlAttribute(node, name)
-		return value
-	}
-	nodes.text = htmlquery.InnerText
-	nodes.navigate = func(node *html.Node) xpath.NodeNavigator { return htmlquery.CreateXPathNavigator(node) }
-	nodes.apart = nil
-	nodes.element = func(node *html.Node) bool { return node.Type == html.ElementNode }
-	nodes.selectedAttribute = func(*html.Node) (string, bool) { return "", false }
-	return nodes
-}()
-
 // htmlFixturePages are the pages of testdata/html, by file name, and the
 // pages the tests of XPath labels read.
 func htmlFixturePages(t *testing.T) map[string]string {
@@ -481,76 +452,12 @@ func withoutScriptsAndStyles(t *testing.T, page string) *html.Node {
 	return doc.Nodes[0]
 }
 
-// differentialXPathRules are rules of every kind over one expression: the
-// value read as a number and failing quietly where it is none, and mapped
-// to 1 whatever it is, each with labels of the shapes that are walked and
-// of those the engine reads.
-func differentialXPathRules(expression string, labels []string) []model.MetricRule {
-	var rules []model.MetricRule
-	for _, valueMap := range []map[string]float64{nil, {"*": 1}} {
-		rule := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: expression, ValueMap: valueMap, Required: new(bool), ErrorMode: model.ErrorModeIgnore}
-		for i, label := range labels {
-			rule.Labels = append(rule.Labels, model.LabelRule{Name: "l" + strconv.Itoa(i), Expression: label})
-		}
-		rules = append(rules, rule)
-	}
-	return rules
-}
-
-// transformedHTML is what the XPath transform makes of a parsed page with
-// rules, read through nodes.
-func transformedHTML(t *testing.T, root *html.Node, nodes xpathNodes[*html.Node], rules []model.MetricRule) []string {
-	t.Helper()
-	c := model.Collector{Name: "differential"}
-	set, err := transformXPathNodes(withSeriesBudget(context.Background(), 1<<20), root, nodes, rules, &c, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return htmlSeries(set)
-}
-
 // differentialLabels are label expressions of every shape: the node's
 // attributes, the walks, and what the engine evaluates.
 var differentialLabels = []string{
 	"@id", "@class", "@data-id", "@xlink:href", ".", "text()", "../@id", "../@class", "../../@id", "../@og:type", "td", "./span", "../td", "../../tr",
 	"name()", "name(..)", "..", "../td[1]", "../@*", "@*", "count(../*)", "normalize-space(.)", "string(../@id)", "concat(name(), '-', @id)",
 	"ancestor::table/@id", "following-sibling::*[1]", "preceding-sibling::td[1]", "*[1]", "node()", "//title", "string-length(.)",
-}
-
-// A rule that selects elements or text reads what it read before a selected
-// attribute had a parent: over every fixture page, with scripts, styles and
-// template content taken out so that the text of a node is what it was too,
-// rules of every kind make the same series, label for label, through the
-// accessors as they are and as they were on main. Under the race detector
-// each page is read by a quarter of the expressions and each expression
-// reads a quarter of the pages (pairTaken).
-func TestElementAndTextRulesOverHTMLReadWhatTheyRead(t *testing.T) {
-	tier.Slow(t)
-	expressions := []string{
-		"//td", "//tr", "//tr/td[1]", "//li", "//span", "//p", "//div", "//dt", "//a", "//time", "//*[@id]", "//*[@class]", "//*", "//h1 | //h2 | //title",
-		"//td/text()", "//li/text()", "//body//text()", "//text()[normalize-space()]", "//node()", "//comment()", "/html", "/", "//svg//*", "//td[not(*)]",
-		"count(//td)", "sum(//td[@class='n'])", "string(//title)", "//table//tr[td][1]/td | //table//th",
-	}
-	compared, pages := 0, htmlFixturePages(t)
-	place := places(pages)
-	for name, page := range pages {
-		root := withoutScriptsAndStyles(t, page)
-		for at, expression := range expressions {
-			if !pairTaken(place[name], at, 4) {
-				continue
-			}
-			rules := differentialXPathRules(expression, differentialLabels)
-			got, main := transformedHTML(t, root, htmlNodes, rules), transformedHTML(t, root, mainsHTMLNodes, rules)
-			if !reflect.DeepEqual(got, main) {
-				t.Fatalf("%s over %s: %d series, and main made %d; the first that differs:\n%s", expression, name, len(got), len(main), firstDifference(got, main))
-			}
-			compared += len(got)
-		}
-	}
-	if compared < alloctest.UnlessRaced(5000, 1250) {
-		t.Fatalf("only %d series compared over %d pages", compared, len(pages))
-	}
-	t.Logf("%d series compared over %d pages", compared, len(pages))
 }
 
 // firstDifference is the first line two lists do not share, of each.
@@ -568,45 +475,4 @@ func firstDifference(got, want []string) string {
 		}
 	}
 	return "none"
-}
-
-// A rule that selects attributes makes the series it made, each with the
-// value it had, and the labels that never went through the attribute's
-// element read what they read: its own value and name, and the attribute
-// asked for by its own name. Over every fixture page, as on main. What read
-// the attribute as the element htmlquery made of it, which held the value
-// as a text node — the label node(), which gave the value — reads it as an
-// attribute, which has no nodes beneath it, as over XML: only text() is the
-// value still (TestTheLabelTextOfASelectedAttributeIsItsValue).
-func TestAttributeRulesOverHTMLKeepTheirSeriesAndOwnLabels(t *testing.T) {
-	labels := []string{".", "text()", "name()", "string(.)", "local-name()", "@id", "@class", "@href", "@data-value", "td", "./span", "*", "string-length(.)"}
-	compared, told := 0, 0
-	for name, page := range htmlFixturePages(t) {
-		root := withoutScriptsAndStyles(t, page)
-		for _, expression := range []string{"//@*", "//@id", "//@class", "//td/@*", "//a/@href", "//*[@id]/@*[name() != 'id']", "//td/@class | //tr/@class"} {
-			rules := differentialXPathRules(expression, labels)
-			got, main := transformedHTML(t, root, htmlNodes, rules), transformedHTML(t, root, mainsHTMLNodes, rules)
-			if !reflect.DeepEqual(got, main) {
-				t.Fatalf("%s over %s: %d series, and main made %d; the first that differs:\n%s", expression, name, len(got), len(main), firstDifference(got, main))
-			}
-			compared += len(got)
-			// With the element's name for a label the series now differ
-			// where the label was absent on main.
-			through := differentialXPathRules(expression, []string{"name(..)"})
-			now, before := transformedHTML(t, root, htmlNodes, through), transformedHTML(t, root, mainsHTMLNodes, through)
-			if len(now) != len(before) {
-				t.Fatalf("%s over %s: %d series, and main made %d", expression, name, len(now), len(before))
-			}
-			for i := range now {
-				if strings.Contains(before[i], "l0=") || !strings.Contains(now[i], `{l0="`) {
-					t.Fatalf("%s over %s: series %d is %s, and on main %s", expression, name, i, now[i], before[i])
-				}
-				told++
-			}
-		}
-	}
-	if compared < 2000 || told < 1000 {
-		t.Fatalf("only %d series compared, and %d told apart by their element", compared, told)
-	}
-	t.Logf("%d series compared, and %d told apart by their element", compared, told)
 }

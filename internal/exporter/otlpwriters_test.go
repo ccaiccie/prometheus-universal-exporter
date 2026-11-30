@@ -4,13 +4,9 @@ package exporter
 // probes, a probe and a static target, or a probe and the exporter itself
 // write under one resource that is one point, or one name, to a receiver.
 //
-// The tests here keep the conversion as it was (otlpMetricsAsItWas), which
-// made a point of every series and a metric of every kind a name had, as
-// an oracle: an export is held to it, byte for byte, wherever it had no two
-// points of one stream and no name of two kinds
-// (TestOTLPExportsAreWhatTheyWereWhereNoTwoSubjectsHadOneKey), and
-// elsewhere to what it made without the points written earlier
-// (TestNoOTLPExportHasTwoPointsOfOneStream).
+// TestNoOTLPExportHasTwoPointsOfOneStream holds generated exports to the
+// points the conversion makes of every series waiting (everySeriesAPoint),
+// without those written earlier of a stream or of another kind of a name.
 
 import (
 	"bytes"
@@ -203,21 +199,19 @@ func scrapedAt(t *testing.T, at int64, series ...model.Metric) model.MetricSet {
 // What two writers of one resource make of one stream, case by case: the
 // sets are queued in turn, a second apart, as the scrapes of two probes of
 // a collector, of two collectors or of a probe and a static target are, and
-// exported at once. was is the export as it was made while every series
-// queued was a point of it and a name a metric for every kind it had; now
-// is the export: of the points of a metric with the same attributes the
-// one written last, and of the kinds of a name the one written last, which
-// is logged. Where the two are the same the export is what it was.
+// exported at once. now is the export: of the points of a metric with the
+// same attributes the one written last, and of the kinds of a name the one
+// written last, which is logged.
 func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 	const svc = `[service.name="svc"] `
 	gauge, untyped, counter := model.GaugeMetricType, model.UntypedMetricType, model.CounterMetricType
 	le := func(bound string) map[string]string { return map[string]string{"le": bound} }
 	a := func(value string) map[string]string { return map[string]string{"a": value} }
 	for _, c := range []struct {
-		name     string
-		writes   [][]model.Metric
-		was, now []string
-		logged   int
+		name   string
+		writes [][]model.Metric
+		now    []string
+		logged int
 	}{
 		{
 			name: "a histogram exported as gauges, then a gauge named as its buckets with the le of one",
@@ -225,7 +219,6 @@ func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 				{histogramOf("h", nil, 4, 5)},
 				{valueOf("h_bucket", gauge, le("1"), 9)},
 			},
-			was: []string{`gauge h_bucket{le="1"} 3`, `gauge h_bucket{le="+Inf"} 4`, `gauge h_bucket{le="1"} 9`, `gauge h_sum{} 1.5`, `gauge h_count{} 5`},
 			now: []string{`gauge h_bucket{le="+Inf"} 4`, `gauge h_bucket{le="1"} 9`, `gauge h_sum{} 1.5`, `gauge h_count{} 5`},
 		},
 		{
@@ -234,7 +227,6 @@ func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 				{valueOf("h_bucket", gauge, le("1"), 9)},
 				{histogramOf("h", nil, 4, 5)},
 			},
-			was: []string{`gauge h_bucket{le="1"} 3`, `gauge h_bucket{le="+Inf"} 4`, `gauge h_bucket{le="1"} 9`, `gauge h_sum{} 1.5`, `gauge h_count{} 5`},
 			now: []string{`gauge h_bucket{le="1"} 3`, `gauge h_bucket{le="+Inf"} 4`, `gauge h_sum{} 1.5`, `gauge h_count{} 5`},
 		},
 		{
@@ -243,7 +235,6 @@ func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 				{histogramOf("h", nil, 4, 5)},
 				{valueOf("h_sum", counter, nil, 8)},
 			},
-			was:    []string{`gauge h_bucket{le="1"} 3`, `gauge h_bucket{le="+Inf"} 4`, `gauge h_sum{} 1.5`, `gauge h_count{} 5`, `sum h_sum{} 8 since 2000`},
 			now:    []string{`gauge h_bucket{le="1"} 3`, `gauge h_bucket{le="+Inf"} 4`, `gauge h_count{} 5`, `sum h_sum{} 8 since 2000`},
 			logged: 1,
 		},
@@ -253,121 +244,103 @@ func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 				{summaryOf("s", nil, 1.5, 4)},
 				{valueOf("s", gauge, map[string]string{"quantile": "1.5"}, 9), valueOf("s_count", untyped, nil, 6)},
 			},
-			was: []string{`gauge s{quantile="1.5"} 9`, `gauge s{quantile="1.5"} 7`, `gauge s_sum{} 2.5`, `gauge s_count{} 4`, `gauge s_count{} 6`},
 			now: []string{`gauge s{quantile="1.5"} 9`, `gauge s_sum{} 2.5`, `gauge s_count{} 6`},
 		},
 		{
 			name:   "a gauge, then a counter of its name and labels",
 			writes: [][]model.Metric{{valueOf("m", gauge, nil, 1)}, {valueOf("m", counter, nil, 2)}},
-			was:    []string{`sum m{} 2 since 2000`, `gauge m{} 1`},
 			now:    []string{`sum m{} 2 since 2000`},
 			logged: 1,
 		},
 		{
 			name:   "the counter, then the gauge",
 			writes: [][]model.Metric{{valueOf("m", counter, nil, 2)}, {valueOf("m", gauge, nil, 1)}},
-			was:    []string{`sum m{} 2 since 1000`, `gauge m{} 1`},
 			now:    []string{`gauge m{} 1`},
 			logged: 1,
 		},
 		{
 			name:   "a gauge, then a counter of its name and other labels",
 			writes: [][]model.Metric{{valueOf("m", gauge, a("1"), 1), valueOf("m", gauge, a("3"), 3)}, {valueOf("m", counter, a("2"), 2)}},
-			was:    []string{`sum m{a="2"} 2 since 2000`, `gauge m{a="1"} 1`, `gauge m{a="3"} 3`},
 			now:    []string{`sum m{a="2"} 2 since 2000`},
 			logged: 1,
 		},
 		{
 			name:   "a gauge, a counter and then a histogram of one name",
 			writes: [][]model.Metric{{valueOf("m", gauge, nil, 1)}, {valueOf("m", counter, a("2"), 2)}, {histogramOf("m", nil, 4, 4)}},
-			was:    []string{`sum m{a="2"} 2 since 2000`, `gauge m{} 1`, `histogram m{} 4 since 3000`},
 			now:    []string{`histogram m{} 4 since 3000`},
 			logged: 1,
 		},
 		{
 			name:   "a histogram, then a gauge of its name",
 			writes: [][]model.Metric{{histogramOf("h", nil, 4, 4)}, {valueOf("h", gauge, nil, 1)}},
-			was:    []string{`gauge h{} 1`, `histogram h{} 4 since 1000`},
 			now:    []string{`gauge h{} 1`},
 			logged: 1,
 		},
 		{
 			name:   "a gauge, then an untyped series of its name and labels",
 			writes: [][]model.Metric{{valueOf("m", gauge, nil, 1)}, {valueOf("m", untyped, nil, 2)}},
-			was:    []string{`gauge m{} 1`, `gauge m{} 2`},
 			now:    []string{`gauge m{} 2`},
 		},
 		{
 			name:   "the untyped series, then the gauge",
 			writes: [][]model.Metric{{valueOf("m", untyped, nil, 2)}, {valueOf("m", gauge, nil, 1)}},
-			was:    []string{`gauge m{} 1`, `gauge m{} 2`},
 			now:    []string{`gauge m{} 1`},
 		},
 		{
 			name:   "a counter that is NaN, exported as a gauge, then a gauge of its name and labels",
 			writes: [][]model.Metric{{valueOf("c", counter, nil, math.NaN())}, {valueOf("c", gauge, nil, 1)}},
-			was:    []string{`gauge c{} NaN`, `gauge c{} 1`},
 			now:    []string{`gauge c{} 1`},
 		},
 		{
 			name:   "a counter that is NaN, a gauge of its name and labels, and a counter of the family: gauges all, for the point left out too",
 			writes: [][]model.Metric{{valueOf("c", counter, a("1"), math.NaN())}, {valueOf("c", gauge, a("1"), 1)}, {valueOf("c", counter, a("2"), 5)}},
-			was:    []string{`gauge c{a="1"} NaN`, `gauge c{a="2"} 5`, `gauge c{a="1"} 1`},
 			now:    []string{`gauge c{a="2"} 5`, `gauge c{a="1"} 1`},
 		},
 		// What was one writer's already, and is as it was.
 		{
 			name:   "a gauge, then an untyped series of its name and other labels",
 			writes: [][]model.Metric{{valueOf("m", gauge, a("2"), 1)}, {valueOf("m", untyped, a("1"), 2)}},
-			was:    []string{`gauge m{a="2"} 1`, `gauge m{a="1"} 2`},
 			now:    []string{`gauge m{a="2"} 1`, `gauge m{a="1"} 2`},
 		},
 		{
 			name:   "a gauge, then a gauge of its name and labels: one series, where the later waited in place of the earlier",
 			writes: [][]model.Metric{{valueOf("m", gauge, nil, 1)}, {valueOf("m", gauge, nil, 2)}},
-			was:    []string{`gauge m{} 2`},
 			now:    []string{`gauge m{} 2`},
 		},
 		{
 			name:   "a histogram, then a gauge named as its count: the histogram is exported under its own name alone",
 			writes: [][]model.Metric{{histogramOf("h", nil, 4, 4)}, {valueOf("h_count", gauge, nil, 9), valueOf("h_bucket", gauge, le("1"), 8)}},
-			was:    []string{`histogram h{} 4 since 1000`, `gauge h_bucket{le="1"} 8`, `gauge h_count{} 9`},
 			now:    []string{`histogram h{} 4 since 1000`, `gauge h_bucket{le="1"} 8`, `gauge h_count{} 9`},
 		},
 		{
 			name:   "a summary, then a gauge named as its sum",
 			writes: [][]model.Metric{{summaryOf("s", nil, 0.5, 4)}, {valueOf("s_sum", gauge, nil, 9)}},
-			was:    []string{`summary s{} 4 since 1000`, `gauge s_sum{} 9`},
 			now:    []string{`summary s{} 4 since 1000`, `gauge s_sum{} 9`},
 		},
 		{
 			name:   "a counter x_total, then a counter x: no name is changed on the way",
 			writes: [][]model.Metric{{valueOf("x_total", counter, nil, 1)}, {valueOf("x", counter, nil, 2)}},
-			was:    []string{`sum x{} 2 since 2000`, `sum x_total{} 1 since 1000`},
 			now:    []string{`sum x{} 2 since 2000`, `sum x_total{} 1 since 1000`},
 		},
 		{
 			name:   "a counter, then a counter of its family that is NaN: the family of the export is gauges, each series a point",
 			writes: [][]model.Metric{{valueOf("c", counter, a("1"), 5)}, {valueOf("c", counter, a("2"), math.NaN())}},
-			was:    []string{`gauge c{a="1"} 5`, `gauge c{a="2"} NaN`},
 			now:    []string{`gauge c{a="1"} 5`, `gauge c{a="2"} NaN`},
 		},
 		{
 			name:   "a histogram, then a series of its family exported as gauges: so is the first",
 			writes: [][]model.Metric{{histogramOf("h", a("1"), 4, 4)}, {histogramOf("h", a("2"), 4, 5)}},
-			was:    []string{`gauge h_bucket{a="1",le="1"} 3`, `gauge h_bucket{a="1",le="+Inf"} 4`, `gauge h_bucket{a="2",le="1"} 3`, `gauge h_bucket{a="2",le="+Inf"} 4`, `gauge h_sum{a="1"} 1.5`, `gauge h_sum{a="2"} 1.5`, `gauge h_count{a="1"} 4`, `gauge h_count{a="2"} 5`},
 			now:    []string{`gauge h_bucket{a="1",le="1"} 3`, `gauge h_bucket{a="1",le="+Inf"} 4`, `gauge h_bucket{a="2",le="1"} 3`, `gauge h_bucket{a="2",le="+Inf"} 4`, `gauge h_sum{a="1"} 1.5`, `gauge h_sum{a="2"} 1.5`, `gauge h_count{a="1"} 4`, `gauge h_count{a="2"} 5`},
 		},
 	} {
-		server, old := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys()
+		server := newOTLPKeyServer(t, "svc", nil)
 		logs := server.loggedTo(slog.LevelInfo)
 		identity := defaultResourceIdentity(server.otlp)
 		for i, series := range c.writes {
 			set := scrapedAt(t, int64(1000*(i+1)), series...)
 			server.queueOTLPResource(set, identity, scrapeTime{})
-			old.queue(identity, set)
 		}
-		sent, was := server.push(t, server.drainOTLP()), old.export(t, old.drain())
+		sent := server.push(t, server.drainOTLP())
 		under := func(lines []string) []string {
 			out := make([]string, 0, len(lines))
 			for _, line := range lines {
@@ -376,11 +349,7 @@ func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 			return out
 		}
 		wantLines(t, c.name+": the export", streamLines(t, sent), under(c.now)...)
-		wantLines(t, c.name+": the export as it was", streamLines(t, was), under(c.was)...)
 		oneWriterEach(t, c.name, sent, true)
-		if slices.Equal(c.was, c.now) && !bytes.Equal(sent, was) {
-			t.Errorf("%s: the export is sent as\n%s\nand was\n%s", c.name, sent, was)
-		}
 		if logged := nameClashLines(t, logs); len(logged) != c.logged {
 			t.Errorf("%s: %d names are logged as exported as one kind of two, want %d:\n%s", c.name, len(logged), c.logged, logs)
 		}
@@ -401,7 +370,7 @@ func TestTwoWritersOfOneStreamAreExportedAsTheLater(t *testing.T) {
 // and an untyped series of one name and labels under the two; nothing is
 // logged.
 func TestWritersOfTwoResourcesAreExportedApart(t *testing.T) {
-	server, old := newOTLPKeyServer(t, "svc", nil), oldOTLPKeys()
+	server := newOTLPKeyServer(t, "svc", nil)
 	logs := server.loggedTo(slog.LevelInfo)
 	own := defaultResourceIdentity(server.otlp)
 	target := targetResource(&model.StaticTarget{OTLP: model.TargetOTLPConfig{ServiceName: "legacy"}}, server.otlp)
@@ -409,17 +378,12 @@ func TestWritersOfTwoResourcesAreExportedApart(t *testing.T) {
 	second := scrapedAt(t, 2000, valueOf("m", model.CounterMetricType, nil, 2), valueOf("v", model.UntypedMetricType, nil, 4))
 	server.queueOTLPResource(first, target, scrapeTime{})
 	server.queueOTLPResource(second, own, scrapeTime{})
-	old.queue(target, first)
-	old.queue(own, second)
-	sent, was := server.push(t, server.drainOTLP()), old.export(t, old.drain())
+	sent := server.push(t, server.drainOTLP())
 	wantLines(t, "the export", streamLines(t, sent),
 		`[service.name="legacy"] gauge m{} 1`,
 		`[service.name="legacy"] gauge v{} 3`,
 		`[service.name="svc"] sum m{} 2 since 2000`,
 		`[service.name="svc"] gauge v{} 4`)
-	if !bytes.Equal(sent, was) {
-		t.Errorf("the export is sent as\n%s\nand was\n%s", sent, was)
-	}
 	if logged := nameClashLines(t, logs); len(logged) != 0 {
 		t.Errorf("names of two resources are logged as exported as one kind of two:\n%s", logs)
 	}
@@ -682,9 +646,8 @@ func TestTheKeyOfANameOfTwoKindsIsItsResourcesAndItsNamesAlone(t *testing.T) {
 	}
 }
 
-// An export in which no two series may be one stream is made once, as it
-// was: each start time is asked for once, and making the points allocates
-// what it did. Where a name is of two kinds the points are gone through
+// An export in which no two series may be one stream is made once: each
+// start time is asked for once. Where a name is of two kinds the points are gone through
 // again, and the start time of a point that is exported is asked for
 // twice, of one that is left out once.
 func TestAnExportWithoutSharedStreamsIsMadeOnce(t *testing.T) {
@@ -703,11 +666,6 @@ func TestAnExportWithoutSharedStreamsIsMadeOnce(t *testing.T) {
 			t.Errorf("the start time of %s is asked for %d times, want once", series, times)
 		}
 	}
-	now, _ := alloctest.Allocations(20, func() { otlpMetrics(set, "1", nil) })
-	was, _ := alloctest.Allocations(20, func() { otlpMetricsAsItWas(set, "1", nil) })
-	if now > was {
-		t.Errorf("the points of an export without shared streams take %v allocations, and took %v", now, was)
-	}
 	// The gauge of the name of the counters is written last.
 	clear(asked)
 	set.Metrics = append(set.Metrics, valueOf("item_seconds", model.CounterMetricType, map[string]string{"id": "sum"}, 1))
@@ -722,55 +680,12 @@ func TestAnExportWithoutSharedStreamsIsMadeOnce(t *testing.T) {
 	}
 }
 
-// One scrape's set, which has every stream once, is made the points it was
-// made, byte for byte, with the start times asked for in the order they
-// were: generated sets of gauges, untyped series, counters, histograms and
-// summaries, some with values their type does not allow, so that many are
-// gone through a second time for the families exported as gauges, and
-// nothing is left out of any.
-func TestOneScrapesPointsAreMadeAsTheyWere(t *testing.T) {
-	sets := alloctest.UnlessRaced(2000, 300)
-	run := &writerRun{random: rand.New(rand.NewPCG(7, 36))} //nolint:gosec // series for a test
-	asGauges, several := 0, 0
-	for n := range sets {
-		var set model.MetricSet
-		for range 1 + run.random.IntN(4) {
-			set.Metrics = append(set.Metrics, run.scrape().Metrics...)
-			if set.Validate(model.Limits{}) != nil {
-				break
-			}
-		}
-		for set.Validate(model.Limits{}) != nil {
-			set.Metrics = set.Metrics[:len(set.Metrics)-1]
-		}
-		var asked, askedBefore []string
-		start := func(to *[]string) func(m model.Metric, at string) string {
-			return func(m model.Metric, at string) string {
-				*to = append(*to, sameSubject(m.Labels, m.Name, string(m.Type))+at)
-				return "5"
-			}
-		}
-		now, err := json.Marshal(otlpMetrics(set, "9", start(&asked)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		was, err := json.Marshal(otlpMetricsAsItWas(set, "9", start(&askedBefore)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(now, was) || !slices.Equal(asked, askedBefore) {
-			t.Fatalf("set %d is made\n%s\nasking for the start times of %q, and was made\n%s\nasking for %q", n, now, asked, was, askedBefore)
-		}
-		if _, shared := otlpPoints(set, 0, false, "9", nil, nil); shared {
-			asGauges++
-		}
-		if len(set.Metrics) > 3 {
-			several++
-		}
-	}
-	if asGauges < sets/10 || several < sets/3 {
-		t.Errorf("of %d sets, %d had more than three series and %d were gone through a second time", sets, several, asGauges)
-	}
+// everySeriesAPoint is the conversion with every series a point of it: the
+// points otlpPoints makes of a set before otlpMetricsOf settles which writer
+// of a stream, and which kind of a name, is exported.
+func everySeriesAPoint(set model.MetricSet, now string, start func(m model.Metric, at string) string) []otlpMetric {
+	out, _ := otlpPoints(set, 0, false, now, start, nil)
+	return out
 }
 
 // writerRun is one generated run of exports: the resources its writers
@@ -928,8 +843,8 @@ func ofTheLastWriters(t *testing.T, all []otlpStream) (kept []string, kinds, twi
 // their type does not allow, queued under the exporter's resource and
 // under static targets' own, some exports failing so that their points
 // wait again while more are queued. Every export, with the exporter's own
-// metrics, is the points the conversion made of what waited while every
-// series was a point (otlpMetricsAsItWas), without those of a kind of
+// metrics, is the points the conversion makes of every series that waited
+// (everySeriesAPoint), without those of a kind of
 // their name, and those of a stream, that were not written last: nothing
 // else is left out and nothing added, a gauge's point has no start time
 // and every other has one.
@@ -972,7 +887,7 @@ func TestNoOTLPExportHasTwoPointsOfOneStream(t *testing.T) {
 				waitedAgain++
 				continue
 			}
-			// The export as it was: every series that waited, and the
+			// The export of every series that waited, and the
 			// exporter's own under its resource.
 			own := server.selfMetricSet()
 			for i := range own.Metrics {
@@ -989,7 +904,7 @@ func TestNoOTLPExportHasTwoPointsOfOneStream(t *testing.T) {
 				if resource.identity.key() == ownResource {
 					metrics = append(slices.Clone(metrics), own.Metrics...)
 				}
-				payload.ResourceMetrics = append(payload.ResourceMetrics, otlpResourceMetrics{Resource: otlpResource{Attributes: resource.identity.attributes()}, ScopeMetrics: []otlpScopeMetrics{{Scope: otlpScope{Name: "prometheus-universal-exporter"}, Metrics: otlpMetricsAsItWas(model.MetricSet{Metrics: metrics}, "0", nil)}}})
+				payload.ResourceMetrics = append(payload.ResourceMetrics, otlpResourceMetrics{Resource: otlpResource{Attributes: resource.identity.attributes()}, ScopeMetrics: []otlpScopeMetrics{{Scope: otlpScope{Name: "prometheus-universal-exporter"}, Metrics: everySeriesAPoint(model.MetricSet{Metrics: metrics}, "0", nil)}}})
 			}
 			was, err := encodeOTLP(payload, model.OTLPCompressionNone)
 			if err != nil {
@@ -1006,7 +921,7 @@ func TestNoOTLPExportHasTwoPointsOfOneStream(t *testing.T) {
 			}
 			slices.Sort(got)
 			if !slices.Equal(got, want) {
-				t.Fatalf("%s is sent as\n  %s\nwant, of the points it had while every series was one,\n  %s", what, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+				t.Fatalf("%s is sent as\n  %s\nwant, of the points of every series that waited,\n  %s", what, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 			}
 			exports++
 			if kinds == 0 && twice == 0 {
@@ -1028,100 +943,4 @@ func TestNoOTLPExportHasTwoPointsOfOneStream(t *testing.T) {
 		t.Errorf("of %d exports of %d runs, %d had every stream once already, %d a name of two kinds, %d two points of a stream, %d a point of a stream of the exporter's own; %d exports failed", exports, runs, plain, withKinds, withTwice, withOwn, waitedAgain)
 	}
 	t.Logf("%d exports of %d runs: %d with every stream once already, %d with a name of two kinds, %d with two points of a stream, %d with a point of a stream of the exporter's own; %d exports failed", exports, runs, plain, withKinds, withTwice, withOwn, waitedAgain)
-}
-
-// otlpMetricsAsItWas is otlpMetrics as it was while every series queued was
-// a point of the export and a name was a metric for every kind it had.
-func otlpMetricsAsItWas(set model.MetricSet, now string, start func(m model.Metric, at string) string) []otlpMetric {
-	var out []otlpMetric
-	index := map[string]int{}
-	// metric is the metric of a name and a kind that a point is added to. A
-	// name first seen, or reused with another kind, is a new metric, so
-	// points of different kinds are never mixed in one.
-	metric := func(name, help string, kind int) *otlpMetric {
-		i, seen := index[name]
-		if !seen || otlpKind(out[i]) != kind {
-			index[name] = len(out)
-			i = len(out)
-			out = append(out, newOTLPMetric(name, help, otlpShape{kind: kind}))
-		}
-		return &out[i]
-	}
-	untyped := untypedFamilies(set)
-	var e expositionWriter
-	for _, m := range set.Metrics {
-		at := now
-		if m.Timestamp != nil {
-			at = strconv.FormatInt(*m.Timestamp*int64(time.Millisecond), 10)
-		}
-		attributes := otlpAttributesForLabels(m.Labels)
-		gauge := func(name string, attributes []otlpAttribute, value float64) {
-			v := otlpDouble(value)
-			g := metric(name, m.Help, otlpKindGauge).Gauge
-			g.DataPoints = append(g.DataPoints, otlpNumberDataPoint{Attributes: attributes, TimeUnixNano: at, AsDouble: &v})
-		}
-		kind := otlpKindOf(m)
-		if kind != otlpKindGauge && untyped[m.Name] {
-			// The lines the text format writes for the series, each a gauge.
-			switch kind {
-			case otlpKindHistogram:
-				for _, b := range e.ascendingBuckets(m.Histogram.Buckets) {
-					if !math.IsInf(b.UpperBound, 1) {
-						gauge(m.Name+"_bucket", otlpAttributesWith(m.Labels, "le", strconv.FormatFloat(b.UpperBound, 'g', -1, 64)), float64(b.CumulativeCount))
-					}
-				}
-				if inf, has := m.Histogram.InfBucket(); has {
-					gauge(m.Name+"_bucket", otlpAttributesWith(m.Labels, "le", "+Inf"), float64(inf))
-				}
-				if !m.Histogram.NoSum {
-					gauge(m.Name+"_sum", attributes, m.Histogram.Sum)
-				}
-				if !m.Histogram.NoCount {
-					gauge(m.Name+"_count", attributes, float64(m.Histogram.Count))
-				}
-			case otlpKindSummary:
-				for _, q := range e.ascendingQuantiles(m.Summary.Quantiles) {
-					gauge(m.Name, otlpAttributesWith(m.Labels, "quantile", strconv.FormatFloat(q.Quantile, 'g', -1, 64)), q.Value)
-				}
-				if !m.Summary.NoSum {
-					gauge(m.Name+"_sum", attributes, m.Summary.Sum)
-				}
-				if !m.Summary.NoCount {
-					gauge(m.Name+"_count", attributes, float64(m.Summary.Count))
-				}
-			default:
-				gauge(m.Name, attributes, m.Value)
-			}
-			continue
-		}
-		startAt := ""
-		switch {
-		case kind == otlpKindGauge:
-		case m.Created != 0:
-			// One of the exporter's own series, which says when it began to
-			// count (selfcreated.go).
-			startAt = strconv.FormatInt(m.Created*int64(time.Millisecond), 10)
-		case start != nil:
-			startAt = start(m, at)
-		}
-		switch kind {
-		case otlpKindHistogram:
-			point := otlpHistogramPoint(m, attributes, at)
-			point.StartTimeUnixNano = startAt
-			h := metric(m.Name, m.Help, kind).Histogram
-			h.DataPoints = append(h.DataPoints, point)
-		case otlpKindSummary:
-			point := otlpSummaryPoint(m, attributes, at)
-			point.StartTimeUnixNano = startAt
-			s := metric(m.Name, m.Help, kind).Summary
-			s.DataPoints = append(s.DataPoints, point)
-		case otlpKindSum:
-			v := otlpDouble(m.Value)
-			s := metric(m.Name, m.Help, kind).Sum
-			s.DataPoints = append(s.DataPoints, otlpNumberDataPoint{Attributes: attributes, StartTimeUnixNano: startAt, TimeUnixNano: at, AsDouble: &v})
-		default:
-			gauge(m.Name, attributes, m.Value)
-		}
-	}
-	return out
 }

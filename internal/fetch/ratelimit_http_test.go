@@ -19,18 +19,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// valueServer answers every request with value=1 and counts them.
-func valueServer(t *testing.T) (*httptest.Server, *atomic.Int64) {
-	t.Helper()
-	var hits atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = w.Write([]byte("value=1"))
-	}))
-	t.Cleanup(server.Close)
-	return server, &hits
-}
-
 // limitedCollector is an http collector named name with the rate limit l.
 func limitedCollector(t *testing.T, name string, l *model.RateLimitConfig, edit func(*model.Collector)) *model.Collector {
 	t.Helper()
@@ -69,7 +57,7 @@ func fetchCounted(target string, c *model.Collector, timeout time.Duration) erro
 // how long a request waited and why.
 func TestRateLimitSpacesRequestsAfterTheBurst(t *testing.T) {
 	clock := freshRateLimits(t)
-	server, hits := valueServer(t)
+	server, hits := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 	c := limitedCollector(t, "legacy", rateLimitOf(2, 3), nil)
 	for range 5 {
 		if err := fetchCounted(server.URL, c, 10*time.Second); err != nil {
@@ -98,8 +86,8 @@ func TestRateLimitSpacesRequestsAfterTheBurst(t *testing.T) {
 // waiting.
 func TestRateLimitIsPerCollectorAndOrigin(t *testing.T) {
 	freshRateLimits(t)
-	first, _ := valueServer(t)
-	second, _ := valueServer(t)
+	first, _ := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
+	second, _ := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 	a := limitedCollector(t, "a", rateLimitOf(1, 1), nil)
 	b := limitedCollector(t, "b", rateLimitOf(1, 1), nil)
 	for _, step := range []struct {
@@ -127,7 +115,7 @@ func TestRateLimitIsPerCollectorAndOrigin(t *testing.T) {
 // a retry would only meet the same limit closer to the deadline.
 func TestRateLimitRefusesAWaitPastTheDeadline(t *testing.T) {
 	clock := freshRateLimits(t)
-	server, hits := valueServer(t)
+	server, hits := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 	c := limitedCollector(t, "legacy", rateLimitOf(1, 1), func(c *model.Collector) {
 		c.Request.Retry = model.RetryConfig{Attempts: 3}
 	})
@@ -272,7 +260,7 @@ func TestRateLimitCountsEveryRequestSent(t *testing.T) {
 // up at the origin keeps it from none of its own turns.
 func TestAStaticTargetsRateLimitReplacesTheCollectors(t *testing.T) {
 	freshRateLimits(t)
-	server, _ := valueServer(t)
+	server, _ := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 	c := limitedCollector(t, "legacy", rateLimitOf(1, 1), nil)
 	target := &model.StaticTarget{Name: "fragile", Target: server.URL, Request: model.TargetRequestConfig{RateLimit: rateLimitOf(1, 2)}}
 	if err := CheckTargetRequest(target, c); err != nil {

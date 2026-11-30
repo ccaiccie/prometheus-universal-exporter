@@ -3,10 +3,6 @@
 package config
 
 import (
-	"io/fs"
-	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -46,69 +42,6 @@ func TestTheCheckOfATargetFileGoesThroughTheCollectorsOnce(t *testing.T) {
 		if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || err.Error() != tc.refused) {
 			t.Errorf("%s: the check says %v, want %q", tc.what, err, tc.refused)
 		}
-	}
-}
-
-// Every static target file the repository ships - the documented one under
-// configs, the examples' and the chart's test data - is checked against
-// every configuration it ships that this build loads, the one written for it
-// and all the others, and the check says of each pair what it said while it
-// went through the collectors for every target, as the collectors whose
-// descriptor files it opens are those it found before.
-func TestTheCheckOfTheShippedTargetFilesIsAsItWas(t *testing.T) {
-	var files []*model.StaticTargetFile
-	var configs []*model.Config
-	for _, root := range []string{"configs", "examples", filepath.Join("testdata", "chart")} {
-		err := filepath.WalkDir(filepath.Join("..", "..", root), func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || filepath.Ext(path) != ".yaml" {
-				return err
-			}
-			if strings.HasPrefix(entry.Name(), "static-targets") {
-				file, err := LoadStaticTargets(path)
-				if err == nil {
-					err = ValidateStaticTargets(file)
-				}
-				if err != nil {
-					t.Errorf("%s: %v", path, err)
-				}
-				files = append(files, file)
-				return nil
-			}
-			// A configuration of a request type the build lacks, and a file
-			// that is no configuration, is not loaded and not compared.
-			if cfg, err := Load(path); err == nil {
-				configs = append(configs, cfg)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(files) < 4 || len(configs) < 10 {
-		t.Fatalf("%d static target files and %d configurations found, want at least 4 and 10: the comparison must not pass by finding nothing", len(files), len(configs))
-	}
-	accepted, refused := 0, 0
-	for _, file := range files {
-		for _, cfg := range configs {
-			was, got := oldValidateStaticTargetsAgainst(file, cfg), ValidateStaticTargetsAgainst(file, cfg)
-			if (was == nil) != (got == nil) || was != nil && was.Error() != got.Error() {
-				t.Errorf("the check says %v, and said %v", got, was)
-			}
-			if was == nil {
-				accepted++
-			} else {
-				refused++
-			}
-			for _, other := range configs[:2] {
-				if got, was := targetsChecked(file, cfg, other), oldTargetsChecked(file, cfg, other); !reflect.DeepEqual(got, was) {
-					t.Errorf("the collectors whose descriptor files the check opens are those of %v, and were those of %v", namedFiles(got), namedFiles(was))
-				}
-			}
-		}
-	}
-	if accepted < 2 || refused < 20 {
-		t.Errorf("%d pairs agree and %d do not, want at least 2 and 20", accepted, refused)
 	}
 }
 

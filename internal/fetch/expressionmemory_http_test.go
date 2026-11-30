@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
@@ -83,10 +85,7 @@ func TestTheExpressionsOfAPaginationAndALoginAreHeldToTheMemoryLimit(t *testing.
 // looking at the heap every 20 milliseconds, and asking for collections,
 // for as long as the exporter ran.
 func TestTheMemoryWatchOfAnExpressionEndsWithIt(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"items":[1],"more":[2],"access_token":"tok"}`)
-	}))
-	t.Cleanup(server.Close)
+	server := testutil.Serving(t, "", `{"items":[1],"more":[2],"access_token":"tok"}`)
 	for name, c := range map[string]*model.Collector{
 		"items that name two places":   pagedCollector(t, model.PaginationConfig{Type: "link", Items: "if . == null then .items else (.items, .more) end"}),
 		"items that fail":              pagedCollector(t, model.PaginationConfig{Type: "link", Items: `if . == null then .items else error("no") end`}),

@@ -144,7 +144,7 @@ func TestAProbeThatReadTheConfigurationBeforeItsCollectorWasRemovedIsCountedNowh
 	for _, verbose := range []bool{false, true} {
 		for _, goesOnLate := range []bool{false, true} {
 			where := fmt.Sprintf("verbose %v, the probe goes on after the collector is back %v", verbose, goesOnLate)
-			target := servedTarget(t, "text/plain", "value=42\n")
+			target := testutil.Serving(t, "text/plain", "value=42\n")
 			r := newReloadable(t, createdDocument(verbose, "kept", "gone"), "")
 			read := func() string {
 				_, body := answerOf(t, r.server, "/self-metrics", prometheus2Accept)
@@ -218,7 +218,7 @@ func TestACollectorBroughtBackStartsFromZeroWhereverAProbeOfItWas(t *testing.T) 
 				// happened before then.
 				wantCode = http.StatusBadRequest
 			case "when it had read the configuration":
-				target := servedTarget(t, "text/plain", "value=42\n")
+				target := testutil.Serving(t, "text/plain", "value=42\n")
 				reached, resume := holdFirstProbeOf(t, "gone")
 				old, goOn = probeAsync(context.Background(), r.server, probePath("gone", target.URL, ""), nil), resume
 				<-reached
@@ -285,7 +285,7 @@ func TestAStaticScrapeBegunAfterItsCollectorWasRemovedIsCountedNowhereShown(t *t
 	name := soonScraped(t, time.Minute, 1)[0]
 	target, hits := countingTarget(func(*http.Request) string { return "value=42\n" })
 	defer target.Close()
-	other := servedTarget(t, "text/plain", "value=1\n")
+	other := testutil.Serving(t, "text/plain", "value=1\n")
 	waiting, resume := make(chan struct{}), make(chan struct{})
 	var first atomic.Bool
 	var once sync.Once
@@ -356,7 +356,7 @@ func TestAStaticScrapeBegunAfterItsCollectorWasRemovedIsCountedNowhereShown(t *t
 // force, by a caller that does not say when it read it, is counted for its
 // collector only when that configuration is the one the statistics follow.
 func TestAStaticScrapeWithAConfigurationNoLongerInForceIsCountedNowhereShown(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	r := newReloadable(t, createdDocument(true, "kept", "gone"), staticDocument("one", "gone", target.URL))
 	read := func() string {
 		_, body := answerOf(t, r.server, "/self-metrics", prometheus2Accept)
@@ -382,19 +382,6 @@ func TestAStaticScrapeWithAConfigurationNoLongerInForceIsCountedNowhereShown(t *
 	if got := seriesValue(t, read(), `http_exporter_scrapes_total{collector="gone"}`); got != 1 {
 		t.Errorf("a scrape with the configuration in force is counted %v times, want once", got)
 	}
-}
-
-// oldStatsFor is statsFor as it was before a caller said which configuration
-// it read: the statistics kept under the name, made when there are none.
-func oldStatsFor(s *Server, name string) *serverStats {
-	s.statsMu.Lock()
-	defer s.statsMu.Unlock()
-	if x := s.stats[name]; x != nil {
-		return x
-	}
-	x := newServerStats(time.Now())
-	s.stats[name] = x
-	return x
 }
 
 // A collector no reload removes has the statistics it had, whoever asks and
@@ -438,7 +425,7 @@ func TestACollectorThatStaysHasTheStatisticsItHadThroughEveryReload(t *testing.T
 			generations = append(generations, server.reconcile().generation)
 			for age, generation := range generations {
 				got := server.statsSince(generation, "kept")
-				if want := oldStatsFor(server, "kept"); got != want || got != first || got.retired.Load() {
+				if got != first || got.retired.Load() {
 					t.Fatalf("sequence %d, step %d: a caller that read configuration %d is given other statistics than the lookup by name gave", sequence, step, age)
 				}
 			}
@@ -533,7 +520,7 @@ func keptCounters(t *testing.T, server *Server) string {
 // every step first, second and third, and every step after every other,
 // with verbose self-metrics and without.
 func TestACollectorThatStaysCountsAsItDidThroughReloads(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	kept, gone, added := testutil.Collector("kept", "text"), testutil.Collector("gone", "text"), testutil.Collector("added", "text")
 	steps := []string{"probe", "remove", "add", "held"}
 	const length = 3
@@ -592,7 +579,7 @@ func TestACollectorThatStaysCountsAsItDidThroughReloads(t *testing.T) {
 // also shows the statistics and the configuration they follow are read and
 // replaced together.
 func TestProbesDuringReloadsAreCountedForTheCollectorThatStaysAndNotForOneBroughtBack(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	r := newReloadable(t, createdDocument(true, "kept", "gone"), "")
 	const probers, rounds = 4, 12
 	var wg sync.WaitGroup

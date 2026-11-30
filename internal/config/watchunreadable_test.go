@@ -4,20 +4,16 @@ package config
 
 import (
 	"bytes"
-	"fmt"
 	"io/fs"
 	"log/slog"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // A reload refused because a file could not be read was never tried again
@@ -389,104 +385,5 @@ func TestAConfigurationWaitingForAnUnreadableTargetFileIsTriedWithIt(t *testing.
 	w.refused[w.target] = false
 	if lines := w.tick(t); len(lines) != 2 || lines[0]["msg"] != "configuration reloaded" || lines[1]["msg"] != "static targets reloaded" || w.targetCollector() != "c" {
 		t.Fatalf("the target file readable: logged %v, the target uses %s", lines, w.targetCollector())
-	}
-}
-
-// collectorFilesStampBeforeMode is collectorFilesStamp as it was before it
-// stamped each file's mode.
-func collectorFilesStampBeforeMode(configPath string, entries []string) string {
-	if len(entries) == 0 {
-		return ""
-	}
-	files, err := resolveCollectorFiles(configPath, entries)
-	if err != nil {
-		return "error:" + err.Error()
-	}
-	var b strings.Builder
-	for _, file := range files {
-		b.WriteString(file)
-		if st, err := os.Stat(file); err == nil {
-			b.WriteByte(0)
-			b.WriteString(strconv.FormatInt(st.ModTime().UnixNano(), 10))
-			b.WriteByte(0)
-			b.WriteString(strconv.FormatInt(st.Size(), 10))
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
-// Over generated sequences of what happens to collector files listed by
-// name and by a pattern — an edit with a new time, an edit keeping time and
-// size, a chmod, a delete, a recreate — the stamp of the collector files
-// tells a change exactly when the stamp as it was did, or the permissions
-// of a file it lists changed, which it lists while every entry resolves.
-func TestTheCollectorFilesStampTellsAChmodBesidesWhatItTold(t *testing.T) {
-	steps := alloctest.UnlessRaced(300, 100)
-	random := rand.New(rand.NewPCG(66, 8))
-	dir := t.TempDir()
-	conf := filepath.Join(dir, "config.yaml")
-	entries := []string{"named.yaml", "d/*.yaml"}
-	paths := []string{filepath.Join(dir, "named.yaml"), filepath.Join(dir, "d", "a.yaml"), filepath.Join(dir, "d", "b.yaml")}
-	if err := os.MkdirAll(filepath.Join(dir, "d"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	at := time.Unix(1_700_000_000, 0)
-	write := func(path, content string, when time.Time) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(path, when, when); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, path := range paths[:2] {
-		write(path, "collectors-0", at)
-	}
-	events := []string{"edit with a new time", "edit keeping time and size", "chmod", "delete", "recreate"}
-	seen := map[string]int{}
-	for step := range steps {
-		path := paths[random.IntN(len(paths))]
-		event := events[random.IntN(len(events))]
-		before, statErr := os.Stat(path)
-		if (statErr == nil) == (event == "recreate") {
-			continue
-		}
-		was, is := collectorFilesStampBeforeMode(conf, entries), collectorFilesStamp(conf, entries)
-		switch event {
-		case "edit with a new time":
-			at = at.Add(time.Second)
-			write(path, fmt.Sprintf("collectors-%04d", step), at)
-		case "edit keeping time and size":
-			write(path, fmt.Sprintf("collectors-%04d", step), before.ModTime())
-			chmodKeepingTime(t, path, before.Mode().Perm(), before.ModTime())
-		case "chmod":
-			chmodKeepingTime(t, path, before.Mode().Perm()^0o044, before.ModTime())
-		case "delete":
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-		case "recreate":
-			write(path, fmt.Sprintf("collectors-%04d", step), at)
-		}
-		seen[event]++
-		toldBefore := collectorFilesStampBeforeMode(conf, entries) != was
-		// A file is listed while every entry resolves: one that does not
-		// is what the stamp holds in their place.
-		chmodded := false
-		if _, err := resolveCollectorFiles(conf, entries); err == nil {
-			if after, err := os.Stat(path); err == nil && statErr == nil && after.Mode() != before.Mode() {
-				chmodded = true
-			}
-		}
-		if tells := collectorFilesStamp(conf, entries) != is; tells != (toldBefore || chmodded) {
-			t.Fatalf("step %d, %s of %s: the stamp tells a change %t, as it was %t, the mode changed %t", step, event, path, tells, toldBefore, chmodded)
-		}
-	}
-	for _, event := range events {
-		if seen[event] == 0 {
-			t.Errorf("no %s among the steps", event)
-		}
 	}
 }

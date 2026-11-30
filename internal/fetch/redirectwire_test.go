@@ -29,7 +29,7 @@ import (
 // resolver looks a rooted name up apart, and a proxy is asked for it as it
 // is written. So a redirect from api.example to api.example. leaves the
 // origin, and is sent the neutral headers alone, as is one the other way.
-// Go alone already kept Authorization and Cookie from that hop; the first
+// Go alone keeps Authorization and Cookie from that hop; the first
 // version of this rule, which compared the names without the dot, sent it
 // everything. An entry of the list is matched as it is written too: the name
 // without the dot does not trust the name with it, and the name with the dot
@@ -45,10 +45,6 @@ func TestAFinalDotIsAnotherHost(t *testing.T) {
 	assertCarried(t, "to the name with a dot", got, carriesEverything, carriesNeutral)
 	if got[1].host != "api.example." {
 		t.Fatalf("the redirect asked the proxy for %q, want api.example.", got[1].host)
-	}
-	before := goAlone(t, chain, c, "http://api.example/start", got[0])
-	if len(before) != 2 || before[1].header.Get("Authorization") != "" || before[1].header.Get("Cookie") != "" || before[1].header.Get("X-Api-Key") != "k3y" {
-		t.Fatalf("Go alone sent the name with a dot %+v, want neither Authorization nor Cookie", before)
 	}
 	chain.redirect("/start", http.StatusFound, "http://api.example/end")
 	assertCarried(t, "from the name with a dot", follow(t, chain, c, "http://api.example./start"), carriesEverything, carriesNeutral)

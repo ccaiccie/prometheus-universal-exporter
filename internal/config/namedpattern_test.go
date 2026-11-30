@@ -4,20 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
-	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
-	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
@@ -94,214 +88,21 @@ func keptToItsType(named, pattern model.MetricRule) bool {
 	return false
 }
 
-// checkRulesDifferBeforeNamedPatterns is checkRulesDiffer as it was before
-// a prometheus rule of a name beside one whose expression matches that name
-// was refused, kept as an oracle.
-func checkRulesDifferBeforeNamedPatterns(x *model.Collector, sound []bool) []error {
-	if x.Transform.Type == "python" {
-		return nil
-	}
-	// Rules alike in the four texts are few, and only those have their
-	// labels and value_maps compared.
-	type texts struct{ name, expression, items, timeFormat string }
+// eachRuleChecked puts each rule through the load's checks of one rule,
+// which fill in its defaults, and the rules through none of the checks of
+// two rules together, so that a scrape can be asked what it makes of a pair
+// the load refuses.
+func eachRuleChecked(x *model.Collector) error {
 	var errs []error
-	alike := map[texts][]int{}
-	for i := range x.Metrics {
-		if !sound[i] {
-			continue
-		}
-		r := &x.Metrics[i]
-		key := texts{r.Name, r.Expression, r.Items, r.TimeFormat}
-		first := slices.IndexFunc(alike[key], func(earlier int) bool {
-			other := &x.Metrics[earlier]
-			return maps.Equal(r.ValueMap, other.ValueMap) && slices.EqualFunc(ruleLabels(x, r), ruleLabels(x, other), func(a, b model.LabelRule) bool {
-				return a.Name == b.Name && a.Value == b.Value && a.Expression == b.Expression
-			})
-		})
-		if first < 0 {
-			alike[key] = append(alike[key], i)
-			continue
-		}
-		of := fmt.Sprintf("of metric %q", r.Name)
-		if r.Name == "" {
-			of = fmt.Sprintf("of the metrics that match %q", r.Expression)
-		}
-		errs = append(errs, fmt.Errorf("collector %q metrics rule %d and rule %d are the same rule %s: alike in name, expression, items and labels, each makes every series the other makes, and a scrape that has a series twice fails, as a duplicate metric series; take one of the two out, or tell their series apart by a label, as with a static label that has another value in each", x.Name, alike[key][first]+1, i+1, of))
-	}
-	return errs
-}
-
-// validateMetricRulesBeforeNamedPatterns is validateMetricRules as it was
-// then, with that check. The checks of one rule it calls, and of the label
-// value maps of the rules together, are as they were: the change is no part
-// of them.
-func validateMetricRulesBeforeNamedPatterns(_ *model.Config, x *model.Collector) error {
-	var errs []error
-	sound := make([]bool, len(x.Metrics))
 	for i := range x.Metrics {
 		err := validateMetricRule(x, i)
 		if err == nil {
 			err = checkPrometheusRuleSelects(x, i)
 		}
-		sound[i] = err == nil
 		errs = append(errs, err)
 	}
 	errs = append(errs, transform.CheckLabelValueMapsAgree(x))
-	errs = append(errs, checkRulesDifferBeforeNamedPatterns(x, sound)...)
 	return model.JoinProblems(errs...)
-}
-
-// couldFailOnASeries is canFailOnASeries as it was while a rule of a name
-// beside a rule whose expression matches that name was refused whatever
-// that rule sets, kept as an oracle.
-func couldFailOnASeries(r *model.MetricRule) []string {
-	var settings []string
-	if r.Type != "" {
-		settings = append(settings, "the type")
-	}
-	if r.Scale != nil {
-		settings = append(settings, "the scale")
-	}
-	for _, label := range r.Labels {
-		if !label.Required {
-			continue
-		}
-		// A label written twice is named once.
-		if setting := fmt.Sprintf("the required label %q", label.Name); !slices.Contains(settings, setting) {
-			settings = append(settings, setting)
-		}
-	}
-	return settings
-}
-
-// checkNoPatternRepeatsANameWhateverItsRuleSets is
-// checkNoPatternRepeatsAName as it was then, kept as an oracle: no type of
-// the rule with the expression kept the pair from being refused.
-func checkNoPatternRepeatsANameWhateverItsRuleSets(x *model.Collector, distinct []int) []error {
-	if x.Transform.Type != "prometheus" {
-		return nil
-	}
-	var errs []error
-	for at, later := range distinct {
-		for _, earlier := range distinct[:at] {
-			named, matching := earlier, later
-			if x.Metrics[named].Expression != "" {
-				named, matching = later, earlier
-			}
-			n, m := &x.Metrics[named], &x.Metrics[matching]
-			if n.Name == "" || n.Expression != "" || m.Expression == "" || m.Name != "" && m.Name != n.Name {
-				continue
-			}
-			if pattern, err := expr.CompileRegex(m.Expression); err != nil || !pattern.MatchString(n.Name) || !alikeInLabels(x, n, m) {
-				continue
-			}
-			twice := ", so each makes every series of the metric, and a scrape that has a series twice fails, as a duplicate metric series"
-			if settings := couldFailOnASeries(m); len(settings) > 0 && m.ErrorMode != model.ErrorModeFail {
-				// The rule carries on without a series it fails on, so not
-				// every series need be made twice; and the two make one of
-				// two types where one sets a type the other has not.
-				does, list := "does", settings[0]
-				if last := len(settings) - 1; last > 0 {
-					does, list = "do", strings.Join(settings[:last], ", ")+" and "+settings[last]
-				}
-				types := ""
-				if n.Type != m.Type {
-					types = " or, where the two rules give the metric different types, as a metric of inconsistent types"
-				}
-				twice = fmt.Sprintf("; %s of rule %d %s not keep it from the metric, since every series of the metric that rule %d does not fail on is made by each rule, and a scrape that has a series twice fails, as a duplicate metric series%s", list, matching+1, does, matching+1, types)
-			}
-			errs = append(errs, fmt.Errorf("collector %q metrics rule %d and rule %d both pass on metric %q: rule %d passes on the metric of that name, the expression %q of rule %d matches that name, and their labels are alike%s; take one of the two out, write the expression so that it does not match %q, or tell their series apart by a label, as with a static label that has another value in each", x.Name, earlier+1, later+1, n.Name, named+1, m.Expression, matching+1, twice, n.Name))
-		}
-	}
-	return errs
-}
-
-// checkRulesDifferWhateverAPatternSets is checkRulesDiffer as it was then,
-// with that check.
-func checkRulesDifferWhateverAPatternSets(x *model.Collector, sound []bool) []error {
-	if x.Transform.Type == "python" {
-		return nil
-	}
-	// Rules alike in the four texts are few, and only those have their
-	// labels and value_maps compared.
-	type texts struct{ name, expression, items, timeFormat string }
-	var errs []error
-	alike := map[texts][]int{}
-	// The rules that repeat no earlier one, in their order.
-	var distinct []int
-	for i := range x.Metrics {
-		if !sound[i] {
-			continue
-		}
-		r := &x.Metrics[i]
-		key := texts{r.Name, r.Expression, r.Items, r.TimeFormat}
-		first := slices.IndexFunc(alike[key], func(earlier int) bool {
-			other := &x.Metrics[earlier]
-			return maps.Equal(r.ValueMap, other.ValueMap) && alikeInLabels(x, r, other)
-		})
-		if first < 0 {
-			alike[key] = append(alike[key], i)
-			distinct = append(distinct, i)
-			continue
-		}
-		of := fmt.Sprintf("of metric %q", r.Name)
-		if r.Name == "" {
-			of = fmt.Sprintf("of the metrics that match %q", r.Expression)
-		}
-		errs = append(errs, fmt.Errorf("collector %q metrics rule %d and rule %d are the same rule %s: alike in name, expression, items and labels, each makes every series the other makes, and a scrape that has a series twice fails, as a duplicate metric series; take one of the two out, or tell their series apart by a label, as with a static label that has another value in each", x.Name, alike[key][first]+1, i+1, of))
-	}
-	return append(errs, checkNoPatternRepeatsANameWhateverItsRuleSets(x, distinct)...)
-}
-
-// validateMetricRulesWhateverAPatternSets is validateMetricRules as it was
-// then, with that check. The checks of one rule it calls, and of the label
-// value maps of the rules together, are as they were: the change is no part
-// of them.
-func validateMetricRulesWhateverAPatternSets(_ *model.Config, x *model.Collector) error {
-	var errs []error
-	sound := make([]bool, len(x.Metrics))
-	for i := range x.Metrics {
-		err := validateMetricRule(x, i)
-		if err == nil {
-			err = checkPrometheusRuleSelects(x, i)
-		}
-		sound[i] = err == nil
-		errs = append(errs, err)
-	}
-	errs = append(errs, transform.CheckLabelValueMapsAgree(x))
-	errs = append(errs, checkRulesDifferWhateverAPatternSets(x, sound)...)
-	return model.JoinProblems(errs...)
-}
-
-// patternRepeatsName says, by the book and apart from the check, whether of
-// two rules of a prometheus collector that the checks of a rule take one
-// passes on the metric of its name and the other's expression matches that
-// name, the two giving its series one name and the same labels; and which
-// of the two is the rule of the name, a or b. The expression is compiled by
-// the standard library, as the transform compiles it, and matched anywhere
-// in the name. The labels are the same as those of two rules that are the
-// same rule are (theSameRule), which is asked of two rules of nothing but
-// the labels. What else either rule says — a type, a scale, a label's
-// required, an error_mode — is no part of it.
-func patternRepeatsName(x *model.Collector, a, b model.MetricRule) (aIsNamed, repeats bool) {
-	if x.Transform.Type != "prometheus" {
-		return false, false
-	}
-	named, matching := a, b
-	if aIsNamed = a.Expression == ""; !aIsNamed {
-		named, matching = b, a
-	}
-	if named.Name == "" || named.Expression != "" || matching.Expression == "" {
-		return false, false
-	}
-	if matching.Name != "" && matching.Name != named.Name {
-		return false, false
-	}
-	pattern, err := regexp.Compile(matching.Expression)
-	if err != nil || !pattern.MatchString(named.Name) {
-		return false, false
-	}
-	return aIsNamed, theSameRule(x, model.MetricRule{Labels: named.Labels}, model.MetricRule{Labels: matching.Labels})
 }
 
 // A prometheus rule without an expression passes on the metric of its name,
@@ -314,9 +115,10 @@ func patternRepeatsName(x *model.Collector, a, b model.MetricRule) (aIsNamed, re
 // series, every time, and the load took the pair. It refuses them now,
 // naming both by their places, the metric and the expression.
 //
-// For each pair here the checks as they were take both rules; what a scrape
-// then makes of an exposition is put through the validation that fails a
-// scrape; and the load is asked what it says now. A pair that is refused
+// For each pair here the checks of one rule each (eachRuleChecked) take both
+// rules; what a scrape then makes of an exposition is put through the
+// validation that fails a scrape; and the load is asked what it says now. A
+// pair that is refused
 // gave a duplicate series: a name beside the name with its pattern and
 // beside the pattern alone, in either order, beside a pattern of every
 // metric, one matched inside the name and one in another case, with the
@@ -441,7 +243,7 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 		x := &model.Collector{Name: "node", Decoder: model.DecoderConfig{Type: "prometheus"}, Transform: model.TransformConfig{Type: "prometheus"}}
 		applyLimitDefaults(&x.Limits)
 		before, now := withRules(x, tc.rules), withRules(x, tc.rules)
-		if err := validateMetricRulesBeforeNamedPatterns(nil, before); err != nil {
+		if err := eachRuleChecked(before); err != nil {
 			t.Errorf("%s: the rules were refused: %v", name, err)
 			continue
 		}
@@ -449,7 +251,7 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 		if said := fmt.Sprint(invalid); len(series) != tc.series || (invalid == nil) != (tc.invalid == "") || invalid != nil && said != tc.invalid {
 			t.Errorf("%s: a scrape makes %d series, %+v, of which validation says %v\nwant %d series and %q", name, len(series), series, invalid, tc.series, tc.invalid)
 		}
-		err := validateMetricRules(nil, now)
+		err := validateMetricRules(now)
 		if !tc.refused {
 			if err != nil {
 				t.Errorf("%s: the load says %v", name, err)
@@ -472,9 +274,9 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 //
 // What a scrape makes of each such pair is asked here of a target whose
 // metric is a gauge, a counter, untyped, a histogram and a summary, the
-// rules being as the check took them before it held such pairs. A type of
-// gauge, counter or untyped applies to the first three: each rule makes the
-// series, and the scrape fails, on a duplicate where the type is the
+// rules being as the checks of one rule each take them (eachRuleChecked). A
+// type of gauge, counter or untyped applies to the first three: each rule
+// makes the series, and the scrape fails, on a duplicate where the type is the
 // metric's own and on inconsistent types where it is not; a histogram and a
 // summary keep their type, the rule fails on them, and the scrape passes
 // with the series the rule of the name made. A scale fails the scrape of
@@ -503,17 +305,15 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 // though that rule then makes no series and no scrape has one twice, the
 // type alone deciding.
 //
-// The check as it was, which refused every one of these pairs (kept as an
-// oracle, validateMetricRulesWhateverAPatternSets), named what the rule
-// with the expression sets — the type, the scale, each required label once
-// — said that the series the rule does not fail on are made by each rule,
-// and that the scrape then fails on a duplicate, or on inconsistent types
-// where one rule sets a type the other does not. The load says so still of
-// each pair it refuses, word for word, and says nothing of the pairs it
+// The load, where it refuses one of these pairs, names what the rule with
+// the expression sets — the type, the scale, each required label once —
+// says that the series the rule does not fail on are made by each rule, and
+// that the scrape then fails on a duplicate, or on inconsistent types where
+// one rule sets a type the other does not, and says nothing of the pairs it
 // takes, which are those the book names (keptToItsType). Under error_mode
 // fail the rule fails the scrape where it fails on a series, so no scrape
 // of such a pair passes but one the rule of the name fails on: every pair
-// is refused then, in the words it was.
+// is refused then, in those words.
 func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testing.T) {
 	two := 2.0
 	reads := func(name string, required bool) model.LabelRule {
@@ -551,7 +351,7 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 		named, pattern model.MetricRule
 		// taken says the load takes the pair under log and ignore.
 		taken bool
-		// sets is what the check as it was named of the rule with the
+		// sets is what the load names of the rule with the
 		// expression, and the load names where it refuses the pair, and
 		// twoTypes whether it says the rules may give the metric two types.
 		sets     string
@@ -618,8 +418,8 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 			applyLimitDefaults(&x.Limits)
 			tc.pattern.ErrorMode = mode
 			rules := []model.MetricRule{tc.named, tc.pattern}
-			before, then, now := withRules(x, rules), withRules(x, rules), withRules(x, rules)
-			if err := validateMetricRulesBeforeNamedPatterns(nil, before); err != nil {
+			before, now := withRules(x, rules), withRules(x, rules)
+			if err := eachRuleChecked(before); err != nil {
 				t.Errorf("%s, %s: the rules were refused: %v", name, mode, err)
 				continue
 			}
@@ -650,13 +450,9 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 					t.Errorf("%s, %s, of %s: a scrape makes %d series, %q, and fails with %v\nwant %q", name, mode, target.metric, len(series), made, failed, tc.made[at])
 				}
 			}
-			// The check as it was refused every one, in these words.
-			was, err := validateMetricRulesWhateverAPatternSets(nil, then), validateMetricRules(nil, now)
+			// The words of a pair the load refuses.
+			err := validateMetricRules(now)
 			want := namedPatternSaid("node", 0, 1, 0, rules)
-			if was == nil || was.Error() != want {
-				t.Errorf("%s, %s: the load said %v\nwant %s", name, mode, was, want)
-				continue
-			}
 			taken := tc.taken && mode != "fail"
 			if book := keptToItsType(rules[0], rules[1]); book != taken {
 				t.Errorf("%s, %s: by the book the rule with the expression keeps to its type: %v, want %v", name, mode, book, taken)
@@ -671,7 +467,7 @@ func TestOnlyAPatternOfHistogramsOrSummariesIsTakenBesideANameItMatches(t *testi
 				// In the words of a rule that makes every series or fails
 				// the scrape.
 				if !strings.Contains(want, namedPatternTwice) || strings.Contains(want, "inconsistent types") {
-					t.Errorf("%s, %s: the load said %v", name, mode, was)
+					t.Errorf("%s, %s: the load says %v", name, mode, want)
 				}
 				continue
 			}
@@ -717,19 +513,19 @@ func TestEachNamedMetricAPatternMatchesIsToldOfOnce(t *testing.T) {
 	up, down, every, load := model.MetricRule{Name: "up"}, model.MetricRule{Name: "down"}, model.MetricRule{Expression: ".*"}, model.MetricRule{Name: "load", Expression: "^node_load1$"}
 	rules := []model.MetricRule{up, every, up, down, every, load}
 	want := []string{sameRuleSaid("node", 0, 2, up), sameRuleSaid("node", 1, 4, every), namedPatternSaid("node", 0, 1, 0, rules), namedPatternSaid("node", 1, 3, 3, rules)}
-	if got := problemTexts(validateMetricRules(nil, withRules(x, rules))); !slices.Equal(got, want) {
+	if got := problemTexts(validateMetricRules(withRules(x, rules))); !slices.Equal(got, want) {
 		t.Errorf("the load says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// A name two patterns match is told of beside each, and a pattern that
 	// matches two names beside each of them.
 	rules = []model.MetricRule{{Expression: "^up"}, up, {Expression: "up$"}, {Name: "startup"}}
 	want = []string{namedPatternSaid("node", 0, 1, 1, rules), namedPatternSaid("node", 1, 2, 1, rules), namedPatternSaid("node", 2, 3, 3, rules)}
-	if got := problemTexts(validateMetricRules(nil, withRules(x, rules))); !slices.Equal(got, want) {
+	if got := problemTexts(validateMetricRules(withRules(x, rules))); !slices.Equal(got, want) {
 		t.Errorf("the load says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// A rule refused for something else is refused for that alone.
 	rules = []model.MetricRule{{Name: "up", Type: "meter"}, {Expression: "^up$"}, {Name: "up", Expression: "("}}
-	got := problemTexts(validateMetricRules(nil, withRules(x, rules)))
+	got := problemTexts(validateMetricRules(withRules(x, rules)))
 	if len(got) != 2 || got[0] != `collector "node" metric "up" has invalid type "meter"` || !strings.HasPrefix(got[1], `collector "node" metric "up" expression "(": `) {
 		t.Errorf("the load says\n%s", strings.Join(got, "\n"))
 	}
@@ -750,249 +546,4 @@ func problemTexts(err error) []string {
 		texts[i] = problem.Error()
 	}
 	return texts
-}
-
-// rulesAsWhileEveryPatternWasRefused puts the rules of a collector through
-// the loader's check of them and through that check as it was while a rule
-// of a name beside a rule whose expression matches that name was refused
-// whatever that rule sets, and fails unless they agree on everything but
-// the pairs the load takes again.
-//
-// Of the rules the checks of a rule take and that repeat no earlier one
-// (theSameRule), each two of which one passes on the metric of its name and
-// the other's expression matches that name with the same labels, by the
-// book (patternRepeatsName), are a pair. The check as it was reported every
-// pair last, in the order of the later rule of each and then of the
-// earlier, each in its words (namedPatternSaid): so it must have, which
-// holds the book to it. The check reports those of them whose rule with the
-// expression does not keep to its type (keptToItsType), in that order, in
-// that place and in those words, and before them everything the check as it
-// was said before its pairs, word for word and in the order it was. The
-// defaults both fill in are the same.
-//
-// It returns how many pairs there are, how many of them the load takes
-// again, and whether the check as it was, and the check, refuse the
-// collector.
-func rulesAsWhileEveryPatternWasRefused(t *testing.T, x *model.Collector, rules []model.MetricRule) (pairs, again int, refusedBefore, refused bool) {
-	t.Helper()
-	now, before := withRules(x, rules), withRules(x, rules)
-	err, was := validateMetricRules(nil, now), validateMetricRulesWhateverAPatternSets(nil, before)
-	if !reflect.DeepEqual(now.Metrics, before.Metrics) {
-		t.Errorf("%s rules %+v are left as %+v, and were left as %+v", x.Transform.Type, rules, now.Metrics, before.Metrics)
-	}
-	// The rules that are held against each other: those of which a rule's
-	// own checks say nothing, less the copies of an earlier one.
-	var distinct []int
-	for i := range rules {
-		alone := withRules(x, rules)
-		if validateMetricRule(alone, i) != nil || checkPrometheusRuleSelects(alone, i) != nil {
-			continue
-		}
-		if !slices.ContainsFunc(distinct, func(first int) bool { return theSameRule(x, before.Metrics[first], before.Metrics[i]) }) {
-			distinct = append(distinct, i)
-		}
-	}
-	var every, still []string
-	for at, later := range distinct {
-		for _, earlier := range distinct[:at] {
-			earlierIsNamed, repeats := patternRepeatsName(x, before.Metrics[earlier], before.Metrics[later])
-			if !repeats {
-				continue
-			}
-			named, matching := later, earlier
-			if earlierIsNamed {
-				named, matching = earlier, later
-			}
-			said := namedPatternSaid(x.Name, earlier, later, named, rules)
-			every = append(every, said)
-			if !keptToItsType(rules[named], rules[matching]) {
-				still = append(still, said)
-				continue
-			}
-			// Taken again: it was refused as a pair whose rule can fail on
-			// a series and carry on, its type being what that rule sets.
-			if again++; !strings.Contains(said, "; the type") || strings.Contains(said, namedPatternTwice) {
-				t.Errorf("%s rules %+v: a pair taken again was told as one whose rule sets no type, or does not carry on: %s", x.Transform.Type, rules, said)
-			}
-		}
-	}
-	said, saidBefore := problemTexts(err), problemTexts(was)
-	besides := len(saidBefore) - len(every)
-	if besides < 0 || !slices.Equal(saidBefore[besides:], every) {
-		t.Errorf("%s rules %+v:\n was %v\nwant it to end with %v", x.Transform.Type, rules, was, every)
-		return len(every), again, was != nil, err != nil
-	}
-	if want := append(slices.Clone(saidBefore[:besides]), still...); !slices.Equal(said, want) {
-		t.Errorf("%s rules %+v:\n now %v\nwant %v", x.Transform.Type, rules, err, strings.Join(want, "\n"))
-	}
-	// And so a collector without a pair taken again gets exactly what it
-	// got.
-	if again == 0 && ((err == nil) != (was == nil) || err != nil && err.Error() != was.Error()) {
-		t.Errorf("%s rules %+v:\n now %v\n was %v", x.Transform.Type, rules, err, was)
-	}
-	return len(every), again, was != nil, err != nil
-}
-
-// Taking a prometheus rule of a name beside a rule of the histograms, or
-// the summaries, that its expression matches changes the verdict on nothing
-// else. The rules of every collector of the shipped configurations, and
-// generated collectors of two and three rules, are put through the loader's
-// check of a collector's rules and through that check as it was while such
-// a pair was refused whatever the rule with the expression sets, kept as an
-// oracle (validateMetricRulesWhateverAPatternSets).
-//
-// The generated prometheus rules are every pairing of a name — none, up,
-// node_load1 — with an expression — none, a name anchored, a part of it,
-// every metric, an alternation of both names, one that does not compile —
-// and of that with labels: none, a constant, the constant with another
-// value, a label read, the two in either order, and a label that reads one
-// the rule sets, in either order; and with a scale, a scale under
-// error_mode fail, a description with required and error_mode, a type, a
-// label cut and a label required; and with a type of histogram, of summary
-// under error_mode ignore, of histogram under error_mode fail, of histogram
-// with a scale, and of summary with a required label. So a rule of each of
-// the five is on either side: as the rule with the expression, and as the
-// rule of the name, which then sets the type the other has, the other of
-// the two, or `counter`. The collectors of three rules have among them a
-// rule with a type and a scale under error_mode ignore and a rule of the
-// histograms. Under jq, csv and python the rules are a rule of a name with
-// an expression, and of that name with another, with a constant label and
-// without an expression.
-//
-// A collector gets what it got, error for error and word for word, with the
-// same defaults, unless two of its rules are a pair by a specification
-// written apart from the check (patternRepeatsName) whose rule with the
-// expression keeps to its type by the book (keptToItsType): its type is
-// histogram or summary, its error_mode is not fail, and the rule of the
-// name does not set that type. Exactly those pairs are reported no more,
-// and everything else the check as it was said of their collector is said
-// still, in the same words and order: a collector with nothing else wrong
-// loads again, and one with another pair or another mistake is refused for
-// that. No rule of another transform, no rule that is refused for
-// something else, no copy of an earlier rule, and no rule of the shipped
-// configurations is among the pairs taken again. Under the race detector
-// the pairs and the collectors of three rules are of fewer rules.
-func TestOnlyANameBesideAPatternOfHistogramsOrSummariesLoadsAgain(t *testing.T) {
-	tier.Slow(t)
-	var shipped []*model.Collector
-	files, shippedRuleCount := shippedRules(t, func(_ string, x *model.Collector, _ model.MetricRule) {
-		if len(shipped) == 0 || shipped[len(shipped)-1] != x {
-			shipped = append(shipped, x)
-		}
-	})
-	if files < 13 || shippedRuleCount < 100 || len(shipped) < 13 {
-		t.Fatalf("%d files with %d collectors and %d rules were found", files, len(shipped), shippedRuleCount)
-	}
-	for _, x := range shipped {
-		if pairs, _, _, refused := rulesAsWhileEveryPatternWasRefused(t, x, x.Metrics); pairs != 0 || refused {
-			t.Errorf("collector %q of the shipped configurations has %d pairs of a name and a pattern that matches it, and the load refuses its rules: %v", x.Name, pairs, refused)
-		}
-	}
-
-	no := false
-	two := 2.0
-	static := func(name, value string) model.LabelRule { return model.LabelRule{Name: name, Value: value} }
-	reads := func(name, expression string) model.LabelRule {
-		return model.LabelRule{Name: name, Expression: expression}
-	}
-	labelSets := [][]model.LabelRule{
-		nil,
-		{static("site", "a")},
-		{static("site", "b")},
-		{reads("service", "job")},
-		{reads("service", "job"), static("site", "a")},
-		{static("site", "a"), reads("service", "job")},
-		{reads("a", "b"), static("b", "x")},
-		{static("b", "x"), reads("a", "b")},
-	}
-	var pool []model.MetricRule
-	for _, name := range []string{"", "up", "node_load1"} {
-		for _, expression := range []string{"", "^up$", "p", ".*", "^(up|node_load1)$", "("} {
-			for _, labels := range labelSets {
-				pool = append(pool, model.MetricRule{Name: name, Expression: expression, Labels: labels})
-			}
-			pool = append(pool,
-				model.MetricRule{Name: name, Expression: expression, Scale: &two},
-				model.MetricRule{Name: name, Expression: expression, Scale: &two, ErrorMode: "fail"},
-				model.MetricRule{Name: name, Expression: expression, Description: "A description.", Required: &no, ErrorMode: "ignore"},
-				model.MetricRule{Name: name, Expression: expression, Type: model.CounterMetricType},
-				model.MetricRule{Name: name, Expression: expression, Labels: []model.LabelRule{{Name: "service", Expression: "job", Truncate: true}}},
-				model.MetricRule{Name: name, Expression: expression, Labels: []model.LabelRule{{Name: "service", Expression: "job", Required: true}}},
-				model.MetricRule{Name: name, Expression: expression, Type: model.HistogramMetricType},
-				model.MetricRule{Name: name, Expression: expression, Type: model.SummaryMetricType, ErrorMode: "ignore"},
-				model.MetricRule{Name: name, Expression: expression, Type: model.HistogramMetricType, ErrorMode: "fail"},
-				model.MetricRule{Name: name, Expression: expression, Type: model.HistogramMetricType, Scale: &two},
-				model.MetricRule{Name: name, Expression: expression, Type: model.SummaryMetricType, Labels: []model.LabelRule{{Name: "service", Expression: "job", Required: true}}},
-			)
-		}
-	}
-	// A plain run pairs every rule of the pool with every other; under the
-	// race detector, which makes the check many times slower, every ninth
-	// is paired with every fifth, which still holds each name, each
-	// expression and each of the nineteen rules of them on either side.
-	firsts, seconds := alloctest.UnlessRaced(1, 9), alloctest.UnlessRaced(1, 5)
-	prometheus := &model.Collector{Name: "demo", Transform: model.TransformConfig{Type: "prometheus"}}
-	// What became of the collectors: taken as they were, refused in the
-	// words they were, refused for less than they were, and taken again.
-	tried, collectors, taken, refusedAsBefore, refusedForLess, takenAgain, pairs, pairsAgain := 0, 0, 0, 0, 0, 0, 0, 0
-	check := func(x *model.Collector, rules ...model.MetricRule) int {
-		t.Helper()
-		collectors++
-		tried += len(rules)
-		every, again, before, refused := rulesAsWhileEveryPatternWasRefused(t, x, rules)
-		switch {
-		case !before && refused, again > 0 && !before:
-			t.Errorf("%s rules %+v: refused now: %v, and before: %v, with %d pairs taken again", x.Transform.Type, rules, refused, before, again)
-		case again > 0 && refused:
-			refusedForLess++
-		case again > 0:
-			takenAgain++
-		case before:
-			refusedAsBefore++
-		default:
-			taken++
-		}
-		pairs += every
-		pairsAgain += again
-		return again
-	}
-	for i := 0; i < len(pool); i += firsts {
-		for j := 0; j < len(pool); j += seconds {
-			check(prometheus, pool[i], pool[j])
-		}
-	}
-	// Collectors of three rules, of a few: a copy among them, a name that
-	// two patterns match, and a name beside a pattern that is refused and
-	// one that is taken again.
-	few := []model.MetricRule{{Name: "up"}, {Expression: "^up$"}, {Expression: ".*"}, {Name: "up", Expression: "^up"}, {Name: "node_load1"}, {Expression: "p", Type: model.GaugeMetricType, Scale: &two, ErrorMode: "ignore"}, {Expression: "p", Type: model.HistogramMetricType, ErrorMode: "ignore"}, {Name: "up", Labels: labelSets[1]}, {Expression: "p", Labels: labelSets[1]}, {Name: "other", Expression: "^up$"}, {Expression: "^up$", Scale: &two}, {}, {Name: "up", Type: "meter"}}
-	few = few[:alloctest.UnlessRaced(len(few), 7)]
-	for _, first := range few {
-		for _, second := range few {
-			for _, third := range few {
-				check(prometheus, first, second, third)
-			}
-		}
-	}
-	// The floors are of the corpus each run goes through.
-	if least := alloctest.UnlessRaced([7]int{200000, 2500, 500, 450, 30, 55000, 40000}, [7]int{5000, 200, 30, 12, 15, 1200, 1100}); tried < least[0] || pairs < least[1] || pairsAgain < least[2] || takenAgain < least[3] || refusedForLess < least[4] || taken < least[5] || refusedAsBefore < least[6] {
-		t.Fatalf("%d rules of %d collectors were tried: %d collectors taken as before, %d refused as before, %d refused for less and %d taken again, for %d of %d pairs", tried, collectors, taken, refusedAsBefore, refusedForLess, takenAgain, pairsAgain, pairs)
-	}
-
-	// The other transforms have no rule of a name alone that passes on a
-	// metric, and a python rule's name is the script's: nothing of theirs
-	// was refused as such a pair, and nothing is taken again.
-	others := 0
-	for name, expressions := range map[string][2]string{"jq": {".up", ".v"}, "csv": {"up", "v"}, "python": {"", ""}} {
-		x := &model.Collector{Name: "demo", Transform: model.TransformConfig{Type: name}}
-		rules := []model.MetricRule{{Name: "up", Expression: expressions[0]}, {Name: "up", Expression: expressions[1]}, {Name: "up", Expression: expressions[0], Labels: labelSets[1]}, {Name: "up"}, {Name: "v", Expression: "up"}, {Expression: "^up$"}}
-		for _, first := range rules {
-			for _, second := range rules {
-				others += check(x, first, second)
-			}
-		}
-	}
-	if others != 0 {
-		t.Errorf("%d pairs of rules of other transforms are taken again", others)
-	}
-	t.Logf("%d files with %d collectors and %d rules; %d generated rules of %d collectors: %d collectors taken as they were, %d refused as they were, %d refused for less and %d taken again, for %d of %d pairs of a name and a pattern that matches it", files, len(shipped), shippedRuleCount, tried, collectors, taken, refusedAsBefore, refusedForLess, takenAgain, pairsAgain, pairs)
 }

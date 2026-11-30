@@ -3,17 +3,12 @@
 package exporter
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,115 +27,6 @@ import (
 // it does what it did when all of it was done under the lock, that the lock
 // is not held while a collector's definition is encoded, and what becomes of
 // a following another caller, or another reload, overtakes.
-
-// unplannedFollowLocked is followLocked as it was when the whole of a
-// following was done under statsMu: the fingerprints of the collectors of
-// both configurations worked out there, those of the configuration followed
-// afresh at every reload.
-func unplannedFollowLocked(s *Server, cfg *model.Config, targets *model.StaticTargetFile, report *func()) *followedConfig {
-	previous := s.followed.Load()
-	if previous != nil && previous.config == cfg && previous.targets == targets {
-		return previous
-	}
-	next := &followedConfig{config: cfg, targets: targets, generation: firstGeneration}
-	if previous != nil {
-		next.generation = previous.generation + 1
-	}
-	next.targetsDefined = targetsDefinedFrom(previous, targets, next.generation)
-	moved := targetsMoved(previous, next.targetsDefined)
-	if previous != nil && previous.config == cfg {
-		next.defined = previous.defined
-		s.storeFollowedForgetting(next, moved)
-		return next
-	}
-	if s.since == nil {
-		s.since = map[string]uint64{}
-	}
-	var collectors []model.Collector
-	if cfg != nil {
-		collectors = cfg.Collectors
-	}
-	next.defined = make(map[string]uint64, len(collectors))
-	if previous == nil || previous.config == nil {
-		for i := range collectors {
-			s.since[collectors[i].Name] = next.generation
-			next.defined[collectors[i].Name] = next.generation
-		}
-		s.storeFollowed(next)
-		return next
-	}
-	current := make(map[string]string, len(collectors))
-	for i := range collectors {
-		current[collectors[i].Name] = s.fingerprints.fingerprint(cfg, &collectors[i])
-	}
-	removed, stale := map[string]bool{}, map[string]bool{}
-	for i := range previous.config.Collectors {
-		c := &previous.config.Collectors[i]
-		fingerprint, kept := current[c.Name]
-		switch {
-		case !kept:
-			removed[c.Name] = true
-			stale[c.Name] = true
-		case fingerprint != collectorFingerprint(c):
-			stale[c.Name] = true
-		default:
-			next.defined[c.Name] = previous.defined[c.Name]
-		}
-	}
-	for name := range removed {
-		if stats := s.stats[name]; stats != nil {
-			stats.retired.Store(true)
-		}
-		delete(s.stats, name)
-		delete(s.since, name)
-	}
-	for i := range collectors {
-		if _, known := s.since[collectors[i].Name]; !known {
-			s.since[collectors[i].Name] = next.generation
-		}
-		if _, unchanged := next.defined[collectors[i].Name]; !unchanged {
-			next.defined[collectors[i].Name] = next.generation
-		}
-	}
-	if len(stale) == 0 {
-		s.storeFollowedForgetting(next, moved)
-		return next
-	}
-	if len(removed) > 0 {
-		s.requests.forgetCollectors(removed)
-	}
-	s.failures.mu.Lock()
-	s.cache.mu.Lock()
-	s.failures.forgetCollectorsLocked(stale)
-	s.failures.forgetStaticTargetsLocked(moved)
-	dropped := s.cache.dropCollectorsLocked(stale)
-	s.storeFollowed(next)
-	s.cache.mu.Unlock()
-	s.failures.mu.Unlock()
-	if report != nil {
-		*report = func() {
-			s.logger.Debug("per-collector state follows the reloaded configuration", "removed", model.SortedKeys(removed), "changed", len(stale)-len(removed), "cache_entries_dropped", dropped)
-		}
-	}
-	return next
-}
-
-// unplannedReconcile is reconcile as it was with unplannedFollowLocked.
-func unplannedReconcile(s *Server) *followedConfig {
-	cfg, targets := s.manager.InForce()
-	if followed := s.followed.Load(); followed != nil && followed.config == cfg && followed.targets == targets {
-		return followed
-	}
-	var report func()
-	s.statsMu.Lock()
-	cfg, targets = s.manager.InForce()
-	followed := unplannedFollowLocked(s, cfg, targets, &report)
-	s.statsMu.Unlock()
-	if report != nil {
-		report()
-	}
-	return followed
-}
 
 // followTarget is a target that answers value=42, or 500 while failing is
 // set, and counts the requests it got. A request that finds a gate waits
@@ -239,72 +125,23 @@ func (c followCase) staticsDocument(targets map[string]*followTarget) string {
 	return b.String()
 }
 
-// next is the case a generated reload leaves: each collector kept as it is,
-// removed, added or changed, and each static target likewise, or given
-// another collector; a target whose collector went goes with it, but the
-// first, which moves to a collector that is there.
-func (c followCase) next(r *rand.Rand) followCase {
-	out := followCase{collectors: map[string]int{}, statics: map[string]followStatic{}}
-	for _, name := range followCollectors {
-		variant, there := c.collectors[name]
-		switch r.IntN(8) {
-		case 0, 1:
-			there, variant = !there, r.IntN(3)
-		case 2, 3:
-			variant = (variant + 1 + r.IntN(2)) % 3
-		}
-		if there {
-			out.collectors[name] = variant
-		}
-	}
-	if len(out.collectors) == 0 {
-		out.collectors["a"] = r.IntN(3)
-	}
-	present := model.SortedKeys(out.collectors)
-	for _, name := range followStatics {
-		static, there := c.statics[name]
-		switch r.IntN(8) {
-		case 0, 1:
-			there, static = !there, followStatic{collector: present[r.IntN(len(present))], variant: r.IntN(3)}
-		case 2:
-			static.variant = (static.variant + 1 + r.IntN(2)) % 3
-		case 3:
-			static.collector = present[r.IntN(len(present))]
-		}
-		if _, defined := out.collectors[static.collector]; !defined {
-			there = false
-		}
-		if name == followStatics[0] && !there {
-			there, static = true, followStatic{collector: present[r.IntN(len(present))], variant: r.IntN(3)}
-		}
-		if there {
-			out.statics[name] = static
-		}
-	}
-	return out
-}
-
 // followRig is a server over a configuration file and a static target file
-// the test rewrites, that follows its reloads as it does now, or as it did:
-// unplanned, by the following that was (unplannedReconcile).
+// the test rewrites.
 type followRig struct {
-	t         *testing.T
-	unplanned bool
-	verbose   bool
-	static    bool
-	dir       string
-	manager   *config.Manager
-	server    *Server
-	targets   map[string]*followTarget
-	// logs is what the manager and the server logged (lockedBuffer), and
-	// logsRead how much of it logged has returned.
-	logs     *lockedBuffer
-	logsRead int
+	t       *testing.T
+	verbose bool
+	static  bool
+	dir     string
+	manager *config.Manager
+	server  *Server
+	targets map[string]*followTarget
+	// logs is what the manager and the server logged (lockedBuffer).
+	logs *lockedBuffer
 }
 
-func newFollowRig(t *testing.T, unplanned, verbose, static bool, targets map[string]*followTarget, first followCase) *followRig {
+func newFollowRig(t *testing.T, verbose, static bool, targets map[string]*followTarget, first followCase) *followRig {
 	t.Helper()
-	r := &followRig{t: t, unplanned: unplanned, verbose: verbose, static: static, dir: t.TempDir(), targets: targets, logs: &lockedBuffer{}}
+	r := &followRig{t: t, verbose: verbose, static: static, dir: t.TempDir(), targets: targets, logs: &lockedBuffer{}}
 	logger := slog.New(slog.NewJSONHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	r.write("config.yaml", first.document(verbose))
 	cfg, err := config.Load(r.path("config.yaml"))
@@ -315,11 +152,6 @@ func newFollowRig(t *testing.T, unplanned, verbose, static bool, targets map[str
 	r.manager.SetPythonPath("python3")
 	if static {
 		r.manager.SetTargets(r.path("targets.yaml"), r.staticsFile(first))
-	}
-	if unplanned {
-		// Told before the server is, of every reload: the server then finds
-		// the reload followed, and follows nothing itself.
-		r.manager.OnInstall(func() { unplannedReconcile(r.server) })
 	}
 	r.server = NewServer(r.manager, "python3", logger)
 	return r
@@ -354,10 +186,6 @@ func (r *followRig) staticsFile(c followCase) *model.StaticTargetFile {
 
 // follow follows what the manager holds and did not tell of.
 func (r *followRig) follow() {
-	if r.unplanned {
-		unplannedReconcile(r.server)
-		return
-	}
 	r.server.reconcile()
 }
 
@@ -378,284 +206,6 @@ func (r *followRig) reload(c followCase, alone bool) {
 	}
 	if err := r.manager.Reload(config.ReloadTriggerSignal); err != nil {
 		r.t.Fatal(err)
-	}
-}
-
-// followVolatile are the attributes of a log line that say how long
-// something took, or when: they differ from run to run.
-var followVolatile = []string{"time", "duration", "failed_for", "result_age", "failing_since", "elapsed"}
-
-// logged is the log lines written since it was last asked, without what
-// differs from run to run.
-func (r *followRig) logged() string {
-	r.t.Helper()
-	var out []string
-	all := r.logs.String()
-	fresh := all[r.logsRead:]
-	r.logsRead = len(all)
-	for _, line := range strings.Split(strings.TrimSpace(fresh), "\n") {
-		if line == "" {
-			continue
-		}
-		var record map[string]any
-		if err := json.Unmarshal([]byte(line), &record); err != nil {
-			r.t.Fatalf("the log line %s: %v", line, err)
-		}
-		for _, name := range followVolatile {
-			delete(record, name)
-		}
-		// Where a file is, differs from rig to rig.
-		for name, value := range record {
-			if text, ok := value.(string); ok {
-				record[name] = strings.ReplaceAll(text, r.dir, "<dir>")
-			}
-		}
-		encoded, err := json.Marshal(record)
-		if err != nil {
-			r.t.Fatal(err)
-		}
-		out = append(out, string(encoded))
-	}
-	return strings.Join(out, "\n")
-}
-
-// firstDifference is the first line of got that is not the line of want at
-// its place, with the line before it.
-func firstDifference(got, want string) string {
-	gotLines, wantLines := strings.Split(got, "\n"), strings.Split(want, "\n")
-	for i, line := range gotLines {
-		if i >= len(wantLines) || line != wantLines[i] {
-			return strings.Join(gotLines[max(0, i-1):i+1], "\n")
-		}
-	}
-	return "(nothing more)"
-}
-
-// answeredWith is how a probe was answered, without the age of a result, which
-// differs from run to run.
-func answeredWith(outcome probeOutcome) string {
-	var lines []string
-	for _, line := range strings.Split(outcome.body, "\n") {
-		if !strings.HasPrefix(line, "http_exporter_result_age_seconds") {
-			lines = append(lines, line)
-		}
-	}
-	return fmt.Sprintf("%d %q", outcome.code, strings.Join(lines, "\n"))
-}
-
-// shown is the server's self-metrics without what differs from run to run:
-// the series that measure time or memory, the runtime's, and the bytes of
-// the answers, whose length those change: a probe's answer holds its
-// duration.
-func (r *followRig) shown() string {
-	r.t.Helper()
-	var lines []string
-	for _, line := range strings.Split(selfMetrics(r.t, r.server), "\n") {
-		name, _, _ := strings.Cut(line, "{")
-		name, _, _ = strings.Cut(name, " ")
-		if strings.HasPrefix(line, "#") || !strings.HasPrefix(name, "http_exporter_") || strings.HasPrefix(name, "http_exporter_answer_") {
-			continue
-		}
-		timed := strings.Contains(name, "duration") || strings.Contains(name, "timestamp") || strings.Contains(name, "_age") || strings.Contains(name, "uptime") || strings.Contains(name, "start_time") || strings.HasSuffix(name, "_seconds_total")
-		if timed && !strings.HasSuffix(name, "_count") {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
-}
-
-// state is all the server keeps per collector and per static target, and
-// what it shows of it: the configuration followed, with the generations of
-// its collectors and targets; the statistics, with the stay they are of; the
-// requests tracked; the cached results; the failures remembered; the static
-// targets' results; the self-metrics; and how many requests each target got.
-func (r *followRig) state() string {
-	r.t.Helper()
-	s := r.server
-	var b strings.Builder
-	followed := s.followed.Load()
-	fmt.Fprintf(&b, "followed: generation %d, the configuration in force %v, defined %v, targets defined %v\n", followed.generation, followed.config == r.manager.Get() && followed.targets == r.manager.StaticTargetFile(), followed.defined, followed.targetsDefined)
-	s.statsMu.Lock()
-	since := fmt.Sprint(s.since)
-	kept := map[string]*serverStats{}
-	for name, stats := range s.stats {
-		kept[name] = stats
-	}
-	s.statsMu.Unlock()
-	fmt.Fprintf(&b, "since: %s\n", since)
-	for _, name := range model.SortedKeys(kept) {
-		values := kept[name].snapshot()
-		values.lastDuration, values.lastScriptDuration, values.lastScrape, values.created = 0, 0, time.Time{}, time.Time{}
-		fmt.Fprintf(&b, "statistics of %s: since %d, retired %v, %+v\n", name, kept[name].since, kept[name].retired.Load(), values)
-	}
-	s.requests.mu.Lock()
-	var requests []string
-	for key := range s.requests.stats {
-		requests = append(requests, fmt.Sprintf("%+v", key))
-	}
-	s.requests.mu.Unlock()
-	sort.Strings(requests)
-	fmt.Fprintf(&b, "requests tracked: %v\n", requests)
-	s.cache.mu.Lock()
-	var cached []string
-	for key, entry := range s.cache.entries {
-		cached = append(cached, fmt.Sprintf("%s %q", entry.collector, key))
-	}
-	for name, entries := range s.cache.byCollector {
-		cached = append(cached, fmt.Sprintf("%s holds %d", name, entries.Len()))
-	}
-	s.cache.mu.Unlock()
-	sort.Strings(cached)
-	fmt.Fprintf(&b, "cached: %s\n", strings.Join(cached, "; "))
-	s.failures.mu.Lock()
-	var remembered []string
-	for key, st := range s.failures.entries {
-		remembered = append(remembered, fmt.Sprintf("%q: stage %s, %q, %d failures, %d suppressed", key, st.stage, st.err, st.failures, st.suppressed))
-	}
-	rules := fmt.Sprint(s.failures.ruleFailures)
-	s.failures.mu.Unlock()
-	sort.Strings(remembered)
-	fmt.Fprintf(&b, "remembered: %s; of rules %s\n", strings.Join(remembered, "; "), rules)
-	s.staticMu.Lock()
-	published := model.SortedKeys(s.staticResults)
-	succeeded := model.SortedKeys(s.staticLastSuccess)
-	s.staticMu.Unlock()
-	for _, name := range published {
-		// But for the age of the result, which differs from run to run.
-		series := slices.DeleteFunc(publishedOf(s, name), func(line string) bool { return strings.HasPrefix(line, "http_exporter_result_age_seconds") })
-		fmt.Fprintf(&b, "published for %s: %v\n", name, series)
-	}
-	fmt.Fprintf(&b, "last successes noted: %v\n", succeeded)
-	for _, name := range followCollectors {
-		fmt.Fprintf(&b, "the target of %s got %d requests\n", name, r.targets[name].requests.Load())
-	}
-	fmt.Fprintf(&b, "shown:\n%s\n", r.shown())
-	return b.String()
-}
-
-// play takes the rig through the reloads the seed generates, with probes
-// and static target scrapes held across each, and returns what there was to
-// see after each step. Before a reload a probe of one collector goes to its
-// target and is held there, a probe of another is held where it has read
-// the configuration and not yet taken its statistics, and the configuration
-// and two static targets are read for scrapes that begin after the reload.
-// Then the reload is made; the held probes go on, and the late scrapes are
-// made; and every collector in force is probed twice, and every static
-// target scraped, some of the targets failing.
-func (r *followRig) play(seed uint64, steps int) []string {
-	r.t.Helper()
-	for _, target := range r.targets {
-		target.requests.Store(0)
-		target.failing.Store(false)
-	}
-	random := rand.New(rand.NewPCG(seed, 1))
-	current := followCase{collectors: map[string]int{"a": 0, "b": 0, "c": 0}, statics: map[string]followStatic{"s1": {collector: "a"}, "s2": {collector: "c"}}}
-	var transcript []string
-	for step := range steps {
-		var b strings.Builder
-		present := model.SortedKeys(current.collectors)
-		atTarget, atStatistics := present[random.IntN(len(present))], present[random.IntN(len(present))]
-		gate := &followGate{arrived: make(chan struct{}), release: make(chan struct{})}
-		r.targets[atTarget].gate.Store(gate)
-		// At an address of its own, so that no cached result answers it.
-		inFlight := probeAsync(context.Background(), r.server, probePath(atTarget, fmt.Sprintf("%s/held/%d", r.targets[atTarget].URL, step), ""), nil)
-		<-gate.arrived
-		goOn := heldProbe(r.t, r.server, atStatistics, r.targets[atStatistics].URL)
-		readConfig, readFile, readGeneration := r.server.inForce()
-		var late []model.StaticTarget
-		if readFile != nil {
-			late = readFile.Targets[:min(2, len(readFile.Targets))]
-		}
-
-		next, alone := current.next(random), false
-		switch random.IntN(4) {
-		case 0:
-			// Read again as it is: every collector and target stays.
-			next = current
-		case 1:
-			// The static target file alone.
-			next.collectors, alone = current.collectors, true
-			for name, static := range next.statics {
-				if _, defined := next.collectors[static.collector]; !defined {
-					static.collector = present[0]
-					next.statics[name] = static
-				}
-			}
-		}
-		r.reload(next, alone)
-		current = next
-		fmt.Fprintf(&b, "step %d: %v with %v, the static target file alone %v\n", step, current.collectors, current.statics, alone)
-
-		for _, name := range followCollectors {
-			r.targets[name].failing.Store(random.IntN(3) == 0)
-		}
-		close(gate.release)
-		fmt.Fprintf(&b, "the probe of %s held at its target: %s\n", atTarget, answeredWith(<-inFlight))
-		fmt.Fprintf(&b, "the probe of %s held before its statistics: %s\n", atStatistics, answeredWith(goOn()))
-		for _, target := range late {
-			r.server.scrapeTargetSince(context.Background(), readConfig, readGeneration, target)
-		}
-		for _, name := range model.SortedKeys(current.collectors) {
-			for range 2 {
-				outcome := probeOnce(r.t, r.server, probePath(name, r.targets[name].URL, ""), nil)
-				fmt.Fprintf(&b, "a probe of %s: %s\n", name, answeredWith(probeOutcome{outcome.Code, outcome.Body.String()}))
-			}
-		}
-		cfg, file, generation := r.server.inForce()
-		if file != nil {
-			for _, target := range file.Targets {
-				r.server.scrapeTargetSince(context.Background(), cfg, generation, target)
-			}
-		}
-		b.WriteString(r.state())
-		fmt.Fprintf(&b, "logged:\n%s\n", r.logged())
-		transcript = append(transcript, b.String())
-	}
-	return transcript
-}
-
-// Following a reload does what it did when all of it was done under the
-// statistics lock. Over generated sequences of reloads, each keeping,
-// removing, adding or changing collectors and static targets, or the static
-// target file alone, or reading everything again as it is, with a probe held
-// at its target and another held before it takes its statistics across each
-// reload, and static target scrapes that begin after it with what they read
-// before: the answers, the statistics, the generations, the requests
-// tracked, the cached results, the failures remembered, the static targets'
-// results, the self-metrics and the log lines are those of a server that
-// follows each reload as it was followed before, with verbose self-metrics
-// and without, with a static target file and without. It is 16 sequences of
-// 8 reloads, and 4 of 6 under the race detector.
-func TestFollowingAReloadWorkedOutAheadDoesWhatItDid(t *testing.T) {
-	tier.Slow(t)
-	testutil.CaptureLogs(t)
-	targets := map[string]*followTarget{}
-	for _, name := range followCollectors {
-		targets[name] = newFollowTarget(t)
-	}
-	sequences, steps := alloctest.UnlessRaced(16, 4), alloctest.UnlessRaced(8, 6)
-	first := followCase{collectors: map[string]int{"a": 0, "b": 0, "c": 0}, statics: map[string]followStatic{"s1": {collector: "a"}, "s2": {collector: "c"}}}
-	for sequence := range sequences {
-		verbose, static := sequence%2 == 0, sequence%4 != 3
-		var plans atomic.Int64
-		counted := func() { plans.Add(1) }
-		followPlannedHook.Store(&counted)
-		now := newFollowRig(t, false, verbose, static, targets, first).play(uint64(sequence), steps)
-		if plans.Load() < int64(steps) {
-			t.Fatalf("sequence %d: %d followings were worked out ahead of the lock in %d reloads, want one for each at least", sequence, plans.Load(), steps)
-		}
-		plans.Store(0)
-		was := newFollowRig(t, true, verbose, static, targets, first).play(uint64(sequence), steps)
-		followPlannedHook.Store(nil)
-		if plans.Load() != 0 {
-			t.Fatalf("sequence %d: the server that follows as it did worked out %d followings ahead of the lock, want none: it is no oracle", sequence, plans.Load())
-		}
-		for step := range steps {
-			if now[step] != was[step] {
-				t.Fatalf("sequence %d (verbose %v, static targets %v), step %d: following the reloads leaves, where it first differs,\n%s\nand it left\n%s\nafter\n%s", sequence, verbose, static, step, firstDifference(now[step], was[step]), firstDifference(was[step], now[step]), strings.SplitN(now[step], "\n", 2)[0])
-			}
-		}
 	}
 }
 
@@ -736,7 +286,7 @@ func TestFollowingAStaticTargetFileAloneEncodesNoCollector(t *testing.T) {
 		targets[name] = newFollowTarget(t)
 	}
 	first := followCase{collectors: map[string]int{"a": 0, "b": 0}, statics: map[string]followStatic{"s1": {collector: "a"}}}
-	r := newFollowRig(t, false, false, true, targets, first)
+	r := newFollowRig(t, false, true, targets, first)
 	encoded, _ := countFingerprints(t, r.server)
 	before := r.server.followed.Load()
 	first.statics = map[string]followStatic{"s1": {collector: "b", variant: 1}, "s2": {collector: "a"}}

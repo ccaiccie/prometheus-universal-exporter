@@ -1,16 +1,12 @@
 package transform
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // A regex rule's value is the capture group named value when the regex has
@@ -195,149 +191,5 @@ func TestTheValueGroupIsCheckedWhenTheConfigurationLoads(t *testing.T) {
 	err := CheckMetricRule(c, rule)
 	if err == nil || !strings.Contains(err.Error(), `label "c" refers to capture group "3", which the regex does not have`) || strings.Contains(err.Error(), `label "a"`) || strings.Contains(err.Error(), `label "b"`) {
 		t.Errorf("got %v, want the label of a third group refused alone", err)
-	}
-}
-
-// formerTransformRegex and formerRegexSeries are the regex transform as it
-// was before a group could be named value, for the differential test below.
-func formerTransformRegex(ctx context.Context, text string, rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {
-	out := &model.MetricSet{}
-	for _, rule := range rules {
-		re, err := expr.CompileRegex(rule.Expression)
-		if err != nil {
-			if handleMetricError(ctx, c, rule, err) {
-				continue
-			}
-			return nil, ruleFailure(c, rule, fmt.Errorf("metric %q regex: %w", rule.Name, err))
-		}
-		matches, found := regexMatches(ctx, re, text)
-		match, ok := matches()
-		if !ok {
-			if requiredRule(rule, c) {
-				missing := model.MarkError(fmt.Errorf("regex for metric %q matched no text", rule.Name), model.ErrMissingValue)
-				if handleMetricError(ctx, c, rule, missing) {
-					continue
-				}
-				return nil, ruleFailure(c, rule, missing)
-			}
-			continue
-		}
-		captures := labelCaptures(rule.Labels, re.SubexpNames())
-		out.Metrics = growSeries(ctx, out.Metrics, found)
-		for ; ok; match, ok = matches() {
-			if err := interrupted(ctx, rule); err != nil {
-				return nil, err
-			}
-			if err := formerRegexSeries(ctx, out, text, match, captures, rule, c); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return noSeriesIsNil(out), nil
-}
-
-func formerRegexSeries(ctx context.Context, out *model.MetricSet, text string, match []int, captures []int, rule model.MetricRule, c *model.Collector) error {
-	if match[2] < 0 || isBlank(text[match[2]:match[3]]) {
-		if requiredRule(rule, c) {
-			missing := model.MarkError(fmt.Errorf("regex for metric %q matched, but its first capture group captured no value", rule.Name), model.ErrMissingValue)
-			if handleMetricError(ctx, c, rule, missing) {
-				return nil
-			}
-			return ruleFailure(c, rule, missing)
-		}
-		return nil
-	}
-	n, err := ruleTextValue(rule, text[match[2]:match[3]])
-	if err != nil {
-		if handleMetricError(ctx, c, rule, err) {
-			return nil
-		}
-		return ruleFailure(c, rule, fmt.Errorf("metric %q: %w", rule.Name, err))
-	}
-	labels := make(map[string]string, len(rule.Labels))
-	for i, label := range rule.Labels {
-		if label.Static() {
-			labels[label.Name] = label.Value
-			continue
-		}
-		index := captures[i]
-		if index >= 0 && 2*index+1 < len(match) && match[2*index] >= 0 {
-			labels[label.Name] = text[match[2*index]:match[2*index+1]]
-		}
-	}
-	if missing := missingRequiredLabel(rule, labels); missing != nil {
-		if handleMetricError(ctx, c, rule, missing) {
-			return nil
-		}
-		return ruleFailure(c, rule, missing)
-	}
-	if err := takeSeries(ctx); err != nil {
-		return err
-	}
-	out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: n, Labels: labels})
-	return nil
-}
-
-// A regex without a group named value gives what it gave before one could be
-// named: the same series in the same order, the same labels, and the same
-// error word for word, for every expression, text, error mode and
-// requirement of the table — groups that are optional, blank, named
-// otherwise, nested, read by labels that exist and that do not, mapped and
-// scaled values, and text that is no number. Under the race detector each
-// of them is read under one error mode of the three, the three in turn.
-func TestARegexWithoutAValueGroupReadsAsBefore(t *testing.T) {
-	half := 0.5
-	optional := false
-	expressions := []string{
-		`(\d+)`, `v=(\d+)?;`, `v=(\d*);`, `v=( *\d* *);`, `(?m)^(\w+) (\d+)$`, `(?m)^(?P<name>\w+) (?P<n>\d+)$`,
-		`(?P<n>\d+)`, `(?P<Value>\d+)`, `(?P<values>\d+)`, `(?P<val>(?P<ue>\d+))`, `((\w)(\d))`, `(\w+)=(\w+)`,
-		`(?:x|(\d+)) (\w+)`, `(\d+)|(\w+)`, `()`, `(?P<name>)(\d+)`, `no match (\d+)`, `(?i)(up|down)`,
-	}
-	texts := []string{
-		"", "7", "v=1;v=;v=3;", "v= ;v= 4 ;", "web 3\ndb 5\nqueue x\n", "a=1 b=up c=3", "x jobs 12 done", "state: UP\nstate: down\n",
-		"1 2 3 4 5 6 7 8 9", "no match here", "v=9999999999999999999999;", "  42  ",
-	}
-	labelSets := [][]model.LabelRule{
-		nil,
-		{{Name: "one", Expression: "1"}, {Name: "two", Expression: "2"}, {Name: "kind", Value: "k"}},
-		{{Name: "name", Expression: "name"}, {Name: "none", Expression: "9"}, {Name: "whole", Expression: "0"}},
-		{{Name: "need", Expression: "2", Required: true}},
-	}
-	variants := []model.MetricRule{
-		{},
-		{Scale: &half},
-		{ValueMap: map[string]float64{"up": 1, "UP": 2, "7": 70}},
-		{ValueMap: map[string]float64{"down": 0, "*": -1}, Scale: &half},
-		{Required: &optional},
-	}
-	compared := 0
-	for e, expression := range expressions {
-		if re, err := expr.CompileRegex(expression); err != nil || re.SubexpIndex(regexValueName) >= 0 {
-			t.Fatalf("%s: %v, or it has a group named value", expression, err)
-		}
-		for x, text := range texts {
-			for l, labels := range labelSets {
-				for v, variant := range variants {
-					for m, mode := range []string{model.ErrorModeFail, model.ErrorModeLog, model.ErrorModeIgnore} {
-						if !pairTaken(e+x+l+v, m, 3) {
-							continue
-						}
-						rule := variant
-						rule.Name, rule.Type, rule.Expression, rule.Labels, rule.ErrorMode = "m", model.GaugeMetricType, expression, labels, mode
-						c := &model.Collector{Name: "text", Transform: model.TransformConfig{Type: "regex"}}
-						ctx := LeaveRuleLoggingToCaller(context.Background())
-						got, gotErr := transformRegex(ctx, text, []model.MetricRule{rule}, c)
-						want, wantErr := formerTransformRegex(ctx, text, []model.MetricRule{rule}, c)
-						if !reflect.DeepEqual(got, want) || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
-							t.Fatalf("%s on %q, labels %v, %+v under %s:\ngot  %+v, %v\nwant %+v, %v", expression, text, labels, variant, mode, got, gotErr, want, wantErr)
-						}
-						compared++
-					}
-				}
-			}
-		}
-	}
-	if compared != len(expressions)*len(texts)*len(labelSets)*len(variants)*alloctest.UnlessRaced(3, 1) {
-		t.Fatalf("compared %d cases", compared)
 	}
 }

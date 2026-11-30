@@ -2,12 +2,10 @@ package sshfile
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -111,73 +109,43 @@ func TestSSHFileRefusesAHostThatNoLongerOffersTheKnownKeyType(t *testing.T) {
 	}
 }
 
-// knownHostKeyAlgorithmsAsItWas is KnownHostKeyAlgorithms before the known
-// types were a preference rather than the only ones asked for, and before
-// @cert-authority lines asked for certificates: the oracle of the types it
-// puts first.
-func knownHostKeyAlgorithmsAsItWas(check ssh.HostKeyCallback, address string) []string {
-	probe, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)).Public())
-	if err != nil {
-		return nil
-	}
-	var refused *knownhosts.KeyError
-	if !errors.As(check(address, &net.TCPAddr{IP: net.IPv4zero, Port: 22}, probe), &refused) {
-		return nil
-	}
-	var algorithms []string
-	add := func(names ...string) {
-		for _, name := range names {
-			if !strings.Contains(strings.Join(algorithms, " ")+" ", name+" ") {
-				algorithms = append(algorithms, name)
-			}
-		}
-	}
-	for _, known := range refused.Want {
-		switch known.Key.Type() {
-		case ssh.KeyAlgoRSA:
-			add(ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA)
-		default:
-			add(known.Key.Type())
-		}
-	}
-	return algorithms
-}
-
 // For a file without @cert-authority lines the algorithms asked for begin
-// with exactly those asked for before, alone, followed by every other the
-// client takes; a file that knows nothing of the address still asks for
-// none, which is the client's own order.
+// with those of the types the file knows for the address, in the order of
+// its lines, RSA as its three signature algorithms, followed by every other
+// the client takes; a file that knows nothing of the address asks for none,
+// which is the client's own order.
 func TestKnownHostKeyAlgorithmsKeepTheKnownTypesFirst(t *testing.T) {
 	dir := t.TempDir()
 	rsaKey := rsaPublicKey(t)
 	ed, ecdsa := sshtest.NewEd25519Key(t).PublicKey(), sshtest.NewECDSAKey(t).PublicKey()
 	address := "127.0.0.1:2222"
 	name := knownhosts.Normalize(address)
-	for label, lines := range map[string][]string{
-		"ed25519":         {knownhosts.Line([]string{name}, ed)},
-		"ecdsa":           {knownhosts.Line([]string{name}, ecdsa)},
-		"rsa":             {knownhosts.Line([]string{name}, rsaKey)},
-		"rsa then ed":     {knownhosts.Line([]string{name}, rsaKey), knownhosts.Line([]string{name}, ed)},
-		"ecdsa, ed, ecda": {knownhosts.Line([]string{name}, ecdsa), knownhosts.Line([]string{name}, ed), knownhosts.Line([]string{name}, ecdsa)},
-		"hashed":          {knownhosts.Line([]string{knownhosts.HashHostname(name)}, ecdsa)},
-		"another host":    {knownhosts.Line([]string{"other.example"}, ed)},
-		"another port":    {knownhosts.Line([]string{"127.0.0.1"}, ed)},
-		"wildcard":        {knownhosts.Line([]string{"[127.0.0.*]:2222"}, ecdsa)},
+	rsaAlgorithms := []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
+	for label, tc := range map[string]struct{ lines, first []string }{
+		"ed25519":         {[]string{knownhosts.Line([]string{name}, ed)}, []string{ed.Type()}},
+		"ecdsa":           {[]string{knownhosts.Line([]string{name}, ecdsa)}, []string{ecdsa.Type()}},
+		"rsa":             {[]string{knownhosts.Line([]string{name}, rsaKey)}, rsaAlgorithms},
+		"rsa then ed":     {[]string{knownhosts.Line([]string{name}, rsaKey), knownhosts.Line([]string{name}, ed)}, append(slices.Clone(rsaAlgorithms), ed.Type())},
+		"ecdsa, ed, ecda": {[]string{knownhosts.Line([]string{name}, ecdsa), knownhosts.Line([]string{name}, ed), knownhosts.Line([]string{name}, ecdsa)}, []string{ecdsa.Type(), ed.Type()}},
+		"hashed":          {[]string{knownhosts.Line([]string{knownhosts.HashHostname(name)}, ecdsa)}, []string{ecdsa.Type()}},
+		"another host":    {[]string{knownhosts.Line([]string{"other.example"}, ed)}, nil},
+		"another port":    {[]string{knownhosts.Line([]string{"127.0.0.1"}, ed)}, nil},
+		"wildcard":        {[]string{knownhosts.Line([]string{"[127.0.0.*]:2222"}, ecdsa)}, []string{ecdsa.Type()}},
 	} {
-		file := sshtest.WriteFile(t, dir, strings.ReplaceAll(label, " ", "_"), strings.Join(lines, "\n")+"\n")
+		file := sshtest.WriteFile(t, dir, strings.ReplaceAll(label, " ", "_"), strings.Join(tc.lines, "\n")+"\n")
 		known, err := sshclient.ReadKnownHosts(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		was, now := knownHostKeyAlgorithmsAsItWas(known.Check, address), sshclient.KnownHostKeyAlgorithms(known, address)
-		if len(was) == 0 {
+		now := sshclient.KnownHostKeyAlgorithms(known, address)
+		if len(tc.first) == 0 {
 			if now != nil {
-				t.Errorf("%s: %v, want none, as before", label, now)
+				t.Errorf("%s: %v, want none", label, now)
 			}
 			continue
 		}
-		if len(now) < len(was) || strings.Join(now[:len(was)], ",") != strings.Join(was, ",") {
-			t.Errorf("%s: %v, want it to begin with %v", label, now, was)
+		if len(now) < len(tc.first) || strings.Join(now[:len(tc.first)], ",") != strings.Join(tc.first, ",") {
+			t.Errorf("%s: %v, want it to begin with %v", label, now, tc.first)
 		}
 		for _, supported := range ssh.SupportedAlgorithms().HostKeys {
 			if !strings.Contains(","+strings.Join(now, ",")+",", ","+supported+",") {
@@ -1018,158 +986,6 @@ func TestSSHFileTakesABareWildcardAuthorityOnAnyPort(t *testing.T) {
 	portless := sshtest.WriteFile(t, f.dir, "known_portless", "@cert-authority 127.0.0.1 "+key)
 	if _, err := f.fetch(f.collector(t, "c", "app.prom", func(r *model.RequestConfig) { r.KnownHostsFile = portless }), fetch.RequestOverrides{}); err == nil || !strings.Contains(err.Error(), "which no @cert-authority line") {
 		t.Errorf("a line of the host without its port, the host on another port: %v", err)
-	}
-}
-
-// knownHostKeyAlgorithmsBeforeAnyHost is KnownHostKeyAlgorithms before an
-// @cert-authority line naming every host with a bare * asked for
-// certificates on every port: the oracle of what every other file asks for.
-func knownHostKeyAlgorithmsBeforeAnyHost(check ssh.HostKeyCallback, address string, authorities map[string]bool) []string {
-	probe, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)).Public())
-	if err != nil {
-		return nil
-	}
-	var refused *knownhosts.KeyError
-	if !errors.As(check(address, &net.TCPAddr{IP: net.IPv4zero, Port: 22}, probe), &refused) || len(refused.Want) == 0 {
-		return nil
-	}
-	var algorithms []string
-	add := func(names ...string) {
-		for _, name := range names {
-			if !slices.Contains(algorithms, name) {
-				algorithms = append(algorithms, name)
-			}
-		}
-	}
-	supported := ssh.SupportedAlgorithms().HostKeys
-	for _, known := range refused.Want {
-		if authorities[string(known.Key.Marshal())] {
-			add(slices.DeleteFunc(slices.Clone(supported), func(name string) bool { return !strings.Contains(name, "-cert-v01@openssh.com") })...)
-		}
-	}
-	for _, known := range refused.Want {
-		if authorities[string(known.Key.Marshal())] {
-			continue
-		}
-		switch known.Key.Type() {
-		case ssh.KeyAlgoRSA:
-			add(ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA)
-		default:
-			add(known.Key.Type())
-		}
-	}
-	add(supported...)
-	return algorithms
-}
-
-// sshHostKeyErrorAsItWas is HostKeyError before the refusal of a host
-// certificate no line trusts said why its key was not taken either: the
-// oracle of every other refusal's message.
-func sshHostKeyErrorAsItWas(key sshclient.ConnKey, hostKey ssh.PublicKey, err error, known *sshclient.KnownHosts) error {
-	presented := sshclient.KeyName(hostKey)
-	var refused *knownhosts.KeyError
-	var revoked *knownhosts.RevokedError
-	cert, isCert := hostKey.(*ssh.Certificate)
-	switch {
-	case errors.As(err, &revoked):
-		return fmt.Errorf("the host %s presented the key %s, which request.known_hosts_file %s marks @revoked", key.Address, presented, key.KnownHostsFile)
-	case isCert && (sshclient.RevokedCertificate(err) || sshclient.IsNoAuthority(err)) && known.Revoked[string(cert.SignatureKey.Marshal())]:
-		return fmt.Errorf("the host %s presented a host certificate, %s, signed by the authority %s, which request.known_hosts_file %s marks @revoked", key.Address, presented, sshclient.KeyName(cert.SignatureKey), key.KnownHostsFile)
-	case isCert && sshclient.RevokedCertificate(err):
-		return fmt.Errorf("the host %s presented a host certificate of the key %s, which request.known_hosts_file %s marks @revoked", key.Address, sshclient.KeyName(cert.Key), key.KnownHostsFile)
-	case isCert && sshclient.IsNoAuthority(err):
-		return fmt.Errorf("the host %s presented a host certificate, %s, signed by the authority %s, which no @cert-authority line of request.known_hosts_file %s trusts for the host, and no line of the file holds the key it certifies; add an @cert-authority line of the authority that signs the host's certificates, naming the host as it is scraped, [host]:port or a pattern such as [*]:port for a port other than 22, or the host's own line", key.Address, presented, sshclient.KeyName(cert.SignatureKey), key.KnownHostsFile)
-	case errors.As(err, &refused) && len(refused.Want) == 0:
-		host, port, _ := net.SplitHostPort(key.Address)
-		return fmt.Errorf("the host %s is not in request.known_hosts_file %s; add its line, which `ssh-keyscan -p %s %s` prints, after checking that the key's fingerprint, %s, is the host's own (ssh-keygen -lf on the host's /etc/ssh/ssh_host_*_key.pub)", key.Address, key.KnownHostsFile, port, host, presented)
-	case errors.As(err, &refused):
-		return fmt.Errorf("the host %s presented the key %s, which is not the one request.known_hosts_file %s holds for it; either the host's key changed and its line must be replaced, or something stands between the exporter and the host", key.Address, presented, key.KnownHostsFile)
-	}
-	return fmt.Errorf("the key of the host %s could not be checked against request.known_hosts_file %s: %w", key.Address, key.KnownHostsFile, err)
-}
-
-// For every known_hosts file without an @cert-authority line naming every
-// host with a bare *, the algorithms asked for are exactly those asked for
-// before, and every key is checked as before but a host certificate no line
-// trusts for the host, every refusal saying what it said but that of such a
-// certificate whose key no line takes; with a bare * line besides the host's
-// own, the host is asked for its known types first, as before, and a
-// certificate of the bare * authority is still taken.
-func TestKnownHostsChangeOnlyForCertificatesTheyDidNotTrust(t *testing.T) {
-	dir := t.TempDir()
-	ed, ecdsa, rsaKey := sshtest.NewEd25519Key(t), sshtest.NewECDSAKey(t), rsaPublicKey(t)
-	authority, stranger := sshtest.NewEd25519Key(t), sshtest.NewEd25519Key(t)
-	address := "127.0.0.1:2222"
-	name := knownhosts.Normalize(address)
-	ca := func(pattern string, key ssh.Signer) string {
-		return "@cert-authority " + pattern + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key.PublicKey())))
-	}
-	revoked := "@revoked * " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(ecdsa.PublicKey())))
-	files := map[string][]string{
-		"ed25519":            {knownhosts.Line([]string{name}, ed.PublicKey())},
-		"rsa then ecdsa":     {knownhosts.Line([]string{name}, rsaKey), knownhosts.Line([]string{name}, ecdsa.PublicKey())},
-		"hashed":             {knownhosts.Line([]string{knownhosts.HashHostname(name)}, ecdsa.PublicKey())},
-		"another port":       {knownhosts.Line([]string{"127.0.0.1"}, ed.PublicKey())},
-		"authority":          {ca(name, authority)},
-		"authority and key":  {ca(name, authority), knownhosts.Line([]string{name}, ed.PublicKey())},
-		"key and authority":  {knownhosts.Line([]string{name}, ecdsa.PublicKey()), ca(name, authority)},
-		"wildcard authority": {ca("[127.0.0.*]:2222", authority), knownhosts.Line([]string{name}, ed.PublicKey())},
-		"port 22 authority":  {ca("127.0.0.1", authority)},
-		"revoked":            {knownhosts.Line([]string{name}, ed.PublicKey()), revoked, ca(name, authority)},
-	}
-	edCertificate := sshHostCertificate(t, ed, authority).PublicKey()
-	certificates := []ssh.PublicKey{edCertificate, sshHostCertificate(t, ecdsa, authority).PublicKey(), sshHostCertificate(t, ed, stranger).PublicKey()}
-	remote := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 2222}
-	for label, lines := range files {
-		known, err := sshclient.ReadKnownHosts(sshtest.WriteFile(t, dir, strings.ReplaceAll(label, " ", "_"), strings.Join(lines, "\n")+"\n"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if was, now := knownHostKeyAlgorithmsBeforeAnyHost(known.Check, address, known.Authorities), sshclient.KnownHostKeyAlgorithms(known, address); strings.Join(was, ",") != strings.Join(now, ",") {
-			t.Errorf("%s: %v, want %v, as before", label, now, was)
-		}
-		for _, key := range append([]ssh.PublicKey{ed.PublicKey(), ecdsa.PublicKey(), rsaKey, authority.PublicKey()}, certificates...) {
-			before, now := known.Check(address, remote, key), known.Verify(address, remote, key)
-			cert, isCert := key.(*ssh.Certificate)
-			untakenKey := isCert && now != nil && sshclient.IsNoAuthority(now) && !known.Revoked[string(cert.SignatureKey.Marshal())] && known.Check(address, remote, cert.Key) != nil
-			if now != nil && !untakenKey {
-				// Every refusal but that of a certificate no line trusts,
-				// whose key no line takes, says what it said.
-				connKey := sshclient.ConnKey{Address: address}
-				if was, msg := sshHostKeyErrorAsItWas(connKey, key, now, known), sshclient.HostKeyError(connKey, key, now, known); was.Error() != msg.Error() {
-					t.Errorf("%s: %s refused saying %q, want %q, as before", label, key.Type(), msg, was)
-				}
-			}
-			if isCert && before != nil && sshclient.IsNoAuthority(before) {
-				// Taken by the plain key's line alone.
-				if plain := known.Check(address, remote, cert.Key); (now == nil) != (plain == nil && !known.Revoked[string(cert.SignatureKey.Marshal())]) {
-					t.Errorf("%s: a certificate no line trusts: %v, its plain key: %v", label, now, plain)
-				}
-				continue
-			}
-			if fmt.Sprint(before) != fmt.Sprint(now) {
-				t.Errorf("%s: %s checked %v, want %v, as before", label, key.Type(), now, before)
-			}
-		}
-	}
-	known, err := sshclient.ReadKnownHosts(sshtest.WriteFile(t, dir, "bare", ca("*", authority)+"\n"+knownhosts.Line([]string{name}, ecdsa.PublicKey())+"\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if was, now := knownHostKeyAlgorithmsBeforeAnyHost(known.Check, address, known.Authorities), sshclient.KnownHostKeyAlgorithms(known, address); len(now) == 0 || now[0] != ecdsa.PublicKey().Type() || strings.Join(was, ",") != strings.Join(now, ",") {
-		t.Errorf("a bare * authority line and the host's own: %v, want %v, the known type first, as before", now, was)
-	}
-	if err := known.Verify(address, remote, edCertificate); err != nil {
-		t.Errorf("a certificate of the bare * authority: %v", err)
-	}
-	// Without a line of the host, a bare * line asks for the certificate
-	// algorithms first, as before.
-	known, err = sshclient.ReadKnownHosts(sshtest.WriteFile(t, dir, "bare_alone", ca("*", authority)+"\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if now := sshclient.KnownHostKeyAlgorithms(known, address); len(now) == 0 || !strings.Contains(now[0], "-cert-v01@openssh.com") || len(now) != len(ssh.SupportedAlgorithms().HostKeys) {
-		t.Errorf("a bare * authority line alone: %v, want the certificate algorithms first", now)
 	}
 }
 

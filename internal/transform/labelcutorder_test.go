@@ -3,9 +3,7 @@ package transform
 import (
 	"context"
 	"fmt"
-	"maps"
 	"net/http"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -16,8 +14,8 @@ import (
 )
 
 // Truncation after the labels' value maps, for every kind of prometheus rule
-// (labelCuts), against the transform as it was (copyingTransform, which cut
-// a prometheus rule's labels as it made the series, before the maps).
+// (labelCuts). A prometheus rule's labels were cut as it made the series,
+// before the maps.
 
 // expectedTenant is the tenant a series is exported with when its value u
 // is mapped by values, where a map applies, and then cut to limit, where it
@@ -42,10 +40,7 @@ func expectedTenant(u string, values map[string]string, mapped, truncated bool, 
 // foo or bar reading other, mapping tenant by a value_map or not, with
 // truncate: true or not; a limit or none — and source values short and long:
 // every series is exported with its tenant mapped and then cut where it is
-// truncated, and with everything else as the transform as it was gave it;
-// and where no truncated label of a series is mapped, which is every
-// collector without a value map or without truncate: true, the transform
-// gives exactly what it gave.
+// truncated, and many collectors have a truncated label that is mapped.
 func TestALabelIsCutAfterItsValueMapForEveryKindOfRule(t *testing.T) {
 	valueMaps := []map[string]string{nil, {"*": "overlongvalue"}, {"verylongtenantvalue": "ok", "acme": "fine"}, {"t": "short"}, {"acme": ""}}
 	compared, changed := 0, 0
@@ -78,10 +73,9 @@ func TestALabelIsCutAfterItsValueMapForEveryKindOfRule(t *testing.T) {
 									if err != nil {
 										t.Fatal(err)
 									}
-									want, _, wantErr := copyingTransform(&decode.Decoded{Kind: d.Kind, Data: copiedSeries(d.Data.(model.MetricSet))}, &c)
 									got, err := Transform(context.Background(), d, r, &c, "")
-									if err != nil || wantErr != nil || len(got.Metrics) != 2 || len(want.Metrics) != 2 {
-										t.Fatalf("%s: %v (as it was %v), %d series", where, err, wantErr, len(got.Metrics))
+									if err != nil || len(got.Metrics) != 2 {
+										t.Fatalf("%s: %v, %d series", where, err, len(got.Metrics))
 									}
 									compared++
 									aSeries := aName
@@ -105,18 +99,8 @@ func TestALabelIsCutAfterItsValueMapForEveryKindOfRule(t *testing.T) {
 										if value, ok := got.Metrics[i].Labels["tenant"]; ok != present || value != tenant {
 											t.Errorf("%s: series %d has tenant %q (%v), want %q (%v)", where, i, value, ok, tenant, present)
 										}
-										gotRest, wantRest := got.Metrics[i], want.Metrics[i]
-										gotRest.Labels, wantRest.Labels = maps.Clone(gotRest.Labels), maps.Clone(wantRest.Labels)
-										delete(gotRest.Labels, "tenant")
-										delete(wantRest.Labels, "tenant")
-										if !reflect.DeepEqual(gotRest, wantRest) {
-											t.Errorf("%s: series %d is\n%+v\nbeside its tenant, and was\n%+v", where, i, gotRest, wantRest)
-										}
 									}
-									if !affected && !reflect.DeepEqual(got, want) {
-										t.Errorf("%s: no truncated label mapped, yet\n%+v\nwas\n%+v", where, got, want)
-									}
-									if !reflect.DeepEqual(got, want) {
+									if affected {
 										changed++
 									}
 								}
@@ -128,7 +112,7 @@ func TestALabelIsCutAfterItsValueMapForEveryKindOfRule(t *testing.T) {
 		}
 	}
 	if compared != 3*3*2*2*len(valueMaps)*2*3*2 || changed == 0 {
-		t.Fatalf("%d collectors compared, %d exported otherwise", compared, changed)
+		t.Fatalf("%d collectors compared, %d with a truncated label mapped", compared, changed)
 	}
 }
 

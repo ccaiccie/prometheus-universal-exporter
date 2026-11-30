@@ -1,0 +1,10 @@
+header.site { margin: -16px 0 20px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+header.site nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 20px; }
+header.site .pages { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+header.site a { text-decoration: none; }
+header.site a:hover { text-decoration: underline; }
+header.site [aria-current="page"] { color: var(--fg); font-weight: 600; }
+header.site label.theme { color: var(--muted); }
+header.site .danger-badge { padding: 1px 8px; border: 1px solid var(--bad); border-radius: 999px; background: var(--danger-bg); color: var(--bad); font-size: 12px; font-weight: 600; }
+header.site label.theme[hidden] { display: none; }
+header.site label.theme select { width: auto; height: 26px; margin: 0 0 0 4px; padding: 0 30px 0 8px; border: 1px solid var(--field); border-radius: 6px; background-color: var(--bg); color: var(--fg); font: inherit; font-size: 13px; background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; }

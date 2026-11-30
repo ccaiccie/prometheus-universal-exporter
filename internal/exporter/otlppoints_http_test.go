@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"testing"
@@ -33,7 +32,7 @@ func pendingPoints(server *Server) []model.Metric {
 // probe's, unless otlp.probe_attributes keeps them apart with collector and
 // target attributes; a label of the series' own by either name is kept.
 func TestOTLPProbeAttributes(t *testing.T) {
-	one, two := servedTarget(t, "text/plain", "value=1\n"), servedTarget(t, "text/plain", "value=2\n")
+	one, two := testutil.Serving(t, "text/plain", "value=1\n"), testutil.Serving(t, "text/plain", "value=2\n")
 	for _, attributes := range []bool{false, true} {
 		otlp := otlpConfig("http://collector.invalid/v1/metrics")
 		otlp.ProbeAttributes = attributes
@@ -147,8 +146,7 @@ func TestOTLPStartTimesAreBounded(t *testing.T) {
 		t.Fatalf("%d series remembered (%d in order), want 4", n, starts.recent.Len())
 	}
 	// An export bounds them by the configured otlp.max_pending_points.
-	endpoint := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	t.Cleanup(endpoint.Close)
+	endpoint := testutil.Serving(t, "", "")
 	otlp := otlpConfig(endpoint.URL)
 	otlp.MaxPendingPoints = 3
 	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlp}, nil)

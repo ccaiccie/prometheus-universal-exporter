@@ -12,6 +12,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // End to end: a label written "" under transform.labels, or among a static
@@ -24,7 +25,7 @@ import (
 // its value, a transform.labels value that is not empty still replaces the
 // rule's, and limits.max_labels_per_metric counts what is exported.
 func TestALabelWrittenEmptyIsInNoAnswer(t *testing.T) {
-	upstream := servedTarget(t, "text/plain", "v=7 site=rack1\n")
+	upstream := testutil.Serving(t, "text/plain", "v=7 site=rack1\n")
 	collector := func(name string, labels map[string]string, rule ...model.LabelRule) model.Collector {
 		return model.Collector{
 			Name: name, Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Limits: model.Limits{MaxLabelsPerMetric: 1},

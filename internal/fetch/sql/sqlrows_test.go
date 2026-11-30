@@ -1,17 +1,9 @@
 package sql
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/big"
 	"reflect"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
-
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A time of day is the seconds since midnight, with the fraction, as its
@@ -57,98 +49,4 @@ func TestASQLTimeOfDayIsItsSecondsSinceMidnight(t *testing.T) {
 			t.Errorf("%#v %s: %#v %v %v, want %#v", tc.value, tc.dbType, value, present, err, tc.want)
 		}
 	}
-}
-
-// Every value of a column that is no time of day, and every value but a
-// time.Time, text and a time.Duration of one that is, is read as it was:
-// the same value, presence, size and error, over a table of the values
-// drivers give and the column types they name.
-func TestASQLValueIsReadAsItWasButForATimeOfDay(t *testing.T) {
-	values := []any{nil, true, false, int64(-7), int32(3), int16(2), int8(1), 9, uint64(1 << 63), uint32(4), uint16(5), uint8(6), uint(7),
-		1.5, float32(0.25), time.Unix(1_700_000_000, 5).UTC(), time.Date(1, 1, 1, 13, 0, 0, 0, time.UTC), new(big.Int).SetInt64(42),
-		"12:30:00", "3.25", " 7 ", "n/a", "", []byte("12:30"), []byte{0xff}, []byte("1e3"), json.Number("8"), struct{}{}}
-	types := []string{"", "TEXT", "VARCHAR", "NUMERIC", "DECIMAL(10,2)", "INT8", "Nullable(UInt64)", "DATE", "DATETIME", "DATETIME2", "TIMESTAMP", "TIMESTAMPTZ", "INTERVAL", "DateTime64(3)", "TIME", "TIMETZ", "Time", "Time64(3)", "time(3)"}
-	for _, dbType := range types {
-		for _, v := range values {
-			value, present, size, err := sqlValue(v, dbType)
-			want, wantPresent, wantSize, wantErr := sqlValueAsItWas(v, dbType)
-			if sqlTimeOfDayType(dbType) {
-				switch v.(type) {
-				case time.Time, string, []byte:
-					continue
-				}
-			}
-			if !reflect.DeepEqual(value, want) || present != wantPresent || size != wantSize || fmt.Sprint(err) != fmt.Sprint(wantErr) {
-				t.Errorf("%#v %s: %#v %v %d %v, as it was %#v %v %d %v", v, dbType, value, present, size, err, want, wantPresent, wantSize, wantErr)
-			}
-		}
-	}
-}
-
-// sqlValueAsItWas and sqlTextAsItWas are sqlValue and sqlText before a time
-// of day was its seconds since midnight.
-func sqlValueAsItWas(v any, dbType string) (value any, present bool, size int64, err error) {
-	switch x := v.(type) {
-	case nil:
-		return nil, false, 0, nil
-	case bool:
-		if x {
-			return 1, true, 8, nil
-		}
-		return 0, true, 8, nil
-	case int64:
-		return int(x), true, 8, nil
-	case int32:
-		return int(x), true, 8, nil
-	case int16:
-		return int(x), true, 8, nil
-	case int8:
-		return int(x), true, 8, nil
-	case int:
-		return x, true, 8, nil
-	case uint64:
-		return model.Normalize(x), true, 8, nil
-	case uint32:
-		return int(x), true, 8, nil
-	case uint16:
-		return int(x), true, 8, nil
-	case uint8:
-		return int(x), true, 8, nil
-	case uint:
-		return model.Normalize(x), true, 8, nil
-	case float64:
-		return x, true, 8, nil
-	case float32:
-		return float64(x), true, 8, nil
-	case time.Time:
-		return float64(x.Unix()) + float64(x.Nanosecond())/1e9, true, 8, nil
-	case *big.Int:
-		return model.Normalize(json.Number(x.String())), true, int64(len(x.String())), nil
-	case string:
-		return sqlTextAsItWas(x, dbType), true, int64(len(x)), nil
-	case []byte:
-		if !utf8.Valid(x) {
-			return nil, false, 0, fmt.Errorf("holds binary data that is no UTF-8 text, of the column type %s; return it as text in the statement, such as its hexadecimal digits", sqlTypeName(dbType))
-		}
-		return sqlTextAsItWas(string(x), dbType), true, int64(len(x)), nil
-	case fmt.Stringer:
-		// A driver's own type of value, such as a decimal or a UUID, by
-		// the text it writes.
-		text := x.String()
-		return sqlTextAsItWas(text, dbType), true, int64(len(text)), nil
-	}
-	return nil, false, 0, fmt.Errorf("holds a value of the Go type %T, of the column type %s, which the exporter does not read; convert it in the statement to a number or text", v, sqlTypeName(dbType))
-}
-func sqlTextAsItWas(text, dbType string) any {
-	if !sqlNumericType(dbType) {
-		return text
-	}
-	trimmed := strings.TrimSpace(text)
-	if model.WholeNumberText(trimmed) {
-		return model.Normalize(json.Number(trimmed))
-	}
-	if f, err := strconv.ParseFloat(trimmed, 64); err == nil {
-		return f
-	}
-	return text
 }

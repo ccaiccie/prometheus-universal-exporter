@@ -96,9 +96,8 @@ type csvFixtureResult struct {
 // transformCSVFixture decodes a fixture as a response with the Content-Type
 // given, if any, and transforms it. It holds the log against the report: a
 // line for each rule that failed under log, with the number of its failures
-// and the first of them, and no other line. It holds what the csv transform
-// makes of the rows against what it made of them when it kept its series row
-// by row, too (csvTransformsAsBefore): the same but for their order.
+// and the first of them, and no other line. It holds the series of the csv
+// transform to being rule by rule, too (csvRuleByRule).
 func transformCSVFixture(t *testing.T, c model.Collector, contentType, fixture string) csvFixtureResult {
 	t.Helper()
 	return transformCSVBody(t, c, contentType, readCSVFixture(t, fixture))
@@ -116,7 +115,7 @@ func transformCSVBody(t *testing.T, c model.Collector, contentType string, body 
 	}
 	// A pre-script's rows are not the decoded ones.
 	if c.Transform.Type == "csv" && c.Transform.PreScript == "" {
-		if ruleByRule, _, run := csvTransformsAsBefore(t, d.Data, c); !ruleByRule {
+		if ruleByRule, run := csvRuleByRule(t, d.Data, c); !ruleByRule {
 			t.Errorf("the series are not rule by rule:\n%s", strings.Join(run.series, "\n"))
 		}
 	}

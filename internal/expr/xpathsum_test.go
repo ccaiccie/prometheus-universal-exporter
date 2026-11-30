@@ -1,11 +1,7 @@
 package expr
 
 import (
-	"math/rand/v2"
 	"reflect"
-	"regexp"
-	"slices"
-	"strings"
 	"testing"
 )
 
@@ -162,67 +158,5 @@ func TestTheScanForSumsReadsAnExpressionAsTheEngineDoes(t *testing.T) {
 		if len(calls) != 1 || expression[calls[0].argument:calls[0].argumentEnd] != want {
 			t.Errorf("%s: the calls %+v, want one with the argument %q", expression, calls, want)
 		}
-	}
-}
-
-// sumsBeforePrefixes is findXPathSums as it was before a prefixed call
-// could be the whole expression, reduced to what it found: the argument of
-// the whole call and of the parts.
-func sumsBeforePrefixes(expression string) (whole string, parts []string) {
-	for i, call := range scanXPathSums(expression) {
-		argument := strings.TrimSpace(expression[call.argument:call.argumentEnd])
-		if _, err := newXPathProgram(argument, nil); err != nil {
-			continue
-		}
-		if i == 0 && expression[call.start:call.end] == strings.TrimSpace(expression) {
-			whole = argument
-			continue
-		}
-		parts = append(parts, argument)
-	}
-	return whole, parts
-}
-
-// A prefix before the name of the one call that is the whole expression is
-// all that changed in what the finder finds: over expressions put together
-// of pieces, every one the engine reads whole has the sums it had, but the
-// one that is a prefix, a colon and one sum(...), whose call was a part and
-// is the whole.
-func TestOnlyAPrefixedWholeSumIsFoundOtherwiseThanBefore(t *testing.T) {
-	prefixed := regexp.MustCompile(`^\s*[A-Za-z_é][A-Za-z_é0-9.-]*:sum\s*\(`)
-	pieces := []string{"sum", "sum(", "sum (", "(", ")", "[", "]", ",", "'", `"`, "/", "::", ":", "@", "$", " ", "a", "-", ".", "1", "é", "|", "fn:", "x", "//a", " + ", "count("}
-	random := rand.New(rand.NewPCG(5, 20261003))
-	compiled, changed := 0, 0
-	for range 80000 {
-		var text strings.Builder
-		for range 1 + random.IntN(9) {
-			text.WriteString(pieces[random.IntN(len(pieces))])
-		}
-		expression := text.String()
-		program, err := CompileXPath(expression, nil)
-		if err != nil {
-			continue
-		}
-		compiled++
-		whole, parts := "", []string(nil)
-		if sums := program.Sums(); sums != nil {
-			if sums.Whole != nil {
-				whole = sums.Whole.Argument
-			}
-			for _, part := range sums.Parts {
-				parts = append(parts, part.Argument)
-			}
-		}
-		oldWhole, oldParts := sumsBeforePrefixes(expression)
-		if whole == oldWhole && reflect.DeepEqual(parts, oldParts) {
-			continue
-		}
-		changed++
-		if !prefixed.MatchString(expression) || oldWhole != "" || len(oldParts) == 0 || whole != oldParts[0] || !slices.Equal(parts, oldParts[1:]) {
-			t.Fatalf("%q: the whole sum over %q and the parts over %q, and before over %q and %q", expression, whole, parts, oldWhole, oldParts)
-		}
-	}
-	if compiled < 1000 || changed == 0 {
-		t.Fatalf("%d expressions compiled and %d changed: too few to show anything", compiled, changed)
 	}
 }

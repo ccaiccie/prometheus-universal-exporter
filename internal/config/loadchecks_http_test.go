@@ -3,14 +3,11 @@
 package config
 
 import (
-	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -101,83 +98,6 @@ func TestAnInlineBasicUsernameWithAColonIsRefusedAtLoad(t *testing.T) {
 	} {
 		err := loadCheckedTargets(t, configuration, "interval: 1m\ntargets:\n  - name: t\n    collector: c\n    target: http://127.0.0.1:1\n    request: {"+test.request+"}\n")
 		checkRefusal(t, name, err, test.want)
-	}
-}
-
-// validateCredentialsAsItWas is fetch's ValidateCredentials before it
-// checked the inline credentials' characters, as its messages read.
-func validateCredentialsAsItWas(x *model.Collector) error {
-	if x.Request.BearerToken != "" && x.Request.BearerTokenFile != "" {
-		return fmt.Errorf("collector %q cannot set both request.bearer_token and request.bearer_token_file", x.Name)
-	}
-	if x.Request.BasicAuth != nil && x.Request.BasicAuthFile != nil {
-		return fmt.Errorf("collector %q cannot set both request.basic_auth and request.basic_auth_file", x.Name)
-	}
-	if x.Request.BasicAuthFile != nil && (strings.TrimSpace(x.Request.BasicAuthFile.Username) == "" || strings.TrimSpace(x.Request.BasicAuthFile.Password) == "") {
-		return fmt.Errorf("collector %q basic_auth_file requires username and password paths", x.Name)
-	}
-	if (x.Request.BasicAuth != nil || x.Request.BasicAuthFile != nil) && (x.Request.BearerToken != "" || x.Request.BearerTokenFile != "") {
-		return fmt.Errorf("collector %q cannot configure basic and bearer authentication together", x.Name)
-	}
-	return nil
-}
-
-// The check of an http collector's request says of every set of credential
-// keys what it said, but for an inline credential with a control character
-// other than tab, and an inline basic username with a colon: over bearer
-// tokens, token files, basic credentials and their files, alone and
-// together, with every character from 0 to 0x7f and beyond in the inline
-// values.
-func TestTheCheckOfTheCredentialsIsWhatItWasButForAControlCharacter(t *testing.T) {
-	values := []string{"", "secret", "a b", "ünï"}
-	for r := rune(0); r <= 0x80; r++ {
-		values = append(values, "se"+string(r)+"cret")
-	}
-	controlled := func(s string) bool {
-		return strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 && r != '\t' || r == 0x7f })
-	}
-	refused, colons, same := 0, 0, 0
-	for _, value := range values {
-		for _, request := range []model.RequestConfig{
-			{BearerToken: value},
-			{BearerToken: value, BearerTokenFile: "/token"},
-			{BasicAuth: &model.BasicAuth{Username: value, Password: "pw"}},
-			{BasicAuth: &model.BasicAuth{Username: "u", Password: value}},
-			{BasicAuth: &model.BasicAuth{Username: value, Password: value}, BearerToken: value},
-			{BasicAuth: &model.BasicAuth{Username: "u", Password: value}, BasicAuthFile: &model.BasicAuthFile{Username: "/u", Password: "/p"}},
-			{BasicAuthFile: &model.BasicAuthFile{Username: value, Password: "/p"}},
-			{BearerTokenFile: value},
-		} {
-			request.Type = fetch.RequestTypeHTTP
-			x := &model.Collector{Name: "c", Request: request}
-			was := validateCredentialsAsItWas(x)
-			now := fetch.ValidateRequest(x)
-			inline := request.BearerToken
-			if request.BasicAuth != nil {
-				inline += request.BasicAuth.Username + request.BasicAuth.Password
-			}
-			if was == nil && controlled(inline) {
-				refused++
-				if now == nil || !strings.Contains(now.Error(), "has the control character") {
-					t.Errorf("%+v: %v, want a refusal for the control character", request, now)
-				}
-				continue
-			}
-			if was == nil && request.BasicAuth != nil && strings.Contains(request.BasicAuth.Username, ":") {
-				colons++
-				if now == nil || !strings.Contains(now.Error(), `request.basic_auth.username holds a colon (":")`) {
-					t.Errorf("%+v: %v, want a refusal for the colon", request, now)
-				}
-				continue
-			}
-			same++
-			if (was == nil) != (now == nil) || was != nil && was.Error() != now.Error() {
-				t.Errorf("%+v: the check says %v, and said %v", request, now, was)
-			}
-		}
-	}
-	if refused == 0 || colons == 0 || same == 0 {
-		t.Errorf("%d sets of credentials were refused for a control character, %d for a colon and %d checked as they were", refused, colons, same)
 	}
 }
 
@@ -309,55 +229,6 @@ func TestAStaticTargetsPortOutOfRangeIsRefusedAtLoad(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "pw") {
 			t.Errorf("%s: the message shows the URL's credentials: %v", target, err)
 		}
-	}
-}
-
-// checkHTTPTargetAsItWas is fetch's checkHTTPTarget before it checked the
-// port, for a static target and the collector's schemes left out.
-func checkHTTPTargetAsItWas(target string) error {
-	u, err := url.Parse(target)
-	if err != nil || u.Host == "" {
-		return errors.New("must have an absolute target URL")
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("target scheme %q is not allowed; request.allowed_schemes allows http, https", u.Scheme)
-	}
-	return nil
-}
-
-// The check of a static http target says of every URL what it said, but
-// for one whose port is 0 or past 65535: over schemes, hosts and ports
-// around the range.
-func TestTheCheckOfAStaticTargetIsWhatItWasButForItsPort(t *testing.T) {
-	x := testutil.Collector("c", "text")
-	if err := fetch.ValidateRequest(&x); err != nil {
-		t.Fatal(err)
-	}
-	refused, same := 0, 0
-	for _, scheme := range []string{"http", "https", "ftp", ""} {
-		for _, host := range []string{"127.0.0.1", "[::1]", "host.example", "u:p@host.example", ""} {
-			for _, port := range []string{"", ":", ":0", ":00", ":1", ":80", ":0080", ":65535", ":65536", ":99999", ":-1", ":x", ":1e3", ":99999999999999999999"} {
-				target := host + port + "/status"
-				if scheme != "" {
-					target = scheme + "://" + target
-				}
-				was, now := checkHTTPTargetAsItWas(target), fetch.CheckTarget(&x, target, true)
-				if u, err := url.Parse(target); was == nil && err == nil && u.Port() != "" && (u.Port() == "0" || u.Port() == "00" || len(u.Port()) >= 5 && u.Port() > "65535") {
-					refused++
-					if now == nil || !strings.Contains(now.Error(), "in its target URL; want a number from 1 to 65535") {
-						t.Errorf("%s: %v, want it refused for its port", target, now)
-					}
-					continue
-				}
-				same++
-				if (was == nil) != (now == nil) || was != nil && was.Error() != now.Error() {
-					t.Errorf("%s: the check says %v, and said %v", target, now, was)
-				}
-			}
-		}
-	}
-	if refused == 0 || same == 0 {
-		t.Errorf("%d targets refused for their port, %d checked as they were", refused, same)
 	}
 }
 

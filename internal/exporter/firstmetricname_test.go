@@ -42,24 +42,9 @@ func timelessLogger(out io.Writer, json bool) *slog.Logger {
 	return slog.New(slog.NewTextHandler(out, options))
 }
 
-// noteUTF8RepairsAsItWas is noteUTF8Repairs as it was when its warning named
-// the first metric whole, however long the name.
-func (s *Server) noteUTF8RepairsAsItWas(ctx context.Context, repaired utf8Repairs, rec statsRecorder, c *model.Collector, target, keyTarget, file string) {
-	key := aspectKey(c.Name, keyTarget, file, utf8Aspect)
-	changed, first := repaired.count, repaired.first
-	if changed == 0 {
-		s.tripRecovered(ctx, rec.read, key, "output is valid UTF-8 again", "collector", c.Name, "target", target)
-		return
-	}
-	rec.update(func(x *serverStats) { x.invalidUTF8 += changed })
-	s.tripFailed(ctx, rec.read, slog.LevelWarn, key, "label values or help text were not valid UTF-8; the invalid bytes were replaced with U+FFFD. If the target uses another encoding without declaring it, set response.charset", "utf8", nil, "collector", c.Name, "target", target, "values", changed, "first_metric", first)
-}
-
 // The warning of repaired UTF-8 names the first metric repaired before the
 // set is validated, when the name is as long as the target made it. A name
-// of 200 bytes or fewer is logged as it was, the line the same bytes as the
-// line that named every name whole (noteUTF8RepairsAsItWas), as JSON and as
-// text, for a response's and for a directory's file's: ordinary names, an
+// of 200 bytes or fewer is logged whole, as JSON and as text, for a response's and for a directory's file's: ordinary names, an
 // empty one, names with spaces and quotes, of bytes that are no UTF-8, of
 // exactly 200 bytes, and 400 generated ones. A longer name is logged by its
 // first 200 bytes, or the one to three fewer that end between two
@@ -69,14 +54,11 @@ func (s *Server) noteUTF8RepairsAsItWas(ctx context.Context, repaired utf8Repair
 func TestTheUTF8WarningNamesItsFirstMetricByItsFirst200BytesAndItsLength(t *testing.T) {
 	c := &model.Collector{Name: "depot"}
 	const target = "http://depot.internal/metrics"
-	logged := func(json bool, file, name string, was bool) string {
+	logged := func(json bool, file, name string) string {
 		server := bareServer()
 		var out bytes.Buffer
 		server.logger = timelessLogger(&out, json)
 		note := server.noteUTF8Repairs
-		if was {
-			note = server.noteUTF8RepairsAsItWas
-		}
 		shown := target
 		if file != "" {
 			shown = file
@@ -99,9 +81,9 @@ func TestTheUTF8WarningNamesItsFirstMetricByItsFirst200BytesAndItsLength(t *test
 	for _, name := range names {
 		for _, json := range []bool{true, false} {
 			for _, file := range []string{"", "pallets.prom"} {
-				got, want := logged(json, file, name, false), logged(json, file, name, true)
-				if got != want || !strings.Contains(got, "first_metric") {
-					t.Fatalf("a first metric of %d bytes, %q, is logged as\n%s\nand was as\n%s", len(name), name, got, want)
+				got := logged(json, file, name)
+				if !strings.Contains(got, "first_metric") || strings.Contains(got, fmt.Sprintf("... (%d bytes)", len(name))) {
+					t.Fatalf("a first metric of %d bytes, %q, is logged as\n%s", len(name), name, got)
 				}
 			}
 		}
@@ -115,18 +97,15 @@ func TestTheUTF8WarningNamesItsFirstMetricByItsFirst200BytesAndItsLength(t *test
 		{"a character that ends at byte 200", strings.Repeat("a", 198) + "éz", strings.Repeat("a", 198) + "é... (201 bytes)"},
 		{"a name of a megabyte", megabyte, strings.Repeat("n", 200) + "... (1048576 bytes)"},
 	} {
-		line := logged(true, "", c.name, false)
-		// What the line would be for a name that is the text wanted: the
-		// same line, so nothing else of it changed.
-		if want := logged(true, "", c.want, true); line != want || !strings.Contains(line, `"first_metric":"`+c.want+`"`) {
-			t.Errorf("%s is logged as %d bytes,\n%.900s\nwant\n%s", c.what, len(line), line, want)
+		if line := logged(true, "", c.name); !strings.Contains(line, `"first_metric":"`+c.want+`"`) {
+			t.Errorf("%s is logged as %d bytes,\n%.900s\nwant first_metric %q", c.what, len(line), line, c.want)
 		}
-		if text := logged(false, "", c.name, false); !strings.Contains(text, ` first_metric="`+c.want+`"`+"\n") {
+		if text := logged(false, "", c.name); !strings.Contains(text, ` first_metric="`+c.want+`"`+"\n") {
 			t.Errorf("%s is logged as text in %d bytes,\n%.900s\nwant it to end first_metric=%q", c.what, len(text), text, c.want)
 		}
 	}
-	if was, is := len(logged(true, "", megabyte, true)), len(logged(true, "", megabyte, false)); was < 1<<20 || is > 700 {
-		t.Errorf("the line of a name of a megabyte was %d bytes and is %d, want over a megabyte and under 700", was, is)
+	if is := len(logged(true, "", megabyte)); is > 700 {
+		t.Errorf("the line of a name of a megabyte is %d bytes, want under 700", is)
 	}
 }
 

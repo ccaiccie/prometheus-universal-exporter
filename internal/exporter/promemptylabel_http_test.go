@@ -75,7 +75,7 @@ func emptyAttributes(t *testing.T, export []byte) (empty []string, all int) {
 // to the scrape and, as an attribute of no value, to OTLP. An OTLP resource
 // attribute written "" is on no resource either.
 func TestATargetsEmptyLabelIsInNoAnswerAndNoExport(t *testing.T) {
-	target := servedTarget(t, "text/plain; version=0.0.4", emptyLabelTarget)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", emptyLabelTarget)
 	received := make(chan []byte, 1)
 	endpoint := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		received <- readOTLPBody(t, r)
@@ -135,7 +135,7 @@ func TestATargetsEmptyLabelIsInNoAnswerAndNoExport(t *testing.T) {
 // was scraped.
 func TestAPassThroughPreScriptAnswersAsTheCollectorWithoutIt(t *testing.T) {
 	requirePython(t)
-	target := servedTarget(t, "text/plain; version=0.0.4", emptyLabelTarget)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", emptyLabelTarget)
 	scripted := passthrough("scripted", "", "")
 	scripted.Limits, scripted.Transform.PreScript = scriptLimits(), "data = data"
 	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{passthrough("pass", "", ""), scripted}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}, nil)
@@ -174,7 +174,7 @@ func TestATargetsSeriesToldApartByAnEmptyLabelAreRefused(t *testing.T) {
 		"# TYPE m gauge\nm{l=\"\",k=\"v\"} 1\nm{k=\"v\",j=\"\"} 2\n":                   `collector pass validation failed: duplicate metric series "m"` + "\n",
 		"# TYPE h histogram\nh_sum{l=\"\"} 1\nh_count{l=\"\"} 1\nh_sum 1\nh_count 1\n": "collector pass decode failed: decoding Prometheus exposition: text format parsing error in line 4: second " + model.WithheldMark + "_sum sample for the " + model.WithheldMark + "\n",
 	} {
-		target := servedTarget(t, "text/plain; version=0.0.4", body)
+		target := testutil.Serving(t, "text/plain; version=0.0.4", body)
 		server := newStaticServer(t, &model.Config{Collectors: []model.Collector{passthrough("pass", "", "")}}, nil)
 		server.logger = testutil.QuietLogger(t)
 		answer := probeOnce(t, server, "/probe?collector=pass&target="+url.QueryEscape(target.URL), nil)
@@ -190,7 +190,7 @@ func TestATargetsSeriesToldApartByAnEmptyLabelAreRefused(t *testing.T) {
 // a value, in the text format and in OpenMetrics, the per-request families
 // and their _created series among them.
 func TestTheExportersOwnSeriesHaveNoEmptyLabel(t *testing.T) {
-	target := servedTarget(t, "text/plain; version=0.0.4", emptyLabelTarget)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", emptyLabelTarget)
 	ruled := passthrough("ruled", "", "")
 	ruled.Metrics = []model.MetricRule{{Expression: "^m$"}, {Name: "histogram", Expression: "^h$"}}
 	server := verboseServer(t, true, passthrough("pass", "", ""), ruled)

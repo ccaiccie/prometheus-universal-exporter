@@ -152,12 +152,7 @@ func TestEnableHTTP2ConfigurationAndOverride(t *testing.T) {
 }
 
 func TestInvalidBooleanOverrideIsRejectedBeforeTheTarget(t *testing.T) {
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target, requests := testutil.CountedTarget(t, http.StatusOK, "", "value=42\n")
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("rejects", "text")}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)

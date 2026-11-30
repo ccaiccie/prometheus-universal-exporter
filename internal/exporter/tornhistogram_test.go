@@ -50,7 +50,7 @@ h_sum 3.5
 // with body, and returns the text format's answer and OpenMetrics'.
 func probeBothFormats(t *testing.T, body string) (text, openMetrics string) {
 	t.Helper()
-	target := servedTarget(t, "text/plain; version=0.0.4", body)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", body)
 	server := verboseServer(t, false, passthrough("pass", "", ""))
 	server.logger = testutil.QuietLogger(t)
 	probe := func(accept string) string {

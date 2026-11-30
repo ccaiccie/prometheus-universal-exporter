@@ -29,7 +29,7 @@ func get(server *Server, method, target, acceptEncoding string) *httptest.Respon
 }
 
 func TestProbeMetricsAndSelfMetricsAreGzippedWhenAccepted(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server, _ := newCacheTestServer(t, testutil.Collector("app", "text"))
 	probe := "/probe?collector=app&target=" + url.QueryEscape(target.URL)
 	for _, path := range []string{probe, "/self-metrics"} {
@@ -254,7 +254,7 @@ func TestTheExportersOwnBasicUsernameWithAColonIsRefused(t *testing.T) {
 // target's exposition through.
 func passThroughServer(t *testing.T, exposition string) (server *Server, probe string) {
 	t.Helper()
-	target := servedTarget(t, "text/plain; version=0.0.4", exposition)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", exposition)
 	c := testutil.Collector("pass", "")
 	c.Transform.Type, c.Metrics, c.Limits.MaxResponseBytes, c.Limits.MaxMetrics = "prometheus", nil, 64<<20, 100000
 	server, _ = newCacheTestServer(t, c)

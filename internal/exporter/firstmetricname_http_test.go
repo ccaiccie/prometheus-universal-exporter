@@ -25,7 +25,7 @@ import (
 func TestAMegabyteMetricNameIsLoggedByItsStartByEveryTrip(t *testing.T) {
 	testutil.CaptureLogs(t)
 	name := strings.Repeat("n", 1<<20)
-	target := servedTarget(t, "text/plain; charset=utf-8", "# TYPE "+name+" gauge\n"+name+"{who=\"caf\xe9\"} 1\n")
+	target := testutil.Serving(t, "text/plain; charset=utf-8", "# TYPE "+name+" gauge\n"+name+"{who=\"caf\xe9\"} 1\n")
 	c := testutil.Collector("depot", "prometheus")
 	c.Transform = model.TransformConfig{Type: "prometheus"}
 	c.Metrics = nil

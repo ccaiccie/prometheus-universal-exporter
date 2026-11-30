@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,13 +115,7 @@ func TestStaticScrapeReportsFailureAsTargetDown(t *testing.T) {
 }
 
 func TestStaticScrapeUsesTheCollectorCache(t *testing.T) {
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer target.Close()
+	target, requests := testutil.CountedTarget(t, http.StatusOK, "text/plain", "value=42\n")
 	collector := testutil.Collector("text", "text")
 	collector.Cache.TTL = model.Duration(time.Minute)
 	cfg := &model.Config{Collectors: []model.Collector{collector}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
@@ -157,14 +150,7 @@ func TestStaticScrapeUsesTheCollectorCache(t *testing.T) {
 // that refuses the status fails rather than being answered with the other's
 // result.
 func TestStaticTargetsOwnRequestKeepsTheirCacheEntriesApart(t *testing.T) {
-	var requests atomic.Int64
-	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.Header().Set("Content-Type", "text/plain")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte("value=42\n"))
-	}))
-	defer unavailable.Close()
+	unavailable, requests := testutil.CountedTarget(t, http.StatusServiceUnavailable, "text/plain", "value=42\n")
 	collector := testutil.Collector("text", "text")
 	collector.Cache.TTL = model.Duration(time.Minute)
 	cfg := &model.Config{Collectors: []model.Collector{collector}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
@@ -193,7 +179,7 @@ func TestStaticTargetsOwnRequestKeepsTheirCacheEntriesApart(t *testing.T) {
 }
 
 func TestStaticScrapePayloadCarriesSeparateResources(t *testing.T) {
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 
 	received := make(chan otlpPayload, 1)
 	collectorEndpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

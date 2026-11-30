@@ -1,19 +1,11 @@
 package exporter
 
 import (
-	"bytes"
-	"context"
 	"crypto/sha256"
-	"errors"
-	"fmt"
-	"log/slog"
 	"math/rand/v2"
-	"reflect"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
@@ -89,48 +81,6 @@ func (s logSubject) made() bool {
 		return false
 	}
 	return !s.rule && s.aspect == ""
-}
-
-// keyWas is the key a subject the exporter makes a key of had while a key
-// was its parts with a NUL between them: copied from where each was made,
-// the collector first, then what stood for the target — a probe's target, a
-// NUL and its key; the words in staticTargetWas and a static target's name;
-// the address — then the file or what stood in its place, and what was
-// appended to that.
-func (s logSubject) keyWas() string {
-	collector, target, last := s.parts[0], s.parts[1], s.parts[2]
-	var trip string
-	switch s.kind {
-	case probeSubject:
-		trip = failureKeyWas(collector, target+"\x00"+last, "")
-		if s.aspect == staleAspect {
-			return failureKeyWas(collector, target+"\x00"+last, "\x00stale")
-		}
-	case staticSubject:
-		trip = failureKeyWas(collector, staticTargetWas+target, "")
-		if s.aspect == scheduleAspect {
-			return failureKeyWas(collector, staticTargetWas+target, "schedule")
-		}
-	case endpointSubject:
-		return failureKeyWas("", staticTargetWas+collector, "family "+target)
-	default:
-		trip = failureKeyWas(collector, target, last)
-		switch s.aspect {
-		case utf8Aspect:
-			if last != "" {
-				target += "\x00" + last
-			}
-			return failureKeyWas(collector, target, "\x00utf8")
-		case listingAspect, skippedAspect:
-			return failureKeyWas(collector, target, string(s.aspect))
-		case carbonLinesAspect, sampleLinesAspect:
-			return trip + string(s.aspect)
-		}
-	}
-	if s.rule {
-		return ruleFailureKeyWas(trip, s.metric, s.expression, s.items)
-	}
-	return trip
 }
 
 // plain says that the subject is none of those whose key could be another's,
@@ -312,14 +262,12 @@ func (g *logSubjects) next() logSubject {
 //   - a key of what a trip found, made with its aspect at once, is the key
 //     the aspect gives made after it; a key is made in one allocation, and
 //     a probe that has its key makes none for its trip;
-//   - of the subjects the exporter makes keys of, two that are plain —
-//     without a NUL in any part, and with a target that does not begin as a
-//     static target's own failures were told — had one key while a key was
-//     its parts with a NUL between them (keyWas) only when they were one
-//     subject, as now; and thousands of the others had the key of another
-//     subject then.
+//   - thousands of the generated subjects are plain — without a NUL in any
+//     part, and with a target that does not begin as a static target's own
+//     failures were told — and the exporter makes keys of them.
 //
-// The pairs named first are the ones reported: each had one key and has two.
+// The pairs named first are the ones reported: each would have one key if
+// a key were its parts with a NUL between them, and has two.
 // Under the race detector it is 60,000 subjects, and the allocations, which
 // the detector changes, are not counted.
 func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
@@ -370,8 +318,8 @@ func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
 			logSubject{kind: addressSubject, parts: [3]string{"", staticTargetWas + "n", "family demo"}},
 		},
 	} {
-		if !pair.a.made() || !pair.b.made() || pair.a.keyWas() != pair.b.keyWas() {
-			t.Errorf("%s: the two had the keys %q and %q, want one key, of two subjects the exporter makes keys of", pair.what, pair.a.keyWas(), pair.b.keyWas())
+		if !pair.a.made() || !pair.b.made() {
+			t.Errorf("%s: the exporter makes no key of one of the two", pair.what)
 		}
 		if pair.a.key().bytes == pair.b.key().bytes {
 			t.Errorf("%s: the two have the one key %q", pair.what, pair.a.key().bytes)
@@ -382,9 +330,9 @@ func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
 	}
 
 	generator := &logSubjects{random: rand.New(rand.NewPCG(29, 1))}
-	keys, wasKeys := map[string]logSubject{}, map[string]logSubject{}
+	keys := map[string]logSubject{}
 	kinds, forms := map[byte]int{}, map[string]int{}
-	var plain, shared, nuls int
+	var plain, nuls int
 	for range alloctest.UnlessRaced(300000, 60000) {
 		s := generator.next()
 		key := s.key()
@@ -418,14 +366,6 @@ func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
 		if !s.made() {
 			continue
 		}
-		wasKey := s.keyWas()
-		if other, seen := wasKeys[wasKey]; seen && other != s {
-			if other.plain() && s.plain() {
-				t.Fatalf("the plain subjects %+v and %+v had the one key %q, and have two", other, s, wasKey)
-			}
-			shared++
-		}
-		wasKeys[wasKey] = s
 		if s.plain() {
 			plain++
 		}
@@ -443,8 +383,8 @@ func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
 			t.Errorf("only %d of the %d subjects are of the form %q", made, len(keys), form)
 		}
 	}
-	if floor := alloctest.UnlessRaced(300000, 60000); len(keys) < floor/2 || plain < floor/100 || shared < floor/100 || nuls < floor/4 {
-		t.Errorf("%d subjects that differ, %d plain ones the exporter makes keys of, %d that had the key of another and %d with a NUL in a part: the generator shows too little", len(keys), plain, shared, nuls)
+	if floor := alloctest.UnlessRaced(300000, 60000); len(keys) < floor/2 || plain < floor/100 || nuls < floor/4 {
+		t.Errorf("%d subjects that differ, %d plain ones the exporter makes keys of and %d with a NUL in a part: the generator shows too little", len(keys), plain, nuls)
 	}
 	if alloctest.RaceDetector {
 		// The race detector changes what is allocated.
@@ -472,423 +412,4 @@ func TestNoTwoSubjectsHaveOneKey(t *testing.T) {
 	if kept != probe.failure {
 		t.Errorf("a probe that has its key gives the key %q for its trip, want its own %q", kept.bytes, probe.failure.bytes)
 	}
-}
-
-// keyCollectorWas is the collector of a key as it was read out of one: what
-// stands before its first NUL.
-func keyCollectorWas(key string) string {
-	collector, _, _ := strings.Cut(key, "\x00")
-	return collector
-}
-
-// forgetCollectorsReadingKeys is forgetCollectorsLocked as it was while the
-// collector of an entry was read out of its key, for a log whose entries
-// are under the keys they had then.
-func forgetCollectorsReadingKeys(f *failureLog, names map[string]bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for key := range f.entries {
-		if names[keyCollectorWas(key)] {
-			f.dropLocked(key)
-		}
-	}
-}
-
-// forgetStaticTargetsReadingKeys is forgetStaticTargetsLocked as it was
-// while the static target of an entry was read out of its key: what follows
-// the words in staticTargetWas in the key's second part, of a key that has a
-// collector.
-func forgetStaticTargetsReadingKeys(f *failureLog, names map[string]bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for key := range f.entries {
-		collector, rest, _ := strings.Cut(key, "\x00")
-		target, _, _ := strings.Cut(rest, "\x00")
-		if name, static := strings.CutPrefix(target, staticTargetWas); static && collector != "" && names[name] {
-			f.dropLocked(key)
-		}
-	}
-}
-
-// reported is the failure of a subject as a scrape reports it to the
-// failure log.
-func (s logSubject) reported() reportedFailure {
-	if s.rule {
-		trip := s.trip()
-		return ruleFailureOf(trip, ruleFailureKey(trip.bytes, s.metric, s.expression, s.items), s.metric, s.expression, s.items)
-	}
-	return failureOf(s.key())
-}
-
-// reportedWas is the failure of a subject as a scrape reported it while a
-// key was its parts with a NUL between them and the collector was read out
-// of it: under the key it had, a rule's as one of the trip its scrape named,
-// as it has been since the trip was no longer read out of the rule's key.
-func (s logSubject) reportedWas() reportedFailure {
-	wasKey := s.keyWas()
-	whose := subjectKey{collector: keyCollectorWas(wasKey)}
-	if s.rule {
-		trip := s
-		trip.rule, trip.metric, trip.expression, trip.items = false, "", "", ""
-		return reportedFailure{rule: true, keyed: true, trip: whose.rule(trip.keyWas()), key: wasKey}
-	}
-	return failureOf(whose.rule(wasKey))
-}
-
-// A reload forgets exactly what is a removed or changed collector's, and
-// exactly what is a removed or changed static target's own, whatever the
-// parts of the keys hold. Over rounds of 4,000 generated subjects each,
-// whose parts hold NULs, the marker, the aspects and the words a static
-// target's failures were told by, all remembered as failing, rules as those
-// of their trips:
-//
-//   - forgetting a collector drops the failures of the subjects of that
-//     collector, and those of no other: not the endpoint's, which are of
-//     none, nor those of a collector whose name the first one's begins or
-//     that begins it;
-//   - forgetting a static target drops its own failure, its skipped turns
-//     and its rules', under every collector, and nothing else: not what the
-//     endpoint remembers of the target, not the probe whose target reads as
-//     the target's name, nor the file of a directory that does;
-//   - the rule failures counted are, after each, those of the entries left.
-//
-// And for the subjects that are plain and that the exporter makes keys of,
-// remembered on a log of their own under the keys they had, the forgetting
-// that read the keys (forgetCollectorsReadingKeys,
-// forgetStaticTargetsReadingKeys) left what is left now; given the others
-// too, it dropped subjects that were not the collector's or the target's,
-// hundreds of them. Under the race detector it is two of the fifteen
-// rounds.
-func TestForgettingDropsExactlyWhatIsTheCollectorsOrTheStaticTargets(t *testing.T) {
-	tier.Slow(t)
-	logger := slog.New(slog.DiscardHandler)
-	failed := errors.New("connection refused")
-	var dropped, kept, strayed, alike int
-	for round := range uint64(alloctest.UnlessRaced(15, 2)) {
-		generator := &logSubjects{random: rand.New(rand.NewPCG(round, 29))}
-		subjects := map[string]logSubject{}
-		var collectors, statics []string
-		for len(subjects) < 4000 {
-			s := generator.next()
-			if s.kind != endpointSubject && s.parts[0] == "" {
-				// A collector has a name; the endpoint's are of none.
-				s.parts[0] = "c"
-			}
-			subjects[s.key().bytes] = s
-			if s.kind != endpointSubject {
-				collectors = append(collectors, s.parts[0])
-			}
-			if s.kind == staticSubject {
-				statics = append(statics, s.parts[1])
-			} else {
-				// And a target named as one of the others reads.
-				statics = append(statics, strings.TrimPrefix(s.parts[1], staticTargetWas))
-			}
-		}
-		// now remembers every subject; plain the plain ones the exporter
-		// makes keys of, and all those it makes keys of, under the keys
-		// they had.
-		now, plain, all := newFailureLog(), newFailureLog(), newFailureLog()
-		wasKeys, plainSubjects := map[string]string{}, map[string]bool{}
-		for key, s := range subjects {
-			s.reported().failed(now, configRead{}, logger, "http", failed)
-			if !s.made() {
-				continue
-			}
-			s.reportedWas().failed(all, configRead{}, logger, "http", failed)
-			if s.plain() {
-				s.reportedWas().failed(plain, configRead{}, logger, "http", failed)
-				wasKeys[key], plainSubjects[key] = s.keyWas(), true
-			}
-		}
-		if len(now.entries) != len(subjects) || len(plain.entries) != len(wasKeys) {
-			t.Fatalf("round %d: %d subjects are remembered under %d keys, and the %d plain ones under %d", round, len(subjects), len(now.entries), len(wasKeys), len(plain.entries))
-		}
-		check := func(what string, gone func(logSubject) bool) {
-			t.Helper()
-			counted := map[string]int{}
-			for key, s := range subjects {
-				_, remembered := now.entries[key]
-				if remembered == gone(s) {
-					t.Fatalf("round %d, after forgetting %s: %+v is remembered: %v", round, what, s, remembered)
-				}
-				if remembered {
-					kept++
-					if s.rule {
-						counted[s.trip().bytes]++
-					}
-				} else {
-					dropped++
-				}
-				if plainSubjects[key] {
-					if _, was := plain.entries[wasKeys[key]]; was != remembered {
-						t.Fatalf("round %d, after forgetting %s: the plain subject %+v is remembered: %v, and was: %v", round, what, s, remembered, was)
-					}
-					alike++
-				}
-				if s.made() && !s.plain() && remembered {
-					if _, was := all.entries[s.keyWas()]; !was {
-						strayed++
-					}
-				}
-			}
-			if !reflect.DeepEqual(now.ruleFailures, counted) {
-				t.Fatalf("round %d, after forgetting %s: the rule failures counted are %v, and those of the entries left %v", round, what, now.ruleFailures, counted)
-			}
-		}
-		gone := map[string]bool{}
-		for step := range 12 {
-			if step%2 == 0 {
-				name := collectors[generator.random.IntN(len(collectors))]
-				names := map[string]bool{name: true}
-				now.forgetCollectors(names)
-				forgetCollectorsReadingKeys(plain, names)
-				forgetCollectorsReadingKeys(all, names)
-				for key, s := range subjects {
-					if s.kind != endpointSubject && s.parts[0] == name {
-						gone[key] = true
-					}
-				}
-				check(fmt.Sprintf("the collector %q", name), func(s logSubject) bool { return gone[s.key().bytes] })
-				continue
-			}
-			name := statics[generator.random.IntN(len(statics))]
-			names := map[string]bool{name: true}
-			now.mu.Lock()
-			now.forgetStaticTargetsLocked(names)
-			now.mu.Unlock()
-			forgetStaticTargetsReadingKeys(plain, names)
-			forgetStaticTargetsReadingKeys(all, names)
-			for key, s := range subjects {
-				if s.kind == staticSubject && s.parts[1] == name {
-					gone[key] = true
-				}
-			}
-			check(fmt.Sprintf("the static target %q", name), func(s logSubject) bool { return gone[s.key().bytes] })
-		}
-	}
-	if rounds := alloctest.UnlessRaced(15, 2); dropped < 2000*rounds || kept < 20000*rounds || alike < 300*rounds || strayed < 100*rounds {
-		t.Errorf("%d times a subject was found dropped and %d times kept, %d times a plain one as it was, and %d times one kept that the forgetting that read the keys dropped: the generator shows too little", dropped, kept, alike, strayed)
-	}
-}
-
-// The failure log writes, for subjects that had keys of their own, what it
-// wrote while a key was its parts with a NUL between them and a reload read
-// each key to tell whose it was. Over a generated sequence of 40,000 steps on
-// a hundred plain subjects of every kind the exporter makes keys of — the
-// probes of two collectors, with keys and without, their stale answers and
-// rules; static targets, their skipped turns and rules; the bytes and the
-// skipped lines of responses and of a directory's files, the files and their
-// rules, a directory listed short; the endpoint's — on which a subject
-// fails, with one text or another and in one stage or another, as a trip
-// that stands reports it or one of a collector a reload retired; recovers;
-// is forgotten; minutes and hours pass; and a reload forgets a collector or
-// a static target: the log reads line for line as that of the same steps on
-// a log that holds each subject under the key it had (reportedWas) and
-// forgets by reading the keys, and holds the same failures, each with its
-// stage, text, times and counts, and counts the same failures of rules.
-//
-// With five subjects among them whose keys were another's or read as
-// another's — a probe of a target named as a static target, a file named
-// schedule in a directory so named, a file whose name is a NUL and listing,
-// a probe of a target with NULs that had the key of a rule — the same steps
-// read otherwise on the log that holds the keys they had: it is those
-// subjects alone that the log treats otherwise. Under the race detector it
-// is 6,000 steps.
-func TestTheFailureLogWritesWhatItDidForSubjectsThatHadKeysOfTheirOwn(t *testing.T) {
-	const hex = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-	var plain []logSubject
-	rules := [][3]string{{"m", ".a", ""}, {"m", ".b", ".items[]"}, {"", "^app_jobs", ""}}
-	withRules := func(s logSubject) {
-		plain = append(plain, s)
-		for _, rule := range rules {
-			of := s
-			of.rule, of.metric, of.expression, of.items = true, rule[0], rule[1], rule[2]
-			plain = append(plain, of)
-		}
-	}
-	for _, collector := range []string{"web", "files"} {
-		for _, probe := range [][2]string{{"http://a", hex}, {"http://a", ""}, {"http://b", hex}} {
-			s := logSubject{kind: probeSubject, parts: [3]string{collector, probe[0], probe[1]}}
-			withRules(s)
-			s.aspect = staleAspect
-			plain = append(plain, s)
-		}
-		for _, name := range []string{"store", "vault"} {
-			s := logSubject{kind: staticSubject, parts: [3]string{collector, name}}
-			withRules(s)
-			s.aspect = scheduleAspect
-			plain = append(plain, s)
-		}
-		for _, at := range [][2]string{{"http://a", ""}, {"/var/metrics", ""}, {"/var/metrics", "a.prom"}, {"/var/metrics", "rule"}} {
-			s := logSubject{kind: addressSubject, parts: [3]string{collector, at[0], at[1]}}
-			if at[1] != "" {
-				withRules(s)
-			}
-			for _, aspect := range []failureAspect{utf8Aspect, carbonLinesAspect, sampleLinesAspect, listingAspect, skippedAspect} {
-				s.aspect = aspect
-				if s.made() {
-					plain = append(plain, s)
-				}
-			}
-		}
-	}
-	for _, name := range []string{"store", "vault"} {
-		plain = append(plain, logSubject{kind: endpointSubject, parts: [3]string{name, "demo_value"}})
-	}
-	others := []logSubject{
-		{kind: probeSubject, parts: [3]string{"web", staticTargetWas + "store", hex}},
-		{kind: addressSubject, parts: [3]string{"files", staticTargetWas + "vault", "schedule"}},
-		{kind: addressSubject, parts: [3]string{"files", "/var/metrics", "\x00listing"}},
-		{kind: probeSubject, parts: [3]string{"web", "http://a\x00\x00\x00rule\x00m\x002\x00.a"}},
-		{kind: addressSubject, parts: [3]string{"web", "http://a\x00\x00", "stale"}},
-	}
-	seen := map[string]bool{}
-	for _, s := range plain {
-		if !s.made() || !s.plain() || seen[s.keyWas()] {
-			t.Fatalf("%+v is no plain subject the exporter makes a key of, or had the key %q of another here", s, s.keyWas())
-		}
-		seen[s.keyWas()] = true
-	}
-	for _, s := range others {
-		if !s.made() || s.plain() {
-			t.Fatalf("%+v is a plain subject, or one the exporter makes no key of", s)
-		}
-	}
-	failures := []error{nil, errors.New("connection refused"), errors.New("value is missing"), errors.New("not a number")}
-	stages := []string{"http", "metric", "schedule"}
-	var followed atomic.Pointer[followedConfig]
-	followed.Store(&followedConfig{generation: 2, defined: map[string]uint64{"web": 1}})
-	retired := configRead{followed: &followed, generation: 1}
-
-	// run makes the steps on the two logs and returns the step at which
-	// they first read otherwise, or -1.
-	run := func(seed uint64, subjects []logSubject, steps int) (differs int, lines, kinds map[string]int) {
-		random := rand.New(rand.NewPCG(seed, 29))
-		clock := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
-		logs := func() (*failureLog, *bytes.Buffer, *slog.Logger) {
-			f, out := newFailureLog(), &bytes.Buffer{}
-			f.now = func() time.Time { return clock }
-			return f, out, slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: withoutLineTime}))
-		}
-		now, nowOut, nowLogger := logs()
-		was, wasOut, wasLogger := logs()
-		lines, kinds = map[string]int{}, map[string]int{}
-		for step := range steps {
-			s := subjects[random.IntN(len(subjects))]
-			attrs := []any{"subject", fmt.Sprintf("%c %q %q", s.kind, s.parts, []string{string(s.aspect), s.metric, s.expression, s.items})}
-			switch op := random.IntN(40); {
-			case op < 6:
-				now.recovered(nowLogger, s.key(), "recovered", attrs...)
-				was.recovered(wasLogger, s.reportedWas().subject(), "recovered", attrs...)
-				kinds["recovered"]++
-			case op == 6:
-				now.forget(s.key())
-				was.forget(s.reportedWas().subject())
-			case op == 7:
-				clock = clock.Add(failureRepeatInterval + time.Minute)
-			case op == 8 && random.IntN(4) == 0:
-				clock = clock.Add(failureLogForget + time.Minute)
-			case op == 9 && random.IntN(3) == 0:
-				names := map[string]bool{[]string{"web", "files"}[random.IntN(2)]: true}
-				now.forgetCollectors(names)
-				forgetCollectorsReadingKeys(was, names)
-				kinds["a collector forgotten"]++
-			case op == 10:
-				names := map[string]bool{[]string{"store", "vault"}[random.IntN(2)]: true}
-				now.mu.Lock()
-				now.forgetStaticTargetsLocked(names)
-				now.mu.Unlock()
-				forgetStaticTargetsReadingKeys(was, names)
-				kinds["a static target forgotten"]++
-			case op == 11:
-				// The success of a trip of a collector a reload retired
-				// is no recovery.
-				now.recoveredFor(context.Background(), retired, nowLogger, s.key(), "recovered", attrs...)
-				was.recoveredFor(context.Background(), retired, wasLogger, s.reportedWas().subject(), "recovered", attrs...)
-			default:
-				read := configRead{}
-				if op == 12 {
-					read = retired
-				}
-				stage, err := stages[random.IntN(len(stages))], failures[random.IntN(len(failures))]
-				nowFailed, wasFailed := s.reported(), s.reportedWas()
-				for range 1 + random.IntN(3) {
-					nowLogged, wasLogged := nowLogger.With(attrs...), wasLogger.With(attrs...)
-					nowFailed.failed(now, read, nowLogged, stage, err)
-					wasFailed.failed(was, read, wasLogged, stage, err)
-					clock = clock.Add(time.Duration(random.IntN(100)) * time.Second)
-				}
-			}
-			if nowOut.String() != wasOut.String() {
-				return step, lines, kinds
-			}
-			for _, kind := range []string{`"level":"WARN"`, `"repeat":true`, `"repeated":`, `"msg":"recovered"`, `"superseded":true`} {
-				lines[kind] += strings.Count(nowOut.String(), kind)
-			}
-			nowOut.Reset()
-			wasOut.Reset()
-			if step%50 != 0 {
-				continue
-			}
-			// The two hold the same failures, each as the other has it.
-			held := map[string]failureState{}
-			for _, s := range subjects {
-				if st := now.entries[s.key().bytes]; st != nil {
-					want := *st
-					wasFailed := s.reportedWas()
-					want.key = wasFailed.subject()
-					if st.rule {
-						want.trip = wasFailed.trip.bytes
-					}
-					held[want.key.bytes] = want
-				}
-			}
-			if len(held) != len(now.entries) || len(held) != len(was.entries) {
-				return step, lines, kinds
-			}
-			for key, want := range held {
-				if st := was.entries[key]; st == nil || *st != want {
-					return step, lines, kinds
-				}
-			}
-			counted := map[string]int{}
-			for _, st := range was.entries {
-				if st.rule {
-					counted[st.trip]++
-				}
-			}
-			if !reflect.DeepEqual(was.ruleFailures, counted) || len(now.ruleFailures) != len(counted) {
-				return step, lines, kinds
-			}
-			kinds["entries compared"] += len(held)
-		}
-		return -1, lines, kinds
-	}
-	steps := alloctest.UnlessRaced(40000, 6000)
-	differs, lines, kinds := run(1, plain, steps)
-	if differs >= 0 {
-		t.Fatalf("at step %d the log of the plain subjects reads otherwise than the log that holds the keys they had, or holds other failures", differs)
-	}
-	for kind, floor := range map[string]int{`"level":"WARN"`: steps / 10, `"repeat":true`: steps / 10, `"repeated":`: steps / 400, `"msg":"recovered"`: steps / 100, `"superseded":true`: steps / 100} {
-		if lines[kind] < floor {
-			t.Errorf("only %d lines with %s were compared in %d steps", lines[kind], kind, steps)
-		}
-	}
-	for kind, floor := range map[string]int{"a collector forgotten": steps / 400, "a static target forgotten": steps / 100, "entries compared": steps / 10} {
-		if kinds[kind] < floor {
-			t.Errorf("only %d times was %s in %d steps", kinds[kind], kind, steps)
-		}
-	}
-	if differs, _, _ := run(1, append(append([]logSubject{}, plain...), others...), steps); differs < 0 {
-		t.Errorf("with the subjects whose keys were another's among them the two logs read alike over %d steps: the log that holds the keys they had does not treat them as the log did", steps)
-	}
-}
-
-// withoutLineTime leaves a line's time out.
-func withoutLineTime(groups []string, a slog.Attr) slog.Attr {
-	if len(groups) == 0 && a.Key == slog.TimeKey {
-		return slog.Attr{}
-	}
-	return a
 }

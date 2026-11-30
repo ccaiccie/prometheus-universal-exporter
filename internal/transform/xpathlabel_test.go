@@ -17,13 +17,12 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
-// engineXPathLabels is xpathLabels as it was before labels were planned and
-// the commonest read by walking the tree: every label that is not static or
-// a plain attribute compiled, evaluated by the engine at the node, and the
-// first node it selects read with nodes.text. It is the oracle the walks
-// are held to. Two things it reads as they are read now: the node's own
-// attribute without the blanks around it, and an absolute path from the
-// document.
+// engineXPathLabels is the labels as the engine reads them, without the
+// walks xpathLabels takes for the commonest: every label that is not static
+// or a plain attribute compiled, evaluated by the engine at the node, and
+// the first node it selects read with nodes.text, the node's own attribute
+// without the blanks around it, and an absolute path from the document. The
+// walks are held to it.
 func engineXPathLabels[N comparable](nodes xpathNodes[N], node N, rule model.MetricRule, namespaces map[string]string) map[string]string {
 	labels := map[string]string{}
 	for _, label := range rule.Labels {
@@ -152,7 +151,7 @@ var xpathEngineExpressions = []string{
 }
 
 // absoluteXPathLabels are the expressions of xpathEngineExpressions that are
-// one absolute path and nothing else, which the oracle evaluates at the
+// one absolute path and nothing else, which the engine is asked at the
 // document (engineXPathLabels).
 var absoluteXPathLabels = map[string]bool{"//region": true, "//@id": true, "/items/@id": true, "/items/item/region": true}
 

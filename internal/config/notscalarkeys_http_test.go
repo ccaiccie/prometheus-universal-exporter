@@ -3,8 +3,11 @@
 package config
 
 import (
+	"io/fs"
 	"maps"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
+	"gopkg.in/yaml.v3"
 )
 
 // A document without a mapping key that is a sequence or a mapping loads as
@@ -87,4 +91,51 @@ func TestADocumentWithoutAKeyThatIsNoScalarLoadsAsBefore(t *testing.T) {
 		t.Fatalf("only %d of %d loads succeeded", loaded, compared)
 	}
 	t.Logf("%d loads compared, %d of them loaded", compared, loaded)
+}
+
+// shippedDocuments are the documents the repository ships that the exporter
+// reads as a configuration, a collector file or a target file, each with
+// the type it is read into: the examples, the files under configs and the
+// fixtures, and every fenced YAML block of the documentation that is one.
+func shippedDocuments(t *testing.T) map[string]reflect.Type {
+	t.Helper()
+	documents := map[string]reflect.Type{}
+	add := func(text string) {
+		var doc yaml.Node
+		if yaml.Unmarshal([]byte(text), &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+			return
+		}
+		keys := map[string]bool{}
+		for i := 0; i+1 < len(doc.Content[0].Content); i += 2 {
+			keys[doc.Content[0].Content[i].Value] = true
+		}
+		switch {
+		case keys["targets"] && !keys["collectors"]:
+			documents[text] = reflect.TypeOf(model.StaticTargetFile{})
+		case keys["collectors"] || keys["collector_files"] || keys["otlp"] || keys["web"]:
+			documents[text] = reflect.TypeOf(model.Config{})
+		}
+	}
+	for _, root := range []string{"../../examples", "../../configs", "../../testdata", "../../docs", "../../README.md"} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			switch filepath.Ext(path) {
+			case ".yaml", ".yml":
+				add(string(raw))
+			case ".md":
+				for _, part := range strings.Split(string(raw), "```yaml\n")[1:] {
+					block, _, _ := strings.Cut(part, "```")
+					add(block)
+				}
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return documents
 }

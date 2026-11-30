@@ -309,9 +309,7 @@ func TestAFailedLoginSaysWhyWithoutTheSecrets(t *testing.T) {
 // A login follows no redirect, and a redirect is named as one.
 func TestALoginFollowsNoRedirect(t *testing.T) {
 	freshLogins(t)
-	var elsewhere atomic.Int64
-	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere.Add(1) }))
-	defer other.Close()
+	other, elsewhere := testutil.CountedTarget(t, http.StatusOK, "", "")
 	server := newLoginServer(t, func(w http.ResponseWriter, _ int64) {
 		w.Header().Set("Location", other.URL+"/login")
 		w.WriteHeader(http.StatusTemporaryRedirect)
@@ -383,8 +381,7 @@ func TestALoginURLIsResolvedAgainstTheTargetAndHeldToThePolicy(t *testing.T) {
 	}
 
 	logins.reset()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "value=1") }))
-	defer target.Close()
+	target := testutil.Serving(t, "", "value=1")
 	denied := testutil.Collector("api", "text")
 	denied.Request.Login = &model.LoginConfig{Type: "json", URL: "http://idp.invalid/login", Token: ".access_token", FieldFiles: secretFiles(t, map[string]string{"password": "p"})}
 	denied.Request.DeniedTargets = []string{"idp.invalid"}
@@ -404,8 +401,7 @@ func TestALoginIgnoresTheProbesInsecureSkipVerify(t *testing.T) {
 	freshLogins(t)
 	idp := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { tokenAnswer(0)(w, 1) }))
 	defer idp.Close()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "value=1") }))
-	defer target.Close()
+	target := testutil.Serving(t, "", "value=1")
 	c := loginCollector(t, model.LoginConfig{Type: "json", URL: idp.URL + "/login", Token: ".access_token", FieldFiles: secretFiles(t, map[string]string{"password": "p"})})
 	insecure := true
 	_, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{InsecureSkipVerify: &insecure}, nil)
@@ -504,12 +500,7 @@ func TestOAuth2LoginUsesTheClientCredentialsGrant(t *testing.T) {
 // stage with its status and RFC 6749 error code, and without the secret.
 func TestAFailedOAuth2LoginSaysWhy(t *testing.T) {
 	freshLogins(t)
-	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = io.WriteString(w, `{"error": "invalid_client", "error_description": "client authentication failed"}`)
-	}))
-	defer idp.Close()
+	idp := testutil.Target(t, http.StatusUnauthorized, "application/json", `{"error": "invalid_client", "error_description": "client authentication failed"}`)
 	files := secretFiles(t, map[string]string{"secret": "very-secret"})
 	c := loginCollector(t, model.LoginConfig{Type: "oauth2", URL: idp.URL, ClientID: "exporter", ClientSecretFile: files["secret"]})
 	_, err := FetchCollector(context.Background(), "http://127.0.0.1:1", c, RequestOverrides{}, nil)
@@ -767,8 +758,7 @@ func TestARelativeLoginURLKeepsOnlyTheTargetsOrigin(t *testing.T) {
 // refusal of the token: it is the answer, and no login is made again.
 func TestA401FromARedirectWithoutTheTokenMakesNoNewLogin(t *testing.T) {
 	freshLogins(t)
-	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
-	defer elsewhere.Close()
+	elsewhere := testutil.Target(t, http.StatusUnauthorized, "", "")
 	server := newLoginServer(t, tokenAnswer(0), func(r *http.Request) bool { return false })
 	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/login" {

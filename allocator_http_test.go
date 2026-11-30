@@ -154,8 +154,7 @@ const allocatorTestConfig = "collectors:\n  - name: a\n    request:\n      type:
 // valueTarget answers value=7.
 func valueTarget(t *testing.T) string {
 	t.Helper()
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("value=7\n")) }))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "", "value=7\n")
 	return "/probe?collector=a&target=" + url.QueryEscape(target.URL)
 }
 

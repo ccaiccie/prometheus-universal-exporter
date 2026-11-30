@@ -455,7 +455,7 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		if !doc.TLS && own.StartTLS != smtpStartTLSNever {
 			return nil, fmt.Errorf("the server %s offers no STARTTLS, and the account's credential is not sent over a connection that is not TLS; use smtps://, or request.starttls_mode: never for a server that has none", address.HostPort)
 		}
-		done, err := s.auth(c, own, password, doc.AuthMechanisms, address.HostPort)
+		done, err := s.auth(c, password, doc.AuthMechanisms, address.HostPort)
 		if err != nil {
 			return nil, err
 		}
@@ -556,7 +556,7 @@ func smtpExtensions(lines []string) (map[string]any, []string, *int64) {
 // auth logs in: with the mechanism the collector names, or else PLAIN where
 // the server offers it and LOGIN where it offers that. A refusal fails the
 // scrape, saying the code and what the server said, never what was sent.
-func (s *smtpSession) auth(c *model.Collector, own SMTPConfig, password string, offered []string, hostPort string) (*smtpAuthDone, error) {
+func (s *smtpSession) auth(c *model.Collector, password string, offered []string, hostPort string) (*smtpAuthDone, error) {
 	mechanism := c.Request.Auth
 	if mechanism == "" {
 		switch {

@@ -39,7 +39,7 @@ func probeRows(t *testing.T, server *Server) map[string]probeStatusRow {
 // concurrency limit (503), cached, stale result served and backing off. The
 // failing keys come first, and the summary counts them.
 func TestTheStatusPageShowsTheRecentProbes(t *testing.T) {
-	up := servedTarget(t, "text/plain", "value=42\n")
+	up := testutil.Serving(t, "text/plain", "value=42\n")
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "nope", http.StatusInternalServerError)
 	}))
@@ -264,7 +264,7 @@ func TestTheRecentProbesHoldLittleOfLongTargets(t *testing.T) {
 // and the probe parameters cut, a credential's withheld; the error is masked
 // and every value is escaped on the page.
 func TestTheRecentProbesWithholdCredentialsAndAreEscaped(t *testing.T) {
-	hostile := servedTarget(t, "text/plain", "value=<script>alert(1)</script>\n")
+	hostile := testutil.Serving(t, "text/plain", "value=<script>alert(1)</script>\n")
 	strict := testutil.Collector("strict", "text")
 	strict.Metrics[0].ErrorMode = "fail"
 	strict.Metrics[0].Expression = `value=(.+)`
@@ -315,7 +315,7 @@ func TestTheRecentProbesWithholdCredentialsAndAreEscaped(t *testing.T) {
 // A debug probe is counted nowhere and is not recorded; a probe refused for
 // its parameters (400) is not either.
 func TestADebugProbeIsNotARecentProbe(t *testing.T) {
-	up := servedTarget(t, "text/plain", "value=1\n")
+	up := testutil.Serving(t, "text/plain", "value=1\n")
 	server := modeServer(t, testutil.Collector("text", "text"))
 	server.SetDebug(DebugFull)
 	if r := probeOnce(t, server, probeOf("text", up.URL)+"&debug=true", nil); r.Code != http.StatusOK {
@@ -332,7 +332,7 @@ func TestADebugProbeIsNotARecentProbe(t *testing.T) {
 // and keeps those of one it leaves as it was; a probe of the removed
 // collector that ends after the reload records nothing.
 func TestAReloadForgetsTheRecentProbesOfARemovedCollector(t *testing.T) {
-	up := servedTarget(t, "text/plain", "value=1\n")
+	up := testutil.Serving(t, "text/plain", "value=1\n")
 	r := newReloadable(t, testutil.CollectorsDocument("kept", "removed", "changed"), "")
 	for _, name := range []string{"kept", "removed", "changed"} {
 		probeOnce(t, r.server, probeOf(name, up.URL), nil)
@@ -366,7 +366,7 @@ func TestTheStatusPageIsServedWithoutStaticTargets(t *testing.T) {
 // The JSON has the recent probes as an array of objects, each with its
 // probes, under the names the documentation gives.
 func TestTheRecentProbesJSONShape(t *testing.T) {
-	up := servedTarget(t, "text/plain", "value=1\n")
+	up := testutil.Serving(t, "text/plain", "value=1\n")
 	server := modeServer(t, testutil.Collector("text", "text"))
 	probeOnce(t, server, probeOf("text", up.URL), nil)
 	body := getPath(server, http.MethodGet, "/static-targets/status?format=json").Body.String()
@@ -460,7 +460,7 @@ func statusJSONText(t *testing.T, server *Server) string {
 // exporter did not write: in an error that quotes one, a probe's or a static
 // target's alike, and in a probe parameter's value.
 func TestTheRecentProbesWithholdAURLsUserinfo(t *testing.T) {
-	quoting := servedTarget(t, "text/plain", "value=https://reader:hunter2@db.example/x\n")
+	quoting := testutil.Serving(t, "text/plain", "value=https://reader:hunter2@db.example/x\n")
 	strict := testutil.Collector("strict", "text")
 	strict.Metrics[0].ErrorMode = "fail"
 	strict.Metrics[0].Expression = `value=(.+)`
@@ -557,7 +557,7 @@ func BenchmarkNoteProbe(b *testing.B) {
 // sent again with debug=true, relative to the page; one that shows less
 // than was sent has no link, nor has any below full.
 func TestARecentProbeLinksItsDebugReport(t *testing.T) {
-	up := servedTarget(t, "text/plain", "value=42\n")
+	up := testutil.Serving(t, "text/plain", "value=42\n")
 	server := modeServer(t, testutil.Collector("text", "text"))
 	server.SetDebug(DebugFull)
 	secret := strings.Replace(up.URL, "http://", "http://reader:hunter2@", 1)

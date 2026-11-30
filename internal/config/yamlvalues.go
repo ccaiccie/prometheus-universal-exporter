@@ -283,197 +283,243 @@ func checkValues(document []byte, decoded reflect.Value) (problems []string, rea
 	if yaml.Unmarshal(document, &doc) != nil || len(doc.Content) == 0 {
 		return nil, nil
 	}
-	readAgain = map[string]bool{}
-	visiting := map[*yaml.Node]bool{}
-	// written counts the values the walk writes into decoded, and
-	// foreignDepth is above zero within the value of a request key its
+	w := valueWalk{readAgain: map[string]bool{}, visiting: map[*yaml.Node]bool{}}
+	w.walk(doc.Content[0], decoded.Type(), decoded, writtenAt{key: "the document"}, schemaKinds(decoded.Type()))
+	return w.problems, w.readAgain
+}
+
+// valueWalk is checkValues's walk of a document beside the value decoded
+// from it.
+type valueWalk struct {
+	problems  []string
+	readAgain map[string]bool
+	// visiting are the nodes the walk is inside, so a node that holds
+	// itself, which the decoder refuses, ends it.
+	visiting map[*yaml.Node]bool
+	// written counts the values the walk writes into the decoded value,
+	// and foreignDepth is above zero within the value of a request key its
 	// type does not take.
-	written, foreignDepth := 0, 0
-	// at is the place for a message, kinds what its schema says the place
-	// takes, and out the value decoded there, which is not valid where
-	// nothing was.
-	var walk func(n *yaml.Node, t reflect.Type, out reflect.Value, at writtenAt, kinds *valueKinds)
-	walk = func(n *yaml.Node, t reflect.Type, out reflect.Value, at writtenAt, kinds *valueKinds) {
-		key := at.key
-		for n != nil && n.Kind == yaml.AliasNode {
-			n = n.Alias
-		}
-		// A node that holds itself is refused by the decoder.
-		if n == nil || visiting[n] {
-			return
-		}
-		visiting[n] = true
-		defer delete(visiting, n)
-		for t.Kind() == reflect.Pointer {
-			t = t.Elem()
-			if out.IsValid() {
-				out = out.Elem()
-			}
-		}
-		// A request block is walked as it is read: as its common part and
-		// every request type's own keys (model.RequestView). What the walk
-		// writes into the view is written back into the block. The value of
-		// a key that the block's request type does not take is held to no
-		// kind. The key is refused for that, whatever its value
-		// (fetch.ValidateRequest), with the type's own key where one does
-		// what the collector meant (fetch.RequestType.KeyAdvice). It is not
-		// told the values of another type's key, which would point the wrong
-		// way, as starttls: true in an ldap collector was told tcp's
-		// protocols. A value that is none is refused there as anywhere.
-		var foreign func(key string) bool
-		if t == requestConfigType {
-			foreign = keysOfAnotherType(n)
-			t = model.RequestViewType()
-			if out.IsValid() && out.CanAddr() {
-				request := out.Addr().Interface().(*model.RequestConfig)
-				view, before := model.RequestView(request), written
-				defer func() {
-					if written != before {
-						model.StoreRequestView(view, request)
-					}
-				}()
-				out = view
-			} else {
-				out = reflect.Value{}
-			}
-		}
-		switch t.Kind() {
-		case reflect.Struct:
-			if n.Kind != yaml.MappingNode {
-				return
-			}
-			fields := yamlFieldsOf(t)
-			for _, entry := range model.DecodedEntries(n) {
-				name := model.KeyName(entry.Key)
-				field, ok := fields[name]
-				switch {
-				case !ok:
-				case noValue(entry.Value):
-					problems = append(problems, fmt.Sprintf("line %d: %s %s, which YAML reads as no value at all; write its value, or take the key out", entry.Key.Line, name, noValueAfterColon(entry.Value)))
-				case foreign != nil && foreign(name):
-					foreignDepth++
-					walk(entry.Value, t.Field(field).Type, reflect.Value{}, writtenAt{key: name}, nil)
-					foreignDepth--
-				default:
-					var value reflect.Value
-					if out.IsValid() {
-						value = out.Field(field)
-					}
-					walk(entry.Value, t.Field(field).Type, value, writtenAt{key: name}, kinds.key(name))
-				}
-			}
-		case reflect.Slice:
-			if n.Kind == yaml.SequenceNode {
-				for i, item := range n.Content {
-					if entry := resolveAlias(item); noValue(entry) {
-						how := "is written " + entry.Value
-						if entry.Value == "" {
-							how = "is a dash with nothing after it"
-						}
-						problems = append(problems, fmt.Sprintf("line %d: %s entry %d %s, which YAML reads as no value at all, so the entry would be left out without a word; write %s there, or take the entry out", item.Line, key, i+1, how, yamlEntry(t.Elem())))
-						continue
-					}
-					var value reflect.Value
-					// The decoder leaves out of the list what it takes for
-					// no value, which is refused above: past one, the
-					// entries are not where the document has them.
-					if out.IsValid() && out.Len() == len(n.Content) {
-						value = out.Index(i)
-					}
-					walk(item, t.Elem(), value, writtenAt{key: key, entry: i + 1}, kinds.entry())
-				}
-			}
-		case reflect.Map:
-			if n.Kind != yaml.MappingNode {
-				return
-			}
-			for _, entry := range model.DecodedEntries(n) {
-				if named := resolveAlias(entry.Key); named != nil && named.Kind == yaml.ScalarNode && named.ShortTag() == "!!null" {
-					written := named.Value
-					if written == "" {
-						written = "nothing"
-					}
-					problems = append(problems, fmt.Sprintf("line %d: %s has the key %s, which YAML reads as no key at all, so the entry would be dropped; to use that text as the key, quote it", entry.Key.Line, key, written))
-				}
-				if noValue(entry.Value) {
-					problems = append(problems, fmt.Sprintf("line %d: %s key %q %s, which YAML reads as no value at all; write its value, or take the key out", entry.Key.Line, key, model.KeyName(entry.Key), noValueAfterColon(entry.Value)))
-					continue
-				}
-				// A value of a mapping is not one to write into: no
-				// mapping of the files has whole numbers or statuses.
-				walk(entry.Value, t.Elem(), reflect.Value{}, writtenAt{key: key, mapKey: model.KeyName(entry.Key), inMap: true}, kinds.value())
-			}
-		case reflect.String:
-			if foreignDepth > 0 {
-				return
-			}
-			if n.Kind == yaml.ScalarNode && kinds != nil && kinds.number && out.CanSet() {
-				if text, ok := wholeNumberText(n, kinds.least, kinds.most); ok {
-					out.SetString(text)
-					written++
-				}
-				return
-			}
-			if n.Kind != yaml.ScalarNode || kinds == nil || !kinds.textOnly {
-				return
-			}
-			var reads string
-			switch n.ShortTag() {
-			case "!!bool":
-				reads = "a boolean"
-			case "!!int", "!!float":
-				reads = "a number"
-			default:
-				return
-			}
-			// Quoted, a number or a boolean is no value of a key that
-			// takes one of a few words, so that key is told the words.
-			advice := fmt.Sprintf("to use that text there, quote it: %q", n.Value)
-			if len(kinds.allowed) > 0 {
-				advice = "write one of " + strings.Join(kinds.allowed, ", ")
-			}
-			problems = append(problems, fmt.Sprintf("line %d: %s is written %s, which YAML reads as %s, not as text; %s", n.Line, at, n.Value, reads, advice))
-		case reflect.Bool:
-			if foreignDepth > 0 || n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
-				return
-			}
-			if meant, word := yamlBooleanWords[n.Value]; word {
-				problems = append(problems, fmt.Sprintf("line %d: %s is written %s, which YAML reads as text, not as a boolean; write %t", n.Line, at, n.Value, meant))
-			}
-		case reflect.Int, reflect.Int64:
-			// A duration and a size read themselves, and say what they take.
-			if foreignDepth > 0 || t == durationType || t == byteSizeType || n.Kind != yaml.ScalarNode || (n.ShortTag() != "!!float" && !pastFloat64(n)) {
-				return
-			}
-			whole, isWhole := model.ReadWholeNumber(n.Value)
-			if !isWhole && n.ShortTag() != "!!float" {
-				return
-			}
-			if !isWhole {
-				// A fraction, however small, is refused as it was; what is
-				// no number at all, infinity and not-a-number, is the
-				// decoder's to refuse.
-				if _, err := strconv.ParseFloat(strings.ReplaceAll(n.Value, "_", ""), 64); err == nil {
-					readAgain[decoderRefusal(n, t)] = true
-					problems = append(problems, fmt.Sprintf("line %d: %s is %s, which is not a whole number", n.Line, key, n.Value))
-				}
-				return
-			}
-			readAgain[decoderRefusal(n, t)] = true
-			value, held := whole.Int(t.Bits())
-			if !held {
-				least := int64(-1) << (t.Bits() - 1)
-				problems = append(problems, fmt.Sprintf("line %d: %s is %s, which is past the whole numbers it holds, %d to %d; write a whole number in that range", n.Line, key, n.Value, least, -(least+1)))
-				return
-			}
-			if out.CanSet() {
-				out.SetInt(value)
-				written++
-			}
+	written, foreignDepth int
+}
+
+func (w *valueWalk) problem(format string, args ...any) {
+	w.problems = append(w.problems, fmt.Sprintf(format, args...))
+}
+
+// walk checks n, the document's node of a value of type t. at is the
+// place for a message, kinds what its schema says the place takes, and out
+// the value decoded there, which is not valid where nothing was.
+func (w *valueWalk) walk(n *yaml.Node, t reflect.Type, out reflect.Value, at writtenAt, kinds *valueKinds) {
+	for n != nil && n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	if n == nil || w.visiting[n] {
+		return
+	}
+	w.visiting[n] = true
+	defer delete(w.visiting, n)
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+		if out.IsValid() {
+			out = out.Elem()
 		}
 	}
-	walk(doc.Content[0], decoded.Type(), decoded, writtenAt{key: "the document"}, schemaKinds(decoded.Type()))
-	return problems, readAgain
+	// A request block is walked as it is read: as its common part and
+	// every request type's own keys (model.RequestView). What the walk
+	// writes into the view is written back into the block. The value of a
+	// key that the block's request type does not take is held to no kind.
+	// The key is refused for that, whatever its value
+	// (fetch.ValidateRequest), with the type's own key where one does what
+	// the collector meant (fetch.RequestType.KeyAdvice). It is not told the
+	// values of another type's key, which would point the wrong way, as
+	// starttls: true in an ldap collector was told tcp's protocols. A value
+	// that is none is refused there as anywhere.
+	var foreign func(key string) bool
+	if t == requestConfigType {
+		foreign = keysOfAnotherType(n)
+		t = model.RequestViewType()
+		if out.IsValid() && out.CanAddr() {
+			request := out.Addr().Interface().(*model.RequestConfig)
+			view, before := model.RequestView(request), w.written
+			defer func() {
+				if w.written != before {
+					model.StoreRequestView(view, request)
+				}
+			}()
+			out = view
+		} else {
+			out = reflect.Value{}
+		}
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		w.structFields(n, t, out, kinds, foreign)
+	case reflect.Slice:
+		w.sliceEntries(n, t, out, at.key, kinds)
+	case reflect.Map:
+		w.mapEntries(n, t, at.key, kinds)
+	case reflect.String:
+		w.text(n, out, at, kinds)
+	case reflect.Bool:
+		if w.foreignDepth > 0 || n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+			return
+		}
+		if meant, word := yamlBooleanWords[n.Value]; word {
+			w.problem("line %d: %s is written %s, which YAML reads as text, not as a boolean; write %t", n.Line, at, n.Value, meant)
+		}
+	case reflect.Int, reflect.Int64:
+		w.wholeNumber(n, t, out, at.key)
+	}
+}
+
+// structFields walks the keys of a mapping read into a struct of type t.
+// The value of a key foreign says the request type does not take is held
+// to no kind.
+func (w *valueWalk) structFields(n *yaml.Node, t reflect.Type, out reflect.Value, kinds *valueKinds, foreign func(key string) bool) {
+	if n.Kind != yaml.MappingNode {
+		return
+	}
+	fields := yamlFieldsOf(t)
+	for _, entry := range model.DecodedEntries(n) {
+		name := model.KeyName(entry.Key)
+		field, ok := fields[name]
+		switch {
+		case !ok:
+		case noValue(entry.Value):
+			w.problem("line %d: %s %s, which YAML reads as no value at all; write its value, or take the key out", entry.Key.Line, name, noValueAfterColon(entry.Value))
+		case foreign != nil && foreign(name):
+			w.foreignDepth++
+			w.walk(entry.Value, t.Field(field).Type, reflect.Value{}, writtenAt{key: name}, nil)
+			w.foreignDepth--
+		default:
+			var value reflect.Value
+			if out.IsValid() {
+				value = out.Field(field)
+			}
+			w.walk(entry.Value, t.Field(field).Type, value, writtenAt{key: name}, kinds.key(name))
+		}
+	}
+}
+
+// sliceEntries walks the entries of a sequence read into a list of type t,
+// the value of key.
+func (w *valueWalk) sliceEntries(n *yaml.Node, t reflect.Type, out reflect.Value, key string, kinds *valueKinds) {
+	if n.Kind != yaml.SequenceNode {
+		return
+	}
+	for i, item := range n.Content {
+		if entry := resolveAlias(item); noValue(entry) {
+			how := "is written " + entry.Value
+			if entry.Value == "" {
+				how = "is a dash with nothing after it"
+			}
+			w.problem("line %d: %s entry %d %s, which YAML reads as no value at all, so the entry would be left out without a word; write %s there, or take the entry out", item.Line, key, i+1, how, yamlEntry(t.Elem()))
+			continue
+		}
+		var value reflect.Value
+		// The decoder leaves out of the list what it takes for no value,
+		// which is refused above: past one, the entries are not where the
+		// document has them.
+		if out.IsValid() && out.Len() == len(n.Content) {
+			value = out.Index(i)
+		}
+		w.walk(item, t.Elem(), value, writtenAt{key: key, entry: i + 1}, kinds.entry())
+	}
+}
+
+// mapEntries walks the entries of a mapping read into a map of type t, the
+// value of key.
+func (w *valueWalk) mapEntries(n *yaml.Node, t reflect.Type, key string, kinds *valueKinds) {
+	if n.Kind != yaml.MappingNode {
+		return
+	}
+	for _, entry := range model.DecodedEntries(n) {
+		if named := resolveAlias(entry.Key); named != nil && named.Kind == yaml.ScalarNode && named.ShortTag() == "!!null" {
+			written := named.Value
+			if written == "" {
+				written = "nothing"
+			}
+			w.problem("line %d: %s has the key %s, which YAML reads as no key at all, so the entry would be dropped; to use that text as the key, quote it", entry.Key.Line, key, written)
+		}
+		if noValue(entry.Value) {
+			w.problem("line %d: %s key %q %s, which YAML reads as no value at all; write its value, or take the key out", entry.Key.Line, key, model.KeyName(entry.Key), noValueAfterColon(entry.Value))
+			continue
+		}
+		// A value of a mapping is not one to write into: no mapping of the
+		// files has whole numbers or statuses.
+		w.walk(entry.Value, t.Elem(), reflect.Value{}, writtenAt{key: key, mapKey: model.KeyName(entry.Key), inMap: true}, kinds.value())
+	}
+}
+
+// text checks a scalar read into a string: a whole number written another
+// way at a place that takes one is written into out as its digits, and a
+// number or a boolean at a place that takes text alone is refused.
+func (w *valueWalk) text(n *yaml.Node, out reflect.Value, at writtenAt, kinds *valueKinds) {
+	if w.foreignDepth > 0 {
+		return
+	}
+	if n.Kind == yaml.ScalarNode && kinds != nil && kinds.number && out.CanSet() {
+		if text, ok := wholeNumberText(n, kinds.least, kinds.most); ok {
+			out.SetString(text)
+			w.written++
+		}
+		return
+	}
+	if n.Kind != yaml.ScalarNode || kinds == nil || !kinds.textOnly {
+		return
+	}
+	var reads string
+	switch n.ShortTag() {
+	case "!!bool":
+		reads = "a boolean"
+	case "!!int", "!!float":
+		reads = "a number"
+	default:
+		return
+	}
+	// Quoted, a number or a boolean is no value of a key that takes one of
+	// a few words, so that key is told the words.
+	advice := fmt.Sprintf("to use that text there, quote it: %q", n.Value)
+	if len(kinds.allowed) > 0 {
+		advice = "write one of " + strings.Join(kinds.allowed, ", ")
+	}
+	w.problem("line %d: %s is written %s, which YAML reads as %s, not as text; %s", n.Line, at, n.Value, reads, advice)
+}
+
+// wholeNumber checks a scalar read into a whole number of type t, the
+// value of key: one written with a point or an exponent, or past a
+// float64's range, is read here, and written into out, and the decoder's
+// message about it is left out (readAgain).
+func (w *valueWalk) wholeNumber(n *yaml.Node, t reflect.Type, out reflect.Value, key string) {
+	// A duration and a size read themselves, and say what they take.
+	if w.foreignDepth > 0 || t == durationType || t == byteSizeType || n.Kind != yaml.ScalarNode || (n.ShortTag() != "!!float" && !pastFloat64(n)) {
+		return
+	}
+	whole, isWhole := model.ReadWholeNumber(n.Value)
+	if !isWhole && n.ShortTag() != "!!float" {
+		return
+	}
+	if !isWhole {
+		// A fraction, however small, is refused as it was; what is no
+		// number at all, infinity and not-a-number, is the decoder's to
+		// refuse.
+		if _, err := strconv.ParseFloat(strings.ReplaceAll(n.Value, "_", ""), 64); err == nil {
+			w.readAgain[decoderRefusal(n, t)] = true
+			w.problem("line %d: %s is %s, which is not a whole number", n.Line, key, n.Value)
+		}
+		return
+	}
+	w.readAgain[decoderRefusal(n, t)] = true
+	value, held := whole.Int(t.Bits())
+	if !held {
+		least := int64(-1) << (t.Bits() - 1)
+		w.problem("line %d: %s is %s, which is past the whole numbers it holds, %d to %d; write a whole number in that range", n.Line, key, n.Value, least, -(least + 1))
+		return
+	}
+	if out.CanSet() {
+		out.SetInt(value)
+		w.written++
+	}
 }
 
 // yamlFloat is a number as YAML 1.2 writes one with a point or an exponent,

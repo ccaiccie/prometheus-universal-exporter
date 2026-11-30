@@ -4,9 +4,9 @@ package fetch
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
@@ -18,8 +18,7 @@ import (
 // $redirects, and a total. A debug run of it times them, since its report
 // shows them, and a collector whose rules read them is timed as before.
 func TestARequestIsTimedOnlyWhereSomethingReadsItsTimings(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("value 1\n")) }))
-	defer server.Close()
+	server := testutil.Serving(t, "", "value 1\n")
 	fresh := true
 	newConnection := RequestOverrides{NewConnection: &fresh}
 	unread := httpCollector(t, func(c *model.Collector) { c.TimingsUnread = true })
@@ -69,8 +68,7 @@ func TestARequestIsTimedOnlyWhereSomethingReadsItsTimings(t *testing.T) {
 // target on a kept connection, its answer read: timed, as for a collector
 // whose rules read $timings, and untimed, as for one whose rules do not.
 func BenchmarkAnHTTPProbe(b *testing.B) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("value 1\n")) }))
-	defer server.Close()
+	server := testutil.Serving(b, "", "value 1\n")
 	for _, unread := range []bool{false, true} {
 		name := "timed"
 		if unread {

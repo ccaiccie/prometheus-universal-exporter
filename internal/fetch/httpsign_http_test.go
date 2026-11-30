@@ -169,9 +169,7 @@ func TestARequestSignatureIsChecked(t *testing.T) {
 		t.Errorf("beside a credential: %v", err)
 	}
 
-	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
-	defer target.Close()
+	target, requests := testutil.CountedTarget(t, http.StatusOK, "", "")
 	for want, s := range map[string]SignatureConfig{
 		"reading request.signature.secret_file":        {SecretFile: "/nonexistent/secret"},
 		"is empty":                                     {SecretFile: testutil.WriteFile(t, "empty", "\n")},

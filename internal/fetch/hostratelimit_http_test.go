@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // Two collectors asking one host share the bucket of the entry of
@@ -22,7 +23,7 @@ import (
 // a rate_limit of its own. A debug run takes its turn and is not counted.
 func TestHostRateLimitIsSharedByEveryCollector(t *testing.T) {
 	clock := freshRateLimits(t)
-	server, hits := valueServer(t)
+	server, hits := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 	FollowHostRateLimits([]model.HostRateLimit{hostEntry("api", 1, 1, "127.0.0.1")})
 	a := limitedCollector(t, "a", nil, nil)
 	b := limitedCollector(t, "b", nil, nil)
@@ -61,7 +62,7 @@ func TestHostRateLimitIsSharedByEveryCollector(t *testing.T) {
 // waits for whichever of the two has no turn to spare.
 func TestTheCollectorsRateLimitAppliesBesideTheHosts(t *testing.T) {
 	clock := freshRateLimits(t)
-	server, _ := valueServer(t)
+	server, _ := testutil.CountedTarget(t, http.StatusOK, "", "value=1")
 	FollowHostRateLimits([]model.HostRateLimit{hostEntry("api", 100, 100, "127.0.0.1")})
 	c := limitedCollector(t, "own", rateLimitOf(1, 1), nil)
 	for range 2 {

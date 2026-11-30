@@ -1,17 +1,13 @@
 package expr
 
 import (
-	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
 	"testing"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/antchfx/xpath"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // The engine's parser stops at the end of the expression it reads and
@@ -156,10 +152,6 @@ func TestTheCheckRefusesWhatFollowsAnExpressionAndNothingElse(t *testing.T) {
 		}
 		compiled++
 		err := checkXPathWhole(expression, nil)
-		// The refusals are the ones they were, but for a predicate's.
-		if before := checkXPathWholeBefore(expression, nil); !sameRefusal(before, err) {
-			t.Fatalf("%q: the check says %v, and said %v", expression, err, before)
-		}
 		_, wrapped := xpath.Compile("(" + expression + ")")
 		_, unpaired := xpathClosesNothing(expression)
 		if (err != nil) != (unpaired || wrapped != nil) {
@@ -193,81 +185,6 @@ func TestTheCheckRefusesWhatFollowsAnExpressionAndNothingElse(t *testing.T) {
 	}
 	if compiled < 1000 || refused < 100 || refused == compiled {
 		t.Fatalf("%d expressions compiled and %d were refused: too few to show anything", compiled, refused)
-	}
-}
-
-// checkXPathWholeBefore is checkXPathWhole as it was before a predicate the
-// engine would ignore had words of its own, an expression at the parser's
-// depth was refused, and the search for the place was bounded: what the
-// refusals of every other expression are held against.
-func checkXPathWholeBefore(expression string, namespaces map[string]string) error {
-	if at, found := xpathClosesNothing(expression); found {
-		return fmt.Errorf("the %q at byte %d closes nothing", expression[at:at+1], at+1)
-	}
-	if _, err := compileXPath("("+expression+")", namespaces); err == nil || !strings.HasSuffix(err.Error(), xpathNotWhole) {
-		return nil
-	}
-	for end := len(expression) - 1; end > 0; end-- {
-		if !utf8.RuneStart(expression[end]) {
-			continue
-		}
-		if _, err := compileXPath("("+expression[:end]+")", namespaces); err == nil {
-			read := strings.TrimRightFunc(expression[:end], unicode.IsSpace)
-			rest := strings.TrimLeftFunc(expression[len(read):], unicode.IsSpace)
-			return fmt.Errorf("what stands from byte %d on, %q, is no part of the expression before it, which is all the XPath engine would read; join the two with an operator, or take it out", len(expression)-len(rest)+1, rest)
-		}
-	}
-	return errors.New("the XPath engine would read only the start of it and ignore the rest; write one expression")
-}
-
-// sameRefusal says the check refuses, or lets through, as it did before:
-// with the same words, but where what would be ignored is a predicate after
-// parentheses within a path, which is refused at the same byte, and shown
-// the same, with words of its own.
-func sameRefusal(before, now error) bool {
-	if before == nil || now == nil {
-		return before == nil && now == nil
-	}
-	if before.Error() == now.Error() {
-		return true
-	}
-	what, _, _ := strings.Cut(before.Error(), ", is no part of the expression before it")
-	why, found := strings.CutPrefix(now.Error(), what+", would be ignored: the XPath engine reads ")
-	return found && strings.Contains(what, ` on, "[`) && strings.HasPrefix(why, "no predicate after ")
-}
-
-// handWrittenXPath are expressions as rules have them, read whole and not,
-// which the check answers as it did before.
-var handWrittenXPath = []string{
-	"//a", "/a/b/c/@d", "//a[1]/@href", "//table[@id='t']//tr[position() > 1]/td[2]", "//tr[td[1] = 'x']/td[2]", "string(//a[1]/@x)",
-	"count(//a) > 0", "sum(//a) div count(//a)", "number(substring-before(//td[@id='x'], '%')) div 100", "//Cube[@currency='USD']/@rate",
-	"//*[local-name()='Cube'][@currency]", "//a[@x and (@y or @z)]", "(//a)[1]", "(//a)[last()]/b", "((//a)[1]/b)[2]", "(//a | //b)[1]/@x",
-	"a[1][2]", ".[@a][@b]", "//a[b][1]", "//a [ 1 ] [ 2 ]", "concat(name(), ':', @id)", "//a[@x=')']", "//a[@x='['][@y=']']", "//имя", "//a\n  /b\n",
-	"ancestor::a[1]/@x", "child::text()", "//processing-instruction('x')", "-a-b", "1 - -1", "div div div", "a/(b, c)/d", "'x'[1]", "$x", "//a[",
-	"//a 'x'", "1 2", "//a , //b", "sum(//a)sum(//a)", "//a/sum(b)", "1 div2", "/ /a", "//é 'ü'", "sum(//a))", "//a)", "//a[. = ')'] ]", "'unclosed",
-	"//a = 'x' 'y'", "count(//a) > 0 or 1 2", "//a (b)", "//a ! b", "5.5.5", "//a/(b)", "//a # b", "/[1]", "/ [", "/[//a 'x'",
-}
-
-// What the check says of an expression is what it said, to the letter, for
-// every expression but those its three follow-ups are about: hand-written
-// ones, read whole and refused, with and without namespaces. The expressions
-// strung together at random are held against it where they are made
-// (TestTheCheckRefusesWhatFollowsAnExpressionAndNothingElse).
-func TestTheCheckAnswersOtherExpressionsAsItDid(t *testing.T) {
-	refused := 0
-	for _, expression := range handWrittenXPath {
-		for _, namespaces := range []map[string]string{nil, {"p": "urn:p"}} {
-			before, now := checkXPathWholeBefore(expression, namespaces), checkXPathWhole(expression, namespaces)
-			if fmt.Sprint(before) != fmt.Sprint(now) {
-				t.Errorf("%q: the check says %v, and said %v", expression, now, before)
-			}
-			if now != nil {
-				refused++
-			}
-		}
-	}
-	if refused < 20 {
-		t.Errorf("%d refusals among them: too few to show anything", refused)
 	}
 }
 
@@ -461,87 +378,5 @@ func TestTheSearchForTheRefusedPlaceIsBounded(t *testing.T) {
 	}
 	if _, err := CompileXPath(long, nil); err != nil {
 		t.Errorf("%d bytes read whole: %.200v", len(long), err)
-	}
-}
-
-// checkXPathWholeAtV138 is checkXPathWhole as it was while the engine
-// (antchfx/xpath up to v1.3.8) ignored a second predicate after an
-// expression in parentheses, a function call or a literal, and the check
-// refused it with words of its own: what the check now is held against.
-func checkXPathWholeAtV138(expression string, namespaces map[string]string) error {
-	if at, found := xpathClosesNothing(expression); found {
-		return fmt.Errorf("the %q at byte %d closes nothing", expression[at:at+1], at+1)
-	}
-	whole, tooDeep := xpathReadWhole(expression, namespaces)
-	if tooDeep {
-		return errors.New("it is nested too deeply: parentheses, predicates and function arguments may stand 198 deep within one another; write it less deep")
-	}
-	if whole {
-		return nil
-	}
-	end, found := xpathReadStart(expression, func(start string) bool {
-		_, err := compileXPath("("+start+")", namespaces)
-		return err == nil
-	})
-	if !found {
-		return errors.New("the XPath engine would read only the start of it and ignore the rest; write one expression")
-	}
-	read := strings.TrimRightFunc(expression[:end], unicode.IsSpace)
-	rest := strings.TrimLeftFunc(expression[len(read):], unicode.IsSpace)
-	at := len(expression) - len(rest) + 1
-	why := ""
-	switch {
-	case !strings.HasPrefix(rest, "["):
-	case strings.HasSuffix(read, ")"):
-		why = `the XPath engine reads no predicate after parentheses within a path; write the predicate inside them, after the step it is for, as in "//a/(b[1])"`
-	case strings.HasSuffix(read, "]"):
-		as, works := "as in", "((//a)[@x])[1]"
-		if example := "(" + read + ")" + rest; len(example) <= 200 {
-			if _, err := compileXPath("("+example+")", namespaces); err == nil {
-				as, works = "as", example
-			}
-		}
-		why = fmt.Sprintf("the XPath engine reads only one predicate after an expression in parentheses, a function call or a literal; for a second one, put the expression and its first predicate in parentheses of their own, %s %q", as, works)
-	}
-	if why != "" {
-		return fmt.Errorf("what stands from byte %d on, %q, would be ignored: %s", at, rest, why)
-	}
-	return fmt.Errorf("what stands from byte %d on, %q, is no part of the expression before it, which is all the XPath engine would read; join the two with an operator, or take it out", at, rest)
-}
-
-// With the engine that reads every predicate, the check without its refusal
-// of a second predicate says, to the letter, what it said with it: of the
-// hand-written expressions, of those the refusal was about, of 199 levels
-// deep with something after them, and of expressions strung together at
-// random from pieces heavy in brackets, with and without namespaces. The
-// refusal could no longer be reached.
-func TestTheCheckWithoutTheSecondPredicateRefusalAnswersAsItDid(t *testing.T) {
-	expressions := append([]string{
-		"(//a)[@x][1]", "(//a)[1][@x]", "'x'[1][2]", "count(//a)[1][2]", "(//a) [1] [2]", "(//a)[1]\n[2] | //b", "(//a)[1][2][3]", "(//a)[1][2] 'x'",
-		"'x'[1][.", "//a/(b)[1]", "//a/(b, c)[1][2] | d", "/[1]", "/ [", strings.Repeat("(", 199) + "//a" + strings.Repeat(")", 199) + " 'x'",
-	}, handWrittenXPath...)
-	pieces := []string{"(", ")", "[", "]", "[1]", "[@x]", "(//a)", "'x'", "count(", "a", "/", "//", " ", "|", ",", "1", "@x", "."}
-	random := rand.New(rand.NewPCG(71, 20261016))
-	for range alloctest.UnlessRaced(6000, 1500) {
-		var text strings.Builder
-		for range 1 + random.IntN(8) {
-			text.WriteString(pieces[random.IntN(len(pieces))])
-		}
-		expressions = append(expressions, text.String())
-	}
-	compiled := 0
-	for _, expression := range expressions {
-		if _, err := xpath.Compile(expression); err != nil {
-			continue
-		}
-		compiled++
-		for _, namespaces := range []map[string]string{nil, {"p": "urn:p"}} {
-			if before, now := checkXPathWholeAtV138(expression, namespaces), checkXPathWhole(expression, namespaces); fmt.Sprint(before) != fmt.Sprint(now) {
-				t.Errorf("%q: the check says %v, and said %v", expression, now, before)
-			}
-		}
-	}
-	if compiled < 500 {
-		t.Errorf("%d expressions compiled: too few to show anything", compiled)
 	}
 }

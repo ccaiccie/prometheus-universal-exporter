@@ -204,7 +204,7 @@ func validateCollector(c *model.Config, x *model.Collector) error {
 	// The rules and the transform settings are checked apart from each
 	// other, and all their mistakes reported; the metric families are
 	// checked only when the rules they are made of are sound.
-	err = model.JoinProblems(validateMetricRules(c, x), checkCSVColumns(x), transform.CheckTransformSettings(x))
+	err = model.JoinProblems(validateMetricRules(x), checkCSVColumns(x), transform.CheckTransformSettings(x))
 	if err != nil {
 		return err
 	}
@@ -606,7 +606,7 @@ func checkGraphiteResponse(x *model.Collector) error {
 // prometheus rule's expression may match the name of a metric another rule
 // passes on with the same labels (checkRulesDiffer,
 // checkNoPatternRepeatsAName).
-func validateMetricRules(c *model.Config, x *model.Collector) error {
+func validateMetricRules(x *model.Collector) error {
 	// The maps of the files the rules name are part of the rules from here
 	// on (valuemapfiles.go).
 	if err := readValueMapFiles(x); err != nil {

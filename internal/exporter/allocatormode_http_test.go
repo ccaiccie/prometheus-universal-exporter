@@ -34,8 +34,7 @@ func TestAnExporterAwaitingItsConfigurationAnswers503UntilOneIsInForce(t *testin
 	const waiting = "no configuration yet: waiting for the allocator at http://pue-allocator:8080"
 	server.SetAwaitingReason(waiting)
 	get := func(path string) *httptest.ResponseRecorder { return probeOnce(t, server, path, nil) }
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("value=7\n")) }))
-	defer target.Close()
+	target := testutil.Serving(t, "", "value=7\n")
 	probe := "/probe?collector=a&target=" + url.QueryEscape(target.URL)
 
 	if r := get("/ready"); r.Code != http.StatusServiceUnavailable || r.Body.String() != "not ready: no configuration yet: waiting for the allocator\n" {

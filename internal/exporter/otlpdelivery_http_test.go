@@ -435,7 +435,7 @@ func ready(t *testing.T, server *Server) (int, string) {
 // http_exporter_config_last_reload_successful, 0 until a reload is accepted
 // again. A shutdown still makes it unready, a rejected reload or not.
 func TestARejectedReloadLeavesTheExporterReady(t *testing.T) {
-	target := servedTarget(t, "", "value=42\n")
+	target := testutil.Serving(t, "", "value=42\n")
 	conf := strings.Replace(testutil.CollectorsDocument("first"), "collectors:", "otlp:\n  enabled: true\n  endpoint: http://collector.invalid/v1/metrics\ncollectors:", 1)
 	targets := "interval: 1m\ntargets:\n  - name: one\n    collector: first\n    target: http://a.example\n"
 	r := newReloadable(t, conf, targets)

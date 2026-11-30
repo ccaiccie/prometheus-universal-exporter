@@ -786,10 +786,18 @@ func (r *reflected) forgetLocked(key reflectedKey) {
 }
 
 // reflectionStream asks a reflection service for files, by the symbol they
-// define or by name. v1 and v1alpha are the same protocol under two names.
-type reflectionStream interface {
-	ask(symbol, filename string) ([][]byte, error)
-	close()
+// define or by name. v1 and v1alpha are the same protocol under two names,
+// with the same messages field for field, so a v1alpha stream is asked in
+// v1's messages (reflectionV1alpha).
+type reflectionStream struct {
+	stream reflectionV1Stream
+}
+
+// reflectionV1Stream is a stream of v1's messages.
+type reflectionV1Stream interface {
+	Send(*reflectionv1.ServerReflectionRequest) error
+	Recv() (*reflectionv1.ServerReflectionResponse, error)
+	CloseSend() error
 }
 
 // askReflection asks the server's reflection service for the file that
@@ -886,10 +894,10 @@ func askReflection(ctx context.Context, conn *grpc.ClientConn, service string, l
 
 // openReflection opens a reflection stream, v1, or v1alpha when the server
 // does not implement v1.
-func openReflection(ctx context.Context, conn *grpc.ClientConn) (reflectionStream, error) {
+func openReflection(ctx context.Context, conn *grpc.ClientConn) (*reflectionStream, error) {
 	v1, err := reflectionv1.NewServerReflectionClient(conn).ServerReflectionInfo(ctx)
 	if err == nil {
-		s := &reflectionV1{stream: v1}
+		s := &reflectionStream{stream: v1}
 		// A server without v1 says so only at the first answer.
 		_, askErr := s.ask("", "")
 		if status.Code(askErr) != codes.Unimplemented {
@@ -904,7 +912,7 @@ func openReflection(ctx context.Context, conn *grpc.ClientConn) (reflectionStrea
 	if err != nil {
 		return nil, reflectionUnavailable(err)
 	}
-	s := &reflectionV1alpha{stream: alpha}
+	s := &reflectionStream{stream: reflectionV1alpha{stream: alpha}}
 	if _, err := s.ask("", ""); status.Code(err) == codes.Unimplemented {
 		s.close()
 		return nil, reflectionUnavailable(err)
@@ -920,15 +928,12 @@ func reflectionUnavailable(err error) error {
 	return fmt.Errorf("the target has no reflection service (grpc.reflection.v1 or v1alpha); register it on the server, or use descriptors: protoset or proto: %w", err)
 }
 
-// The probe opening a stream asks with neither symbol nor name, which a
-// server answers with an error that is not UNIMPLEMENTED if it serves
+// ask asks for the file that defines symbol, or the file named filename,
+// and the files it imports, as the server chooses. Asked with neither, as
+// openReflection asks when it opens a stream, it lists the services, which
+// a server answers with an error that is not UNIMPLEMENTED if it serves
 // reflection at all; it is used to tell whether v1 is there.
-
-type reflectionV1 struct {
-	stream grpc.BidiStreamingClient[reflectionv1.ServerReflectionRequest, reflectionv1.ServerReflectionResponse]
-}
-
-func (s *reflectionV1) ask(symbol, filename string) ([][]byte, error) {
+func (s *reflectionStream) ask(symbol, filename string) ([][]byte, error) {
 	req := &reflectionv1.ServerReflectionRequest{}
 	switch {
 	case symbol != "":
@@ -951,38 +956,45 @@ func (s *reflectionV1) ask(symbol, filename string) ([][]byte, error) {
 	return resp.GetFileDescriptorResponse().GetFileDescriptorProto(), nil
 }
 
-func (s *reflectionV1) close() { _ = s.stream.CloseSend() }
+// close ends the stream.
+func (s *reflectionStream) close() { _ = s.stream.CloseSend() }
 
+// reflectionV1alpha is a v1alpha stream sent and answered in v1's messages,
+// each written in the one and read as the other.
+//
 //nolint:staticcheck // v1alpha is deprecated, and is the fallback for servers without v1
 type reflectionV1alpha struct {
 	stream grpc.BidiStreamingClient[reflectionv1alpha.ServerReflectionRequest, reflectionv1alpha.ServerReflectionResponse]
 }
 
-//nolint:staticcheck,gosec // v1alpha is deprecated, and is the fallback for servers without v1; G115: a status code the server sent
-func (s *reflectionV1alpha) ask(symbol, filename string) ([][]byte, error) {
-	req := &reflectionv1alpha.ServerReflectionRequest{}
-	switch {
-	case symbol != "":
-		req.MessageRequest = &reflectionv1alpha.ServerReflectionRequest_FileContainingSymbol{FileContainingSymbol: symbol}
-	case filename != "":
-		req.MessageRequest = &reflectionv1alpha.ServerReflectionRequest_FileByFilename{FileByFilename: filename}
-	default:
-		req.MessageRequest = &reflectionv1alpha.ServerReflectionRequest_ListServices{}
+func (s reflectionV1alpha) Send(req *reflectionv1.ServerReflectionRequest) error {
+	var alpha reflectionv1alpha.ServerReflectionRequest //nolint:staticcheck // v1alpha is the fallback for servers without v1
+	if err := sameMessage(req, &alpha); err != nil {
+		return err
 	}
-	if err := s.stream.Send(req); err != nil {
-		return nil, streamError(s.stream.Recv, err)
-	}
-	resp, err := s.stream.Recv()
+	return s.stream.Send(&alpha)
+}
+
+func (s reflectionV1alpha) Recv() (*reflectionv1.ServerReflectionResponse, error) {
+	alpha, err := s.stream.Recv()
 	if err != nil {
 		return nil, err
 	}
-	if e := resp.GetErrorResponse(); e != nil {
-		return nil, status.Error(codes.Code(e.GetErrorCode()), e.GetErrorMessage())
-	}
-	return resp.GetFileDescriptorResponse().GetFileDescriptorProto(), nil
+	var resp reflectionv1.ServerReflectionResponse
+	return &resp, sameMessage(alpha, &resp)
 }
 
-func (s *reflectionV1alpha) close() { _ = s.stream.CloseSend() }
+func (s reflectionV1alpha) CloseSend() error { return s.stream.CloseSend() }
+
+// sameMessage reads into to what from writes: a message of one reflection
+// version as the same message of the other.
+func sameMessage(from, to proto.Message) error {
+	written, err := proto.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return proto.Unmarshal(written, to)
+}
 
 // streamError is the status that ended a stream a Send failed on: Send
 // reports only io.EOF, and the status comes from Recv.

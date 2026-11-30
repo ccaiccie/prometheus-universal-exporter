@@ -22,7 +22,7 @@ import (
 func TestAListNestedDeepInAMetricFailsTheScrapeAsAShortOneDoes(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", "value=42\n")
+	target := testutil.Serving(t, "text/plain", "value=42\n")
 	const deep = "junk = 1\nfor _ in range(5000):\n    junk = [junk]\n"
 	server := verboseServer(t, false,
 		pythonCollector("flat_short", `metrics.append({"name": "m", "value": 1, "labels": {"l": [1, 2, 3]}})`),

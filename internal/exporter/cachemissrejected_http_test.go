@@ -66,7 +66,7 @@ func TestAProbeTurnedAwayByAConcurrencyLimitIsNoCacheMiss(t *testing.T) {
 // its slot and goes to the target is the one miss.
 func TestAStaticTargetScrapeThatFindsNoSlotIsNoCacheMiss(t *testing.T) {
 	held := newHeldTarget(t)
-	scheduled := servedTarget(t, "text/plain", "value=42\n")
+	scheduled := testutil.Serving(t, "text/plain", "value=42\n")
 	c := testutil.Collector("shared_limit", "text")
 	c.MaxConcurrentProbes = 1
 	c.Cache.TTL = model.Duration(time.Minute)

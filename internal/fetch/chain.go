@@ -175,18 +175,18 @@ func (r *chainRun) first() (response *HTTPResponse, done bool, err error) {
 	report.Duration, report.Requests = time.Since(report.Started), int(state.requests.Load())
 	report.URL = RedactURL(r.origin, MaskCredentialQueryValues)
 	if err != nil {
-		return nil, true, r.failed(report, -1, 0, "", err)
+		return nil, true, r.failed(report, err)
 	}
 	r.answered(report, response)
 	if !AcceptedStatus(r.c, r.overrides, response.StatusCode) {
 		return r.refusedStatus(report, response, -1, 0, ""), true, nil
 	}
-	if err := r.read(report, model.ChainFirst, r.own.Extract, response); err != nil {
-		return nil, true, r.failed(report, -1, 0, "", err)
+	if err := r.read(report, r.own.Extract, response); err != nil {
+		return nil, true, r.failed(report, err)
 	}
 	r.masked(report)
 	if err := r.keep(report, response); err != nil {
-		return nil, true, r.failed(report, -1, 0, "", err)
+		return nil, true, r.failed(report, err)
 	}
 	report.State = ChainStepOK
 	return response, false, nil
@@ -200,18 +200,18 @@ func (r *chainRun) single(step model.ChainStep, report *ChainStepReport) (respon
 	response, shown, err := r.send(withChainStep(r.ctx, state), step, params)
 	report.Duration, report.Requests, report.URL = time.Since(report.Started), int(state.requests.Load()), shown
 	if err != nil {
-		return nil, true, r.failed(report, -1, 0, "", err)
+		return nil, true, r.failed(report, err)
 	}
 	r.answered(report, response)
 	if !stepAccepts(r.c, r.overrides, step, response.StatusCode) {
 		return r.refusedStatus(report, response, -1, 0, ""), true, nil
 	}
-	if err := r.read(report, step.Name, step.Extract, response); err != nil {
-		return nil, true, r.failed(report, -1, 0, "", err)
+	if err := r.read(report, step.Extract, response); err != nil {
+		return nil, true, r.failed(report, err)
 	}
 	r.masked(report)
 	if err := r.keep(report, response); err != nil {
-		return nil, true, r.failed(report, -1, 0, "", err)
+		return nil, true, r.failed(report, err)
 	}
 	report.State = ChainStepOK
 	return response, false, nil
@@ -270,8 +270,9 @@ func (r *chainRun) where(step string, item, items int, each string) {
 }
 
 // failed notes in the report that a step failed with err, and returns the
-// trip's error, which starts with the step.
-func (r *chainRun) failed(report *ChainStepReport, item, items int, each string, err error) error {
+// trip's error, which starts with the step. A fan-out's item that fails
+// notes its own place (itemFailed).
+func (r *chainRun) failed(report *ChainStepReport, err error) error {
 	err = r.shownError(err)
 	report.State = ChainStepFailed
 	if ranOut(r.ctx, err) {
@@ -280,7 +281,7 @@ func (r *chainRun) failed(report *ChainStepReport, item, items int, each string,
 	if report.Error == "" {
 		report.Error = model.CutTo(err.Error(), model.MaxFailureBytes, false)
 	}
-	r.where(report.Name, item, items, each)
+	r.where(report.Name, -1, 0, "")
 	return &ChainError{Report: r.report, err: err}
 }
 
@@ -602,7 +603,7 @@ func shownLink(value chainValueRead, link *url.URL) string {
 }
 
 // read reads the values of a step's extract from its answer.
-func (r *chainRun) read(report *ChainStepReport, step string, extract map[string]model.ChainExtract, response *HTTPResponse) error {
+func (r *chainRun) read(report *ChainStepReport, extract map[string]model.ChainExtract, response *HTTPResponse) error {
 	for _, name := range model.SortedKeys(extract) {
 		e := extract[name]
 		value, found, err := extractChainValue(r.ctx, e, response)
@@ -744,7 +745,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 	report.Started = time.Now()
 	list, ok := r.values[step.ForEach].value.([]any)
 	if !ok && r.values[step.ForEach].value != nil {
-		return nil, true, r.failed(report, -1, 0, "", fmt.Errorf("the value %q is not a list; for_each goes over a list", step.ForEach))
+		return nil, true, r.failed(report, fmt.Errorf("the value %q is not a list; for_each goes over a list", step.ForEach))
 	}
 	report.ItemsTotal = len(list)
 	if len(list) > step.MaxItems {
@@ -775,7 +776,7 @@ func (r *chainRun) fanOut(step model.ChainStep, report *ChainStepReport) (*HTTPR
 		go func() {
 			defer wg.Done()
 			defer func() { <-turns }()
-			done := r.item(ctx, step, i, len(list), entry, requests)
+			done := r.item(ctx, step, i, entry, requests)
 			done.started = true
 			items[i] = done
 			if done.fails && step.OnItemError == model.ChainItemFail {
@@ -811,7 +812,7 @@ type chainItem struct {
 }
 
 // item makes one item of a fan-out.
-func (r *chainRun) item(ctx context.Context, step model.ChainStep, i, items int, entry any, requests *atomic.Int64) chainItem {
+func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry any, requests *atomic.Int64) chainItem {
 	item := chainItem{report: ChainItemReport{Index: i, Each: chainText(entry), Entry: entry}, merge: func() {}}
 	if r.values[step.ForEach].secret {
 		// The entries of a secret list are shown as *** too.
@@ -936,7 +937,7 @@ func (r *chainRun) fannedOut(step model.ChainStep, report *ChainStepReport, item
 	if r.c.Answer == model.ChainAnswerAll {
 		encoded, err := json.Marshal(entries)
 		if err != nil {
-			return nil, true, r.failed(report, -1, 0, "", err)
+			return nil, true, r.failed(report, err)
 		}
 		if entries == nil {
 			encoded = []byte("[]")

@@ -153,8 +153,7 @@ func TestARequestsPlaceholderAfterABraceIsFilled(t *testing.T) {
 // the second at 10,000 entries, and neither is kept past an hour.
 func TestWhatIsKeptOfALabelsParameterOutsideTheCache(t *testing.T) {
 	target := newLabelTarget(t)
-	endpoint := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	t.Cleanup(endpoint.Close)
+	endpoint := testutil.Serving(t, "", "")
 	// No cache: cache.ttl and cache.stale_if_error are unset.
 	server := labelServer(t, `otlp: {enabled: true, endpoint: `+endpoint.URL+`, max_pending_points: 1000}
 collectors:

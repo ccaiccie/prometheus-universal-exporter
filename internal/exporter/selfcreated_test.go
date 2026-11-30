@@ -174,7 +174,7 @@ func TestCreatedSamplesFollowTheSeriesOfFamiliesThatKeepTheirType(t *testing.T) 
 		"# TYPE s summary\ns{op=\"get\",quantile=\"0.5\"} 1\ns_sum{op=\"get\"} 2\ns_count{op=\"get\"} 3\ns_created{op=\"get\"} 1700000000.01\n" +
 		"# TYPE g gauge\ng 1\n# TYPE u unknown\nu 1\n" +
 		"# TYPE odd_total unknown\nodd_total -1\n# TYPE met_total unknown\nmet_total 1\n# TYPE met gauge\nmet 1\n# EOF\n"
-	got := string(appendOpenMetrics(nil, set))
+	got := string(appendOpenMetrics(set))
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -205,8 +205,8 @@ func TestCreatedSamplesKeepEveryAnswerOfOddValuesValid(t *testing.T) {
 		for i := range with.Metrics {
 			with.Metrics[i].Created = 1_700_000_000_123
 		}
-		without := string(appendOpenMetrics(nil, c.set))
-		answer := string(appendOpenMetrics(nil, &with))
+		without := string(appendOpenMetrics(c.set))
+		answer := string(appendOpenMetrics(&with))
 		if err := strictOpenMetricsError(answer); err != nil {
 			t.Fatalf("%s: a strict parser refuses the answer: %v\n%s", c.name, err, answer)
 		}
@@ -231,7 +231,7 @@ func TestTheStrictOpenMetricsParserReadsCreatedSamplesBesideOddValues(t *testing
 		for i := range with.Metrics {
 			with.Metrics[i].Created = 1_700_000_000_123
 		}
-		answers = append(answers, string(appendOpenMetrics(nil, &with)))
+		answers = append(answers, string(appendOpenMetrics(&with)))
 	}
 	for i, verdict := range strictParser(t, answers) {
 		if verdict.Error != "" {

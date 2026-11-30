@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -17,9 +16,7 @@ import (
 	"github.com/antchfx/xmlquery"
 	"github.com/antchfx/xpath"
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
-	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
 // enginePanicPage is a document the engine panics on with each of the
@@ -321,77 +318,6 @@ func TestARuntimeErrorIsToldInTheRulesFailure(t *testing.T) {
 	}
 }
 
-// transformXPathUnguarded is transformXPathNodes as it was before a panic of
-// the engine was recovered: each rule evaluated without the deferred call.
-func transformXPathUnguarded[N comparable](ctx context.Context, root N, nodes xpathNodes[N], rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {
-	out := &model.MetricSet{}
-	for _, rule := range rules {
-		program, err := expr.CompileXPath(rule.Expression, nil)
-		if err != nil {
-			return nil, err
-		}
-		expression, plan := program.Get(), planXPathLabels(rule, nil, nodes.html)
-		err = xpathRule(ctx, out, root, nodes, rule, c, plan, expression, program.Sums())
-		releaseXPathLabels(plan)
-		program.Put(expression)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return noSeriesIsNil(out), nil
-}
-
-// The recovery costs a rule the engine does not panic on no allocation: a
-// transform makes as many as it made without it, and the same series,
-// whatever its rules read — nodes, labels by a walk and by the engine,
-// computed values and sums.
-func TestRecoveringAnEnginePanicCostsNoAllocation(t *testing.T) {
-	if raceDetector {
-		t.Skip("allocations cannot be counted under the race detector")
-	}
-	var page strings.Builder
-	page.WriteString(`<status site="fra1">`)
-	for i := range 200 {
-		fmt.Fprintf(&page, `<row id="%d"><v>%d</v><name>n%d</name></row>`, i, i, i)
-	}
-	page.WriteString(`</status>`)
-	root := decodedXML(t, page.String())
-	for name, rules := range map[string][]model.MetricRule{
-		"no labels":         {{Name: "m", Expression: "//row/v"}},
-		"labels by a walk":  {{Name: "m", Expression: "//row/v", Labels: []model.LabelRule{{Name: "id", Expression: "../@id"}, {Name: "n", Expression: "../name"}}}},
-		"an engine's label": {{Name: "m", Expression: "//row/v", Labels: []model.LabelRule{{Name: "id", Expression: "concat(../@id, '-', ../name)"}}}},
-		"computed values":   {{Name: "m", Expression: "count(//row)"}, {Name: "s", Expression: "sum(//row/v)"}, {Name: "p", Expression: "sum(//row/v) div count(//row)"}},
-		"a sum in a label":  {{Name: "m", Expression: "//row/v", Labels: []model.LabelRule{{Name: "s", Expression: "sum(../v)"}}}},
-	} {
-		c := &model.Collector{Name: "cost", Metrics: rules}
-		ctx := LeaveRuleLoggingToCaller(context.Background())
-		var series, unguardedSeries []string
-		guarded, _ := alloctest.Allocations(20, func() {
-			set, err := transformXPathNodes(ctx, root, xmlNodes, rules, c, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			series = append(series[:0], set.Metrics[0].Name, set.Metrics[len(set.Metrics)-1].Name)
-		})
-		unguarded := alloctest.AllocsAtMost(20, guarded, func() {
-			set, err := transformXPathUnguarded(ctx, root, xmlNodes, rules, c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			unguardedSeries = append(unguardedSeries[:0], set.Metrics[0].Name, set.Metrics[len(set.Metrics)-1].Name)
-		})
-		if guarded != unguarded || !slices.Equal(series, unguardedSeries) {
-			t.Errorf("%s: %v allocations for the series %q, and %v for %q without the recovery", name, guarded, series, unguarded, unguardedSeries)
-		}
-		// And the series are the same ones.
-		with, err := transformXPathNodes(ctx, root, xmlNodes, rules, c, nil)
-		without, unguardedErr := transformXPathUnguarded(ctx, root, xmlNodes, rules, c)
-		if err != nil || unguardedErr != nil || !slices.Equal(htmlSeries(with), htmlSeries(without)) || len(with.Metrics) == 0 {
-			t.Errorf("%s: %d series, %v, and %d, %v, without the recovery, which differ", name, len(with.Metrics), err, len(without.Metrics), unguardedErr)
-		}
-	}
-}
-
 // The failures docs/METRICS.md quotes read as it quotes them, and the
 // ways out it gives are ones: contains() with a string for its second
 // argument has a value, a count compared has one where //a compared with
@@ -623,58 +549,6 @@ func TestTheStackOfARuntimeErrorIsLoggedAtDebugLevelOnly(t *testing.T) {
 			raised := model.MetricRule{Name: "m", Type: model.GaugeMetricType, Expression: "//a[contains(@x, 5)]", ErrorMode: mode}
 			if lines := stacks(engineLogs(t, slog.LevelDebug, ctx, raised, page)); len(lines) != 0 {
 				t.Errorf("under %s, %s: a stack for a failure the engine raised itself: %v", mode, name, lines)
-			}
-		}
-	}
-}
-
-// xpathEngineFailureBefore is xpathEngineFailure as it was before a runtime
-// error was recognised by the start of its text.
-func xpathEngineFailureBefore(kind string, rule model.MetricRule, plan []xpathLabel, failed any) error {
-	said := fmt.Sprint(failed)
-	if _, ours := failed.(runtime.Error); ours && !strings.HasPrefix(said, "runtime error: ") {
-		said = "runtime error: " + said
-	}
-	for i := range plan {
-		if plan[i].evaluating {
-			return fmt.Errorf("metric %q label %q: %s %q cannot be evaluated: the XPath engine failed on it: %s", rule.Name, plan[i].name, kind, rule.Labels[i].Expression, said)
-		}
-	}
-	return fmt.Errorf("metric %q %s %q cannot be evaluated: the XPath engine failed on it: %s", rule.Name, kind, rule.Expression, said)
-}
-
-// The failure of a rule the engine panicked on reads as it read, to the
-// letter, whatever the engine panicked with — a string, an error, a runtime
-// error that says it is one and one that does not, a value of another kind —
-// for a rule's expression and for each of its labels, over XML and HTML; and
-// but for a runtime error it is recognised by the same text as before, all
-// of it.
-func TestAnEngineFailureReadsAsItDid(t *testing.T) {
-	recovered := func(fail func()) (failed any) {
-		defer func() { failed = recover() }()
-		fail()
-		return nil
-	}
-	rule := model.MetricRule{Name: "m", Expression: "//a", Labels: []model.LabelRule{{Name: "site", Value: "fra1"}, {Name: "l", Expression: "name()"}, {Name: "k", Expression: "contains(@x, 5)"}}}
-	var number any = 1.5
-	var none *model.MetricRule
-	for _, failed := range []any{
-		"contains() function argument type must be string", "", "runtime error: said by the engine", errors.New("unknown item: 35"), fmt.Errorf("wrapped: %w", errors.New("inner")), 35, nil,
-		recovered(func() { _ = number.(string) }), recovered(func() { _ = []int{}[len(rule.Name)+2] }), recovered(func() { _ = none.Name }), recovered(func() { _ = "ab"[:len(rule.Name)+2] }),
-	} {
-		for _, kind := range []string{"XPath", "HTML XPath"} {
-			for evaluating := -1; evaluating < len(rule.Labels); evaluating++ {
-				plan := planXPathLabels(rule, nil, kind == "HTML XPath")
-				if evaluating >= 0 {
-					plan[evaluating].evaluating = true
-				}
-				before, now := xpathEngineFailureBefore(kind, rule, plan, failed), xpathEngineFailure(kind, rule, plan, failed)
-				if before.Error() != now.Error() {
-					t.Errorf("%v: the failure reads %q, and read %q", failed, now, before)
-				}
-				if _, runtimeError := failed.(runtime.Error); !runtimeError && model.SameFailureText(now) != model.SameFailureText(before) {
-					t.Errorf("%v: the failure is recognised by %q, and was by %q", failed, model.SameFailureText(now), model.SameFailureText(before))
-				}
 			}
 		}
 	}

@@ -95,10 +95,7 @@ func TestAChainSendsAValueEscapedAsItsPlaceNeeds(t *testing.T) {
 // origin. A redirect to another origin is refused the same way, even for
 // the first request.
 func TestAChainKeepsToTheTargetsOrigin(t *testing.T) {
-	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	t.Cleanup(elsewhere.Close)
+	elsewhere := testutil.Serving(t, "", `{}`)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/here":

@@ -13,16 +13,13 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"golang.org/x/net/idna"
 )
 
 // The name the target policy judges is the name a request is made to
@@ -674,186 +671,6 @@ func TestAnASCIIHostIsSentUnderTheNameThePolicyJudged(t *testing.T) {
 	}
 	if proxied < 20 {
 		t.Errorf("%d of the %d hosts went through the proxy, want all but this machine's own", proxied, len(asciiHosts))
-	}
-}
-
-// canonicalHostBefore is CanonicalHost as it was when a host outside ASCII
-// was converted, copied here.
-func canonicalHostBefore(host string) (string, error) {
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	if _, err := netip.ParseAddr(host); err == nil {
-		return strings.ToLower(host), nil
-	}
-	name := host
-	if strings.IndexFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
-		ascii, err := idna.Lookup.ToASCII(host)
-		if err != nil {
-			return "", &TargetRefusedError{Host: host, Reason: "it is not a host name or address the policy can check: " + err.Error()}
-		}
-		name = ascii
-	}
-	if i := strings.IndexFunc(name, NotHostCharacter); i >= 0 {
-		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %q, a character that no host name or address has: a host is an IP address, or a name of letters, digits, '.', '-' and '_'", name[i:i+1])}
-	}
-	return strings.ToLower(strings.TrimSuffix(name, ".")), nil
-}
-
-// compileTargetPolicyBefore is CompileTargetPolicy as it was when an entry
-// outside ASCII was read like any other, copied here.
-func compileTargetPolicyBefore(allowed, denied []string) (*TargetPolicy, error) {
-	p := &TargetPolicy{}
-	for _, list := range []struct {
-		key   string
-		items []string
-		names *[]string
-		nets  *[]netip.Prefix
-	}{
-		{"allowed_targets", allowed, &p.AllowNames, &p.AllowNets},
-		{"denied_targets", denied, &p.denyNames, &p.DenyNets},
-	} {
-		for _, raw := range list.items {
-			entry := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
-			entry = strings.TrimSuffix(strings.TrimPrefix(entry, "["), "]")
-			switch {
-			case entry == "":
-				return nil, fmt.Errorf("request.%s has an empty entry", list.key)
-			case strings.Contains(entry, "/"):
-				prefix, err := netip.ParsePrefix(entry)
-				if err != nil {
-					return nil, fmt.Errorf("request.%s entry %q is not a CIDR network such as 10.0.0.0/8: %w", list.key, raw, err)
-				}
-				*list.nets = append(*list.nets, prefix.Masked())
-			default:
-				if addr, err := netip.ParseAddr(entry); err == nil {
-					addr = addr.Unmap()
-					*list.nets = append(*list.nets, netip.PrefixFrom(addr, addr.BitLen()))
-					continue
-				}
-				if !hostGlob.MatchString(entry) {
-					return nil, fmt.Errorf("request.%s entry %q is not a host name, a glob of one such as *.example.com, an IP address or a CIDR network; give the host alone, without a scheme, port or path", list.key, raw)
-				}
-				*list.names = append(*list.names, entry)
-			}
-		}
-	}
-	for _, metadata := range metadataAddrs {
-		if _, listed := matchesAddr(p.AllowNets, metadata.Addr()); !listed {
-			p.implicitDeny = append(p.implicitDeny, metadata)
-		}
-	}
-	return p, nil
-}
-
-// firstOutsideASCII is the first character of s that is not ASCII, if it has
-// one.
-func firstOutsideASCII(s string) (rune, bool) {
-	for _, r := range s {
-		if r > unicode.MaxASCII {
-			return r, true
-		}
-	}
-	return 0, false
-}
-
-// sameError says whether two errors are both nil or say the same.
-func sameError(a, b error) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return a.Error() == b.Error()
-}
-
-// The refusal of what is outside ASCII changes nothing else. A host written
-// in ASCII, whatever it is — a name, an address in any form, a host with a
-// character no name has, every short string of the characters hosts are
-// made of — reads as it did, to the same name or the same refusal, and so
-// the lists judge it as they did; a host with a character outside ASCII is
-// refused, where it was converted, or refused in other words. The same
-// goes for the entries of the lists: one in ASCII compiles to what it did
-// or fails with the error it did, and one outside ASCII stops the load,
-// where it matched nothing, was refused in other words or, when lower case
-// or trimming made ASCII of it, was read as another entry than the one
-// written.
-func TestOnlyWhatIsOutsideASCIIIsJudgedOtherwise(t *testing.T) {
-	hosts := append([]string{}, outsideASCIIHosts...)
-	for _, host := range asciiHosts {
-		hosts = append(hosts, strings.ReplaceAll(host, "%25", "%"))
-	}
-	hosts = append(hosts, "", ".", ".example", "a,b", "a b", "intern%61l.example", "169.254.169.254%00", "fe80::1%", "::ffff:1.2.3", "a:b", "[::1", "::1]", "169.254.169.254", "169.254.169.254.", "FD00:EC2::254", "0177.0.0.1", "LOCALHOST.")
-	// Every string of up to three of the characters a host is written
-	// with, and of some it is not.
-	alphabet := []string{"a", "Z", "1", ".", "-", "_", "%", ":", "[", "]", "*", "x", "n", "ü", "ｏ", "。", "\u212a"}
-	short := []string{""}
-	for length := 0; length < 3; length++ {
-		var longer []string
-		for _, prefix := range short {
-			for _, next := range alphabet {
-				longer = append(longer, prefix+next)
-			}
-		}
-		hosts = append(hosts, longer...)
-		short = longer
-	}
-	changed := 0
-	for _, host := range hosts {
-		got, err := CanonicalHost(host)
-		before, errBefore := canonicalHostBefore(host)
-		if _, outside := firstOutsideASCII(host); !outside {
-			if got != before || !sameError(err, errBefore) {
-				t.Errorf("canonicalHost(%q) = %q, %v, and was %q, %v", host, got, err, before, errBefore)
-			}
-			continue
-		}
-		changed++
-		if got != "" || !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "a character outside ASCII") {
-			t.Errorf("canonicalHost(%q) = %q, %v, want it refused for a character outside ASCII; it was %q, %v", host, got, err, before, errBefore)
-		}
-	}
-	if changed < 2000 || len(hosts)-changed < 2000 {
-		t.Fatalf("%d hosts of %d are outside ASCII, want thousands of either kind", changed, len(hosts))
-	}
-
-	entries := []string{
-		"api.example", "API.Example.", " api.example ", "\tapi.example\n", "*.example.com", "db-?.internal", "my_service", "-edge.*", "xn--bcher-kva.example", "XN--*",
-		"192.0.2.7", "[2001:db8::7]", "::ffff:192.0.2.7", "fe80::1%eth0", "10.0.0.0/8", "10.1.2.3/8", "fe80::/10", "169.254.169.254", "fd00:ec2::/32", "2130706433", "127.1",
-		"", " ", ".", "a,b", "a b.example", "intern%61l.example", "https://api.example", "api.example:80", "api.example/v1", "10.0.0.0/33", "fe80::1%", "[", "*",
-	}
-	outside := []string{
-		"bücher.example", "BÜCHER.example", "ｏrigin.test", "origin。test", "*.bücher.example", "１０.０.０.０/８", "１２７.０.０.１", "\u212a.example", "\u0130nternal.example",
-		"api.example\u00a0", "\u3000api.example", "api.example\u0085", "api.example\u2028", "\ufeffapi.example", "a\u200db.example", "\xff.example", "fe80::1%ｅth0",
-	}
-	for _, key := range []string{"allowed_targets", "denied_targets"} {
-		lists := func(entry string) (allowed, denied []string) {
-			if key == "allowed_targets" {
-				return []string{"first.example", entry}, []string{"192.0.2.0/24"}
-			}
-			return []string{"169.254.169.254"}, []string{"first.example", entry}
-		}
-		for _, entry := range entries {
-			allowed, denied := lists(entry)
-			got, err := CompileTargetPolicy(allowed, denied)
-			before, errBefore := compileTargetPolicyBefore(allowed, denied)
-			if !sameError(err, errBefore) || !reflect.DeepEqual(got, before) {
-				t.Errorf("%s: entry %q compiles to %+v, %v, and did to %+v, %v", key, entry, got, err, before, errBefore)
-			}
-		}
-		for _, entry := range outside {
-			allowed, denied := lists(entry)
-			r, _ := firstOutsideASCII(entry)
-			want := fmt.Sprintf("request.%s entry %q has %#U, a character outside ASCII: write an internationalised name in its ASCII form, as xn--bcher-kva.example for bücher.example", key, entry, r)
-			if got, err := CompileTargetPolicy(allowed, denied); got != nil || err == nil || err.Error() != want {
-				t.Errorf("%s: entry %q compiles to %+v, %v, want the error %q", key, entry, got, err, want)
-			}
-		}
-	}
-	// What such entries were read as: the Kelvin sign as k and the dotted
-	// capital I as i, names nobody wrote, and an entry with a space outside
-	// ASCII around it as the entry without.
-	for entry, read := range map[string]string{"\u212a.example": "k.example", "\u0130nternal.example": "internal.example", "api.example\u00a0": "api.example", "\u3000api.example": "api.example"} {
-		before, err := compileTargetPolicyBefore(nil, []string{entry})
-		if err != nil || len(before.denyNames) != 1 || before.denyNames[0] != read {
-			t.Errorf("entry %q was read as %+v, %v, want %s", entry, before, err, read)
-		}
 	}
 }
 

@@ -410,10 +410,7 @@ func soleKey(t *testing.T, server *Server) string {
 // response to stand for, and fails the probe saying so.
 func TestAnUnaskedFor304FailsTheProbe(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNotModified)
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Target(t, http.StatusNotModified, "", "")
 	server := modeServer(t, revalidatingCollector("etag", time.Minute))
 	r := probeOnce(t, server, probePath("etag", target.URL, ""), nil)
 	if r.Code == http.StatusOK || !strings.Contains(r.Body.String(), "received HTTP status 304 Not Modified to a request that was not conditional on a cached response") {

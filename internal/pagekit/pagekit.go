@@ -8,30 +8,31 @@
 package pagekit
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/base64"
 )
+
+// pageFiles are the stylesheets and scripts the pages share, each a file of
+// its own under pages/ so that an editor reads it as CSS, JavaScript or
+// HTML. A file that names a Go constant places it as @@pagekit.name@@
+// (Fill).
+//
+//go:embed pages
+var pageFiles embed.FS
+
+// pageFile is the file name of pages/, which the binary was built with.
+func pageFile(name string) string {
+	text, err := pageFiles.ReadFile("pages/" + name)
+	if err != nil {
+		panic("pagekit: " + err.Error())
+	}
+	return string(text)
+}
 
 // Style is the pages' shared stylesheet. The colours follow the theme
 // chosen in the bar (ThemeHead), or with Auto, the default, the browser's
 // light or dark preference, and the layout works at phone width.
-const Style = `
-:root { color-scheme: light dark; ` + LightColours + ` }
-:root[data-theme="light"] { color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; ` + DarkColours + ` } }
-:root[data-theme="dark"] { color-scheme: dark; ` + DarkColours + ` }
-* { box-sizing: border-box; }
-body { margin: 0; padding: 32px 16px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
-main { max-width: 860px; margin: 0 auto; }
-h1 { font-size: 26px; margin: 0 0 4px; }
-h2 { font-size: 17px; margin: 32px 0 8px; }
-p.meta { color: var(--muted); margin: 0; }
-a { color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-ul.links { padding-left: 20px; }
-` + selectStyle + ChromeStyle
+var Style = Fill(pageFile("style.css"), map[string]string{"pagekit.LightColours": LightColours, "pagekit.DarkColours": DarkColours}) + selectStyle + ChromeStyle
 
 // LightColours and DarkColours are the pages' colours in each theme.
 //
@@ -82,10 +83,7 @@ const (
 // and the text stops before it. The selector outweighs each page's own rule
 // for its fields, whose background shorthand would otherwise remove the
 // arrow.
-const selectStyle = `
-:root select:not([multiple]) { appearance: none; -webkit-appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
-:root select:not([multiple]):disabled { opacity: 0.6; }
-`
+var selectStyle = pageFile("select.css")
 
 // Policy is the pages' Content-Security-Policy. Its img-src is for the
 // icon (Icon), which is a data: URL.
@@ -115,39 +113,12 @@ const ThemeHead = `<script id="theme-head">try { const theme = localStorage.getI
 // ThemePicker is the picker in a page's bar, shown by its script, which
 // runs in a function of its own so that nothing it declares meets a page's
 // own script.
-const ThemePicker = `<label class="theme" hidden>Theme <select id="theme">
-<option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option>
-</select></label><script id="theme-script">
-(() => {
-  const picker = document.getElementById("theme"), root = document.documentElement;
-  picker.value = root.dataset.theme || "auto";
-  picker.addEventListener("change", () => {
-    if (picker.value === "auto") delete root.dataset.theme;
-    else root.dataset.theme = picker.value;
-    try {
-      if (picker.value === "auto") localStorage.removeItem("` + ThemeStorageKey + `");
-      else localStorage.setItem("` + ThemeStorageKey + `", picker.value);
-    } catch (error) { /* chosen for this page alone */ }
-  });
-  picker.parentElement.hidden = false;
-})();
-</script>`
+var ThemePicker = Fill(pageFile("theme-picker.html"), map[string]string{"pagekit.ThemeStorageKey": ThemeStorageKey})
 
 // ChromeStyle is the style of the bar at the top of every page, a
 // header.site holding a nav of the home link and a .pages span of the
 // other pages' links and the ThemePicker.
-const ChromeStyle = `
-header.site { margin: -16px 0 20px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
-header.site nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 20px; }
-header.site .pages { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-header.site a { text-decoration: none; }
-header.site a:hover { text-decoration: underline; }
-header.site [aria-current="page"] { color: var(--fg); font-weight: 600; }
-header.site label.theme { color: var(--muted); }
-header.site .danger-badge { padding: 1px 8px; border: 1px solid var(--bad); border-radius: 999px; background: var(--danger-bg); color: var(--bad); font-size: 12px; font-weight: 600; }
-header.site label.theme[hidden] { display: none; }
-header.site label.theme select { width: auto; height: 26px; margin: 0 0 0 4px; padding: 0 30px 0 8px; border: 1px solid var(--field); border-radius: 6px; background-color: var(--bg); color: var(--fg); font: inherit; font-size: 13px; background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; }
-`
+var ChromeStyle = pageFile("chrome.css")
 
 // Logo is the project's logo, docs/logo.svg, which the go:embed pattern
 // cannot reach from here. logo.svg is a copy of it, and

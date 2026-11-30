@@ -24,7 +24,7 @@ import (
 func TestADebugProbeSaysWhatItsTransformTookOfMemory(t *testing.T) {
 	requirePython(t)
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "text/plain", `{"a":1}`)
+	target := testutil.Serving(t, "text/plain", `{"a":1}`)
 	jq := model.Collector{Name: "expressions", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}, Decoder: model.DecoderConfig{Type: "json"},
 		Transform: model.TransformConfig{Type: "jq"}, Limits: model.Limits{MaxExpressionMemory: 1 << 30},
 		// A list of two million numbers, some 48 MiB, kept until the rule

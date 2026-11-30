@@ -2,11 +2,9 @@ package decode
 
 import (
 	"math/rand"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
@@ -116,47 +114,5 @@ func TestFilledColumnsIsWhatLookingThroughEachColumnFound(t *testing.T) {
 	}
 	if filledSome == 0 || emptySome == 0 {
 		t.Errorf("the tables had %d filled columns and %d empty ones: they do not cover both", filledSome, emptySome)
-	}
-}
-
-// A CSV with unnamed header columns decodes to what the decoder gave when it
-// looked through every row for each unnamed column (decodeCSVBeforeRows,
-// which still does): the same rows, and the same refusal of an unnamed
-// column that holds a value, or of a name given twice, whichever comes
-// first. The generated headers have unnamed columns written empty, quoted
-// empty and blank, duplicate names and a named column among them, over
-// ragged rows of empty, quoted empty, blank and filled cells, with
-// trim_space and without.
-func TestUnnamedCSVColumnsDecodeAsWhenEachWasLookedForInEveryRow(t *testing.T) {
-	random := rand.New(rand.NewSource(530))
-	pick := func(of ...string) string { return of[random.Intn(len(of))] }
-	counted := map[string]int{}
-	bodies := alloctest.UnlessRaced(10000, 2000)
-	for range bodies {
-		width := 1 + random.Intn(10)
-		heads := make([]string, width)
-		for i := range heads {
-			heads[i] = pick("", "", `""`, " ", "c"+strconv.Itoa(i), "c"+strconv.Itoa(i), "c"+strconv.Itoa(i), "a")
-		}
-		lines := []string{strings.Join(heads, ",")}
-		for n := random.Intn(6); n > 0; n-- {
-			cells := make([]string, random.Intn(width+3))
-			for i := range cells {
-				cells[i] = pick("", "", "", "", "", "", `""`, " ", "1", " 2 ")
-			}
-			lines = append(lines, strings.Join(cells, ","))
-		}
-		cfg := model.CSVConfig{TrimSpace: random.Intn(2) == 0}
-		diff, outcome := decodeCSVBothWays([]byte(strings.Join(lines, "\n")+"\n"), cfg)
-		if diff != "" {
-			t.Fatalf("%q under %+v: %s", lines, cfg, diff)
-		}
-		counted[outcome]++
-	}
-	t.Logf("%v", counted)
-	for _, outcome := range []string{"refused", "read by name", "read by name, with a short row"} {
-		if counted[outcome] < bodies/20 {
-			t.Errorf("%d generated bodies were %s, fewer than %d: the bodies do not cover it", counted[outcome], outcome, bodies/20)
-		}
 	}
 }

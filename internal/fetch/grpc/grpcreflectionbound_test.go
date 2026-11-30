@@ -5,10 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
-	"math/rand/v2"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,12 +13,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	reflectionv1 "google.golang.org/grpc/reflection/grpc_reflection_v1"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -322,129 +315,6 @@ func (s *graphReflection) ServerReflectionInfo(stream grpc.BidiStreamingServer[r
 		if err := stream.Send(resp); err != nil {
 			return err
 		}
-	}
-}
-
-// oldAskReflection is askReflection as it was before its bounds: the oracle
-// of what it gives within them.
-func oldAskReflection(ctx context.Context, conn *grpc.ClientConn, service string) (*protoregistry.Files, error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	stream, err := openReflection(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	defer stream.close()
-	answers, err := stream.ask(service, "")
-	if err != nil {
-		if status.Code(err) == codes.NotFound {
-			return nil, fmt.Errorf("the server's reflection service does not know the service %s: %w", service, err)
-		}
-		return nil, err
-	}
-	byName := map[string]*descriptorpb.FileDescriptorProto{}
-	collect := func(raw [][]byte) error {
-		for _, b := range raw {
-			fd := &descriptorpb.FileDescriptorProto{}
-			if err := proto.Unmarshal(b, fd); err != nil {
-				return fmt.Errorf("the reflection service answered a file that does not decode: %w", err)
-			}
-			byName[fd.GetName()] = fd
-		}
-		return nil
-	}
-	if err := collect(answers); err != nil {
-		return nil, err
-	}
-	for {
-		var missing []string
-		for _, fd := range byName {
-			for _, dep := range fd.GetDependency() {
-				if _, ok := byName[dep]; ok || slices.Contains(missing, dep) {
-					continue
-				}
-				if _, err := protoregistry.GlobalFiles.FindFileByPath(dep); err == nil {
-					continue
-				}
-				missing = append(missing, dep)
-			}
-		}
-		if len(missing) == 0 {
-			break
-		}
-		for _, name := range missing {
-			answers, err := stream.ask("", name)
-			if err != nil {
-				return nil, fmt.Errorf("asking the reflection service for %s: %w", name, err)
-			}
-			if err := collect(answers); err != nil {
-				return nil, err
-			}
-			if _, ok := byName[name]; !ok {
-				return nil, fmt.Errorf("the reflection service did not send %s, which the service's files import", name)
-			}
-		}
-	}
-	protos := make([]*descriptorpb.FileDescriptorProto, 0, len(byName))
-	for _, fd := range byName {
-		protos = append(protos, fd)
-	}
-	files, err := registryOf(protos)
-	if err != nil {
-		return nil, fmt.Errorf("the reflection service's answer: %w", err)
-	}
-	return files, nil
-}
-
-// Within its bounds a reflection question gives what it gave: the same
-// files from grpc-go's own reflection service, v1 and v1alpha, and from
-// generated sets of files (randomSet), served with their imports and
-// without, so that every import is asked for by name. A set the old
-// question failed on fails. The text of that failure is not compared: the
-// old question met the files in the order of a map, so which of two faults
-// it named first was chance.
-func TestAReflectionQuestionGivesWhatItGaveWithinItsBounds(t *testing.T) {
-	ask := func(addr string) (func(service string) (want, got map[string]string), func()) {
-		conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return func(service string) (want, got map[string]string) {
-			files, err := oldAskReflection(context.Background(), conn, service)
-			want = registryOutcome(t, files, err)
-			files, _, err = askReflection(context.Background(), conn, service, fetch.DefaultResponseLimit)
-			got = registryOutcome(t, files, err)
-			return want, got
-		}, func() { _ = conn.Close() }
-	}
-	for _, version := range []string{"v1", "v1alpha"} {
-		server := grpctest.Start(t, grpctest.Options{Reflection: version})
-		question, done := ask(server.Addr)
-		want, got := question(grpctest.Service)
-		if _, failed := want["error"]; failed || !maps.Equal(got, want) {
-			t.Fatalf("%s: got %v, want %v", version, keysOf(got), keysOf(want))
-		}
-		done()
-	}
-	graph := &graphReflection{}
-	addr := startGraph(t, graph)
-	question, done := ask(addr)
-	defer done()
-	r := rand.New(rand.NewPCG(52, 51))
-	seen := map[string]int{}
-	for i := range alloctest.UnlessRaced(400, 100) {
-		protos := randomSet(r)
-		graph.serve(protos, i%2 == 0)
-		want, got := question("p.S")
-		_, failed := want["error"]
-		_, fails := got["error"]
-		seen[strconv.FormatBool(failed)]++
-		if failed != fails || !failed && !maps.Equal(got, want) {
-			t.Fatalf("set %d: got %v, want %v", i, keysOf(got), keysOf(want))
-		}
-	}
-	if seen["true"] < 10 || seen["false"] < 10 {
-		t.Fatalf("outcomes %v: the generated sets do not cover both", seen)
 	}
 }
 

@@ -579,30 +579,10 @@ func (p *promParser) add(f *promFamily, role int, value float64, timestamp int64
 		f.uncounted = f.kept && p.options.counts != nil && !p.options.counts(f.exportedName(), f.typ)
 		f.keptKnown = true
 	}
-	special := ""
-	switch f.typ {
-	case model.SummaryMetricType:
-		special = "quantile"
-	case model.HistogramMetricType:
-		special = "le"
-	}
-	// A summary's quantile label, and a histogram's le, is not a label of
-	// the series: it is taken out of p.labels, which then are the series'
-	// own, and read as the number it is.
-	bound, hasBound := math.NaN(), false
-	if special != "" {
-		for i, l := range p.labels {
-			if string(l.name) != special {
-				continue
-			}
-			b, err := parsePromFloat(l.value)
-			if err != nil {
-				return model.Errorf("expected float as value for '%s' label, got %s", special, model.Quoted(l.value))
-			}
-			bound, hasBound = b, true
-			p.labels = append(p.labels[:i], p.labels[i+1:]...)
-			break
-		}
+	grouped := f.typ == model.SummaryMetricType || f.typ == model.HistogramMetricType
+	bound, hasBound, err := p.takeBound(f.typ)
+	if err != nil {
+		return err
 	}
 	if p.empty {
 		// A label with an empty value is not a label of the series. It is
@@ -615,29 +595,22 @@ func (p *promParser) add(f *promFamily, role int, value float64, timestamp int64
 		return nil
 	}
 	if role == promRoleCount || (hasBound && f.typ == model.HistogramMetricType) {
-		// A count is a whole number of observations, which a uint64 holds
-		// up to 2^64-1; past it the conversion gives a meaningless number.
-		if value < 0 || math.IsNaN(value) || math.IsInf(value, 0) || value >= math.MaxUint64 {
-			return model.Errorf("expected a count from 0 to 2^64-1 for %s, got %v", model.Quoted(f.name), value)
-		}
-		// Nor is it a fraction: 1.5 observations would be passed on as 1,
-		// a number the target never reported.
-		if value != math.Trunc(value) {
-			return model.Errorf("expected a whole number as the count for %s, got %v", model.Quoted(f.name), value)
+		if err := checkPromCount(f, value); err != nil {
+			return err
 		}
 	}
 	if !f.kept {
 		// Checked as a kept sample is, and dropped: nothing of it is held.
 		return nil
 	}
-	if special != "" && role == promRoleNone && !hasBound {
+	if grouped && role == promRoleNone && !hasBound {
 		// A summary or histogram sample that is neither _sum, _count, a
 		// quantile nor a bucket holds nothing a series of the family has: its
 		// value has no place. It makes no series and is left out, counted.
 		p.leaveOut(f)
 		return nil
 	}
-	if special == "" {
+	if !grouped {
 		series, err := p.keep(f)
 		if err != nil {
 			return err
@@ -654,43 +627,9 @@ func (p *promParser) add(f *promFamily, role int, value float64, timestamp int64
 		}
 		return nil
 	}
-	var series *promSeries
-	p.signature = promSignature(p.signature[:0], p.labels)
-	if at, ok := f.grouped[string(p.signature)]; ok {
-		series = &p.series[at]
-	} else {
-		// As many buckets or quantiles as the family's series before this
-		// one had, which is how many this one will have.
-		size := 0
-		if len(f.grouped) > 0 {
-			if latest := &p.series[f.latest]; latest.summary != nil {
-				size = len(latest.summary.Quantiles)
-			} else {
-				size = len(latest.histogram.Buckets)
-			}
-		}
-		var err error
-		if series, err = p.keep(f); err != nil {
-			return err
-		}
-		// The series has no _sum and no _count until one is read.
-		series.line = p.number
-		if f.typ == model.SummaryMetricType {
-			series.summary = &model.Summary{NoSum: true, NoCount: true}
-			if size > 0 {
-				series.summary.Quantiles = make([]model.Quantile, 0, size)
-			}
-		} else {
-			series.histogram = &model.Histogram{NoSum: true, NoCount: true}
-			if size > 0 {
-				series.histogram.Buckets = make([]model.Bucket, 0, size)
-			}
-		}
-		if f.grouped == nil {
-			f.grouped = map[string]int{}
-		}
-		f.latest = len(p.series) - 1
-		f.grouped[string(p.signature)] = f.latest
+	series, err := p.groupedSeries(f)
+	if err != nil {
+		return err
 	}
 	if timed {
 		// The series' time is its last sample's. It is held by nothing
@@ -703,6 +642,96 @@ func (p *promParser) add(f *promFamily, role int, value float64, timestamp int64
 			*series.timestamp = timestamp
 		}
 	}
+	return p.addToGrouped(f, series, role, value, bound)
+}
+
+// takeBound takes a summary's quantile label, or a histogram's le, out of
+// p.labels, which then are the series' own: it is not a label of the
+// series, but the number it is read as.
+func (p *promParser) takeBound(typ model.MetricType) (bound float64, hasBound bool, err error) {
+	special := ""
+	switch typ {
+	case model.SummaryMetricType:
+		special = "quantile"
+	case model.HistogramMetricType:
+		special = "le"
+	default:
+		return math.NaN(), false, nil
+	}
+	for i, l := range p.labels {
+		if string(l.name) != special {
+			continue
+		}
+		b, err := parsePromFloat(l.value)
+		if err != nil {
+			return 0, false, model.Errorf("expected float as value for '%s' label, got %s", special, model.Quoted(l.value))
+		}
+		p.labels = append(p.labels[:i], p.labels[i+1:]...)
+		return b, true, nil
+	}
+	return math.NaN(), false, nil
+}
+
+// checkPromCount holds a count, a histogram's bucket or _count, to a whole
+// number of observations, which a uint64 holds up to 2^64-1; past it the
+// conversion gives a meaningless number. Nor is it a fraction: 1.5
+// observations would be passed on as 1, a number the target never
+// reported.
+func checkPromCount(f *promFamily, value float64) error {
+	if value < 0 || math.IsNaN(value) || math.IsInf(value, 0) || value >= math.MaxUint64 {
+		return model.Errorf("expected a count from 0 to 2^64-1 for %s, got %v", model.Quoted(f.name), value)
+	}
+	if value != math.Trunc(value) {
+		return model.Errorf("expected a whole number as the count for %s, got %v", model.Quoted(f.name), value)
+	}
+	return nil
+}
+
+// groupedSeries is the series of a summary or histogram family that the
+// sample's labels, p.labels, name: one read already, or a new one, with
+// room for as many buckets or quantiles as the family's series before it
+// had.
+func (p *promParser) groupedSeries(f *promFamily) (*promSeries, error) {
+	p.signature = promSignature(p.signature[:0], p.labels)
+	if at, ok := f.grouped[string(p.signature)]; ok {
+		return &p.series[at], nil
+	}
+	size := 0
+	if len(f.grouped) > 0 {
+		if latest := &p.series[f.latest]; latest.summary != nil {
+			size = len(latest.summary.Quantiles)
+		} else {
+			size = len(latest.histogram.Buckets)
+		}
+	}
+	series, err := p.keep(f)
+	if err != nil {
+		return nil, err
+	}
+	// The series has no _sum and no _count until one is read.
+	series.line = p.number
+	if f.typ == model.SummaryMetricType {
+		series.summary = &model.Summary{NoSum: true, NoCount: true}
+		if size > 0 {
+			series.summary.Quantiles = make([]model.Quantile, 0, size)
+		}
+	} else {
+		series.histogram = &model.Histogram{NoSum: true, NoCount: true}
+		if size > 0 {
+			series.histogram.Buckets = make([]model.Bucket, 0, size)
+		}
+	}
+	if f.grouped == nil {
+		f.grouped = map[string]int{}
+	}
+	f.latest = len(p.series) - 1
+	f.grouped[string(p.signature)] = f.latest
+	return series, nil
+}
+
+// addToGrouped adds a sample of role to a summary's or histogram's series:
+// its sum or count, once each, or a quantile or bucket at bound.
+func (p *promParser) addToGrouped(f *promFamily, series *promSeries, role int, value, bound float64) error {
 	var (
 		sum            *float64
 		count          *uint64

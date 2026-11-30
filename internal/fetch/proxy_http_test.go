@@ -111,10 +111,7 @@ func TestProxyURLDirectReachesTheTargetPastTheEnvironmentsProxy(t *testing.T) {
 	if !errors.As(err, &lookup) || lookup.Name != "api.example" {
 		t.Fatalf("err = %v, want the target's name looked up here", err)
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "value=3\n")
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "", "value=3\n")
 	response, err := FetchCollector(context.Background(), target.URL, direct, RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -332,10 +329,7 @@ func TestAnHTTPSProxyIsGreetedWithoutTheTargetsTLSSettings(t *testing.T) {
 // credentials its files hold.
 func TestASOCKS5ProxyConnectsToTheTargetByName(t *testing.T) {
 	proxyEnvironment(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "value=2\n")
-	}))
-	t.Cleanup(target.Close)
+	target := testutil.Serving(t, "", "value=2\n")
 	socks, seen := socks5Proxy(t)
 	c := proxiedCollector(t, "api", "socks5://"+socks)
 	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")

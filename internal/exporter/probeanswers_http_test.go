@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A probe's caller is not told what the target answered: a failure that
@@ -71,7 +72,7 @@ func TestAProbesCallerIsNotToldTheValuesOfTheAnswer(t *testing.T) {
 			if tc.raw {
 				address = rawTarget(t, func() string { return tc.body })
 			} else {
-				target := servedTarget(t, "text/plain", tc.body)
+				target := testutil.Serving(t, "text/plain", tc.body)
 				address = target.URL
 			}
 			answer := probeOnce(t, server, probePath("c", address, ""), nil)

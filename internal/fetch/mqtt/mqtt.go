@@ -477,20 +477,20 @@ func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqtt
 		return nil, err
 	}
 	fetch.TraceRequest(ctx, "CONNECT", s.label, nil, "", false)
-	fail := func(err error) (*mqttLink, error) {
+	fail := func(err error) error {
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return nil, err
+		return err
 	}
 	conn, err := fetch.NetDial(ctx, s.address, cfg)
 	if err != nil {
-		return fail(err)
+		return nil, fail(err)
 	}
 	link := &mqttLink{conn: conn, most: fetch.ResponseLimit(c) + 65535 + mqttPacketOverhead}
 	// MQTT writes the length of a text in two bytes.
 	for _, text := range append([]string{s.clientID, c.Request.Username, password}, s.topics...) {
 		if len(text) > 65535 {
 			conn.End()
-			return fail(errors.New("a topic, the client identifier, the user name or the password is longer than 65535 bytes, the most MQTT can send"))
+			return nil, fail(errors.New("a topic, the client identifier, the user name or the password is longer than 65535 bytes, the most MQTT can send"))
 		}
 	}
 	// CONNECT: the protocol's name and level, the flags, the keep alive,
@@ -516,7 +516,7 @@ func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqtt
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			err = errors.New("the broker closed the connection")
 		}
-		return fail(fetch.NetFailure(ctx, fmt.Errorf("%s of %s: %w", what, s.label, err)))
+		return nil, fail(fetch.NetFailure(ctx, fmt.Errorf("%s of %s: %w", what, s.label, err)))
 	}
 	if err := link.write(mqttPacket(mqttConnect<<4, append(body, payload...))); err != nil {
 		return closed(err, "CONNECT")

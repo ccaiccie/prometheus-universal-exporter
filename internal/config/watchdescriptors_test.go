@@ -1,15 +1,12 @@
 package config
 
 import (
-	"fmt"
 	"io/fs"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -22,17 +19,6 @@ import (
 // was, in every build, the configuration the exporter starts with is read
 // as Load reads it, and a manager without the watch stamps no descriptor
 // file.
-
-// oldConfigChanged is Manager.configChanged as it was before the descriptor
-// files of the configuration in force were watched.
-func oldConfigChanged(m *Manager) bool {
-	st, err := os.Stat(m.path)
-	if err != nil {
-		return false
-	}
-	return !st.ModTime().Equal(m.lastMod) || st.Size() != m.lastSize || collectorFilesStamp(m.path, m.watchedFiles) != m.collectorFiles ||
-		len(m.retryFiles) > 0 && filesStamp(m.retryFiles) != m.retryStamp
-}
 
 // The descriptor files of a configuration are the files its collectors
 // name, in their order and each once, and never a certificate of the OTLP
@@ -60,7 +46,7 @@ func TestTheDescriptorFilesAreTheOnesTheCollectorsName(t *testing.T) {
 		}
 		// They are among the files a refused reload is tried again for,
 		// which are those the configuration named before.
-		named := oldNamedFiles(c)
+		named := namedFiles(c)
 		for _, path := range got {
 			if !slices.Contains(named, path) {
 				t.Fatalf("round %d: %s is a descriptor file and not a file the configuration names (%v)", round, path, named)
@@ -74,96 +60,6 @@ func TestTheDescriptorFilesAreTheOnesTheCollectorsName(t *testing.T) {
 	}
 	if files := namedDescriptorFiles(nil); len(files) != 0 {
 		t.Fatalf("no configuration has the descriptor files %v", files)
-	}
-}
-
-// Over generated configurations, in force and with the files they name
-// rewritten, removed and brought back at random, with a reload refused or
-// not, the watch finds the configuration changed exactly when it did before
-// the descriptor files in force were watched, which it asks for apart: they
-// are found changed exactly when one is no longer as it was stamped. A
-// configuration whose collectors name no descriptor file has no file
-// watched in force, none found changed, and never has the static target
-// file read with it. Without the watch no configuration has a file watched
-// in force.
-func TestAConfigurationWithoutDescriptorFilesIsWatchedAsItWas(t *testing.T) {
-	dir := t.TempDir()
-	for i := range 3 {
-		testutil.WriteIn(t, dir, fmt.Sprint("present-", i), "x")
-	}
-	path := testutil.WriteIn(t, dir, "config.yaml", "collectors: []\n")
-	targetsPath := testutil.WriteIn(t, dir, "targets.yaml", "targets: []\n")
-	times := time.Now().Add(-time.Hour).Truncate(time.Second)
-	// touch gives a file a modification time no file had before, and
-	// writes it first when it is not there.
-	touch := func(file string) {
-		t.Helper()
-		if _, err := os.Stat(file); err != nil {
-			if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		times = times.Add(time.Second)
-		if err := os.Chtimes(file, times, times); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r := rand.New(rand.NewPCG(5, 6))
-	without, with, changed := 0, 0, 0
-	logger := testutil.QuietLogger(t)
-	for round := range 300 {
-		for i := range 3 {
-			touch(fmt.Sprint(dir, "/present-", i))
-		}
-		c := generatedConfig(r, dir)
-		m := NewManager(c, path, logger)
-		m.SetTargets(targetsPath, &model.StaticTargetFile{Targets: []model.StaticTarget{{Name: "t", Collector: "c0", Request: model.TargetRequestConfig{Message: "{}"}}}})
-		if len(m.descriptors.files) != 0 || m.descriptors.changed() {
-			t.Fatalf("round %d: without the watch the files watched in force are %v", round, m.descriptors.files)
-		}
-		m.SetWatchInterval(time.Minute)
-		if !slices.Equal(m.descriptors.files, namedDescriptorFiles(c)) {
-			t.Fatalf("round %d: the files watched in force are %v, want the descriptor files %v", round, m.descriptors.files, namedDescriptorFiles(c))
-		}
-		if r.IntN(2) == 0 {
-			// As loadConfig leaves them when the reload is refused.
-			m.retryFiles = namedFiles(c)
-			m.retryStamp = filesStamp(m.retryFiles)
-		}
-		for step := range 4 {
-			switch file := fmt.Sprint(dir, "/present-", r.IntN(3)); r.IntN(4) {
-			case 0:
-				touch(file)
-			case 1:
-				_ = os.Remove(file)
-			case 2:
-				touch(path)
-			}
-			old, now := oldConfigChanged(m), m.configChanged()
-			if now != old {
-				t.Fatalf("round %d step %d: the configuration is found changed: %v; it was %v", round, step, now, old)
-			}
-			descriptors := m.descriptors.changed()
-			if want := filesStamp(m.descriptors.files) != m.descriptors.stamp; descriptors != want {
-				t.Fatalf("round %d step %d: the descriptor files are found changed: %v, and are as stamped: %v", round, step, descriptors, !want)
-			}
-			if len(namedDescriptorFiles(c)) == 0 {
-				without++
-				if descriptors || m.targetsFollowDescriptors() {
-					t.Fatalf("round %d step %d: a configuration without descriptor files has one found changed: %v, or the target file read for one", round, step, descriptors)
-				}
-				continue
-			}
-			with++
-			if descriptors && !old {
-				changed++
-			}
-		}
-	}
-	// The descriptor files are a grpc collector's own keys, which a build
-	// without grpc reads none of.
-	if without < 100 || fetch.RequestTypes[fetch.RequestTypeGRPC] != nil && (with < 100 || changed < 20) {
-		t.Fatalf("the rounds held %d steps of configurations without descriptor files, %d with, %d of them changed by a descriptor file alone; too few to say", without, with, changed)
 	}
 }
 

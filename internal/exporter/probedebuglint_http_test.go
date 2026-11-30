@@ -45,7 +45,7 @@ func lintOther() model.Collector {
 // and the section says which.
 func TestADebugProbeReportsTheMetricLint(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target := servedTarget(t, "application/json", lintBody)
+	target := testutil.Serving(t, "application/json", lintBody)
 	query := "collector=app&target=" + url.QueryEscape(target.URL)
 
 	server := modeServer(t, lintCollector(), lintOther())

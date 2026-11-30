@@ -45,8 +45,8 @@ func problemsOf(t *testing.T, document string) []string {
 }
 
 // Two rules of a collector that are the same rule give every series twice,
-// and every scrape then fails with `duplicate metric series "up"`
-// (TestTheSameRuleTwiceMakesEverySeriesTwice): the configuration's mistake,
+// and every scrape then fails with `duplicate metric series "up"`: the
+// configuration's mistake,
 // told for ever as a scrape's. The load refuses them, naming both rules by
 // their places among the collector's, counted from 1, and the metric, and
 // saying to take one out or tell them apart by a label. A key written "" is

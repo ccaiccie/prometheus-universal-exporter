@@ -24,7 +24,7 @@ const familiesTargetBody = "# TYPE build info\n# HELP build Build information.\n
 // without units, as before. An info renamed by a rule to a name without
 // _info, and a family a rule scales, are written as gauges, without a unit.
 func TestATargetsInfoStateSetAndUnitsThroughAProbe(t *testing.T) {
-	target := servedTarget(t, openMetricsContentType, familiesTargetBody)
+	target := testutil.Serving(t, openMetricsContentType, familiesTargetBody)
 	changed := passthrough("changed", "", "")
 	scale := 1000.0
 	changed.Metrics = []model.MetricRule{{Name: "build", Expression: "^build_info$"}, {Name: "wait_ms_total", Expression: "^wait_seconds_total$", Scale: &scale}, {Expression: "^mode$"}}
@@ -72,7 +72,7 @@ func TestAnInfoOrAStateSetFallsBackToAGauge(t *testing.T) {
 	gauge := func(name string, value float64, kind *model.OpenMetricsFamily, labels map[string]string) model.Metric {
 		return model.Metric{Name: name, Type: model.GaugeMetricType, Value: value, Labels: labels, OpenMetrics: kind}
 	}
-	got := string(appendOpenMetrics(nil, &model.MetricSet{Metrics: []model.Metric{
+	got := string(appendOpenMetrics(&model.MetricSet{Metrics: []model.Metric{
 		gauge("a_info", 2, info, nil),
 		gauge("b_info", 1, info, nil), gauge("b", 5, nil, nil),
 		gauge("c_info", 1, info, nil),

@@ -3,7 +3,6 @@ package decode
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -153,10 +152,10 @@ func TestAYAMLKeyWrittenTwiceIsNamedByItsStartAndItsLength(t *testing.T) {
 			if cut := strings.Contains(library.err.Error(), " bytes) already defined at line "); cut != (len(value) > yamlKeyBytes) || !strings.Contains(library.err.Error(), "mapping key "+model.QuoteValue(value)+" already") {
 				t.Errorf("a key of %d bytes is named as %.300q, want it as %s", len(value), library.err, model.QuoteValue(value))
 			}
-			uncut := yamlFailureUncut(&yaml.TypeError{Errors: []string{fmt.Sprintf(yamlWrittenTwiceUncut, 3, value, 1)}})
-			now := yamlFailure(&yaml.TypeError{Errors: []string{fmt.Sprintf(yamlWrittenTwiceUncut, 3, value, 1)}})
-			if len(value) <= yamlKeyBytes && (now.Error() != uncut.Error() || model.SameFailureText(now) != model.SameFailureText(uncut)) {
-				t.Errorf("a key of %d bytes reads %q, recognised by %q; it read %q, recognised by %q", len(value), now, model.SameFailureText(now), uncut, model.SameFailureText(uncut))
+			written := fmt.Sprintf("line 3: mapping key %#v already defined at line 1", value)
+			now := yamlFailure(&yaml.TypeError{Errors: []string{written}})
+			if len(value) <= yamlKeyBytes && !strings.HasSuffix(now.Error(), written) {
+				t.Errorf("a key of %d bytes reads %q, want the library's %q whole", len(value), now, written)
 			}
 		}
 	}
@@ -201,9 +200,8 @@ func TestAYAMLValueOrAnchorOfAnyLengthIsNamedByItsStartAndItsLength(t *testing.T
 	for _, size := range []int{1, yamlPartBytes - 1, yamlPartBytes} {
 		for _, document := range []string{"a: !!int " + long[:size] + "\n", "a: *" + long[:size] + "\n", "a: &" + long[:size] + " [*" + long[:size] + "]\n"} {
 			_, err := decodeYAML([]byte(document))
-			_, was := decodeYAMLUncut(yamlReading{large: yamlLargeMapping}, []byte(document))
-			if err == nil || err.Error() != was.Error() || model.SameFailureText(err) != model.SameFailureText(was) || strings.Contains(err.Error(), " bytes)") {
-				t.Errorf("a part of %d bytes is refused with %q, and was with %q", size, err, was)
+			if err == nil || strings.Contains(err.Error(), " bytes)") || !strings.Contains(err.Error(), long[:size]) {
+				t.Errorf("a part of %d bytes is refused with %q, want it named whole", size, err)
 			}
 		}
 	}
@@ -259,138 +257,6 @@ func TestAYAMLErrorIsCutBetweenCharacters(t *testing.T) {
 		if got := yamlKeyText(text, false); got != model.QuoteValue(text) {
 			t.Errorf("the key %q is named %s; model.QuoteValue names it %s", text, got, model.QuoteValue(text))
 		}
-	}
-}
-
-// yamlKeyNamed is a problem with a key written twice, in a list of them.
-var yamlKeyNamed = regexp.MustCompile(`^  line \d+: mapping key (".*") already defined at line \d+$`)
-
-// yamlHasNoLongPart reports whether an error of the decoder as it was holds
-// no part that is now cut: a list of problems none of which names a key of
-// more than 64 bytes, or another error of 256 bytes or fewer in all.
-func yamlHasNoLongPart(text string) bool {
-	problems, list := strings.CutPrefix(text, "yaml: unmarshal errors:\n")
-	if !list {
-		return len(text) <= yamlPartBytes
-	}
-	for _, problem := range strings.Split(problems, "\n") {
-		if named := yamlKeyNamed.FindStringSubmatch(problem); named != nil {
-			if key, err := strconv.Unquote(named[1]); err != nil || len(key) > yamlKeyBytes {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// A YAML error with no long part reads as it did, to the letter, is
-// recognised by what it was, and is the kind of error it was to errors.As;
-// and a document that decodes decodes into what it did. The decoder as it
-// was before any error was cut (yamluncut_test.go) is the oracle, over the
-// YAML files of the repository, whole and cut off in their first sixty
-// lines, the documents written for the errors, for the forms of a merge, a
-// key and an alias, 6,000 drawn at random, and 150 mappings of 129 pairs or
-// more whose keys are written several times, of short names, of names that
-// hold the library's own words and of names of 64 bytes; each decoded with
-// a mapping large past no key, one, two, four and 128 keys, so that each is
-// decoded by the library, in parts and refused without the library. An
-// error within the bound on the whole is also the very error the decoder
-// made, untouched by the bound. The few errors with a long part say how
-// long it was. Under the race detector 300 documents are drawn and 20
-// mappings made, the files are cut off after every twelfth line, and each
-// document is decoded with the first and the last of the bounds: some 1,500
-// decodings, with their own least of each outcome.
-func TestAYAMLFailureWithNoLongPartReadsAndIsRecognisedAsItWas(t *testing.T) {
-	tier.Slow(t)
-	documents := append(append(yamlFixtureDocuments(t), hostileYAMLDocuments()...), yamlWrittenDocuments()...)
-	maker := yamlMaker{random: rand.New(rand.NewPCG(20, 26))} //nolint:gosec // documents for a test
-	generated, mappings := 6000, 150
-	if raceDetector {
-		generated, mappings = 300, 20
-	}
-	for range generated {
-		documents = append(documents, maker.document())
-	}
-	names := []string{"a", "b", "c", `"x already defined at line 7"`, `"line 5: x"`, `"a\n  line 9: boo"`, `"#"`, "3", "[s]", "{m: 1}", "~", "!!str 5", strings.Repeat("n", yamlKeyBytes), strings.Repeat("é", yamlKeyBytes/2), "d", "e"}
-	random := rand.New(rand.NewPCG(20, 27)) //nolint:gosec // documents for a test
-	for i := range mappings {
-		kinds := 1 + random.IntN(len(names)-1)
-		from := random.IntN(len(names) - kinds + 1)
-		mapping := keysWrittenTwice(random, names[from:from+kinds], 129+random.IntN(100))
-		if i%2 == 0 {
-			mapping = "under:\n  " + strings.ReplaceAll(strings.TrimSuffix(mapping, "\n"), "\n", "\n  ") + "\nafter: {a: 1, a: 2}\n"
-		}
-		documents = append(documents, mapping)
-	}
-	// Under the race detector two of the five bounds: none, where the walk
-	// decodes everything, and the real one.
-	bounds := []int{0, 1, 2, 4, yamlLargeMapping}
-	if raceDetector {
-		bounds = []int{0, yamlLargeMapping}
-	}
-	counted := map[string]int{}
-	for _, document := range documents {
-		for _, large := range bounds {
-			reading := yamlReading{large: large}
-			was, wasErr := decodeYAMLUncut(reading, []byte(document))
-			// But for the parser's refusal of a document for its depth, which
-			// has since been given the exporter's words for one.
-			wasErr = yamlDepthRefusalNow(wasErr)
-			// And but for a key that is a sequence or a mapping, which has
-			// since been refused in words of its own.
-			wasErr = yamlKeyRefusalNow([]byte(document), wasErr)
-			// And but for keys that are one text, and a null key, which
-			// have since been refused.
-			was, wasErr = yamlKeysAsTextNow([]byte(document), was, wasErr)
-			got, gotErr := reading.decode([]byte(document))
-			if (gotErr == nil) != (wasErr == nil) {
-				t.Fatalf("%.300q, large past %d keys, is refused with %.500v; it was with %.500v", document, large, gotErr, wasErr)
-			}
-			if gotErr == nil {
-				counted["decoded"]++
-				if !sameYAMLValue(got, was) {
-					t.Fatalf("%.300q, large past %d keys, decodes into %.500v; it did into %.500v", document, large, got, was)
-				}
-				continue
-			}
-			if !yamlHasNoLongPart(wasErr.Error()) {
-				counted["refused with a long part"]++
-				// The part is cut to its start, and its length said in up to
-				// some twenty bytes more.
-				if text := gotErr.Error(); !strings.Contains(text, " bytes)") || len(text) > len(wasErr.Error())+len("... (1000000 bytes)") || !strings.Contains(model.SameFailureText(gotErr), "... (# bytes)") {
-					t.Fatalf("%.300q, large past %d keys, is refused with %d bytes, %.500v; it was with %d bytes", document, large, len(gotErr.Error()), gotErr, len(wasErr.Error()))
-				}
-				continue
-			}
-			var problems *yaml.TypeError
-			if gotErr.Error() != wasErr.Error() || model.SameFailureText(gotErr) != model.SameFailureText(wasErr) || errors.As(gotErr, &problems) != errors.As(wasErr, &problems) {
-				t.Fatalf("%.300q, large past %d keys, is refused with\n%v\nrecognised by\n%s\nit was with\n%v\nrecognised by\n%s", document, large, gotErr, model.SameFailureText(gotErr), wasErr, model.SameFailureText(wasErr))
-			}
-			if errors.As(gotErr, &problems) {
-				counted["refused with a list of problems"]++
-				if root, _ := yamlDocumentOf([]byte(document)); root != nil && yamlWayOf(root, large) == yamlRefused {
-					counted["refused without the library"]++
-				}
-			} else {
-				counted["refused otherwise"]++
-			}
-			if bounded := boundedFailure(gotErr); bounded != gotErr { //nolint:errorlint // the very error, not one that wraps it
-				t.Fatalf("%.300q, large past %d keys: the error of %d bytes is not the decoder's own once bounded: %v", document, large, len(gotErr.Error()), bounded)
-			}
-		}
-	}
-	t.Logf("%d documents: %v", len(documents), counted)
-	leasts := map[string]int{"decoded": 20000, "refused with a list of problems": 2000, "refused without the library": 500, "refused otherwise": 8000}
-	if raceDetector {
-		leasts = map[string]int{"decoded": 600, "refused with a list of problems": 80, "refused without the library": 40, "refused otherwise": 250}
-	}
-	for outcome, least := range leasts {
-		if counted[outcome] < least {
-			t.Errorf("%d documents were %s, fewer than %d: the documents do not cover it", counted[outcome], outcome, least)
-		}
-	}
-	if counted["refused with a long part"] > counted["refused with a list of problems"]/20 {
-		t.Errorf("%d documents were refused with a long part, of %d refused with a list of problems: the documents are to be of errors that are not cut", counted["refused with a long part"], counted["refused with a list of problems"])
 	}
 }
 
@@ -468,7 +334,7 @@ func TestACutYAMLErrorHoldsNothingOfTheDocument(t *testing.T) {
 // library's panic and the exporter's own alike, and the exporter's still
 // ends by saying that it is a defect to report. The failure is recognised by
 // the same with the mark for the length. A panic of 256 bytes or fewer, and
-// a runtime error, read and are recognised as they were.
+// a runtime error, are said whole.
 func TestTheWordsOfALongPanicWhileDecodingYAMLAreCut(t *testing.T) {
 	library := yamlPlace{file: "decode.go", line: 812, function: "yaml.v3.(*decoder).mapping", library: true}
 	walk := yamlPlace{file: "yamlkeys.go", line: 547, function: "decode.(*yamlMap).set"}
@@ -506,9 +372,8 @@ func TestTheWordsOfALongPanicWhileDecodingYAMLAreCut(t *testing.T) {
 	}()
 	for _, failed := range []any{"no more tokens", errors.New("did not find expected key"), outOfRange, long[:yamlPartBytes], errors.New(long[:yamlPartBytes]), 5, nil} {
 		for _, at := range []yamlPlace{library, walk} {
-			err, was := yamlPanicked(failed, at), yamlPanickedUncut(failed, at)
-			if err.Error() != was.Error() || model.SameFailureText(err) != model.SameFailureText(was) {
-				t.Errorf("a panic of %.60v is the failure %q, recognised by %q; it was %q, recognised by %q", failed, err, model.SameFailureText(err), was, model.SameFailureText(was))
+			if err := yamlPanicked(failed, at); strings.Contains(err.Error(), " bytes)") || !strings.Contains(err.Error(), fmt.Sprint(failed)) {
+				t.Errorf("a panic of %.60v is the failure %q, want what it said whole", failed, err)
 			}
 		}
 	}

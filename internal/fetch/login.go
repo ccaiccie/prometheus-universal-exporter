@@ -130,11 +130,11 @@ var loginKindKeys = map[string][]string{
 // itself, which endpoint_params may not set.
 var oauth2OwnParams = []string{"grant_type", "scope", "client_id", "client_secret", "refresh_token"}
 
-// validateLogin checks a login block when the configuration, or the static
-// target file, loads. It writes nothing into l, which may be a static
-// target's in force (CheckTargetRequest). where names the block, such as
-// "request.login".
-func validateLogin(l *model.LoginConfig, allowedSchemes []string, where string, order []string) error {
+// validateLogin checks a login block, request.login, when the
+// configuration, or the static target file, loads. It writes nothing into l,
+// which may be a static target's in force (CheckTargetRequest).
+func validateLogin(l *model.LoginConfig, allowedSchemes []string, order []string) error {
+	const where = "request.login"
 	// Of several keys refused, the first in the file is named.
 	order = loginKeyOrder(order)
 	if !slices.Contains(model.LoginTypes, l.Type) {
@@ -403,7 +403,7 @@ func validateCollectorLogin(x *model.Collector) error {
 	if l == nil {
 		return nil
 	}
-	if err := validateLogin(l, x.Request.AllowedSchemes, "request.login", x.Request.Order); err != nil {
+	if err := validateLogin(l, x.Request.AllowedSchemes, x.Request.Order); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
 	r := &x.Request
@@ -420,7 +420,7 @@ func checkTargetLogin(c *model.Collector, t *model.StaticTarget) error {
 	if l == nil {
 		return nil
 	}
-	if err := validateLogin(l, c.Request.AllowedSchemes, "request.login", t.Request.Order); err != nil {
+	if err := validateLogin(l, c.Request.AllowedSchemes, t.Request.Order); err != nil {
 		return err
 	}
 	r := &t.Request

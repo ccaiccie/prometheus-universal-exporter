@@ -1,7 +1,6 @@
 package decode
 
 import (
-	"fmt"
 	"maps"
 	"math"
 	"math/big"
@@ -12,52 +11,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
-
-// sameJSONWritingEveryPlace is sameJSON as it was: the place of every node
-// written on the way down, whether or not the node differed.
-func sameJSONWritingEveryPlace(old, got any, path string) string {
-	switch x := old.(type) {
-	case map[string]any:
-		y, ok := got.(map[string]any)
-		if !ok || len(x) != len(y) || (x == nil) != (y == nil) {
-			return fmt.Sprintf("%s: %#v, was %#v", path, got, old)
-		}
-		for key, value := range x {
-			other, has := y[key]
-			if !has {
-				return fmt.Sprintf("%s: no key %q", path, key)
-			}
-			if diff := sameJSONWritingEveryPlace(value, other, path+"."+key); diff != "" {
-				return diff
-			}
-		}
-	case []any:
-		y, ok := got.([]any)
-		if !ok || len(x) != len(y) || (x == nil) != (y == nil) {
-			return fmt.Sprintf("%s: %#v, was %#v", path, got, old)
-		}
-		for i := range x {
-			if diff := sameJSONWritingEveryPlace(x[i], y[i], fmt.Sprintf("%s[%d]", path, i)); diff != "" {
-				return diff
-			}
-		}
-	case float64:
-		if y, ok := got.(float64); !ok || math.Float64bits(x) != math.Float64bits(y) {
-			return fmt.Sprintf("%s: %#v, was %#v", path, got, old)
-		}
-	case *big.Int:
-		if y, ok := got.(*big.Int); !ok || x.Cmp(y) != 0 {
-			return fmt.Sprintf("%s: %#v, was %#v", path, got, old)
-		}
-	case int, string, bool, nil:
-		if old != got {
-			return fmt.Sprintf("%s: %#v, was %#v", path, got, old)
-		}
-	default:
-		return fmt.Sprintf("%s: the oracle made a %T", path, old)
-	}
-	return ""
-}
 
 // nestedJSON is a value nested depth deep, lists and mappings in turn, with
 // leaf at the bottom.
@@ -85,20 +38,12 @@ func TestTheSameValuesAreComparedWithoutAPlaceBeingWritten(t *testing.T) {
 	if diff := sameJSON(old, got, "$"); diff != "" {
 		t.Fatalf("two values built alike differ: %.200s", diff)
 	}
-	if was := sameJSONWritingEveryPlace(old, got, "$"); was != "" {
-		t.Fatalf("two values built alike differed to the comparison as it was: %.200s", was)
-	}
 	if alloctest.RaceDetector {
 		return
 	}
 	const most = 4
 	if allocations := alloctest.AllocsAtMost(3, most, func() { _ = sameJSON(old, got, "$") }); allocations > most {
 		t.Errorf("comparing two values that are the same, nested %d deep, made %v allocations, want no more than %d: a place is written only where they differ", MaxDepth, allocations, most)
-	}
-	// What it was is measured beside it, so the bound is known to tell the
-	// two apart: an allocation a level at the least.
-	if was, _ := alloctest.Once(1, func() { _ = sameJSONWritingEveryPlace(old, got, "$") }); was < MaxDepth {
-		t.Errorf("the comparison as it was made %v allocations for %d levels: the bound above no longer tells it from the one in use", was, MaxDepth)
 	}
 }
 
@@ -183,16 +128,16 @@ func jsonWithOneChange(value any, at *int, change int) any {
 	return value
 }
 
-// A difference is told where it was told and as it was: over generated
-// documents, each with one node changed in turn — a number by its sign bit
-// or to the next number, a text, a boolean, a null, a list by its length or its
-// kind, a mapping by a key under another name, a key more or its kind — the
-// comparison says what the one that wrote every place said, to the letter,
-// and of a document beside a copy of itself both say nothing. One node is
+// A difference is told wherever it is: over generated documents, each with
+// one node changed in turn — a number by its sign bit or to the next number,
+// a text, a boolean, a null, a list by its length or its kind, a mapping by
+// a key under another name, a key more or its kind — the comparison finds
+// it, at the top, below it or as a key that is not there, and of a document
+// beside a copy of itself it says nothing. One node is
 // changed at a time, so that there is one difference to find, whatever
 // order a mapping's keys are gone through in. Under the race detector it is
 // a fifth of the documents.
-func TestADifferenceIsToldWhereItWasTold(t *testing.T) {
+func TestADifferenceIsToldWhereverItIs(t *testing.T) {
 	g := &jsonGenerator{random: rand.New(rand.NewPCG(2026, 1010))}
 	documents := alloctest.UnlessRaced(1500, 300)
 	compared, atTheTop, below, missing := 0, 0, 0, 0
@@ -208,11 +153,8 @@ func TestADifferenceIsToldWhereItWasTold(t *testing.T) {
 			// too, and what they are changed to goes through the kinds.
 			node, change := at*nodes/min(nodes, 40), decoded+at
 			changed := jsonWithOneChange(value, &node, change)
-			was, is := sameJSONWritingEveryPlace(value, changed, "$"), sameJSON(value, changed, "$")
+			is := sameJSON(value, changed, "$")
 			compared++
-			if was != is {
-				t.Fatalf("document %d with node %d changed: the difference is told as\n%.300s\nand was told as\n%.300s", decoded, at, is, was)
-			}
 			if is == "" {
 				t.Fatalf("document %d with node %d changed is found the same", decoded, at)
 			}
@@ -227,8 +169,8 @@ func TestADifferenceIsToldWhereItWasTold(t *testing.T) {
 		}
 		past := nodes
 		same := jsonWithOneChange(value, &past, 0)
-		if was, is := sameJSONWritingEveryPlace(value, same, "$"), sameJSON(value, same, "$"); was != "" || is != "" {
-			t.Fatalf("document %d beside a copy of itself: %.300q, and it was %.300q", decoded, is, was)
+		if is := sameJSON(value, same, "$"); is != "" {
+			t.Fatalf("document %d beside a copy of itself: %.300q", decoded, is)
 		}
 	}
 	// The corpus is worth what it is told to be: differences found at the

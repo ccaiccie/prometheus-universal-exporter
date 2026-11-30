@@ -20,7 +20,7 @@ import (
 // discovery has found it.
 func TestADiscoveredStaticTargetIsScraped(t *testing.T) {
 	tier.Slow(t)
-	target := servedTarget(t, "", "value=7\n")
+	target := testutil.Serving(t, "", "value=7\n")
 	u, _ := url.Parse(target.URL)
 	_, port, _ := net.SplitHostPort(u.Host)
 	stub := testutil.NewDNSStub(t, testutil.DNSA("node.test", "127.0.0.1"))

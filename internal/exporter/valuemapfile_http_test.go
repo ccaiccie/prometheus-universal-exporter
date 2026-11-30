@@ -24,7 +24,7 @@ func TestAProbeMapsValuesByAFile(t *testing.T) {
 	dir := t.TempDir()
 	states := testutil.WriteIn(t, dir, "states.yaml", "up: 1\ndown: 0\n\"*\": -1\n")
 	sites := testutil.WriteIn(t, dir, "sites.yaml", "fra1: Frankfurt\nams2: Amsterdam\n")
-	target := servedTarget(t, "application/json", `[{"site":"fra1","state":"up"},{"site":"ams2","state":"down"},{"site":"sof1","state":"rebooting"}]`)
+	target := testutil.Serving(t, "application/json", `[{"site":"fra1","state":"up"},{"site":"ams2","state":"down"},{"site":"sof1","state":"rebooting"}]`)
 	server := labelServer(t, `collectors:
   - name: devices
     request: {type: http}

@@ -20,7 +20,7 @@ import (
 func TestAProbeRefusesAHistogramGivenAnLeOfItsOwn(t *testing.T) {
 	testutil.CaptureLogs(t)
 	const exposition = "# TYPE h histogram\nh_bucket{le=\"1\"} 5\nh_bucket{le=\"+Inf\"} 7\nh_sum 3\nh_count 7\n# TYPE s summary\ns{quantile=\"0.5\"} 2\ns_sum 4\ns_count 2\n# TYPE g gauge\ng 1\n"
-	target := servedTarget(t, "text/plain; version=0.0.4", exposition)
+	target := testutil.Serving(t, "text/plain; version=0.0.4", exposition)
 
 	rule := passthrough("rule", "", "")
 	rule.Metrics = []model.MetricRule{{Name: "h", Labels: []model.LabelRule{{Name: "le", Value: "own"}}}}

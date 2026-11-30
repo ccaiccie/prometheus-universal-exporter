@@ -14,7 +14,7 @@ import (
 // Output that still is not valid UTF-8 is repaired, counted and logged, and
 // the scrape still parses.
 func TestInvalidUTF8IsReplacedNotFatal(t *testing.T) {
-	target := servedTarget(t, "text/plain; charset=utf-8", "v=1 caf\xe9\n")
+	target := testutil.Serving(t, "text/plain; charset=utf-8", "v=1 caf\xe9\n")
 	server := verboseServer(t, false, regexCollector("broken"))
 	logs := testutil.CaptureLogs(t)
 	server.logger = slog.Default()

@@ -28,7 +28,7 @@ import (
 // kilobyte the answer and the log are held to.
 func TestAYAMLKeyOfAnySizeFailsTheProbeInAShortError(t *testing.T) {
 	testutil.CaptureLogs(t)
-	target, document := changingTarget(t, "application/yaml", "")
+	target, document := testutil.ChangingTarget(t, "application/yaml", "")
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", yamlFailureCollectors))
 	if err != nil {
 		t.Fatal(err)
