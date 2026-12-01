@@ -48,6 +48,20 @@ func takeSeries(ctx context.Context) error {
 	return nil
 }
 
+// addSeries adds to out what a metric rule read of one value and its labels:
+// an observation of the rule's histogram, or a series of the rule's own,
+// counted against the scrape's limit (takeSeries).
+func addSeries(ctx context.Context, out *model.MetricSet, rule *model.MetricRule, value float64, labels map[string]string) error {
+	if rule.Histogram != nil {
+		return observeValue(ctx, out, rule, value, labels)
+	}
+	if err := takeSeries(ctx); err != nil {
+		return err
+	}
+	out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})
+	return nil
+}
+
 // takeSeriesN counts n more series at once, as takeSeries does one.
 func takeSeriesN(ctx context.Context, n int) error {
 	budget, ok := ctx.Value(seriesBudgetKey{}).(*seriesBudget)

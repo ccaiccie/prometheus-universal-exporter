@@ -156,14 +156,7 @@ func regexSeries(ctx context.Context, out *model.MetricSet, text string, match [
 	if missing := missingRequiredLabel(rule, labels); missing != nil {
 		return ruleError(ctx, c, rule, missing)
 	}
-	if rule.Histogram != nil {
-		return observeValue(ctx, out, &rule, n, labels)
-	}
-	if err := takeSeries(ctx); err != nil {
-		return err
-	}
-	out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: n, Labels: labels})
-	return nil
+	return addSeries(ctx, out, &rule, n, labels)
 }
 
 func captureIndex(value string, names []string) int {
