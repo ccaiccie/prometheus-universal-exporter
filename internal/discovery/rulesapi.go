@@ -211,7 +211,7 @@ type RuleSet interface {
 	// holds the endpoints an exclusive rule of a file evaluated before
 	// took, by observer and key, and gets those of this one's. A trace,
 	// when not nil, is told what its rule made of its endpoint, when the
-	// set has the rule.
+	// set has the rule and no set evaluated before told it.
 	Evaluate(endpoints map[string][]Endpoint, host Host, claimed map[string]bool, trace *Trace) *Evaluation
 }
 

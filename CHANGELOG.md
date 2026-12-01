@@ -35,9 +35,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   with `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the
   pods, ports, Services or nodes of a cluster, the records of DNS names or
   the targets of `file_sd` and `http_sd`, and a `discovered_targets` entry
-  or a probe job that names them is a rule, which makes a target of each
-  endpoint it matches by `match`, a jq `when` or the pods' and Services'
-  annotations, its fields filled into the target, labels and parameters.
+  or a probe job with `observers`, `match`, `when` or `from_annotations` is
+  a rule, which makes a target of each endpoint of its observers it matches
+  by `match`, a jq `when` or the pods' and Services' annotations, its
+  fields filled into the target, labels and parameters.
   With the target allocator only the leader asks the observers and every
   instance makes the same targets; `shard_key: endpoint` keeps a pod's
   ports on one replica, and `weight_template` reads a target's weight. The

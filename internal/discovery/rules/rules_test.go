@@ -443,6 +443,15 @@ func TestExplainSaysWhy(t *testing.T) {
 	if set.Evaluate(endpoints, host{}, map[string]bool{}, nope); nope.Known {
 		t.Error("an unknown rule is explained")
 	}
+	// A trace a set evaluated before told stays: the static target file's
+	// rule of a name is explained before a probe job of the same name.
+	probe := mustRead(t, `[{name: x, observers: [files], match: {labels.team: b}, collector: web}]`, options(true))
+	tr := &discovery.Trace{Rule: "x", Key: "b:2"}
+	set.Evaluate(endpoints, host{}, map[string]bool{}, tr)
+	probe.Evaluate(endpoints, host{}, map[string]bool{}, tr)
+	if text := strings.Join(tr.Lines, "\n"); !strings.Contains(text, "does not match it") || strings.Contains(text, "makes the target") {
+		t.Errorf("a later set's rule of the name took the trace: %v", tr.Lines)
+	}
 }
 
 // A rule is checked at load as the target it makes of a sample endpoint of

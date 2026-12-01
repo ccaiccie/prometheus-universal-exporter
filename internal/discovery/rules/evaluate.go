@@ -55,7 +55,7 @@ func (t *tracer) say(format string, args ...any) {
 }
 
 func (s *ruleSet) Evaluate(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool, trace *discovery.Trace) *discovery.Evaluation {
-	if trace == nil || !slices.Contains(s.Names(), trace.Rule) {
+	if trace == nil || trace.Known || !slices.Contains(s.Names(), trace.Rule) {
 		return s.evaluate(endpoints, host, claimed, nil)
 	}
 	t := &tracer{rule: trace.Rule, key: trace.Key}
