@@ -7,8 +7,6 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
-	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -115,21 +113,12 @@ collectors:
         metric(name="amqp_up", type="gauge", value=1, labels={"version": data["version"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=broker&param_site=lab&target="+addr, nil)
-	want := `amqp_queue_consumers{queue="orders"} 3` + "\n" + `amqp_queue_exists{queue="gone"} 0` + "\n" + `amqp_queue_exists{queue="orders"} 1` + "\n" + `amqp_queue_messages{queue="orders",site="lab"} 42`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=broker&param_site=lab&target=http://broker.example.com", nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target that is no broker: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="broker",http_method="DECLARE-PASSIVE",url="amqp://` + addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=brokerpy&target="+addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `amqp_up{version="4.0.2"} 1` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=broker&param_site=lab&target=" + addr,
+		series:    `amqp_queue_consumers{queue="orders"} 3` + "\n" + `amqp_queue_exists{queue="gone"} 0` + "\n" + `amqp_queue_exists{queue="orders"} 1` + "\n" + `amqp_queue_messages{queue="orders",site="lab"} 42`,
+		refused:   "/probe?collector=broker&param_site=lab&target=http://broker.example.com",
+		refusedAs: "a target that is no broker",
+		scrape:    `http_exporter_scrapes_total{collector="broker",http_method="DECLARE-PASSIVE",url="amqp://` + addr + `"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=brokerpy&target="+addr, `amqp_up{version="4.0.2"} 1`)
 }

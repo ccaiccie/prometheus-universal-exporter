@@ -3,8 +3,6 @@
 package exporter
 
 import (
-	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
@@ -83,25 +81,16 @@ collectors:
         metric(name="kafka_topics", type="gauge", value=len(data["topics"]), labels={"cluster": data["cluster_id"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=kafka&param_cluster=main&target="+addr, nil)
-	want := `kafka_brokers{cluster="main"} 2` + "\n" +
-		`kafka_consumergroup_lag{consumergroup="billing",topic="orders"} 7` + "\n" +
-		`kafka_consumergroup_members{consumergroup="billing"} 3` + "\n" +
-		`kafka_topic_partitions{topic="orders"} 2` + "\n" +
-		`kafka_topic_under_replicated_partitions{topic="orders"} 1`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=kafka&param_cluster=main&target=http://kafka.example.com", nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target that is no broker: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="kafka",http_method="METADATA",url="kafka://` + addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=kafkapy&target="+addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `kafka_topics{cluster="stand-in-cluster"} 1` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query: "/probe?collector=kafka&param_cluster=main&target=" + addr,
+		series: `kafka_brokers{cluster="main"} 2` + "\n" +
+			`kafka_consumergroup_lag{consumergroup="billing",topic="orders"} 7` + "\n" +
+			`kafka_consumergroup_members{consumergroup="billing"} 3` + "\n" +
+			`kafka_topic_partitions{topic="orders"} 2` + "\n" +
+			`kafka_topic_under_replicated_partitions{topic="orders"} 1`,
+		refused:   "/probe?collector=kafka&param_cluster=main&target=http://kafka.example.com",
+		refusedAs: "a target that is no broker",
+		scrape:    `http_exporter_scrapes_total{collector="kafka",http_method="METADATA",url="kafka://` + addr + `"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=kafkapy&target="+addr, `kafka_topics{cluster="stand-in-cluster"} 1`)
 }

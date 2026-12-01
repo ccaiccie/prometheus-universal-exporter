@@ -125,32 +125,22 @@ collectors:
           - name: search
             expression: .name
 `)
-	recorder := probeOnce(t, server, "/probe?collector=mail&param_box=Gone&target="+stub.Addr, nil)
-	want := `imap_mailbox_found{mailbox="Gone"} 0` + "\n" + `imap_mailbox_found{mailbox="INBOX"} 1` + "\n" + `imap_mailbox_messages{asked="Gone",mailbox="INBOX"} 12`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=mail&param_box=Gone&target=smtp://"+stub.Addr, nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target of another scheme: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="mail",http_method="STATUS",url="imap://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=mail&param_box=Gone&target=" + stub.Addr,
+		series:    `imap_mailbox_found{mailbox="Gone"} 0` + "\n" + `imap_mailbox_found{mailbox="INBOX"} 1` + "\n" + `imap_mailbox_messages{asked="Gone",mailbox="INBOX"} 12`,
+		refused:   "/probe?collector=mail&param_box=Gone&target=smtp://" + stub.Addr,
+		refusedAs: "a target of another scheme",
+		scrape:    `http_exporter_scrapes_total{collector="mail",http_method="STATUS",url="imap://` + stub.Addr + `"} 1`,
+	})
 	// request.counts, read from the configuration, are the matches of each
 	// search, a probe's value within its quotes.
-	recorder = probeOnce(t, server, "/probe?collector=mailcounts&param_sender=billing@example.com&target="+stub.Addr, nil)
-	want = `imap_messages_matching{mailbox="INBOX",search="waiting"} 3` + "\n" + `imap_messages_matching{mailbox="Support",search="billing"} 1` + "\n" + `imap_oldest_matching_timestamp_seconds{search="waiting"} 1.794083415e+09`
+	recorder := probeOnce(t, server, "/probe?collector=mailcounts&param_sender=billing@example.com&target="+stub.Addr, nil)
+	want := `imap_messages_matching{mailbox="INBOX",search="waiting"} 3` + "\n" + `imap_messages_matching{mailbox="Support",search="billing"} 1` + "\n" + `imap_oldest_matching_timestamp_seconds{search="waiting"} 1.794083415e+09`
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
 		t.Errorf("counts: %d %v\n%s", recorder.Code, got, recorder.Body)
 	}
 	if recorder := probeOnce(t, server, "/probe?collector=mailcounts&param_sender=a%22+ALL+%22&target="+stub.Addr, nil); recorder.Code == http.StatusOK {
 		t.Errorf("a value that ends the search's quotes: %d %s", recorder.Code, recorder.Body)
 	}
-	// A python transform reads the document as data.
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=mailpy&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `imap_mailbox_unseen{mailbox="INBOX"} 3` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkPythonProbe(t, server, "/probe?collector=mailpy&target="+stub.Addr, `imap_mailbox_unseen{mailbox="INBOX"} 3`)
 }

@@ -6,8 +6,6 @@ import (
 	"crypto/md5"
 	"encoding/binary"
 	"net"
-	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -85,21 +83,12 @@ collectors:
         metric(name="radius_alive", type="gauge", value=1 if data["accepted"] else 0, labels={"mode": data["mode"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=login&param_site=hq&target="+addr, nil)
-	want := `radius_login_accepted{reply="access-accept",site="hq"} 1` + "\n" + `radius_session_timeout_seconds 3600`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=login&param_site=hq&target=radius://"+addr, nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target with a scheme: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="login",http_method="ACCESS-REQUEST",url="radius://` + addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=alive&target="+addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `radius_alive{mode="status-server"} 1` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=login&param_site=hq&target=" + addr,
+		series:    `radius_login_accepted{reply="access-accept",site="hq"} 1` + "\n" + `radius_session_timeout_seconds 3600`,
+		refused:   "/probe?collector=login&param_site=hq&target=radius://" + addr,
+		refusedAs: "a target with a scheme",
+		scrape:    `http_exporter_scrapes_total{collector="login",http_method="ACCESS-REQUEST",url="radius://` + addr + `"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=alive&target="+addr, `radius_alive{mode="status-server"} 1`)
 }

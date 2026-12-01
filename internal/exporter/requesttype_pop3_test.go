@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"fmt"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -94,21 +93,12 @@ collectors:
         metric(name="pop3_mailbox_messages", type="gauge", value=data["messages"], labels={"tls": data["tls"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=mail&param_box=orders&target="+stub.Addr, nil)
-	want := `pop3_mailbox_largest_bytes 98765` + "\n" + `pop3_mailbox_messages{asked="orders",auth="plain"} 12` + "\n" + `pop3_mailbox_size_bytes 123456`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=mail&param_box=orders&target=imap://"+stub.Addr, nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target of another scheme: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="mail",http_method="STAT",url="pop3://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=mailpy&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `pop3_mailbox_messages{tls="false"} 12` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=mail&param_box=orders&target=" + stub.Addr,
+		series:    `pop3_mailbox_largest_bytes 98765` + "\n" + `pop3_mailbox_messages{asked="orders",auth="plain"} 12` + "\n" + `pop3_mailbox_size_bytes 123456`,
+		refused:   "/probe?collector=mail&param_box=orders&target=imap://" + stub.Addr,
+		refusedAs: "a target of another scheme",
+		scrape:    `http_exporter_scrapes_total{collector="mail",http_method="STAT",url="pop3://` + stub.Addr + `"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=mailpy&target="+stub.Addr, `pop3_mailbox_messages{tls="false"} 12`)
 }

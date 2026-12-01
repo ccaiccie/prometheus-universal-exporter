@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -94,21 +93,13 @@ collectors:
         metric(name="queue_depth_doubled", type="gauge", value=data["depth"] * 2)
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=drop&param_site=berlin&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `queue_depth{site="berlin"} 12` {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=drop&path=../etc/passwd&target="+stub.Addr, nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a path outside the root: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="drop",http_method="RETR",url="ftp://` + stub.Addr + `/exports/{{param_site}}/queue.json"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=drop&param_site=berlin&target=" + stub.Addr,
+		series:    `queue_depth{site="berlin"} 12`,
+		refused:   "/probe?collector=drop&path=../etc/passwd&target=" + stub.Addr,
+		refusedAs: "a path outside the root",
+		scrape:    `http_exporter_scrapes_total{collector="drop",http_method="RETR",url="ftp://` + stub.Addr + `/exports/{{param_site}}/queue.json"} 1`,
+	})
 	// A python transform reads the file, decoded, as data.
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=droppy&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != "queue_depth_doubled 24" {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkPythonProbe(t, server, "/probe?collector=droppy&target="+stub.Addr, "queue_depth_doubled 24")
 }

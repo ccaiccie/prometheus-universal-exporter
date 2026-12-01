@@ -77,25 +77,16 @@ collectors:
         metric(name="sip_status_code", type="gauge", value=data["status_code"], labels={"reason": data["reason"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=pbx&param_site=lab&target="+up, nil)
-	want := `sip_methods_allowed 2` + "\n" + `sip_status_code 200` + "\n" + `sip_up{server="stand-in/1.0",site="lab"} 1`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	recorder = probeOnce(t, server, "/probe?collector=pbx&param_site=lab&target="+missing, nil)
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=pbx&param_site=lab&target=" + up,
+		series:    `sip_methods_allowed 2` + "\n" + `sip_status_code 200` + "\n" + `sip_up{server="stand-in/1.0",site="lab"} 1`,
+		refused:   "/probe?collector=pbx&param_site=lab&target=sip:pbx.example.com",
+		refusedAs: "a target that is no server",
+		scrape:    `http_exporter_scrapes_total{collector="pbx",http_method="OPTIONS",url="sip://` + up + `"} 1`,
+	})
+	recorder := probeOnce(t, server, "/probe?collector=pbx&param_site=lab&target="+missing, nil)
 	if got := strings.Join(seriesLines(recorder.Body.String()), "\n"); recorder.Code != http.StatusOK || !strings.Contains(got, "sip_status_code 404") || !strings.Contains(got, `sip_up{server="stand-in/1.0",site="lab"} 0`) {
 		t.Errorf("a 404: %d %v", recorder.Code, got)
 	}
-	if recorder := probeOnce(t, server, "/probe?collector=pbx&param_site=lab&target=sip:pbx.example.com", nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target that is no server: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="pbx",http_method="OPTIONS",url="sip://` + up + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=pbxpy&target="+missing, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `sip_status_code{reason="Not Found"} 404` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkPythonProbe(t, server, "/probe?collector=pbxpy&target="+missing, `sip_status_code{reason="Not Found"} 404`)
 }
