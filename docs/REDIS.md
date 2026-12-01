@@ -74,7 +74,7 @@ collectors:
 | `commands` | none | Read-only commands whose replies the document holds besides: see [Commands](#commands). |
 | `tls` | none | Speak TLS, verifying the server: see [TLS](#tls). |
 | `max_response_bytes` | `10MiB` | The most bytes of the server's replies to one scrape's commands, together: see [Limits](#limits). |
-| `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the connection. |
+| `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
 No other request key applies, and setting one is a startup error. No
 password is written in the configuration: there is no `password` key. The
@@ -97,7 +97,7 @@ and the cloud metadata service is refused without them, as for `http`.
 `rediss://`, or a `tls` block, makes the scrape speak TLS, the server's
 certificate verified against the system's roots and `tls.ca_file`, for the
 name `tls.server_name` or else the target's host. The block is
-[the one `http` takes](REQUESTS.md#tls): `cert_file` and `key_file` present a
+[the one `http` takes](REQUESTS-PAGINATION.md#tls): `cert_file` and `key_file` present a
 client certificate, to a server started with `tls-auth-clients yes`, and
 `insecure_skip_verify` skips the verification. A bare `host:port` with a
 `tls` block speaks TLS, and a `tls` block, even an empty one, counts:
@@ -244,7 +244,7 @@ as one bulk string, exactly as written, so a key with a blank or a quote in
 it needs no escaping, and YAML's numbers, as in `[ZCOUNT, q, 0, 100]`, are
 sent as the text that they are written as. An argument may hold
 `{{param_name}}` placeholders, filled from the probe's `param_<name>`
-parameters, as a path's are ([Path parameters](REQUESTS.md#path-parameters)),
+parameters, as a path's are ([Path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters)),
 with any value. The command's name and subcommand may not hold
 placeholders.
 
@@ -488,7 +488,7 @@ a scrape is labelled `url="redis://host:port/db"` (`rediss://` over TLS) and:
   kind instead, with `STRLEN`, `TYPE` or `OBJECT ENCODING`.
 - **One connection per scrape.** No connection is kept between scrapes, so
   each costs a TCP handshake, a TLS one with TLS: see [One connection
-  per scrape](REQUESTS.md#one-connection-per-scrape) for why.
+  per scrape](REQUESTS-RETRIES.md#one-connection-per-scrape) for why.
 - **No `CONFIG GET`, `CLIENT LIST` or `LATENCY`.** What they show beyond
   `INFO` holds secrets or other clients' addresses.
 

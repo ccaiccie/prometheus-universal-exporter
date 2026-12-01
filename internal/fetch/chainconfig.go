@@ -488,12 +488,12 @@ func chainKeyRules() map[string]map[string]any {
 			prefix + ".*.secret":   {"description": "The value is shown as *** wherever the exporter shows it: the debug report and the workflow diagram, a step's URL and headers, an error and a span."},
 		}
 	}
-	rules := extract("extract", "http, with request.then: the values read from the first request's answer, by name, at most 16, each from exactly one of regex, json, form, header and cookie. A step sends one as {{chain.<name>}}. See docs/REQUESTS.md#chained-requests.")
+	rules := extract("extract", "http, with request.then: the values read from the first request's answer, by name, at most 16, each from exactly one of regex, json, form, header and cookie. A step sends one as {{chain.<name>}}. See docs/REQUESTS-PAGINATION.md#chained-requests.")
 	for key, rule := range extract("then[].extract", "The values read from the step's answer, as request.extract reads them.") {
 		rules[key] = rule
 	}
 	steps := map[string]map[string]any{
-		"then":           {"minItems": 1, "maxItems": model.MaxChainSteps, "description": "http: 1 to 12 more requests to the same target, made in order after the collector's own, each able to send values read from the answers before it. Every request goes to the target's origin, redirects included. Not with request.pagination, cache.revalidate or request.redirect_trusted_hosts. See docs/REQUESTS.md#chained-requests."},
+		"then":           {"minItems": 1, "maxItems": model.MaxChainSteps, "description": "http: 1 to 12 more requests to the same target, made in order after the collector's own, each able to send values read from the answers before it. Every request goes to the target's origin, redirects included. Not with request.pagination, cache.revalidate or request.redirect_trusted_hosts. See docs/REQUESTS-PAGINATION.md#chained-requests."},
 		"then[]":         {"required": []string{"name"}, "allOf": []any{map[string]any{"not": map[string]any{"required": []string{"path", "url"}}}, map[string]any{"not": map[string]any{"anyOf": []any{map[string]any{"required": []string{"body", "form"}}, map[string]any{"required": []string{"body", "json"}}, map[string]any{"required": []string{"form", "json"}}}}}, map[string]any{"if": map[string]any{"not": map[string]any{"required": []string{"for_each"}}}, "then": map[string]any{"not": map[string]any{"anyOf": oneOf("concurrency", "max_items", "on_item_error")}}}}},
 		"then[].name":    {"pattern": model.ChainStepNamePattern, "not": map[string]any{"const": model.ChainFirst}, "description": "The step's name: lower-case letters, digits and _, unique in the collector, and not first, the collector's own request. It names the step in errors, metrics and the answer document."},
 		"then[].method":  {"enum": SchemaOptionalEnum(chainMethodSpellings()), "description": "GET, HEAD, POST, PUT or PATCH. GET when left out, or POST when the step has a body."},

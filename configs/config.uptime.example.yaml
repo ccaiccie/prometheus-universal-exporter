@@ -4,7 +4,7 @@
 # answers whether it is up, its status, how long each phase of the request
 # took, its certificate's expiry and the redirects it followed. What each
 # series means, the Prometheus job and how the series map to
-# blackbox_exporter's: docs/REQUESTS.md, "Uptime probes".
+# blackbox_exporter's: docs/REQUESTS-RETRIES.md, "Uptime probes".
 collectors:
   - name: site
     # A probe that fails — a name that does not resolve, a refused

@@ -80,7 +80,7 @@ transform:
 A probe that omits a parameter without a default is answered `400` before
 the target is contacted. A value filled with nothing (an empty default the
 probe does not replace) means the label is left out, as `""` does. The rules
-are in [In label values](REQUESTS.md#in-label-values).
+are in [In label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 A `prometheus` transform that passes metrics through without `metrics` rules
 can also select and rename them: `include` and `exclude` are patterns a
@@ -406,21 +406,21 @@ item is simply absent on that series.
 - `$status` and `$headers`: the response's HTTP status, and its headers by
   lower-case name, for a target whose status or headers say something the
   body does not (see
-  [Accepting other statuses](REQUESTS.md#accepting-other-statuses)).
+  [Accepting other statuses](REQUESTS-RETRIES.md#accepting-other-statuses)).
 - `$timings`, `$tls`, `$url`, `$redirects`, `$http_version` and
   `$remote_ip` describe an `http` or `graphite` collector's request. They
   give how long the phases of the request took, the TLS connection it was
   sent on, where its redirects led, how many redirects there were, the
   version of HTTP that the answer came in, and the address that its
   connection was made to. Each is `null` for other types (see
-  [Timings, TLS and the final URL](REQUESTS.md#timings-tls-and-the-final-url)).
-- `$params`: the [probe's parameters](REQUESTS.md#in-expressions) by name.
+  [Timings, TLS and the final URL](REQUESTS-RETRIES.md#timings-tls-and-the-final-url)).
+- `$params`: the [probe's parameters](REQUESTS-PATH-PARAMETERS.md#in-expressions) by name.
 - `$scrape_time` and `$last_success`: when the scrape began, and when the
   last successful scrape of the same target and parameters began, in seconds
   since the epoch. `$last_success` is `null` while there is none
   ([What a script has](PYTHON.md#what-a-script-has)), so
   `$scrape_time - $last_success` is how long ago that was.
-- `$steps`: each request of an `http` collector's [chain](REQUESTS.md#chained-requests),
+- `$steps`: each request of an `http` collector's [chain](REQUESTS-PAGINATION.md#chained-requests),
   by step name, `null` without one (see [Steps of a chain](#steps-of-a-chain)).
 
 ### Steps of a chain
@@ -644,7 +644,7 @@ in `…`, which counts towards the limit.
   [repaired](DECODERS.md#character-encodings) first, so a value cut to the limit stays
   within it.
 - A static label whose value a
-  [probe's parameter](REQUESTS.md#in-label-values) fills is measured as the
+  [probe's parameter](REQUESTS-PATH-PARAMETERS.md#in-label-values) fills is measured as the
   filled text and, with `truncate: true`, cut as that text.
 
 **Python scripts.** A `python` script's labels are cut the same way when a
@@ -858,7 +858,7 @@ weather report, its METAR, from the text file the US National Weather Service
 keeps for every station in the world (`LBSF 030900Z 12004KT 9999 FEW043
 BKN100 14/08 Q1021 NOSIG`), with the `text` decoder and one regex per metric.
 
-- The station is a [path parameter](REQUESTS.md#path-parameters),
+- The station is a [path parameter](REQUESTS-PATH-PARAMETERS.md#path-parameters),
   `{{param_station:LBSF}}`.
 - Every regex except one starts at the report's line, with the station's
   code in a group that a `station` label reads and the number further along
@@ -1550,7 +1550,7 @@ parse_quantity cannot read "1K" as a quantity: write a number and a Kubernetes s
 
 The helpers are gojq functions that the exporter adds, named so that none
 hides a builtin of jq or gojq. They are available in every jq expression the
-exporter evaluates, including those of [pagination](REQUESTS.md#pagination)
+exporter evaluates, including those of [pagination](REQUESTS-PAGINATION.md#pagination)
 and [logins](AUTHENTICATION.md#logging-in-to-a-target).
 
 ## Programs written for jq

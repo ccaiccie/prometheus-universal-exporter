@@ -60,7 +60,7 @@ The probe's `target` is the server, `host:port`:
 | `bearer_token`, `bearer_token_file`, `basic_auth`, `basic_auth_file` | — | Sent as the `authorization` metadata. See [Authentication](#authentication). |
 | `forward_authorization`, `forward_headers` | off | The probe's `Authorization` and listed headers, forwarded as metadata. |
 | `retry` | none | `attempts`, `backoff`, and `codes`, the status codes retried: `[UNAVAILABLE]` when left out. See [Errors and retries](#errors-and-retries). |
-| `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks the calls may and may not reach, checked for the server and each connection; see [Restricting targets](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks the calls may and may not reach, checked for the server and each connection; see [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets). |
 | `max_response_bytes` | the collector's limit | The largest answer accepted: the message as it arrives, and the JSON it becomes, which writing every zero value can make many times larger (see [The answer](#the-answer)). With `reflection`, also the most bytes of files a reflection question takes, never less than 10 MiB. |
 
 `path`, `query`, `headers`, `body`, `method`, `follow_redirects`,
@@ -87,7 +87,7 @@ A target is `host:port`, `dns:///host:port`, `grpc://host:port` or
 - The host is written as an `http` target's is: an address, or a name in
   ASCII, with an internationalised name in its `xn--` form. A target with
   any other character is refused with `403` before a connection is made
-  ([Restricting targets](REQUESTS.md#restricting-targets)).
+  ([Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets)).
 - The host is always a server's name or address, looked up over DNS, never
   one of grpc-go's own target schemes: `unix-abstract:8443` and
   `passthrough:8443` are the hosts `unix-abstract` and `passthrough`, both
@@ -501,7 +501,7 @@ A debug probe's trace shows the call's outcome as `grpc OK, 2 messages`.
 ## Placeholders
 
 The message may hold
-[`{{param_<name>}}` placeholders](REQUESTS.md#in-the-body-headers-and-query),
+[`{{param_<name>}}` placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query),
 filled from the probe's `param_<name>` or from the default after the colon.
 The body's filters apply to the JSON they land in: `|json` for a string,
 which quotes and escapes it, `|number` for a number, checked to be one, and
@@ -513,7 +513,7 @@ and are refused.
 - `rpc` takes none: one collector calls one method.
 - The collector's fixed label values, `transform.labels` and a rule's
   static `value` take placeholders as for any request type, written as given
-  ([In label values](REQUESTS.md#in-label-values)). The `message` probe
+  ([In label values](REQUESTS-PATH-PARAMETERS.md#in-label-values)). The `message` probe
   parameter, which replaces the message, leaves a parameter that a label
   names in use.
 

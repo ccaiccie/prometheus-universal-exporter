@@ -14,7 +14,7 @@ var specSectionHeading = regexp.MustCompile(`(?m)^#+\s+(\d+(?:\.\d+)*[a-z]?)[\s.
 // up to the next numbered heading.
 func specSections(t *testing.T, page string) map[string]string {
 	t.Helper()
-	text := read(t, page)
+	text := docText(t, page)
 	sections := map[string]string{}
 	matches := specSectionHeading.FindAllStringSubmatchIndex(text, -1)
 	for i, m := range matches {
@@ -47,7 +47,7 @@ func TestTheSpecificationsNumbersNameOneSectionEach(t *testing.T) {
 		if !shared {
 			continue
 		}
-		if !strings.Contains(text, "SPECIFICATION-CHART.md") || !strings.Contains(chartText, "SPECIFICATION-EXPORTER.md") {
+		if !strings.Contains(text, "SPECIFICATION-CHART") || !strings.Contains(chartText, "SPECIFICATION-EXPORTER") {
 			t.Errorf("§ %s is a section of both specifications, and is to be one section split in two, each half linking the other's document", number)
 		}
 	}
@@ -55,7 +55,7 @@ func TestTheSpecificationsNumbersNameOneSectionEach(t *testing.T) {
 	for page, own := range sections {
 		// From the first numbered section on: the opening note names the
 		// other document's numbers as examples.
-		text := read(t, page)
+		text := docText(t, page)
 		first := specSectionHeading.FindStringIndex(text)
 		flat := strings.Join(strings.Fields(text[first[0]:]), " ")
 		for _, m := range citation.FindAllStringSubmatchIndex(flat, -1) {

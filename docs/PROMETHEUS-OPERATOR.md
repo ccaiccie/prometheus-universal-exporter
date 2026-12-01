@@ -67,7 +67,7 @@ monitors:
 
 ## Probes
 
-An uptime check, of the [Uptime probes](REQUESTS.md#uptime-probes) collector, names its sites rather than discovering Services or pods: the Prometheus Operator's `Probe` kind declares them, as it does for blackbox_exporter. The chart's `probes` entries render one each, its prober the exporter's Service at `/probe`:
+An uptime check, of the [Uptime probes](REQUESTS-RETRIES.md#uptime-probes) collector, names its sites rather than discovering Services or pods: the Prometheus Operator's `Probe` kind declares them, as it does for blackbox_exporter. The chart's `probes` entries render one each, its prober the exporter's Service at `/probe`:
 
 ```yaml
 probes:

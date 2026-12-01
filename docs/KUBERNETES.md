@@ -93,7 +93,7 @@ A `kubernetes` collector lists what its configuration names and takes no
 whoever can reach `/probe` cannot have the exporter list anything its service
 account may read beyond what the configuration names; a probe takes only
 `timeout` and the `param_<name>` parameters of the collector's
-[label values](REQUESTS.md#in-label-values). One collector is one listing,
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values). One collector is one listing,
 of the namespaces it names, all of them at once, four at a time.
 
 ## The API server
@@ -165,7 +165,7 @@ byte as spans under the request's own
 each request even though the namespaces are listed at the same time.
 
 The request goes through the proxy the environment names, as every request
-of the exporter does ([Proxies](REQUESTS.md#proxies)). Where the pod has
+of the exporter does ([Proxies](REQUESTS-CONNECTIONS.md#proxies)). Where the pod has
 `HTTPS_PROXY` set, put the API server in `NO_PROXY`: `kubernetes.default.svc`
 and the address of `KUBERNETES_SERVICE_HOST`; and for a collector of the
 kubelets asked directly, the nodes' addresses, such as their CIDR.

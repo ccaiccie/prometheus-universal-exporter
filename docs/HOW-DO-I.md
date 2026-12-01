@@ -16,8 +16,8 @@ that covers it, usually with an example to copy. New here? Start with
 | Turn a status text such as `"healthy"` into a number | [Turning a status into metrics](METRICS.md#turning-a-status-into-metrics) and [Mapping text to values](METRICS.md#mapping-text-to-values-and-scaling-them) |
 | Use a date or a time as the value | [Reading a date or a time as the value](METRICS.md#reading-a-date-or-a-time-as-the-value) |
 | Do something no expression can | [Python](PYTHON.md) |
-| Read a paged API | [Pagination](REQUESTS.md#pagination) |
-| Send a value from one answer in a second request, or ask for each entry of a list | [Chained requests](REQUESTS.md#chained-requests) |
+| Read a paged API | [Pagination](REQUESTS-PAGINATION.md#pagination) |
+| Send a value from one answer in a second request, or ask for each entry of a list | [Chained requests](REQUESTS-PAGINATION.md#chained-requests) |
 | Read a file on this host | [Local files](LOCALFILE.md) |
 | Read a file on another host | [Files over SSH](SSHFILE.md) |
 | Run a command on another host and read its output | [Commands over SSH](SSHEXEC.md) |
@@ -52,7 +52,7 @@ that covers it, usually with an example to copy. New here? Start with
 
 | I want to… | Read |
 | --- | --- |
-| Check that a website is up, as blackbox_exporter does | [Uptime probes](REQUESTS.md#uptime-probes) |
+| Check that a website is up, as blackbox_exporter does | [Uptime probes](REQUESTS-RETRIES.md#uptime-probes) |
 | Check a TLS certificate's expiry | [TLS certificates](TLSCERT.md) |
 | Check that a port is open | [Checking that a port is open](TCP.md#checking-that-a-port-is-open) |
 | Ping a host | [Ping over ICMP](ICMP.md) |
@@ -66,20 +66,20 @@ that covers it, usually with an example to copy. New here? Start with
 
 | I want to… | Read |
 | --- | --- |
-| Use one collector for many tenants, places or IDs | [Path parameters](REQUESTS.md#path-parameters) |
-| Put today's or yesterday's date in a request | [Dates and times](REQUESTS.md#dates-and-times) |
-| Ask only for what happened since the last scrape | [Since the last success](REQUESTS.md#since-the-last-success) |
+| Use one collector for many tenants, places or IDs | [Path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters) |
+| Put today's or yesterday's date in a request | [Dates and times](REQUESTS-PATH-PARAMETERS.md#dates-and-times) |
+| Ask only for what happened since the last scrape | [Since the last success](REQUESTS-PATH-PARAMETERS.md#since-the-last-success) |
 | Send a username and password, or a token from a file | [Reaching the target](AUTHENTICATION.md#reaching-the-target) |
 | Read a password or a token from Vault, Google Secret Manager or AWS Secrets Manager, not from a file | [Secret stores](AUTHENTICATION.md#secret-stores) |
 | Log in with a JSON request for a token | [A JSON login](AUTHENTICATION.md#a-json-login) |
 | Log in with OAuth 2.0 | [OAuth 2.0 client credentials](AUTHENTICATION.md#oauth-20-client-credentials) and [A user's refresh token](AUTHENTICATION.md#a-users-refresh-token) |
 | Log in to a site that needs several requests | [A login of several steps](AUTHENTICATION.md#a-login-of-several-steps) |
-| Use a client certificate or my own CA | [TLS](REQUESTS.md#tls) |
-| Go through a proxy | [Proxies](REQUESTS.md#proxies) |
-| Retry, or take a status other than 2xx | [Retries](REQUESTS.md#retries) and [Accepting other statuses](REQUESTS.md#accepting-other-statuses) |
-| Stay under an API's rate limit | [Rate limiting](REQUESTS.md#rate-limiting) and [Response caching](RUNNING.md#response-caching) |
+| Use a client certificate or my own CA | [TLS](REQUESTS-PAGINATION.md#tls) |
+| Go through a proxy | [Proxies](REQUESTS-CONNECTIONS.md#proxies) |
+| Retry, or take a status other than 2xx | [Retries](REQUESTS-RETRIES.md#retries) and [Accepting other statuses](REQUESTS-RETRIES.md#accepting-other-statuses) |
+| Stay under an API's rate limit | [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting) and [Response caching](RUNNING.md#response-caching) |
 | Keep serving the last good result while a source is down | [Serving the last good result](RUNNING.md#serving-the-last-good-result-when-the-target-fails) |
-| Stop the exporter reaching hosts it should not | [Restricting targets](REQUESTS.md#restricting-targets) |
+| Stop the exporter reaching hosts it should not | [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets) |
 
 ## Run it
 

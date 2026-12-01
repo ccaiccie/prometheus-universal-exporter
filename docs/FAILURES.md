@@ -116,7 +116,7 @@ answer:
   - the proxy that a request went through, with everything that a
     connection to it, or a SOCKS proxy's handshake, failed with;
   - the name server that a lookup asked;
-  - the path of the [Unix socket](REQUESTS.md#over-a-unix-socket) that a
+  - the path of the [Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket) that a
     request went to.
 
   The address that the connection went to stays, because the caller named
@@ -199,7 +199,7 @@ The log has the error, as always, and so do a
 request type. The three series carry none of the collector's labels
 (`transform.labels` and `metrics_prefix` apply to the collector's own
 series); Prometheus adds the target's.
-[Uptime probes](REQUESTS.md#uptime-probes) combines the key with the rest
+[Uptime probes](REQUESTS-RETRIES.md#uptime-probes) combines the key with the rest
 of an uptime check of HTTP sites.
 
 How `report_failures` interacts with other settings:
@@ -316,13 +316,13 @@ checked. `enabled` defaults to true.
 **What counts as a failed scrape.** A failed scrape is one whose fetch
 failed: the connection was refused or reset, it timed out, TLS failed, the
 target answered a status the collector does not
-[accept](REQUESTS.md#accepting-other-statuses), or the request type's own
+[accept](REQUESTS-RETRIES.md#accepting-other-statuses), or the request type's own
 fetch failed, such as a file that is not there or a query a database
 refused. A target that answered something the decoder or the transform could
 not read is up, and counts as a success.
 
 These scrapes count as neither, because they say nothing about the target:
-one that [`allowed_targets` or `denied_targets`](REQUESTS.md#restricting-targets)
+one that [`allowed_targets` or `denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets)
 refused, one that `max_concurrent_probes` or `--probe.max-concurrent` turned
 away before it started, and one cancelled because every probe waiting for it
 went away.

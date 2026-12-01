@@ -265,10 +265,10 @@ For example, a collector with `path: /api/{{param_tenant}}/status` scraped by a
 monitor with `params: {param_tenant: [acme]}` requests `/api/acme/status`. A
 placeholder can have a default after a colon, `{{param_tenant:acme}}`. A
 placeholder with no default that the monitor does not supply fails the scrape
-with `400`. See [Target requests](../../docs/REQUESTS.md#path-parameters). A
+with `400`. See [Target requests](../../docs/REQUESTS-PATH-PARAMETERS.md#path-parameters). A
 collector's label can take the same parameter, `transform: {labels: {tenant:
 "{{param_tenant}}"}}`, so each monitor's series carry the value it sends
-([In label values](../../docs/REQUESTS.md#in-label-values)).
+([In label values](../../docs/REQUESTS-PATH-PARAMETERS.md#in-label-values)).
 
 A [`graphite`](../../docs/GRAPHITE.md) collector is monitored the same way. The
 monitor selects the Graphite Service, whose address becomes the `target`. Its
@@ -1377,7 +1377,7 @@ staticTargets:
 
 `env` and `envFrom` take the ordinary Kubernetes forms and are useful on their own; `expandEnv` does nothing without them. Expansion is off by default. Only `${NAME}` is substituted, never `$NAME`, but a configuration with regexes, jq expressions or Python pre-scripts contains dollar signs that are not references, so expansion should be a deliberate choice. A reference to a variable that is not set stops the exporter at startup and names the variable, instead of becoming an empty string. A missing Secret key is then a clear failure rather than a collector silently scraping the wrong thing.
 
-Behind an egress proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` the same way. Target requests and OTLP exports use them; no configuration key does. See [Proxies](../../docs/REQUESTS.md#proxies). Keep the cluster's own names in `NO_PROXY` so that in-cluster targets and the OpenTelemetry Collector are reached directly:
+Behind an egress proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` the same way. Target requests and OTLP exports use them; no configuration key does. See [Proxies](../../docs/REQUESTS-CONNECTIONS.md#proxies). Keep the cluster's own names in `NO_PROXY` so that in-cluster targets and the OpenTelemetry Collector are reached directly:
 
 ```yaml
 env:
@@ -1586,7 +1586,7 @@ fails to start.
 
 An uptime check of HTTP and HTTPS sites, which is what blackbox_exporter's
 `http` prober does, takes one collector
-([Uptime probes](../../docs/REQUESTS.md#uptime-probes)). The sites to check
+([Uptime probes](../../docs/REQUESTS-RETRIES.md#uptime-probes)). The sites to check
 are listed in a Prometheus Operator `Probe`, as they are for
 blackbox_exporter. Each `probes` entry renders one `Probe` named
 `<release>-prometheus-universal-exporter-<name>`. Its prober is the

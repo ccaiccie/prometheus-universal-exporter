@@ -64,11 +64,11 @@ changes. `cache.ttl` keeps one answer for every scrape within it
 | `whois_server` | — | The WHOIS server asked, `host` or `host:port`, port 43 when it names none (see [The server asked](#the-server-asked)). |
 | `query_prefix` | — | Text written before the domain in the question, at most 64 characters, for a server that wants more than the name: `"-T dn,ace "` for DENIC (`.de`). |
 | `max_response_bytes` | `10MiB` | The most bytes of one answer. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on each WHOIS server a question goes to, not on the domain. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on each WHOIS server a question goes to, not on the domain. |
 
 No other request key applies, and setting one is a startup error. A probe
 takes `timeout` and `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values).
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,

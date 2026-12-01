@@ -430,7 +430,7 @@ The collector reads one of three responses:
   exactly as `/probe?debug=true` fetches it, through a configured collector:
   the one chosen, or the one the playground was copied from. The fetch uses
   that collector's request block,
-  [`allowed_targets` and `denied_targets`](REQUESTS.md#restricting-targets),
+  [`allowed_targets` and `denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets),
   credentials, `accept_status` and
   [`max_concurrent_probes`](RUNNING.md#limiting-concurrent-probes), and the probe
   parameters entered on the page.
@@ -781,7 +781,7 @@ A name that the configuration does not have is answered `404` with `error`.
 - the collector: `collector` (the YAML) or `configured` (a name);
 - the response, as one of:
   - `body` with `content_type`, `status` and `headers`, and for a
-    [chain](REQUESTS.md#chained-requests) `steps`: the answer pasted for
+    [chain](REQUESTS-PAGINATION.md#chained-requests) `steps`: the answer pasted for
     each step after the first, a JSON body by step name, a fan-out step's
     used for every item;
   - `target` with `params` and, for `collector`, `request_from`: the
@@ -940,7 +940,7 @@ The report lists:
   redirects, with its headers and how it ended.
   - A redirect is listed with the headers it was sent. A redirect to a host
     that is neither the request's origin nor in
-    [`redirect_trusted_hosts`](REQUESTS.md#what-a-followed-redirect-carries)
+    [`redirect_trusted_hosts`](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries)
     also has a line that names the headers it was not sent: `not sent:
     Authorization, X-Api-Key — the redirect leads to a host that is not the
     origin the request was made to and is not in
@@ -951,19 +951,19 @@ The report lists:
   - For an `http` or `graphite` request that is retried, the list ends with
     how: `Retries: up to 2, 1s apart, on a failed connection and on an
     answer of 404, 408, 425, 429, 5xx that is not accepted.`, from the
-    collector's [`retry`](REQUESTS.md#retries) or the static target's.
-  - Under [`retry.retry_after`](REQUESTS.md#waiting-as-retry-after-asks) the
+    collector's [`retry`](REQUESTS-RETRIES.md#retries) or the static target's.
+  - Under [`retry.retry_after`](REQUESTS-RETRIES.md#waiting-as-retry-after-asks) the
     line adds that the `Retry-After` of such an answer replaces the backoff.
     Each retried request has a line with the wait taken and why, `then
     waited 3s, as Retry-After asked`, or with why it was not retried: `not
     retried: its Retry-After asks for 2m0s, longer than the 9.2s left of the
     probe's time`.
   - A request that waited for its turn under
-    [`request.rate_limit`](REQUESTS.md#rate-limiting) has a line with how
+    [`request.rate_limit`](REQUESTS-PAGINATION.md#rate-limiting) has a line with how
     long and why: `sent after waiting 500ms for its turn under the rate
     limit of 2 requests per second for http://legacy.example:80`. So has one
     that waited under an entry of
-    [`rate_limits`](REQUESTS.md#rate-limits-per-host): `sent after waiting
+    [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host): `sent after waiting
     200ms for its turn under the rate limit of 5 requests per second of
     rate_limits entry "billing_api" for api.billing.example`.
 - **Response:** the status, the headers (the first 100, each value by its
@@ -1082,7 +1082,7 @@ A debug probe always goes to the target and leaves nothing behind:
   scrape, `static target debug report served`), on stderr only: the
   [log export](OTLP.md#the-exporters-own-log) does not take it.
 - **Limits.** The target's
-  [`allowed_targets` and `denied_targets`](REQUESTS.md#restricting-targets),
+  [`allowed_targets` and `denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets),
   [`max_concurrent_probes` and `--probe.max-concurrent`](RUNNING.md#limiting-concurrent-probes)
   and [the probe's deadline](RUNNING.md#probe-deadlines) apply as they do to any
   probe.
@@ -1192,7 +1192,7 @@ The `config` entry's `details` also list:
   - `retry.statuses` as `retry_statuses`, including `[]`;
   - `retry.retry_after` as `retry_after: true`;
   - a `pagination` with its defaults, including `max_pages: 10`;
-  - a [chain](REQUESTS.md#chained-requests) as `chain`: its `answer`, and
+  - a [chain](REQUESTS-PAGINATION.md#chained-requests) as `chain`: its `answer`, and
     each request in order, the first included, with its `name`, `method`,
     `path` or `url`, a fan-out's `for_each`, `concurrency`, `max_items`
     and `on_item_error`, a step's `forwarded_headers` when it sets it, and
@@ -1215,7 +1215,7 @@ The `config` entry's `details` also list:
   names none and therefore follows `HTTP_PROXY`, `HTTPS_PROXY` and
   `NO_PROXY`. The files of `proxy_basic_auth_file` are shown, never their
   content, and never what the environment names, which may hold a password
-  ([A collector's own proxy](REQUESTS.md#a-collectors-own-proxy)).
+  ([A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)).
 
 **Files read at a scrape.** The dry run also reads the files that an
 [`sshfile`](SSHFILE.md#a-collector) collector, and a static target of one,

@@ -65,14 +65,14 @@ collectors:
 | `from_uri` | `sip:prometheus-universal-exporter@` and the target's host | Who the request says is asking, its `From`. With an account, `username` is the user in the default. |
 | `user_agent` | `prometheus-universal-exporter` | The request's `User-Agent`, at most 128 bytes. |
 | `username`, `password_file` | — | The account a Digest challenge is answered with (see [Authentication](#authentication)); both or neither. The file is read at each scrape. |
-| `tls` | — | With `sip_transport: tls`, how the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | With `sip_transport: tls`, how the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | `10MiB` | The most bytes of a response's body. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the address the request is sent to. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the request is sent to. |
 
 No other request key applies, and setting one is a startup error. The URIs
 and the account take no placeholder. A probe takes `timeout` and
 `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values).
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,

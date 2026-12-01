@@ -43,7 +43,7 @@ metrics:
 
 - **jq and yq** rules read `null` as the document, with `$status` and
   `$headers` available as for any decoder ([Accepting other
-  statuses](REQUESTS.md#accepting-other-statuses)). A rule that reads the
+  statuses](REQUESTS-RETRIES.md#accepting-other-statuses)). A rule that reads the
   document, such as `.x`, reads `null` and is a missing value.
 - **Python**: a script's `data` is `None`, and `response.body` and
   `response.text` are the body as the target sent it, unconverted.
@@ -1049,7 +1049,7 @@ every metric of a collector, use
 A `value` may contain `{{param_<name>}}` placeholders, which the probe's
 parameters fill as they fill the request's: `value: "api-{{param_tenant}}"`
 is `api-acme` on the series of a probe with `&param_tenant=acme`. See
-[In label values](REQUESTS.md#in-label-values) for the rules.
+[In label values](REQUESTS-PATH-PARAMETERS.md#in-label-values) for the rules.
 
 Label expressions use the same transform-specific language as the metric
 expression. For CSV, each row produces a metric, and `expression: server`

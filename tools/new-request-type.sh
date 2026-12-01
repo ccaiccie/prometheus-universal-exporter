@@ -136,7 +136,7 @@ need Makefile "^	tags=\"\$\$(sh tools/request-type-tags.sh '' '' [a-z0-9,]*)\""
 need .github/workflows/ci.yml '^  request-types:$'
 need README.md '^- \[.*\](docs/[A-Z0-9]*\.md) — the `[a-z0-9]*` request type'
 need docs/CONFIGURATION.md '^- \[[A-Z0-9]*\.md\]([A-Z0-9]*\.md) — the .*`[a-z0-9]*` request type'
-need docs/SPECIFICATION-EXPORTER.md ', with `localfile` and `grpc` above'
+need docs/SPECIFICATION-EXPORTER-PROJECT.md ', with `localfile` and `grpc` above'
 need docs/SPECIFICATION-EXPORTER.md '^#### The other request types$'
 need docs/SPECIFICATION-EXPORTER.md '^- \[`[a-z0-9]*`\]([A-Z0-9]*\.md#specification)$'
 need test/repository/readmesources_test.go '^var readmeSourceNames = '
@@ -555,7 +555,8 @@ EOF
 
 # --- the lists of the types -------------------------------------------------
 
-# Spec § 5.1's list of the types' specifications, sorted.
+# Spec § 5.1's list of the types' specifications, sorted, which ends
+# docs/SPECIFICATION-EXPORTER.md, the parts after it in files of their own.
 rewrite docs/SPECIFICATION-EXPORTER.md awk -v item="- [\`${name}\`](${NAME}.md#specification)" '
 	$0 == "#### The other request types" { inSection = 1 }
 	inSection && /^- \[`[a-z0-9]+`\]\([A-Z0-9]+\.md#specification\)$/ {
@@ -565,6 +566,7 @@ rewrite docs/SPECIFICATION-EXPORTER.md awk -v item="- [\`${name}\`](${NAME}.md#s
 	inList && !placed { print item; placed = 1 }
 	inList { inList = 0; inSection = 0 }
 	{ print }
+	END { if (inList && !placed) print item }
 '
 
 # The types of the tree, this one among them, and the opt-in ones, sorted:
@@ -741,7 +743,7 @@ add_after_last docs/CONFIGURATION.md "$relatedGroup" "$relatedLine"
 # when the list has no opt-in type, and an opt-in type last, the first after
 # ", and the opt-in" and the others after it; when the list is written
 # otherwise, at its end with a TODO.
-rewrite docs/SPECIFICATION-EXPORTER.md awk -v name="$name" -v NAME="$NAME" -v optin="$optin" '
+rewrite docs/SPECIFICATION-EXPORTER-PROJECT.md awk -v name="$name" -v NAME="$NAME" -v optin="$optin" '
 	{ lines[NR] = $0 }
 	END {
 		end = ", with `localfile` and `grpc` above"

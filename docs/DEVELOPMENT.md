@@ -94,6 +94,15 @@ that it changes:
   The sections above it are what a user reads of the type, and it holds the
   rules, so that a change to a type is a change to one page.
 
+The two specifications and [`REQUESTS.md`](REQUESTS.md) are kept in parts,
+a file each for a range of their sections, `<PAGE>-<PART>.md`, which the
+first file lists in order; the section numbers stay as they were. A part
+opens with its title and a line that links the first file, before a rule.
+`TestAPageInPartsListsThemAll` fails on a part the first file does not list,
+on one that does not link it, and on one longer than 2,500 lines, which is
+split again. The tests read such a page whole, its parts put back together
+in order.
+
 § 34 holds only the rules that the test suite is held to. A change adds no
 list of its tests or of the cases they cover, because each test says what it
 checks in its name and its comment. `TestTheSpecificationsListNoTests` fails
@@ -709,8 +718,8 @@ left out (the README's and the chart's words do: `readmeSourceNames`,
   each type does ("`dns` resolves a name; see [DNS](DNS.md).", …); under
   Choosing request types at build time, the libraries that each type links,
   or that it needs nothing outside the standard library.
-- `docs/REQUESTS.md`: the types that `allowed_targets` and `denied_targets`
-  bound, and those that refuse the cloud metadata service.
+- `docs/REQUESTS-CONNECTIONS.md`: the types that `allowed_targets` and
+  `denied_targets` bound, and those that refuse the cloud metadata service.
 - `docs/SELF-METRICS.md`: the types that
   `http_exporter_targets_refused_total` counts, when the type takes the
   target lists.
@@ -724,7 +733,8 @@ left out (the README's and the chart's words do: `readmeSourceNames`,
 - `docs/SPECIFICATION-EXPORTER.md`: § 1's bullet "Reach its sources itself",
   § 5.1's sentence of the types that are implemented and its rule of the
   types that import nothing outside the standard library, and § 26.1's
-  opening, of the types that take the target lists.
+  opening, in `docs/SPECIFICATION-EXPORTER-OPERATIONS.md`, of the types
+  that take the target lists.
 - `test/repository/requesttypedeps_test.go` and `sqldriverdeps_test.go`: the
   builds whose linked modules are checked, for a type that needs nothing
   outside the standard library.

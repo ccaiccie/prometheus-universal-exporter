@@ -11,7 +11,7 @@ watch:
 - that a POP3 server greets, offers TLS and takes the account, by the
   login its clients use;
 - the certificate the server presents, with
-  [`$tls`](REQUESTS.md#timings-tls-and-the-final-url).
+  [`$tls`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url).
 
 A server that also speaks IMAP says more to the [`imap` type](IMAP.md):
 each folder's counts, unread messages and searches. POP3 knows one mailbox
@@ -68,12 +68,12 @@ collectors:
 | `xoauth2` | — | Where the access token of `xoauth2` and `oauthbearer` comes from, the block the [`smtp` type takes](SMTP.md#xoauth2); it implies `auth: xoauth2`, and takes the place of `password_file`. |
 | `list` | `false` | Also ask `LIST`, for the size of the largest message: `largest_bytes` in the document. The answer has a line for each message. |
 | `allow_plaintext` | `false` | Log in over a connection that is not TLS, to a server that has none. |
-| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the server's responses may be, together. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
-collector's [label values](REQUESTS.md#in-label-values).
+collector's [label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,

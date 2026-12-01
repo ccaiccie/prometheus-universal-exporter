@@ -153,7 +153,7 @@ that they spell.
 | `retries` | `1` | How many times a request unanswered is sent again, 0 to 5. |
 | `walk_limit` | `10000` | The most values a column of a walk may have, 1 to 1000000. |
 | `max_response_bytes` | `10MiB` | The most bytes of the document: see [Limits](#limits). |
-| `allowed_targets`, `denied_targets` | none | The agents the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the socket. |
+| `allowed_targets`, `denied_targets` | none | The agents the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the socket. |
 
 No other request key applies, and setting one is a startup error. The
 decoder is `json`, left out or written, and the transform `jq`, `yq` or

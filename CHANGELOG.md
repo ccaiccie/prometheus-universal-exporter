@@ -21,6 +21,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   A rebuild after a change to the sources recompiles only the packages that
   changed, and a change outside them (the docs, the tests, the chart)
   rebuilds nothing.
+- [Target requests](docs/REQUESTS.md) and the
+  [exporter](docs/SPECIFICATION-EXPORTER.md) and
+  [chart](docs/SPECIFICATION-CHART.md) specifications are in parts, a file
+  each, which the first page lists; nothing in them was removed. A bookmark
+  to one of their sections now opens the first page, where its part is
+  listed.
 
 ### New
 
@@ -161,7 +167,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   headers but `Authorization` and `Host`, and the
   debug page and the status page draw the chain as a workflow, with the
   failed or timed-out step in red. See
-  [Chained requests](docs/REQUESTS.md#chained-requests).
+  [Chained requests](docs/REQUESTS-PAGINATION.md#chained-requests).
 - **A diagram on the target allocator's status page.** The page draws the
   instance, its peers and the exporter replicas that heartbeat to it. The
   leader is the filled box, the other allocator instances purple and the
@@ -191,7 +197,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   milliseconds. An offset (`{{date:-1d}}`, `{{datetime:-1d12h}}`), a
   truncation to the start of the day, hour or minute (`{{datetime:-1d/d}}`)
   and a time zone (`{{date@Europe/Sofia}}`) are each optional. See
-  [Dates and times](docs/REQUESTS.md#dates-and-times).
+  [Dates and times](docs/REQUESTS-PATH-PARAMETERS.md#dates-and-times).
   Every clock placeholder of a scrape is of one moment, and a retry sends
   the same values; a request with one is not revalidated, since another
   day's validators say nothing of today's answer.
@@ -201,7 +207,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `from={{datetime~last_success(-1h)}}&to={{datetime}}` asks for each
   stretch of time once, with no gap and no overlap, however often or
   seldom the target is scraped. A failed scrape moves nothing. See
-  [Since the last success](docs/REQUESTS.md#since-the-last-success).
+  [Since the last success](docs/REQUESTS-PATH-PARAMETERS.md#since-the-last-success).
 - **A login of several steps.** `request.login.type: steps` logs in to a
   site no one request logs in to: a list of requests sharing a cookie jar,
   each reading values from its answer — with a regex, a jq expression, a
@@ -253,7 +259,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - **[`ftp`](docs/FTP.md)** reads one file from an FTP server, over
   plaintext, explicit TLS (`ftpes://`) or FTPS, as `localfile` and
   `sshfile` read theirs.
-- **[`$params`](docs/REQUESTS.md#in-expressions)**: a jq or yq expression
+- **[`$params`](docs/REQUESTS-PATH-PARAMETERS.md#in-expressions)**: a jq or yq expression
   reads the probe's parameters by name, as in
   `items: .queues[] | select(.name == $params.queue)`, so one collector
   answers for the queue, tenant or region each probe asks about.
@@ -331,7 +337,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The clock format `{{date_imap}}` writes a date as an IMAP search takes
   it, `9-Nov-2026`.
 - A Python script reads the probe's parameters as
-  [`params`](docs/REQUESTS.md#in-expressions), in a `python` transform and
+  [`params`](docs/REQUESTS-PATH-PARAMETERS.md#in-expressions), in a `python` transform and
   in a `pre_script`, as a jq expression reads `$params`.
 - A script and a jq expression read when the scrape began and when the
   last one that succeeded did, as
@@ -453,7 +459,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   on an IPv6-only network with one, `64:ff9b::a00:1` reached `10.0.0.1`
   past `denied_targets: [10.0.0.0/8]`. An address in `64:ff9b::/96` is now
   refused when its IPv4 address is
-  ([Restricting targets](docs/REQUESTS.md#restricting-targets)).
+  ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)).
 - `sshexec`: a probe could make `..` a path component of an argument out of
   values that are none alone, `param_a=.` and `param_b=.` in
   `/srv/{{param_a}}{{param_b}}`, or `.` beside a dot the configuration
@@ -817,7 +823,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - An `http` collector speaks FastCGI with `request.fastcgi`, to a port or
   a `unix_socket`, so PHP-FPM's status and ping pages, which PHP-FPM serves
   over FastCGI alone, are read as any HTTP answer
-  ([FastCGI](docs/REQUESTS.md#fastcgi)).
+  ([FastCGI](docs/REQUESTS-CONNECTIONS.md#fastcgi)).
 - An `icmp` request type pings a host on an unprivileged ICMP
   socket, as `ping` does, and answers how many echoes came back, the loss
   and the round trips as a JSON document; a host that answers nothing is a
@@ -869,7 +875,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   the same probe. Left out, either family, as
   before. A probe parameter and a static target set it too; it is refused
   beside a `unix_socket` or a proxy, which chooses the family itself
-  ([Address families](docs/REQUESTS.md#address-families)).
+  ([Address families](docs/REQUESTS-CONNECTIONS.md#address-families)).
 - jq and yq rules of `http` and `graphite` collectors read `$http_version`,
   the version of HTTP the answer came in, `"1.0"`, `"1.1"` or `"2"`, and
   `$remote_ip`, the IP address the request's connection was made to, `null`
@@ -878,8 +884,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   shows them after `$redirects`. The uptime example and recipe answer
   `site_http_version` and `site_ip_protocol`, blackbox_exporter's
   `probe_http_version` and `probe_ip_protocol`
-  ([Timings, TLS and the final URL](docs/REQUESTS.md#timings-tls-and-the-final-url)).
-- [WebSocket endpoints](docs/REQUESTS.md#websocket-endpoints): the uptime
+  ([Timings, TLS and the final URL](docs/REQUESTS-RETRIES.md#timings-tls-and-the-final-url)).
+- [WebSocket endpoints](docs/REQUESTS-RETRIES.md#websocket-endpoints): the uptime
   recipe checks a WebSocket endpoint's handshake with an `http` collector,
   its request carrying the upgrade's headers and a rule comparing the
   `Sec-WebSocket-Accept` it answers with.
@@ -1121,15 +1127,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   HTTP or the connection a kept one spared; a Python script has the same as
   `response.timings`, and a debug probe's report shows it under the status.
   Every jq and yq program has the variable, `null` for other request types
-  ([Timings, TLS and the final URL](docs/REQUESTS.md#timings-tls-and-the-final-url)).
+  ([Timings, TLS and the final URL](docs/REQUESTS-RETRIES.md#timings-tls-and-the-final-url)).
 - jq and yq rules of `http` and `graphite` collectors read `$tls`, the TLS
   connection the answer came on — `tls_version`, `cipher_suite`, `server_name`,
   `verified`, and the target certificate's `not_before`, `not_after`,
   `subject_cn` and `issuer_cn` — so an uptime check alerts on the
   certificate's expiry without a `tlscert` collector beside it; `null` over
   plain HTTP. A Python script has it as `response.tls`
-  ([Timings, TLS and the final URL](docs/REQUESTS.md#timings-tls-and-the-final-url)).
-- [Uptime probes](docs/REQUESTS.md#uptime-probes) puts an uptime check of
+  ([Timings, TLS and the final URL](docs/REQUESTS-RETRIES.md#timings-tls-and-the-final-url)).
+- [Uptime probes](docs/REQUESTS-RETRIES.md#uptime-probes) puts an uptime check of
   HTTP and HTTPS sites together, as blackbox_exporter's `http` prober makes
   it: one collector, shipped as `configs/config.uptime.example.yaml`, the
   Prometheus job, what each series means, and a table of blackbox_exporter's
@@ -1142,13 +1148,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   connects and verifies the certificate the target serves now, and
   `$timings` has its lookup, connection and handshake; a probe parameter and
   a static target set it too
-  ([Connections](docs/REQUESTS.md#connections)).
+  ([Connections](docs/REQUESTS-CONNECTIONS.md#connections)).
 - jq and yq rules of `http` and `graphite` collectors read `$url`, where the
   request went after its redirects, without its userinfo and with credential
   query values `<redacted>` as a target in a log line, and `$redirects`, how
   many redirects were followed; a Python script has them as `response.url`
   and `response.redirects`
-  ([Timings, TLS and the final URL](docs/REQUESTS.md#timings-tls-and-the-final-url)).
+  ([Timings, TLS and the final URL](docs/REQUESTS-RETRIES.md#timings-tls-and-the-final-url)).
 - `report_failures: true` on a collector answers every probe of it `200`
   with an exposition, never `502`: `http_exporter_probe_success` 1 or 0,
   `http_exporter_probe_elapsed_seconds`, and on a failure
@@ -1175,7 +1181,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `$status`, instead of listing `["1xx", "2xx", "3xx", "4xx", "5xx"]`; it is
   written alone, and `retry.statuses` with entries is refused beside it,
   since an accepted status is not retried
-  ([Accepting other statuses](docs/REQUESTS.md#accepting-other-statuses)).
+  ([Accepting other statuses](docs/REQUESTS-RETRIES.md#accepting-other-statuses)).
 - With `otlp.traces`, the request spans of dns, sql, grpc, ntp, ldap,
   tlscert, redis, sshfile and s3file collectors tell how the request ended
   in attributes the exporter works out of the answer, never the target's

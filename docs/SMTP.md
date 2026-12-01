@@ -15,7 +15,7 @@ transforms as one JSON document. Use it to watch:
 - whether a server would take mail for an address, by its answer to
   `RCPT TO`;
 - the certificate the server presents, with
-  [`$tls`](REQUESTS.md#timings-tls-and-the-final-url).
+  [`$tls`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url).
 
 The [`tcp` type](TCP.md) can hold the same conversation as `steps` of text;
 this type knows the protocol, so the answers come as numbers and labels,
@@ -91,13 +91,13 @@ collectors:
 | `xoauth2` | — | Where the access token of `xoauth2` and `oauthbearer` comes from (see [XOAUTH2](#xoauth2)); it implies `auth: xoauth2`. |
 | `mail_from` | — | The sender `MAIL FROM` names, or `<>` for the null sender. May contain `{{param_name}}` placeholders. |
 | `rcpt_to` | — | Up to 20 recipients, each asked with a `RCPT TO` of its own, after `mail_from`. May contain placeholders. |
-| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the server's replies may be, together. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `mail_from`, `rcpt_to` and the collector's
-[label values](REQUESTS.md#in-label-values). A value written into an address
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values). A value written into an address
 may hold no blank, angle bracket or control character, so a probe adds no
 command.
 

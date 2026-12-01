@@ -23,7 +23,7 @@ func TestEveryRequestTypeHasASpecificationOnItsPage(t *testing.T) {
 	}
 	slices.Sort(types)
 
-	exporter := read(t, "docs/SPECIFICATION-EXPORTER.md")
+	exporter := docText(t, "docs/SPECIFICATION-EXPORTER.md")
 	opening, _, _ := strings.Cut(exporter, "\n## 1. ")
 	_, list, ok := strings.Cut(exporter, "\n#### The other request types\n")
 	if !ok {

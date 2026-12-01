@@ -105,10 +105,10 @@ func requestTypeListProblems(lists []requestTypeList, types, optIn []string) []s
 // requestTypeListPages are the pages that must hold a marked list, each
 // standing for every request type; a marker is honoured on any page.
 var requestTypeListPages = map[string]int{
-	"docs/CONFIGURATION.md":  2, // each type's keys, and each type's probe parameters
-	"docs/STATIC-TARGETS.md": 1, // what a static target of each type takes
-	"docs/REQUESTS.md":       1, // the types label placeholders work with
-	"docs/SELF-METRICS.md":   1, // the build_info example, a default build
+	"docs/CONFIGURATION.md":            2, // each type's keys, and each type's probe parameters
+	"docs/STATIC-TARGETS.md":           1, // what a static target of each type takes
+	"docs/REQUESTS-PATH-PARAMETERS.md": 1, // the types label placeholders work with
+	"docs/SELF-METRICS.md":             1, // the build_info example, a default build
 }
 
 func TestMarkedListsNameEveryRequestType(t *testing.T) {
@@ -154,7 +154,7 @@ func TestTheRequestTypeListCheckFindsWhatIsMissing(t *testing.T) {
 // cover, has a page of its own, docs/<NAME>.md, which spec § 35 requires
 // by name and the README's index and CONFIGURATION.md's related pages link.
 func TestEveryRequestTypeHasItsPage(t *testing.T) {
-	spec := read(t, "docs/SPECIFICATION-EXPORTER.md")
+	spec := docText(t, "docs/SPECIFICATION-EXPORTER.md")
 	start := strings.Index(spec, "\n# 35. Documentation requirements")
 	end := strings.Index(spec, "\n# 36. ")
 	if start < 0 || end < start {

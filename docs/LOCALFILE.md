@@ -33,7 +33,7 @@ collectors:
 | --- | --- | --- |
 | `type` | — | **Required.** `localfile`. |
 | `root` | — | **Required.** The absolute directory the collector may read under. Nothing outside it can be read. `/` is refused. |
-| `path` | — | The file, relative to `root` and to the target. May use [path parameters](REQUESTS.md#path-parameters). |
+| `path` | — | The file, relative to `root` and to the target. May use [path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters). |
 | `max_age` | off | Refuse a file last modified longer ago than this. |
 | `max_response_bytes` | limit | The most that is read of one file; a larger file fails the scrape. |
 | `files` | — | Read a whole directory instead of one file: the [file name patterns](#reading-a-directory) to read. Not with `path`. |
@@ -103,7 +103,7 @@ is refused with `400`.
 
 A `param_<name>` also fills a placeholder in the collector's fixed label
 values, `transform.labels` and a rule's static `value` ([In label
-values](REQUESTS.md#in-label-values)). The rule of one file name is the
+values](REQUESTS-PATH-PARAMETERS.md#in-label-values)). The rule of one file name is the
 path's: a parameter that fills only a label is written as given, `/` and
 all, and one that fills both is held to it.
 
@@ -251,7 +251,7 @@ reads `root/nightly`. There is no file to name, so the `path` and
 refused.
 
 A directory collector whose
-[label values hold placeholders](REQUESTS.md#in-label-values) does have
+[label values hold placeholders](REQUESTS-PATH-PARAMETERS.md#in-label-values) does have
 something for a `param_<name>` to fill. It takes the parameters that its
 labels name, for the series of every file, refuses any other as unused, and
 still refuses `path`. A static target gives them under `params`.

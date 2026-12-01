@@ -206,11 +206,14 @@ func TestANewRequestTypeIsWiredByTheScaffold(t *testing.T) {
 	}
 	inOrder("docs/STATIC-TARGETS.md", "| [`kubernetes`](KUBERNETES.md#static-targets)", "| [`snmp`](SNMP.md#static-targets) |", "| [`ozdefault`](OZDEFAULT.md#static-targets) |", "| [`zzdemo`](ZZDEMO.md#static-targets), opt-in |", "<!-- /request-types -->")
 	inOrder("docs/CONFIGURATION.md", "- [KUBERNETES.md](KUBERNETES.md) — the `kubernetes` request type.\n", "- [SNMP.md](SNMP.md) — the `snmp` request type.\n- [OZDEFAULT.md](OZDEFAULT.md) — the `ozdefault` request type.\n- [SMTP.md](SMTP.md) — the opt-in `smtp` request type.\n", "- [KAFKA.md](KAFKA.md) — the opt-in `kafka` request type.\n- [ZZDEMO.md](ZZDEMO.md) — the opt-in `zzdemo` request type.\n")
-	inOrder("docs/SPECIFICATION-EXPORTER.md", "`kubernetes` in `docs/KUBERNETES.md`, `s3file` in", "`snmp` in `docs/SNMP.md`, `ozdefault` in `docs/OZDEFAULT.md`, and the opt-in `smtp` in `docs/SMTP.md`,", "`kafka` in `docs/KAFKA.md`, `zzdemo` in `docs/ZZDEMO.md`, with `localfile` and `grpc` above")
-	inOrder("docs/SPECIFICATION-EXPORTER.md", "#### The other request types\n", "- [`ntp`](NTP.md#specification)\n- [`ozdefault`](OZDEFAULT.md#specification)\n- [`pop3`](POP3.md#specification)\n", "- [`tlscert`](TLSCERT.md#specification)\n- [`websocket`](WEBSOCKET.md#specification)\n- [`whois`](WHOIS.md#specification)\n- [`zzdemo`](ZZDEMO.md#specification)\n\n---\n\n## 6. ")
+	inOrder("docs/SPECIFICATION-EXPORTER-PROJECT.md", "`kubernetes` in `docs/KUBERNETES.md`, `s3file` in", "`snmp` in `docs/SNMP.md`, `ozdefault` in `docs/OZDEFAULT.md`, and the opt-in `smtp` in `docs/SMTP.md`,", "`kafka` in `docs/KAFKA.md`, `zzdemo` in `docs/ZZDEMO.md`, with `localfile` and `grpc` above")
+	inOrder("docs/SPECIFICATION-EXPORTER.md", "#### The other request types\n", "- [`ntp`](NTP.md#specification)\n- [`ozdefault`](OZDEFAULT.md#specification)\n- [`pop3`](POP3.md#specification)\n", "- [`tlscert`](TLSCERT.md#specification)\n- [`websocket`](WEBSOCKET.md#specification)\n- [`whois`](WHOIS.md#specification)\n- [`zzdemo`](ZZDEMO.md#specification)\n")
+	if spec := read(t, filepath.Join(dir, "docs/SPECIFICATION-EXPORTER.md")); !strings.HasSuffix(spec, "\n- [`zzdemo`](ZZDEMO.md#specification)\n") {
+		t.Error("spec § 5.1's list, which ends its page, does not end with zzdemo, the last type")
+	}
 	inOrder("docs/OZDEFAULT.md", "\n## Troubleshooting\n", "\n## Specification\n\nThis is the `ozdefault` request type's section of § 5.1", "\nTODO(ozdefault): what an `ozdefault` collector reads")
 	inOrder("docs/CONFIGURATION.md", "write one\n  of dns, graphite, grpc, http, icmp, kubernetes, ldap, localfile, ntp, ozdefault, redis, s3file, snmp, sql, sshexec, sshfile, tcp, tlscert`")
-	if spec := read(t, filepath.Join(dir, "docs/SPECIFICATION-EXPORTER.md")); strings.Contains(spec, "in its place in this list") {
+	if spec := read(t, filepath.Join(dir, "docs/SPECIFICATION-EXPORTER-PROJECT.md")); strings.Contains(spec, "in its place in this list") {
 		t.Error("spec § 35's list was given a TODO, not the types in their places")
 	}
 

@@ -57,19 +57,19 @@ collectors:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `websocket`. |
-| `send_text` | — | A text message sent once the handshake is made. May contain `{{param_name}}` placeholders, written with a filter as an [http body's](REQUESTS.md#in-the-body-headers-and-query) are: `\|json`, `\|number`, `\|form`, `\|xml` or `\|raw`. |
+| `send_text` | — | A text message sent once the handshake is made. May contain `{{param_name}}` placeholders, written with a filter as an [http body's](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query) are: `\|json`, `\|number`, `\|form`, `\|xml` or `\|raw`. |
 | `read_messages` | `1` | How many messages are read (see [The answer](#the-answer)). |
 | `read_window` | `5s` | How long they are waited for. |
 | `subprotocols` | — | The subprotocols offered, such as `[graphql-transport-ws]`. |
 | `headers` | — | Headers of the handshake; values may contain placeholders. `Host`, `Upgrade`, `Connection` and the `Sec-WebSocket-` headers are the handshake's own. |
 | `bearer_token_file` | — | A token sent as `Authorization: Bearer`, read at each scrape. |
-| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the messages read may be, together. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `send_text`, the header values and the collector's
-[label values](REQUESTS.md#in-label-values).
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 ## The target
 

@@ -24,7 +24,7 @@ var implementedFeatures = map[string][]string{
 }
 
 func TestNonGoalsNameNothingTheExporterDoes(t *testing.T) {
-	spec := read(t, "docs/SPECIFICATION-EXPORTER.md")
+	spec := docText(t, "docs/SPECIFICATION-EXPORTER.md")
 	_, section, ok := strings.Cut(spec, "\n# 37. Non-goals")
 	if !ok {
 		t.Fatal("the specification has no \"# 37. Non-goals\" section; it has moved")

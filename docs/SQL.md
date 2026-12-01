@@ -52,19 +52,19 @@ collectors:
 | `statement` | — | **Required**, unless `statement_file` names the file of it or `statements` lists several. The one statement run, with the driver's own placeholders for `args` (see [The statement](#the-statement)). Not blanks alone. |
 | `statements` | — | Several statements, each with its `name`, `statement`, `args` and `arg_types`, in place of `statement`, `statement_file`, `args` and `arg_types`, run in order on one connection (see [Several statements](#several-statements)). At most 16. |
 | `statement_file` | — | The absolute path of a file holding the statement, in place of `statement` (see [A statement in a file](#a-statement-in-a-file)). |
-| `args` | — | The values bound to the statement's placeholders, in order, as text unless `arg_types` says otherwise. May use [placeholders](REQUESTS.md#path-parameters), `{{param_name}}` and `{{param_name:default}}`. |
+| `args` | — | The values bound to the statement's placeholders, in order, as text unless `arg_types` says otherwise. May use [placeholders](REQUESTS-PATH-PARAMETERS.md#path-parameters), `{{param_name}}` and `{{param_name:default}}`. |
 | `arg_types` | all `text` | The type each of `args` is bound as, one for each, in their order: `text`, `int`, `float` or `bool` (see [Typed args](#typed-args)). |
 | `database` | the account's | The database the statement runs on. May use placeholders, filled with letters, digits and `_ - . $` only. Not for `oracle`. Not blanks alone. |
 | `service_name` | — | **Required for `oracle`**, and for no other driver: the service of the database. |
 | `username` | — | **Required.** The account the statement runs as. Not blanks alone. |
 | `password_file` | — | The file of the account's password. Left out, no password is sent. |
 | `private_key_file` | — | `snowflake` only: the RSA key of key-pair authentication, instead of `password_file` (see [Authentication](#authentication)). |
-| `tls` | — | `ca_file`, `cert_file` and `key_file`, `server_name`, `insecure_skip_verify`, as for [any request](REQUESTS.md#tls): the block written, even empty, switches TLS on, verified, unless the driver's TLS option says otherwise (see [Drivers](#drivers)). |
+| `tls` | — | `ca_file`, `cert_file` and `key_file`, `server_name`, `insecure_skip_verify`, as for [any request](REQUESTS-PAGINATION.md#tls): the block written, even empty, switches TLS on, verified, unless the driver's TLS option says otherwise (see [Drivers](#drivers)). |
 | `options` | — | The driver's own settings, from a short list for each (see [Drivers](#drivers)); any other is a startup error. |
 | `max_rows` | `10000` | The most rows the statement may return; one more fails the scrape, and the statement is ended there, the rest of its rows not read (the driver may close its connection to do so). |
 | `max_response_bytes` | limit | The most bytes the rows may hold: each value, text and binary data by its length and every other value as 8, with its column's name's length, which the rows the transforms read have in each row the column has a value in; a `NULL`, left out of its row, counts nothing. A driver reads a row before the limit sees it: how much a row larger than the limit costs is under [Limitations](#limitations). |
 | `connections` | — | How connections to a target are kept (see [Connections](#connections)). |
-| `allowed_targets`, `denied_targets` | — | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on every connection. |
+| `allowed_targets`, `denied_targets` | — | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on every connection. |
 
 No other request key applies, and setting one (`method`, `headers`,
 `retry`, `passphrase_file`) is a startup error. The file keys name files on
@@ -539,7 +539,7 @@ read change nothing, except `PGSERVICE`, which the driver reads regardless
 and which fails every `postgres` connection until it is unset. Neither do
 `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`: every driver, including
 `clickhouse` on `http` and `snowflake`, connects to the server directly,
-never through a [proxy](REQUESTS.md#proxies).
+never through a [proxy](REQUESTS-CONNECTIONS.md#proxies).
 
 SQL Server's named instances are reached by their port, not by name: finding
 one by name would query the SQL Server Browser over UDP, and the exporter's
@@ -854,7 +854,7 @@ without the `sql` type, `--version` and the label say nothing about drivers.
   the exporter's process can read: its credential files, a Kubernetes service
   account token, its configuration. Point `vertica` collectors only at
   servers you trust, in `allowed_targets` (see
-  [Restricting targets](REQUESTS.md#restricting-targets)), never at targets
+  [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets)), never at targets
   that a probe's caller may choose freely, and run the exporter with no more
   files readable than it needs. The driver is opt-in (`SQL_DRIVERS=vertica`),
   so a build without it has no such driver.

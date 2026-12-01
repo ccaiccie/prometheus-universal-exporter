@@ -38,16 +38,24 @@ func TestTheSpecificationsListNoTests(t *testing.T) {
 	if len(specs) < 3 {
 		t.Fatalf("found the specifications %v", specs)
 	}
+	sections := map[string]int{}
 	for _, path := range paths {
 		text, ok := specs[path]
 		if !ok {
 			continue
 		}
-		sections := 0
+		// The page a part is of: docs/SPECIFICATION-EXPORTER-OTLP.md is of
+		// docs/SPECIFICATION-EXPORTER.md.
+		page := path
+		for _, parted := range partedPages {
+			if strings.HasPrefix(path, strings.TrimSuffix(parted, ".md")+"-") {
+				page = parted
+			}
+		}
 		for n, line := range strings.Split(text, "\n") {
 			if m := section.FindStringSubmatch(line); m != nil {
-				sections++
-				if number, _ := strconv.Atoi(m[1]); number > 34 || path == "docs/SPECIFICATION-EXPORTER.md" && number >= 3 && number <= 24 {
+				sections[page]++
+				if number, _ := strconv.Atoi(m[1]); number > 34 || page == "docs/SPECIFICATION-EXPORTER.md" && number >= 3 && number <= 24 {
 					t.Errorf("%s:%d: %q records tests; say what a test checks in its comment, and a rule in the section of its feature", path, n+1, line)
 				}
 			}
@@ -55,8 +63,10 @@ func TestTheSpecificationsListNoTests(t *testing.T) {
 				t.Errorf("%s:%d lists a test by its name: %q", path, n+1, line)
 			}
 		}
-		if sections == 0 && (path == "docs/SPECIFICATION-EXPORTER.md" || path == "docs/SPECIFICATION-CHART.md") {
-			t.Errorf("%s has no subsection of § 34; the chapter has moved", path)
+	}
+	for _, page := range []string{"docs/SPECIFICATION-EXPORTER.md", "docs/SPECIFICATION-CHART.md"} {
+		if sections[page] == 0 {
+			t.Errorf("%s has no subsection of § 34 in it or its parts; the chapter has moved", page)
 		}
 	}
 }

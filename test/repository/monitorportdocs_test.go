@@ -2,7 +2,6 @@ package repository
 
 import (
 	"encoding/json"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -38,10 +37,7 @@ func TestTheChartSaysTheLetterInAServicePortsNameIsItsOwnRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := schema.Properties.Monitors.Items.Properties.Port
-	specification, err := os.ReadFile("docs/SPECIFICATION-CHART.md")
-	if err != nil {
-		t.Fatal(err)
-	}
+	specification := docText(t, "docs/SPECIFICATION-CHART.md")
 	// One paragraph of each text, its line breaks made spaces.
 	paragraph := func(text, holding string) string {
 		for _, candidate := range strings.Split(text, "\n\n") {
@@ -72,7 +68,7 @@ func TestTheChartSaysTheLetterInAServicePortsNameIsItsOwnRule(t *testing.T) {
 			},
 		},
 		"docs/SPECIFICATION-CHART.md": {
-			paragraph(string(specification), "A `port` is a port's name and never its number"),
+			paragraph(specification, "A `port` is a port's name and never its number"),
 			[]string{
 				"for `type: service` the letter is the chart's own rule, made so that a number written as a name (`\"9115\"`) is not rendered as a port name that matches nothing",
 				"Kubernetes itself allows a Service port to be named in digits alone",

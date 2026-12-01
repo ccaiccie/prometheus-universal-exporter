@@ -13,7 +13,7 @@ import (
 func docBlocks(t *testing.T, path, language string) []string {
 	t.Helper()
 	var blocks []string
-	for _, part := range strings.Split(read(t, path), "```"+language+"\n")[1:] {
+	for _, part := range strings.Split(docText(t, path), "```"+language+"\n")[1:] {
 		block, _, _ := strings.Cut(part, "```")
 		blocks = append(blocks, block)
 	}

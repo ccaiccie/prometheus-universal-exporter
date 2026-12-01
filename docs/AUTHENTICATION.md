@@ -24,7 +24,7 @@ call and forwarded headers as lower-case metadata; see
 
 The credential and the collector's headers are for the target's origin: the
 scheme, host and port that the request is made to. When the collector
-[follows redirects](REQUESTS.md#what-a-followed-redirect-carries):
+[follows redirects](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries):
 
 - A redirect that stays on that origin carries them.
 - A redirect to anywhere else (a subdomain, another port, another scheme) is
@@ -236,11 +236,11 @@ has none. Anything else in it is signed as written.
   escaped like a parameter's value, including the `+`, `/` and `=` of a
   `base64` signature.
 - A timestamp that an API wants signed is a
-  [clock placeholder](REQUESTS.md#dates-and-times) in a header or the query,
+  [clock placeholder](REQUESTS-PATH-PARAMETERS.md#dates-and-times) in a header or the query,
   `"{{unix_ms}}"`, and the payload includes it through them:
   `"{{header:X-Timestamp}}{{method}}{{path}}{{body}}"`.
 - Every request of a trip is signed separately, including a retry and each
-  page of a [paginated](REQUESTS.md#pagination) answer. A followed redirect
+  page of a [paginated](REQUESTS-PAGINATION.md#pagination) answer. A followed redirect
   is not signed again.
 - A secret that cannot be read, or that is not written as `secret_encoding`
   says, fails the scrape before anything is sent. The signature is not a
@@ -782,7 +782,7 @@ or changes `login`. A [static target](STATIC-TARGETS.md) may set its own
     the secrets go.
   - The secrets then go to whichever target a probe names, as those of
     `basic_auth_file` do. Restrict the collector's targets with
-    [`allowed_targets`](REQUESTS.md#restricting-targets).
+    [`allowed_targets`](REQUESTS-CONNECTIONS.md#restricting-targets).
   - A target reached by its address with a
     [`Host` header](REQUESTS.md#the-host-header), the collector's or a
     static target's, is logged in to at that virtual host. A probe of
@@ -804,7 +804,7 @@ the target.
   go only where `url` says. A login answered with a redirect fails, with an
   error saying that `login.url` must be the URL that answers the login
   itself.
-- It is made with `login.tls`, its own [tls block](REQUESTS.md#tls) for a
+- It is made with `login.tls`, its own [tls block](REQUESTS-PAGINATION.md#tls) for a
   login server that the target's settings do not fit. Otherwise it uses the
   request's `tls`: a
   [static target's own block](STATIC-TARGETS.md#credentials-and-tls-of-a-target)
@@ -868,7 +868,7 @@ the probe's answer, failing in the `http_status` stage.
   in place of `401`, such as `relogin_on: [401, 403]` for a site that
   answers an expired session with `403`. Every kind of login accepts it.
 - A `401` from the destination of a
-  [followed redirect](REQUESTS.md#what-a-followed-redirect-carries) that was
+  [followed redirect](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries) that was
   not sent the token, such as another origin, does not count either. That
   `401` is the probe's answer, and no new login is made.
 
@@ -1182,7 +1182,7 @@ logged-in browser:
 
 - probe a target of its choice through a collector that holds a credential,
   which the exporter would send there unless the collector's
-  [target policy](REQUESTS.md#restricting-targets) restricts it to its own
+  [target policy](REQUESTS-CONNECTIONS.md#restricting-targets) restricts it to its own
   targets;
 - post a form to `/-/reload`;
 - open the debug page on a target of its choice.

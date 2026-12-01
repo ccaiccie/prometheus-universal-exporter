@@ -2896,7 +2896,7 @@
               },
               "rate_limit": {
                 "additionalProperties": false,
-                "description": "http and graphite: replaces the collector's request.rate_limit for this target's requests, which have a limit of their own for each origin they go to, apart from the collector's other targets'. See docs/REQUESTS.md#rate-limiting.",
+                "description": "http and graphite: replaces the collector's request.rate_limit for this target's requests, which have a limit of their own for each origin they go to, apart from the collector's other targets'. See docs/REQUESTS-PAGINATION.md#rate-limiting.",
                 "properties": {
                   "burst": {
                     "description": "How many requests may be sent at once after a pause. 1 when left out.",
@@ -5915,7 +5915,7 @@
               },
               "rate_limit": {
                 "additionalProperties": false,
-                "description": "http and graphite: replaces the collector's request.rate_limit for this target's requests, which have a limit of their own for each origin they go to, apart from the collector's other targets'. See docs/REQUESTS.md#rate-limiting.",
+                "description": "http and graphite: replaces the collector's request.rate_limit for this target's requests, which have a limit of their own for each origin they go to, apart from the collector's other targets'. See docs/REQUESTS-PAGINATION.md#rate-limiting.",
                 "properties": {
                   "burst": {
                     "description": "How many requests may be sent at once after a pause. 1 when left out.",

@@ -22,7 +22,7 @@ is closed when it is over.
 
 An `http` collector that already asks a web server something has the
 server's own certificate without a `tlscert` collector beside it: its rules
-read it as [`$tls`](REQUESTS.md#timings-tls-and-the-final-url), with
+read it as [`$tls`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url), with
 `not_after`, `subject_cn` and `issuer_cn` named as here. What only this type
 reads is the rest of the chain, the verification's reason, and a server
 that speaks no HTTP.
@@ -74,10 +74,10 @@ collectors:
 | `tls.server_name` | the target's host | The name sent as SNI and the certificate is verified against, when the target is addressed by something else, such as an IP address. |
 | `tls.cert_file`, `tls.key_file` | — | A client certificate, presented to a server that asks for one; both or neither. |
 | `starttls` | — | `smtp`, `imap`, `pop3` or `ftp`: begin TLS on a plaintext connection as that protocol asks for it ([STARTTLS](#starttls)). |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the connection. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
 The `tls` block is the one `http`, `graphite`, `grpc`, `sql`, `redis`, `tcp`, `ldap`, the opt-in `smtp`, `mqtt`, `websocket`, `ftp`, `imap` and `pop3`, `sip`, with `sip_transport: tls`, `amqp`, `nats` and `kafka`, `dns`, with `transport: tls`, and,
-with `api_server`, `kubernetes` take ([TLS](REQUESTS.md#tls)), read by the
+with `api_server`, `kubernetes` take ([TLS](REQUESTS-PAGINATION.md#tls)), read by the
 same code. The exception is `insecure_skip_verify`, which both the exporter
 and the configuration's schema refuse, because no certificate is refused
 anyway.
@@ -89,7 +89,7 @@ anyway.
   about a client certificate that does not load.
 - No other request key applies, and setting one is a startup error.
 - A probe takes `timeout` and `param_<name>` parameters for the collector's
-  [label values](REQUESTS.md#in-label-values); a static target's request
+  [label values](REQUESTS-PATH-PARAMETERS.md#in-label-values); a static target's request
   block takes `timeout`.
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any

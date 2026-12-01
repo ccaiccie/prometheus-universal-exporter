@@ -42,7 +42,7 @@ collectors:
 | --- | --- | --- |
 | `type` | — | **Required.** `sshfile`. |
 | `root` | — | **Required.** The absolute directory on the host the collector may read under, with `/` between its names and no backslash. Nothing outside it can be read. `/` is taken, for an account confined to its own tree (a chroot), whose `/` is all it sees. |
-| `path` | — | The file, relative to `root`, with `/` between its names and no backslash. May use [path parameters](REQUESTS.md#path-parameters). |
+| `path` | — | The file, relative to `root`, with `/` between its names and no backslash. May use [path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters). |
 | `files` | — | Read a whole directory instead of one file: the [file name patterns](#reading-a-directory) to read. Not with `path`. |
 | `max_files` | `100` | With `files`: the most files one scrape reads. |
 | `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every file. |
@@ -57,7 +57,7 @@ collectors:
 | `keepalive_count_max` | `3` | How many keepalives in a row may go unanswered before the connection is closed. At least 1. |
 | `idle_timeout` | `5m` | How long a connection nothing uses is kept; `0` keeps it as long as the collector is configured. |
 | `max_open_connections` | `0` | The most connections the collector holds open at once, across its hosts; `0` sets no limit. See [Persistent connections](#persistent-connections). |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on every connection. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on every connection. |
 
 No other request key applies, and setting one (`method`, `headers`, a
 `bearer_token`) is a startup error.

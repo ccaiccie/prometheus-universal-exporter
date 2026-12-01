@@ -167,7 +167,7 @@ scrape. See [Static targets](STATIC-TARGETS.md).
 
 - One collector for many places: put `{{param_latitude}}` in the query and
   pass `param_latitude` with each probe; see
-  [Path parameters](REQUESTS.md#path-parameters). The complete Open-Meteo
+  [Path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters). The complete Open-Meteo
   example, with every weather value, caching and labels, is in
   [`examples/open-meteo`](../examples/open-meteo/config.yaml).
 - A list in the answer, one series per item: [Metrics per item](METRICS.md#metrics-per-item).

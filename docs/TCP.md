@@ -98,7 +98,7 @@ sum; a server that has had no get yet has no ratio.
 | `unix_socket` | none | The absolute path of a Unix socket the exchange is made over, in place of a connection to the target. See [Over a Unix socket](#over-a-unix-socket). |
 | `tls` | none | Speak TLS, verifying the server: see [TLS](#tls). With `starttls`, the settings of the TLS it begins. |
 | `max_response_bytes` | `10MiB` | The most bytes of the answer: see [Limits](#limits). |
-| `allowed_targets`, `denied_targets` | none | The services the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the connection. |
+| `allowed_targets`, `denied_targets` | none | The services the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
 No other request key applies, and setting one is a startup error. A key
 written `""` is the same as leaving it out.
@@ -128,7 +128,7 @@ The probe's `target` is the service: `host:port` or `[v6]:port`.
 A `tls` block makes the scrape use TLS, with the server's certificate
 verified against the system's roots and `tls.ca_file`, for the name
 `tls.server_name` or else the target's host. The block is
-[the one that `http` takes](REQUESTS.md#tls): `cert_file` and `key_file`
+[the one that `http` takes](REQUESTS-PAGINATION.md#tls): `cert_file` and `key_file`
 present a client certificate (both or neither), and `insecure_skip_verify`
 skips the verification.
 
@@ -165,7 +165,7 @@ none. The writing end of the connection stays open while the answer is read,
 because some servers stop answering a client that has closed it.
 
 A placeholder in `send` is filled from the probe's `param_<name>` parameter,
-as a path's is ([Path parameters](REQUESTS.md#path-parameters)), with its
+as a path's is ([Path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters)), with its
 default when the probe gives none.
 
 - The value may hold only letters, digits and `. _ - : / @ + = , %`. Any
@@ -318,7 +318,7 @@ exceeded limit. The scrape is labelled `url="udp://host:port"`.
 exporter's side instead of a TCP connection: HAProxy's runtime API on
 `/var/run/haproxy.sock`, or a service's control socket. It is the absolute
 path of the socket, checked as an
-[`http` collector's](REQUESTS.md#over-a-unix-socket) is, and set only in the
+[`http` collector's](REQUESTS-CONNECTIONS.md#over-a-unix-socket) is, and set only in the
 configuration: no probe parameter, static target or `defaults` block sets
 it, so whoever can reach `/probe` never names the file that the exporter
 connects to.
@@ -1264,7 +1264,7 @@ a scrape is labelled:
   a server needs a pattern for what it writes first.
 - **One connection per scrape.** No connection is kept between scrapes, so
   each scrape costs a TCP handshake, and a TLS one with TLS. See [One
-  connection per scrape](REQUESTS.md#one-connection-per-scrape) for why.
+  connection per scrape](REQUESTS-RETRIES.md#one-connection-per-scrape) for why.
 - **One datagram each way over UDP.** A UDP exchange sends one datagram and
   takes one back. An answer split over several datagrams is read as its
   first datagram, and a datagram lost on the way fails the scrape at its

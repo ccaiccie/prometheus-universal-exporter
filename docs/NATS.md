@@ -77,14 +77,14 @@ collectors:
 | `consumers` | — | The consumers asked about, each written `stream/consumer`, at most 100. |
 | `username`, `password_file` | — | The user logged in as, both or neither. The file is read at each scrape. |
 | `bearer_token_file` | — | A token logged in with, in place of a user and a password. The file is read at each scrape. |
-| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls), when the connection is TLS (see [The target](#the-target)). |
+| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the connection is TLS (see [The target](#the-target)). |
 | `max_response_bytes` | `10MiB` | The most bytes of one answer of the JetStream API. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the address the connection is made to. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
 
 No other request key applies, and setting one is a startup error. The
 names and the account take no placeholder. A probe takes `timeout` and
 `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values).
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,

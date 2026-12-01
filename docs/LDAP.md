@@ -86,7 +86,7 @@ by name, or with `+`.
 | `searches` | — | **Required.** The searches whose results the document holds: see [Searches](#searches). |
 | `tls` | none | Verify the server, and present a client certificate: see [TLS](#tls). |
 | `max_response_bytes` | `10MiB` | The most bytes of the server's messages to one scrape, every page of every search together: see [Limits](#limits). |
-| `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the connection. |
+| `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
 
 No other request key applies, and setting one is a startup error. No
 password is written in the configuration: there is no `password` key. The
@@ -175,7 +175,7 @@ A scrape speaks TLS:
 
 Either way, the server's certificate is verified against the system's roots
 and `tls.ca_file`, for the name `tls.server_name` or else the target's host.
-The block is [the one that `http` takes](REQUESTS.md#tls): `cert_file` and
+The block is [the one that `http` takes](REQUESTS-PAGINATION.md#tls): `cert_file` and
 `key_file` present a client certificate, and `insecure_skip_verify` skips
 the verification.
 
@@ -277,7 +277,7 @@ the attributes instead.
 
 A search's `base` and `filter` may hold `{{param_name}}` placeholders,
 filled from the probe's `param_<name>` parameters, as a path's are
-([Path parameters](REQUESTS.md#path-parameters)). A placeholder may stand
+([Path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters)). A placeholder may stand
 only for a value:
 
 - In the filter, it stands for an assertion's value and is escaped as RFC
@@ -542,7 +542,7 @@ start, and `http_method="SEARCH"`.
   binary attributes out of `attributes`.
 - **One connection per scrape.** No connection is kept between scrapes, so
   each costs a TCP handshake, a TLS one with TLS, and a bind: see [One connection
-  per scrape](REQUESTS.md#one-connection-per-scrape) for why.
+  per scrape](REQUESTS-RETRIES.md#one-connection-per-scrape) for why.
 
 ## Troubleshooting
 

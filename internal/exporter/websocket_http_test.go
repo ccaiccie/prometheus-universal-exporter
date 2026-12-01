@@ -107,7 +107,7 @@ func newWebSocketServer(t *testing.T, secure bool) *webSocketServer {
 }
 
 // webSocketConfig is the recipe's check of a WebSocket endpoint
-// (docs/REQUESTS.md, "WebSocket endpoints").
+// (docs/REQUESTS-RETRIES.md, "WebSocket endpoints").
 const webSocketConfig = `collectors:
   - name: websocket
     report_failures: true
