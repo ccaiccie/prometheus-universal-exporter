@@ -145,15 +145,6 @@ func TestADebugProbeOfADNSCollector(t *testing.T) {
 	}
 }
 
-// The collectors page says what a dns collector's target is: the name to
-// resolve, such as example.com.
-func TestTheCollectorsPageNamesADNSTarget(t *testing.T) {
-	server, _ := dnsExporter(t)
-	if body := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(body, ">Name to resolve</label>") || !strings.Contains(body, `placeholder="example.com"`) {
-		t.Errorf("the page does not say what the target is:\n%s", body)
-	}
-}
-
 // A dns collector's label values take the probe's param_<name> parameters,
 // as every type's do: the lookup is the same, and the series carry the
 // value the probe gave.

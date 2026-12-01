@@ -17,8 +17,7 @@ import (
 // An ftp collector's probe gives the series its rules read from the file,
 // decoded as its extension says, the file named by the probe; the verbose
 // self-metrics label the scrape with the file's URL and RETR; a path
-// parameter that leads outside request.root is answered 400; and the
-// collectors page hints the target as a server.
+// parameter that leads outside request.root is answered 400.
 func TestAnFTPCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)
@@ -105,9 +104,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="drop",http_method="RETR",url="ftp://` + stub.Addr + `/exports/{{param_site}}/queue.json"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "ftpes://host:21") {
-		t.Errorf("the collectors page hints no ftp target:\n%s", page)
 	}
 	// A python transform reads the file, decoded, as data.
 	requirePython(t)

@@ -453,7 +453,7 @@ func TestChartReadmeSSHExamplesRender(t *testing.T) {
 	section, _, _ = strings.Cut(section, "\n## ")
 	var values []string
 	collector := ""
-	for _, block := range yamlBlocksOf(section) {
+	for _, block := range codeBlocks("yaml", section) {
 		switch {
 		case strings.HasPrefix(block, "sshAuth:\n"):
 			values = append(values, block)
@@ -492,7 +492,7 @@ func TestChartReadmeSSHExecExampleRenders(t *testing.T) {
 		t.Fatal("the chart README has no SSH exec collectors section")
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	blocks := yamlBlocksOf(section)
+	blocks := codeBlocks("yaml", section)
 	if len(blocks) != 1 || !strings.HasPrefix(blocks[0], "sshAuth:\n") || !strings.Contains(blocks[0], "type: sshexec") {
 		t.Fatalf("the section shows %d examples, want one of sshAuth and an sshexec collector", len(blocks))
 	}
@@ -523,7 +523,7 @@ func TestChartReadmeICMPExampleRenders(t *testing.T) {
 		t.Fatal("the chart README has no ICMP and SNMP collectors section")
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	blocks := yamlBlocksOf(section)
+	blocks := codeBlocks("yaml", section)
 	if len(blocks) != 1 || !strings.Contains(blocks[0], "net.ipv4.ping_group_range") {
 		t.Fatalf("the section shows %d examples, want one of the ping sysctl", len(blocks))
 	}

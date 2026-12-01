@@ -1200,7 +1200,10 @@ The repository MUST include documentation covering:
     `docs/CONFIGURATION.md` and `docs/REQUESTS.md`. A test MUST find, for
     each `internal/requesttypes/<name>.go` but `http`'s, the page
     `docs/<NAME>.md`, named in this list and linked from the README's index
-    and from the related pages of `docs/CONFIGURATION.md`
+    and from the related pages of `docs/CONFIGURATION.md`. The collectors
+    such a page shows, but those shown without a transform to show how a
+    request is written, MUST load as written, and its static targets MUST
+    load against them; a test MUST check every page of a type the build has
 26. The target allocator, `pue-allocator`, in `docs/ALLOCATOR.md`
 26a. A guide for a reader new to the exporter, `docs/GETTING-STARTED.md`,
     linked from the README's index: written plainly, in short sentences,

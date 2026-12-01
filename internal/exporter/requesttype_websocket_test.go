@@ -15,11 +15,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A websocket collector's probe gives the series its jq rules read from
-// the message the server sent, its label values filled from the probe; the
-// verbose self-metrics label the scrape with the endpoint's URL, without
-// its query, and READ; and the collectors page hints the target as an
-// endpoint.
+// A websocket collector's probe gives the series its jq rules read from the
+// message the server sent, its label values filled from the probe; the
+// verbose self-metrics label the scrape with the endpoint's URL, without its
+// query, and READ.
 func TestAWebSocketCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		request, err := http.ReadRequest(bufio.NewReader(conn))
@@ -71,9 +70,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="feed",http_method="READ",url="ws://` + stub.Addr + `/status"} 1`; !strings.Contains(metrics, want) || strings.Contains(metrics, "secret") {
 		t.Errorf("no %s, or the query, in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "wss://host/path") {
-		t.Errorf("the collectors page hints no websocket target:\n%s", page)
 	}
 	// A python transform reads the message, decoded, as data.
 	requirePython(t)

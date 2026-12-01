@@ -50,10 +50,9 @@ func natsTestServer(t *testing.T) string {
 
 // A nats collector's probe gives the series its jq rules read from the
 // document: the round trip, the server's version as a label, a stream's
-// messages and a consumer's pending messages, with a label value filled
-// from the probe; the verbose self-metrics label the scrape with nats://
-// and the server; the collectors page hints the target; and a python
-// transform reads the document as data.
+// messages and a consumer's pending messages, with a label value filled from
+// the probe; the verbose self-metrics label the scrape with nats:// and the
+// server; and a python transform reads the document as data.
 func TestANATSCollectorProbe(t *testing.T) {
 	addr := natsTestServer(t)
 	server := labelServer(t, `web:
@@ -110,9 +109,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="bus",http_method="PING",url="nats://` + addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "host:4222") {
-		t.Errorf("the collectors page hints no nats target:\n%s", page)
 	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=buspy&target="+addr, nil)

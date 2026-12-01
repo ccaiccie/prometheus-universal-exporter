@@ -186,16 +186,9 @@ func transformJQValues(ctx context.Context, out *model.MetricSet, data any, rule
 			}
 			continue
 		}
-		if rule.Histogram != nil {
-			if err := observeValue(ctx, out, &rule, n, series); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := takeSeries(ctx); err != nil {
+		if err := addSeries(ctx, out, &rule, n, series); err != nil {
 			return err
 		}
-		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: n, Labels: series})
 	}
 	if err != nil {
 		return whole("expression", err)
@@ -546,16 +539,9 @@ func transformJQItems(ctx context.Context, out *model.MetricSet, data any, rule 
 			}
 			continue
 		}
-		if rule.Histogram != nil {
-			if err := observeValue(ctx, out, &rule, n, labels); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := takeSeries(ctx); err != nil {
+		if err := addSeries(ctx, out, &rule, n, labels); err != nil {
 			return err
 		}
-		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: n, Labels: labels})
 	}
 	return nil
 }

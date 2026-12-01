@@ -36,13 +36,13 @@ var snmpDocsValues = []testutil.SNMPAgentValue{
 // agents with the page's community and user, its files written in place of
 // the page's paths; the static targets load against the collectors.
 func TestSNMPDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/SNMP.md", "yaml")
+	blocks := docBlocks(t, "docs/SNMP.md", "yaml")
 	dir := t.TempDir()
 	community := testutil.WriteIn(t, dir, "community", "s3cr3t-ro")
 	auth := testutil.WriteIn(t, dir, "auth", "auth-password")
 	priv := testutil.WriteIn(t, dir, "priv", "priv-password")
-	switchBlock := strings.Replace(pageBlock(t, blocks, "collectors:\n  - name: switch\n"), "/etc/exporter/snmp-community", community, 1)
-	router := pageBlock(t, blocks, "collectors:\n  - name: router\n")
+	switchBlock := strings.Replace(docBlock(t, blocks, "collectors:\n  - name: switch\n"), "/etc/exporter/snmp-community", community, 1)
+	router := docBlock(t, blocks, "collectors:\n  - name: router\n")
 	router = strings.NewReplacer("/etc/exporter/snmp-auth", auth, "/etc/exporter/snmp-priv", priv).Replace(router)
 	conf := switchBlock + strings.TrimPrefix(router, "collectors:\n")
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
@@ -73,7 +73,7 @@ func TestSNMPDocumentationExamples(t *testing.T) {
 			}
 		}
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 1m\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 1m\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}

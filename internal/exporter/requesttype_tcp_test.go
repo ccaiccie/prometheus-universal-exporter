@@ -71,10 +71,9 @@ collectors:
 
 // A tcp collector's probe gives the series its regex rules read from the
 // server's text; the verbose self-metrics label the scrape with
-// tcp://host:port and SEND; a refused target is answered 403 and counted;
-// a target without a port, and a placeholder value with a line feed or a
-// ';', are answered 400 before anything is sent; and the collectors page
-// hints the target as host:port.
+// tcp://host:port and SEND; a refused target is answered 403 and counted; a
+// target without a port, and a placeholder value with a line feed or a ';',
+// are answered 400 before anything is sent.
 func TestATCPCollectorProbe(t *testing.T) {
 	exp, server := tcpExporter(t)
 	recorder := probeOnce(t, exp, "/probe?collector=memcached&target="+server.Addr, nil)
@@ -115,9 +114,6 @@ func TestATCPCollectorProbe(t *testing.T) {
 		if !strings.Contains(metrics, want) {
 			t.Errorf("no %s in\n%s", want, metrics)
 		}
-	}
-	if page := probeOnce(t, exp, "/collectors", nil).Body.String(); !strings.Contains(page, `placeholder="host:port"`) {
-		t.Errorf("the collectors page hints no tcp target:\n%s", page)
 	}
 }
 

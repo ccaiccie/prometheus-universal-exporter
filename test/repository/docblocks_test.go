@@ -1,5 +1,3 @@
-//go:build !select_request_types || request_type_graphite || request_type_grpc || request_type_http
-
 package repository
 
 import (
@@ -9,24 +7,19 @@ import (
 
 // The helpers of the tests that load and run the examples of a page.
 
-// docBlocks returns the fenced blocks of a page in the given language.
-func docBlocks(t *testing.T, path, language string) []string {
-	t.Helper()
+// codeBlocks returns the fenced blocks of text in the given language.
+func codeBlocks(language, text string) []string {
 	var blocks []string
-	for _, part := range strings.Split(docText(t, path), "```"+language+"\n")[1:] {
+	for _, part := range strings.Split(text, "```"+language+"\n")[1:] {
 		block, _, _ := strings.Cut(part, "```")
 		blocks = append(blocks, block)
 	}
 	return blocks
 }
 
-func docBlock(t *testing.T, blocks []string, prefix string) string {
+// docBlocks returns the fenced blocks of a page in the given language, its
+// parts' too for a page kept in parts.
+func docBlocks(t *testing.T, path, language string) []string {
 	t.Helper()
-	for _, block := range blocks {
-		if strings.HasPrefix(block, prefix) {
-			return block
-		}
-	}
-	t.Fatalf("no example starts %q", prefix)
-	return ""
+	return codeBlocks(language, docText(t, path))
 }

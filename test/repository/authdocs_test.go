@@ -19,7 +19,7 @@ import (
 
 func TestAuthenticationPageExamplesLoad(t *testing.T) {
 	loaded := 0
-	for _, block := range yamlBlocks(read(t, "docs/AUTHENTICATION.md")) {
+	for _, block := range codeBlocks("yaml", read(t, "docs/AUTHENTICATION.md")) {
 		switch {
 		case strings.HasPrefix(block, "# exporter config\n") || strings.HasPrefix(block, "collectors:\n") || strings.Contains(block, "\ncollectors:\n"):
 			if err := loadExample(t, block); err != nil {
@@ -45,7 +45,7 @@ func TestChartReadmeExporterAuthenticationExamplesRender(t *testing.T) {
 		t.Fatal("the chart README has no Exporter authentication section")
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	blocks := yamlBlocks(section)
+	blocks := codeBlocks("yaml", section)
 	if len(blocks) != 2 {
 		t.Fatalf("%d examples in the section, want 2", len(blocks))
 	}

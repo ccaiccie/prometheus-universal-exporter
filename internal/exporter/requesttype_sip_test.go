@@ -41,11 +41,10 @@ func sipTestServer(t *testing.T, status string) string {
 }
 
 // A sip collector's probe gives the series its jq rules read from the
-// document of the response, the status with the server as a label and a
-// label value filled from the probe; a response that is no success is a
-// probe that succeeded; the verbose self-metrics label the scrape with
-// sip:// and the server; the collectors page hints the target as a server;
-// and a python transform reads the document as data.
+// document of the response, the status with the server as a label and a label
+// value filled from the probe; a response that is no success is a probe that
+// succeeded; the verbose self-metrics label the scrape with sip:// and the
+// server; and a python transform reads the document as data.
 func TestASIPCollectorProbe(t *testing.T) {
 	up, missing := sipTestServer(t, "200 OK"), sipTestServer(t, "404 Not Found")
 	server := labelServer(t, `web:
@@ -93,9 +92,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="pbx",http_method="OPTIONS",url="sip://` + up + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "host or host:5060") {
-		t.Errorf("the collectors page hints no sip target:\n%s", page)
 	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=pbxpy&target="+missing, nil)

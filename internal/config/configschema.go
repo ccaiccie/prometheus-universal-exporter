@@ -455,6 +455,21 @@ func filterEntry() map[string]any {
 	return map[string]any{"minLength": 1, "not": onlyBlanks()}
 }
 
+// fieldSchemas are the schemas of the keys of the struct type t, by the
+// names its fields' yaml tags give them, for the block at path.
+func fieldSchemas(t reflect.Type, path string, rules map[string]map[string]any) map[string]any {
+	schemas := map[string]any{}
+	for i := range t.NumField() {
+		field := t.Field(i)
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		if key == "" || key == "-" || !field.IsExported() {
+			continue
+		}
+		schemas[key] = schemaFor(field.Type, joinSchemaPath(path, key), rules)
+	}
+	return schemas
+}
+
 // schemaFor describes t, found at path, with rules adding what the type
 // cannot say (configSchemaRules, staticTargetsSchemaRules).
 func schemaFor(t reflect.Type, path string, rules map[string]map[string]any) map[string]any {
@@ -471,15 +486,7 @@ func schemaFor(t reflect.Type, path string, rules map[string]map[string]any) map
 		case reflect.Pointer:
 			return schemaFor(t.Elem(), path, rules)
 		case reflect.Struct:
-			properties := map[string]any{}
-			for i := 0; i < t.NumField(); i++ {
-				field := t.Field(i)
-				key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
-				if key == "" || key == "-" || !field.IsExported() {
-					continue
-				}
-				properties[key] = schemaFor(field.Type, joinSchemaPath(path, key), rules)
-			}
+			properties := fieldSchemas(t, path, rules)
 			if t == requestConfigType {
 				ownRequestKeys(properties, path, rules)
 			}

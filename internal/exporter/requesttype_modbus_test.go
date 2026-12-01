@@ -13,9 +13,8 @@ import (
 )
 
 // A modbus collector's probe gives the series its jq rules read from the
-// document of the values, its label values filled from the probe; the
-// verbose self-metrics label the scrape with modbus://host:port/unit and
-// READ; and the collectors page hints the target as a device.
+// document of the values, its label values filled from the probe; the verbose
+// self-metrics label the scrape with modbus://host:port/unit and READ.
 func TestAModbusCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		request := make([]byte, 12)
@@ -70,9 +69,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="meter",http_method="READ",url="modbus://` + stub.Addr + `/3"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "modbus://host:502/&lt;unit&gt;") {
-		t.Errorf("the collectors page hints no modbus target:\n%s", page)
 	}
 	// A python transform reads the document as data.
 	requirePython(t)

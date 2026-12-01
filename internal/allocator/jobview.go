@@ -2,7 +2,6 @@ package allocator
 
 import (
 	"maps"
-	"net/http"
 	"slices"
 	"sort"
 	"strconv"
@@ -194,23 +193,6 @@ func (t *JobTarget) matchTexts() []string {
 		texts = append(texts, name+"="+t.Labels[name])
 	}
 	return texts
-}
-
-// serveJobView answers StatusPath?job=<name> with the job's view as JSON,
-// every label of a target kept: 400 without a name, 404 for a job the probe
-// targets file does not have.
-func (a *Allocator) serveJobView(w http.ResponseWriter, r *http.Request) {
-	job := r.URL.Query().Get("job")
-	if job == "" {
-		http.Error(w, "the job parameter names a probe job; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
-		return
-	}
-	view, known := a.JobView(job, r.URL.Query().Get("filter"), true)
-	if !known {
-		http.Error(w, "the probe targets file has no probe job "+strconv.Quote(job), http.StatusNotFound)
-		return
-	}
-	writeStatusJSON(w, view)
 }
 
 // jobPage is what a probe job's view renders: the view, whether the

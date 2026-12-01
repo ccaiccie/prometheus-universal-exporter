@@ -88,11 +88,10 @@ collectors:
 }
 
 // An ldap collector's probe gives the series its jq rules read from the
-// document, the count of a count_only search and the members of a group;
-// a probe's value fills the filter escaped, so *)( matches no one; the
-// verbose self-metrics label the scrape with ldap://host:port and SEARCH;
-// a refused target is answered 403 and counted; a target with a path is
-// answered 400; and the collectors page hints the target as a server.
+// document, the count of a count_only search and the members of a group; a
+// probe's value fills the filter escaped, so *)( matches no one; the verbose
+// self-metrics label the scrape with ldap://host:port and SEARCH; a refused
+// target is answered 403 and counted; a target with a path is answered 400.
 func TestAnLDAPCollectorProbe(t *testing.T) {
 	exp, server := ldapExporter(t)
 	recorder := probeOnce(t, exp, "/probe?collector=directory&target="+server.Addr, nil)
@@ -121,9 +120,6 @@ func TestAnLDAPCollectorProbe(t *testing.T) {
 		if !strings.Contains(metrics, want) {
 			t.Errorf("no %s in\n%s", want, metrics)
 		}
-	}
-	if page := probeOnce(t, exp, "/collectors", nil).Body.String(); !strings.Contains(page, `placeholder="host, host:port or ldaps://host:port"`) {
-		t.Errorf("the collectors page hints no ldap target:\n%s", page)
 	}
 }
 

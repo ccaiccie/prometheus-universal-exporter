@@ -243,16 +243,9 @@ func transformCSSItems(ctx context.Context, out *model.MetricSet, doc *goquery.D
 			}
 			continue
 		}
-		if rule.Histogram != nil {
-			if err := observeValue(ctx, out, &rule, value, labels); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := takeSeries(ctx); err != nil {
+		if err := addSeries(ctx, out, &rule, value, labels); err != nil {
 			return err
 		}
-		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})
 	}
 	return nil
 }

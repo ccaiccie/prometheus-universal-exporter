@@ -209,7 +209,7 @@ func TestChartReadmeDependencyExamplePinsTheChartVersion(t *testing.T) {
 			Name, Version, Repository, Condition string
 		} `yaml:"dependencies"`
 	}
-	blocks := yamlBlocksOf(section)
+	blocks := codeBlocks("yaml", section)
 	if len(blocks) != 2 {
 		t.Fatalf("%d examples in the section, want the parent's Chart.yaml and values.yaml", len(blocks))
 	}
@@ -234,14 +234,4 @@ func TestChartReadmeDependencyExamplePinsTheChartVersion(t *testing.T) {
 	if own, _ := values[chart.Name].(map[string]any); own["enabled"] != true {
 		t.Errorf("the example values do not switch the chart on under its name: %v", values)
 	}
-}
-
-// yamlBlocksOf returns the fenced YAML blocks of text.
-func yamlBlocksOf(text string) []string {
-	var blocks []string
-	for _, part := range strings.Split(text, "```yaml\n")[1:] {
-		block, _, _ := strings.Cut(part, "```")
-		blocks = append(blocks, block)
-	}
-	return blocks
 }

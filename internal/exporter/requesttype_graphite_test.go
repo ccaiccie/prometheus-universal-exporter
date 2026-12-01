@@ -136,15 +136,6 @@ func TestAGraphiteStaticTarget(t *testing.T) {
 	}
 }
 
-// The collectors page says what a graphite collector's target is.
-func TestTheCollectorsPageShowsAGraphiteTarget(t *testing.T) {
-	server := graphiteExporter(t, graphiteExporterConfig)
-	recorder := probeOnce(t, server, "/collectors", nil)
-	if !strings.Contains(recorder.Body.String(), `>Graphite URL</label>`) || !strings.Contains(recorder.Body.String(), `placeholder="https://graphite:8080"`) {
-		t.Fatalf("%s", recorder.Body)
-	}
-}
-
 // A static target's own targets and window are part of its cache key: two
 // targets of one caching collector on one server, asking for different
 // series, never read each other's result, nor does a probe of the collector.

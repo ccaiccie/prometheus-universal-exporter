@@ -23,7 +23,7 @@ import (
 // probe names; the TLS block and the search with placeholders load, and so
 // do the static targets against the collectors.
 func TestLDAPDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/LDAP.md", "yaml")
+	blocks := docBlocks(t, "docs/LDAP.md", "yaml")
 	server := ldaptest.New(t)
 	for _, dn := range []string{"cn=monitor,dc=example,dc=org", "CN=prometheus,OU=Service Accounts,DC=corp,DC=example,DC=com", "cn=exporter,ou=services,dc=example,dc=org"} {
 		server.AddAccount(dn, "s3cret")
@@ -62,7 +62,7 @@ func TestLDAPDocumentationExamples(t *testing.T) {
 	if err := os.WriteFile(passwordFile, []byte("s3cret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	conf := pageBlock(t, blocks, "collectors:\n") + pageBlock(t, blocks, "  - name: ad_accounts\n") + pageBlock(t, blocks, "  - name: group_members\n")
+	conf := docBlock(t, blocks, "collectors:\n") + docBlock(t, blocks, "  - name: ad_accounts\n") + docBlock(t, blocks, "  - name: group_members\n")
 	conf = strings.ReplaceAll(conf, "/var/run/secrets/ldap/password", passwordFile)
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)
@@ -96,15 +96,15 @@ func TestLDAPDocumentationExamples(t *testing.T) {
 	collector := func(request string) string {
 		return "collectors:\n  - name: c\n    " + strings.ReplaceAll(strings.TrimSuffix(request, "\n"), "\n", "\n    ") + "\n    transform:\n      type: jq\n    metrics:\n      - name: v\n        expression: .searches[].count\n"
 	}
-	withTLS := collector(pageBlock(t, blocks, "request:\n  type: ldap\n  start_tls: true\n"))
+	withTLS := collector(docBlock(t, blocks, "request:\n  type: ldap\n  start_tls: true\n"))
 	if _, err := config.Load(testutil.WriteIn(t, dir, "tls.yaml", withTLS)); err != nil {
 		t.Errorf("%v\n%s", err, withTLS)
 	}
-	placeholders := collector("request:\n  type: ldap\n  " + strings.ReplaceAll(strings.TrimSuffix(pageBlock(t, blocks, "searches:\n  - name: user\n"), "\n"), "\n", "\n  ") + "\n")
+	placeholders := collector("request:\n  type: ldap\n  " + strings.ReplaceAll(strings.TrimSuffix(docBlock(t, blocks, "searches:\n  - name: user\n"), "\n"), "\n", "\n  ") + "\n")
 	if _, err := config.Load(testutil.WriteIn(t, dir, "placeholders.yaml", placeholders)); err != nil {
 		t.Errorf("%v\n%s", err, placeholders)
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 60s\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 60s\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}

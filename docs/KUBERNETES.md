@@ -454,7 +454,7 @@ and what each container requests, from the Pods, its quantity read by
       type: jq
     metrics:
       - name: kube_pod_container_ephemeral_storage_request_bytes
-        items: .items[] | {namespace: .metadata.namespace, pod: .metadata.name} as $pod | .spec.containers[] | select(.resources.requests["ephemeral-storage"]) | $pod + {container: .name, request: .resources.requests["ephemeral-storage"]}
+        items: '.items[] | {namespace: .metadata.namespace, pod: .metadata.name} as $pod | .spec.containers[] | select(.resources.requests["ephemeral-storage"]) | $pod + {container: .name, request: .resources.requests["ephemeral-storage"]}'
         expression: .request | parse_quantity
         labels:
           - name: namespace

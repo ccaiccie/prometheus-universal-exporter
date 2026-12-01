@@ -23,7 +23,7 @@ import (
 // verifies and its certificate does not expire within 14 days, the days
 // example labels the subject; and the static target loads against them.
 func TestTLSCertDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/TLSCERT.md", "yaml")
+	blocks := docBlocks(t, "docs/TLSCERT.md", "yaml")
 	server := httptest.NewTLSServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
 	dir := t.TempDir()
@@ -31,7 +31,7 @@ func TestTLSCertDocumentationExamples(t *testing.T) {
 	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	conf := strings.ReplaceAll(pageBlock(t, blocks, "collectors:\n")+pageBlock(t, blocks, "  - name: certificate_days\n"), "/etc/exporter/tls/internal-ca.pem", caFile)
+	conf := strings.ReplaceAll(docBlock(t, blocks, "collectors:\n")+docBlock(t, blocks, "  - name: certificate_days\n"), "/etc/exporter/tls/internal-ca.pem", caFile)
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)
 	if err != nil {
@@ -51,7 +51,7 @@ func TestTLSCertDocumentationExamples(t *testing.T) {
 			}
 		}
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 1h\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 1h\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}
@@ -85,11 +85,11 @@ func certStartTLSStandIn(greeting string, replies ...string) func(net.Conn, func
 // days, the stand-ins' certificate being one no system root signed, which
 // SMTP's verified series says, and does not fail the scrape.
 func TestTLSCertStartTLSDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/TLSCERT.md", "yaml")
+	blocks := docBlocks(t, "docs/TLSCERT.md", "yaml")
 	smtp := testutil.NewStartTLSStub(t, certStartTLSStandIn("220 mx.example.com ESMTP\r\n", "250-mx.example.com\r\n250-PIPELINING\r\n250 STARTTLS\r\n", "220 2.0.0 Ready to start TLS\r\n"))
 	imap := testutil.NewStartTLSStub(t, certStartTLSStandIn("* OK [CAPABILITY IMAP4rev1 STARTTLS] ready\r\n", "a1 OK Begin TLS negotiation now\r\n"))
 	pop3 := testutil.NewStartTLSStub(t, certStartTLSStandIn("+OK POP3 ready\r\n", "+OK Begin TLS negotiation now\r\n"))
-	conf := "collectors:\n" + pageBlock(t, blocks, "  - name: smtp_certificate\n")
+	conf := "collectors:\n" + docBlock(t, blocks, "  - name: smtp_certificate\n")
 	dir := t.TempDir()
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)

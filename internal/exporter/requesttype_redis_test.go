@@ -72,9 +72,8 @@ collectors:
 
 // A redis collector's probe gives the series its jq rules read from the
 // document; the verbose self-metrics label the scrape with
-// redis://host:port/db and INFO or COMMANDS; a refused target is answered
-// 403 and counted; a target with a path is answered 400; and the
-// collectors page hints the target as a server.
+// redis://host:port/db and INFO or COMMANDS; a refused target is answered 403
+// and counted; a target with a path is answered 400.
 func TestARedisCollectorProbe(t *testing.T) {
 	exp, server := redisExporter(t)
 	recorder := probeOnce(t, exp, "/probe?collector=memory&target="+server.Addr, nil)
@@ -100,9 +99,6 @@ func TestARedisCollectorProbe(t *testing.T) {
 		if !strings.Contains(metrics, want) {
 			t.Errorf("no %s in\n%s", want, metrics)
 		}
-	}
-	if page := probeOnce(t, exp, "/collectors", nil).Body.String(); !strings.Contains(page, `placeholder="host, host:port or rediss://host:port"`) {
-		t.Errorf("the collectors page hints no redis target:\n%s", page)
 	}
 }
 

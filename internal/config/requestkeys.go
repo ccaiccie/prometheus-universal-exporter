@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -78,15 +77,5 @@ func ownKeySchemas(rt *fetch.RequestType, path string, rules map[string]map[stri
 			rules[joinSchemaPath(path, at)] = rule
 		}
 	}
-	schemas := map[string]any{}
-	own := reflect.TypeOf(rt.Config)
-	for i := 0; i < own.NumField(); i++ {
-		field := own.Field(i)
-		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
-		if key == "" || key == "-" || !field.IsExported() {
-			continue
-		}
-		schemas[key] = schemaFor(field.Type, joinSchemaPath(path, key), rules)
-	}
-	return schemas
+	return fieldSchemas(reflect.TypeOf(rt.Config), path, rules)
 }

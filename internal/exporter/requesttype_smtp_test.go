@@ -15,9 +15,8 @@ import (
 
 // An smtp collector's probe gives the series its jq rules read from the
 // document of the session, its label values filled from the probe; the
-// verbose self-metrics label the scrape with smtp://host:port and how far
-// the session went; and the collectors page hints the target as a mail
-// server.
+// verbose self-metrics label the scrape with smtp://host:port and how far the
+// session went.
 func TestAnSMTPCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)
@@ -81,9 +80,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="mail",http_method="RCPT",url="smtp://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "smtps://host:465") {
-		t.Errorf("the collectors page hints no smtp target:\n%s", page)
 	}
 	// A python transform reads the document as data.
 	requirePython(t)

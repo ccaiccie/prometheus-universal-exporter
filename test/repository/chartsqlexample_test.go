@@ -25,7 +25,7 @@ func TestChartReadmeSQLCollectorsLoad(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	loaded := 0
-	for _, block := range yamlBlocksOf(section) {
+	for _, block := range codeBlocks("yaml", section) {
 		if !strings.HasPrefix(block, "config:\n") {
 			continue
 		}

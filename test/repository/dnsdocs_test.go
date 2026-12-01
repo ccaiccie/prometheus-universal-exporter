@@ -15,8 +15,8 @@ import (
 // serial's, the signatures' and DNS over TLS's, their jq rules compiled,
 // and the static target against them.
 func TestDNSDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/DNS.md", "yaml")
-	conf := pageBlock(t, blocks, "collectors:\n") + pageBlock(t, blocks, "  - name: service_addresses\n") + pageBlock(t, blocks, "  - name: spf\n") + pageBlock(t, blocks, "  - name: record_ttl\n") + pageBlock(t, blocks, "  - name: zone_serial_ns1\n") + pageBlock(t, blocks, "  - name: zone_signatures\n") + pageBlock(t, blocks, "  - name: dot_resolver\n")
+	blocks := docBlocks(t, "docs/DNS.md", "yaml")
+	conf := docBlock(t, blocks, "collectors:\n") + docBlock(t, blocks, "  - name: service_addresses\n") + docBlock(t, blocks, "  - name: spf\n") + docBlock(t, blocks, "  - name: record_ttl\n") + docBlock(t, blocks, "  - name: zone_serial_ns1\n") + docBlock(t, blocks, "  - name: zone_signatures\n") + docBlock(t, blocks, "  - name: dot_resolver\n")
 	dir := t.TempDir()
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)
@@ -27,7 +27,7 @@ func TestDNSDocumentationExamples(t *testing.T) {
 	if len(cfg.Collectors) != 7 || recordType(0) != "MX" || recordType(2) != "TXT" || recordType(4) != "SOA" || recordType(5) != "RRSIG" || cfg.Collectors[6].Request.Own.(dns.DNSConfig).Transport != "tls" {
 		t.Errorf("collectors %+v", cfg.Collectors)
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 5m\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 5m\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}

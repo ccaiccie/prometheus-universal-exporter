@@ -14,11 +14,10 @@ import (
 )
 
 // A whois collector's probe gives the series its jq rules read from the
-// document of the registration, the expiry as a timestamp with the
-// registrar as a label and a label value filled from the probe; the
-// verbose self-metrics label the scrape with whois:// and the domain; the
-// collectors page hints the target as a domain; and a python transform
-// reads the document as data.
+// document of the registration, the expiry as a timestamp with the registrar
+// as a label and a label value filled from the probe; the verbose
+// self-metrics label the scrape with whois:// and the domain; and a python
+// transform reads the document as data.
 func TestAWhoisCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		question, err := bufio.NewReader(conn).ReadString('\n')
@@ -71,9 +70,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="domain",http_method="QUERY",url="whois://example.test"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "example.com") {
-		t.Errorf("the collectors page hints no whois target:\n%s", page)
 	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=domainpy&target=other.test", nil)

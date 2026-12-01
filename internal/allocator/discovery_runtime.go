@@ -1,11 +1,12 @@
 package allocator
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -360,14 +361,8 @@ func (a *Allocator) sourceMetrics() []sourceMetric {
 		}
 		out = append(out, sourceMetric{kind: s.spec.kind, owner: s.spec.owner, name: s.spec.cfg.Name, found: found, successes: s.successes, failures: s.failures, lastGood: s.lastGood})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].kind != out[j].kind {
-			return out[i].kind < out[j].kind
-		}
-		if out[i].owner != out[j].owner {
-			return out[i].owner < out[j].owner
-		}
-		return out[i].name < out[j].name
+	slices.SortFunc(out, func(x, y sourceMetric) int {
+		return cmp.Or(cmp.Compare(x.kind, y.kind), cmp.Compare(x.owner, y.owner), cmp.Compare(x.name, y.name))
 	})
 	return out
 }

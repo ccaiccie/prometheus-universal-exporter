@@ -27,7 +27,7 @@ func TestChartReadmeOTLPLogExportExampleRendersAndLoads(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n### ")
 	var values string
-	for _, block := range yamlBlocksOf(section) {
+	for _, block := range codeBlocks("yaml", section) {
 		if strings.Contains(block, "logs:") {
 			values = block
 		}

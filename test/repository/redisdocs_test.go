@@ -24,7 +24,7 @@ import (
 // consumer groups; the TLS block loads, and so do the static targets
 // against the collectors.
 func TestRedisDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/REDIS.md", "yaml")
+	blocks := docBlocks(t, "docs/REDIS.md", "yaml")
 	server := redistest.New(t)
 	server.RequirePassword("", "s3cret")
 	server.SetInfo(
@@ -43,7 +43,7 @@ func TestRedisDocumentationExamples(t *testing.T) {
 	}
 	// Each collector logs in with the stand-in's password, as the page's
 	// first does with its own.
-	conf := pageBlock(t, blocks, "collectors:\n") + pageBlock(t, blocks, "  - name: queue_length\n") + pageBlock(t, blocks, "  - name: replication\n") + pageBlock(t, blocks, "  - name: stream_groups\n")
+	conf := docBlock(t, blocks, "collectors:\n") + docBlock(t, blocks, "  - name: queue_length\n") + docBlock(t, blocks, "  - name: replication\n") + docBlock(t, blocks, "  - name: stream_groups\n")
 	conf = strings.ReplaceAll(conf, "/var/run/secrets/redis/password", passwordFile)
 	conf = strings.ReplaceAll(conf, "      type: redis\n      commands:", "      type: redis\n      password_file: "+passwordFile+"\n      commands:")
 	conf = strings.ReplaceAll(conf, "      type: redis\n      info_sections: [replication]", "      type: redis\n      password_file: "+passwordFile+"\n      info_sections: [replication]")
@@ -77,12 +77,12 @@ func TestRedisDocumentationExamples(t *testing.T) {
 			}
 		}
 	}
-	request := strings.TrimSuffix(pageBlock(t, blocks, "request:\n  type: redis\n  tls:\n"), "\n")
+	request := strings.TrimSuffix(docBlock(t, blocks, "request:\n  type: redis\n  tls:\n"), "\n")
 	withTLS := "collectors:\n  - name: tls\n    " + strings.ReplaceAll(request, "\n", "\n    ") + "\n    transform:\n      type: jq\n    metrics:\n      - name: v\n        expression: .info.server.uptime_in_seconds\n"
 	if _, err := config.Load(testutil.WriteIn(t, dir, "tls.yaml", withTLS)); err != nil {
 		t.Errorf("%v\n%s", err, withTLS)
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 30s\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 30s\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}
@@ -98,7 +98,7 @@ func TestRedisDocumentationExamples(t *testing.T) {
 // stand-in Sentinel and primary, each with its own password: the known
 // replicas, and the primary not down.
 func TestRedisSentinelDocumentationExample(t *testing.T) {
-	blocks := pageBlocks(t, "docs/REDIS.md", "yaml")
+	blocks := docBlocks(t, "docs/REDIS.md", "yaml")
 	primary := redistest.New(t)
 	primary.RequirePassword("", "server-pass")
 	primary.SetInfo(redistest.Section{Name: "Replication", Lines: []string{"role:master", "connected_slaves:2"}}, redistest.Section{Name: "Memory", Lines: []string{"used_memory:1048576"}})
@@ -122,9 +122,9 @@ func TestRedisSentinelDocumentationExample(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	request := strings.TrimSuffix(pageBlock(t, blocks, "request:\n  type: redis\n  password_file: /var/run/secrets/redis/password     # the servers'\n"), "\n")
+	request := strings.TrimSuffix(docBlock(t, blocks, "request:\n  type: redis\n  password_file: /var/run/secrets/redis/password     # the servers'\n"), "\n")
 	request = strings.NewReplacer("/var/run/secrets/redis/password", serverFile, "/var/run/secrets/redis/sentinel", sentinelFile).Replace(request)
-	metrics := strings.TrimSuffix(pageBlock(t, blocks, "metrics:\n  - name: redis_sentinel_known_replicas\n"), "\n")
+	metrics := strings.TrimSuffix(docBlock(t, blocks, "metrics:\n  - name: redis_sentinel_known_replicas\n"), "\n")
 	conf := "collectors:\n  - name: sentinel\n    " + strings.ReplaceAll(request, "\n", "\n    ") + "\n    transform:\n      type: jq\n    " + strings.ReplaceAll(metrics, "\n", "\n    ") + "\n"
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)

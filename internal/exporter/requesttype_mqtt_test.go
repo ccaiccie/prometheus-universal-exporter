@@ -14,8 +14,7 @@ import (
 
 // An mqtt collector's probe gives the series its jq rules read from the
 // document of the messages, a topic's level filled from the probe; the
-// verbose self-metrics label the scrape with mqtt://host:port and
-// SUBSCRIBE; and the collectors page hints the target as a broker.
+// verbose self-metrics label the scrape with mqtt://host:port and SUBSCRIBE.
 func TestAnMQTTCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		// Each packet of the client's is short: a first byte, a length
@@ -87,9 +86,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="sensors",http_method="SUBSCRIBE",url="mqtt://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "mqtts://host:8883") {
-		t.Errorf("the collectors page hints no mqtt target:\n%s", page)
 	}
 	// A python transform reads the document as data.
 	requirePython(t)

@@ -39,7 +39,7 @@ func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
 	exposition := selfMetrics(t, server)
 
 	for _, d := range selfMetricDescriptors {
-		if _, typed := requestTypeFamilies[d.Name]; typed {
+		if d.Has != nil {
 			// Only its request type's collectors have it; that type's
 			// tests check its description.
 			continue
@@ -86,7 +86,7 @@ func TestSelfMetricSetCarriesTheSameDescriptions(t *testing.T) {
 		}
 	}
 	for _, d := range selfMetricDescriptors {
-		if _, typed := requestTypeFamilies[d.Name]; typed {
+		if d.Has != nil {
 			continue
 		}
 		if !found[d.Name] {

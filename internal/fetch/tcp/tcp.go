@@ -834,7 +834,7 @@ func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp boo
 		// address: the target's name was checked as written.
 		conn, err := dialer.DialContext(ctx, "unix", unixSocket)
 		if err != nil {
-			return nil, fetch.TCPFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
+			return nil, fetch.NetFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
 		}
 		return conn, nil
 	}
@@ -844,7 +844,7 @@ func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp boo
 	}
 	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, network, address.hostPort)
 	if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
-		return nil, fetch.TCPFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
+		return nil, fetch.NetFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 	}
 	return conn, err
 }
@@ -878,7 +878,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 		began := time.Now()
 		tlsConn := tls.Client(raw, cfg)
 		if err := fetch.ConnTimingOf(ctx).Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
-			return fetch.TCPFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
+			return fetch.NetFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		x.handshake, x.version = time.Since(began), tlsConn.ConnectionState().Version
 		conn = tlsConn
@@ -954,7 +954,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	began = time.Now()
 	if send != "" {
 		if _, err := io.WriteString(conn, send); err != nil {
-			return nil, fetch.TCPFailure(ctx, fmt.Errorf("sending %s to %s: %w", tcpSendKey(r), address.hostPort, err))
+			return nil, fetch.NetFailure(ctx, fmt.Errorf("sending %s to %s: %w", tcpSendKey(r), address.hostPort, err))
 		}
 	}
 	switch {
@@ -1029,9 +1029,9 @@ func tcpRead(ctx context.Context, conn io.Reader, address tcpAddress, terminator
 		case errors.Is(err, io.EOF):
 			return nil, "", fmt.Errorf("the server closed the connection after %d bytes, and the answer does not end with request.terminator %q", len(body), terminator)
 		case len(terminator) > 0:
-			return nil, "", fetch.TCPFailure(ctx, fmt.Errorf("reading from %s: no answer ending with request.terminator %q came, %d bytes read: %w", address.hostPort, terminator, len(body), err))
+			return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: no answer ending with request.terminator %q came, %d bytes read: %w", address.hostPort, terminator, len(body), err))
 		}
-		return nil, "", fetch.TCPFailure(ctx, fmt.Errorf("reading from %s: the server kept the connection open, %d bytes read; without request.terminator the answer ends when the server closes it: %w", address.hostPort, len(body), err))
+		return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: the server kept the connection open, %d bytes read; without request.terminator the answer ends when the server closes it: %w", address.hostPort, len(body), err))
 	}
 }
 
@@ -1061,7 +1061,7 @@ func udpRead(ctx context.Context, conn net.Conn, address tcpAddress, limit int64
 	buf := make([]byte, min(limit, 64<<10)+1)
 	n, err := conn.Read(buf)
 	if err != nil {
-		return nil, "", fetch.TCPFailure(ctx, fmt.Errorf("reading from %s: no datagram came back: %w", address.hostPort, err))
+		return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: no datagram came back: %w", address.hostPort, err))
 	}
 	if int64(n) > limit {
 		return nil, "", model.MarkError(model.Errorf("the answer of %s is larger than the response limit of %d bytes; raise request.max_response_bytes or limits.max_response_bytes", address.hostPort, model.Size(limit)), model.ErrLimitExceeded)
@@ -1086,7 +1086,7 @@ func tcpReadBytes(ctx context.Context, reader io.Reader, address tcpAddress, wan
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return nil, "", fmt.Errorf("the server closed the connection after %d bytes, and request.answer_bytes is %d", n, want)
 	}
-	return nil, "", fetch.TCPFailure(ctx, fmt.Errorf("reading from %s: %d of the %d bytes of request.answer_bytes came: %w", address.hostPort, n, want, err))
+	return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: %d of the %d bytes of request.answer_bytes came: %w", address.hostPort, n, want, err))
 }
 
 // checkTCPFiles reads the tls block's files as a scrape reads them, the

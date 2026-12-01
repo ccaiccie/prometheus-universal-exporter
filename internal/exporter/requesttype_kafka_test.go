@@ -27,11 +27,10 @@ func kafkaTestCluster(t *testing.T) string {
 }
 
 // A kafka collector's probe gives the series its jq rules read from the
-// document: the brokers, a topic's partitions and those under-replicated,
-// a group's lag by topic and its members, with a label value filled from
-// the probe; the verbose self-metrics label the scrape with kafka:// and
-// the broker; the collectors page hints the target; and a python transform
-// reads the document as data.
+// document: the brokers, a topic's partitions and those under-replicated, a
+// group's lag by topic and its members, with a label value filled from the
+// probe; the verbose self-metrics label the scrape with kafka:// and the
+// broker; and a python transform reads the document as data.
 func TestAKafkaCollectorProbe(t *testing.T) {
 	addr := kafkaTestCluster(t)
 	server := labelServer(t, `web:
@@ -99,9 +98,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="kafka",http_method="METADATA",url="kafka://` + addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "host:9092") {
-		t.Errorf("the collectors page hints no kafka target:\n%s", page)
 	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=kafkapy&target="+addr, nil)

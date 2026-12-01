@@ -172,12 +172,12 @@ func TestGRPCStaticTargetsCacheApart(t *testing.T) {
 	}
 }
 
-// The collectors page says what a grpc collector's target is, and which
-// parameters its message takes.
-func TestTheCollectorsPageShowsAGRPCTarget(t *testing.T) {
+// The collectors page says which parameters a grpc collector's message
+// takes.
+func TestTheCollectorsPageShowsAGRPCCollectorsParameters(t *testing.T) {
 	server := grpcExporter(t, false, "0s")
 	body := probeOnce(t, server, "/collectors", nil).Body.String()
-	if !strings.Contains(body, "host:port") || !strings.Contains(body, "param_queue") {
+	if !strings.Contains(body, "param_queue") {
 		t.Fatalf("%s", body)
 	}
 }

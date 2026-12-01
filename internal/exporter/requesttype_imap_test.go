@@ -14,10 +14,9 @@ import (
 )
 
 // An imap collector's probe gives the series its jq rules read from the
-// document of the session, a mailbox's name and a label value filled from
-// the probe; the verbose self-metrics label the scrape with
-// imap://host:port and how far the session went; and the collectors page
-// hints the target as a mail server.
+// document of the session, a mailbox's name and a label value filled from the
+// probe; the verbose self-metrics label the scrape with imap://host:port and
+// how far the session went.
 func TestAnIMAPCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)
@@ -137,9 +136,6 @@ collectors:
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="mail",http_method="STATUS",url="imap://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "imaps://host:993") {
-		t.Errorf("the collectors page hints no imap target:\n%s", page)
 	}
 	// request.counts, read from the configuration, are the matches of each
 	// search, a probe's value within its quotes.

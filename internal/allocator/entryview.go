@@ -1,9 +1,7 @@
 package allocator
 
 import (
-	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -168,23 +166,6 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 		}
 	}
 	return view, true
-}
-
-// serveEntryView answers StatusPath?entry=<name> with the entry's view as
-// JSON: 400 without a name, 404 for an entry the static target file does
-// not have.
-func (a *Allocator) serveEntryView(w http.ResponseWriter, r *http.Request) {
-	entry := r.URL.Query().Get("entry")
-	if entry == "" {
-		http.Error(w, "the entry parameter names a discovered_targets entry; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
-		return
-	}
-	view, known := a.EntryView(entry, r.URL.Query().Get("filter"))
-	if !known {
-		http.Error(w, "the static target file has no discovered_targets entry "+strconv.Quote(entry), http.StatusNotFound)
-		return
-	}
-	writeStatusJSON(w, view)
 }
 
 // entryPage is what an entry's view renders: the view, whether the static

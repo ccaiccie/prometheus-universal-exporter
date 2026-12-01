@@ -402,7 +402,7 @@ func TestChartReadmeSQLExamplesRender(t *testing.T) {
 	section, _, _ = strings.Cut(section, "\n## ")
 	var auth, extra []string
 	collector, policy := "", ""
-	for _, block := range yamlBlocksOf(section) {
+	for _, block := range codeBlocks("yaml", section) {
 		switch {
 		case strings.HasPrefix(block, "sqlAuth:\n"):
 			auth = append(auth, block)

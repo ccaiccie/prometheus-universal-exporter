@@ -577,14 +577,7 @@ func addComputedXPathSeries[N comparable](ctx context.Context, out *model.Metric
 	if missing := missingRequiredLabel(rule, labels); missing != nil {
 		return ruleError(ctx, c, rule, missing)
 	}
-	if rule.Histogram != nil {
-		return observeValue(ctx, out, &rule, number, labels)
-	}
-	if err := takeSeries(ctx); err != nil {
-		return err
-	}
-	out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: number, Labels: labels})
-	return nil
+	return addSeries(ctx, out, &rule, number, labels)
 }
 
 func transformXPathNodes[N comparable](ctx context.Context, root N, nodes xpathNodes[N], rules []model.MetricRule, c *model.Collector, namespaces map[string]string) (*model.MetricSet, error) {
@@ -680,16 +673,9 @@ func xpathRule[N comparable](ctx context.Context, out *model.MetricSet, root N, 
 			}
 			return ruleFailure(c, rule, missing)
 		}
-		if rule.Histogram != nil {
-			if err := observeValue(ctx, out, &rule, value, labels); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := takeSeries(ctx); err != nil {
+		if err := addSeries(ctx, out, &rule, value, labels); err != nil {
 			return err
 		}
-		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})
 	}
 	return nil
 }
