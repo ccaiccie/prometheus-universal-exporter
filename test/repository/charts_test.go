@@ -473,7 +473,7 @@ func TestChartFlagTablesListEveryFlag(t *testing.T) {
 	readme := readChartFile(t, "README.md")
 	tables := map[string]map[string]bool{
 		"the chart README":            tableFlags(t, "the chart README", readme, "\n### Exporter flags\n"),
-		"docs/SPECIFICATION-CHART.md": tableFlags(t, "docs/SPECIFICATION-CHART.md", read(t, "docs/SPECIFICATION-CHART.md"), "\n### 33.10 Helm values\n"),
+		"docs/SPECIFICATION-CHART.md": tableFlags(t, "docs/SPECIFICATION-CHART.md", docText(t, "docs/SPECIFICATION-CHART.md"), "\n### 33.10 Helm values\n"),
 	}
 	oneShot := ""
 	for _, line := range strings.Split(readme, "\n") {
@@ -538,7 +538,7 @@ func TestMonitorTemplatesNameAMonitorAfterItsEntry(t *testing.T) {
 	if !slices.Contains(schema.Properties.Monitors.Items.Required, "name") {
 		t.Errorf("the values schema no longer requires a monitor's name: %v", schema.Properties.Monitors.Items.Required)
 	}
-	if spec := read(t, "docs/SPECIFICATION-CHART.md"); strings.Contains(spec, "unique optional resource name") {
+	if spec := docText(t, "docs/SPECIFICATION-CHART.md"); strings.Contains(spec, "unique optional resource name") {
 		t.Error("the specification still calls a monitor's name optional")
 	}
 }

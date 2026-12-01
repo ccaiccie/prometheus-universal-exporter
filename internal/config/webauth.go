@@ -57,26 +57,6 @@ func validateWebAuth(a *model.ExporterBasicAuth, namedFilesUnread bool) error {
 	return nil
 }
 
-// WebAuthCredentials returns the username and password, reading the files.
-func WebAuthCredentials(a *model.ExporterBasicAuth) (string, string, error) {
-	username, password := a.Username, a.Password
-	if a.UsernameFile != "" {
-		v, err := credentialFiles.read("web.basic_auth.username_file", a.UsernameFile)
-		if err != nil {
-			return "", "", err
-		}
-		username = v
-	}
-	if a.PasswordFile != "" {
-		v, err := credentialFiles.read("web.basic_auth.password_file", a.PasswordFile)
-		if err != nil {
-			return "", "", err
-		}
-		password = v
-	}
-	return username, password, nil
-}
-
 // WebAuthDigest is the SHA-256 digest of the exporter's own username and of
 // its password. A request's credential is digested and compared with these,
 // not compared with the credential itself. subtle.ConstantTimeCompare
@@ -88,8 +68,8 @@ type WebAuthDigest struct {
 	Username, Password [sha256.Size]byte
 }
 
-// WebAuthDigests returns the digests of the username and password, as
-// WebAuthCredentials reads them. A file's digest is made when the file is
+// WebAuthDigests returns the digests of the username and password, read
+// from their files where they are in files. A file's digest is made when the file is
 // read, and one written in the configuration once for its value, so a
 // request digests only what it presents.
 //
@@ -166,11 +146,6 @@ type credentialFileEntry struct {
 }
 
 var credentialFiles = &credentialFileCache{entries: map[string]credentialFileEntry{}}
-
-func (c *credentialFileCache) read(key, path string) (string, error) {
-	entry, err := c.entry(key, path)
-	return entry.value, err
-}
 
 func (c *credentialFileCache) entry(key, path string) (credentialFileEntry, error) {
 	st, err := os.Stat(path)

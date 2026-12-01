@@ -86,10 +86,10 @@ collectors:
 | `type` | — | **Required.** `modbus`. |
 | `unit` | `1` | The unit id, 0 to 255, which tells the devices behind a gateway apart. A target may name its own. |
 | `read` | — | **Required.** Up to 64 [reads](#reads). |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values).
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,

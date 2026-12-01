@@ -1,7 +1,6 @@
 package exporter
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -33,7 +32,7 @@ import (
 //     time a series' first export gives it. The export remembers when each
 //     series started, and a run must neither read nor change that.
 //   - The points are checked against one another as the export checks
-//     those of a resource (otlpMetricsOf), and against nothing else. The
+//     those of a resource (otlpMetricsWith), and against nothing else. The
 //     points of other probes and static targets of the same resource, and
 //     the exporter's own series, are not the run's, and an export may have
 //     any of them or none.
@@ -541,19 +540,7 @@ func debugOTLPLogsOf(cfg model.OTLPConfig, records *debugLogRecords) *debugOTLPL
 		out.Body = `{"resourceLogs": []}`
 		out.Notes = append(out.Notes, "No record would be exported: the log export sends nothing for them.")
 	default:
-		var bodies []string
-		for _, request := range requests {
-			var b bytes.Buffer
-			if err := json.Indent(&b, request.body, "", "  "); err != nil {
-				bodies = append(bodies, string(request.body))
-				continue
-			}
-			bodies = append(bodies, b.String())
-		}
-		if len(requests) > 1 {
-			out.Notes = append(out.Notes, fmt.Sprintf("The records are more than one request holds: the log export sends them in %d requests, one after another below.", len(requests)))
-		}
-		out.Body = strings.Join(bodies, "\n\n")
+		out.Body = debugRequestBodies(requests, "records", "log", &out.Notes)
 	}
 	return out
 }

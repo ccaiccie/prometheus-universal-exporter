@@ -20,7 +20,7 @@ import (
 func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = "/secrets/exporter"
-		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 	})
 	ca := &model.TLSConfig{CAFile: "/ca.pem", Set: true}
 	testutil.CheckTargetRequests(t, c.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, c) }, map[string]testutil.TargetCase{
@@ -36,7 +36,7 @@ func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 		"ldap:// with its own tls":   {Target: "ldap://dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: "asks for plaintext with ldap://, but sets request.tls of its own"},
 		"a redis account":            {Target: "dir.internal", Request: model.TargetRequestConfig{Username: "tenant", PasswordFile: "/p"}, Want: "sets request.username, which does not apply"},
 	})
-	startTLS := ldapCollector(t, func(c *model.Collector) { editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true }) })
+	startTLS := ldapCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true }) })
 	testutil.CheckTargetRequests(t, startTLS.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, startTLS) }, map[string]testutil.TargetCase{
 		"ldap:// with its own tls and start_tls":     {Target: "ldap://dir.internal", Request: model.TargetRequestConfig{TLS: ca}, Want: ""},
 		"a password file alone, binding anonymously": {Target: "dir.internal", Request: model.TargetRequestConfig{PasswordFile: "/secrets/tenant"}, Want: `sets request.password_file without request.bind_dn, and collector "directory" binds anonymously`},
@@ -52,7 +52,7 @@ func TestAnLDAPStaticTargetsAccountAndTLSAreChecked(t *testing.T) {
 func TestAnLDAPStaticTargetsFilesAreReadByTheDryRun(t *testing.T) {
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = "/missing/collector"
-		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 	})
 	testutil.CheckTargetFilesAreRead(t, c.Name, true, func(file string) model.TargetRequestConfig {
 		return model.TargetRequestConfig{BindDN: "cn=x", PasswordFile: file}

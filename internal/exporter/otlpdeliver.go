@@ -27,7 +27,7 @@ import (
 // alone. A series with points in two requests (a histogram exported as
 // gauges under its samples' names) is kept again when the later one fails.
 // A series with no point sent, left out for another written later
-// (otlpMetricsOf), belongs to the first request. points are the data points
+// (otlpMetricsWith), belongs to the first request. points are the data points
 // of each request, which the status page counts for the requests sent.
 type otlpRequests struct {
 	bodies [][]byte
@@ -477,15 +477,6 @@ func retryAfter(value string, now time.Time) time.Duration {
 		return max(at.Sub(now), 0)
 	}
 	return 0
-}
-
-// encodeOTLP renders the payload as JSON, gzipped unless compression is none.
-func encodeOTLP(payload otlpPayload, compression string) ([]byte, error) {
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	return compressOTLP(raw, compression)
 }
 
 // compressOTLP gzips a request's JSON unless compression is none.

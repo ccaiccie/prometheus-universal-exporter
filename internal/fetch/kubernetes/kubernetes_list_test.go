@@ -14,6 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // configMaps are n ConfigMaps of namespace, each with data, managed fields,
@@ -44,7 +45,9 @@ func TestAKubernetesCollectorListsTheMetadataAlone(t *testing.T) {
 	s := kubeAPI(t)
 	s.Serve("/api/v1/namespaces/monitoring/secrets", kubetest.List{Kind: "SecretList", APIVersion: "v1", Items: configMaps("monitoring", 2)})
 	s.Serve("/api/v1/namespaces/monitoring/configmaps", kubetest.List{Kind: "ConfigMapList", APIVersion: "v1"})
-	metadataOnly := func(c *model.Collector) { editKubernetes(c, func(r *KubernetesConfig) { r.MetadataOnly = true }) }
+	metadataOnly := func(c *model.Collector) {
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.MetadataOnly = true })
+	}
 	doc, err := listDoc(t, kubernetesCollector(t, "", "secrets", metadataOnly))
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +72,7 @@ func TestAKubernetesCollectorListsTheMetadataAlone(t *testing.T) {
 	// metadata hands on their metadata alone.
 	s.Answer("/api/v1/namespaces/billing/secrets", `{"kind":"PartialObjectMetadataList","apiVersion":"meta.k8s.io/v1","metadata":{},"items":[{"kind":"PartialObjectMetadata","apiVersion":"meta.k8s.io/v1","metadata":{"name":"a","namespace":"billing"},"data":{"password":"aHVudGVyMg=="}},{"kind":"PartialObjectMetadata","stringData":{"password":"hunter2"}}]}`)
 	doc, err = listDoc(t, kubernetesCollector(t, "", "secrets", metadataOnly, func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"billing"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"billing"} })
 	}))
 	if err != nil || doc.Count != 2 || string(doc.Items[0]) != `{"apiVersion":"meta.k8s.io/v1","kind":"PartialObjectMetadata","metadata":{"name":"a","namespace":"billing"}}` || string(doc.Items[1]) != `{"kind":"PartialObjectMetadata"}` {
 		t.Errorf("objects with more than their metadata: %s, %v", doc.Items, err)
@@ -78,7 +81,7 @@ func TestAKubernetesCollectorListsTheMetadataAlone(t *testing.T) {
 	// What stands before the API server answers the Secrets whole.
 	s.Answer("/api/v1/namespaces/shop/secrets", `{"kind":"SecretList","apiVersion":"v1","metadata":{},"items":[{"metadata":{"name":"a"},"data":{"password":"aHVudGVyMg=="}}]}`)
 	_, err = listDoc(t, kubernetesCollector(t, "", "secrets", metadataOnly, func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"shop"} })
 	}))
 	if err == nil || !strings.Contains(err.Error(), "answered a SecretList, not the PartialObjectMetadataList of their metadata alone asked for") || strings.Contains(err.Error(), "aHVudGVy") {
 		t.Errorf("the objects whole: %v", err)
@@ -155,7 +158,7 @@ func TestAKubernetesCollectorsNamespacesAreListedAtOnce(t *testing.T) {
 		s.Serve("/apis/apps/v1/namespaces/"+ns+"/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments(ns, 1)})
 	}
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = slices.Clone(namespaces) })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = slices.Clone(namespaces) })
 	})
 	s.HoldFrom(1)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
@@ -188,7 +191,7 @@ func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
 	kubeapi.UserAgent = "prometheus-universal-exporter/9.9.9"
 	t.Cleanup(func() { kubeapi.UserAgent = old })
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	})
 	ctx, trace := fetch.WithSpanTrace(context.Background())
 	if _, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil); err != nil {

@@ -62,7 +62,7 @@ is its host:
 | `until` | `now` | The end of the window. |
 | `path` | `/render` | Joined onto the target, for a Graphite served under a prefix or behind a proxy such as Grafana's. |
 | `query` | — | Further render parameters, such as [`maxDataPoints`](#the-window). `target`, `from`, `until` and `format` are the type's own and refused here. |
-| `headers`, credentials, `login`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`, `allowed_targets`, `denied_targets`, `forward_authorization`, `forward_headers`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file` | as for `http` | The request is an `http` request in everything but its URL; see [Target requests](REQUESTS.md), [A collector's own proxy](REQUESTS.md#a-collectors-own-proxy) for `proxy_url` and [Authentication](AUTHENTICATION.md), and [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target) for `login`. |
+| `headers`, credentials, `login`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`, `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`, `allowed_targets`, `denied_targets`, `forward_authorization`, `forward_headers`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file` | as for `http` | The request is an `http` request in everything but its URL; see [Target requests](REQUESTS.md), [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy) for `proxy_url` and [Authentication](AUTHENTICATION.md), and [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target) for `login`. |
 
 The probe's target is the Graphite server. A query that it carries is sent
 as written, before `query` and the type's own parameters, except for a pair
@@ -99,13 +99,13 @@ probe: `params: {from: [-1h]}` on a monitor. `method` and `body` get a
 
 ## Placeholders
 
-An expression may hold [`{{param_<name>}}` placeholders](REQUESTS.md#path-parameters),
+An expression may hold [`{{param_<name>}}` placeholders](REQUESTS-PATH-PARAMETERS.md#path-parameters),
 filled from the probe's `param_<name>`, or the default after the colon:
 `{{param_env:prod}}`. A placeholder with no default that the probe does not
 fill fails the probe with `400` before Graphite is asked, as does a
 `param_<name>` that no placeholder uses. The collector's fixed label values,
 `transform.labels` and a rule's static `value`, take placeholders too ([In
-label values](REQUESTS.md#in-label-values)).
+label values](REQUESTS-PATH-PARAMETERS.md#in-label-values)).
 
 A value lands inside a Graphite expression, which has no escaping, so it may
 hold only what a path node or a tag value is made of: letters, digits and
@@ -329,8 +329,8 @@ Under `request` it may set:
 - the credential keys (`basic_auth`, `basic_auth_file`, `bearer_token`,
   `bearer_token_file`);
 - its own [`login`](AUTHENTICATION.md#logging-in-to-a-target),
-  [`rate_limit`](REQUESTS.md#rate-limiting),
-  [`accept_status`](REQUESTS.md#accepting-other-statuses) and
+  [`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting),
+  [`accept_status`](REQUESTS-RETRIES.md#accepting-other-statuses) and
   [`tls` block](STATIC-TARGETS.md#credentials-and-tls-of-a-target);
 - its own `targets`, `from` and `until`, which replace the collector's.
 

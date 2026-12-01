@@ -467,13 +467,6 @@ func (s *rateLimiterSet) reset() {
 	s.waited, s.refused = map[string]uint64{}, map[string]uint64{}
 }
 
-// size is how many buckets are kept.
-func (s *rateLimiterSet) size() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.buckets)
-}
-
 // CollectorRateLimit reports how many requests of a collector waited for
 // their turn under its request.rate_limit, or a static target's, and how
 // many it refused for a wait past their deadline.

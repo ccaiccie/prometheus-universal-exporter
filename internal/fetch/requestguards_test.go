@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A redirect keeps to request.allowed_schemes as the first URL did: an
@@ -91,7 +92,7 @@ func TestTheResponseLimitReportsTheRealSize(t *testing.T) {
 	// A HEAD answer has no body, whatever size it says the body would be.
 	head := httpCollector(t, func(c *model.Collector) {
 		c.Request.MaxResponseBytes = 100
-		editHTTP(c, func(r *HTTPConfig) { r.Method = http.MethodHead })
+		testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = http.MethodHead })
 		c.Request.AcceptStatus = []string{"2xx"}
 	})
 	if _, err := FetchCollector(ctx, declared.URL, head, RequestOverrides{}, nil); err != nil {

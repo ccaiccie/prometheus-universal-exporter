@@ -65,9 +65,9 @@ collectors:
 | `path` | — | The file, relative to `root`. May contain `{{param_name}}` placeholders, each value one path element. A probe's `path` parameter replaces it. |
 | `max_age` | — | Fail the scrape when the file was last modified longer ago, by the server's `MDTM`. |
 | `username`, `password_file` | `anonymous` | The account. The file is read at each scrape. |
-| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The largest file read. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 The file is named as a [`localfile`](LOCALFILE.md) collector's is: a
 placeholder's value may hold no `/`, and neither `path` nor the `path`
@@ -102,7 +102,7 @@ for the file, a passive data connection, `RETR`, `QUIT`.
 
 The answer has `Last-Modified` when the server answered `MDTM`, and the
 file's certificate is the control connection's for
-[`$tls`](REQUESTS.md#timings-tls-and-the-final-url).
+[`$tls`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url).
 
 ## Static targets
 

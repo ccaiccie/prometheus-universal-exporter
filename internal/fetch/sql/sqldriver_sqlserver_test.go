@@ -3,16 +3,12 @@ package sql
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"net/url"
-	"reflect"
 	"testing"
 	"time"
 
@@ -185,112 +181,111 @@ func TestTheSQLServerPreloginGuardHandsOnWhatItDoesNotRefuse(t *testing.T) {
 	}
 }
 
-// The TLS of every driver's connection is what it was before the login-only
-// encryption of sqlserver stopped verifying a certificate no tls key says
-// how to verify, for every option and tls setting but that one: the
-// function as it was, with sqlserver's encrypt false asking for verified
-// TLS, is the oracle.
-func TestOnlySQLServersLoginOnlyEncryptionChangedItsTLS(t *testing.T) {
-	before := func(d *sqlDriver, base *sqlBase, options map[string]string, host string) (*tls.Config, string, error) {
-		mode := sqlTLSModeOf(d, options, base.tls != model.TLSConfig{})
-		if mode == sqlTLSVerifyByKeys {
-			mode = sqlTLSVerify
+// A connection's TLS follows its driver's TLS option: none where the option
+// turns it off, or where no option and no tls key ask for it; otherwise
+// TLS to the tls keys' server_name or the host, verifying the certificate
+// unless the option or insecure_skip_verify says not to. sqlserver's
+// encrypt false, which encrypts the login alone, verifies the certificate
+// only when a tls key says how. The digest a connection is shared by
+// tells the configurations apart.
+func TestASQLConnectionsTLSFollowsItsDriversOption(t *testing.T) {
+	type want struct {
+		tls               bool
+		server            string
+		skipsVerification bool
+	}
+	keys := model.TLSConfig{ServerName: "db.internal"}
+	digests := map[string]string{}
+	for _, tc := range []struct {
+		driver string
+		option string
+		keys   model.TLSConfig
+		want   want
+	}{
+		{fetch.SQLDriverPostgres, "", model.TLSConfig{}, want{}},
+		{fetch.SQLDriverPostgres, "disable", keys, want{}},
+		{fetch.SQLDriverPostgres, "", keys, want{true, "db.internal", false}},
+		{fetch.SQLDriverPostgres, "require", model.TLSConfig{}, want{true, "db.example", true}},
+		{fetch.SQLDriverPostgres, "verify-full", model.TLSConfig{}, want{true, "db.example", false}},
+		{fetch.SQLDriverPostgres, "verify-full", model.TLSConfig{InsecureSkipVerify: true}, want{true, "db.example", true}},
+		{fetch.SQLDriverMySQL, "skip-verify", keys, want{true, "db.internal", true}},
+		{fetch.SQLDriverMySQL, "true", model.TLSConfig{}, want{true, "db.example", false}},
+		{fetch.SQLDriverSQLServer, "disable", model.TLSConfig{}, want{}},
+		{fetch.SQLDriverSQLServer, "false", model.TLSConfig{}, want{true, "db.example", true}},
+		{fetch.SQLDriverSQLServer, "false", keys, want{true, "db.internal", false}},
+		{fetch.SQLDriverSQLServer, "strict", model.TLSConfig{}, want{true, "db.example", false}},
+	} {
+		d := sqlDriverTable[tc.driver]
+		var options map[string]string
+		if tc.option != "" {
+			options = map[string]string{d.tlsOption: tc.option}
 		}
-		if mode == sqlTLSOff {
-			return nil, "", nil
-		}
-		cfg, err := fetch.TLSConfigOf(base.tls)
+		got, digest, err := sqlTLSConfig(d, &sqlBase{tls: tc.keys}, options, "db.example")
 		if err != nil {
-			return nil, "", err
+			t.Fatalf("%s %q: %v", tc.driver, tc.option, err)
 		}
-		if cfg.ServerName == "" {
-			cfg.ServerName = host
+		if (got != nil) != tc.want.tls || got != nil && (got.ServerName != tc.want.server || got.InsecureSkipVerify != tc.want.skipsVerification) {
+			t.Errorf("%s %q %+v: %+v, want %+v", tc.driver, tc.option, tc.keys, got, tc.want)
 		}
-		if mode == sqlTLSInsecure {
-			cfg.InsecureSkipVerify = true
+		if got == nil {
+			continue
 		}
-		sum := sha256.New()
-		fmt.Fprintf(sum, "%s\x00%t\x00", cfg.ServerName, cfg.InsecureSkipVerify)
-		sum.Write([]byte{0, 0, 0})
-		return cfg, hex.EncodeToString(sum.Sum(nil))[:32], nil
+		shown := fmt.Sprintf("%s %t", got.ServerName, got.InsecureSkipVerify)
+		if was, seen := digests[digest]; seen && was != shown {
+			t.Errorf("%s and %s share the digest %s", was, shown, digest)
+		}
+		digests[digest] = shown
 	}
-	settings := []model.TLSConfig{{}, {ServerName: "db.internal"}, {InsecureSkipVerify: true}, {ServerName: "db.internal", InsecureSkipVerify: true}}
-	compared := 0
-	for name, d := range sqlDriverTable {
-		values := []string{""}
-		for value := range d.tlsModes {
-			values = append(values, value)
-		}
-		for _, value := range values {
-			var options map[string]string
-			if value != "" {
-				options = map[string]string{d.tlsOption: value}
-			}
-			for _, setting := range settings {
-				base := &sqlBase{tls: setting}
-				got, gotDigest, gotErr := sqlTLSConfig(d, base, options, "db.example")
-				want, wantDigest, wantErr := before(d, base, options, "db.example")
-				if gotErr != nil || wantErr != nil {
-					t.Fatalf("%s %v %+v: %v %v", name, options, setting, gotErr, wantErr)
-				}
-				changed := name == fetch.SQLDriverSQLServer && value == "false" && setting == model.TLSConfig{}
-				same := (got == nil) == (want == nil) && (got == nil || got.InsecureSkipVerify == want.InsecureSkipVerify && got.ServerName == want.ServerName && gotDigest == wantDigest)
-				if same == changed {
-					t.Errorf("%s %v %+v: %+v %s, before %+v %s", name, options, setting, got, gotDigest, want, wantDigest)
-				}
-				compared++
-			}
-		}
-	}
-	if compared < 3*len(settings) {
-		t.Errorf("compared %d settings", compared)
+	if len(digests) < 4 {
+		t.Errorf("the configurations made %d digests", len(digests))
 	}
 }
 
-// The sqlserver configuration is what it was before, but for a connection
-// that encrypts the login alone with no tls key, which now trusts the
-// server's certificate: the function as it was is the oracle.
-func TestOnlyTheSQLServerConfigurationOfLoginOnlyEncryptionChanged(t *testing.T) {
-	before := func(spec *sqlConnectSpec) (msdsn.Config, error) {
-		query := url.Values{"encrypt": {sqlServerEncrypt(spec)}, "app name": {spec.appName}}
-		if spec.database != "" {
-			query.Set("database", spec.database)
+// A sqlserver connection's configuration is the collector's address,
+// account, database and application name, encrypted as encrypt says, true
+// when tls keys are given and false otherwise. Its TLS is the tls keys'
+// where it encrypts, and a connection that encrypts the login alone with no
+// tls key trusts the server's certificate.
+func TestTheSQLServerConfigurationIsTheCollectors(t *testing.T) {
+	keys := &tls.Config{ServerName: "db.example", MinVersion: tls.VersionTLS12}
+	for _, tc := range []struct {
+		tls        *tls.Config
+		encrypt    string
+		database   string
+		encryption msdsn.Encryption
+		trusts     bool
+	}{
+		{nil, "", "", msdsn.EncryptionOff, true},
+		{nil, "false", "app", msdsn.EncryptionOff, true},
+		{keys, "", "app", msdsn.EncryptionRequired, false},
+		{keys, "false", "", msdsn.EncryptionOff, false},
+		{keys, "disable", "", msdsn.EncryptionDisabled, false},
+		{nil, "true", "", msdsn.EncryptionRequired, false},
+		{keys, "strict", "app", msdsn.EncryptionStrict, false},
+	} {
+		var options map[string]string
+		if tc.encrypt != "" {
+			options = map[string]string{"encrypt": tc.encrypt}
 		}
-		dsn := url.URL{Scheme: "sqlserver", User: url.UserPassword(spec.username, spec.password), Host: spec.hostPort, RawQuery: query.Encode()}
-		config, err := msdsn.Parse(dsn.String())
+		spec := sqlSpec(t, "1433", tc.tls, options)
+		spec.database = tc.database
+		got, err := sqlServerConfig(spec)
+		where := fmt.Sprintf("tls %t, encrypt %q", tc.tls != nil, tc.encrypt)
 		if err != nil {
-			return config, err
+			t.Errorf("%s: %v", where, err)
+			continue
 		}
-		if spec.tls != nil && config.Encryption != msdsn.EncryptionDisabled {
-			config.TLSConfig = spec.tls
+		if got.Host != spec.host || got.Port != 1433 || got.User != spec.username || got.Password != spec.password || got.Database != tc.database || got.AppName != spec.appName {
+			t.Errorf("%s: connects to %s:%d as %s/%s to %q as %q", where, got.Host, got.Port, got.User, got.Password, got.Database, got.AppName)
 		}
-		return config, nil
-	}
-	verified := &tls.Config{ServerName: "db.example", MinVersion: tls.VersionTLS12}
-	unverified := &tls.Config{ServerName: "db.example", InsecureSkipVerify: true, MinVersion: tls.VersionTLS12} //nolint:gosec // G402: a configuration as insecure_skip_verify makes it.
-	for _, config := range []*tls.Config{nil, verified, unverified} {
-		for _, options := range []map[string]string{nil, {"encrypt": "disable"}, {"encrypt": "false"}, {"encrypt": "true"}, {"encrypt": "strict"}} {
-			for _, database := range []string{"", "app"} {
-				spec := sqlSpec(t, "1433", config, options)
-				spec.database = database
-				got, gotErr := sqlServerConfig(spec)
-				want, wantErr := before(spec)
-				if gotErr != nil || wantErr != nil {
-					t.Fatalf("%v %v: %v %v", config != nil, options, gotErr, wantErr)
-				}
-				if sqlServerEncrypt(spec) == "false" && config == nil {
-					if !got.TrustServerCertificate || got.TLSConfig == nil || !got.TLSConfig.InsecureSkipVerify {
-						t.Errorf("%v: %+v, want the certificate trusted", options, got)
-					}
-					got.TrustServerCertificate, got.TLSConfig.InsecureSkipVerify = want.TrustServerCertificate, want.TLSConfig.InsecureSkipVerify
-					delete(got.Parameters, msdsn.TrustServerCertificate)
-				}
-				// A connection's trace identifier is drawn at random.
-				got.ActivityID, want.ActivityID = nil, nil
-				if !reflect.DeepEqual(got, want) {
-					t.Errorf("%v %v %q: %+v, before %+v", config != nil, options, database, got, want)
-				}
-			}
+		if got.Encryption != tc.encryption || got.TrustServerCertificate != tc.trusts {
+			t.Errorf("%s: encryption %d, trusts the certificate %t; want %d, %t", where, got.Encryption, got.TrustServerCertificate, tc.encryption, tc.trusts)
+		}
+		if tc.tls != nil && tc.encryption != msdsn.EncryptionDisabled && got.TLSConfig != tc.tls {
+			t.Errorf("%s: TLS %+v, want the tls keys'", where, got.TLSConfig)
+		}
+		if tc.trusts && (got.TLSConfig == nil || !got.TLSConfig.InsecureSkipVerify) {
+			t.Errorf("%s: TLS %+v, want the certificate trusted", where, got.TLSConfig)
 		}
 	}
 }

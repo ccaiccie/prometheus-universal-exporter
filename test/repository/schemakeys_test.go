@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -175,27 +174,6 @@ const (
 	inTargetFile
 )
 
-// was is what the schemas said of a case before "" came to be the key left
-// out to them (schemaAsItWas): what they say now, or the other verdict.
-type was int
-
-const (
-	asNow was = iota
-	taken
-	refused
-)
-
-// said is the verdict was stands for, beside the one of now.
-func (w was) said(now bool) bool {
-	switch w {
-	case taken:
-		return true
-	case refused:
-		return false
-	}
-	return now
-}
-
 type schemaKey struct {
 	// key is the key as the schema's path names it, with [] for an entry
 	// of a list and {} for a key of a mapping; of tells apart the rows of
@@ -213,11 +191,7 @@ type schemaKey struct {
 	// absent and empty say whether both take the file without the key,
 	// and with the key written "". A key taken both ways loads as the
 	// same thing both ways: "" is the key left out.
-	absent, empty                   bool
-	absentWas, emptyWas, invalidWas was
-	// validWas says the schema as it was refused the valid value: one of
-	// a block that is switched off, which the exporter leaves unchecked.
-	validWas was
+	absent, empty bool
 	// duration marks a duration key, which is put through the ways a
 	// duration is written too; zero is what the exporter refuses a zero
 	// with in a key that needs more, which the schemas refuse too, and
@@ -261,29 +235,24 @@ func (k schemaKey) written(t *testing.T, value string) string {
 	return strings.Replace(k.document, k.at, fmt.Sprintf(k.setting, value), 1)
 }
 
-// keySchemas are the committed schemas, and each as it was.
+// keySchemas are the schemas of the configuration, of a collector file and
+// of the static target file.
 type keySchemas struct {
-	configuration, collectorFile, targetFile          map[string]any
-	configurationWas, collectorFileWas, targetFileWas map[string]any
+	configuration, collectorFile, targetFile map[string]any
 }
 
+// loadKeySchemas are the committed schemas.
 func loadKeySchemas(t *testing.T) keySchemas {
 	t.Helper()
-	return keySchemas{
-		configuration: loadSchema(t), collectorFile: loadSchemaFile(t, collectorFileSchemaFile), targetFile: loadSchemaFile(t, staticTargetsSchemaFile),
-		configurationWas: schemaAsItWas(t, configSchemaFile), collectorFileWas: schemaAsItWas(t, collectorFileSchemaFile), targetFileWas: schemaAsItWas(t, staticTargetsSchemaFile),
-	}
+	return keySchemas{configuration: loadSchema(t), collectorFile: loadSchemaFile(t, collectorFileSchemaFile), targetFile: loadSchemaFile(t, staticTargetsSchemaFile)}
 }
 
-// builtKeySchemas are the schemas this binary generates (builtSchema), and
-// each as it was, for the rows of an opt-in request type, which the
-// committed schemas, the default build's, have no type for.
+// builtKeySchemas are the schemas this binary generates (builtSchema), for
+// the rows of an opt-in request type, which the committed schemas, the
+// default build's, have no type for.
 func builtKeySchemas(t *testing.T) keySchemas {
 	t.Helper()
-	return keySchemas{
-		configuration: builtSchema(t, configSchemaFile), collectorFile: builtSchema(t, collectorFileSchemaFile), targetFile: builtSchema(t, staticTargetsSchemaFile),
-		configurationWas: schemaAsItWasOf(t, configSchemaFile, builtSchema(t, configSchemaFile)), collectorFileWas: schemaAsItWasOf(t, collectorFileSchemaFile, builtSchema(t, collectorFileSchemaFile)), targetFileWas: schemaAsItWasOf(t, staticTargetsSchemaFile, builtSchema(t, staticTargetsSchemaFile)),
-	}
+	return keySchemas{configuration: builtSchema(t, configSchemaFile), collectorFile: builtSchema(t, collectorFileSchemaFile), targetFile: builtSchema(t, staticTargetsSchemaFile)}
 }
 
 // schemaNode is the part of a schema that describes the key at path, written
@@ -319,183 +288,12 @@ func schemaNode(t *testing.T, schema map[string]any, path string) map[string]any
 	return node
 }
 
-// schemaAsItWas is a committed schema with what "" being the key left out,
-// the number 0 being a duration, the rules of value_map keys, the rule that
-// an sshfile request's account and credential keys are not blanks alone, the
-// rule that a label's expression is not blanks alone, the rules of an entry of
-// transform.include and transform.exclude, the rules of the names of
-// request.headers and request.query and of an entry of
-// request.forward_headers, the rule that a python rule's
-// label sets no value, the rule that a collector's name_escaping says
-// which names its rules and labels may have added to it and the rules that a
-// Basic username holds no colon taken out again, and
-// with what a switched-off otlp block was held to put back: the schema before, kept as
-// an oracle, so that the tables show what each change changed and that the
-// schemas say of every other case what they said. The values of an optional
-// key lose their "", its pattern its empty alternative and a duration its
-// number; the rules made of a key being written are the rules of a key
-// being there; the rules that were not there are gone; and otlp.compression
-// is one of its values, and the block's two whole numbers zero or more,
-// whatever enabled says.
-func schemaAsItWas(t *testing.T, file string) map[string]any {
-	t.Helper()
-	return schemaAsItWasOf(t, file, loadSchemaFile(t, file))
-}
-
-// schemaAsItWasOf is schemaAsItWas of schema, the schema of file as the
-// committed one is or as this binary generates it.
-func schemaAsItWasOf(t *testing.T, file string, schema map[string]any) map[string]any {
-	t.Helper()
-	var walk func(node any)
-	walk = func(node any) {
-		switch x := node.(type) {
-		case []any:
-			for _, item := range x {
-				walk(item)
-			}
-		case map[string]any:
-			if enum, ok := x["enum"].([]any); ok {
-				x["enum"] = slices.DeleteFunc(slices.Clone(enum), func(value any) bool { return value == "" })
-			}
-			if pattern, ok := x["pattern"].(string); ok {
-				x["pattern"] = strings.TrimPrefix(pattern, "^$|")
-			}
-			// A size was held to no least of its own written as text.
-			if x["pattern"] == model.ByteSizePattern {
-				delete(x, "not")
-			}
-			if x["minimum"] == float64(0) && x["maximum"] == float64(0) {
-				x["type"] = "string"
-				delete(x, "minimum")
-				delete(x, "maximum")
-				// A duration was held to no least of its own.
-				delete(x, "not")
-				if description, _ := x["description"].(string); strings.HasPrefix(description, durationDescriptionWas) {
-					x["description"] = durationDescriptionWas
-				}
-			}
-			for _, sub := range x {
-				walk(sub)
-			}
-		}
-	}
-	walk(schema)
-	if file == staticTargetsSchemaFile {
-		delete(schemaNode(t, schema, "targets[].request.headers"), "propertyNames")
-		delete(schemaNode(t, schema, "targets[].collector"), "minLength")
-		delete(schemaNode(t, schema, "targets[].labels{}"), "minLength")
-		// An sshfile target's account and credential keys took blanks.
-		for _, key := range []string{"username", "private_key_file", "passphrase_file", "password_file"} {
-			delete(schemaNode(t, schema, "targets[].request."+key), "not")
-		}
-		// A Basic username took a colon.
-		delete(schemaNode(t, schema, "targets[].request.basic_auth.username"), "not")
-		return schema
-	}
-	// An sshfile collector's account and credential keys took blanks.
-	for _, key := range []string{"username", "private_key_file", "passphrase_file", "password_file", "known_hosts_file"} {
-		delete(schemaNode(t, schema, "collectors[].request."+key), "not")
-	}
-	// A Basic username took a colon, the collector's and the exporter's own.
-	delete(schemaNode(t, schema, "collectors[].request.basic_auth.username"), "not")
-	if file == configSchemaFile {
-		auth := schemaNode(t, schema, "web.basic_auth")
-		delete(auth, "if")
-		delete(auth, "then")
-		// What the block's then holds a key to once it is switched on, the
-		// key itself was held to.
-		then, _ := schemaNode(t, schema, "otlp")["then"].(map[string]any)
-		switchedOn, _ := then["properties"].(map[string]any)
-		// Nor did a block switched on hold its interval, its batch_max_bytes
-		// written as text and its tls to more than they are held to off.
-		delete(switchedOn["interval"].(map[string]any), "not")
-		delete(switchedOn["batch_max_bytes"].(map[string]any), "not")
-		delete(switchedOn, "tls")
-		for key, keyword := range map[string]string{"compression": "enum", "max_pending_points": "minimum", "unready_after_failures": "minimum"} {
-			rule, held := switchedOn[key].(map[string]any)
-			if !held {
-				t.Fatalf("the schema does not hold otlp.%s to its %s in a block that is switched on", key, keyword)
-			}
-			node := schemaNode(t, schema, "otlp."+key)
-			node[keyword] = rule[keyword]
-			if keyword == "enum" {
-				node["type"] = "string"
-			}
-			delete(switchedOn, key)
-		}
-	}
-	collector := schemaNode(t, schema, "collectors[]")
-	delete(collector, "if")
-	delete(collector, "then")
-	delete(collector, "allOf")
-	// A rule's name and a label's were classic names whatever the
-	// collector's name_escaping, by a pattern of the key's own.
-	for key, pattern := range map[string]string{"collectors[].metrics[].name": "^[a-zA-Z_:][a-zA-Z0-9_:]*$", "collectors[].metrics[].labels[].name": "^[a-zA-Z_][a-zA-Z0-9_]*$"} {
-		node := schemaNode(t, schema, key)
-		delete(node, "not")
-		delete(node, "minLength")
-		node["type"], node["pattern"] = "string", pattern
-	}
-	for _, key := range []string{"collectors[].transform.include[]", "collectors[].transform.exclude[]"} {
-		delete(schemaNode(t, schema, key), "minLength")
-		delete(schemaNode(t, schema, key), "not")
-	}
-	label := schemaNode(t, schema, "collectors[].metrics[].labels[]")
-	delete(label, "if")
-	delete(label, "then")
-	label["oneOf"] = []any{map[string]any{"required": []any{"value"}}, map[string]any{"required": []any{"expression"}}}
-	for _, key := range []string{"value", "expression"} {
-		schemaNode(t, schema, "collectors[].metrics[].labels[]."+key)["minLength"] = float64(1)
-	}
-	delete(schemaNode(t, schema, "collectors[].metrics[].labels[].expression"), "not")
-	for _, key := range []string{"collectors[].metrics[].value_map", "collectors[].metrics[].labels[].value_map"} {
-		delete(schemaNode(t, schema, key), "propertyNames")
-	}
-	for _, key := range []string{"collectors[].request.allowed_targets[]", "collectors[].request.denied_targets[]", "defaults.request.allowed_targets[]", "defaults.request.denied_targets[]"} {
-		delete(schemaNode(t, schema, key), "minLength")
-	}
-	// A name of request.headers or request.query was any text, and an entry
-	// of forward_headers any text, number or boolean.
-	for _, key := range []string{"collectors[].request.headers", "collectors[].request.query"} {
-		delete(schemaNode(t, schema, key), "propertyNames")
-	}
-	forwarded := schemaNode(t, schema, "collectors[].request.forward_headers[]")
-	delete(forwarded, "pattern")
-	delete(forwarded, "not")
-	forwarded["type"] = []any{"string", "number", "boolean"}
-	// A build of one type whose keys need no condition, such as tcp, has
-	// no allOf.
-	conditions, _ := schemaNode(t, schema, "collectors[].request")["allOf"].([]any)
-	for _, condition := range conditions {
-		condition := condition.(map[string]any)
-		then := condition["then"].(map[string]any)
-		was := map[string]any{"required": then["required"]}
-		// A sql collector's statement was required, written "" or not: it
-		// is now one of statement and statement_file, which a request
-		// without either is refused by, as it was, each as required as
-		// statement was.
-		if oneOf, ok := then["oneOf"].([]any); ok {
-			var required []any
-			for _, entry := range oneOf {
-				required = append(required, map[string]any{"required": entry.(map[string]any)["required"]})
-			}
-			was["oneOf"] = required
-		}
-		condition["then"] = was
-	}
-	return schema
-}
-
-// durationDescriptionWas is how a duration was described before it said
-// that zero may be written 0.
-const durationDescriptionWas = "A duration such as 500ms, 30s or 5m."
-
 // checkedFile is one of the files a row's document is: check gives what the
-// schema finds wrong with a document, what the schema as it was found, what
-// the exporter loaded and the error of loading it.
+// schema finds wrong with a document, what the exporter loaded and the error
+// of loading it.
 type checkedFile struct {
 	name  string
-	check func(t *testing.T, document string) (now, before []string, loaded any, err error)
+	check func(t *testing.T, document string) (problems []string, loaded any, err error)
 }
 
 // withoutWritten is collectors without the text their file writes each as
@@ -512,18 +310,18 @@ func withoutWritten(collectors []model.Collector) []model.Collector {
 func (k schemaKey) files(t *testing.T, schemas keySchemas) []checkedFile {
 	t.Helper()
 	if k.file == inConfiguration {
-		files := []checkedFile{{"the configuration", func(t *testing.T, document string) ([]string, []string, any, error) {
+		files := []checkedFile{{"the configuration", func(t *testing.T, document string) ([]string, any, error) {
 			t.Helper()
 			cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", document))
 			var loaded any
 			if err == nil {
 				loaded = []any{withoutWritten(cfg.Collectors), cfg.OTLP, cfg.Web}
 			}
-			return schemaProblems(t, schemas.configuration, document), schemaProblems(t, schemas.configurationWas, document), loaded, err
+			return schemaProblems(t, schemas.configuration, document), loaded, err
 		}}}
 		if strings.HasPrefix(k.document, "collectors:\n") && strings.HasPrefix(k.key, "collectors[]") || strings.HasPrefix(k.key, "defaults.") {
 			// A collector file is loaded as the configuration listing it is.
-			files = append(files, checkedFile{"a collector file", func(t *testing.T, document string) ([]string, []string, any, error) {
+			files = append(files, checkedFile{"a collector file", func(t *testing.T, document string) ([]string, any, error) {
 				t.Helper()
 				dir := t.TempDir()
 				testutil.WriteIn(t, dir, "collectors.yaml", document)
@@ -532,7 +330,7 @@ func (k schemaKey) files(t *testing.T, schemas keySchemas) []checkedFile {
 				if err == nil {
 					loaded = withoutWritten(cfg.Collectors)
 				}
-				return schemaProblems(t, schemas.collectorFile, document), schemaProblems(t, schemas.collectorFileWas, document), loaded, err
+				return schemaProblems(t, schemas.collectorFile, document), loaded, err
 			}})
 		}
 		return files
@@ -544,7 +342,7 @@ func (k schemaKey) files(t *testing.T, schemas keySchemas) []checkedFile {
 	if err != nil {
 		t.Fatalf("%s: its configuration: %v", k.name(), err)
 	}
-	return []checkedFile{{"the target file", func(t *testing.T, document string) ([]string, []string, any, error) {
+	return []checkedFile{{"the target file", func(t *testing.T, document string) ([]string, any, error) {
 		t.Helper()
 		file, err := config.LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", document))
 		if err == nil {
@@ -553,23 +351,21 @@ func (k schemaKey) files(t *testing.T, schemas keySchemas) []checkedFile {
 		if err == nil {
 			err = config.ValidateStaticTargetsAgainst(file, cfg)
 		}
-		return schemaProblems(t, schemas.targetFile, document), schemaProblems(t, schemas.targetFileWas, document), file, err
+		return schemaProblems(t, schemas.targetFile, document), file, err
 	}}}
 }
 
 // durationForms are the ways a duration is written that are not text to
 // YAML, and the text beside them: whether the schemas and the exporter take
-// each in a key that takes zero, and whether the schemas took it when a
-// duration was text alone.
+// each in a key that takes zero.
 var durationForms = []struct {
-	written    string
-	zero       bool
-	taken, was bool
+	written     string
+	zero, taken bool
 }{
-	{`0`, true, true, false}, {`"0"`, true, true, true}, {`0s`, true, true, true}, {`"0s"`, true, true, true},
-	{`-0`, true, true, false}, {`+0`, true, true, false},
-	{`"30s"`, false, true, true}, {`30s`, false, true, true},
-	{`30`, false, false, false}, {`1.5`, false, false, false}, {`-5`, false, false, false}, {`true`, false, false, false},
+	{`0`, true, true}, {`"0"`, true, true}, {`0s`, true, true}, {`"0s"`, true, true},
+	{`-0`, true, true}, {`+0`, true, true},
+	{`"30s"`, false, true}, {`30s`, false, true},
+	{`30`, false, false}, {`1.5`, false, false}, {`-5`, false, false}, {`true`, false, false},
 }
 
 // zerosOfAnotherSpelling are numbers YAML reads as 0 that are not written
@@ -618,13 +414,10 @@ var sizeForms = []struct {
 // written with no value, as null or ~, the key is refused by both. And a
 // sixth is read from the schema: written as a boolean and as a number, true
 // and 1, a key whose schema takes text alone is refused by both, and any
-// other key gets one verdict of both. The schema as it was (schemaAsItWas) must
-// say what the row says it said: the same, but for the cases a change is
-// about. A duration key goes through the ways a duration is written too,
-// and a size key through the ways a number of bytes is.
-// Each row is logged as a line of the table the documentation of the
-// change gives: the key, what the exporter does with "", and what the
-// schema did and does.
+// other key gets one verdict of both. A duration key goes through the ways
+// a duration is written too, and a size key through the ways a number of
+// bytes is. Each row is logged as a line of a table: the key, what the
+// exporter does with "", and what the schema does.
 func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 	t.Helper()
 	committed := loadKeySchemas(t)
@@ -646,38 +439,35 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 		}
 		for i, file := range key.files(t, schemas) {
 			name := file.name + "'s " + key.name()
-			expect := func(what, written string, accepted, before bool) (any, error) {
+			expect := func(what, written string, accepted bool) (any, error) {
 				t.Helper()
 				document := key.written(t, written)
-				now, old, loaded, err := file.check(t, document)
+				now, loaded, err := file.check(t, document)
 				if (len(now) == 0) != accepted || (err == nil) != accepted {
 					t.Errorf("%s, %s: want accepted %v by both; the schema says %v, the exporter %v\n%s", name, what, accepted, now, err, document)
 				}
-				if (len(old) == 0) != before {
-					t.Errorf("%s, %s: the schema as it was should have accepted it: %v; it says %v\n%s", name, what, before, old, document)
-				}
 				return loaded, err
 			}
-			without, _ := expect("left out", "", key.absent, key.absentWas.said(key.absent))
-			with, err := expect(`written ""`, `""`, key.empty, key.emptyWas.said(key.empty))
+			without, _ := expect("left out", "", key.absent)
+			with, err := expect(`written ""`, `""`, key.empty)
 			if key.absent && key.empty && !reflect.DeepEqual(with, without) {
 				t.Errorf("%s: written \"\" it loads as %+v, and left out as %+v", name, with, without)
 			}
 			if key.valid != "" {
-				expect("as "+key.valid, key.valid, true, key.validWas.said(true))
+				expect("as "+key.valid, key.valid, true)
 			}
 			if key.invalid != "" {
-				expect("as "+key.invalid, key.invalid, false, key.invalidWas.said(false))
+				expect("as "+key.invalid, key.invalid, false)
 			}
 			// Written with no value at all, null or ~, the key is refused
-			// by both, as every key is, and was by the schemas. A key of a
+			// by both, as every key is. A key of a
 			// mapping is no value: one YAML reads as none is refused by
 			// another rule.
 			for _, none := range []string{"null", "~"} {
 				if strings.HasSuffix(key.key, "{}") {
 					break
 				}
-				if _, err := expect("written "+none, none, false, false); err != nil && !strings.Contains(err.Error(), "which YAML reads as no value at all") {
+				if _, err := expect("written "+none, none, false); err != nil && !strings.Contains(err.Error(), "which YAML reads as no value at all") {
 					t.Errorf("%s, written %s: the exporter refuses it for something else: %v", name, none, err)
 				}
 			}
@@ -694,7 +484,7 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 			built := schemaNode(t, builtSchemas[key.file], key.key)
 			for _, form := range []struct{ written, kind, alone string }{{"true", "a boolean", key.booleanAlone}, {"1", "a number", key.numberAlone}} {
 				document := key.written(t, form.written)
-				now, _, _, err := file.check(t, document)
+				now, _, err := file.check(t, document)
 				notText := err != nil && strings.Contains(err.Error(), "is written "+form.written+", which YAML reads as "+form.kind+", not as text; "+notTextAdvice(built, form.written))
 				// A key of another type than the row's collector's is
 				// refused for that, whatever its value is: told how YAML
@@ -721,14 +511,14 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 					text := err.Error()
 					exporter = "refuses it: " + text[strings.LastIndex(text, ".yaml: ")+1:]
 				}
-				t.Logf("| %s | %s | %s | %s |", key.name(), exporter, verdict(key.emptyWas.said(key.empty)), verdict(key.empty))
+				t.Logf("| %s | %s | %s |", key.name(), exporter, verdict(key.empty))
 			}
 			for _, form := range sizeForms {
 				if !key.size {
 					break
 				}
 				document := key.written(t, form.written)
-				now, old, _, err := file.check(t, document)
+				now, _, err := file.check(t, document)
 				switch {
 				case form.alone != "":
 					if len(now) != 0 || err == nil || !strings.Contains(err.Error(), form.alone) {
@@ -737,17 +527,13 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 				case (len(now) == 0) != form.taken || (err == nil) != form.taken:
 					t.Errorf("%s: %s: want accepted %v by both; the schema says %v, the exporter %v", name, form.written, form.taken, now, err)
 				}
-				// A size is to the schemas what it was.
-				if (len(old) == 0) != (len(now) == 0) {
-					t.Errorf("%s: %s: the schema as it was says %v, and the schema %v", name, form.written, old, now)
-				}
 			}
 			if !key.duration {
 				continue
 			}
 			for _, form := range durationForms {
 				document := key.written(t, form.written)
-				now, old, _, err := file.check(t, document)
+				now, _, err := file.check(t, document)
 				switch {
 				case form.zero && key.zero != "":
 					// A zero where more is needed is refused by both, the
@@ -759,16 +545,13 @@ func checkSchemaKeys(t *testing.T, keys []schemaKey) {
 				case (len(now) == 0) != form.taken || (err == nil) != form.taken:
 					t.Errorf("%s: %s: want accepted %v by both; the schema says %v, the exporter %v", name, form.written, form.taken, now, err)
 				}
-				if (len(old) == 0) != form.was {
-					t.Errorf("%s: %s: the schema as it was should have accepted it: %v; it says %v", name, form.written, form.was, old)
-				}
 			}
 			for _, written := range zerosOfAnotherSpelling {
-				now, old, _, err := file.check(t, key.written(t, written))
+				now, _, err := file.check(t, key.written(t, written))
 				// The number 0 is no value of a key that needs more than
 				// zero, to its schema, however YAML was handed it.
-				if (len(now) != 0) != (key.zero != "") || len(old) == 0 || err == nil || !strings.Contains(err.Error(), "is not a duration") {
-					t.Errorf("%s: %s: want it past the schema but where the key needs more than zero, refused by the schema as it was, and refused by the exporter as no duration; the schema says %v, said %v, the exporter %v", name, written, now, old, err)
+				if (len(now) != 0) != (key.zero != "") || err == nil || !strings.Contains(err.Error(), "is not a duration") {
+					t.Errorf("%s: %s: want it past the schema but where the key needs more than zero, and refused by the exporter as no duration; the schema says %v, the exporter %v", name, written, now, err)
 				}
 			}
 		}

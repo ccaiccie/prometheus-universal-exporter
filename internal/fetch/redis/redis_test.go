@@ -15,15 +15,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/redistest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
-
-// editRedis edits a redis collector's own keys.
-func editRedis(c *model.Collector, edit func(*RedisConfig)) {
-	r := redisRequest(c)
-	edit(&r)
-	c.Request.Own = r
-}
 
 // redisCollector is a validated redis collector, as edit makes it.
 func redisCollector(t *testing.T, edit ...func(*model.Collector)) *model.Collector {
@@ -104,7 +98,7 @@ func TestARedisCollectorAsksForItsSectionsOneByOne(t *testing.T) {
 	server := redistest.New(t)
 	server.SetInfo(redisInfo...)
 	body, err := redisScrape(t, redisCollector(t, func(c *model.Collector) {
-		editRedis(c, func(r *RedisConfig) { r.InfoSections = []string{"memory", "keyspace"} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"memory", "keyspace"} })
 	}), server.Addr, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +113,9 @@ func TestARedisCollectorAsksForItsSectionsOneByOne(t *testing.T) {
 	if got := server.Commands(); len(got) != 2 || strings.Join(got[0], " ") != "INFO memory" || strings.Join(got[1], " ") != "INFO keyspace" {
 		t.Errorf("sent %q", got)
 	}
-	_, err = redisScrape(t, redisCollector(t, func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.InfoSections = []string{"memroy"} }) }), server.Addr, nil)
+	_, err = redisScrape(t, redisCollector(t, func(c *model.Collector) {
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"memroy"} })
+	}), server.Addr, nil)
 	if err == nil || !strings.Contains(err.Error(), "INFO memroy: the server answered no section") {
 		t.Errorf("an unknown section: %v", err)
 	}
@@ -177,16 +173,16 @@ func TestARedisCollectorLogsInWithItsPasswordFile(t *testing.T) {
 func TestARedisCollectorSelectsItsDatabase(t *testing.T) {
 	server := redistest.New(t)
 	server.SetInfo(redisInfo...)
-	if _, err := redisScrape(t, redisCollector(t, func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.DB = 3 }) }), server.Addr, nil); err != nil {
+	if _, err := redisScrape(t, redisCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.DB = 3 }) }), server.Addr, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := server.Commands(); len(got) != 2 || strings.Join(got[0], " ") != "SELECT 3" {
 		t.Errorf("sent %q", got)
 	}
-	if _, err := redisScrape(t, redisCollector(t, func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.DB = 20 }) }), server.Addr, nil); err == nil || !strings.Contains(err.Error(), "SELECT 20: the server answered: ERR DB index is out of range") {
+	if _, err := redisScrape(t, redisCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.DB = 20 }) }), server.Addr, nil); err == nil || !strings.Contains(err.Error(), "SELECT 20: the server answered: ERR DB index is out of range") {
 		t.Errorf("a database out of range: %v", err)
 	}
-	label, err := fetch.RequestLabelFor(server.Addr, redisCollector(t, func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.DB = 3 }) }), fetch.RequestOverrides{})
+	label, err := fetch.RequestLabelFor(server.Addr, redisCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.DB = 3 }) }), fetch.RequestOverrides{})
 	if err != nil || label != "redis://"+server.Addr+"/3" {
 		t.Errorf("label %q, %v", label, err)
 	}
@@ -208,7 +204,7 @@ func TestARedisCollectorPutsEachCommandsReplyUnderItsName(t *testing.T) {
 	server.Reply("ROLE", "*3\r\n"+redistest.Bulk("master")+":1240\r\n*1\r\n*3\r\n"+redistest.Bulk("10.0.0.2")+redistest.Bulk("6379")+redistest.Bulk("1234")+"")
 	server.Reply("CLUSTER INFO", redistest.Bulk("cluster_state:ok\r\ncluster_slots_assigned:16384\r\n"))
 	c := redisCollector(t, func(c *model.Collector) {
-		editRedis(c, func(r *RedisConfig) {
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) {
 			r.Commands = []RedisCommand{
 				{Name: "queue", Command: []string{"llen", "jobs:{{param_queue}}"}},
 				{Name: "counter", Command: []string{"GET", "counter"}},
@@ -240,8 +236,8 @@ func TestARedisCollectorPutsEachCommandsReplyUnderItsName(t *testing.T) {
 		t.Errorf("method %q", method)
 	}
 	both := redisCollector(t, func(c *model.Collector) {
-		editRedis(c, func(r *RedisConfig) { r.InfoSections = []string{"memory"} })
-		editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "role", Command: []string{"ROLE"}}} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"memory"} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "role", Command: []string{"ROLE"}}} })
 	})
 	if method := fetch.RequestMethodFor(both, fetch.RequestOverrides{}); method != "INFO+COMMANDS" {
 		t.Errorf("the method of info_sections and commands together: %q", method)
@@ -267,54 +263,56 @@ func TestARedisCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 		want string
 	}{
 		"a command that writes": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"SET", "a", "1"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"SET", "a", "1"}}} })
 		}, "sends SET, which is not among the read-only commands"},
 		"CONFIG GET": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) {
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) {
 				r.Commands = []RedisCommand{{Name: "x", Command: []string{"config", "get", "requirepass"}}}
 			})
 		}, "sends CONFIG, which is not among"},
 		"CLIENT LIST": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"CLIENT", "LIST"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"CLIENT", "LIST"}}} })
 		}, "sends CLIENT, which is not among"},
 		"KEYS": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"KEYS", "*"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"KEYS", "*"}}} })
 		}, "sends KEYS"},
 		"XINFO STREAM FULL": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) {
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) {
 				r.Commands = []RedisCommand{{Name: "x", Command: []string{"XINFO", "STREAM", "s", "FULL"}}}
 			})
 		}, "gives XINFO STREAM 2 arguments; it takes 1"},
 		"too few arguments": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"LLEN"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"LLEN"}}} })
 		}, "gives LLEN 0 arguments; it takes 1"},
 		"a placeholder as command": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"{{param_c}}", "a"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"{{param_c}}", "a"}}} })
 		}, "a placeholder in its command's name"},
 		"a placeholder as subcommand": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) {
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) {
 				r.Commands = []RedisCommand{{Name: "x", Command: []string{"XINFO", "{{param_c}}", "a"}}}
 			})
 		}, "a placeholder in its command's subcommand"},
 		"a broken placeholder": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"LLEN", "{{param_"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x", Command: []string{"LLEN", "{{param_"}}} })
 		}, "request.commands[0].command[1]"},
 		"no command": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x"}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "x"}} })
 		}, "has no command"},
 		"a name twice": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) {
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) {
 				r.Commands = []RedisCommand{{Name: "x", Command: []string{"DBSIZE"}}, {Name: "x", Command: []string{"DBSIZE"}}}
 			})
 		}, "names x twice"},
 		"a name jq cannot reach": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "queue-len", Command: []string{"DBSIZE"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "queue-len", Command: []string{"DBSIZE"}}} })
 		}, `request.commands[0].name "queue-len"`},
-		"a username alone":      {func(c *model.Collector) { c.Request.Username = "exporter" }, "without request.password_file"},
-		"a negative database":   {func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.DB = -1 }) }, "request.db is -1"},
-		"a section in capitals": {func(c *model.Collector) { editRedis(c, func(r *RedisConfig) { r.InfoSections = []string{"Memory"} }) }, `request.info_sections[0] "Memory"`},
+		"a username alone":    {func(c *model.Collector) { c.Request.Username = "exporter" }, "without request.password_file"},
+		"a negative database": {func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.DB = -1 }) }, "request.db is -1"},
+		"a section in capitals": {func(c *model.Collector) {
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"Memory"} })
+		}, `request.info_sections[0] "Memory"`},
 		"a section twice": {func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.InfoSections = []string{"memory", "memory"} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.InfoSections = []string{"memory", "memory"} })
 		}, "names memory twice"},
 		"a key of another type":     {func(c *model.Collector) { c.Request.Foreign = []string{"statement"} }, "sets request.statement, which does not apply"},
 		"half a client certificate": {func(c *model.Collector) { c.Request.TLS.CertFile = "/c.pem" }, "only one of cert_file and key_file"},
@@ -422,7 +420,7 @@ func TestARedisServersRepliesAreHeldToTheResponseLimit(t *testing.T) {
 	commands := func(limit model.ByteSize) *model.Collector {
 		return redisCollector(t, func(c *model.Collector) {
 			c.Request.MaxResponseBytes = limit
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
 		})
 	}
 	for name, tc := range map[string]struct {
@@ -500,8 +498,8 @@ func TestARedisScrapeIsTracedWithoutItsPassword(t *testing.T) {
 	}
 	c := redisCollector(t, func(c *model.Collector) {
 		c.Request.Username, c.Request.PasswordFile = "exporter", passwordFile
-		editRedis(c, func(r *RedisConfig) { r.DB = 1 })
-		editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "jobs", Command: []string{"LLEN", "jobs"}}} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.DB = 1 })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "jobs", Command: []string{"LLEN", "jobs"}}} })
 	})
 	ctx, trace := fetch.WithRequestTrace(context.Background())
 	if _, err := fetch.FetchCollector(ctx, server.Addr, c, fetch.RequestOverrides{}, nil); err != nil {
@@ -549,7 +547,7 @@ func TestARedisReplyThatIsNotTextFailsTheScrape(t *testing.T) {
 	server.Reply("CLUSTER INFO", redistest.Bulk("cluster_state:\xff\r\n"))
 	for command, words := range map[string][]string{"GET v": {"GET", "v"}, "HGETALL h": {"HGETALL", "h"}, "CLUSTER INFO": {"CLUSTER", "INFO"}} {
 		c := redisCollector(t, func(c *model.Collector) {
-			editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: words}} })
+			testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: words}} })
 		})
 		_, err := redisScrape(t, c, server.Addr, nil)
 		if !errors.Is(err, errRedisNotText) || !strings.Contains(err.Error(), command) {
@@ -561,7 +559,7 @@ func TestARedisReplyThatIsNotTextFailsTheScrape(t *testing.T) {
 	}
 	server.Reply("GET v", redistest.Bulk("caf\u00e9"))
 	c := redisCollector(t, func(c *model.Collector) {
-		editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
 	})
 	if body, err := redisScrape(t, c, server.Addr, nil); err != nil || body != "{\"commands\":{\"v\":\"caf\u00e9\"}}" {
 		t.Errorf("UTF-8 text: %s %v", body, err)
@@ -575,7 +573,7 @@ func TestARedisDocumentPastTheResponseLimitFailsTheScrape(t *testing.T) {
 	server := redistest.New(t)
 	c := redisCollector(t, func(c *model.Collector) {
 		c.Request.MaxResponseBytes = 1000
-		editRedis(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
 	})
 	server.Reply("GET v", redistest.Bulk(strings.Repeat("\x01", 400)))
 	if _, err := redisScrape(t, c, server.Addr, nil); !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "as JSON") {
@@ -597,7 +595,7 @@ func TestARedisCommandsSpanTellsItsReply(t *testing.T) {
 	server.Reply("HMGET user a b", "*2\r\n$1\r\na\r\n$1\r\nb\r\n")
 	server.Reply("GET missing", "$-1\r\n")
 	c := redisCollector(t, func(c *model.Collector) {
-		editRedis(c, func(r *RedisConfig) {
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) {
 			r.Commands = []RedisCommand{
 				{Name: "jobs", Command: []string{"LLEN", "jobs"}},
 				{Name: "name", Command: []string{"GET", "name"}},

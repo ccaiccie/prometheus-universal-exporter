@@ -41,7 +41,7 @@ func TestAKubernetesListingsCallerIsNotToldWhatTheAPIServerSaid(t *testing.T) {
 
 	refusing := testutil.RefusingAddress(t)
 	c := kubernetesCollector(t, "", "pods", func(c *model.Collector) {
-		editKubernetes(c, func(r *KubernetesConfig) {
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) {
 			r.APIServer = "https://" + refusing
 			r.Namespaces = []string{"shop"}
 		})

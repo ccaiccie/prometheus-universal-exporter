@@ -133,7 +133,7 @@ func TestARequestGoesOverTheCollectorsUnixSocket(t *testing.T) {
 // server name the certificate is verified for.
 func TestAnHTTPSRequestGoesOverTheUnixSocketWithTLS(t *testing.T) {
 	proxyEnvironment(t)
-	certFile, keyFile := selfSigned(t, "socket", "daemon.local")
+	certFile, keyFile := testutil.SelfSigned(t, "socket", "daemon.local").Files(t)
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		t.Fatal(err)

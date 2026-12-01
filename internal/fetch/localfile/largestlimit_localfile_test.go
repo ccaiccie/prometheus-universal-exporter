@@ -9,6 +9,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // The largest limit that can be written, as someone writes "no limit", reads
@@ -23,7 +24,7 @@ func TestTheLargestResponseLimitReadsAFile(t *testing.T) {
 		"request.max_response_bytes": func(c *model.Collector) { c.Request.MaxResponseBytes = math.MaxInt64 },
 		"limits.max_response_bytes":  func(c *model.Collector) { c.Limits.MaxResponseBytes = math.MaxInt64 },
 	} {
-		c := fileCollector("files", root, "up.prom")
+		c := testutil.FileCollector("files", root, "up.prom")
 		edit(&c)
 		if err := fetch.ValidateRequest(&c); err != nil {
 			t.Fatal(err)

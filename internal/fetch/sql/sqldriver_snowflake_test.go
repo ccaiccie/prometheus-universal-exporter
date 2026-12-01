@@ -47,7 +47,7 @@ import (
 func TestTheSnowflakeDriver(t *testing.T) {
 	f := newSQLFixture(t)
 	c := f.collector(t, "db", fetch.SQLDriverSnowflake, "SELECT 1 AS one", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"warehouse": "metrics_wh", "role": "reader"} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"warehouse": "metrics_wh", "role": "reader"} })
 	})
 	address, err := parseSQLTarget(c, "MyOrg-MyAccount")
 	if err != nil || address.account != "myorg-myaccount" || address.hostPort != "myorg-myaccount.snowflakecomputing.com:443" {
@@ -91,7 +91,7 @@ func TestTheSnowflakeDriver(t *testing.T) {
 		{func(r *model.RequestConfig) { r.PasswordFile = "" }, "sets neither request.password_file nor request.private_key_file"},
 		{func(r *model.RequestConfig) { r.PrivateKeyFile = "/k" }, "sets both request.password_file and request.private_key_file"},
 		{func(r *model.RequestConfig) {
-			sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"a": "b"} })
+			testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"a": "b"} })
 		}, `which the snowflake driver does not take; it takes: role, schema, warehouse`},
 	} {
 		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "u", PasswordFile: "/p", Own: SQLConfig{Driver: fetch.SQLDriverSnowflake, Statement: "q"}}}
@@ -416,7 +416,7 @@ func TestASnowflakeResultInMoreThanOneChunkCannotHangTheScrape(t *testing.T) {
 	t.Cleanup(func() { snowflakeLogContext.Store(nil) })
 	one := 1
 	limit := func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
 	}
 	columns := []map[string]any{{"name": "N", "type": "fixed", "precision": 9, "scale": 0}}
 	s.results["SELECT many"] = snowflakeRows(columns, [][]string{{"1"}}, map[string]any{

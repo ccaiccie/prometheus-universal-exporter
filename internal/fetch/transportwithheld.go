@@ -36,30 +36,12 @@ import (
 // withTransportWithheld is err marked as the operator's when it names an
 // address of the exporter's side of the network, as above; err as it is
 // otherwise, and nil for nil.
-func withTransportWithheld(err error) (marked error) {
+func withTransportWithheld(err error) error {
 	if err == nil {
 		return nil
 	}
 	// As sameFetchFailure: reading an error must never take a probe down.
-	defer func() {
-		if recover() != nil {
-			marked = err
-		}
-	}()
-	var parts []string
-	walkErrors(err, func(e error) { parts = appendTransportParts(parts, e) })
-	if len(parts) == 0 {
-		return err
-	}
-	told := model.CallerText(err)
-	shown := told
-	for i := 0; i < len(parts); i += 2 {
-		shown = strings.ReplaceAll(shown, parts[i], parts[i+1])
-	}
-	if shown == told {
-		return err
-	}
-	return model.WithOperatorDetail(err, shown)
+	return rewrittenError(err, appendTransportParts, model.CallerText, model.WithOperatorDetail)
 }
 
 // appendTransportParts adds to parts what e, one error of a chain, wrote of

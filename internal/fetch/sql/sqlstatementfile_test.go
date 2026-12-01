@@ -95,7 +95,7 @@ func TestAStatementFilesStatementIsTheOneRun(t *testing.T) {
 	f := newSQLFixture(t)
 	f.db.Results[statement] = sqltest.Result{Columns: []string{"state", "n"}, Rows: [][]driver.Value{{"open", int64(3)}}}
 	c := f.collector(t, "jobs", fetch.SQLDriverPostgres, "", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.StatementFile = link })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.StatementFile = link })
 	})
 	if got := sqlStatement(c); got != statement {
 		t.Fatalf("the statement read is %q", got)

@@ -1,6 +1,6 @@
 package exporter
 
-// One writer for each stream of an OTLP export (otlpMetricsOf): what two
+// One writer for each stream of an OTLP export (otlpMetricsWith): what two
 // probes, a probe and a static target, or a probe and the exporter itself
 // write under one resource that is one point, or one name, to a receiver.
 //
@@ -681,7 +681,7 @@ func TestAnExportWithoutSharedStreamsIsMadeOnce(t *testing.T) {
 }
 
 // everySeriesAPoint is the conversion with every series a point of it: the
-// points otlpPoints makes of a set before otlpMetricsOf settles which writer
+// points otlpPoints makes of a set before otlpMetricsWith settles which writer
 // of a stream, and which kind of a name, is exported.
 func everySeriesAPoint(set model.MetricSet, now string, start func(m model.Metric, at string) string) []otlpMetric {
 	out, _ := otlpPoints(set, 0, false, now, start, nil)

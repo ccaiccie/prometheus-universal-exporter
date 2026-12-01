@@ -3,16 +3,10 @@ package allocator
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"log/slog"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -462,27 +456,12 @@ func TestKubernetesVerifiesTheAPIServer(t *testing.T) {
 		t.Errorf("every namespace: found %v (%s)", addresses(s.found), s.lastErr)
 	}
 
-	testutil.WriteIn(t, k.dir, "ca.crt", otherCA(t))
+	// A CA of its own, which signed no server's certificate: every httptest
+	// server has the same one, so another server's would not do.
+	testutil.WriteIn(t, k.dir, "ca.crt", testutil.SelfSigned(t, "other CA").CertPEM)
 	if a.refreshSource(context.Background(), s) || !strings.Contains(s.lastErr, "certificate") {
 		t.Errorf("an API server whose certificate another CA signed: %q", s.lastErr)
 	}
-}
-
-// otherCA is the PEM of a CA of its own, which signed no server's
-// certificate. Every httptest server has the same certificate, so another
-// server's would not do.
-func otherCA(t *testing.T) string {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "other CA"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
 // Without the environment of a pod the source fails, saying why.

@@ -10,6 +10,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/ldaptest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // An attribute a server answers in ranges, as Active Directory answers a
@@ -31,7 +32,7 @@ func TestAnLDAPRangedAttributeIsFollowed(t *testing.T) {
 	)
 	server.SetRangeSize(10)
 	c := ldapCollector(t, func(c *model.Collector) {
-		editLDAP(c, func(o *LDAPConfig) {
+		testutil.EditCollectorOwn(c, func(o *LDAPConfig) {
 			o.Searches = []LDAPSearch{{Name: "groups", Base: "ou=groups,dc=example,dc=org", Filter: "(objectClass=group)", Attributes: []string{"cn", "member"}}}
 		})
 	})

@@ -113,9 +113,9 @@ func httpSchemaKeys() []schemaKey {
 		// families named by text that is not blanks: without it the entry
 		// computes nothing, and a sum by nothing but blanks keeps no label.
 		// Its name is held to a classic name by the collector's condition
-		// on name_escaping, which the schema as it was had none of.
-		{key: "collectors[].derived[].name", document: derivedCollector, at: "        name: d\n", setting: "        name: %s\n", valid: "d", invalid: "bad-name", invalidWas: taken},
-		{key: "collectors[].derived[].type", document: derivedCollector, at: "        # derived\n", setting: "        type: %s\n", valid: "counter", invalid: "histogram", absent: true, empty: true, emptyWas: refused},
+		// on name_escaping.
+		{key: "collectors[].derived[].name", document: derivedCollector, at: "        name: d\n", setting: "        name: %s\n", valid: "d", invalid: "bad-name"},
+		{key: "collectors[].derived[].type", document: derivedCollector, at: "        # derived\n", setting: "        type: %s\n", valid: "counter", invalid: "histogram", absent: true, empty: true},
 		{key: "collectors[].derived[].sum[]", document: derivedCollector, at: "        sum: [v, v]\n", setting: "        sum: [v, %s]\n", valid: "v", invalid: `"  "`},
 		{key: "collectors[].derived[].difference[]", document: strings.Replace(derivedCollector, "sum: [v, v]", "difference: [v, v]", 1), at: "        difference: [v, v]\n", setting: "        difference: [v, %s]\n", valid: "v", invalid: `"  "`},
 		{key: "collectors[].derived[].ratio[]", document: strings.Replace(derivedCollector, "sum: [v, v]", "ratio: [v, v]", 1), at: "        ratio: [v, v]\n", setting: "        ratio: [v, %s]\n", valid: "v", invalid: `"  "`},
@@ -124,67 +124,67 @@ func httpSchemaKeys() []schemaKey {
 		// schema took a rule without one, and refused "" where the exporter
 		// takes it. A python rule names a series of the script, and one
 		// without a name, which both took, named none.
-		{key: "collectors[].metrics[].name", document: jqCollector, at: "        name: v\n", setting: "        name: %s\n", valid: "v", invalid: "bad-name", absentWas: taken},
-		{key: "collectors[].metrics[].name", of: "of a prometheus rule", document: prometheusCollector, at: metric, setting: "        name: %s\n", valid: "up", invalid: "bad-name", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].name", of: "of a python rule", document: strings.Replace(pythonCollector, "      - name: up\n", "      - expression: up\n        name: up\n", 1), at: "        name: up\n", setting: "        name: %s\n", valid: "up", invalid: "bad-name", absentWas: taken},
+		{key: "collectors[].metrics[].name", document: jqCollector, at: "        name: v\n", setting: "        name: %s\n", valid: "v", invalid: "bad-name"},
+		{key: "collectors[].metrics[].name", of: "of a prometheus rule", document: prometheusCollector, at: metric, setting: "        name: %s\n", valid: "up", invalid: "bad-name", absent: true, empty: true},
+		{key: "collectors[].metrics[].name", of: "of a python rule", document: strings.Replace(pythonCollector, "      - name: up\n", "      - expression: up\n        name: up\n", 1), at: "        name: up\n", setting: "        name: %s\n", valid: "up", invalid: "bad-name"},
 		// Under name_escaping underscores and values a scrape exports a
 		// name that is not classic escaped, so a rule's name and a label's
 		// may be any name there but one of blanks alone: both take one
 		// with a dot, which both refused under every name_escaping.
-		{key: "collectors[].metrics[].name", of: "under name_escaping underscores", document: escapingNames(jqCollector, "underscores"), at: "        name: v\n", setting: "        name: %s\n", valid: "http.server.duration", validWas: refused, invalid: `"  "`, absentWas: taken},
-		{key: "collectors[].metrics[].name", of: "under name_escaping values", document: escapingNames(jqCollector, "values"), at: "        name: v\n", setting: "        name: %s\n", valid: `"1st load-average"`, validWas: refused, invalid: `"  "`, absentWas: taken},
-		{key: "collectors[].metrics[].name", of: "of a prometheus rule under name_escaping values", document: escapingNames(prometheusCollector, "values"), at: metric, setting: "        name: %s\n", valid: "http.server.duration", validWas: refused, invalid: `" "`, absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].labels[].name", of: "under name_escaping underscores", document: escapingNames(jqCollector, "underscores"), at: "            name: l\n", setting: "            name: %s\n", valid: "service.name", validWas: refused, invalid: `"  "`},
-		{key: "collectors[].metrics[].labels[].name", of: "under name_escaping values", document: escapingNames(jqCollector, "values"), at: "            name: l\n", setting: "            name: %s\n", valid: "k8s.pod/name", validWas: refused, invalid: `" "`},
+		{key: "collectors[].metrics[].name", of: "under name_escaping underscores", document: escapingNames(jqCollector, "underscores"), at: "        name: v\n", setting: "        name: %s\n", valid: "http.server.duration", invalid: `"  "`},
+		{key: "collectors[].metrics[].name", of: "under name_escaping values", document: escapingNames(jqCollector, "values"), at: "        name: v\n", setting: "        name: %s\n", valid: `"1st load-average"`, invalid: `"  "`},
+		{key: "collectors[].metrics[].name", of: "of a prometheus rule under name_escaping values", document: escapingNames(prometheusCollector, "values"), at: metric, setting: "        name: %s\n", valid: "http.server.duration", invalid: `" "`, absent: true, empty: true},
+		{key: "collectors[].metrics[].labels[].name", of: "under name_escaping underscores", document: escapingNames(jqCollector, "underscores"), at: "            name: l\n", setting: "            name: %s\n", valid: "service.name", invalid: `"  "`},
+		{key: "collectors[].metrics[].labels[].name", of: "under name_escaping values", document: escapingNames(jqCollector, "values"), at: "            name: l\n", setting: "            name: %s\n", valid: "k8s.pod/name", invalid: `" "`},
 		// What a python rule does not take, the script saying it of its
 		// series itself: both refuse each written, which both took, and
 		// take each left out and, where it is text, written "". required
 		// is a boolean, which has no empty form.
-		{key: "collectors[].metrics[].type", of: "of a python rule", document: pythonCollector, at: metric, setting: "        type: %s\n", invalid: "counter", invalidWas: taken, absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].description", of: "of a python rule", document: pythonCollector, at: metric, setting: "        description: %s\n", invalid: "Whether it is up.", invalidWas: taken, absent: true, empty: true},
-		{key: "collectors[].metrics[].error_mode", of: "of a python rule", document: pythonCollector, at: metric, setting: "        error_mode: %s\n", invalid: "fail", invalidWas: taken, absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].required", of: "of a python rule", document: pythonCollector, at: metric, setting: "        required: %s\n", invalid: "true", invalidWas: taken, absent: true},
-		{key: "collectors[].metrics[].required", of: "of a python rule, false", document: pythonCollector, at: metric, setting: "        required: %s\n", invalid: "false", invalidWas: taken, absent: true},
+		{key: "collectors[].metrics[].type", of: "of a python rule", document: pythonCollector, at: metric, setting: "        type: %s\n", invalid: "counter", absent: true, empty: true},
+		{key: "collectors[].metrics[].description", of: "of a python rule", document: pythonCollector, at: metric, setting: "        description: %s\n", invalid: "Whether it is up.", absent: true, empty: true},
+		{key: "collectors[].metrics[].error_mode", of: "of a python rule", document: pythonCollector, at: metric, setting: "        error_mode: %s\n", invalid: "fail", absent: true, empty: true},
+		{key: "collectors[].metrics[].required", of: "of a python rule", document: pythonCollector, at: metric, setting: "        required: %s\n", invalid: "true", absent: true},
+		{key: "collectors[].metrics[].required", of: "of a python rule, false", document: pythonCollector, at: metric, setting: "        required: %s\n", invalid: "false", absent: true},
 		// A prometheus rule's expression is a regular expression over
 		// metric names: both refuse one of nothing but blanks, which both
 		// took, and take it left out and written "", the rule then
 		// matching the metric of its name.
-		{key: "collectors[].metrics[].expression", of: "of a prometheus rule", document: strings.Replace(prometheusCollector, "- expression: '^up$'\n", "- name: up\n", 1), at: metric, setting: "        expression: %s\n", valid: `"^up$"`, invalid: `"  "`, invalidWas: taken, absent: true, empty: true},
+		{key: "collectors[].metrics[].expression", of: "of a prometheus rule", document: strings.Replace(prometheusCollector, "- expression: '^up$'\n", "- name: up\n", 1), at: metric, setting: "        expression: %s\n", valid: `"^up$"`, invalid: `"  "`, absent: true, empty: true},
 		// A prometheus rule says which metrics it is about by its
 		// expression or, without one, by its name: both refuse a rule with
 		// neither, the one key it has left out or written "", which the
 		// exporter took, and the schema but for a name written "".
-		{key: "collectors[].metrics[].name", of: "of a prometheus rule without an expression", document: strings.Replace(prometheusCollector, "- expression: '^up$'\n", "- required: true\n        name: up\n", 1), at: "        name: up\n", setting: "        name: %s\n", valid: "up", invalid: "bad-name", absentWas: taken},
-		{key: "collectors[].metrics[].expression", of: "of a prometheus rule without a name", document: strings.Replace(prometheusCollector, "- expression: '^up$'\n", "- required: true\n        expression: '^up$'\n", 1), at: "        expression: '^up$'\n", setting: "        expression: %s\n", valid: `"^up$"`, invalid: `"  "`, invalidWas: taken, absentWas: taken, emptyWas: taken},
+		{key: "collectors[].metrics[].name", of: "of a prometheus rule without an expression", document: strings.Replace(prometheusCollector, "- expression: '^up$'\n", "- required: true\n        name: up\n", 1), at: "        name: up\n", setting: "        name: %s\n", valid: "up", invalid: "bad-name"},
+		{key: "collectors[].metrics[].expression", of: "of a prometheus rule without a name", document: strings.Replace(prometheusCollector, "- expression: '^up$'\n", "- required: true\n        expression: '^up$'\n", 1), at: "        expression: '^up$'\n", setting: "        expression: %s\n", valid: `"^up$"`, invalid: `"  "`},
 		// The keys request.pagination requires: written "", each is as
 		// missing as left out, to both, and items of blanks alone, which
 		// names no array, both refuse.
 		// request.signature: an enum's "" is the key left out.
-		{key: "collectors[].request.signature.algorithm", document: signedCollector, at: "        # signature\n", setting: "        algorithm: %s\n", valid: "hmac-sha512", invalid: "md5", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.signature.encoding", document: signedCollector, at: "        # signature\n", setting: "        encoding: %s\n", valid: "base64", invalid: "binary", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.signature.secret_encoding", document: signedCollector, at: "        # signature\n", setting: "        secret_encoding: %s\n", valid: "hex", invalid: "base32", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.signature.algorithm", document: signedCollector, at: "        # signature\n", setting: "        algorithm: %s\n", valid: "hmac-sha512", invalid: "md5", absent: true, empty: true},
+		{key: "collectors[].request.signature.encoding", document: signedCollector, at: "        # signature\n", setting: "        encoding: %s\n", valid: "base64", invalid: "binary", absent: true, empty: true},
+		{key: "collectors[].request.signature.secret_encoding", document: signedCollector, at: "        # signature\n", setting: "        secret_encoding: %s\n", valid: "hex", invalid: "base32", absent: true, empty: true},
 		{key: "collectors[].request.pagination.type", document: paginatedCollector, at: "        type: page\n", setting: "        type: %s\n", valid: "offset", invalid: "pages"},
 		{key: "collectors[].request.pagination.items", document: paginatedCollector, at: "        items: .items\n", setting: "        items: %s\n", valid: ".data.results", invalid: `"  "`, booleanAlone: `request.pagination.items "true" is not a path`, numberAlone: `request.pagination.items "1" is not a path`},
 		// Optional, with allowed values or a pattern: "" is the default.
-		{key: "collectors[].metrics_prefix", document: jqCollector, at: collector, setting: "    metrics_prefix: %s\n", valid: "grafana", invalid: "grafana_", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].name_escaping", document: jqCollector, at: collector, setting: "    name_escaping: %s\n", valid: "underscores", invalid: "escape", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metric_name_validation_scheme", document: jqCollector, at: collector, setting: "    metric_name_validation_scheme: %s\n", valid: "utf8", invalid: "UTF-8", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].metrics_prefix", document: jqCollector, at: collector, setting: "    metrics_prefix: %s\n", valid: "grafana", invalid: "grafana_", absent: true, empty: true},
+		{key: "collectors[].name_escaping", document: jqCollector, at: collector, setting: "    name_escaping: %s\n", valid: "underscores", invalid: "escape", absent: true, empty: true},
+		{key: "collectors[].metric_name_validation_scheme", document: jqCollector, at: collector, setting: "    metric_name_validation_scheme: %s\n", valid: "utf8", invalid: "UTF-8", absent: true, empty: true},
 		{key: "collectors[].lint.ignore[]", document: jqCollector, at: collector, setting: "    lint:\n      ignore: [%s]\n", valid: "unit-suffix", invalid: "unit_suffix", absent: true},
-		{key: "collectors[].decoder.type", document: jqCollector, at: collector, setting: "    decoder:\n      type: %s\n", valid: "json", invalid: "jsonl", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.method", document: jqCollector, at: request, setting: "      method: %s\n", valid: "POST", invalid: "FETCH", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].error_handling.on_fetch_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_fetch_error: %s\n", valid: "log", invalid: "panic", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].error_handling.on_decode_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_decode_error: %s\n", valid: "ignore", invalid: "panic", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].error_handling.on_transform_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_transform_error: %s\n", valid: "fail", invalid: "panic", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].error_mode", document: jqCollector, at: metric, setting: "        error_mode: %s\n", valid: "fail", invalid: "panic", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].type", document: jqCollector, at: metric, setting: "        type: %s\n", valid: "counter", invalid: "timer", absent: true, empty: true, emptyWas: refused},
-		{key: "otlp.compression", document: switchedOnOTLP, at: "  # otlp\n", setting: "  compression: %s\n", valid: "none", invalid: "zstd", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].decoder.type", document: jqCollector, at: collector, setting: "    decoder:\n      type: %s\n", valid: "json", invalid: "jsonl", absent: true, empty: true},
+		{key: "collectors[].request.method", document: jqCollector, at: request, setting: "      method: %s\n", valid: "POST", invalid: "FETCH", absent: true, empty: true},
+		{key: "collectors[].error_handling.on_fetch_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_fetch_error: %s\n", valid: "log", invalid: "panic", absent: true, empty: true},
+		{key: "collectors[].error_handling.on_decode_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_decode_error: %s\n", valid: "ignore", invalid: "panic", absent: true, empty: true},
+		{key: "collectors[].error_handling.on_transform_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_transform_error: %s\n", valid: "fail", invalid: "panic", absent: true, empty: true},
+		{key: "collectors[].metrics[].error_mode", document: jqCollector, at: metric, setting: "        error_mode: %s\n", valid: "fail", invalid: "panic", absent: true, empty: true},
+		{key: "collectors[].metrics[].type", document: jqCollector, at: metric, setting: "        type: %s\n", valid: "counter", invalid: "timer", absent: true, empty: true},
+		{key: "otlp.compression", document: switchedOnOTLP, at: "  # otlp\n", setting: "  compression: %s\n", valid: "none", invalid: "zstd", absent: true, empty: true},
 		// Switched off, the block is unchecked by both: the schema held
 		// its compression to the values all the same.
-		{key: "otlp.compression", of: "switched off", document: strings.Replace(switchedOnOTLP, "enabled: true", "enabled: false", 1), at: "  # otlp\n", setting: "  compression: %s\n", valid: "zstd", validWas: refused, absent: true, empty: true, emptyWas: refused},
+		{key: "otlp.compression", of: "switched off", document: strings.Replace(switchedOnOTLP, "enabled: true", "enabled: false", 1), at: "  # otlp\n", setting: "  compression: %s\n", valid: "zstd", absent: true, empty: true},
 		// Keys of another request type: left out of an http collector, and
 		// so written "".
-		{key: "collectors[].request.rpc", of: "of an http collector", document: jqCollector, at: request, setting: "      rpc: %s\n", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.descriptors", of: "of an http collector", document: jqCollector, at: request, setting: "      descriptors: %s\n", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.rpc", of: "of an http collector", document: jqCollector, at: request, setting: "      rpc: %s\n", absent: true, empty: true},
+		{key: "collectors[].request.descriptors", of: "of an http collector", document: jqCollector, at: request, setting: "      descriptors: %s\n", absent: true, empty: true},
 		// A label has a value or an expression, and the one written "" is
 		// the one left out: alone it is no label, beside the other it is
 		// nothing, and one written beside the other is one too many. An
@@ -192,16 +192,16 @@ func httpSchemaKeys() []schemaKey {
 		// both refuse it, alone, which the schema took, and beside a
 		// value, which the exporter took of a csv rule.
 		{key: "collectors[].metrics[].labels[].value", document: jqCollector, at: "            expression: .l\n", setting: "            value: %s\n", valid: "x"},
-		{key: "collectors[].metrics[].labels[].expression", document: jqCollector, at: "            expression: .l\n", setting: "            expression: %s\n", valid: ".l", invalid: `"  "`, invalidWas: taken},
-		{key: "collectors[].metrics[].labels[].value", of: "beside an expression", document: jqCollector, at: label, setting: "            value: %s\n", invalid: "x", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].metrics[].labels[].expression", of: "beside a value", document: strings.Replace(jqCollector, "expression: .l\n", "value: x\n", 1), at: label, setting: "            expression: %s\n", invalid: ".l", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].metrics[].labels[].expression", document: jqCollector, at: "            expression: .l\n", setting: "            expression: %s\n", valid: ".l", invalid: `"  "`},
+		{key: "collectors[].metrics[].labels[].value", of: "beside an expression", document: jqCollector, at: label, setting: "            value: %s\n", invalid: "x", absent: true, empty: true},
+		{key: "collectors[].metrics[].labels[].expression", of: "beside a value", document: strings.Replace(jqCollector, "expression: .l\n", "value: x\n", 1), at: label, setting: "            expression: %s\n", invalid: ".l", absent: true, empty: true},
 		// A python rule's label names a label of the script's series and
 		// sets no constant: both refuse a value there, which both took.
-		{key: "collectors[].metrics[].labels[].value", of: "of a python rule's label", document: pythonLabel, at: "            expression: note\n", setting: "            value: %s\n", invalid: "x", invalidWas: taken},
+		{key: "collectors[].metrics[].labels[].value", of: "of a python rule's label", document: pythonLabel, at: "            expression: note\n", setting: "            value: %s\n", invalid: "x"},
 		// And it cuts that label, which is all it does: both refuse one
 		// without truncate: true, which both took.
-		{key: "collectors[].metrics[].labels[].truncate", of: "of a python rule's label", document: pythonLabel, at: "            truncate: true\n", setting: "            truncate: %s\n", valid: "true", invalid: "false", invalidWas: taken, absentWas: taken},
-		{key: "collectors[].metrics[].labels[].expression", of: "of blanks beside a value, in a csv rule", document: strings.NewReplacer("type: jq", "type: csv", "expression: .v", "expression: v", "expression: .l\n", "value: x\n").Replace(jqCollector), at: label, setting: "            expression: %s\n", invalid: `"\t "`, absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].metrics[].labels[].truncate", of: "of a python rule's label", document: pythonLabel, at: "            truncate: true\n", setting: "            truncate: %s\n", valid: "true", invalid: "false"},
+		{key: "collectors[].metrics[].labels[].expression", of: "of blanks beside a value, in a csv rule", document: strings.NewReplacer("type: jq", "type: csv", "expression: .v", "expression: v", "expression: .l\n", "value: x\n").Replace(jqCollector), at: label, setting: "            expression: %s\n", invalid: `"\t "`, absent: true, empty: true},
 		// Free text of at most one character: "" was the default already.
 		{key: "collectors[].response.csv.delimiter", document: csvCollector("';'"), at: "    response:\n      csv:\n        delimiter: ';'\n", setting: "    response:\n      csv:\n        delimiter: %s\n", valid: "';'", invalid: "';;'", absent: true, empty: true},
 		{key: "collectors[].response.csv.comment", document: strings.Replace(csvCollector("';'"), "        delimiter: ';'\n", "        delimiter: ';'\n        # comment\n", 1), at: "        # comment\n", setting: "        comment: %s\n", valid: "'#'", invalid: "'##'", absent: true, empty: true},
@@ -244,50 +244,50 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].request.retry.statuses[]", of: "quoted, with leading zeros", document: jqCollector, at: request, setting: "      retry:\n        statuses: [%s]\n", valid: "'4XX'", invalid: "'0503'", absent: true},
 		{key: "collectors[].request.retry.statuses[]", of: "quoted, with blanks", document: jqCollector, at: request, setting: "      retry:\n        statuses: [%s]\n", valid: "'503'", invalid: "' 503 '", absent: true},
 		{key: "collectors[].request.retry.statuses[]", of: "quoted, a class with a blank", document: jqCollector, at: request, setting: "      retry:\n        statuses: [%s]\n", valid: "'5xx'", invalid: "'5xx '", absent: true},
-		{key: "collectors[].request.allowed_targets[]", document: jqCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "api.example.com", invalid: "bücher.example", absent: true, emptyWas: taken},
-		{key: "collectors[].request.denied_targets[]", document: jqCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "api.example.com", invalid: "bücher.example", absent: true, emptyWas: taken},
+		{key: "collectors[].request.allowed_targets[]", document: jqCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "api.example.com", invalid: "bücher.example", absent: true},
+		{key: "collectors[].request.denied_targets[]", document: jqCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "api.example.com", invalid: "bücher.example", absent: true},
 		// A collector's proxy: both refuse a scheme no proxy is reached
 		// by, and take "", the environment's proxy, as the key left out.
-		{key: "collectors[].request.proxy_url", document: jqCollector, at: request, setting: "      proxy_url: %s\n", valid: "http://proxy.example:3128", invalid: "ftp://proxy.example", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.proxy_url", of: "with its scheme in capitals", document: jqCollector, at: request, setting: "      proxy_url: %s\n", valid: "HTTP://proxy.example:3128", invalid: "FTP://proxy.example", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.proxy_url", document: jqCollector, at: request, setting: "      proxy_url: %s\n", valid: "http://proxy.example:3128", invalid: "ftp://proxy.example", absent: true, empty: true},
+		{key: "collectors[].request.proxy_url", of: "with its scheme in capitals", document: jqCollector, at: request, setting: "      proxy_url: %s\n", valid: "HTTP://proxy.example:3128", invalid: "FTP://proxy.example", absent: true, empty: true},
 		// A collector's Unix socket: both refuse a relative path, and take
 		// "" as the key left out.
-		{key: "collectors[].request.ip_family", document: jqCollector, at: request, setting: "      ip_family: %s\n", valid: "prefer_ip6", invalid: "ipv6", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.unix_socket", document: jqCollector, at: request, setting: "      unix_socket: %s\n", valid: "/var/run/docker.sock", invalid: "var/run/docker.sock", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.ip_family", document: jqCollector, at: request, setting: "      ip_family: %s\n", valid: "prefer_ip6", invalid: "ipv6", absent: true, empty: true},
+		{key: "collectors[].request.unix_socket", document: jqCollector, at: request, setting: "      unix_socket: %s\n", valid: "/var/run/docker.sock", invalid: "var/run/docker.sock", absent: true, empty: true},
 		{key: "collectors[].request.fastcgi.params{}", document: jqCollector, at: request, setting: "      fastcgi: {params: {%s: x}}\n", valid: "APP_ENV", invalid: "9X", absent: true},
-		{key: "collectors[].request.unix_socket", of: "of nothing but blanks", document: jqCollector, at: request, setting: "      unix_socket: %s\n", valid: "/run/php/php-fpm.sock", invalid: `"  "`, absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.unix_socket", of: "of nothing but blanks", document: jqCollector, at: request, setting: "      unix_socket: %s\n", valid: "/run/php/php-fpm.sock", invalid: `"  "`, absent: true, empty: true},
 		{key: "collectors[].request.redirect_trusted_hosts[]", document: jqCollector, at: request, setting: "      follow_redirects: true\n      redirect_trusted_hosts: [%s]\n", valid: "cdn.example.com", invalid: "bücher.example", absent: true},
 		// An entry of include or exclude is a regular expression: both
 		// refuse the empty one, which matches every name, and one of
 		// nothing but blanks, each of which both took.
-		{key: "collectors[].transform.include[]", document: passthroughCollector, at: "      # transform\n", setting: "      include: [%s]\n", valid: `"^node_"`, invalid: `"  "`, absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "collectors[].transform.exclude[]", document: passthroughCollector, at: "      # transform\n", setting: "      exclude: [%s]\n", valid: `"^go_"`, invalid: `"\t"`, absent: true, emptyWas: taken, invalidWas: taken},
+		{key: "collectors[].transform.include[]", document: passthroughCollector, at: "      # transform\n", setting: "      include: [%s]\n", valid: `"^node_"`, invalid: `"  "`, absent: true},
+		{key: "collectors[].transform.exclude[]", document: passthroughCollector, at: "      # transform\n", setting: "      exclude: [%s]\n", valid: `"^go_"`, invalid: `"\t"`, absent: true},
 		{key: "collectors[].transform.libraries[]", document: pythonCollector, at: "      # transform\n", setting: "      libraries: [%s]\n", valid: "lxml", invalid: "requests", absent: true},
 		{key: "collectors[].transform.required_libs[]", document: pythonCollector, at: "      # transform\n", setting: "      required_libs: [%s]\n", valid: "PyYAML", invalid: "requests", absent: true},
-		{key: "collectors[].metrics[].value_map{}", document: jqCollector, at: metric, setting: "        value_map: {%s: 1}\n", valid: "up", invalid: `" up"`, absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "collectors[].metrics[].labels[].value_map{}", document: jqCollector, at: label, setting: "            value_map: {%s: other}\n", valid: `"1"`, invalid: `"1 "`, absent: true, emptyWas: taken, invalidWas: taken},
+		{key: "collectors[].metrics[].value_map{}", document: jqCollector, at: metric, setting: "        value_map: {%s: 1}\n", valid: "up", invalid: `" up"`, absent: true},
+		{key: "collectors[].metrics[].labels[].value_map{}", document: jqCollector, at: label, setting: "            value_map: {%s: other}\n", valid: `"1"`, invalid: `"1 "`, absent: true},
 		// Names of headers and of query parameters, and entries of
 		// forward_headers: both refuse one that is empty, a header name
 		// that is no HTTP token, a query name with a control character,
 		// and a header a probe never forwards, each of which the schemas
 		// took. The headers' names are the target file's too.
-		{key: "collectors[].request.headers{}", document: jqCollector, at: request, setting: "      headers: {%s: v}\n", valid: "X-Tenant", invalid: `"X Bad"`, absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "collectors[].request.headers{}", of: "Accept-Encoding", document: jqCollector, at: request, setting: "      headers: {%s: v}\n", valid: "X-Tenant", invalid: "accept-encoding", absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "collectors[].request.query{}", document: jqCollector, at: request, setting: "      query: {%s: v}\n", valid: `"a b"`, invalid: `"region\n"`, absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "collectors[].request.forward_headers[]", document: jqCollector, at: request, setting: "      forward_headers: [%s]\n", valid: `" X-Tenant "`, invalid: "X:Tenant", absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "collectors[].request.forward_headers[]", of: "never forwarded", document: jqCollector, at: request, setting: "      forward_headers: [%s]\n", valid: "X-Proxy-Tenant", invalid: "proxy-connection", absent: true, emptyWas: taken, invalidWas: taken},
-		{key: "targets[].request.headers{}", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      headers: {%s: v}\n", valid: "X-Tenant", invalid: `"X:Bad"`, absent: true, emptyWas: taken, invalidWas: taken},
+		{key: "collectors[].request.headers{}", document: jqCollector, at: request, setting: "      headers: {%s: v}\n", valid: "X-Tenant", invalid: `"X Bad"`, absent: true},
+		{key: "collectors[].request.headers{}", of: "Accept-Encoding", document: jqCollector, at: request, setting: "      headers: {%s: v}\n", valid: "X-Tenant", invalid: "accept-encoding", absent: true},
+		{key: "collectors[].request.query{}", document: jqCollector, at: request, setting: "      query: {%s: v}\n", valid: `"a b"`, invalid: `"region\n"`, absent: true},
+		{key: "collectors[].request.forward_headers[]", document: jqCollector, at: request, setting: "      forward_headers: [%s]\n", valid: `" X-Tenant "`, invalid: "X:Tenant", absent: true},
+		{key: "collectors[].request.forward_headers[]", of: "never forwarded", document: jqCollector, at: request, setting: "      forward_headers: [%s]\n", valid: "X-Proxy-Tenant", invalid: "proxy-connection", absent: true},
+		{key: "targets[].request.headers{}", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      headers: {%s: v}\n", valid: "X-Tenant", invalid: `"X:Bad"`, absent: true},
 		// The username of a Basic credential: both refuse one with a colon,
 		// which ends the username in the credential, and which both took.
 		// Left out and written "", it is the empty username beside the
 		// password.
-		{key: "collectors[].request.basic_auth.username", document: strings.Replace(jqCollector, request, "      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username: %s\n", valid: "metrics", invalid: `"metrics:reader"`, absent: true, empty: true, invalidWas: taken},
-		{key: "targets[].request.basic_auth.username", file: inTargetFile, document: strings.Replace(oneTarget, target, "    request:\n      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username: %s\n", valid: "metrics", invalid: `":"`, absent: true, empty: true, invalidWas: taken},
+		{key: "collectors[].request.basic_auth.username", document: strings.Replace(jqCollector, request, "      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username: %s\n", valid: "metrics", invalid: `"metrics:reader"`, absent: true, empty: true},
+		{key: "targets[].request.basic_auth.username", file: inTargetFile, document: strings.Replace(oneTarget, target, "    request:\n      basic_auth:\n        password: p\n        # auth\n", 1), at: "        # auth\n", setting: "        username: %s\n", valid: "metrics", invalid: `":"`, absent: true, empty: true},
 		// Sizes: "" is no size, to both, and a number of bytes is one
 		// however YAML writes the whole number. An output limit has a least
 		// besides, which both hold a number to, so its 1 is refused by both
 		// (TestSchemaAndExporterAgreeOnTheLeastOutputLimit).
-		{key: "collectors[].response.yaml.documents", document: jqCollector, at: collector, setting: "    response:\n      yaml:\n        documents: %s\n", valid: "list", invalid: "all", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].response.yaml.documents", document: jqCollector, at: collector, setting: "    response:\n      yaml:\n        documents: %s\n", valid: "list", invalid: "all", absent: true, empty: true},
 		{key: "collectors[].limits.max_output_bytes", document: jqCollector, at: collector, setting: "    limits:\n      max_output_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},
 		{key: "collectors[].limits.max_response_bytes", document: jqCollector, at: collector, setting: "    limits:\n      max_response_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},
 		{key: "collectors[].limits.max_script_memory", document: jqCollector, at: collector, setting: "    limits:\n      max_script_memory: %s\n", valid: "64MiB", invalid: "lots", absent: true, size: true},
@@ -295,12 +295,12 @@ func httpSchemaKeys() []schemaKey {
 		// A size under the key's least is refused by both, written as text
 		// too, which the schemas took before they read its digits
 		// (fetch.SchemaLeastSize).
-		{key: "collectors[].limits.max_script_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_script_memory: %s\n", valid: "32MiB", invalid: "16MiB", absent: true, invalidWas: taken},
-		{key: "collectors[].limits.max_expression_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_expression_memory: %s\n", valid: "1MiB", invalid: "512KiB", absent: true, invalidWas: taken},
-		{key: "collectors[].limits.max_output_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_output_bytes: %s\n", valid: "38B", invalid: "37B", absent: true, invalidWas: taken},
-		{key: "collectors[].limits.max_response_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_response_bytes: %s\n", valid: "1KiB", invalid: "1kB", absent: true, invalidWas: taken},
-		{key: "collectors[].request.max_response_bytes", of: "under its least", document: jqCollector, at: request, setting: "      max_response_bytes: %s\n", valid: "1KiB", invalid: "1023B", absent: true, invalidWas: taken},
-		{key: "otlp.batch_max_bytes", of: "under its least", document: switchedOnOTLP, at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "64KiB", invalid: "63KiB", absent: true, invalidWas: taken},
+		{key: "collectors[].limits.max_script_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_script_memory: %s\n", valid: "32MiB", invalid: "16MiB", absent: true},
+		{key: "collectors[].limits.max_expression_memory", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_expression_memory: %s\n", valid: "1MiB", invalid: "512KiB", absent: true},
+		{key: "collectors[].limits.max_output_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_output_bytes: %s\n", valid: "38B", invalid: "37B", absent: true},
+		{key: "collectors[].limits.max_response_bytes", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      max_response_bytes: %s\n", valid: "1KiB", invalid: "1kB", absent: true},
+		{key: "collectors[].request.max_response_bytes", of: "under its least", document: jqCollector, at: request, setting: "      max_response_bytes: %s\n", valid: "1KiB", invalid: "1023B", absent: true},
+		{key: "otlp.batch_max_bytes", of: "under its least", document: switchedOnOTLP, at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "64KiB", invalid: "63KiB", absent: true},
 		{key: "collectors[].request.max_response_bytes", document: jqCollector, at: request, setting: "      max_response_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},
 		{key: "otlp.batch_max_bytes", document: switchedOnOTLP, at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "4MiB", invalid: "lots", absent: true, size: true},
 		{key: "otlp.batch_max_bytes", of: "switched off", document: strings.Replace(switchedOnOTLP, "enabled: true", "enabled: false", 1), at: "  # otlp\n", setting: "  batch_max_bytes: %s\n", valid: "4MiB", invalid: "lots", absent: true, size: true},
@@ -317,11 +317,11 @@ func httpSchemaKeys() []schemaKey {
 		// A duration of one part under the key's least is refused by both,
 		// which the schemas took before they read its digits
 		// (fetch.SchemaLeastDuration).
-		{key: "collectors[].limits.script_timeout", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      script_timeout: %s\n", valid: "1ms", invalid: "500us", absent: true, invalidWas: taken},
+		{key: "collectors[].limits.script_timeout", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      script_timeout: %s\n", valid: "1ms", invalid: "500us", absent: true},
 		{key: "collectors[].request.retry.backoff", document: jqCollector, at: request, setting: "      retry:\n        backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.timeout", document: switchedOnOTLP, at: "  # otlp\n", setting: "  timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.interval", document: switchedOnOTLP, at: "  # otlp\n", setting: "  interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
-		{key: "otlp.interval", of: "under its least", document: switchedOnOTLP, at: "  # otlp\n", setting: "  interval: %s\n", valid: "1s", invalid: "999ms", absent: true, invalidWas: taken},
+		{key: "otlp.interval", of: "under its least", document: switchedOnOTLP, at: "  # otlp\n", setting: "  interval: %s\n", valid: "1s", invalid: "999ms", absent: true},
 		{key: "otlp.timeout", of: "switched off", document: strings.Replace(switchedOnOTLP, "enabled: true", "enabled: false", 1), at: "  # otlp\n", setting: "  timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.interval", of: "switched off", document: strings.Replace(switchedOnOTLP, "enabled: true", "enabled: false", 1), at: "  # otlp\n", setting: "  interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.logs.interval", document: switchedOnOTLP, at: "  # otlp\n", setting: "  logs:\n    enabled: true\n    interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
@@ -334,9 +334,9 @@ func httpSchemaKeys() []schemaKey {
 
 		// The target file. A target's name left out is made of its
 		// collector and its place; its collector is required.
-		{key: "targets[].name", file: inTargetFile, document: oneTarget, at: "    name: a\n", setting: "    name: %s\n", valid: "a", invalid: "bad-name", absent: true, empty: true, emptyWas: refused},
-		{key: "targets[].collector", file: inTargetFile, document: oneTarget, at: "    collector: demo\n", setting: "    collector: %s\n", valid: "demo", emptyWas: taken, booleanAlone: `references unknown collector "true"`, numberAlone: `references unknown collector "1"`},
-		{key: "targets[].request.method", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      method: %s\n", valid: "POST", invalid: "FETCH", absent: true, empty: true, emptyWas: refused},
+		{key: "targets[].name", file: inTargetFile, document: oneTarget, at: "    name: a\n", setting: "    name: %s\n", valid: "a", invalid: "bad-name", absent: true, empty: true},
+		{key: "targets[].collector", file: inTargetFile, document: oneTarget, at: "    collector: demo\n", setting: "    collector: %s\n", valid: "demo", booleanAlone: `references unknown collector "true"`, numberAlone: `references unknown collector "1"`},
+		{key: "targets[].request.method", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      method: %s\n", valid: "POST", invalid: "FETCH", absent: true, empty: true},
 		{key: "targets[].request.ip_family", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      ip_family: %s\n", valid: "ip4", invalid: "IP4", absent: true},
 		{key: "targets[].request.accept_status[]", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      accept_status: [%s]\n", valid: "503", invalid: "600", absent: true},
 		{key: "targets[].request.accept_status[]", of: "written with a point", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      accept_status: [%s]\n", valid: "503.0", invalid: "503.5", absent: true},
@@ -361,11 +361,11 @@ func httpSchemaKeys() []schemaKey {
 		{key: "targets[].request.retry.statuses[]", of: "quoted, with blanks", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      retry:\n        statuses: [%s]\n", valid: "'503'", invalid: "' 503 '", absent: true},
 		{key: "targets[].request.retry.statuses[]", of: "quoted, a class with a blank", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      retry:\n        statuses: [%s]\n", valid: "'5xx'", invalid: "'5xx '", absent: true},
 		{key: "targets[].params{}", file: inTargetFile, document: oneTarget, at: target, setting: "    params: {%s: one}\n", valid: "param_id", invalid: "tenant", absent: true},
-		{key: "targets[].labels{}", file: inTargetFile, document: oneTarget, at: target, setting: "    labels: {%s: one}\n", valid: "team", invalid: "job", absent: true, emptyWas: taken, numberAlone: `has invalid label name "1"`},
+		{key: "targets[].labels{}", file: inTargetFile, document: oneTarget, at: target, setting: "    labels: {%s: one}\n", valid: "team", invalid: "job", absent: true, numberAlone: `has invalid label name "1"`},
 		{key: "interval", file: inTargetFile, document: oneTarget, at: "interval: 1m\n", setting: "interval: %s\n", valid: "30s", invalid: "soon", duration: true, zero: "interval is required"},
 		{key: "targets[].interval", file: inTargetFile, document: oneTarget, at: target, setting: "    interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
-		{key: "interval", of: "under its least", file: inTargetFile, document: oneTarget, at: "interval: 1m\n", setting: "interval: %s\n", valid: "1s", invalid: "500ms", invalidWas: taken},
-		{key: "targets[].interval", of: "under its least", file: inTargetFile, document: oneTarget, at: target, setting: "    interval: %s\n", valid: "1s", invalid: "0.5s", absent: true, invalidWas: taken},
+		{key: "interval", of: "under its least", file: inTargetFile, document: oneTarget, at: "interval: 1m\n", setting: "interval: %s\n", valid: "1s", invalid: "500ms"},
+		{key: "targets[].interval", of: "under its least", file: inTargetFile, document: oneTarget, at: target, setting: "    interval: %s\n", valid: "1s", invalid: "0.5s", absent: true},
 		{key: "targets[].request.timeout", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "targets[].request.retry.backoff", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      retry:\n        backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 	}
@@ -397,11 +397,11 @@ func httpSchemaKeys() []schemaKey {
 			{key: prefix + ".login.url", document: json, at: in("url: /login\n"), setting: in("url: %s\n"), valid: "/api/login", invalid: "login"},
 			{key: prefix + ".login.token_header", document: json, at: in("token: .t\n"), setting: in("token_header: %s\n"), valid: "X-Subject-Token", invalid: `"X Token"`},
 			{key: prefix + ".login.token_cookie", document: json, at: in("token: .t\n"), setting: in("token_cookie: %s\n"), valid: "JSESSIONID", invalid: `"S ID"`},
-			{key: prefix + ".login.header", document: json, at: mark, setting: in("header: %s\n"), valid: "X-Auth-Token", invalid: `"X Token"`, absent: true, empty: true, emptyWas: refused},
+			{key: prefix + ".login.header", document: json, at: mark, setting: in("header: %s\n"), valid: "X-Auth-Token", invalid: `"X Token"`, absent: true, empty: true},
 			{key: prefix + ".login.ttl", document: json, at: mark, setting: in("ttl: %s\n"), valid: "15m", invalid: "soon", absent: true, duration: true},
-			{key: prefix + ".login.auth_style", document: oauth2, at: mark, setting: in("auth_style: %s\n"), valid: "params", invalid: "auto", absent: true, empty: true, emptyWas: refused},
-			{key: prefix + ".login.grant_type", document: oauth2, at: mark, setting: in("grant_type: %s\n"), valid: "client_credentials", invalid: "password", absent: true, empty: true, emptyWas: refused},
-			{key: prefix + ".login.exchange", document: jwt, at: mark, setting: in("exchange: %s\n"), valid: "bearer", invalid: "header", absent: true, empty: true, emptyWas: refused},
+			{key: prefix + ".login.auth_style", document: oauth2, at: mark, setting: in("auth_style: %s\n"), valid: "params", invalid: "auto", absent: true, empty: true},
+			{key: prefix + ".login.grant_type", document: oauth2, at: mark, setting: in("grant_type: %s\n"), valid: "client_credentials", invalid: "password", absent: true, empty: true},
+			{key: prefix + ".login.exchange", document: jwt, at: mark, setting: in("exchange: %s\n"), valid: "bearer", invalid: "header", absent: true, empty: true},
 			{key: prefix + ".login.lifetime", document: jwt, at: mark, setting: in("lifetime: %s\n"), valid: "10m", invalid: "soon", absent: true, duration: true},
 			{key: prefix + ".login.claims{}", document: jwt, at: mark, setting: in("claims: {%s: x}\n"), valid: "tenant", invalid: "exp", absent: true},
 			{key: prefix + ".login.scopes[]", document: oauth2, at: mark, setting: in("scopes: [%s]\n"), valid: "metrics", invalid: `"a b"`, absent: true},
@@ -414,7 +414,7 @@ func httpSchemaKeys() []schemaKey {
 			// is an absolute path.
 			{key: prefix + ".login.values{}", document: steps, at: mark, setting: in("values: {%s: x}\n"), valid: "user", invalid: "1st", absent: true},
 			{key: prefix + ".login.secret_files{}", document: steps, at: mark, setting: in("secret_files: {%s: /f}\n"), valid: "password", invalid: "1st", absent: true},
-			{key: prefix + ".login.keep_file", document: steps, at: mark, setting: in("keep_file: %s\n"), valid: "/var/lib/pue/login.json", invalid: "login.json", absent: true, empty: true, emptyWas: refused},
+			{key: prefix + ".login.keep_file", document: steps, at: mark, setting: in("keep_file: %s\n"), valid: "/var/lib/pue/login.json", invalid: "login.json", absent: true, empty: true},
 			{key: prefix + ".login.keep.*", document: refreshing, at: in("keep: {r: 1h}\n"), setting: in("keep: {r: %s}\n"), valid: "720h", invalid: "soon", duration: true},
 		}
 		for _, list := range []struct{ name, document, first, mark string }{
@@ -426,7 +426,7 @@ func httpSchemaKeys() []schemaKey {
 			rows = append(rows,
 				// Left out, the line is the first step, which goes with it.
 				schemaKey{key: key + "url", document: list.document, at: first, setting: in("  - url: %s\n"), valid: "/api/login", invalid: "login", absent: true},
-				schemaKey{key: key + "method", document: list.document, at: step, setting: in("    method: %s\n"), valid: "POST", invalid: "FETCH", absent: true, empty: true, emptyWas: refused},
+				schemaKey{key: key + "method", document: list.document, at: step, setting: in("    method: %s\n"), valid: "POST", invalid: "FETCH", absent: true, empty: true},
 				schemaKey{key: key + "oauth1.consumer_key", document: list.document, at: step, setting: in("    oauth1: {consumer_key: %s, consumer_secret: s}\n"), valid: "k", absent: true},
 				schemaKey{key: key + "oauth1.consumer_secret", document: list.document, at: step, setting: in("    oauth1: {consumer_key: k, consumer_secret: %s}\n"), valid: "s", absent: true},
 				schemaKey{key: key + "extract{}", document: list.document, at: step, setting: in(list.mark[:4] + "extract: {%s: {json: .x}}\n"), valid: "csrf", invalid: "1st", absent: true},

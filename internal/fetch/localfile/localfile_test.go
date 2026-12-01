@@ -14,17 +14,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// fileCollector is a localfile collector passing a Prometheus text file
-// through.
-func fileCollector(name, root, path string) model.Collector {
-	return model.Collector{
-		Name:          name,
-		Request:       model.RequestConfig{Type: fetch.RequestTypeLocalFile, Root: root, Path: path},
-		Transform:     model.TransformConfig{Type: "prometheus"},
-		ErrorHandling: model.ErrorHandling{OnFetchError: "fail", OnDecodeError: "fail", OnTransformError: "fail"},
-	}
-}
-
 // A file last modified longer ago than request.max_age is refused saying how
 // long ago, and that age is no part of what the failure is to the log: read
 // two hours old and three, the file fails with two texts, each naming its
@@ -32,7 +21,7 @@ func fileCollector(name, root, path string) model.Collector {
 func TestAFileOlderThanMaxAgeIsOneFailureAtAnyAge(t *testing.T) {
 	root := t.TempDir()
 	file := testutil.WriteIn(t, root, "a.prom", "v 1\n")
-	c := fileCollector("files", root, "a.prom")
+	c := testutil.FileCollector("files", root, "a.prom")
 	c.Request.MaxAge = model.Duration(time.Hour)
 	var failures []error
 	for _, age := range []string{"2h0m", "3h0m"} {
@@ -65,7 +54,7 @@ func TestLocalFileResponseHeaders(t *testing.T) {
 	if err := os.Chtimes(file, modified, modified); err != nil {
 		t.Fatal(err)
 	}
-	c := fileCollector("files", root, "status.JSON")
+	c := testutil.FileCollector("files", root, "status.JSON")
 	resp, err := fetchLocalFile(context.Background(), "", &c, fetch.RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +89,7 @@ func TestLocalFileURLTargetIsPercentDecoded(t *testing.T) {
 	testutil.WriteIn(t, root, "100%.prom", "percent 1\n")
 	testutil.WriteIn(t, root, "a%20b.prom", "literal 1\n")
 	testutil.WriteIn(t, filepath.Join(root, "sub"), "ü.prom", "umlaut 1\n")
-	c := validated(t, fileCollector("files", root, ""))
+	c := validated(t, testutil.FileCollector("files", root, ""))
 	url := "file://" + filepath.ToSlash(root)
 	for target, want := range map[string]string{
 		url + "/a%20b.prom":          "spaced 1\n",
@@ -142,7 +131,7 @@ func TestLocalFileURLTargetIsPercentDecoded(t *testing.T) {
 
 // localFileTargetDir is the one place a target is interpreted.
 func TestLocalFileTargetInterpretation(t *testing.T) {
-	c := fileCollector("files", "/srv/metrics", "")
+	c := testutil.FileCollector("files", "/srv/metrics", "")
 	for target, want := range map[string]string{
 		"": "", "app.prom": "app.prom", "./app.prom": "app.prom", "a/b/../c": "a/c",
 		"/srv/metrics": "", "/srv/metrics/": "", "/srv/metrics/a/b.prom": "a/b.prom", "file:///srv/metrics/a.prom": "a.prom",
@@ -173,12 +162,12 @@ func TestALocalFilePathMayHoldAQueryAndAFragment(t *testing.T) {
 // a file's name stays part of the path; a placeholder stays as written.
 func TestALocalfileLabelIsAnEscapedFileURL(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Claude outputs")
-	c := validated(t, fileCollector("files", root, "a b#1?.prom"))
+	c := validated(t, testutil.FileCollector("files", root, "a b#1?.prom"))
 	label, err := fetch.RequestLabelFor("", c, fetch.RequestOverrides{})
 	if want := "file://" + filepath.ToSlash(strings.ReplaceAll(root, " ", "%20")) + "/a%20b%231%3F.prom"; err != nil || label != want {
 		t.Errorf("label %q, %v; want %q", label, err, want)
 	}
-	c = validated(t, fileCollector("files", root, "{{param_job}} now.prom"))
+	c = validated(t, testutil.FileCollector("files", root, "{{param_job}} now.prom"))
 	if label, _ := fetch.RequestLabelFor("", c, fetch.RequestOverrides{}); !strings.HasSuffix(label, "/Claude%20outputs/{{param_job}}%20now.prom") {
 		t.Errorf("label %q, want the placeholder kept and the space escaped", label)
 	}

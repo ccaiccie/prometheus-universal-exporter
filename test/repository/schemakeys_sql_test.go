@@ -84,11 +84,11 @@ func sqlSchemaKeys() []schemaKey {
 		)
 		// An interval of one part under the least, 1s, is refused by both.
 		least := connections(file, prefix+"keepalive.interval", indent+"keepalive:\n"+indent+"  interval: %s\n", "1s", "500ms")
-		least.of, least.duration, least.invalidWas = "under its least", false, taken
+		least.of, least.duration = "under its least", false
 		rows = append(rows, least)
 		// The check beside an interval, so that the block is there written
 		// "" or left out, and loads as the same either way.
-		check := schemaKey{key: prefix + "keepalive.check", document: strings.Replace(sqlCollector, request, "      connections:\n        keepalive:\n          interval: 30s\n          # check\n", 1), at: "          # check\n", setting: "          check: %s\n", valid: "ping", invalid: "icmp", absent: true, empty: true, emptyWas: refused}
+		check := schemaKey{key: prefix + "keepalive.check", document: strings.Replace(sqlCollector, request, "      connections:\n        keepalive:\n          interval: 30s\n          # check\n", 1), at: "          # check\n", setting: "          check: %s\n", valid: "ping", invalid: "icmp", absent: true, empty: true}
 		if file == inTargetFile {
 			check.file, check.configuration = inTargetFile, sqlCollector
 			check.document = strings.Replace(sqlTarget, target, "    request:\n      connections:\n        keepalive:\n          interval: 30s\n          # check\n", 1)
@@ -104,7 +104,7 @@ func sqlSchemaKeys() []schemaKey {
 		// max_targets is the collector's: a static target's is refused by
 		// both, whatever its value, "" as every whole number's is.
 		schemaKey{key: "targets[].request.connections.max_targets", file: inTargetFile, configuration: sqlCollector, document: sqlTarget, at: target, setting: "    request:\n      connections:\n        max_targets: %s\n", invalid: "5", absent: true},
-		schemaKey{key: "collectors[].request.statement", document: sqlCollector, at: "      statement: SELECT 1 AS v\n", setting: "      statement: %s\n", valid: "SELECT 2 AS v", invalid: `" "`, emptyWas: taken},
+		schemaKey{key: "collectors[].request.statement", document: sqlCollector, at: "      statement: SELECT 1 AS v\n", setting: "      statement: %s\n", valid: "SELECT 2 AS v", invalid: `" "`},
 		// The statement in a file, in place of statement: an absolute path
 		// both take, a relative one both refuse; left out or written "",
 		// the collector has no statement, which both refuse.
@@ -119,8 +119,8 @@ func sqlSchemaKeys() []schemaKey {
 			booleanAlone: "sets request.service_name, which only the oracle driver takes", numberAlone: "sets request.service_name, which only the oracle driver takes"},
 		// A static target's account and password file are used as written,
 		// so a placeholder in them is refused; the schemas took it before.
-		schemaKey{key: "targets[].request.username", of: "a sql target's, with a placeholder", file: inTargetFile, configuration: sqlCollector, document: sqlTarget, at: target, setting: "    request:\n      username: %s\n", valid: "reader", invalid: `"{{param_user}}"`, absent: true, empty: true, invalidWas: taken},
-		schemaKey{key: "targets[].request.password_file", of: "a sql target's, with a placeholder", file: inTargetFile, configuration: sqlCollector, document: sqlTarget, at: target, setting: "    request:\n      password_file: %s\n", valid: "/p", invalid: `"/run/{{param_db}}/password"`, absent: true, empty: true, invalidWas: taken},
+		schemaKey{key: "targets[].request.username", of: "a sql target's, with a placeholder", file: inTargetFile, configuration: sqlCollector, document: sqlTarget, at: target, setting: "    request:\n      username: %s\n", valid: "reader", invalid: `"{{param_user}}"`, absent: true, empty: true},
+		schemaKey{key: "targets[].request.password_file", of: "a sql target's, with a placeholder", file: inTargetFile, configuration: sqlCollector, document: sqlTarget, at: target, setting: "    request:\n      password_file: %s\n", valid: "/p", invalid: `"/run/{{param_db}}/password"`, absent: true, empty: true},
 	)
 }
 

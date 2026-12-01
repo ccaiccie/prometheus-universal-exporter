@@ -71,10 +71,10 @@ func (s *switchingCertificateServer) localhostURL() string {
 // and handshake, so the second probe fails verifying the new certificate,
 // and the first's phases are all timed. Without it the second probe is sent
 // on the connection the first left open, and answers with the certificate
-// that connection was made with, as docs/REQUESTS.md's "Connections" says.
+// that connection was made with, as docs/REQUESTS-CONNECTIONS.md's "Connections" says.
 func TestANewConnectionSeesTheCertificateASiteServesNow(t *testing.T) {
-	oldCert, oldKey := selfSigned(t, "old", "localhost")
-	newCert, newKey := selfSigned(t, "new", "localhost")
+	oldCert, oldKey := testutil.SelfSigned(t, "old", "localhost").Files(t)
+	newCert, newKey := testutil.SelfSigned(t, "new", "localhost").Files(t)
 	oldPair, err := tls.LoadX509KeyPair(oldCert, oldKey)
 	if err != nil {
 		t.Fatal(err)

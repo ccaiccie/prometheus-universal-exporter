@@ -81,19 +81,11 @@ func newRequestTracker() *requestTracker {
 	return &requestTracker{stats: map[requestKey]*trackedRequest{}, static: map[requestKey]bool{}, now: time.Now}
 }
 
-// statsFor returns the statistics of one request, creating them on first use.
-// It returns nil once the limit is reached, so a caller updating a new request
-// simply records nothing while requests already tracked keep updating.
-func (t *requestTracker) statsFor(key requestKey) *serverStats {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.adoptLocked(key, newServerStats(t.now()))
-}
-
-// statsOf is statsFor for a request of the collector whose statistics are
-// collector. Once a reload has removed that collector, it returns nil and
-// the caller records nothing for the request. The collector's requests were
-// forgotten with it, and a collector brought back under the same name is
+// statsOf returns the statistics of one request of the collector whose
+// statistics are collector, creating them on first use, and nil once the
+// limit is reached. Once a reload has removed that collector, it returns nil
+// and the caller records nothing for the request. The collector's requests
+// were forgotten with it, and a collector brought back under the same name is
 // not where a scrape of the removed one should count. It is read under the
 // lock, as adopt reads it.
 func (t *requestTracker) statsOf(key requestKey, collector *serverStats) *serverStats {
@@ -110,14 +102,6 @@ func (t *requestTracker) statsOf(key requestKey, collector *serverStats) *server
 // tracked with them (adoptLocked). A request that is dropped and asked for
 // again gets new statistics, and so a later time.
 func (t *requestTracker) newStats() *serverStats { return newServerStats(t.now()) }
-
-// existing returns the statistics of a request already tracked, marking it
-// used, or nil when the request is not tracked.
-func (t *requestTracker) existing(key requestKey) *serverStats {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.existingLocked(key)
-}
 
 func (t *requestTracker) existingLocked(key requestKey) *serverStats {
 	tracked := t.stats[key]
@@ -137,11 +121,12 @@ func (t *requestTracker) markUsedLocked(tracked *trackedRequest, now time.Time) 
 	}
 }
 
-// existingOf is existing for a request of the collector whose statistics are
-// collector. gone reports that a reload has removed that collector. A
-// request tracked under its name then belongs to a collector brought back,
-// and this caller must not count in it. It is read under the lock, as adopt
-// reads it.
+// existingOf returns the statistics of a request already tracked of the
+// collector whose statistics are collector, marking it used, or nil when the
+// request is not tracked. gone reports that a reload has removed that
+// collector. A request tracked under its name then belongs to a collector
+// brought back, and this caller must not count in it. It is read under the
+// lock, as adopt reads it.
 func (t *requestTracker) existingOf(key requestKey, collector *serverStats) (stats *serverStats, gone bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

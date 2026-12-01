@@ -4,14 +4,7 @@ package config
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"log/slog"
-	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,29 +23,6 @@ import (
 // files alone, so a reload refused in the moment a Secret was being replaced
 // was never tried again: the configuration had not changed. The files a
 // refused configuration names are now watched until it is in force.
-
-// selfSigned is a certificate and its key, as PEM.
-func selfSigned(t *testing.T) (certificate, key string) {
-	t.Helper()
-	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	template := &x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "collector.invalid"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &private.PublicKey, private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keyDER, err := x509.MarshalECPrivateKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
-}
 
 // fileTimes hands out modification times a second apart, so a file written
 // twice within the clock's resolution still has a time of its own.
@@ -104,7 +74,8 @@ func watched(block, metric string) string {
 // configuration and log nothing. The file is the one of the configuration
 // that was refused, which the one in force may not name at all.
 func TestARefusedReloadIsTriedAgainWhenAFileItNamesIsBack(t *testing.T) {
-	certificate, _ := selfSigned(t)
+	pair := testutil.SelfSigned(t, "collector.invalid")
+	certificate, _ := pair.CertPEM, pair.KeyPEM
 	for name, test := range map[string]struct {
 		// first and second are the block of the configuration in force and
 		// of the one reloaded, given the file.
@@ -175,7 +146,8 @@ func TestARefusedReloadIsTriedAgainWhenAFileItNamesIsBack(t *testing.T) {
 // is one more reload, refused and logged once; right at last, it is the
 // reload that goes through.
 func TestAFileThatKeepsChangingIsOneReloadATick(t *testing.T) {
-	certificate, _ := selfSigned(t)
+	pair := testutil.SelfSigned(t, "collector.invalid")
+	certificate, _ := pair.CertPEM, pair.KeyPEM
 	dir := t.TempDir()
 	ca := testutil.WriteIn(t, dir, "ca.pem", certificate)
 	block := "otlp:\n  enabled: true\n  endpoint: https://collector.invalid:4318/v1/metrics\n  tls: {ca_file: " + ca + "}\n"
@@ -206,7 +178,8 @@ func TestAFileThatKeepsChangingIsOneReloadATick(t *testing.T) {
 // directory. The file the path leads to is then another, and the watch sees
 // that although the new file has the size and the time of the old.
 func TestARefusedReloadIsTriedAgainWhenALinkIsSwapped(t *testing.T) {
-	certificate, _ := selfSigned(t)
+	pair := testutil.SelfSigned(t, "collector.invalid")
+	certificate, _ := pair.CertPEM, pair.KeyPEM
 	dir := t.TempDir()
 	mount := filepath.Join(dir, "tls")
 	written := time.Now().Add(-time.Hour).Truncate(time.Second)
@@ -256,8 +229,9 @@ func TestARefusedReloadIsTriedAgainWhenALinkIsSwapped(t *testing.T) {
 // certificate beside the old key — is refused, leaving the configuration in
 // force as it was, and goes through at the tick after the key follows.
 func TestAReloadDuringACertificateRotationRecovers(t *testing.T) {
-	certificate, key := selfSigned(t)
-	nextCertificate, nextKey := selfSigned(t)
+	first, next := testutil.SelfSigned(t, "collector.invalid"), testutil.SelfSigned(t, "collector.invalid")
+	certificate, key := first.CertPEM, first.KeyPEM
+	nextCertificate, nextKey := next.CertPEM, next.KeyPEM
 	dir := t.TempDir()
 	certFile := testutil.WriteIn(t, dir, "tls.crt", certificate)
 	keyFile := testutil.WriteIn(t, dir, "tls.key", key)

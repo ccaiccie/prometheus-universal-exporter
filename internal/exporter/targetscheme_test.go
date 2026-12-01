@@ -17,7 +17,7 @@ func TestAProbeWithTheAddressServiceDiscoveryProduces(t *testing.T) {
 	testutil.CaptureLogs(t)
 	var recorder pathRecorder
 	target := recorder.serve(t)
-	server := pathServer(t, pathCollector("/status"))
+	server := pathServer(t, testutil.PathCollector("/status"))
 	address := strings.TrimPrefix(target.URL, "http://")
 
 	response := httptest.NewRecorder()

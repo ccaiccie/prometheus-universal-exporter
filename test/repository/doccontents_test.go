@@ -1,18 +1,20 @@
 package repository
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 )
 
 // A page with a Contents list lists every section and subsection of it, ##
-// and ###, by the anchor GitHub gives the heading: a section added without
-// its line is one the reader of the list never finds, as Dates and times
-// was in REQUESTS.md.
+// and ###, by the anchor GitHub gives the heading, and those of its parts
+// for a page kept in parts (docParts), each by its part's file: a section
+// added without its line is one the reader of the list never finds, as
+// Dates and times was in REQUESTS.md.
 func TestAPagesContentsListsEverySection(t *testing.T) {
 	heading := regexp.MustCompile(`^(#{2,3}) (.+)$`)
-	link := regexp.MustCompile(`\]\(#([^)]+)\)`)
+	link := regexp.MustCompile(`\]\(([A-Z0-9-]+\.md)?#([^)]+)\)`)
 	for _, path := range []string{"docs/REQUESTS.md", "docs/CONFIGURATION.md", "docs/DECODERS.md", "docs/METRICS.md", "docs/FAILURES.md", "docs/RUNNING.md", "docs/DEBUGGING.md"} {
 		text := read(t, path)
 		start := strings.Index(text, "\n## Contents\n")
@@ -23,20 +25,27 @@ func TestAPagesContentsListsEverySection(t *testing.T) {
 		contents = contents[:strings.Index(contents[3:], "\n## ")+3]
 		listed := map[string]bool{}
 		for _, m := range link.FindAllStringSubmatch(contents, -1) {
-			listed[m[1]] = true
+			file := m[1]
+			if file == "" {
+				file = filepath.Base(path)
+			}
+			listed[file+"#"+m[2]] = true
 		}
-		fenced, sections := false, 0
-		for _, line := range strings.Split(text, "\n") {
-			if strings.HasPrefix(line, "```") {
-				fenced = !fenced
-			}
-			m := heading.FindStringSubmatch(line)
-			if fenced || m == nil || m[2] == "Contents" {
-				continue
-			}
-			sections++
-			if anchor := githubAnchor(m[2]); !listed[anchor] {
-				t.Errorf("%s: %q is not in its Contents, as (#%s)", path, line, anchor)
+		sections := 0
+		for _, page := range append([]string{path}, docParts(t, path)...) {
+			fenced := false
+			for _, line := range strings.Split(read(t, page), "\n") {
+				if strings.HasPrefix(line, "```") {
+					fenced = !fenced
+				}
+				m := heading.FindStringSubmatch(line)
+				if fenced || m == nil || m[2] == "Contents" {
+					continue
+				}
+				sections++
+				if anchor := githubAnchor(m[2]); !listed[filepath.Base(page)+"#"+anchor] {
+					t.Errorf("%s: %q is not in the Contents of %s, as (%s#%s)", page, line, path, filepath.Base(page), anchor)
+				}
 			}
 		}
 		if sections < 3 {

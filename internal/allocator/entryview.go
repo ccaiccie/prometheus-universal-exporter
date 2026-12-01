@@ -201,18 +201,7 @@ func entryPageOf(view EntryView, known bool) *entryPage {
 	if view.Spread == nil {
 		return page
 	}
-	most := float64(view.Spread.Max)
-	pct := func(n float64) float64 {
-		if most == 0 {
-			return 0
-		}
-		return float64(int(n/most*1000+0.5)) / 10
-	}
-	for _, m := range view.Spread.Members {
-		page.Bars = append(page.Bars, jobBar{JobMember: m, Pct: pct(float64(m.Targets)),
-			Text: m.Member + ": " + strconv.Itoa(m.Targets) + " static targets of the entry owned"})
-	}
-	page.AveragePct = pct(view.Spread.Average)
+	page.Bars, page.AveragePct = spreadBars(view.Spread.Members, view.Spread.Max, view.Spread.Average, " static targets of the entry owned")
 	return page
 }
 

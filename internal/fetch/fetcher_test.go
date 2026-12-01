@@ -201,7 +201,7 @@ func TestRequestLabelDropsCredentialsAndQuery(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.target+test.path, func(t *testing.T) {
-			c := pathCollector("")
+			c := testutil.PathCollector("")
 			c.Request.Path = test.path
 			c.Request.Query = test.query
 			resolved, err := ResolveRequestURL(test.target, &c, RequestOverrides{})

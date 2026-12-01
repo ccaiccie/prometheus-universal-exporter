@@ -4,14 +4,12 @@ import (
 	"context"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-func scriptLimits() model.Limits { return model.Limits{ScriptTimeout: model.Duration(5 * time.Second)} }
 
 func TestPreScriptPromotesOnlyForStructuredTransforms(t *testing.T) {
 	decodedFor := func(kind string) *decode.Decoded {
@@ -53,7 +51,7 @@ func TestPreScriptPromotesOnlyForStructuredTransforms(t *testing.T) {
 			c := &model.Collector{Request: model.RequestConfig{Type: fetch.RequestTypeHTTP},
 				Name:      "promotion",
 				Transform: model.TransformConfig{Type: test.transform, PreScript: test.script},
-				Limits:    scriptLimits(),
+				Limits:    testutil.ScriptLimits(),
 			}
 			decoded := decodedFor(test.kind)
 			response := &fetch.HTTPResponse{Body: decoded.Raw, Headers: make(http.Header)}

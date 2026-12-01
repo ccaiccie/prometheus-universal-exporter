@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // The text of an HTML element, as the css and xpath transforms read it, is
@@ -356,7 +357,7 @@ func TestADeclarativeShadowRootIsRead(t *testing.T) {
 func TestAPreScriptsPageHasNoTemplateContent(t *testing.T) {
 	requirePython(t)
 	c := htmlRulesCollector("css", model.MetricRule{Name: "rows", Items: "tr", Expression: "td"})
-	c.Limits = scriptLimits()
+	c.Limits = testutil.ScriptLimits()
 	c.Transform.PreScript = `data = data.replace("<tr><td>1</td></tr>", "<template><tr><td>{{n}}</td></tr></template><tr><td>2<script>var n = 2;</script></td></tr>")`
 	set, failures, err := transformWith(context.Background(), t, c, "text/html", `<table><tr><td>1</td></tr></table>`)
 	if err != nil || len(failures) != 0 {

@@ -145,7 +145,7 @@ func TestARequestsPlaceholderAfterABraceIsFilled(t *testing.T) {
 }
 
 // What the exporter keeps of a value a probe gave a label, as
-// docs/REQUESTS.md says under "Cardinality": a collector without a response
+// docs/REQUESTS-PATH-PARAMETERS.md says under "Cardinality": a collector without a response
 // cache still has, for each value, the start time of every counter exported
 // over OTLP, under a key that holds the value, and an entry of the failure
 // log for each value whose probe fails, which goes when that probe

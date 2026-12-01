@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // What a followed redirect carries (redirecttrust.go).
@@ -524,8 +525,8 @@ func TestAHostOverrideStaysOnTheOrigin(t *testing.T) {
 func postCollector(t *testing.T, edit func(*model.Collector)) *model.Collector {
 	t.Helper()
 	return trustCollector(t, func(c *model.Collector) {
-		editHTTP(c, func(r *HTTPConfig) { r.Method = http.MethodPost })
-		editHTTP(c, func(r *HTTPConfig) { r.Body = `{"query":"up"}` })
+		testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = http.MethodPost })
+		testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Body = `{"query":"up"}` })
 		c.Request.Headers["Content-Type"] = "application/json"
 		if edit != nil {
 			edit(c)

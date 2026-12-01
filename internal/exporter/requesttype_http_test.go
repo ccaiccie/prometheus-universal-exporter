@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 func TestProbeParametersFollowTheRequestType(t *testing.T) {
@@ -33,7 +35,7 @@ func TestProbeParametersFollowTheRequestType(t *testing.T) {
 func TestHTTPAcceptsEveryHTTPOverride(t *testing.T) {
 	var recorder pathRecorder
 	target := recorder.serve(t)
-	c := pathCollector("/api/{{param_tenant}}")
+	c := testutil.PathCollector("/api/{{param_tenant}}")
 	c.Request.ForwardHeaders = []string{"X-Tenant"}
 	server := pathServer(t, c)
 	response := probeWith(t, server, target.URL, "&param_tenant=a&method=GET&timeout=50s&body=x&insecure_skip_verify=false"+

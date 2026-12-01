@@ -11,7 +11,9 @@ linters:
   enable:
     - bodyclose # HTTP response bodies must be closed
     - copyloopvar
+    - dupl
     - errorlint # wrapped errors compared with == instead of errors.Is
+    - funlen
     - gocognit
     - gocyclo
     - gocritic
@@ -26,7 +28,15 @@ linters:
     - usestdlibvars # http.MethodGet over "GET", and friends
 
   settings:
+    # Code written out twice is written once and called from both places.
+    # Tests are not held to it: a test may spell out cases alike.
+    dupl:
+      threshold: 100
     # A function past these is split into parts with names of their own.
+    funlen:
+      lines: 120
+      statements: -1
+      ignore-comments: true
     # The limits are above every function of the code but the tests; a
     # test may spell out a long case table, so tests are not held to them.
     gocognit:
@@ -88,7 +98,9 @@ linters:
       - path: _test\.go
         linters:
           - bodyclose
+          - dupl
           - errcheck
+          - funlen
           - gocognit
           - gocyclo
           - gosec

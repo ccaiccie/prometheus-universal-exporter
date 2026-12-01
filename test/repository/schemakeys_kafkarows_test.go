@@ -34,7 +34,7 @@ func kafkaSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	long := `"` + strings.Repeat("a", 1001) + `"`
 	return []schemaKey{
-		{key: "collectors[].request.sasl_mechanism", of: "kafka", document: kafkaLoginCollector, at: request, setting: "      sasl_mechanism: %s\n", valid: "SCRAM-SHA-512", invalid: "GSSAPI", absent: true, empty: true, emptyWas: refused, built: true},
+		{key: "collectors[].request.sasl_mechanism", of: "kafka", document: kafkaLoginCollector, at: request, setting: "      sasl_mechanism: %s\n", valid: "SCRAM-SHA-512", invalid: "GSSAPI", absent: true, empty: true, built: true},
 		{key: "collectors[].request.include_topics[]", of: "kafka", document: kafkaCollector, at: request, setting: "      include_topics: [%s]\n", valid: "'orders\\..*'", invalid: long, absent: true, built: true},
 		{key: "collectors[].request.exclude_topics[]", of: "kafka", document: kafkaCollector, at: request, setting: "      exclude_topics: [%s]\n", valid: "'__.*'", invalid: long, absent: true, built: true},
 		{key: "collectors[].request.include_groups[]", of: "kafka", document: kafkaCollector, at: request, setting: "      include_groups: [%s]\n", valid: "billing", invalid: long, absent: true, built: true},

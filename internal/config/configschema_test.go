@@ -94,12 +94,9 @@ func TestConfigSchemaListsTheBuiltRequestTypes(t *testing.T) {
 // duration under a nanosecond, -.5ns, is among them and others are added:
 // the pattern refuses it for its digits, and the exporter, which once read
 // it as the zero Go rounds it to, reads it as negative. Where they part is a
-// duration too long to be held, which is written as one. Beside the pattern
-// there was before, which took any sign and a unit without a number, nothing
-// is newly taken.
+// duration too long to be held, which is written as one.
 func TestTheDurationPatternsTakeWhatTheExporterReads(t *testing.T) {
 	pattern, signed := regexp.MustCompile(durationPattern), regexp.MustCompile(signedDurationPattern)
-	before := regexp.MustCompile(`^[-+]?(0|([0-9]*(\.[0-9]*)?(ns|us|µs|μs|ms|s|m|h))+)$`)
 	signs := []string{"", "+", "-", "--", "+-", " "}
 	numbers := []string{"", "0", "00", "5", "05", "10", "1.5", ".5", "5.", "0.0", ".0", "0.", ".", "1e3", "1_0"}
 	units := []string{"", "ns", "us", "µs", "μs", "ms", "s", "m", "h", "d", "S", " s"}
@@ -116,9 +113,6 @@ func TestTheDurationPatternsTakeWhatTheExporterReads(t *testing.T) {
 		got := pattern.MatchString(text)
 		if got != want {
 			t.Errorf("%q: the pattern takes it: %v; the exporter reads it as %v, %v", text, got, d, err)
-		}
-		if got && !before.MatchString(text) {
-			t.Errorf("%q is taken, and was not before", text)
 		}
 		if got {
 			taken++

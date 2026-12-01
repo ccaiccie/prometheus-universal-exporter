@@ -82,7 +82,7 @@ collectors:
   is optional and is put, with `_`, in front of every metric's name.
 - For a list of servers, rows or components, give a metric `items`
   ([Metrics per item](docs/METRICS.md#metrics-per-item)); a paged API
-  is read into one answer ([Pagination](docs/REQUESTS.md#pagination)).
+  is read into one answer ([Pagination](docs/REQUESTS-PAGINATION.md#pagination)).
 - Collectors can live in separate files, such as one per team
   ([Collector files](docs/CONFIGURATION.md#collector-files)); their names
   must be unique across all files.
@@ -151,8 +151,8 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 
 - [Configuration](docs/CONFIGURATION.md) — collectors, request types, collector files and environment variables, with [decoding responses](docs/DECODERS.md), [writing metrics](docs/METRICS.md), [failed probes](docs/FAILURES.md), [running the exporter](docs/RUNNING.md) (caching, reloads, readiness) and [debugging collectors](docs/DEBUGGING.md).
 - [Endpoints](docs/ENDPOINTS.md) and [command-line flags](docs/FLAGS.md) — every endpoint's parameters and responses, and every flag.
-- [Target requests](docs/REQUESTS.md) — the request URL and `Host` header, redirects, HTTP/2, retries, accepted statuses, timings, pagination, restricting targets, TLS, proxies, per-scrape overrides, and [dates and times](docs/REQUESTS.md#dates-and-times) in a request.
-- [Uptime probes](docs/REQUESTS.md#uptime-probes) — availability, status, request phases, redirects and certificate expiry of HTTP and HTTPS sites from one collector, as blackbox_exporter's `http` prober reports them. See [`configs/config.uptime.example.yaml`](configs/config.uptime.example.yaml).
+- [Target requests](docs/REQUESTS.md) — the request URL and `Host` header, redirects, HTTP/2, retries, accepted statuses, timings, pagination, restricting targets, TLS, proxies, per-scrape overrides, and [dates and times](docs/REQUESTS-PATH-PARAMETERS.md#dates-and-times) in a request. Its parts: [path parameters](docs/REQUESTS-PATH-PARAMETERS.md), [redirects and connections](docs/REQUESTS-CONNECTIONS.md), [retries and uptime probes](docs/REQUESTS-RETRIES.md), [pagination, chains, rate limits and TLS](docs/REQUESTS-PAGINATION.md).
+- [Uptime probes](docs/REQUESTS-RETRIES.md#uptime-probes) — availability, status, request phases, redirects and certificate expiry of HTTP and HTTPS sites from one collector, as blackbox_exporter's `http` prober reports them. See [`configs/config.uptime.example.yaml`](configs/config.uptime.example.yaml).
 - [Local files](docs/LOCALFILE.md) — the `localfile` request type: metrics and status files on disk, one file or a whole directory.
 - [Graphite](docs/GRAPHITE.md) — the `graphite` request type: series from a Graphite render API, or carbon lines from a file.
 - [gRPC](docs/GRPC.md) — the `grpc` request type: a unary or server-streaming method called with a JSON message, with message types from server reflection, a descriptor set or `.proto` files.
@@ -189,8 +189,8 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Target allocator](docs/ALLOCATOR.md) — `pue-allocator`, which serves exporter replicas their configuration and their share of the static targets, and serves Prometheus the probe targets already assigned to a replica.
 - [OTLP](docs/OTLP.md) — OTLP export, its retries and compression.
 - [Logging](docs/LOGGING.md) — the log format.
-- [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter; each request type's is the *Specification* section of its page.
-- [Chart specification](docs/SPECIFICATION-CHART.md) — the implementation specification for the Helm chart.
+- [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter; each request type's is the *Specification* section of its page. Its parts: [decoders](docs/SPECIFICATION-EXPORTER-DECODERS.md), [transforms](docs/SPECIFICATION-EXPORTER-TRANSFORMS.md), [errors, limits and self-metrics](docs/SPECIFICATION-EXPORTER-METRICS.md), [operations](docs/SPECIFICATION-EXPORTER-OPERATIONS.md), [the project](docs/SPECIFICATION-EXPORTER-PROJECT.md), [OTLP](docs/SPECIFICATION-EXPORTER-OTLP.md), [authentication](docs/SPECIFICATION-EXPORTER-AUTHENTICATION.md), [request overrides](docs/SPECIFICATION-EXPORTER-REQUEST-OVERRIDES.md), [releases](docs/SPECIFICATION-EXPORTER-RELEASES.md), [caching](docs/SPECIFICATION-EXPORTER-CACHING.md), [static targets](docs/SPECIFICATION-EXPORTER-STATIC-TARGETS.md), [redirects](docs/SPECIFICATION-EXPORTER-REDIRECTS.md), [environment variables](docs/SPECIFICATION-EXPORTER-ENVIRONMENT.md), [dependency updates](docs/SPECIFICATION-EXPORTER-DEPENDENCY-UPDATES.md), [debugging](docs/SPECIFICATION-EXPORTER-DEBUGGING.md).
+- [Chart specification](docs/SPECIFICATION-CHART.md) — the implementation specification for the Helm chart. Its parts: [values](docs/SPECIFICATION-CHART-VALUES.md), [validation and tests](docs/SPECIFICATION-CHART-TESTS.md), [deployment controls](docs/SPECIFICATION-CHART-CONTROLS.md).
 
 For contributors: [development](docs/DEVELOPMENT.md), [dependencies](docs/DEPENDENCIES.md) and [releasing](docs/RELEASING.md).
 

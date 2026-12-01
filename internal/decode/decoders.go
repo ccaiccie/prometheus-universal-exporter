@@ -54,13 +54,6 @@ type HTMLDecoded struct {
 	Raw      []byte
 }
 
-// detectFormat picks the decoder for a collector whose decoder.type is auto,
-// by the response's content type, and then by its content.
-func detectFormat(r *fetch.HTTPResponse) string {
-	kind, _ := detectFormatKeeping(r)
-	return kind
-}
-
 // sniffedJSON is what a detection that read the body as JSON, to see
 // whether it is JSON, made of it: the value, and the body it is the value
 // of. Decode returns it rather than reading the same body a second time.
@@ -78,8 +71,9 @@ func (s *sniffedJSON) of(body []byte) (any, bool) {
 	return s.value, true
 }
 
-// detectFormatKeeping is detectFormat, and what the detection read of a
-// body it took for JSON by its content.
+// detectFormatKeeping picks the decoder for a collector whose decoder.type is
+// auto, by the response's content type, and then by its content. It also
+// gives what the detection read of a body it took for JSON by its content.
 func detectFormatKeeping(r *fetch.HTTPResponse) (string, *sniffedJSON) {
 	rawCT := strings.ToLower(r.Headers.Get("Content-Type"))
 	ct := strings.TrimSpace(strings.Split(rawCT, ";")[0])

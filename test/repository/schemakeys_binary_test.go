@@ -31,8 +31,8 @@ const binaryCollector = `collectors:
 // allowed values: the layout's byte order, a field's and a field's type.
 func binarySchemaKeys() []schemaKey {
 	return []schemaKey{
-		{key: "collectors[].response.binary.byte_order", document: binaryCollector, at: "        # layout\n", setting: "        byte_order: %s\n", valid: "little", invalid: "middle", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].response.binary.fields[].byte_order", document: binaryCollector, at: "            # field\n", setting: "            byte_order: %s\n", valid: "little", invalid: "Little", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].response.binary.byte_order", document: binaryCollector, at: "        # layout\n", setting: "        byte_order: %s\n", valid: "little", invalid: "middle", absent: true, empty: true},
+		{key: "collectors[].response.binary.fields[].byte_order", document: binaryCollector, at: "            # field\n", setting: "            byte_order: %s\n", valid: "little", invalid: "Little", absent: true, empty: true},
 		{key: "collectors[].response.binary.fields[].type", document: binaryCollector, at: "            type: u16\n", setting: "            type: %s\n", valid: "i32", invalid: "u24"},
 	}
 }

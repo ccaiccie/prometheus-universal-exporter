@@ -13,6 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sqltest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // statements are request.statements of n entries, each SELECT <i>.
@@ -75,7 +76,7 @@ func TestSQLStatementsAreBoundedAndTracedTogether(t *testing.T) {
 	f.db.Results["SELECT a"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{strings.Repeat("x", 600)}}}
 	f.db.Results["SELECT b"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{strings.Repeat("y", 600)}}}
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) {
+		testutil.EditOwn(r, func(o *SQLConfig) {
 			o.Statement = ""
 			o.Statements = []SQLStatement{{Name: "a", Statement: "SELECT a"}, {Name: "b", Statement: "SELECT b"}}
 		})

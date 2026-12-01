@@ -70,7 +70,7 @@ import (
 // sameFetchFailure gives a failed fetch's error the text it is recognised
 // by: err itself when nothing in it belongs to one connection or attempt,
 // and nil for nil. Only a failure pays for it.
-func sameFetchFailure(err error) (recognised error) {
+func sameFetchFailure(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -79,28 +79,36 @@ func sameFetchFailure(err error) (recognised error) {
 	// (uint32Field), and an error may be a nil pointer of its type, or one a
 	// later Go lays out otherwise. So whatever panics here, the error is
 	// handed on as it came, and the failure is recognised by the whole of
-	// its text.
+	// its text. The parts the errors of the exporter's own name, a size or
+	// an age, are out of the text SameFailureText gives already.
+	return rewrittenError(err, appendMovingParts, model.SameFailureText, model.SameFailureAs)
+}
+
+// rewrittenError is err with the parts of its text that collect finds in
+// the errors it wraps replaced: collect appends each part and what it is
+// written as. text is the text the parts are replaced in, and wrap gives err
+// the text they make. err comes back as it is when collect finds nothing,
+// when nothing of the text changes, and when reading it panics.
+func rewrittenError(err error, collect func(parts []string, e error) []string, text func(error) string, wrap func(err error, text string) error) (rewritten error) {
 	defer func() {
 		if recover() != nil {
-			recognised = err
+			rewritten = err
 		}
 	}()
 	var parts []string
-	walkErrors(err, func(e error) { parts = appendMovingParts(parts, e) })
+	walkErrors(err, func(e error) { parts = collect(parts, e) })
 	if len(parts) == 0 {
 		return err
 	}
-	// The parts the errors of the exporter's own name, a size or an age,
-	// are out of the text already.
-	text := model.SameFailureText(err)
-	same := text
+	was := text(err)
+	now := was
 	for i := 0; i < len(parts); i += 2 {
-		same = strings.ReplaceAll(same, parts[i], parts[i+1])
+		now = strings.ReplaceAll(now, parts[i], parts[i+1])
 	}
-	if same == text {
+	if now == was {
 		return err
 	}
-	return model.SameFailureAs(err, same)
+	return wrap(err, now)
 }
 
 // appendMovingParts adds to parts what e, one error of a chain, wrote into

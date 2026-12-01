@@ -16,16 +16,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/ldaptest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
-
-// editLDAP edits an ldap collector's own keys.
-func editLDAP(c *model.Collector, edit func(*LDAPConfig)) {
-	r := ldapRequest(c)
-	edit(&r)
-	c.Request.Own = r
-}
 
 // ldapCollector is a validated ldap collector of one search of people, as
 // edit makes it.
@@ -78,7 +72,7 @@ func TestAnLDAPCollectorAnswersItsSearchesAsADocument(t *testing.T) {
 	ldapPeople(server)
 	server.SetReferences("ldap://other.example.org/ou=people,dc=example,dc=org")
 	c := ldapCollector(t, func(c *model.Collector) {
-		editLDAP(c, func(r *LDAPConfig) {
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) {
 			r.Searches = append(r.Searches, LDAPSearch{Name: "groups", Base: "dc=example,dc=org", Scope: "sub", Filter: "(objectClass=groupOfNames)"})
 		})
 	})
@@ -152,7 +146,7 @@ func TestAnLDAPCollectorBindsWithItsDNAndPasswordFile(t *testing.T) {
 	}
 	bound := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = passwordFile
-		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 	})
 	if _, err := ldapScrape(t, bound, server.Addr, nil); err != nil {
 		t.Fatal(err)
@@ -200,7 +194,7 @@ func TestAnLDAPCollectorSpeaksTLS(t *testing.T) {
 	ldapPeople(server)
 	startTLS := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS.CAFile = server.CAFile
-		editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
 	})
 	for _, target := range []string{server.Addr, "ldap://" + server.Addr} {
 		if _, err := ldapScrape(t, startTLS, target, nil); err != nil {
@@ -214,7 +208,7 @@ func TestAnLDAPCollectorSpeaksTLS(t *testing.T) {
 	if label, _ := fetch.RequestLabelFor(server.Addr, startTLS, fetch.RequestOverrides{}); label != "ldap://"+server.Addr {
 		t.Errorf("label %q", label)
 	}
-	if _, err := ldapScrape(t, ldapCollector(t, func(c *model.Collector) { editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true }) }), server.Addr, nil); err == nil || !strings.Contains(err.Error(), "STARTTLS: TLS handshake with "+server.Addr) {
+	if _, err := ldapScrape(t, ldapCollector(t, func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true }) }), server.Addr, nil); err == nil || !strings.Contains(err.Error(), "STARTTLS: TLS handshake with "+server.Addr) {
 		t.Errorf("an unknown authority: %v", err)
 	}
 	server.RefuseStartTLS()
@@ -488,7 +482,7 @@ func TestLDAPPlaceholdersCannotChangeASearchsStructure(t *testing.T) {
 		"an attribute":           {func(c *model.Collector) { ldapRequest(c).Searches[0].Attributes = []string{"{{param_a}}"} }, "has a placeholder; a placeholder may stand in base and filter alone"},
 		"bind_dn": {func(c *model.Collector) {
 			c.Request.PasswordFile = "/p"
-			editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn={{param_u}},dc=org" })
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn={{param_u}},dc=org" })
 		}, "request.bind_dn \"cn={{param_u}},dc=org\" has a placeholder"},
 		"a broken placeholder": {func(c *model.Collector) { ldapRequest(c).Searches[0].Filter = "(cn={{param_)" }, "request.searches[0].filter"},
 	} {
@@ -689,10 +683,10 @@ func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 		edit func(*model.Collector)
 		want string
 	}{
-		"no searches":            {func(c *model.Collector) { editLDAP(c, func(r *LDAPConfig) { r.Searches = nil }) }, "has no request.searches"},
+		"no searches":            {func(c *model.Collector) { testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.Searches = nil }) }, "has no request.searches"},
 		"a name jq cannot reach": {search(func(s *LDAPSearch) { s.Name = "all-people" }), `request.searches[0].name "all-people"`},
 		"a name twice": {func(c *model.Collector) {
-			editLDAP(c, func(r *LDAPConfig) { r.Searches = append(r.Searches, r.Searches[0]) })
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.Searches = append(r.Searches, r.Searches[0]) })
 		}, "names people twice"},
 		"a base that is no DN":       {search(func(s *LDAPSearch) { s.Base = "people" }), `base "people" is not a DN`},
 		"a base with an odd escape":  {search(func(s *LDAPSearch) { s.Base = `cn=a\q,dc=org` }), `has the escape \q`},
@@ -705,11 +699,13 @@ func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 			s.CountOnly, s.Attributes, s.MaxEntries = true, nil, 5
 		}), "sets count_only and max_entries"},
 		"a negative max_entries": {search(func(s *LDAPSearch) { s.MaxEntries = -1 }), "max_entries must not be negative"},
-		"bind_dn alone":          {func(c *model.Collector) { editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=org" }) }, "without request.password_file; a simple bind with a DN and no password is an unauthenticated bind"},
-		"password_file alone":    {func(c *model.Collector) { c.Request.PasswordFile = "/p" }, "without request.bind_dn"},
+		"bind_dn alone": {func(c *model.Collector) {
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=org" })
+		}, "without request.password_file; a simple bind with a DN and no password is an unauthenticated bind"},
+		"password_file alone": {func(c *model.Collector) { c.Request.PasswordFile = "/p" }, "without request.bind_dn"},
 		"a bind_dn that is no DN": {func(c *model.Collector) {
 			c.Request.PasswordFile = "/p"
-			editLDAP(c, func(r *LDAPConfig) { r.BindDN = "exporter" })
+			testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "exporter" })
 		}, `request.bind_dn "exporter" is not a DN`},
 		"a key of another type":     {func(c *model.Collector) { c.Request.Foreign = []string{"statement"} }, "sets request.statement, which does not apply"},
 		"half a client certificate": {func(c *model.Collector) { c.Request.TLS.CertFile = "/c.pem" }, "only one of cert_file and key_file"},
@@ -721,7 +717,7 @@ func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 		}
 	}
 	rootDSE := ldapCollector(t, func(c *model.Collector) {
-		editLDAP(c, func(r *LDAPConfig) {
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) {
 			r.Searches = []LDAPSearch{{Name: "root", Scope: "base", Attributes: []string{"+", "*", "namingContexts", "2.5.4.3;lang-de"}}}
 		})
 	})
@@ -755,7 +751,7 @@ func TestAnLDAPCollectorsKeysAndTargetsAreChecked(t *testing.T) {
 	}
 	startTLS := ldapCollector(t, func(c *model.Collector) {
 		c.Request.TLS.CAFile = "/ca.pem"
-		editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
 	})
 	if err := fetch.CheckTarget(startTLS, "ldaps://dir.internal", false); err == nil || !strings.Contains(err.Error(), "asks for TLS from the start with ldaps://, but the collector sets request.start_tls") {
 		t.Errorf("ldaps:// with start_tls: %v", err)
@@ -789,9 +785,9 @@ func TestAnLDAPScrapeIsTracedWithoutItsPassword(t *testing.T) {
 	}
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = passwordFile
-		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 		c.Request.TLS.CAFile = server.CAFile
-		editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
 		ldapRequest(c).Searches[0].Attributes, ldapRequest(c).Searches[0].CountOnly = nil, true
 	})
 	ctx, trace := fetch.WithRequestTrace(context.Background())
@@ -823,7 +819,7 @@ func TestAnLDAPScrapeIsTracedWithoutItsPassword(t *testing.T) {
 	}
 	missing := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = filepath.Join(t.TempDir(), "missing")
-		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 	})
 	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.password_file") {
 		t.Errorf("warnings %v", warnings)
@@ -869,9 +865,9 @@ func TestAnLDAPOperationsSpanTellsItsFacts(t *testing.T) {
 	}
 	c := ldapCollector(t, func(c *model.Collector) {
 		c.Request.PasswordFile = passwordFile
-		editLDAP(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.BindDN = "cn=exporter,dc=example,dc=org" })
 		c.Request.TLS.CAFile = server.CAFile
-		editLDAP(c, func(r *LDAPConfig) { r.StartTLS = true })
+		testutil.EditCollectorOwn(c, func(r *LDAPConfig) { r.StartTLS = true })
 		ldapRequest(c).Searches[0].Attributes, ldapRequest(c).Searches[0].CountOnly = nil, true
 	})
 	ctx, trace := fetch.WithSpanTrace(context.Background())

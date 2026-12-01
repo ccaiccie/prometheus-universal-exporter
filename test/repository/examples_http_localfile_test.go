@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
-	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 	"gopkg.in/yaml.v3"
 )
 
@@ -73,7 +72,7 @@ func TestShippedExampleScriptsSatisfyTheContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := transform.ValidatePythonScripts("python3", cfg); err != nil {
+			if err := config.ValidatePythonScripts("python3", cfg); err != nil {
 				t.Fatalf("%s: %v", path, err)
 			}
 		})

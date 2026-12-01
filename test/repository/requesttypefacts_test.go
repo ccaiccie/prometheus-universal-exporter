@@ -125,7 +125,7 @@ func flat(text string) string { return strings.Join(strings.Fields(text), " ") }
 func TestSentencesNameTheRequestTypesThatTakeAKey(t *testing.T) {
 	keys := registeredRequestTypeKeys(t)
 	types := treeRequestTypes(t)
-	spec := flat(read(t, "docs/SPECIFICATION-EXPORTER.md"))
+	spec := flat(docText(t, "docs/SPECIFICATION-EXPORTER.md"))
 	fields := func(k requestTypeKeys) []string { return k.fields }
 	targetFields := func(k requestTypeKeys) []string { return k.targetFields }
 	credentials := regexp.MustCompile("and an? ((?:`[a-z0-9]+`(?:, | or ))+`[a-z0-9]+`) target its own target credentials")
@@ -175,7 +175,7 @@ var decoderNames = map[string]string{
 // model.DecoderConfig each list the decoders, and each kept the list of the
 // day it was written.
 func TestDecoderListsNameEveryDecoder(t *testing.T) {
-	spec := read(t, "docs/SPECIFICATION-EXPORTER.md")
+	spec := docText(t, "docs/SPECIFICATION-EXPORTER.md")
 	purpose := regexp.MustCompile(`(?m)^- Support JSON, .*$`).FindString(spec)
 	chart := regexp.MustCompile(`It reads answers in [^.]*\.`).FindString(read(t, "charts/prometheus-universal-exporter/README.md"))
 	comment := flat(regexp.MustCompile(`(?s)// DecoderConfig is .*?\ntype DecoderConfig`).FindString(read(t, "internal/model/config.go")))
@@ -349,7 +349,7 @@ func routePattern(expr ast.Expr, constants map[string]string) (string, bool) {
 // blank line: one once written as "34.x", while its number was unknown,
 // stayed so after a line of text.
 func TestSpecTestSectionsAreNumberedInOrder(t *testing.T) {
-	lines := strings.Split(read(t, "docs/SPECIFICATION-EXPORTER.md"), "\n")
+	lines := strings.Split(docText(t, "docs/SPECIFICATION-EXPORTER.md"), "\n")
 	heading := regexp.MustCompile(`^## 34\.([0-9]+)([a-z]?) `)
 	last, lastSuffix, count := 0, "", 0
 	for i, line := range lines {

@@ -198,13 +198,8 @@ type traceStep struct {
 
 type probeTraceKey struct{}
 
-// newProbeTrace returns a trace, and a context carrying it and the request
-// trace it reads the requests from.
-func newProbeTrace(ctx context.Context) (context.Context, *probeTrace) {
-	return newProbeTraceOf(ctx, nil)
-}
-
-// newProbeTraceOf is newProbeTrace whose log, when records is given, also
+// newProbeTraceOf returns a trace, and a context carrying it and the request
+// trace it reads the requests from. Its log, when records is given, also
 // makes each line the OTLP log record the log export would make of it, for
 // the debug page's OTLP tab (debugotlp.go).
 func newProbeTraceOf(ctx context.Context, records *debugLogRecords) (context.Context, *probeTrace) {
@@ -821,76 +816,9 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 	// uncut is where the lines not yet looked at for their length start.
 	uncut := 0
 	c := p.collector
-	b.WriteString(p.whose())
-	b.WriteString("\n")
-	switch {
-	case p.kind == debugKindPage && p.static != nil:
-		fmt.Fprintf(&b, "Took %s. The scrape would have published %s.\n", took.Round(time.Millisecond), verdict)
-		b.WriteString(debugPageRunLine)
-	case p.kind == debugKindPage:
-		fmt.Fprintf(&b, "Took %s. A probe would have answered %s.\n", took.Round(time.Millisecond), verdict)
-		b.WriteString(debugPageRunLine)
-	case p.static != nil:
-		fmt.Fprintf(&b, "Took %s. The scrape would have published %s.\n", took.Round(time.Millisecond), verdict)
-		b.WriteString("A debug scrape skips the response cache, publishes nothing on the endpoint, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n")
-	default:
-		fmt.Fprintf(&b, "Took %s. A probe would have answered %s.\n", took.Round(time.Millisecond), verdict)
-		b.WriteString("A debug probe skips the response cache, shares no trip, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n")
-	}
-	if p.backingOff != "" {
-		b.WriteString(p.backingOff)
-		b.WriteString(" This run contacted it all the same, and changes nothing of that.\n")
-	}
-
-	b.WriteString("\nRequests\n")
-	requests := t.requests.Requests()
-	if len(requests) == 0 {
-		if p.requestURL != "" {
-			fmt.Fprintf(&b, "  %s %s\n", p.method, p.requestURL)
-		} else {
-			b.WriteString("  none sent\n")
-		}
-	}
-	// The values of the query pairs the configuration of the collector that
-	// made the requests set are shown, every other masked
-	// (fetch.ConfiguredQuery).
+	writeReportHead(&b, p, verdict, took)
 	configured := fetch.ConfiguredQuery(p.slotOf())
-	for i, req := range requests {
-		via := ""
-		if req.Page > 0 {
-			via = fmt.Sprintf(" (page %d)", req.Page)
-		}
-		via += chainVia(req)
-		if req.Redirect {
-			via += " (redirect)"
-		}
-		if req.Login {
-			via += " (login)"
-		}
-		outcome := req.Outcome
-		if outcome == "" {
-			outcome = "no answer"
-		} else {
-			outcome += " in " + req.Duration.Round(time.Millisecond).String()
-		}
-		fmt.Fprintf(&b, "  %d. %s %s%s -> %s\n", i+1, req.Method, shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit), via, outcome)
-		writeHeaders(&b, req.Header, "     ")
-		if len(req.Withheld) > 0 {
-			// The names only: the values were not sent, and are not shown.
-			fmt.Fprintf(&b, "     not sent: %s — %s\n", strings.Join(req.Withheld, ", "), req.WithheldWhy)
-		}
-		if req.Wait != "" {
-			fmt.Fprintf(&b, "     %s\n", req.Wait)
-		}
-	}
-	// Which answers are retried is the setting of the collector that made
-	// the requests, or a static target's, rather than anything the requests
-	// show: it says why an answer was or was not asked for again.
-	if requester := p.slotOf(); requester != nil && len(requests) > 0 {
-		if retries := fetch.RetriesOf(requester, p.overrides); retries != "" {
-			fmt.Fprintf(&b, "  Retries: %s.\n", retries)
-		}
-	}
+	writeRequests(&b, p, t.requests.Requests(), configured)
 
 	if t.chain != nil {
 		// The chain step by step, with what each read: the text form of
@@ -971,6 +899,85 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 		appendCutLines(&b, exposition)
 	}
 	return b.Bytes()
+}
+
+// writeReportHead writes whose the run is, how long it took, what it would
+// have answered (verdict), and what a debug run leaves out.
+func writeReportHead(b *bytes.Buffer, p debugProbe, verdict string, took time.Duration) {
+	b.WriteString(p.whose())
+	b.WriteString("\n")
+	switch {
+	case p.kind == debugKindPage && p.static != nil:
+		fmt.Fprintf(b, "Took %s. The scrape would have published %s.\n", took.Round(time.Millisecond), verdict)
+		b.WriteString(debugPageRunLine)
+	case p.kind == debugKindPage:
+		fmt.Fprintf(b, "Took %s. A probe would have answered %s.\n", took.Round(time.Millisecond), verdict)
+		b.WriteString(debugPageRunLine)
+	case p.static != nil:
+		fmt.Fprintf(b, "Took %s. The scrape would have published %s.\n", took.Round(time.Millisecond), verdict)
+		b.WriteString("A debug scrape skips the response cache, publishes nothing on the endpoint, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n")
+	default:
+		fmt.Fprintf(b, "Took %s. A probe would have answered %s.\n", took.Round(time.Millisecond), verdict)
+		b.WriteString("A debug probe skips the response cache, shares no trip, records no self-metric but http_exporter_debug_runs_total and exports nothing over OTLP.\n")
+	}
+	if p.backingOff != "" {
+		b.WriteString(p.backingOff)
+		b.WriteString(" This run contacted it all the same, and changes nothing of that.\n")
+	}
+}
+
+// writeRequests writes the Requests section: each request the run sent, its
+// URL with the values of the query pairs configured shown and the others
+// masked (fetch.ConfiguredQuery), its headers and what came of it, and the
+// retries of the collector that made them.
+func writeRequests(b *bytes.Buffer, p debugProbe, requests []fetch.TracedRequest, configured func(name, value string) bool) {
+	b.WriteString("\nRequests\n")
+	if len(requests) == 0 {
+		if p.requestURL != "" {
+			fmt.Fprintf(b, "  %s %s\n", p.method, p.requestURL)
+		} else {
+			b.WriteString("  none sent\n")
+		}
+	}
+	// The values of the query pairs the configuration of the collector that
+	// made the requests set are shown, every other masked
+	// (fetch.ConfiguredQuery).
+	for i, req := range requests {
+		via := ""
+		if req.Page > 0 {
+			via = fmt.Sprintf(" (page %d)", req.Page)
+		}
+		via += chainVia(req)
+		if req.Redirect {
+			via += " (redirect)"
+		}
+		if req.Login {
+			via += " (login)"
+		}
+		outcome := req.Outcome
+		if outcome == "" {
+			outcome = "no answer"
+		} else {
+			outcome += " in " + req.Duration.Round(time.Millisecond).String()
+		}
+		fmt.Fprintf(b, "  %d. %s %s%s -> %s\n", i+1, req.Method, shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit), via, outcome)
+		writeHeaders(b, req.Header, "     ")
+		if len(req.Withheld) > 0 {
+			// The names only: the values were not sent, and are not shown.
+			fmt.Fprintf(b, "     not sent: %s — %s\n", strings.Join(req.Withheld, ", "), req.WithheldWhy)
+		}
+		if req.Wait != "" {
+			fmt.Fprintf(b, "     %s\n", req.Wait)
+		}
+	}
+	// Which answers are retried is the setting of the collector that made
+	// the requests, or a static target's, rather than anything the requests
+	// show: it says why an answer was or was not asked for again.
+	if requester := p.slotOf(); requester != nil && len(requests) > 0 {
+		if retries := fetch.RetriesOf(requester, p.overrides); retries != "" {
+			fmt.Fprintf(b, "  Retries: %s.\n", retries)
+		}
+	}
 }
 
 // writeLint writes the Lint section: the metric lint's advice, one finding

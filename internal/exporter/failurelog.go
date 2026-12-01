@@ -246,7 +246,7 @@ func staticClashKey(target, metric string) subjectKey {
 }
 
 // otlpNameClashKey is the key of the metric name that an OTLP export had as
-// two kinds under the resource whose key is resource (otlpMetricsOf). It
+// two kinds under the resource whose key is resource (otlpMetricsWith). It
 // belongs to no collector, since the two that wrote the name may be any, and
 // no reload forgets it.
 func otlpNameClashKey(resource, metric string) subjectKey {
@@ -255,7 +255,7 @@ func otlpNameClashKey(resource, metric string) subjectKey {
 
 // otlpNameMergeKey is the key of the metric name that an OTLP export had for
 // two Prometheus names under the resource whose key is resource
-// (otlpMetricsOf), like otlpNameClashKey, with a third part. The name's clash
+// (otlpMetricsWith), like otlpNameClashKey, with a third part. The name's clash
 // of kinds is another subject, which may be logged beside it.
 func otlpNameMergeKey(resource, metric string) subjectKey {
 	return subjectKey{bytes: subjectBytes(exportSubject, "", resource, metric, "names")}
@@ -639,17 +639,10 @@ func (f *failureLog) forget(key subjectKey) {
 	f.dropLocked(key.bytes)
 }
 
-// forgetCollectors drops what is remembered about collectors a reload removed
-// or changed.
-func (f *failureLog) forgetCollectors(names map[string]bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.forgetCollectorsLocked(names)
-}
-
-// forgetCollectorsLocked is forgetCollectors under the log's lock. An entry
-// is a collector's when the trip that reported its failure said so
-// (subjectKey): no key is read to tell.
+// forgetCollectorsLocked drops what is remembered about collectors a reload
+// removed or changed, under the log's lock. An entry is a collector's when
+// the trip that reported its failure said so (subjectKey): no key is read to
+// tell.
 func (f *failureLog) forgetCollectorsLocked(names map[string]bool) {
 	for key, st := range f.entries {
 		if names[st.key.collector] {

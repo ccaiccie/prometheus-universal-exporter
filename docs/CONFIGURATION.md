@@ -11,7 +11,7 @@ The top-level keys are:
 - `collectors` and `collector_files`: the collectors.
 - [`defaults`](#defaults-for-the-collectors-of-a-file): keys the collectors
   of the file take when they do not set them.
-- [`rate_limits`](REQUESTS.md#rate-limits-per-host): rate limits per host,
+- [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host): rate limits per host,
   shared by the requests of every collector. It is a top-level key, not part
   of a collector's `limits` (which bound one collector's scrape), because its
   entries belong to no collector and bound the requests of all of them
@@ -398,7 +398,7 @@ twelve more:
 
 An uptime check of HTTP and HTTPS sites, like the one blackbox_exporter's
 `http` prober performs, is an `http` collector; see
-[Uptime probes](REQUESTS.md#uptime-probes).
+[Uptime probes](REQUESTS-RETRIES.md#uptime-probes).
 
 A collector without `type`, or with an unknown type, stops the exporter at
 startup with a message that says what to add.
@@ -408,7 +408,7 @@ startup with a message that says what to add.
 | You want | Type | Where it is |
 | --- | --- | --- |
 | A value from a JSON, XML, CSV, YAML or HTML API or page | `http` | [Target requests](REQUESTS.md) |
-| Whether a site is up, its status, timings and certificate | `http` | [Uptime probes](REQUESTS.md#uptime-probes) |
+| Whether a site is up, its status, timings and certificate | `http` | [Uptime probes](REQUESTS-RETRIES.md#uptime-probes) |
 | A metrics or status file on the exporter's own disk | `localfile` | [Local files](LOCALFILE.md) |
 | A file on another host | `sshfile` | [Files over SSH](SSHFILE.md) |
 | The output of a command on another host, such as `df` | `sshexec` | [Commands over SSH](SSHEXEC.md) |
@@ -436,32 +436,32 @@ and `method` defaults to `GET`:
 | --- | --- | --- |
 | `type` | — | **Required.** `http`. |
 | `method` | `GET` | GET, POST, PUT, PATCH, DELETE or HEAD. |
-| `path` | — | Joined onto the target; may use [path parameters](REQUESTS.md#path-parameters) and [clock placeholders](REQUESTS.md#dates-and-times). A `%XX` escape in it is sent as written ([Target requests](REQUESTS.md#the-request-url)). |
-| `query` | — | Query parameters added to the request, after the target's own query, which is sent as written; values may use [placeholders](REQUESTS.md#in-the-body-headers-and-query). A name is sent escaped, and may not be empty or hold a control character. |
-| `headers` | — | Sent to the target; values may use [placeholders](REQUESTS.md#in-the-body-headers-and-query). Not `Accept-Encoding`, which is the exporter's own ([Target requests](REQUESTS.md#compression-and-the-response-size)). |
-| `body` | — | Request body; may use [placeholders](REQUESTS.md#in-the-body-headers-and-query), encoded with `\|json`, `\|number`, `\|form` or `\|xml`. |
+| `path` | — | Joined onto the target; may use [path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters) and [clock placeholders](REQUESTS-PATH-PARAMETERS.md#dates-and-times). A `%XX` escape in it is sent as written ([Target requests](REQUESTS.md#the-request-url)). |
+| `query` | — | Query parameters added to the request, after the target's own query, which is sent as written; values may use [placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query). A name is sent escaped, and may not be empty or hold a control character. |
+| `headers` | — | Sent to the target; values may use [placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query). Not `Accept-Encoding`, which is the exporter's own ([Target requests](REQUESTS.md#compression-and-the-response-size)). |
+| `body` | — | Request body; may use [placeholders](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query), encoded with `\|json`, `\|number`, `\|form` or `\|xml`. |
 | `basic_auth`, `basic_auth_file` | — | Use one; see [Authentication](AUTHENTICATION.md). |
 | `bearer_token`, `bearer_token_file` | — | Use one; not together with basic auth. |
 | `login` | — | Log in before the request and send the token the login gives: `type: json` posts a JSON object to `url` and reads the token from the answer's body, a header or a cookie; `type: oauth2` asks a token endpoint with the client credentials grant, or, with `grant_type: refresh_token`, the refresh token of `refresh_token_file`, for an API on a user's account such as Gmail's; `type: jwt` signs a JWT with a service account's key and exchanges it for a token, for Google's APIs and GitHub Apps; `type: steps` makes a list of requests, each reading values from its answer for the steps after it, one of them the token, with `refresh_steps` and `keep_file` for a sign-in made seldom. Secrets are read from files at each login; the token is kept until shortly before it expires, and a `401`, or a status of `relogin_on`, makes one new login. See [Logging in to a target](AUTHENTICATION.md#logging-in-to-a-target). |
 | `signature` | — | `http` alone: sign each request with an HMAC of a shared secret, sent in a header or a query parameter; see [Signing requests](AUTHENTICATION.md#signing-requests). |
 | `aws_sigv4` | — | `http` alone: sign each request with AWS Signature Version 4, to read an AWS API; see [Signing requests for AWS](AUTHENTICATION.md#signing-requests-for-aws). |
 | `forward_authorization`, `forward_headers` | off | See [Authentication](AUTHENTICATION.md). |
-| `tls` | verify | See [Target requests](REQUESTS.md#tls). |
-| `retry` | none | `attempts`, `backoff`, `non_idempotent`, `statuses`, the statuses retried: `[408, 425, 429, "5xx"]` when left out, and a list replaces that set, and `retry_after`, off by default: a retried answer's `Retry-After` is waited in place of `backoff`. See [Target requests](REQUESTS.md#retries) and [Waiting as Retry-After asks](REQUESTS.md#waiting-as-retry-after-asks). |
+| `tls` | verify | See [Target requests](REQUESTS-PAGINATION.md#tls). |
+| `retry` | none | `attempts`, `backoff`, `non_idempotent`, `statuses`, the statuses retried: `[408, 425, 429, "5xx"]` when left out, and a list replaces that set, and `retry_after`, off by default: a retried answer's `Retry-After` is waited in place of `backoff`. See [Target requests](REQUESTS-RETRIES.md#retries) and [Waiting as Retry-After asks](REQUESTS-RETRIES.md#waiting-as-retry-after-asks). |
 | `max_response_bytes` | 10 MiB | Response size cap, on the decompressed answer; one whose `Content-Length` is over it is refused before it is read ([Target requests](REQUESTS.md#compression-and-the-response-size)). With `limits.max_response_bytes` set too, the smaller wins; either alone may be above 10 MiB. It bounds the body; the response's headers are bounded apart, at 1 MiB, and a `grpc` answer's headers, and its trailers, each at the same ([gRPC](GRPC.md#errors-and-retries)). At least 1 KiB when set ([Target requests](REQUESTS.md#compression-and-the-response-size)). |
-| `follow_redirects`, `enable_http2` | off | See [Target requests](REQUESTS.md#redirects-and-http2). |
-| `new_connection` | off | Send every request, each retry and redirect too, on a new connection closed after its answer, rather than on one kept from an earlier request, so every probe looks the name up, connects and verifies the certificate the target serves now; for uptime checks. See [Connections](REQUESTS.md#connections). |
-| `ip_family` | both | The address family its requests connect over: `ip4` or `ip6` alone, failing when the target has no address of it, or `prefer_ip4` or `prefer_ip6` first and the other after; left out, both, as Go connects. Not with `unix_socket` or a `proxy_url` other than `direct`. See [Address families](REQUESTS.md#address-families). |
-| `redirect_trusted_hosts` | none | Hosts, globs and addresses, besides the request's own origin, that a followed redirect may carry the collector's headers, credentials and body to, and present its TLS client certificate to; see [What a followed redirect carries](REQUESTS.md#what-a-followed-redirect-carries). |
+| `follow_redirects`, `enable_http2` | off | See [Target requests](REQUESTS-CONNECTIONS.md#redirects-and-http2). |
+| `new_connection` | off | Send every request, each retry and redirect too, on a new connection closed after its answer, rather than on one kept from an earlier request, so every probe looks the name up, connects and verifies the certificate the target serves now; for uptime checks. See [Connections](REQUESTS-CONNECTIONS.md#connections). |
+| `ip_family` | both | The address family its requests connect over: `ip4` or `ip6` alone, failing when the target has no address of it, or `prefer_ip4` or `prefer_ip6` first and the other after; left out, both, as Go connects. Not with `unix_socket` or a `proxy_url` other than `direct`. See [Address families](REQUESTS-CONNECTIONS.md#address-families). |
+| `redirect_trusted_hosts` | none | Hosts, globs and addresses, besides the request's own origin, that a followed redirect may carry the collector's headers, credentials and body to, and present its TLS client certificate to; see [What a followed redirect carries](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries). |
 | `allowed_schemes` | `http`, `https` | Schemes a target may use: `http`, `https` or both. Any other entry stops the exporter at startup. |
-| `accept_status` | every 2xx | Statuses whose answers are decoded, such as `["2xx", 503]`, or `[any]` alone for every status from 100 to 599; a status written as a number is the one YAML reads, so `503.0` and `0x1F7` are 503. See [Accepting other statuses](REQUESTS.md#accepting-other-statuses). |
-| `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks its requests may and may not reach; see [Restricting targets](REQUESTS.md#restricting-targets). |
-| `pagination` | none | Fetch the further pages of a paginated answer — by the `Link` header, a next URL or cursor read from the page, or a page number or offset — and merge their items into one JSON document; at most `max_pages`, 10 by default. The decoder is `json`. See [Pagination](REQUESTS.md#pagination). |
-| `rate_limit` | none | The most requests a second sent to one origin of its targets, `requests_per_second`, greater than 0, and how many at once after a pause, `burst`, 1 by default; every attempt, page, redirect and login request counts, and a request whose turn would come past its deadline fails at once. Each collector has its own limit for an origin; the top-level [`rate_limits`](REQUESTS.md#rate-limits-per-host) limit a host for every collector together, in addition. See [Rate limiting](REQUESTS.md#rate-limiting). |
-| `proxy_url` | the environment's | The proxy every request of the collector, its login's included, goes through instead of the one `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` name: `http://host:port`, `https://host:port` or `socks5://host:port`, without credentials; `direct` for none. See [A collector's own proxy](REQUESTS.md#a-collectors-own-proxy). |
+| `accept_status` | every 2xx | Statuses whose answers are decoded, such as `["2xx", 503]`, or `[any]` alone for every status from 100 to 599; a status written as a number is the one YAML reads, so `503.0` and `0x1F7` are 503. See [Accepting other statuses](REQUESTS-RETRIES.md#accepting-other-statuses). |
+| `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks its requests may and may not reach; see [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `pagination` | none | Fetch the further pages of a paginated answer — by the `Link` header, a next URL or cursor read from the page, or a page number or offset — and merge their items into one JSON document; at most `max_pages`, 10 by default. The decoder is `json`. See [Pagination](REQUESTS-PAGINATION.md#pagination). |
+| `rate_limit` | none | The most requests a second sent to one origin of its targets, `requests_per_second`, greater than 0, and how many at once after a pause, `burst`, 1 by default; every attempt, page, redirect and login request counts, and a request whose turn would come past its deadline fails at once. Each collector has its own limit for an origin; the top-level [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host) limit a host for every collector together, in addition. See [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting). |
+| `proxy_url` | the environment's | The proxy every request of the collector, its login's included, goes through instead of the one `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` name: `http://host:port`, `https://host:port` or `socks5://host:port`, without credentials; `direct` for none. See [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy). |
 | `proxy_basic_auth_file` | none | With `proxy_url`: the files the `username` and the `password` sent to the proxy are read from, at every request. |
-| `fastcgi` | none | Send the requests to a FastCGI application, such as PHP-FPM's status page, in place of an HTTP server, `{}` or with `document_root` and `params`. Not with `proxy_url`, `login` or `tls`. See [FastCGI](REQUESTS.md#fastcgi). |
-| `unix_socket` | none | The absolute path of a Unix domain socket every request of the collector, its login's included, is sent over in place of a TCP connection to the URL's host, as `curl --unix-socket` does, such as `/var/run/docker.sock`; the URL's host is still the `Host` header and its path and query the request's. Not with `proxy_url`; no probe parameter, static target or `defaults` sets it. See [Over a Unix socket](REQUESTS.md#over-a-unix-socket). |
+| `fastcgi` | none | Send the requests to a FastCGI application, such as PHP-FPM's status page, in place of an HTTP server, `{}` or with `document_root` and `params`. Not with `proxy_url`, `login` or `tls`. See [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi). |
+| `unix_socket` | none | The absolute path of a Unix domain socket every request of the collector, its login's included, is sent over in place of a TCP connection to the URL's host, as `curl --unix-socket` does, such as `/var/run/docker.sock`; the URL's host is still the `Host` header and its path and query the request's. Not with `proxy_url`; no probe parameter, static target or `defaults` sets it. See [Over a Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket). |
 
 For `localfile`, `root` is required. `path`, `max_age` and
 `max_response_bytes` are optional, as are `files`, `max_files` and
@@ -729,7 +729,7 @@ accepts gets a `400`. The types other than `http` accept the following.
 `localfile` accepts only `path`, `timeout` and `param_<name>`, and its
 `target` is optional. When it reads a directory, it accepts `timeout` and
 only the `param_<name>` that its
-[label values' placeholders](REQUESTS.md#in-label-values) name, never `path`
+[label values' placeholders](REQUESTS-PATH-PARAMETERS.md#in-label-values) name, never `path`
 ([Reading a directory](LOCALFILE.md#reading-a-directory)).
 
 `graphite` accepts what `http` accepts except `method` and `body`, and also
@@ -1127,8 +1127,8 @@ The checks are:
   unquoted, `\t` is a backslash and a `t`, and is refused.
 - A `{{param_...}}` placeholder is allowed only where a probe's parameters
   are filled in: in the
-  [request](REQUESTS.md#in-the-body-headers-and-query) and in a
-  [fixed label value](REQUESTS.md#in-label-values), of `transform.labels` or
+  [request](REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query) and in a
+  [fixed label value](REQUESTS-PATH-PARAMETERS.md#in-label-values), of `transform.labels` or
   of a rule's static label. In any other setting of a collector
   (`request.bearer_token`, `basic_auth`, `tls.server_name`, a `value_map`, a
   label's name) it would be sent or exported as written, so it is refused,
@@ -1256,7 +1256,7 @@ reported once, against the first.
 | Of two rules | Compared | Why |
 | --- | --- | --- |
 | `name`, `expression`, `items` | yes, as written; `""` is the key left out | they say which series the rule makes and from what |
-| `labels` | yes: the same label names, each with the same `value` or the same `expression`, in any order; a `value` as written, [placeholders](REQUESTS.md#in-label-values) and all | a series is its name and its labels |
+| `labels` | yes: the same label names, each with the same `value` or the same `expression`, in any order; a `value` as written, [placeholders](REQUESTS-PATH-PARAMETERS.md#in-label-values) and all | a series is its name and its labels |
 | `value_map`, `time_format` | yes | they say which texts the rule reads a value from: of two rules that differ in one, each may read what the other cannot — a field that is `up` or a number, a time written one way or another — and a scrape gets one series |
 | `scale`, `time_zone`, `description`, `required`, `error_mode` | no | they change the value or the help text of a series, or what happens when there is none, never which series it is |
 | a label's `truncate`, `required` and `value_map` | no | the first two change no label's name, and a label's `value_map` is one for [all the rules of a name](METRICS.md#mapping-text-to-values-and-scaling-them) |
@@ -2045,9 +2045,9 @@ collectors:
   `proxy_url` in the block, the credentials are for the collectors that
   name their own proxies, and a collector that writes `proxy_url: direct`
   does not take them
-  ([A collector's own proxy](REQUESTS.md#a-collectors-own-proxy)). A
+  ([A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)). A
   collector that sends its requests to a
-  [`unix_socket`](REQUESTS.md#over-a-unix-socket) takes neither.
+  [`unix_socket`](REQUESTS-CONNECTIONS.md#over-a-unix-socket) takes neither.
 - **Key by key.** A collector takes every key of the block that it does not
   write itself, at every depth. One that writes `limits.max_metrics` keeps
   the block's other limits, and one that writes `retry.attempts` keeps the
@@ -2212,7 +2212,7 @@ written. See [Static targets](STATIC-TARGETS.md#environment-variables).
 
 Environment references are fixed when the file is read. For a value that
 changes per scrape, such as a tenant in the URL path, use a
-[path parameter](REQUESTS.md#path-parameters), `{{param_tenant}}`, which the
+[path parameter](REQUESTS-PATH-PARAMETERS.md#path-parameters), `{{param_tenant}}`, which the
 probe fills in. The two syntaxes never overlap, and a path parameter's
 default can itself be an environment reference.
 

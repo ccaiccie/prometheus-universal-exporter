@@ -59,12 +59,12 @@ collectors:
 | `type` | — | **Required.** `ntp`. |
 | `samples` | `1` | How many requests a scrape sends each server, from 1 to 8 (see [Several samples](#several-samples)). |
 | `sample_interval` | `2s` | How long apart they are sent, at least `1s`. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the address the request is sent to. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the request is sent to. |
 
 The request is an NTPv4 client request, whatever the server. No other request key applies, and setting one —
 `path`, `headers`, `tls` — is a startup error. A probe takes `timeout` and
 `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values); a static target's request block
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values); a static target's request block
 takes `timeout`.
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any

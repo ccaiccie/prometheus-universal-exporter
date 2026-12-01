@@ -16,7 +16,7 @@ func TestEverySecretStoreTypeIsDocumented(t *testing.T) {
 	if !found {
 		t.Fatal("docs/AUTHENTICATION.md has no \"## Secret stores\" section")
 	}
-	_, spec, found := strings.Cut(read(t, "docs/SPECIFICATION-EXPORTER.md"), "\n## 42.6c Secret stores\n")
+	_, spec, found := strings.Cut(docText(t, "docs/SPECIFICATION-EXPORTER.md"), "\n## 42.6c Secret stores\n")
 	if !found {
 		t.Fatal("the specification has no § 42.6c")
 	}

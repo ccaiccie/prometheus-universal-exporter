@@ -32,7 +32,7 @@ func loadExample(t *testing.T, conf string) error {
 		return err
 	}
 	if cfg.Web.BasicAuth != nil && cfg.Web.BasicAuth.Enabled {
-		_, _, err = config.WebAuthCredentials(cfg.Web.BasicAuth)
+		_, err = config.WebAuthDigests(cfg.Web.BasicAuth)
 	}
 	return err
 }

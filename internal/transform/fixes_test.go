@@ -9,6 +9,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/decode"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // runBody decodes body with c's decoder, the Content-Type given, and
@@ -51,7 +52,7 @@ func TestAPrometheusRuleKeepsTheSourceType(t *testing.T) {
 // floats, in data and in metric(...), where Go's JSON has no form for them.
 func TestPythonCarriesNonFiniteNumbers(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "nan", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(),
+	c := model.Collector{Name: "nan", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "python", Script: `
 for s in data["metrics"]:
     metric(name="copy_" + s["name"], value=s["value"])
@@ -67,7 +68,7 @@ metric(name="made_inf", value=float("-inf"))
 		t.Fatalf("%+v", set.Metrics)
 	}
 	// A pre-script's data carries them back too.
-	c = model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "json"}, Limits: scriptLimits(),
+	c = model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "json"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "jq", PreScript: `data = {"v": float("inf"), "n": data["n"]}`},
 		Metrics:   []model.MetricRule{{Name: "v", Type: model.GaugeMetricType, Expression: ".v"}, {Name: "n", Type: model.GaugeMetricType, Expression: ".n"}}}
 	set, err = runBody(t, c, "application/json", `{"n": 2}`)
@@ -115,7 +116,7 @@ metrics.append({"name": "raw", "type": "gauge", "value": "7", "labels": {}, "hel
 // a histogram's buckets and a summary's quantiles included.
 func TestPythonGetsPrometheusSeries(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "prom", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(),
+	c := model.Collector{Name: "prom", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(),
 		Transform: model.TransformConfig{Type: "python", Script: `
 for s in data["metrics"]:
     if s["type"] == "histogram":

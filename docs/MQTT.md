@@ -75,13 +75,13 @@ collectors:
 | `keep_connection` | `false` | The exporter keeps the connection between scrapes. |
 | `idle_timeout` | `5m` | With `keep_connection`, how long a connection no scrape used is kept; `0` keeps it as long as the collector is configured. |
 | `keep_alive` | `30s` | The keep alive told to the broker, which counts it in whole seconds. |
-| `tls` | — | How the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | How the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the messages of a scrape may be, together. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `topics` and the collector's
-[label values](REQUESTS.md#in-label-values). A value written into a topic is
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values). A value written into a topic is
 one level of it: a value with a `/`, `+` or `#` is refused, so a probe reads
 no topic that the collector did not write.
 

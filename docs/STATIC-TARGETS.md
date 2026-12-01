@@ -71,7 +71,7 @@ soon as the file is read, before its collector is looked up.)
 
 | Type | `target` | What a target's `request` may set |
 | --- | --- | --- |
-| `http` | an absolute URL | `method`, `path`, `body`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, [`accept_status`](REQUESTS.md#accepting-other-statuses), [`rate_limit`](REQUESTS.md#rate-limiting), its own credentials: `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` and [`login`](AUTHENTICATION.md#logging-in-to-a-target), and its own `tls` |
+| `http` | an absolute URL | `method`, `path`, `body`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, [`accept_status`](REQUESTS-RETRIES.md#accepting-other-statuses), [`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting), its own credentials: `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` and [`login`](AUTHENTICATION.md#logging-in-to-a-target), and its own `tls` |
 | [`graphite`](GRAPHITE.md#static-targets) | the Graphite server's URL | all `http`'s keys but `method` and `body`, plus its own `targets`, `from` and `until` |
 | [`grpc`](GRPC.md#static-targets) | the server | `message`, `metadata`, `timeout`, `insecure_skip_verify`, `retry`, with its `codes`, [`accept_codes`](GRPC.md#errors-and-retries), its own credentials, `basic_auth`, `basic_auth_file`, `bearer_token` and `bearer_token_file`, and its own `tls` |
 | [`localfile`](LOCALFILE.md#static-targets) | a file under `request.root`, optional | `path` and `timeout` |
@@ -124,22 +124,22 @@ that its answers are cached under, so targets that log in differently share
 no answer.
 
 **Rate limit.** An `http` or `graphite` target may set its own
-[`rate_limit`](REQUESTS.md#rate-limiting), checked like a collector's, which
+[`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting), checked like a collector's, which
 replaces the collector's for that target's requests (both keys together).
 Those requests have their own limit for each origin that they go to,
 separate from the one that the collector's other targets share there. They
 also take their turns under the configuration's
-[`rate_limits`](REQUESTS.md#rate-limits-per-host), like every collector's
+[`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host), like every collector's
 requests. A rate limit changes no answer, so it is not part of the cache
 key.
 
 **Proxy.** A target cannot set a
-[`proxy_url`](REQUESTS.md#a-collectors-own-proxy). Its requests go through
+[`proxy_url`](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy). Its requests go through
 its collector's proxy, and a target behind another proxy needs its own
 collector.
 
 **Statuses.** An `http` or `graphite` target may set its own
-[`accept_status`](REQUESTS.md#accepting-other-statuses), and a `grpc` target
+[`accept_status`](REQUESTS-RETRIES.md#accepting-other-statuses), and a `grpc` target
 its own [`accept_codes`](GRPC.md#errors-and-retries), which replace the
 collector's for that target; no probe parameter can do this. A health
 endpoint that answers `503` with a useful body on one host only can then
@@ -150,11 +150,11 @@ headers are applied directly and are not filtered through the collector's
 `request.forward_headers` allowlist.
 <!-- /request-types -->
 
-A collector's [`{{param_…}}` placeholders](REQUESTS.md#path-parameters) are
+A collector's [`{{param_…}}` placeholders](REQUESTS-PATH-PARAMETERS.md#path-parameters) are
 filled by the target's `params`, because there is no probe to supply
 `param_<name>`. This covers the placeholders in its path, body, header
 values, query values, Graphite targets and gRPC message and metadata values,
-and in its [label values](REQUESTS.md#in-label-values), `transform.labels`
+and in its [label values](REQUESTS-PATH-PARAMETERS.md#in-label-values), `transform.labels`
 and a rule's static `value`:
 
 ```yaml
@@ -317,7 +317,7 @@ export to go to. See [Dry run](DEBUGGING.md#dry-run).
 ### Dates and times in a parameter
 
 A value of `params` may hold
-[clock placeholders](REQUESTS.md#dates-and-times), which each scrape of the
+[clock placeholders](REQUESTS-PATH-PARAMETERS.md#dates-and-times), which each scrape of the
 target fills in, from the same moment as the collector's own. One collector
 that asks for a day can then serve targets that each want their own day, in
 their own time zone.
@@ -337,7 +337,7 @@ targets:
 ```
 
 A value may hold text around them, `day-{{date:-1d}}`, and a
-[`~last_success`](REQUESTS.md#since-the-last-success) placeholder, which
+[`~last_success`](REQUESTS-PATH-PARAMETERS.md#since-the-last-success) placeholder, which
 starts from the last successful scrape of that target.
 
 - A value may hold no `{{param_…}}` placeholder, which nothing would fill,
@@ -521,7 +521,7 @@ collector's, for the `https` requests that its trips make.
 - Its client certificate is a credential, like the collector's. A redirect
   over `https` to a host that is not the target's origin and not in
   `redirect_trusted_hosts` is refused instead of being shown the certificate
-  ([What a followed redirect carries](REQUESTS.md#what-a-followed-redirect-carries)).
+  ([What a followed redirect carries](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries)).
 - Beside the block, the target's `insecure_skip_verify` is refused: write it
   in the block.
 
@@ -564,7 +564,7 @@ distinguishes requests:
   backs off;
 - for the types that keep connections, the key of the `sql` pool, the
   `grpc` connection, the `sshfile` connection and the `http`
-  [connection pool](REQUESTS.md#connections) that it uses, and of the token
+  [connection pool](REQUESTS-CONNECTIONS.md#connections) that it uses, and of the token
   that an `http` or `graphite` login keeps for it.
 
 Two targets with different accounts, or with different `tls` blocks, never
@@ -677,14 +677,14 @@ target that sets only `attempts: 3` keeps the collector's `backoff` and
 
 - An `http` or `graphite` target's `retry.statuses` replaces the
   collector's list, or the default set, as a whole, as the collector's own
-  replaces the default ([Retries](REQUESTS.md#retries)). An entry that the
+  replaces the default ([Retries](REQUESTS-RETRIES.md#retries)). An entry that the
   `accept_status` in force for the target (its own, or else the
   collector's) accepts as a whole is refused, because it could never be
   retried.
 - Its `retry.retry_after` replaces the collector's in either direction. One
   target known to send a useful `Retry-After` can therefore have it read
   while the collector's other targets do not
-  ([Waiting as Retry-After asks](REQUESTS.md#waiting-as-retry-after-asks)).
+  ([Waiting as Retry-After asks](REQUESTS-RETRIES.md#waiting-as-retry-after-asks)).
 
 **The same path as `/probe`.** Scrapes go through the same fetch, decode and
 transform path as `/probe`, so collector limits, the response cache and

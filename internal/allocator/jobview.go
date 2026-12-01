@@ -236,19 +236,25 @@ func jobPageOf(view JobView, known bool) *jobPage {
 	if view.Spread == nil {
 		return page
 	}
-	most := float64(view.Spread.Max)
+	page.Bars, page.AveragePct = spreadBars(view.Spread.Members, view.Spread.Max, view.Spread.Average, " targets of the job routed")
+	return page
+}
+
+// spreadBars are the bars of a spread's members, each as wide as its targets
+// are a part of the most any member has, in percent to a tenth, and said in
+// words as its id, its targets and what; and the average's width.
+func spreadBars(members []JobMember, most int, average float64, what string) ([]jobBar, float64) {
 	pct := func(n float64) float64 {
 		if most == 0 {
 			return 0
 		}
-		return float64(int(n/most*1000+0.5)) / 10
+		return float64(int(n/float64(most)*1000+0.5)) / 10
 	}
-	for _, m := range view.Spread.Members {
-		page.Bars = append(page.Bars, jobBar{JobMember: m, Pct: pct(float64(m.Targets)),
-			Text: m.Member + ": " + strconv.Itoa(m.Targets) + " targets of the job routed"})
+	bars := make([]jobBar, 0, len(members))
+	for _, m := range members {
+		bars = append(bars, jobBar{JobMember: m, Pct: pct(float64(m.Targets)), Text: m.Member + ": " + strconv.Itoa(m.Targets) + what})
 	}
-	page.AveragePct = pct(view.Spread.Average)
-	return page
+	return bars, pct(average)
 }
 
 // jobContent is a probe job view's content, which a refresh swaps in.

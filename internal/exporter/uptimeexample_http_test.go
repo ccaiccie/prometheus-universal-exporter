@@ -15,7 +15,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// The uptime example answers what docs/REQUESTS.md's "Uptime probes" says
+// The uptime example answers what docs/REQUESTS-RETRIES.md's "Uptime probes" says
 // it answers: of a 200, a 503, a redirect, a TLS site and a closed port,
 // whether the site is up, its status, the phases of its request, the
 // redirects, the TLS connection and its certificate's expiry, and the probe

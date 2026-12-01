@@ -257,13 +257,6 @@ func (f *fakeS3) list(w http.ResponseWriter, r *http.Request, bucket string, obj
 	}
 }
 
-// s3Own edits an s3file request's own keys.
-func s3Own(r *model.RequestConfig, edit func(*S3FileConfig)) {
-	own, _ := r.Own.(S3FileConfig)
-	edit(&own)
-	r.Own = own
-}
-
 // s3Credentials writes static credential files and returns the request
 // keys that name them.
 func s3Credentials(t *testing.T, id string) func(*model.RequestConfig) {
@@ -272,7 +265,7 @@ func s3Credentials(t *testing.T, id string) func(*model.RequestConfig) {
 	idFile := testutil.WriteIn(t, dir, "id", id+"\n")
 	secretFile := testutil.WriteIn(t, dir, "secret", "s3cret\n")
 	return func(r *model.RequestConfig) {
-		s3Own(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = idFile, secretFile })
+		testutil.EditOwn(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = idFile, secretFile })
 	}
 }
 
@@ -382,7 +375,7 @@ func TestS3FileTakesTheSDKsDefaultCredentialsAndRegion(t *testing.T) {
 	t.Setenv("AWS_REGION", "ap-south-2")
 	f.put("metrics", "exports/app/a.prom", "a 1\n", time.Now())
 	c := f.collector(t, "chain", "a.prom", func(r *model.RequestConfig) {
-		s3Own(r, func(o *S3FileConfig) { o.Region, o.AccessKeyIDFile, o.SecretAccessKeyFile = "", "", "" })
+		testutil.EditOwn(r, func(o *S3FileConfig) { o.Region, o.AccessKeyIDFile, o.SecretAccessKeyFile = "", "", "" })
 	})
 	if _, err := fetch.FetchCollector(context.Background(), "metrics", c, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
@@ -632,18 +625,20 @@ func TestS3FileValidation(t *testing.T) {
 		{"no root", func(r *model.RequestConfig) { r.Root = "" }, "request.root is required"},
 		{"relative root", func(r *model.RequestConfig) { r.Root = "exports" }, "must be an absolute path"},
 		{"path above root", func(r *model.RequestConfig) { r.Path = "../a.prom" }, "leads outside request.root"},
-		{"region", func(r *model.RequestConfig) { s3Own(r, func(o *S3FileConfig) { o.Region = "eu west" }) }, "is not a region"},
-		{"endpoint scheme", func(r *model.RequestConfig) { s3Own(r, func(o *S3FileConfig) { o.Endpoint = "minio:9000" }) }, "is not an http:// or https:// URL"},
+		{"region", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *S3FileConfig) { o.Region = "eu west" }) }, "is not a region"},
+		{"endpoint scheme", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *S3FileConfig) { o.Endpoint = "minio:9000" }) }, "is not an http:// or https:// URL"},
 		{"endpoint path", func(r *model.RequestConfig) {
-			s3Own(r, func(o *S3FileConfig) { o.Endpoint = "https://minio.example/bucket" })
+			testutil.EditOwn(r, func(o *S3FileConfig) { o.Endpoint = "https://minio.example/bucket" })
 		}, "has a user, a path, a query or a fragment"},
-		{"half a key", func(r *model.RequestConfig) { s3Own(r, func(o *S3FileConfig) { o.AccessKeyIDFile = "/id" }) }, "without the other"},
-		{"token alone", func(r *model.RequestConfig) { s3Own(r, func(o *S3FileConfig) { o.SessionTokenFile = "/token" }) }, "the token is the temporary access key's"},
+		{"half a key", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *S3FileConfig) { o.AccessKeyIDFile = "/id" }) }, "without the other"},
+		{"token alone", func(r *model.RequestConfig) {
+			testutil.EditOwn(r, func(o *S3FileConfig) { o.SessionTokenFile = "/token" })
+		}, "the token is the temporary access key's"},
 		{"blank file", func(r *model.RequestConfig) {
-			s3Own(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = " ", "/s" })
+			testutil.EditOwn(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = " ", "/s" })
 		}, "written with blanks alone"},
 		{"placeholder", func(r *model.RequestConfig) {
-			s3Own(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = "/{{param_x}}", "/s" })
+			testutil.EditOwn(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = "/{{param_x}}", "/s" })
 		}, "has a placeholder"},
 		{"another type's key", func(r *model.RequestConfig) { r.Username = "metrics" }, "request.username, which does not apply"},
 		{"path and files", func(r *model.RequestConfig) { r.Files = []string{"*.prom"} }, "sets both request.path and request.files"},
@@ -657,10 +652,10 @@ func TestS3FileValidation(t *testing.T) {
 	for _, change := range []func(*model.RequestConfig){
 		func(r *model.RequestConfig) { r.Root = "/" },
 		func(r *model.RequestConfig) {
-			s3Own(r, func(o *S3FileConfig) { o.Endpoint, o.PathStyle, o.Region = "http://127.0.0.1:9000/", true, "auto" })
+			testutil.EditOwn(r, func(o *S3FileConfig) { o.Endpoint, o.PathStyle, o.Region = "http://127.0.0.1:9000/", true, "auto" })
 		},
 		func(r *model.RequestConfig) {
-			s3Own(r, func(o *S3FileConfig) {
+			testutil.EditOwn(r, func(o *S3FileConfig) {
 				o.AccessKeyIDFile, o.SecretAccessKeyFile, o.SessionTokenFile = "/id", "/s", "/t"
 			})
 		},
@@ -709,7 +704,7 @@ func TestS3FileClientsFollowTheConfiguration(t *testing.T) {
 		t.Fatalf("%d clients kept for the collector in force, want 1", count())
 	}
 	other := *c
-	s3Own(&other.Request, func(o *S3FileConfig) { o.Region = "us-west-2" })
+	testutil.EditOwn(&other.Request, func(o *S3FileConfig) { o.Region = "us-west-2" })
 	fetch.FollowConfiguration([]model.Collector{other}, nil)
 	if count() != 0 {
 		t.Fatalf("%d clients kept after the reload, want none", count())
@@ -754,7 +749,7 @@ func TestS3FilesCallerIsToldTheStoresCodeAndNotItsMessage(t *testing.T) {
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "none"))
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "none"))
 	c := f.collector(t, "chain", "a.prom", func(r *model.RequestConfig) {
-		s3Own(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = "", "" })
+		testutil.EditOwn(r, func(o *S3FileConfig) { o.AccessKeyIDFile, o.SecretAccessKeyFile = "", "" })
 	})
 	_, err := fetch.FetchCollector(context.Background(), "metrics", c, fetch.RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "get identity") {
@@ -824,7 +819,7 @@ func TestS3FileChecksAnObjectsChecksum(t *testing.T) {
 	put("none.prom", "up 1\n", "", false)
 	put("parts.prom", "up 1\n", crc32Of("up 1\n")+"-2", true)
 	read := func(path, checksums string) error {
-		c := f.collector(t, "objects", path, func(r *model.RequestConfig) { s3Own(r, func(o *S3FileConfig) { o.Checksums = checksums }) })
+		c := f.collector(t, "objects", path, func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *S3FileConfig) { o.Checksums = checksums }) })
 		_, err := fetch.FetchCollector(context.Background(), "s3://metrics", c, fetch.RequestOverrides{}, nil)
 		return err
 	}

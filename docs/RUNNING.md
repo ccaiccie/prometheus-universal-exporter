@@ -191,7 +191,7 @@ request. The key covers:
   `enable_http2`, `new_connection`, `ip_family`, `retry_attempts`,
   `retry_backoff`, `message`, `from`, `until` and every `param_<name>`,
   whether it fills the request or only a
-  [label value](REQUESTS.md#in-label-values));
+  [label value](REQUESTS-PATH-PARAMETERS.md#in-label-values));
 - every header forwarded to the target, including a forwarded
   `Authorization` value and the `header_<name>` parameters that are
   forwarded.
@@ -262,7 +262,7 @@ Two kinds of failure are never answered with a stale result:
   target after such a refusal are not answered stale either, because they
   stand for that refusal.
 - **The collector's own
-  [`allowed_targets` or `denied_targets`](REQUESTS.md#restricting-targets)
+  [`allowed_targets` or `denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets)
   refuse the target**, answered `403`. The target's name now resolves, or a
   redirect now leads, to somewhere the collector may not go, and the refusal
   is the answer.
@@ -384,7 +384,7 @@ Only a response that a single validator represents is revalidated:
   every `graphite` request except one too long for a URL, which is sent as a
   form with `POST`. A matching `If-None-Match` on another method asks the
   target for `412 Precondition Failed`, not a 304.
-- A collector with [`request.pagination`](REQUESTS.md#pagination) stores its
+- A collector with [`request.pagination`](REQUESTS-PAGINATION.md#pagination) stores its
   pages merged into one response, which no single page's validator
   represents, so its responses are neither kept nor revalidated.
 
@@ -427,7 +427,7 @@ definition, target, probe parameters and forwarded headers, including
 credentials. Two probes that could get different answers therefore never
 share a request, and probes that differ only in parameters that change
 nothing in what is sent still do. A `param_<name>` that fills a
-[label value](REQUESTS.md#in-label-values) is a probe parameter like the
+[label value](REQUESTS-PATH-PARAMETERS.md#in-label-values) is a probe parameter like the
 others: two probes that differ in it get different series and never share.
 
 Sharing needs no cache. The cache helps the probes that arrive after one has
@@ -564,7 +564,7 @@ transform holds, not to what it creates and releases.
 - The failure is in the probe's `validation` stage and is counted in
   `http_exporter_series_limit_exceeded_total`, whatever `error_handling`
   says.
-- The jq expressions of [pagination](REQUESTS.md#pagination) and
+- The jq expressions of [pagination](REQUESTS-PAGINATION.md#pagination) and
   [logins](AUTHENTICATION.md#logging-in-to-a-target) run outside the
   transform and are subject to the same limit, on each page and on each of a
   login's answers. One that exceeds it fails the scrape as a limit exceeded,

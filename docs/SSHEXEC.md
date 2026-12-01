@@ -66,7 +66,7 @@ each rule reads a column of the line mounted on `/`.
 | `private_key_file`, `passphrase_file`, `password_file` | — | The account's credentials, as [`sshfile`'s](SSHFILE.md#authentication): a private key, a password, or both, the key tried first. One of `private_key_file` and `password_file` is required. |
 | `known_hosts_file` | — | **Required.** The known_hosts file the host's key is verified against, as [`sshfile`'s](SSHFILE.md#host-keys). There is no way to skip the check. |
 | `keepalive_interval`, `keepalive_count_max`, `idle_timeout`, `max_open_connections` | `30s`, `3`, `5m`, `0` | The connection kept to a host, as [`sshfile`'s](SSHFILE.md#persistent-connections). |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on every connection. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on every connection. |
 
 No other request key applies, and setting one (`method`, `headers`, `root`)
 is a startup error. A key written `""` is the same as leaving it out. The
@@ -121,7 +121,7 @@ directory, which the configuration does not see. The program takes no
 placeholder, and neither does a static target change it: the configuration
 alone says what runs.
 
-An argument may hold [`{{param_name}}`](REQUESTS.md#path-parameters)
+An argument may hold [`{{param_name}}`](REQUESTS-PATH-PARAMETERS.md#path-parameters)
 placeholders, filled from the probe's `param_<name>` parameters, with a
 default as `{{param_unit:nginx.service}}`:
 

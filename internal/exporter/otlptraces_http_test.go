@@ -595,8 +595,8 @@ func TestAFailedExportPutsBackWholeTraces(t *testing.T) {
 			roots++
 		}
 	}
-	if roots != 1 || server.otlpTraces.dropped[otlpTraceDropPendingCap] != first {
-		t.Errorf("%d traces exported and %d spans dropped, want the newer trace and the older's %d", roots, server.otlpTraces.dropped[otlpTraceDropPendingCap], first)
+	if roots != 1 || server.otlpTraces.dropped[otlpItemDropPendingCap] != first {
+		t.Errorf("%d traces exported and %d spans dropped, want the newer trace and the older's %d", roots, server.otlpTraces.dropped[otlpItemDropPendingCap], first)
 	}
 }
 

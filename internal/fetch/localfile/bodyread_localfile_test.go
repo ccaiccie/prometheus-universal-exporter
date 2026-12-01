@@ -41,7 +41,7 @@ func TestAFileIsReadWholeIntoABufferOfItsSize(t *testing.T) {
 		"an empty file":     {file: "empty.prom", want: ""},
 		"the largest limit": {file: "text.prom", limit: math.MaxInt64, want: text},
 	} {
-		c := fileCollector("files", root, test.file)
+		c := testutil.FileCollector("files", root, test.file)
 		c.Request.MaxResponseBytes = model.ByteSize(test.limit)
 		response, err := fetchLocalFile(context.Background(), "", validated(t, c), fetch.RequestOverrides{}, nil)
 		if test.wantErr != "" {

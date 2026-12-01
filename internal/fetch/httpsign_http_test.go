@@ -29,7 +29,7 @@ func signedCollector(t *testing.T, s SignatureConfig, edit func(*model.Collector
 	if edit != nil {
 		edit(&c)
 	}
-	httpOwn(&c.Request, func(own *HTTPConfig) { own.Signature = &s })
+	testutil.EditOwn(&c.Request, func(own *HTTPConfig) { own.Signature = &s })
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestARequestIsSignedInAHeader(t *testing.T) {
 		SecretFile: testutil.WriteFile(t, "secret", base64.StdEncoding.EncodeToString(secret)),
 		Payload:    "{{header:X-Timestamp}}{{method}}{{path}}{{body}}{{ host }}|{{header:X-Absent}}"}, func(c *model.Collector) {
 		c.Request.Path, c.Request.Headers = "/v1/orders/a b", map[string]string{"X-Timestamp": "1700000000", "Content-Type": "application/json"}
-		httpOwn(&c.Request, func(own *HTTPConfig) { own.Method, own.Body = http.MethodPost, `{"q":1}` })
+		testutil.EditOwn(&c.Request, func(own *HTTPConfig) { own.Method, own.Body = http.MethodPost, `{"q":1}` })
 	})
 	if resp, err := FetchCollector(context.Background(), target.URL, c, RequestOverrides{}, nil); err != nil || string(resp.Body) != "value=1\n" {
 		t.Fatalf("%v %v %v", resp, err, problem.Load())
@@ -148,13 +148,13 @@ func TestARequestSignatureIsChecked(t *testing.T) {
 		`header "Content-Type" is no header to send a sign`: {SecretFile: "/s", Payload: "x", Header: "Content-Type"},
 	} {
 		c := testutil.Collector("api", "text")
-		httpOwn(&c.Request, func(own *HTTPConfig) { own.Signature = &s })
+		testutil.EditOwn(&c.Request, func(own *HTTPConfig) { own.Signature = &s })
 		if err := ValidateRequest(&c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err=%v, want %q", err, want)
 		}
 	}
 	both := testutil.Collector("api", "text")
-	httpOwn(&both.Request, func(own *HTTPConfig) {
+	testutil.EditOwn(&both.Request, func(own *HTTPConfig) {
 		own.Signature, own.AWSSigV4 = &SignatureConfig{SecretFile: "/s", Payload: "x", Header: "X-Sig"}, &SigV4Config{Service: "sqs"}
 	})
 	if err := ValidateRequest(&both); err == nil || !strings.Contains(err.Error(), "a request is signed one way") {
@@ -162,7 +162,7 @@ func TestARequestSignatureIsChecked(t *testing.T) {
 	}
 	inAuthorization := testutil.Collector("api", "text")
 	inAuthorization.Request.BearerToken = "t"
-	httpOwn(&inAuthorization.Request, func(own *HTTPConfig) {
+	testutil.EditOwn(&inAuthorization.Request, func(own *HTTPConfig) {
 		own.Signature = &SignatureConfig{SecretFile: "/s", Payload: "x", Header: "authorization"}
 	})
 	if err := ValidateRequest(&inAuthorization); err == nil || !strings.Contains(err.Error(), "sends the signature in Authorization, which the collector's credential") {

@@ -30,59 +30,6 @@ type otlpNameClash struct {
 	sourcePoints   int
 }
 
-// otlpMetricsOf is otlpMetrics of what one resource has in an export, as if
-// written by one writer: the series that waited in the queue, each with its
-// place in it, and after them the exporter's own, for its own resource.
-//
-// To a receiver, a point belongs to a stream: its resource, its metric (name
-// and kind) and its attributes. Each stream has one writer. Two points of
-// one stream in a request are one too many: the receiver keeps either, or
-// refuses the request. Two metrics of one name and different kinds are a
-// conflict it settles as it likes. The queue holds a series once, by its
-// name, type and labels (otlpMetricKey), which is not what it is exported
-// as. A gauge and an untyped series of one name and labels are one gauge's
-// point twice. So are the h_bucket of a histogram h exported as gauges and a
-// gauge h_bucket with that le, and a probe series named and labelled like
-// one of the exporter's own. A name one probe makes a gauge and another a
-// counter is two metrics of one name. One set a probe answers with has none
-// of these (MetricSet.Validate); two sets under one resource can. What a
-// series is exported as is not known when it is queued: a family is
-// exported as gauges when any of its series in the export has values its
-// type does not allow (untypedFamilies), and the exporter's own series never
-// wait. So it is settled here, where the points are made, by the queue's
-// rule: the later replaces the earlier.
-//
-//   - Of the kinds a name is exported as, the kind of the point written last
-//     is exported, and no point of another kind. These are reported, to be
-//     logged (logOTLPNameClashes).
-//   - Of the Prometheus names a name is exported for, the one of the point
-//     written last is exported, and no point of another, among the points of
-//     the exported kind. These are reported too. Under otlp.metric_names:
-//     otel there can be more than one, where x_seconds and x_seconds_total,
-//     or requests and requests_total, are both counters. Two series are one
-//     stream only where the exposition writes them under one name. Two that
-//     it does not are two series to Prometheus. One metric of the export
-//     would merge them where their labels are the same, and a receiver could
-//     not tell them apart where they are not.
-//   - Of the points of one metric with the same attributes, the one written
-//     last is exported, silently, as a later scrape's point replaces a
-//     series' point in the queue.
-//
-// Written last means queued last. The exporter's own series are written
-// after every queued one, at the export. Of two written at once, the later
-// in the set counts as written last.
-//
-// Nearly no export has any of this, and it is then built once, as before
-// (otlpPoints). Only where that reports that two points may be one are the
-// points walked again to find those to leave out, and, if there are any, a
-// third time without them. A start time is then requested twice for the
-// same point, which gets the same one. A cumulative point left out has
-// still counted as a point of its series for the start times, a count the
-// series had (otlpStartTimes).
-func otlpMetricsOf(resource otlpResourceSet, now string, start func(m model.Metric, at string) string) ([]otlpMetric, []otlpNameClash) {
-	return otlpMetricsWith(resource, now, start, nil)
-}
-
 // otlpPointSources records the series the points of a resource's metrics
 // come from: of[m][j] is the place in the resource's set of the series of
 // the j'th point of the m'th metric. index and kinds are what otlpPoints
@@ -97,7 +44,7 @@ type otlpPointSources struct {
 	leftOut []otlpLeftOutPoint
 }
 
-// otlpLeftOutPoint is a point an export leaves out (otlpMetricsOf). It is
+// otlpLeftOutPoint is a point an export leaves out (otlpMetricsWith). It is
 // of the series'th series of the resource's set, which the exposition writes
 // under source, and is exported as name, with shape and attributes. why
 // says which rule left it out.
@@ -109,7 +56,7 @@ type otlpLeftOutPoint struct {
 	why          otlpLeftOutReason
 }
 
-// otlpLeftOutReason is which of otlpMetricsOf's rules left a point out.
+// otlpLeftOutReason is which of otlpMetricsWith's rules left a point out.
 type otlpLeftOutReason int
 
 const (
@@ -137,9 +84,60 @@ func (o *otlpPointSources) add(series int, name string, shape otlpShape) {
 	o.of[at] = append(o.of[at], series)
 }
 
-// otlpMetricsWith is otlpMetricsOf, which, given sources, says in them what
-// series each point it makes is of. A point is made after keep is asked of
-// it, and only then, so sources are told of a point where keep says yes.
+// otlpMetricsWith converts what one resource has in an export to OTLP metrics
+// (otlpPoints), as if written by one writer: the series that waited in the
+// queue, each with its place in it, and after them the exporter's own, for
+// its own resource.
+//
+// To a receiver, a point belongs to a stream: its resource, its metric (name
+// and kind) and its attributes. Each stream has one writer. Two points of one
+// stream in a request are one too many: the receiver keeps either, or refuses
+// the request. Two metrics of one name and different kinds are a conflict it
+// settles as it likes. The queue holds a series once, by its name, type and
+// labels (otlpMetricKey), which is not what it is exported as. A gauge and an
+// untyped series of one name and labels are one gauge's point twice. So are
+// the h_bucket of a histogram h exported as gauges and a gauge h_bucket with
+// that le, and a probe series named and labelled like one of the exporter's
+// own. A name one probe makes a gauge and another a counter is two metrics of
+// one name. One set a probe answers with has none of these
+// (MetricSet.Validate); two sets under one resource can. What a series is
+// exported as is not known when it is queued: a family is exported as gauges
+// when any of its series in the export has values its type does not allow
+// (untypedFamilies), and the exporter's own series never wait. So it is
+// settled here, where the points are made, by the queue's rule: the later
+// replaces the earlier.
+//
+//   - Of the kinds a name is exported as, the kind of the point written last
+//     is exported, and no point of another kind. These are reported, to be
+//     logged (logOTLPNameClashes).
+//   - Of the Prometheus names a name is exported for, the one of the point
+//     written last is exported, and no point of another, among the points of
+//     the exported kind. These are reported too. Under otlp.metric_names:
+//     otel there can be more than one, where x_seconds and x_seconds_total,
+//     or requests and requests_total, are both counters. Two series are one
+//     stream only where the exposition writes them under one name. Two that
+//     it does not are two series to Prometheus. One metric of the export
+//     would merge them where their labels are the same, and a receiver could
+//     not tell them apart where they are not.
+//   - Of the points of one metric with the same attributes, the one written
+//     last is exported, silently, as a later scrape's point replaces a
+//     series' point in the queue.
+//
+// Written last means queued last. The exporter's own series are written after
+// every queued one, at the export. Of two written at once, the later in the
+// set counts as written last.
+//
+// Nearly no export has any of this, and it is then built once, as before
+// (otlpPoints). Only where that reports that two points may be one are the
+// points walked again to find those to leave out, and, if there are any, a
+// third time without them. A start time is then requested twice for the same
+// point, which gets the same one. A cumulative point left out has still
+// counted as a point of its series for the start times, a count the series
+// had (otlpStartTimes).
+//
+// Given sources, it says in them what series each point it makes is of. A
+// point is made after keep is asked of it, and only then, so sources are told
+// of a point where keep says yes.
 func otlpMetricsWith(resource otlpResourceSet, now string, start func(m model.Metric, at string) string, sources *otlpPointSources) ([]otlpMetric, []otlpNameClash) {
 	set, own, otel := resource.Set, len(resource.seqs), resource.otelNames
 	var keep func(series int, source, name string, shape otlpShape, attributes []otlpAttribute) bool

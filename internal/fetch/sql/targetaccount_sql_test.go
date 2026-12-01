@@ -62,13 +62,13 @@ func TestASQLStaticTargetsTLSIsChecked(t *testing.T) {
 		"a placeholder":             {Target: "db.example", Request: model.TargetRequestConfig{TLS: &model.TLSConfig{CAFile: "{{param_ca}}", Set: true}}, Want: "has a placeholder"},
 	})
 	disabled := f.collector(t, "off", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "disable"} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "disable"} })
 	})
 	testutil.CheckTargetRequests(t, disabled.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, disabled) }, map[string]testutil.TargetCase{
 		"TLS the options switch off": {Target: "db.example", Request: model.TargetRequestConfig{TLS: ca}, Want: `sets request.tls, but request.options.sslmode is "disable"`},
 	})
 	unverified := f.collector(t, "require", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "require"} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"sslmode": "require"} })
 	})
 	testutil.CheckTargetRequests(t, unverified.Name, func(s *model.StaticTarget) error { return fetch.CheckTargetRequest(s, unverified) }, map[string]testutil.TargetCase{
 		"a CA a mode that verifies nothing ignores": {Target: "db.example", Request: model.TargetRequestConfig{TLS: ca}, Want: "sets request.tls.ca_file or server_name"},

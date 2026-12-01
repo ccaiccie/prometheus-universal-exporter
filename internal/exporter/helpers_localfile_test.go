@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -20,20 +19,9 @@ import (
 // dirCollector reads the files matching patterns under root, passing
 // Prometheus text through.
 func dirCollector(name, root string, patterns ...string) model.Collector {
-	c := fileCollector(name, root, "")
+	c := testutil.FileCollector(name, root, "")
 	c.Request.Files = patterns
 	return c
-}
-
-// fileCollector is a localfile collector passing a Prometheus text file
-// through.
-func fileCollector(name, root, path string) model.Collector {
-	return model.Collector{
-		Name:          name,
-		Request:       model.RequestConfig{Type: fetch.RequestTypeLocalFile, Root: root, Path: path},
-		Transform:     model.TransformConfig{Type: "prometheus"},
-		ErrorHandling: model.ErrorHandling{OnFetchError: "fail", OnDecodeError: "fail", OnTransformError: "fail"},
-	}
 }
 
 func mtime(t *testing.T, path string, at time.Time) {

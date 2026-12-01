@@ -45,7 +45,7 @@ func validated(t *testing.T, c model.Collector) *model.Collector {
 func TestLocalFileChangedWhileRead(t *testing.T) {
 	root := t.TempDir()
 	file := testutil.WriteIn(t, root, "app.prom", promFile)
-	c := validated(t, fileCollector("files", root, "app.prom"))
+	c := validated(t, testutil.FileCollector("files", root, "app.prom"))
 
 	reads := 0
 	onFileRead(t, func(string) {
@@ -84,7 +84,7 @@ func TestLocalFileChangedWhileRead(t *testing.T) {
 func TestLocalFileTimeout(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", promFile)
-	c := validated(t, fileCollector("files", root, "app.prom"))
+	c := validated(t, testutil.FileCollector("files", root, "app.prom"))
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	onFileRead(t, func(string) { <-release })
@@ -106,7 +106,7 @@ func TestLocalFileAbandonedReadsAreCapped(t *testing.T) {
 	for i := 0; i <= localFileMaxAbandonedReads; i++ {
 		testutil.WriteIn(t, root, "f"+strconv.Itoa(i)+".prom", promFile)
 	}
-	stuck := validated(t, fileCollector("stuck", root, ""))
+	stuck := validated(t, testutil.FileCollector("stuck", root, ""))
 	release := make(chan struct{})
 	onFileRead(t, func(string) { <-release })
 	read := func(file string, timeout time.Duration) (*fetch.HTTPResponse, error) {
@@ -190,7 +190,7 @@ func TestLocalFileConcurrentReadsOfAHealthyFilesystemAreNotRefused(t *testing.T)
 	for i := range probes {
 		testutil.WriteIn(t, root, "f"+strconv.Itoa(i)+".prom", promFile)
 	}
-	c := validated(t, fileCollector("busy", root, ""))
+	c := validated(t, testutil.FileCollector("busy", root, ""))
 	together := readsHeldTogether(t, probes)
 	errs := make(chan error, probes)
 	for i := range probes {

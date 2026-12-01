@@ -53,9 +53,9 @@ func grpcSchemaKeys() []schemaKey {
 	return []schemaKey{
 		{key: "collectors[].request.rpc", document: healthCollector, at: rpc, setting: "      rpc: %s\n", valid: "grpc.health.v1.Health/Check", invalid: "Check"},
 		{key: "collectors[].request.rpc", of: "with a slash before it", document: healthCollector, at: rpc, setting: "      rpc: %s\n", valid: "/grpc.health.v1.Health/Check", invalid: "//Check"},
-		{key: "collectors[].request.descriptors", document: healthCollector, at: request, setting: "      descriptors: %s\n", valid: "reflection", invalid: "files", absent: true, empty: true, emptyWas: refused},
-		{key: "collectors[].request.descriptors", of: "of another service than health", document: queueCollector, at: request, setting: "      descriptors: %s\n", valid: "reflection", invalid: "files", absentWas: taken},
-		{key: "collectors[].request.method", of: "of a grpc collector", document: healthCollector, at: request, setting: "      method: %s\n", absent: true, empty: true, emptyWas: refused},
+		{key: "collectors[].request.descriptors", document: healthCollector, at: request, setting: "      descriptors: %s\n", valid: "reflection", invalid: "files", absent: true, empty: true},
+		{key: "collectors[].request.descriptors", of: "of another service than health", document: queueCollector, at: request, setting: "      descriptors: %s\n", valid: "reflection", invalid: "files"},
+		{key: "collectors[].request.method", of: "of a grpc collector", document: healthCollector, at: request, setting: "      method: %s\n", absent: true, empty: true},
 		{key: "collectors[].request.metadata{}", document: healthCollector, at: request, setting: "      metadata: {%s: one}\n", valid: "x-tenant", invalid: "X-Tenant", absent: true},
 		// A target's own tls block: a client certificate is both files
 		// or neither, "" a file left out, and no value holds a

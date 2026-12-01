@@ -497,7 +497,7 @@ monitors: []
 #       passwordKey: password
 #       optional: false
 # Prometheus Operator Probes, one per entry, rendered as <fullname>-<name>:
-# the uptime checks of docs/REQUESTS.md, "Uptime probes", declared as
+# the uptime checks of docs/REQUESTS-RETRIES.md, "Uptime probes", declared as
 # blackbox_exporter's are. Prometheus sends each target, a URL listed in
 # targets or an Ingress ingress selects, to the exporter's Service at /probe
 # with the collector parameter set to collector, and labels its series with

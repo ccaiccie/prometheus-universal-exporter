@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A pre-script of a prometheus transform that left a histogram with no
@@ -62,7 +63,7 @@ func TestAPrometheusPreScriptMustNotLeaveAHistogramOrSummaryWithNothing(t *testi
 // as a script's failure, and the one that spells them is read back.
 func TestAPrometheusPreScriptWithMisspelledHistogramKeysFailsTheTransform(t *testing.T) {
 	requirePython(t)
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
 	c.Transform.PreScript = `data["metrics"].append({"name": "made", "type": "histogram", "bucket": [{"le": 1, "count": 1}], "cnt": 1})`
 	_, err := runBody(t, c, "text/plain", "# TYPE up_thing gauge\nup_thing 1\n")
 	if want := `data["metrics"][1]: the histogram made has no buckets, no sum and no count; a histogram series has the keys "buckets", "sum" and "count", and this one has the keys "bucket", "cnt", "name", "type"`; err == nil || !strings.Contains(err.Error(), want) {

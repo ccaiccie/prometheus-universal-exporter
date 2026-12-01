@@ -50,7 +50,7 @@ The object read is `reports/backup/last-run.json` in the bucket
 | --- | --- | --- |
 | `type` | — | **Required.** `s3file`. |
 | `root` | — | **Required.** The key prefix the collector may read under, written as an absolute directory: `/reports/backup` for the keys that start with `reports/backup/`, `/` for every key of the bucket. Nothing outside it can be read. |
-| `path` | — | The object, relative to `root`: its key is `root`'s prefix and `path` joined. May use [path parameters](REQUESTS.md#path-parameters). |
+| `path` | — | The object, relative to `root`: its key is `root`'s prefix and `path` joined. May use [path parameters](REQUESTS-PATH-PARAMETERS.md#path-parameters). |
 | `files` | — | Read every matching object under `root` instead of one: the [name patterns](#reading-a-prefix) to read. Not with `path`. |
 | `max_files` | `100` | With `files`: the most objects one scrape reads. |
 | `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every object. |
@@ -117,7 +117,7 @@ without `..` above it, and a path parameter a single name, without `/`:
 The bucket comes from whoever can reach `/probe`, while the store that the
 request is sent to (AWS's endpoint for the region, or `endpoint`) comes from
 the configuration. `allowed_targets` and `denied_targets` therefore name
-buckets, just as for [any type](REQUESTS.md#restricting-targets) they name
+buckets, just as for [any type](REQUESTS-CONNECTIONS.md#restricting-targets) they name
 what a target is.
 
 - A bucket matching `denied_targets` is refused with `403` before anything

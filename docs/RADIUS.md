@@ -68,12 +68,12 @@ collectors:
 | `resends` | `2` | How many more times the request is sent while no reply comes, from 0 to 5. |
 | `resend_interval` | `2s` | How long a reply is waited for before the request is sent again, at least `100ms`. |
 | `require_message_authenticator` | `false` | Fail the scrape when the reply carries no Message-Authenticator. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets), checked on the address the request is sent to. |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the request is sent to. |
 
 No other request key applies, and setting one is a startup error. The
 account and the secret take no placeholder. A probe takes `timeout` and
 `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values).
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
 
 The server must know the exporter as a client: add the address the exporter
 sends from to the server's clients, with the secret of `secret_file`. A

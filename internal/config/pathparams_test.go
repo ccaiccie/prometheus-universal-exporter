@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 func TestMalformedPlaceholdersAreRejectedAtStartup(t *testing.T) {
@@ -23,7 +24,7 @@ func TestMalformedPlaceholdersAreRejectedAtStartup(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.path, func(t *testing.T) {
-			cfg := &model.Config{Collectors: []model.Collector{pathCollector(test.path)}}
+			cfg := &model.Config{Collectors: []model.Collector{testutil.PathCollector(test.path)}}
 			err := Validate(cfg)
 			if err == nil {
 				t.Fatalf("%q should be rejected", test.path)
@@ -44,7 +45,7 @@ func TestWellFormedPlaceholdersAreAccepted(t *testing.T) {
 		"/api/{{param_Region_2}}",
 		"/metrics}}", // a stray closing pair is ordinary text
 	} {
-		cfg := &model.Config{Collectors: []model.Collector{pathCollector(path)}}
+		cfg := &model.Config{Collectors: []model.Collector{testutil.PathCollector(path)}}
 		if err := Validate(cfg); err != nil {
 			t.Errorf("%q: %v", path, err)
 		}

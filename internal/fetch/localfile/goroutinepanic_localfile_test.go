@@ -20,7 +20,7 @@ func TestAPanicWhileAFileIsReadIsTheFetchsOwn(t *testing.T) {
 	testutil.WriteIn(t, root, "other.prom", promFile)
 	onFileRead(t, func(string) { panic("the file's reader") })
 	for name, c := range map[string]*model.Collector{
-		"a file":      validated(t, fileCollector("files", root, "app.prom")),
+		"a file":      validated(t, testutil.FileCollector("files", root, "app.prom")),
 		"a directory": validated(t, dirCollector("dir", root, "*.prom")),
 	} {
 		recovered := testutil.Caught(func() {

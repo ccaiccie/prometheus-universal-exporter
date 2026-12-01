@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A grpc collector's credential is not read for a call that carries an
@@ -31,14 +32,14 @@ func TestGRPCATargetsOwnCredentialDoesNotNeedTheCollectors(t *testing.T) {
 // value that a header cannot hold, is refused when the configuration loads.
 func TestGRPCAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) {
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) {
 		r.Message = `{"queue": {{param_queue|json}}, "limit": {{param_limit:ten|number}}}`
 	})
 	wantRefused(t, c, `request.message: param_limit must be a number for its |number filter, not "ten"; that value is the placeholder's default`)
 	c = grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) { r.Metadata = map[string]string{"x-tenant": "{{param_tenant:a\nb}}"} })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.Metadata = map[string]string{"x-tenant": "{{param_tenant:a\nb}}"} })
 	wantRefused(t, c, "request.metadata.x-tenant")
 	c = grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) { r.Message = `{"queue": {{param_queue:orders|json}}}` })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.Message = `{"queue": {{param_queue:orders|json}}}` })
 	validGRPC(t, c)
 }

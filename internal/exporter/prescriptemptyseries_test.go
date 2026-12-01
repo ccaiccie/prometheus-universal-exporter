@@ -19,7 +19,7 @@ func TestAProbeFailsOnAPreScriptThatLeavesAHistogramWithNothing(t *testing.T) {
 	requirePython(t)
 	target := testutil.Serving(t, "text/plain; version=0.0.4", "# TYPE up_thing gauge\nup_thing 1\n")
 	c := passthrough("pass", "", "")
-	c.Limits = scriptLimits()
+	c.Limits = testutil.ScriptLimits()
 	c.Transform.PreScript = `data["metrics"].append({"name": "made", "type": "histogram", "bucket": [{"le": 1, "count": 1}], "cnt": 1, "labels": {"a": "b"}})`
 	server := verboseServer(t, false, c)
 	for _, accept := range []string{"text/plain", prometheus3Accept} {

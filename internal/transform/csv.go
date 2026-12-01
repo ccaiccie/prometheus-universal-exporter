@@ -319,11 +319,7 @@ func csvColumnsText(names []string, numbered, column string) string {
 	return text.String()
 }
 
-func transformCSV(ctx context.Context, data any, rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {
-	return transformCSVColumns(ctx, data, nil, rules, c)
-}
-
-// transformCSVColumns is transformCSV of rows that a sql statement returned
+// transformCSVColumns maps the rows of a CSV document, or of a sql statement
 // with columns: a column of them that no row has, NULL in every row, is in
 // the response, and reads as a column NULL in some rows reads in those.
 func transformCSVColumns(ctx context.Context, data any, columns []string, rules []model.MetricRule, c *model.Collector) (*model.MetricSet, error) {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A pre-script of a prometheus transform that left a series' help, type or
@@ -109,7 +110,7 @@ func TestAPrometheusPreScriptSeriesReportsItsFirstKeyOfAnotherKind(t *testing.T)
 func TestAPrometheusPreScriptLeavingAHelpTypeOrLabelsOfAnotherKindFailsAsAScript(t *testing.T) {
 	requirePython(t)
 	const body = "# HELP up_thing Help.\n# TYPE up_thing gauge\nup_thing{a=\"b\"} 1\n"
-	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: scriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
+	c := model.Collector{Name: "pre", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: testutil.ScriptLimits(), Transform: model.TransformConfig{Type: "prometheus"}}
 	for script, want := range map[string]string{
 		`data["metrics"][0]["help"] = 5`:                                             `python pre-script: data["metrics"][0]: up_thing help 5 is not a string`,
 		`data["metrics"][0]["type"] = ["counter"]`:                                   `python pre-script: data["metrics"][0]: up_thing type an array of 1 item is not a string; give "gauge", "counter", "untyped", "histogram" or "summary"`,

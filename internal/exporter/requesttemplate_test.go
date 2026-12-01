@@ -4,7 +4,6 @@ package exporter
 
 import (
 	"context"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -63,11 +64,11 @@ func (e *echoTarget) count() int {
 
 func templatedCollector() model.Collector {
 	c := testutil.Collector("graphql", "text")
-	editHTTP(&c, func(r *fetch.HTTPConfig) { r.Method = "POST" })
+	testutil.EditCollectorOwn(&c, func(r *fetch.HTTPConfig) { r.Method = "POST" })
 	c.Request.Path = "/api/{{param_tenant}}"
 	c.Request.Headers = map[string]string{"Content-Type": "application/json", "X-Tenant": "{{param_tenant}}"}
 	c.Request.Query = map[string]string{"region": "{{param_region:eu}}", "static": "yes"}
-	editHTTP(&c, func(r *fetch.HTTPConfig) {
+	testutil.EditCollectorOwn(&c, func(r *fetch.HTTPConfig) {
 		r.Body = `{"service": {{param_service|json}}, "limit": {{param_limit:10|number}}}`
 	})
 	return c

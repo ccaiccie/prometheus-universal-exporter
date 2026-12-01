@@ -8,6 +8,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A gRPC call carries the trip's traceparent and tracestate as its metadata,
@@ -16,7 +17,7 @@ import (
 func TestAGRPCCallCarriesItsTraceparent(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: statsAnswer})
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) { r.Message = `{"queue": "orders"}` })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.Message = `{"queue": "orders"}` })
 	checked := validGRPC(t, c)
 	propagated := [16]byte{0x0a, 0xf7, 0x65, 0x19, 0x16, 0xcd, 0x43, 0xdd, 0x84, 0x48, 0xeb, 0x21, 0x1c, 0x80, 0x31, 0x9c}
 	ctx := fetch.WithTracePropagation(context.Background(), fetch.TracePropagation{TraceID: propagated, State: "vendor=x"})
@@ -32,7 +33,7 @@ func TestAGRPCCallCarriesItsTraceparent(t *testing.T) {
 	}
 
 	configured := "00-11111111111111111111111111111111-2222222222222222-01"
-	editGRPC(&c, func(r *GRPCConfig) { r.Metadata = map[string]string{"traceparent": configured} })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.Metadata = map[string]string{"traceparent": configured} })
 	checked = validGRPC(t, c)
 	if _, err := fetch.FetchCollector(ctx, server.Addr, checked, fetch.RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
@@ -51,7 +52,7 @@ func TestAGRPCCallCarriesItsTraceparent(t *testing.T) {
 func TestAGRPCCallDropsTheOperatorsLoneTracestateBesideTheExportersTraceparent(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: statsAnswer})
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) {
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) {
 		r.Message = `{"queue": "orders"}`
 		r.Metadata = map[string]string{"tracestate": "operator=1"}
 	})

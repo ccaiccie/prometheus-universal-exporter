@@ -348,15 +348,6 @@ var selfMetricHelp = func() map[string]string {
 	return out
 }()
 
-// selfMetricNames lists the per-collector families in exposition order.
-func selfMetricNames() []string {
-	names := make([]string, 0, len(selfMetricDescriptors))
-	for _, d := range selfMetricDescriptors {
-		names = append(names, d.Name)
-	}
-	return names
-}
-
 // metricsHandler serves the self-metrics. The text is rendered from the same
 // set OTLP exports, by the same code as collector output, so the two cannot
 // disagree about a family's type or help, and every family is one contiguous
@@ -483,101 +474,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	for i := range collectors {
 		requestTypes[collectors[i].Name] = collectors[i].Request.Type
 	}
-	collectorOnly := map[string]func(string) float64{
-		"http_exporter_cache_entries":       func(name string) float64 { return float64(cacheEntries[name]) },
-		"http_exporter_probes_in_flight":    func(name string) float64 { return float64(s.trips.count(name)) },
-		"http_exporter_targets_backing_off": func(name string) float64 { return float64(s.backoffs.backingOff(name)) },
-		"http_exporter_sshfile_connections": func(name string) float64 {
-			open, _ := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(open)
-		},
-		"http_exporter_sshfile_connects_total": func(name string) float64 {
-			_, made := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(made)
-		},
-		"http_exporter_sshfile_limit_waits_total": func(name string) float64 {
-			waited, _ := fetch.CollectorConnectionLimit(requestTypes[name], name)
-			return float64(waited)
-		},
-		"http_exporter_sshfile_limit_failures_total": func(name string) float64 {
-			_, failed := fetch.CollectorConnectionLimit(requestTypes[name], name)
-			return float64(failed)
-		},
-		"http_exporter_mqtt_connections": func(name string) float64 {
-			open, _ := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(open)
-		},
-		"http_exporter_mqtt_connects_total": func(name string) float64 {
-			_, made := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(made)
-		},
-		"http_exporter_sshexec_connections": func(name string) float64 {
-			open, _ := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(open)
-		},
-		"http_exporter_sshexec_connects_total": func(name string) float64 {
-			_, made := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(made)
-		},
-		"http_exporter_sshexec_limit_waits_total": func(name string) float64 {
-			waited, _ := fetch.CollectorConnectionLimit(requestTypes[name], name)
-			return float64(waited)
-		},
-		"http_exporter_sshexec_limit_failures_total": func(name string) float64 {
-			_, failed := fetch.CollectorConnectionLimit(requestTypes[name], name)
-			return float64(failed)
-		},
-		"http_exporter_sql_connections": func(name string) float64 {
-			open, _ := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(open)
-		},
-		"http_exporter_sql_idle_connections": func(name string) float64 {
-			return float64(fetch.CollectorPools(requestTypes[name], name).Idle)
-		},
-		"http_exporter_sql_targets": func(name string) float64 {
-			return float64(fetch.CollectorPools(requestTypes[name], name).Targets)
-		},
-		"http_exporter_sql_connects_total": func(name string) float64 {
-			_, made := fetch.CollectorConnections(requestTypes[name], name)
-			return float64(made)
-		},
-		"http_exporter_sql_keepalive_failures_total": func(name string) float64 {
-			return float64(fetch.CollectorPools(requestTypes[name], name).KeepaliveFailures)
-		},
-		"http_exporter_sql_limit_waits_total": func(name string) float64 {
-			waited, _ := fetch.CollectorConnectionLimit(requestTypes[name], name)
-			return float64(waited)
-		},
-		"http_exporter_sql_limit_failures_total": func(name string) float64 {
-			_, failed := fetch.CollectorConnectionLimit(requestTypes[name], name)
-			return float64(failed)
-		},
-		"http_exporter_logins_total": func(name string) float64 {
-			made, _ := fetch.CollectorLogins(requestTypes[name], name)
-			return float64(made)
-		},
-		"http_exporter_login_failures_total": func(name string) float64 {
-			_, failed := fetch.CollectorLogins(requestTypes[name], name)
-			return float64(failed)
-		},
-		"http_exporter_login_refreshes_total": func(name string) float64 {
-			return float64(fetch.CollectorLoginRefreshes(requestTypes[name], name))
-		},
-		"http_exporter_rate_limit_waits_total": func(name string) float64 {
-			waited, _ := fetch.CollectorRateLimit(name)
-			return float64(waited)
-		},
-		"http_exporter_rate_limit_refused_total": func(name string) float64 {
-			_, refused := fetch.CollectorRateLimit(name)
-			return float64(refused)
-		},
-		"http_exporter_sql_rows": func(name string) float64 {
-			if rows := fetch.CollectorPools(requestTypes[name], name).Rows; rows != nil {
-				return float64(*rows)
-			}
-			return 0
-		},
-	}
+	collectorOnly := s.collectorOnlyValues(requestTypes, cacheEntries)
 	var out []model.Metric
 	for _, d := range selfMetricDescriptors {
 		_, typed := requestTypeFamilies[d.Name]
@@ -637,6 +534,77 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	return model.MetricSet{Metrics: out}
 }
 
+// collectorOnlyValues are the values of the families that belong to a
+// collector rather than to a request, by family: each the value of the
+// collector it is given the name of. requestTypes are the collectors'
+// request types, and cacheEntries their entries in the response cache.
+func (s *Server) collectorOnlyValues(requestTypes map[string]string, cacheEntries map[string]int) map[string]func(string) float64 {
+	open := func(name string) float64 {
+		open, _ := fetch.CollectorConnections(requestTypes[name], name)
+		return float64(open)
+	}
+	made := func(name string) float64 {
+		_, made := fetch.CollectorConnections(requestTypes[name], name)
+		return float64(made)
+	}
+	waited := func(name string) float64 {
+		waited, _ := fetch.CollectorConnectionLimit(requestTypes[name], name)
+		return float64(waited)
+	}
+	failed := func(name string) float64 {
+		_, failed := fetch.CollectorConnectionLimit(requestTypes[name], name)
+		return float64(failed)
+	}
+	pools := func(name string) fetch.PoolStats { return fetch.CollectorPools(requestTypes[name], name) }
+	return map[string]func(string) float64{
+		"http_exporter_cache_entries":                func(name string) float64 { return float64(cacheEntries[name]) },
+		"http_exporter_probes_in_flight":             func(name string) float64 { return float64(s.trips.count(name)) },
+		"http_exporter_targets_backing_off":          func(name string) float64 { return float64(s.backoffs.backingOff(name)) },
+		"http_exporter_sshfile_connections":          open,
+		"http_exporter_sshfile_connects_total":       made,
+		"http_exporter_sshfile_limit_waits_total":    waited,
+		"http_exporter_sshfile_limit_failures_total": failed,
+		"http_exporter_mqtt_connections":             open,
+		"http_exporter_mqtt_connects_total":          made,
+		"http_exporter_sshexec_connections":          open,
+		"http_exporter_sshexec_connects_total":       made,
+		"http_exporter_sshexec_limit_waits_total":    waited,
+		"http_exporter_sshexec_limit_failures_total": failed,
+		"http_exporter_sql_connections":              open,
+		"http_exporter_sql_idle_connections":         func(name string) float64 { return float64(pools(name).Idle) },
+		"http_exporter_sql_targets":                  func(name string) float64 { return float64(pools(name).Targets) },
+		"http_exporter_sql_connects_total":           made,
+		"http_exporter_sql_keepalive_failures_total": func(name string) float64 { return float64(pools(name).KeepaliveFailures) },
+		"http_exporter_sql_limit_waits_total":        waited,
+		"http_exporter_sql_limit_failures_total":     failed,
+		"http_exporter_logins_total": func(name string) float64 {
+			made, _ := fetch.CollectorLogins(requestTypes[name], name)
+			return float64(made)
+		},
+		"http_exporter_login_failures_total": func(name string) float64 {
+			_, failed := fetch.CollectorLogins(requestTypes[name], name)
+			return float64(failed)
+		},
+		"http_exporter_login_refreshes_total": func(name string) float64 {
+			return float64(fetch.CollectorLoginRefreshes(requestTypes[name], name))
+		},
+		"http_exporter_rate_limit_waits_total": func(name string) float64 {
+			waited, _ := fetch.CollectorRateLimit(name)
+			return float64(waited)
+		},
+		"http_exporter_rate_limit_refused_total": func(name string) float64 {
+			_, refused := fetch.CollectorRateLimit(name)
+			return float64(refused)
+		},
+		"http_exporter_sql_rows": func(name string) float64 {
+			if rows := pools(name).Rows; rows != nil {
+				return float64(*rows)
+			}
+			return 0
+		},
+	}
+}
+
 // recordScriptDuration keeps the duration of a probe's Python, when it ran
 // any, on the collector and the request.
 func recordScriptDuration(rec statsRecorder, timer *transform.ScriptTimer) {
@@ -689,20 +657,36 @@ func secretStoreMetrics() []model.Metric {
 		const name = "http_exporter_secret_store_secrets"
 		out = append(out, model.Metric{Name: name, Help: exporterMetricHelp[name], Type: model.GaugeMetricType, Value: float64(count.Secrets), Labels: map[string]string{"store": count.Name}})
 	}
-	for _, family := range []struct {
-		name  string
-		value func(fetch.SecretStoreCount) uint64
-	}{
-		{"http_exporter_secret_store_requests_total", func(c fetch.SecretStoreCount) uint64 { return c.Requests }},
-		{"http_exporter_secret_store_failures_total", func(c fetch.SecretStoreCount) uint64 { return c.Failed }},
-		{"http_exporter_secret_store_stale_reads_total", func(c fetch.SecretStoreCount) uint64 { return c.Stale }},
-	} {
+	storeOf := func(c fetch.SecretStoreCount) (string, time.Time) { return c.Name, c.Since }
+	return append(out, entryCounters(counts, "store", storeOf,
+		entryCounterFamily[fetch.SecretStoreCount]{"http_exporter_secret_store_requests_total", func(c fetch.SecretStoreCount) uint64 { return c.Requests }},
+		entryCounterFamily[fetch.SecretStoreCount]{"http_exporter_secret_store_failures_total", func(c fetch.SecretStoreCount) uint64 { return c.Failed }},
+		entryCounterFamily[fetch.SecretStoreCount]{"http_exporter_secret_store_stale_reads_total", func(c fetch.SecretStoreCount) uint64 { return c.Stale }},
+	)...)
+}
+
+// entryCounterFamily is a counter family of the entries of a part of the
+// configuration, such as secret_stores or rate_limits, and its value of
+// each.
+type entryCounterFamily[C any] struct {
+	name  string
+	value func(C) uint64
+}
+
+// entryCounters are a series of each family for every one of counts,
+// labelled by its entry's name under label. entry gives the name, and when
+// the entry began to count: an entry the exporter started with counts since
+// its start, one a reload added since then.
+func entryCounters[C any](counts []C, label string, entry func(C) (string, time.Time), families ...entryCounterFamily[C]) []model.Metric {
+	var out []model.Metric
+	for _, family := range families {
 		for _, count := range counts {
+			name, since := entry(count)
 			created := exporterStart()
-			if !count.Since.IsZero() {
-				created = count.Since
+			if !since.IsZero() {
+				created = since
 			}
-			out = append(out, model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: model.CounterMetricType, Value: float64(family.value(count)), Labels: map[string]string{"store": count.Name}, Created: createdMillis(created)})
+			out = append(out, model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: model.CounterMetricType, Value: float64(family.value(count)), Labels: map[string]string{label: name}, Created: createdMillis(created)})
 		}
 	}
 	return out
@@ -757,26 +741,11 @@ func (s *Server) pythonStateMetrics(values map[string]statsValues) []model.Metri
 // buckets are the exporter's, shared by every collector, so the families
 // have no collector label.
 func hostRateLimitMetrics() []model.Metric {
-	counts := fetch.HostRateLimitCounts()
-	var out []model.Metric
-	for _, family := range []struct {
-		name  string
-		value func(fetch.HostRateLimitCount) uint64
-	}{
-		{"http_exporter_host_rate_limit_waits_total", func(c fetch.HostRateLimitCount) uint64 { return c.Waited }},
-		{"http_exporter_host_rate_limit_refused_total", func(c fetch.HostRateLimitCount) uint64 { return c.Refused }},
-	} {
-		for _, count := range counts {
-			// An entry the exporter started with counts since its start,
-			// one a reload added since then.
-			created := exporterStart()
-			if !count.Since.IsZero() {
-				created = count.Since
-			}
-			out = append(out, model.Metric{Name: family.name, Help: exporterMetricHelp[family.name], Type: model.CounterMetricType, Value: float64(family.value(count)), Labels: map[string]string{"rule": count.Name}, Created: createdMillis(created)})
-		}
-	}
-	return out
+	ruleOf := func(c fetch.HostRateLimitCount) (string, time.Time) { return c.Name, c.Since }
+	return entryCounters(fetch.HostRateLimitCounts(), "rule", ruleOf,
+		entryCounterFamily[fetch.HostRateLimitCount]{"http_exporter_host_rate_limit_waits_total", func(c fetch.HostRateLimitCount) uint64 { return c.Waited }},
+		entryCounterFamily[fetch.HostRateLimitCount]{"http_exporter_host_rate_limit_refused_total", func(c fetch.HostRateLimitCount) uint64 { return c.Refused }},
+	)
 }
 
 // ruleFailureMetrics is http_exporter_rule_failures_total: a series for every

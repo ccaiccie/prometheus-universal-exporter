@@ -515,21 +515,9 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		return nil, err
 	}
 	implicit := address.Scheme == "imaps"
-	var filled []string
-	for _, field := range imapTemplates(c, overrides) {
-		text, err := field.Render(overrides.Params)
-		if err != nil {
-			return nil, err
-		}
-		if strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("%s is empty once its placeholders are filled", field.Where)
-		}
-		filled = append(filled, text)
-	}
-	// The mailboxes come first, then each count's mailbox and search.
-	named, counts := filled[:len(own.Mailboxes)], filled[len(own.Mailboxes):]
-	if len(named) == 0 && c.Request.Username != "" {
-		named = []string{"INBOX"}
+	named, counts, err := imapFilled(c, own, overrides)
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := fetch.NetBudget(ctx, overrides, imapTimeout)
 	defer cancel()
@@ -635,6 +623,29 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
 	}
 	return resp, nil
+}
+
+// imapFilled is the mailboxes the request names and each count's mailbox and
+// search, their placeholders filled from overrides: INBOX where an account
+// names no mailbox. One that is empty once filled is refused.
+func imapFilled(c *model.Collector, own IMAPConfig, overrides fetch.RequestOverrides) (named, counts []string, err error) {
+	var filled []string
+	for _, field := range imapTemplates(c, overrides) {
+		text, err := field.Render(overrides.Params)
+		if err != nil {
+			return nil, nil, err
+		}
+		if strings.TrimSpace(text) == "" {
+			return nil, nil, fmt.Errorf("%s is empty once its placeholders are filled", field.Where)
+		}
+		filled = append(filled, text)
+	}
+	// The mailboxes come first, then each count's mailbox and search.
+	named, counts = filled[:len(own.Mailboxes)], filled[len(own.Mailboxes):]
+	if len(named) == 0 && c.Request.Username != "" {
+		named = []string{"INBOX"}
+	}
+	return named, counts, nil
 }
 
 // imapText is a greeting as the document and a debug report show it. Its

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // slowHandshake is how long the target through the proxy takes over its
@@ -27,7 +29,7 @@ const slowHandshake = 150 * time.Millisecond
 // long, and its own certificate.
 func TestTheTLSPhaseThroughAnHTTPSProxyIsTheTargets(t *testing.T) {
 	proxyEnvironment(t)
-	proxyCert, proxyKey := selfSigned(t, "proxy", "localhost")
+	proxyCert, proxyKey := testutil.SelfSigned(t, "proxy", "localhost").Files(t)
 	cert, err := tls.LoadX509KeyPair(proxyCert, proxyKey)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +66,7 @@ func TestTheTLSPhaseThroughAnHTTPSProxyIsTheTargets(t *testing.T) {
 	}
 	proxyTLSRoots = roots
 
-	targetCert, targetKey := selfSigned(t, "server", "localhost")
+	targetCert, targetKey := testutil.SelfSigned(t, "server", "localhost").Files(t)
 	pair, err := tls.LoadX509KeyPair(targetCert, targetKey)
 	if err != nil {
 		t.Fatal(err)

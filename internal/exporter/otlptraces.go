@@ -5,9 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -777,23 +775,15 @@ func otlpTraceThreshold(cfg model.OTLPConfig) time.Duration {
 
 // otlpTraces is the trace export's queue and its record.
 type otlpTraces struct {
-	mu sync.Mutex
+	// otlpSignalState holds the counts and the record of the exports, and
+	// its mu the queue too.
+	otlpSignalState
 	// queue holds the waiting spans, oldest first, each with its resource.
 	// traces holds how many of them each trace has, in the same order. The
 	// queue is cut only at whole traces, never inside one, which would leave
 	// spans whose parent is gone.
 	queue  []otlpQueuedSpan
 	traces []int
-	// The counts since the start, the status page's and the
-	// self-metrics'.
-	sent                int
-	dropped             [otlpTraceDropReasons]int
-	successes, failures int
-	// endpoint and history are what the status page shows of the exports
-	// to the endpoint in force; a reload that changes it starts them
-	// again.
-	endpoint string
-	history  otlpLogsHistory
 	// rate is otlp.traces.max_per_second, and tally the traces decided of
 	// by why; now is the clock the rate goes by, time.Now unless a test
 	// sets its own.
@@ -814,22 +804,6 @@ type otlpSpanResource struct {
 	key  string
 	json []byte
 }
-
-// otlpTraceDropReason is why spans were given up on.
-type otlpTraceDropReason int
-
-const (
-	// otlpTraceDropPendingCap: the queue had no room for the trace's spans
-	// under otlp.traces.max_pending_spans.
-	otlpTraceDropPendingCap otlpTraceDropReason = iota
-	// otlpTraceDropRefused: the endpoint refused a request with an answer
-	// that is not retried, or rejected some spans of one it accepted.
-	otlpTraceDropRefused
-	// otlpTraceDropShutdown: those of the last export before exiting, which
-	// failed.
-	otlpTraceDropShutdown
-	otlpTraceDropReasons
-)
 
 // configure drops the spans waiting when cfg switches the trace export off,
 // and the oldest whole traces past a lower bound.
@@ -852,12 +826,6 @@ func otlpMaxPendingSpans(cfg model.OTLPConfig) int {
 	return model.DefaultOTLPTracesMaxPendingSpans
 }
 
-// add queues a trace's spans, or drops and counts them all when they do not
-// fit under limit.
-func (t *otlpTraces) add(spans []otlpQueuedSpan, limit int) {
-	_ = t.addWhileOn(spans, limit, nil)
-}
-
 // addWhileOn is add, except that it drops the spans, counting them nowhere,
 // when on (asked under the queue's lock) says the configuration in force no
 // longer exports traces. A reload that switches the export off empties the
@@ -875,7 +843,7 @@ func (t *otlpTraces) addWhileOn(spans []otlpQueuedSpan, limit int, on func() boo
 		return false
 	}
 	if len(t.queue)+len(spans) > limit {
-		t.dropped[otlpTraceDropPendingCap] += len(spans)
+		t.dropped[otlpItemDropPendingCap] += len(spans)
 		t.tally.dropped[traceDroppedQueue].Add(1)
 		return false
 	}
@@ -932,46 +900,11 @@ func (t *otlpTraces) capLocked(limit int) {
 		traces++
 	}
 	if cut > 0 {
-		t.dropped[otlpTraceDropPendingCap] += cut
+		t.dropped[otlpItemDropPendingCap] += cut
 		t.tally.dropped[traceDroppedQueue].Add(int64(traces))
 		t.queue = append([]otlpQueuedSpan(nil), t.queue[cut:]...)
 		t.traces = append([]int(nil), t.traces[traces:]...)
 	}
-}
-
-func (t *otlpTraces) drop(spans int, why otlpTraceDropReason) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.dropped[why] += spans
-}
-
-func (t *otlpTraces) droppedLocked() int {
-	n := 0
-	for _, spans := range t.dropped {
-		n += spans
-	}
-	return n
-}
-
-// record records an export of spans to endpoint, of which sent got through,
-// that failed with err unless err is nil.
-func (t *otlpTraces) record(endpoint string, started time.Time, spans, sent int, err error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if endpoint != t.endpoint {
-		t.endpoint, t.history = endpoint, otlpLogsHistory{}
-	}
-	t.sent += sent
-	h := &t.history
-	h.lastStarted, h.lastOK, h.lastRecords = started, err == nil, spans
-	if err == nil {
-		t.successes++
-		h.lastSuccess, h.failures = time.Now(), 0
-		return
-	}
-	t.failures++
-	h.failures++
-	h.errorText, h.failedAt = shownOTLPError(err), started
 }
 
 // beginTrace returns, while cfg exports traces, a context whose trip
@@ -991,7 +924,7 @@ func beginTrace(ctx context.Context, cfg model.OTLPConfig, parent traceParent) (
 // endTrace ends the record of a probe or a scrape that ran from start to
 // end, failed as failed says, and whose caller sent parent, if any. Nearly
 // all are not exported and are forgotten: the record is dropped and nothing
-// more is built from it. If a rule keeps it (decideTrace) and
+// more is built from it. If a rule keeps it (decideTraceOf) and
 // otlp.traces.max_per_second lets it through, root makes its span from the
 // size of the response fetched, and its spans are queued under the resource
 // that identity makes.
@@ -1148,19 +1081,12 @@ func scrapeSpanRoot(target *model.StaticTarget, c *model.Collector, address stri
 	return root
 }
 
-// otlpTraceRequest is one request of a trace export: its body, and which of
-// the export's spans it carries, from up to to.
-type otlpTraceRequest struct {
-	body     []byte
-	from, to int
-}
-
 // otlpTraceRequests makes the requests that send spans to the endpoint.
 // Each holds at most otlp.batch_max_size spans and otlp.batch_max_bytes
 // bytes of JSON; a larger single span goes in a request of its own, as with
 // the log records' requests (otlpLogRequests). A request holds the spans of
 // each of its resources under that resource, and the scope.
-func otlpTraceRequests(cfg model.OTLPConfig, spans []otlpQueuedSpan) ([]otlpTraceRequest, error) {
+func otlpTraceRequests(cfg model.OTLPConfig, spans []otlpQueuedSpan) ([]otlpItemRequest, error) {
 	scope, err := json.Marshal(otlpScopeOf(cfg))
 	if err != nil {
 		return nil, err
@@ -1170,7 +1096,7 @@ func otlpTraceRequests(cfg model.OTLPConfig, spans []otlpQueuedSpan) ([]otlpTrac
 		return `{"resource":` + string(r.json) + `,"scopeSpans":[{"scope":` + string(scope) + `,"spans":[`
 	}
 	maxSpans, maxBytes := otlpBatchBounds(cfg)
-	var requests []otlpTraceRequest
+	var requests []otlpItemRequest
 	for from := 0; from < len(spans); {
 		seen := map[string]bool{}
 		size, to := len(head)+len(tail), from
@@ -1221,7 +1147,7 @@ func otlpTraceRequests(cfg model.OTLPConfig, spans []otlpQueuedSpan) ([]otlpTrac
 		if err != nil {
 			return nil, err
 		}
-		requests = append(requests, otlpTraceRequest{body: body, from: from, to: to})
+		requests = append(requests, otlpItemRequest{body: body, from: from, to: to})
 		from = to
 	}
 	return requests, nil
@@ -1235,115 +1161,37 @@ var otlpTracesKey = subjectKey{bytes: subjectBytes(traceExportSubject, "")}
 // until ctx ends. It returns without a last export, which FlushOTLP makes
 // after the metrics' last.
 func (s *Server) OTLPTraceExportLoop(ctx context.Context) {
-	s.otlpEvery(ctx, func(cfg model.OTLPConfig) time.Duration {
-		if interval := time.Duration(cfg.Traces.Interval); interval > 0 {
-			return interval
-		}
-		return model.DefaultOTLPTracesInterval
-	}, func(cfg model.OTLPConfig, interval time.Duration) {
+	s.otlpSignalEvery(ctx, func(cfg model.OTLPConfig) model.Duration { return cfg.Traces.Interval }, model.DefaultOTLPTracesInterval, func(cfg model.OTLPConfig, interval time.Duration) {
 		s.exportOTLPTraces(ctx, cfg, interval, false)
 	})
 }
 
 // flushOTLPTraces makes the last trace export at shutdown, until deadline
-// and for at least otlpLogsLastAttempt, as the log export's last is given.
+// and for at least otlpSignalLastAttempt, as the log export's last is given.
 func (s *Server) flushOTLPTraces(cfg model.OTLPConfig, deadline time.Time) {
-	s.exportOTLPTraces(context.Background(), cfg, max(time.Until(deadline), otlpLogsLastAttempt), true)
+	s.exportOTLPTraces(context.Background(), cfg, max(time.Until(deadline), otlpSignalLastAttempt), true)
 }
 
-// exportOTLPTraces sends every waiting span, retrying within budget, one
-// request after another, in as many requests as otlp.batch_max_size and
-// otlp.batch_max_bytes require, as the log export sends its records
-// (exportOTLPLogs):
-//   - spans not delivered for a reason worth retrying wait for the next
-//     export, before the spans queued since;
-//   - spans the endpoint refused outright are dropped and counted;
-//   - at shutdown, when last says there is no next export, what is left is
-//     dropped and counted.
-//
-// The outcome is logged to stderr only (unexportedLogger).
+// exportOTLPTraces sends every waiting span, retrying within budget, in as
+// many requests as otlp.batch_max_size and otlp.batch_max_bytes require
+// (exportOTLPItems). Spans put back stay together by trace as the queue
+// holds them.
 func (s *Server) exportOTLPTraces(ctx context.Context, cfg model.OTLPConfig, budget time.Duration, last bool) {
 	t := s.otlpTraces
 	spans, traces := t.drain()
 	if !otlpTracesOn(cfg) || len(spans) == 0 {
 		return
 	}
-	logger := s.unexportedLogger()
 	limit := otlpMaxPendingSpans(cfg)
-	signal := otlpSignal{kind: otlpSignalTraces, logger: logger}
 	target := cfg
 	target.Endpoint = cfg.Traces.Endpoint
-	start := time.Now()
-	deadline := start.Add(budget)
 	requests, err := otlpTraceRequests(cfg, spans)
-	sent, retries := 0, 0
-	// rest is where the spans not delivered begin, len(spans) when every
-	// one was.
-	rest := len(spans)
-	var failure error
-	var partial otlpPartialSuccess
-	for k := 0; err == nil && k < len(requests); k++ {
-		request := requests[k]
-		if k > 0 && time.Until(deadline) < otlpMinAttempt {
-			err = fmt.Errorf("the trace export ran out of time after %d of its %d requests", k, len(requests))
-			rest = request.from
-			break
-		}
-		var tries int
-		var answer otlpPartialSuccess
-		tries, answer, err = s.deliverOTLPOf(ctx, signal, target, request.body, deadline)
-		retries += tries
-		if err != nil && ctx.Err() != nil {
-			// Shutting down: the last export sends these.
-			t.requeue(spans, traces, request.from, limit)
-			return
-		}
-		count := request.to - request.from
-		if err == nil {
-			rejected := int(min(answer.rejected, int64(count)))
-			sent += count - rejected
-			if rejected > 0 || answer.message != "" {
-				partial.rejected += int64(rejected)
-				partial.message = answer.message
-				t.drop(rejected, otlpTraceDropRefused)
-			}
-			continue
-		}
-		var refused *otlpRefusedError
-		if errors.As(err, &refused) {
-			t.drop(count, otlpTraceDropRefused)
-			failure, err = err, nil
-			continue
-		}
-		rest = request.from
-	}
-	if err != nil {
-		failure = err
-	}
-	t.record(target.Endpoint, start, len(spans), sent, failure)
-	attrs := []any{"endpoint", redactedOTLPEndpoint(target.Endpoint), "spans", len(spans), "retries", retries}
-	switch {
-	case failure != nil && rest < len(spans) && last:
-		t.drop(len(spans)-rest, otlpTraceDropShutdown)
-		s.failures.failed(logger, slog.LevelWarn, otlpTracesKey, "the last OTLP trace export before exiting failed; its spans are dropped; this line is not exported", "export", failure, append(attrs, "dropped_spans", len(spans)-rest)...)
-	case failure != nil && rest < len(spans):
-		t.requeue(spans, traces, rest, limit)
-		s.failures.failed(logger, slog.LevelWarn, otlpTracesKey, "OTLP trace export failed; its spans are kept for the next export; this line is not exported", "export", failure, append(attrs, "kept_spans", len(spans)-rest)...)
-	case failure != nil:
-		var refused *otlpRefusedError
-		if errors.As(failure, &refused) && refused.body != "" {
-			attrs = append(attrs, "response_body", refused.body)
-		}
-		s.failures.failed(logger, slog.LevelWarn, otlpTracesKey, "OTLP endpoint refused a trace export; its spans are dropped; this line is not exported", "refused", failure, attrs...)
-	case partial.rejected > 0 || partial.message != "":
-		why := partial.message
-		if why == "" {
-			why = "the OTLP endpoint gave no reason"
-		}
-		s.failures.failed(logger, slog.LevelWarn, otlpTracesKey, "OTLP endpoint accepted a trace export but rejected some of its spans; they are dropped; this line is not exported", "partial_success", errors.New(why), append(attrs, "rejected_spans", partial.rejected)...)
-	default:
-		s.failures.recovered(logger, otlpTracesKey, "OTLP trace export recovered; this line is not exported", "endpoint", redactedOTLPEndpoint(target.Endpoint))
-	}
+	s.exportOTLPItems(ctx, otlpItemExport{
+		signal: otlpSignal{kind: otlpSignalTraces, logger: s.unexportedLogger()}, key: otlpTracesKey, state: &t.otlpSignalState,
+		target: target, items: len(spans), requests: requests, err: err,
+		requeue: func(from int) { t.requeue(spans, traces, from, limit) },
+		name:    "trace", noun: "spans", attr: "spans",
+	}, budget, last)
 }
 
 // otlpTraceStatusMetrics renders the trace export's status while it is on.
@@ -1352,22 +1200,12 @@ func (s *Server) otlpTraceStatusMetrics() []model.Metric {
 		return nil
 	}
 	t := s.otlpTraces
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	metric := func(name string, value int, labels map[string]string) model.Metric {
-		return model.Metric{Name: name, Help: exporterMetricHelp[name], Type: model.CounterMetricType, Value: float64(value), Labels: labels}
-	}
-	metrics := []model.Metric{
-		metric("http_exporter_otlp_trace_exports_total", t.successes, map[string]string{"result": "success"}),
-		metric("http_exporter_otlp_trace_exports_total", t.failures, map[string]string{"result": "failure"}),
-		metric("http_exporter_otlp_spans_sent_total", t.sent, nil),
-		metric("http_exporter_otlp_spans_dropped_total", t.droppedLocked(), nil),
-	}
+	metrics := t.counterMetrics("http_exporter_otlp_trace_exports_total", "http_exporter_otlp_spans_sent_total", "http_exporter_otlp_spans_dropped_total")
 	for reason := keptSlow; reason < samplingReasons; reason++ {
-		metrics = append(metrics, metric("http_exporter_otlp_traces_kept_total", int(t.tally.kept[reason].Load()), map[string]string{"reason": samplingReasonNames[reason]}))
+		metrics = append(metrics, otlpCounter("http_exporter_otlp_traces_kept_total", int(t.tally.kept[reason].Load()), map[string]string{"reason": samplingReasonNames[reason]}))
 	}
 	for reason := range traceDropReasons {
-		metrics = append(metrics, metric("http_exporter_otlp_traces_dropped_total", int(t.tally.dropped[reason].Load()), map[string]string{"reason": traceDropReasonNames[reason]}))
+		metrics = append(metrics, otlpCounter("http_exporter_otlp_traces_dropped_total", int(t.tally.dropped[reason].Load()), map[string]string{"reason": traceDropReasonNames[reason]}))
 	}
 	return metrics
 }

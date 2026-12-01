@@ -440,16 +440,6 @@ func (s *Server) prepareReload(cfg *model.Config, _ *model.StaticTargetFile) {
 // configuration was in force (prepareReload).
 func (s *Server) followReload() { s.reconcile() }
 
-// generationOf is the generation of cfg when it is the configuration in
-// force, and noGeneration when it is not: for a caller that has just read
-// cfg and did not read its generation with it.
-func (s *Server) generationOf(cfg *model.Config) uint64 {
-	if followed := s.reconcile(); followed.config == cfg {
-		return followed.generation
-	}
-	return noGeneration
-}
-
 // followedInForce is the manager's InForce as the per-collector state
 // follows it: the configuration and the static target file in force, with
 // their generation and those of their collectors and targets.
@@ -757,7 +747,7 @@ func targetsMoved(previous *followedConfig, defined map[string]uint64) map[strin
 // since which it has been unchanged in the followed files: the value in
 // previous for a target that was there with the same definition, and
 // generation for one that is new, changed or back. What counts as a
-// different target is what restarts it in the schedule (targetSchedule.plan),
+// different target is what restarts it in the schedule (targetSchedule.planFollowed),
 // except for its collector's definition, which a scrape checks separately
 // (targetStands).
 // The names recorded here are also how a target is recognised as one of the
@@ -789,15 +779,8 @@ func targetsDefinedFrom(previous *followedConfig, file *model.StaticTargetFile, 
 	return defined
 }
 
-// dropCollectors removes the cached results of the named collectors, and
-// reports how many.
-func (c *responseCache) dropCollectors(names map[string]bool) int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.dropCollectorsLocked(names)
-}
-
-// dropCollectorsLocked is dropCollectors under the cache's lock.
+// dropCollectorsLocked removes the cached results of the named collectors,
+// under the cache's lock, and reports how many.
 func (c *responseCache) dropCollectorsLocked(names map[string]bool) int {
 	dropped := 0
 	for name := range names {

@@ -191,26 +191,8 @@ func CollectorScripts(c *model.Config) []pythonScript {
 	return scripts
 }
 
-// ValidatePythonScripts rejects a configuration whose Python sources cannot
-// work. It is a no-op for a configuration containing none, so a deployment that
-// uses no Python needs no interpreter present.
-func ValidatePythonScripts(pythonPath string, c *model.Config) error {
-	problems, err := CheckPythonScripts(pythonPath, c)
-	if err != nil {
-		return err
-	}
-	if len(problems) > 0 {
-		messages := make([]string, len(problems))
-		for i, problem := range problems {
-			messages[i] = problem.Message
-		}
-		return fmt.Errorf("invalid collector Python scripts:\n  %s", strings.Join(messages, "\n  "))
-	}
-	return nil
-}
-
-// CheckPythonScripts is ValidatePythonScripts with the faults kept apart. err
-// is a failure of the interpreter itself, and problems are the individual
+// CheckPythonScripts checks the Python sources of a configuration. err is a
+// failure of the interpreter itself, and problems are the individual
 // script faults, in collector order. Each names its collector in its message
 // and beside it. --dry-run reports the problems one by one. The interpreter
 // is run once, whatever it finds.

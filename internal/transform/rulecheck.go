@@ -17,20 +17,10 @@ func jqFamily(transformType string) bool {
 	return transformType == "jq" || transformType == "yq"
 }
 
-// CheckMetricRule validates one rule's name and compiles its expressions. It
-// reports every mistake it finds in the rule, not just the first
-// (model.JoinProblems). Each one names the rule and, if there is one, the
-// expression. The rule is named by its metric name, whatever that is. The
-// loader knows the rule's position among its collector's rules and checks
-// it with CheckMetricRuleAt instead.
-func CheckMetricRule(x *model.Collector, r *model.MetricRule) error {
-	return checkMetricRule(x, r, fmt.Sprintf("collector %q metric %q", x.Name, r.Name))
-}
-
-// CheckMetricRuleAt is CheckMetricRule for the rule at index of the
-// collector's metrics, named in each message as RuleWhere names it. A rule
-// with a name reads as it does from CheckMetricRule. A rule without one is
-// named by its position.
+// CheckMetricRuleAt validates the rule at index of the collector's metrics:
+// its name, and its expressions compiled. It reports every mistake it finds
+// in the rule, not just the first (model.JoinProblems), each naming the rule
+// as RuleWhere names it and, if there is one, the expression.
 func CheckMetricRuleAt(x *model.Collector, index int) error {
 	return checkMetricRule(x, &x.Metrics[index], RuleWhere(x, index))
 }
@@ -57,7 +47,7 @@ func RuleName(r *model.MetricRule, index int) string {
 	return fmt.Sprintf("metric %q", r.Name)
 }
 
-// checkMetricRule is CheckMetricRule with the rule named by where.
+// checkMetricRule is CheckMetricRuleAt with the rule named by where.
 func checkMetricRule(x *model.Collector, r *model.MetricRule, where string) error {
 	var errs []error
 	fail := func(err error) {

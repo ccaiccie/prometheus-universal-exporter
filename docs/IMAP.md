@@ -16,7 +16,7 @@ as one JSON document. Use it to watch:
   people who use it find out;
 - the folders of an account, each with its counts, and the account's quota;
 - the certificate the server presents, with
-  [`$tls`](REQUESTS.md#timings-tls-and-the-final-url).
+  [`$tls`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url).
 
 It needs the account's name and password, or an OAuth token where the
 server takes nothing else ([Gmail](#gmail)). The
@@ -88,13 +88,13 @@ collectors:
 | `quota` | `false` | Also ask for the quota of the first mailbox, with `GETQUOTAROOT`, where the server has `QUOTA`. |
 | `counts` | — | Up to 20 [counts of the messages that match a search](#counting-messages-by-a-search). |
 | `allow_plaintext` | `false` | Log in over a connection that is not TLS, to a server that has none. The password is then sent as it is. |
-| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS.md#tls). |
+| `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the server's responses may be, together. |
-| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS.md#restricting-targets). |
+| `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `mailboxes`, `counts` and the collector's
-[label values](REQUESTS.md#in-label-values). A value written into a
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values). A value written into a
 mailbox's name may hold no control character, so a probe adds no command.
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,
@@ -203,7 +203,7 @@ Criteria most servers take: `ALL`, `UNSEEN`, `SEEN`, `UNANSWERED`,
 `FLAGGED`, `DELETED`, `FROM "text"`, `TO "text"`, `SUBJECT "text"`,
 `BEFORE date`, `SINCE date`, `LARGER bytes`, `SMALLER bytes`,
 `KEYWORD flag`, and `NOT x` and `OR x y` of those. A date is written as
-`9-Nov-2026`, which the [clock placeholder](REQUESTS.md#dates-and-times)
+`9-Nov-2026`, which the [clock placeholder](REQUESTS-PATH-PARAMETERS.md#dates-and-times)
 `{{date_imap}}` writes: `{{date_imap:-1d}}` is yesterday. `BEFORE` and
 `SINCE` compare the day a message arrived, not its hour. Gmail also takes
 `X-GM-RAW "older_than:2d is:unread"`, its own search box.

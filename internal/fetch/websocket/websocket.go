@@ -364,16 +364,7 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 		case err != nil:
 			return fail(fetch.NetFailure(ctx, fmt.Errorf("reading from %s: %w", label, err)))
 		}
-		m := webSocketMessage{Binary: opcode == wsBinary}
-		if m.Binary {
-			m.PayloadBase64 = base64.StdEncoding.EncodeToString(payload)
-		} else {
-			text := string(payload)
-			m.Payload = &text
-			if len(payload) > 0 && json.Valid(payload) {
-				m.JSON = json.RawMessage(payload)
-			}
-		}
+		m := webSocketMessageOf(opcode, payload)
 		messages, single, binaryAnswer = append(messages, m), payload, m.Binary
 	}
 	// The closing handshake: a close frame, and the connection closed.
@@ -410,6 +401,23 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}
 	}
 	return resp, nil
+}
+
+// webSocketMessageOf is a message the server sent, as the document lists
+// it: a binary one in base64, and a text one as it is, and as JSON too when
+// it is.
+func webSocketMessageOf(opcode byte, payload []byte) webSocketMessage {
+	m := webSocketMessage{Binary: opcode == wsBinary}
+	if m.Binary {
+		m.PayloadBase64 = base64.StdEncoding.EncodeToString(payload)
+		return m
+	}
+	text := string(payload)
+	m.Payload = &text
+	if len(payload) > 0 && json.Valid(payload) {
+		m.JSON = json.RawMessage(payload)
+	}
+	return m
 }
 
 // webSocketHandshake makes the opening handshake (RFC 6455, 4.1) and

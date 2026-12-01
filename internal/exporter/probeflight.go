@@ -151,15 +151,6 @@ func newProbeFlights() *probeFlights {
 	return &probeFlights{flights: map[flightKey]*probeFlight{}}
 }
 
-// do runs work for key, or joins the run already in flight for it. shared
-// reports whether the result came from another caller's run. err is only this
-// caller's own context ending while it waited; the work's failures are in the
-// result.
-func (f *probeFlights) do(ctx context.Context, key flightKey, work func(context.Context) *probeResult) (result *probeResult, shared bool, err error) {
-	result, shared, _, err = f.doTraced(ctx, key, false, work)
-	return result, shared, err
-}
-
 // doTraced is like do, except that a run it starts with traced set records
 // its stages and requests in a recorder of its own. It returns that
 // recorder to every caller of the run: the one that started it, and also
@@ -254,13 +245,6 @@ func (f *probeFlights) run(ctx context.Context, key flightKey, flight *probeFlig
 		close(flight.done)
 	}()
 	flight.result = work(ctx)
-}
-
-// inFlight reports how many distinct probes are running, for tests.
-func (f *probeFlights) inFlight() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.flights)
 }
 
 // coalesceProbes reports whether a collector shares identical concurrent

@@ -194,9 +194,9 @@ func httpKeyRules() map[string]map[string]any {
 func httpOwnKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"method":                {"enum": SchemaOptionalEnum(HTTPMethodSpellings()), "description": "HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, in upper case or lower case, and sent in upper case. Defaults to GET."},
-		"body":                  {"description": "http: the request body. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw: {{param_service|json}}. See docs/REQUESTS.md#in-the-body-headers-and-query."},
+		"body":                  {"description": "http: the request body. May contain {{param_name}} placeholders, written as |json, |number, |form, |xml or |raw: {{param_service|json}}. See docs/REQUESTS-PATH-PARAMETERS.md#in-the-body-headers-and-query."},
 		"pagination":            httpPaginationRule(),
-		"fastcgi":               {"description": "http: send the requests to a FastCGI application, such as PHP-FPM, in place of an HTTP server: the URL's host and port, 80 by default, or unix_socket, are where; its path is the script, SCRIPT_NAME; its query, headers and body are QUERY_STRING, HTTP_ parameters and the request's stdin. The CGI answer is read as an HTTP answer, its Status header the status. http:// targets alone; not with proxy_url, login or tls. {} sends the request as it is. See docs/REQUESTS.md#fastcgi."},
+		"fastcgi":               {"description": "http: send the requests to a FastCGI application, such as PHP-FPM, in place of an HTTP server: the URL's host and port, 80 by default, or unix_socket, are where; its path is the script, SCRIPT_NAME; its query, headers and body are QUERY_STRING, HTTP_ parameters and the request's stdin. The CGI answer is read as an HTTP answer, its Status header the status. http:// targets alone; not with proxy_url, login or tls. {} sends the request as it is. See docs/REQUESTS-CONNECTIONS.md#fastcgi."},
 		"fastcgi.document_root": {"description": "The absolute path of the directory the application's scripts are in, SCRIPT_FILENAME being it and the URL's path; left out, SCRIPT_FILENAME is the path, as PHP-FPM's status page asks."},
 		"fastcgi.params":        {"propertyNames": map[string]any{"pattern": FastCGIParamPattern}, "description": "CGI parameters sent beside those made of the request, each in place of one of the same name, such as SCRIPT_FILENAME: /usr/share/php/status.php. No placeholder."},
 		"pagination.type":       {"enum": model.PaginationTypes, "description": "Required. How the next page is found. link: the URL of the Link header's rel=\"next\" (RFC 8288). next_url: the URL next reads from the page. cursor: the value next reads from the page, sent as the query parameter param. page: a page number in param, from start, one more each page. offset: an offset in param, from start, moved on by the items each page holds, or by size."},
@@ -226,7 +226,7 @@ func httpPaginationRule() map[string]any {
 		return map[string]any{"properties": map[string]any{"type": map[string]any{"enum": types}}, "required": []string{"type"}}
 	}
 	return map[string]any{
-		"description": "http: fetch the further pages of a paginated answer and merge them into one JSON document, the first page with its items array holding every page's items, which the decoder and the rules read as the answer. Every page is sent the request's headers, credentials and body, and must stay on the target's scheme, host and port. The decoder is json. See docs/REQUESTS.md#pagination.",
+		"description": "http: fetch the further pages of a paginated answer and merge them into one JSON document, the first page with its items array holding every page's items, which the decoder and the rules read as the answer. Every page is sent the request's headers, credentials and body, and must stay on the target's scheme, host and port. The decoder is json. See docs/REQUESTS-PAGINATION.md#pagination.",
 		"allOf": []any{
 			SchemaWrittenKey("type"),
 			SchemaWrittenKey("items"),

@@ -58,7 +58,7 @@ collectors:
 | `record_type` | `A` | The record type asked for: `A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, `SRV`, `PTR`, `SOA`, `CAA`, `DNSKEY` or `RRSIG`, in any case and with blanks around it or not. |
 | `server` | the system's resolver | The server every question is sent to: `host` or `host:port`, port 53 when it is left out, an IPv6 address in brackets with a port. Left out, the servers of `/etc/resolv.conf`. |
 | `transport` | `udp` | `udp`, which asks again over TCP when an answer is too long for UDP, as every resolver does, `tcp`, which asks over TCP alone, or `tls`, DNS over TLS, of `server` alone: see [DNS over TLS](#dns-over-tls). |
-| `tls` | — | With `transport: tls` alone: the [`tls` block](REQUESTS.md#tls) the server's certificate is verified with, for `tls.server_name` or else the server's host. |
+| `tls` | — | With `transport: tls` alone: the [`tls` block](REQUESTS-PAGINATION.md#tls) the server's certificate is verified with, for `tls.server_name` or else the server's host. |
 | `allowed_targets`, `denied_targets` | — | The names the collector may and may not resolve: see [Target lists](#target-lists). |
 
 No other request key applies, and setting one — `path`, `headers` —
@@ -66,7 +66,7 @@ is a startup error. The record type, the server and the transport are the
 collector's: no probe parameter changes them, so a probe cannot send the
 exporter's questions to a server the configuration does not name. A probe
 takes `timeout` and `param_<name>` parameters for the collector's
-[label values](REQUESTS.md#in-label-values); a static target's request block
+[label values](REQUESTS-PATH-PARAMETERS.md#in-label-values); a static target's request block
 takes `timeout`.
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
@@ -245,7 +245,7 @@ the server gave them.
 and its answer as over TCP, within a TLS connection, made for each scrape.
 The server's port is 853 when `server` names none. Its certificate is
 verified against the system's roots and `tls.ca_file`, for `tls.server_name`
-or else the server's host, with the [`tls` block](REQUESTS.md#tls) of any
+or else the server's host, with the [`tls` block](REQUESTS-PAGINATION.md#tls) of any
 other type; a client certificate is `cert_file` and `key_file`. `tls` needs
 `server`: the system's resolvers are asked over UDP and TCP, and a `tls`
 block without `transport: tls` is refused. Its files are read at each
@@ -272,7 +272,7 @@ would fail on.
 ## Target lists
 
 `allowed_targets` and `denied_targets` take the hosts, globs, addresses and
-networks that they take for [any other type](REQUESTS.md#restricting-targets),
+networks that they take for [any other type](REQUESTS-CONNECTIONS.md#restricting-targets),
 and are matched against the name to resolve, by name alone. A lookup
 connects to nothing at the name, so what the name resolves to is the answer,
 not a host that the exporter reaches.

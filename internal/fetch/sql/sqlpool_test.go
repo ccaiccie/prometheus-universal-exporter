@@ -27,7 +27,7 @@ func TestASQLStatementOverMaxRowsIsEndedBeforeTheRestIsRead(t *testing.T) {
 		rows[i] = []driver.Value{int64(i)}
 	}
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: rows}
-	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) { sqlOwn(r, func(o *SQLConfig) { o.MaxRows = 1 }) })
+	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) { testutil.EditOwn(r, func(o *SQLConfig) { o.MaxRows = 1 }) })
 	_, err := fetch.FetchCollector(context.Background(), "db.example", c, fetch.RequestOverrides{Timeout: 10 * time.Second}, nil)
 	if !errors.Is(err, model.ErrLimitExceeded) || !strings.Contains(err.Error(), "the statement returned more than request.max_rows, 1, rows") {
 		t.Fatalf("%v", err)
@@ -57,7 +57,7 @@ func TestAReloadLetsTheScrapesUsingASQLPoolFinishOnIt(t *testing.T) {
 	f.db.Results["q"] = sqltest.Result{Columns: []string{"v"}, Rows: [][]driver.Value{{int64(1)}}}
 	one := 1
 	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q", func(r *model.RequestConfig) {
-		sqlOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
+		testutil.EditOwn(r, func(o *SQLConfig) { o.Connections = &model.SQLConnections{MaxPerTarget: &one} })
 	})
 	first, second := make(chan error, 1), make(chan error, 1)
 	go func() {
@@ -71,7 +71,7 @@ func TestAReloadLetsTheScrapesUsingASQLPoolFinishOnIt(t *testing.T) {
 	}()
 	events.await(t, "waiting: max_per_target", 1)
 	changed := *c
-	editSQL(&changed, func(r *SQLConfig) { r.Database = "other" })
+	testutil.EditCollectorOwn(&changed, func(r *SQLConfig) { r.Database = "other" })
 	fetch.FollowConfiguration([]model.Collector{changed}, nil)
 	events.await(t, "closed: reload", 1)
 	if size := sqlPools.size(); size != 0 {

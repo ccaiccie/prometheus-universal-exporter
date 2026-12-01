@@ -155,10 +155,3 @@ func (s *staticSlots) grantLocked() {
 		s.waiting = slices.Delete(s.waiting, best, best+1)
 	}
 }
-
-// heldBy is how many slots collector holds, for the tests.
-func (s *staticSlots) heldBy(collector string) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.held[collector]
-}

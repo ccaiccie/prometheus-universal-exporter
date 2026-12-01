@@ -17,6 +17,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A request.path may carry {{param_<name>}} placeholders, bound on every probe
@@ -86,7 +87,7 @@ func TestPathParametersAreBoundFromTheProbe(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var recorder pathRecorder
 			target := recorder.serve(t)
-			server := pathServer(t, pathCollector(tenantPath))
+			server := pathServer(t, testutil.PathCollector(tenantPath))
 
 			response := probeWith(t, server, target.URL, test.params)
 			if response.Code != http.StatusOK {
@@ -120,7 +121,7 @@ func TestPathParameterMistakesAreRejectedBeforeTheTarget(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var recorder pathRecorder
 			target := recorder.serve(t)
-			server := pathServer(t, pathCollector(tenantPath))
+			server := pathServer(t, testutil.PathCollector(tenantPath))
 
 			response := probeWith(t, server, target.URL, test.params)
 			if response.Code != http.StatusBadRequest {
@@ -142,7 +143,7 @@ func TestPathParameterMistakesAreRejectedBeforeTheTarget(t *testing.T) {
 func TestThePathOverrideIsNotTemplated(t *testing.T) {
 	var recorder pathRecorder
 	target := recorder.serve(t)
-	server := pathServer(t, pathCollector(tenantPath))
+	server := pathServer(t, testutil.PathCollector(tenantPath))
 
 	response := probeWith(t, server, target.URL, "&path=/fixed")
 	if response.Code != http.StatusOK {
@@ -163,7 +164,7 @@ func TestThePathOverrideIsNotTemplated(t *testing.T) {
 func TestAPlainPathIsUnaffected(t *testing.T) {
 	var recorder pathRecorder
 	target := recorder.serve(t)
-	server := pathServer(t, pathCollector("/status"))
+	server := pathServer(t, testutil.PathCollector("/status"))
 
 	if response := probeWith(t, server, target.URL, ""); response.Code != http.StatusOK || recorder.last(t) != "/status" {
 		t.Fatalf("status=%d path=%q", response.Code, recorder.last(t))
@@ -178,7 +179,7 @@ func TestAPlainPathIsUnaffected(t *testing.T) {
 func TestAnEmptyDefaultBindsNothing(t *testing.T) {
 	var recorder pathRecorder
 	target := recorder.serve(t)
-	server := pathServer(t, pathCollector("/items{{param_suffix:}}"))
+	server := pathServer(t, testutil.PathCollector("/items{{param_suffix:}}"))
 
 	if response := probeWith(t, server, target.URL, ""); response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
@@ -230,7 +231,7 @@ func TestEnvironmentReferencesAndPathParametersCompose(t *testing.T) {
 func TestPathParametersAreDistinctInTheCache(t *testing.T) {
 	var recorder pathRecorder
 	target := recorder.serve(t)
-	c := pathCollector(tenantPath)
+	c := testutil.PathCollector(tenantPath)
 	c.Cache.TTL = model.Duration(time.Minute)
 	c.Limits.MaxCacheEntries = 10
 	server := pathServer(t, c)
@@ -253,7 +254,7 @@ func TestTheRequestLabelKeepsThePlaceholder(t *testing.T) {
 	var recorder pathRecorder
 	target := recorder.serve(t)
 	cfg := &model.Config{
-		Collectors: []model.Collector{pathCollector(tenantPath)},
+		Collectors: []model.Collector{testutil.PathCollector(tenantPath)},
 		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}},
 	}
 	if err := config.Validate(cfg); err != nil {
@@ -285,7 +286,7 @@ func TestStaticTargetsAndPathParameters(t *testing.T) {
 	})
 
 	t.Run("a collector placeholder without a default is rejected", func(t *testing.T) {
-		cfg := &model.Config{Collectors: []model.Collector{pathCollector(tenantPath)}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
+		cfg := &model.Config{Collectors: []model.Collector{testutil.PathCollector(tenantPath)}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 		if err := config.Validate(cfg); err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +300,7 @@ func TestStaticTargetsAndPathParameters(t *testing.T) {
 	})
 
 	t.Run("a target setting its own path does not need the defaults", func(t *testing.T) {
-		cfg := &model.Config{Collectors: []model.Collector{pathCollector(tenantPath)}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
+		cfg := &model.Config{Collectors: []model.Collector{testutil.PathCollector(tenantPath)}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 		if err := config.Validate(cfg); err != nil {
 			t.Fatal(err)
 		}
@@ -316,7 +317,7 @@ func TestStaticTargetsAndPathParameters(t *testing.T) {
 	t.Run("placeholders with defaults take them", func(t *testing.T) {
 		var recorder pathRecorder
 		target := recorder.serve(t)
-		cfg := &model.Config{Collectors: []model.Collector{pathCollector("/api/{{param_tenant:acme}}/status")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
+		cfg := &model.Config{Collectors: []model.Collector{testutil.PathCollector("/api/{{param_tenant:acme}}/status")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
 		file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "tenants", Target: target.URL}}}
 		server := newStaticServer(t, cfg, file)
 

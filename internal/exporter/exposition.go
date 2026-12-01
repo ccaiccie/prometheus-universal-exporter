@@ -423,7 +423,7 @@ func compareQuantiles(a, b model.Quantile) int { return cmp.Compare(a.Quantile, 
 // A gauge and an untyped series may have any value. A count is unsigned, so
 // it is never NaN or negative. A family with such a series is written as
 // unknown in OpenMetrics (planOpenMetrics) and exported as gauges over OTLP
-// (otlpMetrics), with the same series and values, instead of being left out
+// (otlpPoints), with the same series and values, instead of being left out
 // or refused.
 func typedValues(m model.Metric) bool {
 	switch {

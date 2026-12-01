@@ -32,8 +32,8 @@ func icmpSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
 		{key: "collectors[].request.interval", of: "an icmp collector's", document: icmpCollector, at: request, setting: "      interval: %s\n", valid: "200ms", invalid: "often", absent: true, duration: true},
-		{key: "collectors[].request.interval", of: "an icmp collector's under its least", document: icmpCollector, at: request, setting: "      interval: %s\n", valid: "10ms", invalid: "5ms", absent: true, invalidWas: taken},
+		{key: "collectors[].request.interval", of: "an icmp collector's under its least", document: icmpCollector, at: request, setting: "      interval: %s\n", valid: "10ms", invalid: "5ms", absent: true},
 		{key: "collectors[].request.reply_timeout", of: "an icmp collector's", document: icmpCollector, at: request, setting: "      reply_timeout: %s\n", valid: "2s", invalid: "soon", absent: true, duration: true},
-		{key: "collectors[].request.reply_timeout", of: "an icmp collector's under its least", document: icmpCollector, at: request, setting: "      reply_timeout: %s\n", valid: "10ms", invalid: "1ms", absent: true, invalidWas: taken},
+		{key: "collectors[].request.reply_timeout", of: "an icmp collector's under its least", document: icmpCollector, at: request, setting: "      reply_timeout: %s\n", valid: "10ms", invalid: "1ms", absent: true},
 	}
 }

@@ -23,10 +23,10 @@ names, and whatever it imports:
 | `data` | The response as its decoder read it ([What `data` is](#what-data-is)). A `pre_script` changes it, or binds the name to another value, for the rules to read. |
 | `response` | The answer: `status_code`, `ok` (whether the status is a success: an HTTP 2xx or a `grpc` call's `0`; `None` without a status), `headers`, `header(name, default=None)`, `body` and `text`, `json()` and `yaml()`, and, of an `http` or `graphite` request, `timings`, `tls`, `url`, `redirects`, `http_version` and `remote_ip`. |
 | `target`, `collector` | The target as the probe gave it, credentials included, and the collector's name. |
-| `params` | The [probe's parameters](REQUESTS.md#in-expressions), a dict of each `param_<name>` that was given, by its name, as text; empty when there is none. jq's `$params`. |
-| `scrape_time` | When the scrape began, in seconds since the epoch, a float as `time.time()` gives one; the same moment the request's [clock placeholders](REQUESTS.md#dates-and-times) were filled from. jq's `$scrape_time`. |
+| `params` | The [probe's parameters](REQUESTS-PATH-PARAMETERS.md#in-expressions), a dict of each `param_<name>` that was given, by its name, as text; empty when there is none. jq's `$params`. |
+| `scrape_time` | When the scrape began, in seconds since the epoch, a float as `time.time()` gives one; the same moment the request's [clock placeholders](REQUESTS-PATH-PARAMETERS.md#dates-and-times) were filled from. jq's `$scrape_time`. |
 | `last_success` | When the last scrape of the same collector, target and parameters that succeeded began, in the same seconds; `None` at the first scrape after a start, and for a new target. jq's `$last_success`. |
-| `steps` | Of an `http` collector with [`request.then`](REQUESTS.md#chained-requests), each request of the chain by step name, a dict of its `status`, `headers`, `duration_seconds` and `url`, a fan-out step a list of them; `None` without a chain. jq's `$steps` ([Steps of a chain](METRICS.md#steps-of-a-chain)). |
+| `steps` | Of an `http` collector with [`request.then`](REQUESTS-PAGINATION.md#chained-requests), each request of the chain by step name, a dict of its `status`, `headers`, `duration_seconds` and `url`, a fan-out step a list of them; `None` without a chain. jq's `$steps` ([Steps of a chain](METRICS.md#steps-of-a-chain)). |
 | `state` | With `transform.state: true`, a dict kept between the script's runs ([State between runs](#state-between-runs)). |
 | `metric(...)`, `fail(message)` | Make a series; fail the scrape with a message. |
 | `log(message, level="info")` | Write a line of the exporter's log, at `debug`, `info`, `warning` or `error`. |
@@ -57,7 +57,7 @@ without the header, or a default, `response.header("x-mode", "")`.
 
 An `http` or `graphite` collector's script also has what the request was,
 besides its answer, as jq and yq rules have it
-([Timings, TLS and the final URL](REQUESTS.md#timings-tls-and-the-final-url)):
+([Timings, TLS and the final URL](REQUESTS-RETRIES.md#timings-tls-and-the-final-url)):
 
 - `response.timings`: a dict of the request's phases in seconds, `None` for
   a phase that it did not have, as in `response.timings["first_byte"]`;

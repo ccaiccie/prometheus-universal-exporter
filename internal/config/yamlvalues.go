@@ -261,23 +261,19 @@ func keysOfAnotherType(n *yaml.Node) func(key string) bool {
 	return nil
 }
 
-// valueProblems walks the document beside the type it is decoded into, as
-// the decoder does: an alias is what it names, a key that is an alias is the
-// key it names (model.KeyName), and a merge key supplies the keys of what it
-// merges in that the mapping does not set itself (model.DecodedEntries).
-// Only a value the decoder uses is checked, where it is written. A value in
-// an anchor that the merging mapping overrides is not that mapping's
-// mistake, and a value that is used is reported at its own line.
-func valueProblems(document []byte, t reflect.Type) []string {
-	problems, _ := checkValues(document, reflect.New(t).Elem())
-	return problems
-}
-
-// checkValues is valueProblems of the document decoded into decoded. It walks
-// decoded beside the document and writes into it what is read again here: a
-// whole number written with a point or an exponent, and a number at a text
-// place that takes one. readAgain holds the decoder's messages about such
-// values, which are reported here instead.
+// checkValues walks the document beside decoded, the value it is decoded
+// into, as the decoder does: an alias is what it names, a key that is an
+// alias is the key it names (model.KeyName), and a merge key supplies the
+// keys of what it merges in that the mapping does not set itself
+// (model.DecodedEntries). Only a value the decoder uses is checked, where it
+// is written. A value in an anchor that the merging mapping overrides is not
+// that mapping's mistake, and a value that is used is reported at its own
+// line.
+//
+// It writes into decoded what is read again here: a whole number written with
+// a point or an exponent, and a number at a text place that takes one.
+// readAgain holds the decoder's messages about such values, which are
+// reported here instead.
 func checkValues(document []byte, decoded reflect.Value) (problems []string, readAgain map[string]bool) {
 	var doc yaml.Node
 	if yaml.Unmarshal(document, &doc) != nil || len(doc.Content) == 0 {

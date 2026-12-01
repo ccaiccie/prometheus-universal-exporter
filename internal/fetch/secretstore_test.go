@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,6 +25,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // storesInForce checks entries and puts them in force for the test, with a
@@ -599,7 +599,7 @@ func TestAVaultStoresTLSFilesAreReadWhenItIsAsked(t *testing.T) {
 	if _, err := ReadCredentialFile("secret://vault/secret/data/db#password"); err == nil || !strings.Contains(err.Error(), "tls: ") || !strings.Contains(err.Error(), "ca.pem") {
 		t.Fatalf("with the CA file missing: %v", err)
 	}
-	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: vaultTestCertificate(t)}), 0o600); err != nil {
+	if err := os.WriteFile(ca, []byte(testutil.SelfSigned(t, "vault").CertPEM), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The failure is not asked about again for a few seconds.
@@ -611,22 +611,6 @@ func TestAVaultStoresTLSFilesAreReadWhenItIsAsked(t *testing.T) {
 	if err := ValidateSecretStores([]model.SecretStore{{Name: "v", Type: "vault", Address: "https://vault.example.com", Auth: &model.SecretStoreAuth{Method: "token"}, TLS: model.TLSConfig{CertFile: "/c.pem"}}}); err == nil || !strings.Contains(err.Error(), "tls sets only one of cert_file and key_file") {
 		t.Errorf("a certificate without its key: %v", err)
 	}
-}
-
-// vaultTestCertificate is a certificate of a key made for the test, which
-// a CA file may hold.
-func vaultTestCertificate(t *testing.T) []byte {
-	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return der
 }
 
 // A pod that mounts no service account token is told so when a vault

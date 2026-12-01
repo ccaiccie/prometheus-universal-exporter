@@ -18,8 +18,8 @@ import (
 // block is checked at load as the collector's is, and refused beside the
 // target's insecure_skip_verify.
 func TestAGraphiteStaticTargetsOwnTLSBlockIsTheOneItsRequestIsMadeWith(t *testing.T) {
-	collectorCert, collectorKey := selfSigned(t, "collector-identity")
-	targetCert, targetKey := selfSigned(t, "target-identity")
+	collectorCert, collectorKey := testutil.SelfSigned(t, "collector-identity").Files(t)
+	targetCert, targetKey := testutil.SelfSigned(t, "target-identity").Files(t)
 	server, ca := identityServer(t, func(w http.ResponseWriter, _ *http.Request, presented string) {
 		_, _ = io.WriteString(w, `[{"target":"`+presented+`","datapoints":[[1,1700000000]]}]`)
 	}, targetCert)

@@ -12,6 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"google.golang.org/grpc/codes"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
@@ -22,7 +23,7 @@ import (
 func watchCollector(t *testing.T, most int) *model.Collector {
 	t.Helper()
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) {
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) {
 		r.RPC, r.Message, r.StreamMessages = grpctest.Service+"/Watch", `{"queue": "orders"}`, most
 	})
 	return validGRPC(t, c)
@@ -108,7 +109,7 @@ func TestAGRPCServerStreamsFailures(t *testing.T) {
 func TestGRPCStreamMessagesIsChecked(t *testing.T) {
 	set := grpctest.WriteProtoset(t, filepath.Join(t.TempDir(), "queue.pb"), false)
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) { r.Descriptors, r.ProtosetFile = "protoset", set })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.Descriptors, r.ProtosetFile = "protoset", set })
 	for _, tc := range []struct {
 		rpc      string
 		most     int
@@ -122,10 +123,10 @@ func TestGRPCStreamMessagesIsChecked(t *testing.T) {
 		{grpctest.Service + "/Watch", -1, "request.stream_messages is -1"},
 	} {
 		c := c
-		editGRPC(&c, func(r *GRPCConfig) { r.RPC, r.StreamMessages = tc.rpc, tc.most })
+		testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.RPC, r.StreamMessages = tc.rpc, tc.most })
 		wantRefused(t, c, tc.fragment)
 	}
-	editGRPC(&c, func(r *GRPCConfig) { r.RPC, r.StreamMessages = grpctest.Service+"/Watch", 1000 })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.RPC, r.StreamMessages = grpctest.Service+"/Watch", 1000 })
 	validGRPC(t, c)
 	// The built-in health service's Watch, which sends the status at once
 	// and then each change.
@@ -145,7 +146,7 @@ func TestGRPCStreamMessagesIsChecked(t *testing.T) {
 func TestAReflectedServerStreamingMethodNeedsStreamMessages(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Watch: countingWatch(1, false)})
 	c := grpcCollector()
-	editGRPC(&c, func(r *GRPCConfig) { r.RPC = grpctest.Service + "/Watch" })
+	testutil.EditCollectorOwn(&c, func(r *GRPCConfig) { r.RPC = grpctest.Service + "/Watch" })
 	if _, err := fetch.FetchCollector(context.Background(), server.Addr, validGRPC(t, c), fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "set request.stream_messages") {
 		t.Errorf("Watch without stream_messages: %v", err)
 	}
