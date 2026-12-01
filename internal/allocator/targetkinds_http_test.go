@@ -4,7 +4,6 @@ package allocator
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -70,20 +69,6 @@ func TestTheStatusPageTellsStaticAndProbeTargetsApart(t *testing.T) {
 	}
 	requireIn(t, ask(h, "/?member=r1", "").Body.String(), `<h2><b class="swatch seg-static"></b>Static targets owned`, `<h2><b class="swatch seg-probe"></b>Probe targets routed`)
 	requireIn(t, ask(h, "/?job=websites", "").Body.String(), `<h2><b class="swatch seg-probe"></b>Probe targets <span class="count">4</span></h2>`)
-}
-
-// entryViewOf is the JSON of a discovered_targets entry's view.
-func entryViewOf(t *testing.T, h http.Handler, query string) EntryView {
-	t.Helper()
-	rec := ask(h, StatusPath+"?"+query, "")
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("%s?%s answered %d: %s", StatusPath, query, rec.Code, rec.Body)
-	}
-	var v EntryView
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
-		t.Fatal(err)
-	}
-	return v
 }
 
 // A discovered_targets entry has a view of its own, as a probe job has:

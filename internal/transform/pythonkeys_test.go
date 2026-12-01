@@ -271,14 +271,7 @@ func TestMetricsWhoseLabelNamesAreLongerThanTheLimitAreRefusedUnwritten(t *testi
 	c := workerCollector("keys", longKeyMetrics)
 	c.Limits.MaxOutputBytes = longStringsLimit
 	c.Limits.MaxScriptMemory = 256 << 20
-	run := func(shape string, size int) (*model.MetricSet, error) {
-		t.Helper()
-		body := shape + "\n" + strconv.Itoa(size)
-		r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(body), Headers: http.Header{}}
-		ctx, cancel := context.WithTimeout(context.Background(), sharedTime)
-		defer cancel()
-		return executePython(ctx, "python3", c.Transform.Script, &decode.Decoded{Kind: "text", Data: body, Raw: r.Body}, r, c)
-	}
+	run := func(shape string, size int) (*model.MetricSet, error) { return runWorkerAsked(t, c, shape, size) }
 	want := "python transform failed: " + fmt.Sprintf(tooLong, "metrics")
 	shapes := []string{"a label name of every metric", "a label name of every metric, one of them NaN", "a label name of every metric, beside lists nested too deep", "a key of the script's own in every metric", "one dict of labels in every metric"}
 	size := alloctest.UnlessRaced(5000, 500)

@@ -59,18 +59,33 @@ func jobAllocator(t *testing.T) *Allocator {
 	return a
 }
 
-// jobViewOf is the probe job view the JSON gives for query.
-func jobViewOf(t *testing.T, h http.Handler, query string) JobView {
+// statusViewOf is the view, of a member (MemberView), a probe job
+// (JobView) or a discovered_targets entry (EntryView), that the status's
+// JSON gives for query, asked with header.
+func statusViewOf[V any](t *testing.T, h http.Handler, query, header string) V {
 	t.Helper()
-	rec := ask(h, StatusPath+"?"+query, "")
+	rec := ask(h, StatusPath+"?"+query, header)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("%s?%s answered %d: %s", StatusPath, query, rec.Code, rec.Body)
 	}
-	var v JobView
+	var v V
 	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
 	return v
+}
+
+// jobViewOf is the probe job view the JSON gives for query.
+func jobViewOf(t *testing.T, h http.Handler, query string) JobView {
+	t.Helper()
+	return statusViewOf[JobView](t, h, query, "")
+}
+
+// entryViewOf is the discovered_targets entry's view the JSON gives for
+// query.
+func entryViewOf(t *testing.T, h http.Handler, query string) EntryView {
+	t.Helper()
+	return statusViewOf[EntryView](t, h, query, "")
 }
 
 // The status's spread has a row of each probe job: its collector, its

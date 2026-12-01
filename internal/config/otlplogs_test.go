@@ -39,31 +39,13 @@ func TestOTLPLogsSettingsAreCheckedAndFilledIn(t *testing.T) {
 	if got := cfg.OTLP.Logs; got.Endpoint != "http://logs.invalid/ingest" || got.Level != "warn" || got.Interval != model.Duration(time.Second) || got.MaxPendingRecords != 7 {
 		t.Errorf("otlp.logs as written is kept as %+v", got)
 	}
-	for name, test := range map[string]struct {
-		change func(*model.OTLPConfig)
-		want   string
-	}{
+	checkOTLPSignalRefusals(t, "otlp.logs", func(o *model.OTLPConfig) { o.Logs.Enabled = true }, map[string]otlpRefusal{
 		"no endpoint beside one without /v1/metrics": {func(o *model.OTLPConfig) { o.Endpoint = "http://collector.invalid/ingest" }, "otlp.logs.endpoint is required when otlp.endpoint does not end in /v1/metrics"},
 		"an endpoint that is no URL":                 {func(o *model.OTLPConfig) { o.Logs.Endpoint = "collector:4318" }, "otlp.logs.endpoint must be an http or https URL"},
 		"a level that is none":                       {func(o *model.OTLPConfig) { o.Logs.Level = "verbose" }, `otlp.logs.level "verbose" is not a level; use debug, info, warn or error`},
 		"an interval under a second":                 {func(o *model.OTLPConfig) { o.Logs.Interval = model.Duration(500 * time.Millisecond) }, "otlp.logs.interval 500ms is under the least, 1s"},
 		"a negative bound":                           {func(o *model.OTLPConfig) { o.Logs.MaxPendingRecords = -1 }, "otlp.logs.max_pending_records must not be negative"},
-	} {
-		cfg := otlpSettings(func(o *model.OTLPConfig) { o.Logs.Enabled = true; test.change(o) })
-		if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), test.want) {
-			t.Errorf("%s: error %v, want %q", name, err, test.want)
-		}
-		// Switched off, either block keeps its settings unchecked.
-		cfg = otlpSettings(func(o *model.OTLPConfig) { test.change(o) })
-		if err := Validate(cfg); err != nil && !strings.Contains(name, "without /v1/metrics") {
-			t.Errorf("%s, with otlp.logs switched off: %v", name, err)
-		}
-		cfg = otlpSettings(func(o *model.OTLPConfig) { o.Logs.Enabled = true; test.change(o) })
-		cfg.OTLP.Enabled = false
-		if err := Validate(cfg); err != nil {
-			t.Errorf("%s, with otlp switched off: %v", name, err)
-		}
-	}
+	})
 }
 
 // A logs block that sets anything says whether it is on, as the otlp block
@@ -99,10 +81,7 @@ func TestOTLPTracesSettingsAreCheckedAndFilledIn(t *testing.T) {
 	if got := cfg.OTLP.Traces; got.Endpoint != "http://traces.invalid/ingest" || got.Threshold != model.Duration(time.Millisecond) || !got.Errors || got.Interval != model.Duration(time.Second) || got.MaxPendingSpans != 7 || !got.ParentBased || got.SampleRatio != 1 || got.MaxPerSecond != 3 {
 		t.Errorf("otlp.traces as written is kept as %+v", got)
 	}
-	for name, test := range map[string]struct {
-		change func(*model.OTLPConfig)
-		want   string
-	}{
+	checkOTLPSignalRefusals(t, "otlp.traces", func(o *model.OTLPConfig) { o.Traces.Enabled = true }, map[string]otlpRefusal{
 		"no endpoint beside one without /v1/metrics": {func(o *model.OTLPConfig) { o.Endpoint = "http://collector.invalid/ingest" }, "otlp.traces.endpoint is required when otlp.endpoint does not end in /v1/metrics"},
 		"an endpoint that is no URL":                 {func(o *model.OTLPConfig) { o.Traces.Endpoint = "collector:4318" }, "otlp.traces.endpoint must be an http or https URL"},
 		"a threshold under a millisecond":            {func(o *model.OTLPConfig) { o.Traces.Threshold = model.Duration(500 * time.Microsecond) }, "otlp.traces.threshold 500µs is under the least, 1ms"},
@@ -113,22 +92,7 @@ func TestOTLPTracesSettingsAreCheckedAndFilledIn(t *testing.T) {
 		"a negative ratio":                           {func(o *model.OTLPConfig) { o.Traces.SampleRatio = -0.25 }, "otlp.traces.sample_ratio -0.25 is not between 0 and 1"},
 		"a ratio that is no number":                  {func(o *model.OTLPConfig) { o.Traces.SampleRatio = math.NaN() }, "otlp.traces.sample_ratio NaN is not between 0 and 1"},
 		"a negative rate":                            {func(o *model.OTLPConfig) { o.Traces.MaxPerSecond = -1 }, "otlp.traces.max_per_second must not be negative"},
-	} {
-		cfg := otlpSettings(func(o *model.OTLPConfig) { o.Traces.Enabled = true; test.change(o) })
-		if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), test.want) {
-			t.Errorf("%s: error %v, want %q", name, err, test.want)
-		}
-		// Switched off, either block keeps its settings unchecked.
-		cfg = otlpSettings(func(o *model.OTLPConfig) { test.change(o) })
-		if err := Validate(cfg); err != nil && !strings.Contains(name, "without /v1/metrics") {
-			t.Errorf("%s, with otlp.traces switched off: %v", name, err)
-		}
-		cfg = otlpSettings(func(o *model.OTLPConfig) { o.Traces.Enabled = true; test.change(o) })
-		cfg.OTLP.Enabled = false
-		if err := Validate(cfg); err != nil {
-			t.Errorf("%s, with otlp switched off: %v", name, err)
-		}
-	}
+	})
 }
 
 // A traces block that sets anything says whether it is on, as the otlp
@@ -137,5 +101,36 @@ func TestOTLPTracesBlockMustSayEnabled(t *testing.T) {
 	path := testutil.WriteFile(t, "config.yaml", "otlp:\n  enabled: true\n  endpoint: http://collector.invalid:4318/v1/metrics\n  traces:\n    threshold: 1s\n"+testutil.MinimalConfig)
 	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "otlp.traces sets threshold but not enabled") {
 		t.Fatalf("a traces block without enabled: %v", err)
+	}
+}
+
+// otlpRefusal is a change to the OTLP settings that the check of a
+// signal's block refuses, and what the error says.
+type otlpRefusal struct {
+	change func(*model.OTLPConfig)
+	want   string
+}
+
+// checkOTLPSignalRefusals checks that each change of refusals is refused
+// with its error while the block (otlp.logs, otlp.traces) is switched on by
+// enable and otlp too, and that either block switched off keeps the
+// settings unchecked. A case whose name says "without /v1/metrics" changes
+// the metrics' own endpoint, and need not load with the block off.
+func checkOTLPSignalRefusals(t *testing.T, block string, enable func(*model.OTLPConfig), refusals map[string]otlpRefusal) {
+	t.Helper()
+	for name, test := range refusals {
+		cfg := otlpSettings(func(o *model.OTLPConfig) { enable(o); test.change(o) })
+		if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: error %v, want %q", name, err, test.want)
+		}
+		cfg = otlpSettings(func(o *model.OTLPConfig) { test.change(o) })
+		if err := Validate(cfg); err != nil && !strings.Contains(name, "without /v1/metrics") {
+			t.Errorf("%s, with %s switched off: %v", name, block, err)
+		}
+		cfg = otlpSettings(func(o *model.OTLPConfig) { enable(o); test.change(o) })
+		cfg.OTLP.Enabled = false
+		if err := Validate(cfg); err != nil {
+			t.Errorf("%s, with otlp switched off: %v", name, err)
+		}
 	}
 }
