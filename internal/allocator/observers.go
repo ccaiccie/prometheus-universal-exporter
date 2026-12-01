@@ -286,15 +286,8 @@ func (in *Inputs) readInputRules(staticObservers, probeObservers *yaml.Node, sta
 	if r.static != nil {
 		names = append(names, r.static.Names()...)
 	}
-	for i, a := range names {
-		for j, b := range names {
-			switch {
-			case i != j && a == b:
-				return fmt.Errorf("%s entry %q is defined twice; give each entry and rule its own name", config.DiscoveredTargetsKey, a)
-			case i != j && strings.HasPrefix(b, a+"_"):
-				return fmt.Errorf("%s entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", config.DiscoveredTargetsKey, b, a)
-			}
-		}
+	if err := discovery.CheckEntryNames(names); err != nil {
+		return err
 	}
 	in.rules = r
 	return nil
@@ -354,8 +347,6 @@ func (in *Inputs) checkProbeRuleTarget(m *discovery.Made, job *ProbeJob) error {
 // probe targets file's.
 type ruleOutcomes struct {
 	rules []*discovery.RuleOutcome
-	// probe says which of rules are probe jobs.
-	probe map[string]bool
 	// endpoints counts each observer's endpoints, by type.
 	endpoints map[string]map[string]int
 }
@@ -420,7 +411,7 @@ func (in *Inputs) expandRules(out *Inputs, found map[string][]discovered, checke
 	}
 	endpoints := in.ruleEndpoints(found)
 	claimed := map[string]bool{}
-	outcomes := &ruleOutcomes{probe: map[string]bool{}, endpoints: map[string]map[string]int{}}
+	outcomes := &ruleOutcomes{endpoints: map[string]map[string]int{}}
 	for o, list := range endpoints {
 		outcomes.endpoints[o] = map[string]int{}
 		for _, e := range list {
@@ -438,7 +429,6 @@ func (in *Inputs) expandRules(out *Inputs, found map[string][]discovered, checke
 		host := in.probeHost(out)
 		ev := in.rules.probe.Evaluate(endpoints, host, claimed)
 		for _, r := range ev.Rules {
-			outcomes.probe[r.Name] = true
 			addProbeRuleTargets(host.jobs[r.Name], r)
 		}
 		outcomes.rules = append(outcomes.rules, ev.Rules...)
@@ -531,43 +521,16 @@ func cloneIndex(m map[string]int) map[string]int {
 	return out
 }
 
-// RuleStatus is a discovery rule as the status shows it: its file (static
-// or probe), its observers, the endpoints it matched, the targets it made,
-// those it matched and made none of by reason, and its failures over every
-// expansion, with the last one's text.
-type RuleStatus struct {
-	Name      string         `json:"name"`
-	File      string         `json:"file"`
-	Observers []string       `json:"observers"`
-	Matched   int            `json:"matched"`
-	Targets   int            `json:"targets"`
-	Skipped   map[string]int `json:"skipped,omitempty"`
-	Errors    uint64         `json:"errors"`
-	LastError string         `json:"last_error,omitempty"`
-}
-
 // rulesStatus are the rules of the inputs in force.
-func (a *Allocator) rulesStatus() []RuleStatus {
+func (a *Allocator) rulesStatus() []discovery.RuleStatus {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.inputs == nil || a.inputs.outcomes == nil {
 		return nil
 	}
-	var out []RuleStatus
+	var out []discovery.RuleStatus
 	for _, r := range a.inputs.outcomes.rules {
-		st := RuleStatus{Name: r.Name, File: "static", Observers: r.Observers, Matched: r.Matched, Targets: len(r.Made), Errors: a.ruleErrors[r.Name], LastError: r.LastError}
-		if a.inputs.outcomes.probe[r.Name] {
-			st.File = "probe"
-		}
-		for reason, n := range r.Skipped {
-			if n > 0 {
-				if st.Skipped == nil {
-					st.Skipped = map[string]int{}
-				}
-				st.Skipped[reason] = n
-			}
-		}
-		out = append(out, st)
+		out = append(out, discovery.StatusOf(r, a.ruleErrors[r.Name]))
 	}
 	return out
 }
@@ -682,22 +645,24 @@ func (a *Allocator) writeRuleMetricsLocked(b *strings.Builder, family func(name,
 			fmt.Fprintf(b, "pue_allocator_observer_endpoints{observer=\"%s\",type=\"%s\"} %d\n", escape(o), typ, in.outcomes.endpoints[o][typ])
 		}
 	}
-	family("pue_allocator_rule_endpoints_matched", "gauge", "Endpoints each discovery rule matched at the last expansion.")
-	for _, r := range in.outcomes.rules {
-		fmt.Fprintf(b, "pue_allocator_rule_endpoints_matched{rule=\"%s\"} %d\n", escape(r.Name), r.Matched)
-	}
-	family("pue_allocator_rule_targets", "gauge", "Targets each discovery rule made at the last expansion.")
-	for _, r := range in.outcomes.rules {
-		fmt.Fprintf(b, "pue_allocator_rule_targets{rule=\"%s\"} %d\n", escape(r.Name), len(r.Made))
-	}
-	family("pue_allocator_rule_endpoints_skipped", "gauge", "Endpoints each discovery rule matched but made no target of at the last expansion, by reason: unfilled, refused, over_bound, name_clash or exclusive.")
-	for _, r := range in.outcomes.rules {
-		for _, reason := range discovery.SkipReasons {
-			fmt.Fprintf(b, "pue_allocator_rule_endpoints_skipped{reason=\"%s\",rule=\"%s\"} %d\n", reason, escape(r.Name), r.Skipped[reason])
+	writeRuleFamilies(b, family, "pue_allocator_", discovery.RuleFamilies(in.outcomes.rules, a.ruleErrors))
+}
+
+// writeRuleFamilies writes the rules' families, each name after prefix.
+func writeRuleFamilies(b *strings.Builder, family func(name, kind, help string), prefix string, families []discovery.MetricFamily) {
+	for _, f := range families {
+		family(prefix+f.Name, f.Kind, f.Help)
+		for _, sample := range f.Samples {
+			b.WriteString(prefix)
+			b.WriteString(f.Name)
+			b.WriteString("{")
+			for i := 0; i+1 < len(sample.Labels); i += 2 {
+				if i > 0 {
+					b.WriteString(",")
+				}
+				fmt.Fprintf(b, "%s=\"%s\"", sample.Labels[i], escape(sample.Labels[i+1]))
+			}
+			fmt.Fprintf(b, "} %d\n", uint64(sample.Value))
 		}
-	}
-	family("pue_allocator_rule_errors_total", "counter", "Endpoints each discovery rule's when or from_annotations failed on, over every expansion.")
-	for _, r := range in.outcomes.rules {
-		fmt.Fprintf(b, "pue_allocator_rule_errors_total{rule=\"%s\"} %d\n", escape(r.Name), a.ruleErrors[r.Name])
 	}
 }

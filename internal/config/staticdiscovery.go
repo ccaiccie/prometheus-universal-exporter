@@ -158,27 +158,17 @@ func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node) ([]model.Discover
 		return nil, fmt.Errorf("%s must be a list of entries, each a static target with discovery", DiscoveredTargetsKey)
 	}
 	var out []model.DiscoveredEntry
-	seen := map[string]bool{}
+	var names []string
 	for i, node := range list.Content {
 		e, err := readDiscoveredEntry(node, head)
 		if err != nil {
 			return nil, fmt.Errorf("%s entry %d: %w", DiscoveredTargetsKey, i, err)
 		}
-		if seen[e.Name] {
-			return nil, fmt.Errorf("%s entry %q is defined twice; give each entry its own name", DiscoveredTargetsKey, e.Name)
-		}
-		seen[e.Name] = true
 		out = append(out, *e)
+		names = append(names, e.Name)
 	}
-	// A target is named <entry>_<address>, so were one entry's name another's
-	// followed by _, the two could name a target alike, and which got the
-	// name would turn on what else discovery found.
-	for _, a := range out {
-		for _, b := range out {
-			if a.Name != b.Name && strings.HasPrefix(b.Name, a.Name+"_") {
-				return nil, fmt.Errorf("%s entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", DiscoveredTargetsKey, b.Name, a.Name)
-			}
-		}
+	if err := discovery.CheckEntryNames(names); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

@@ -172,7 +172,8 @@ func parseProbeFile(path string, raw []byte) (*ProbeFile, error) {
 	return f, nil
 }
 
-// readProbeJob decodes a job strictly. A job with observers is a rule: its
+// readProbeJob decodes a job strictly. A job with a rule's key
+// (discovery.IsRule) is a rule: its
 // rule's keys are left to the rule, and its from_annotations collectors are
 // kept for routing.
 func readProbeJob(node *yaml.Node) (ProbeJob, bool, error) {
@@ -180,12 +181,10 @@ func readProbeJob(node *yaml.Node) (ProbeJob, bool, error) {
 	own := node
 	if node.Kind == yaml.MappingNode {
 		own = &yaml.Node{Kind: yaml.MappingNode, Tag: node.Tag, Line: node.Line, Column: node.Column}
+		job.rule = discovery.IsRule(node)
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			key, value := node.Content[i], node.Content[i+1]
-			switch key.Value {
-			case "observers":
-				job.rule = true
-			case "from_annotations":
+			if key.Value == "from_annotations" {
 				var a struct {
 					Collectors []string `yaml:"collectors"`
 				}

@@ -433,8 +433,9 @@ it strictly, and MUST list at least one target or one discovery source; the
 values schema MUST declare exactly those keys, and of each discovery source
 exactly the allocator's (`name`, `labels`, `max_targets` and one of
 `file_sd`, `http_sd`, `kubernetes` and `dns_sd`, each with its own keys). A
-probe job with `observers` is a discovery rule (SPECIFICATION-EXPORTER.md
-§ 42.14f): it MUST take the rule's keys too (`observers`, `match`, `when`,
+probe job with any of `observers`, `match`, `when` and `from_annotations` is
+a discovery rule (SPECIFICATION-EXPORTER.md § 42.14f), which MUST have
+`observers`: it MUST take the rule's keys too (`observers`, `match`, `when`,
 `from_annotations`, `labels_from_endpoint`, `exclusive`, `max_targets` and
 `weight_template`), MUST have a `collector` unless it has
 `from_annotations`, and MUST NOT have `targets`, `discovery` or

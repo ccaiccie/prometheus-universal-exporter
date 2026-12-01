@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -28,10 +29,29 @@ func RulesNotBuilt(what string) error {
 	return fmt.Errorf("%s needs the discovery rules, which this build leaves out: build with the %s tag (make build DISCOVERY_RULES=1, or the image built with --build-arg DISCOVERY_RULES=1)", what, RulesTag)
 }
 
-// The keys that make a discovered_targets entry or a probe job a rule.
-const (
-	ObserversKey = "observers"
-)
+// ObserversKey is the key of the observers a rule reads, and of a file's
+// observers.
+const ObserversKey = "observers"
+
+// RuleKeys are the keys that make a discovered_targets entry or a probe job
+// a rule: one with any of them is read as a rule, so a build without the
+// rules names the tag that has them, and one with the rules says what the
+// rule lacks.
+var RuleKeys = []string{ObserversKey, "match", "when", "from_annotations"}
+
+// IsRule says a discovered_targets entry or a probe job, a mapping, is a
+// rule: it has one of RuleKeys.
+func IsRule(entry *yaml.Node) bool {
+	if entry.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(entry.Content); i += 2 {
+		if slices.Contains(RuleKeys, entry.Content[i].Value) {
+			return true
+		}
+	}
+	return false
+}
 
 // DefaultObserverRefresh is how often an observer that sets no
 // refresh_interval is asked, so that a new endpoint makes its target within
@@ -144,6 +164,8 @@ type Host interface {
 // RuleOutcome is what one rule made of the endpoints.
 type RuleOutcome struct {
 	Name string
+	// File is the rule's file: FileStatic or FileProbe.
+	File string
 	// Observers are the observers the rule reads.
 	Observers []string
 	// Matched counts the endpoints it matched; Made are the targets it
@@ -156,6 +178,21 @@ type RuleOutcome struct {
 	Skipped   map[string]int
 	Errors    uint64
 	LastError string
+}
+
+// The files a rule is of: a static target file's discovered_targets entry,
+// or a probe targets file's job.
+const (
+	FileStatic = "static"
+	FileProbe  = "probe"
+)
+
+// FileOf is the file of rules read as probe jobs or not.
+func FileOf(probe bool) string {
+	if probe {
+		return FileProbe
+	}
+	return FileStatic
 }
 
 // Evaluation is what a rule set made of the endpoints, rule by rule in file

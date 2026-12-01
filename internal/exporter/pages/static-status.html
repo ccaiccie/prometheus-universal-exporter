@@ -295,7 +295,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <thead><tr><th>Rule</th><th>Observers</th><th>Matched</th><th>Targets</th><th>Skipped</th><th>Errors</th></tr></thead>
 <tbody>
 {{- range .Rules}}
-<tr><td>{{.Name}}</td><td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}{{$o}}{{end}}</td><td>{{.Matched}}</td><td>{{len .Targets}}</td><td>{{range $reason, $n := .Skipped}}{{$reason}} {{$n}} {{end}}</td><td>{{.Errors}}{{if .LastError}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
+<tr><td>{{.Name}}</td><td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}{{$o}}{{end}}</td><td>{{.Matched}}</td><td>{{.Targets}}</td><td>{{range $reason, $n := .Skipped}}{{$reason}} {{$n}} {{end}}</td><td>{{.Errors}}{{if .LastError}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
 {{- end}}
 </tbody>
 </table>

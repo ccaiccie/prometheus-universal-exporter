@@ -793,9 +793,10 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["name"],
-            "if": {"required": ["observers"]},
+            "if": {"anyOf": [{"required": ["observers"]}, {"required": ["match"]}, {"required": ["when"]}, {"required": ["from_annotations"]}]},
             "then": {
-              "description": "A discovery rule, which an image built with the discovery_rules tag reads: exactly one of match, when and from_annotations, a collector unless from_annotations names it, and neither targets nor discovery. See docs/DISCOVERY-RULES.md.",
+              "description": "A discovery rule, which an image built with the discovery_rules tag reads: observers, exactly one of match, when and from_annotations, a collector unless from_annotations names it, and neither targets nor discovery. See docs/DISCOVERY-RULES.md.",
+              "required": ["observers"],
               "oneOf": [{"required": ["match"]}, {"required": ["when"]}, {"required": ["from_annotations"]}],
               "allOf": [{"if": {"not": {"required": ["from_annotations"]}}, "then": {"required": ["collector"]}}],
               "properties": {"targets": false, "discovery": false, "weight_label": false}
@@ -809,7 +810,7 @@
               "properties": {
                 "target_template": {"pattern": "\\{\\{address\\}\\}"},
                 "shard_key": {"enum": ["", "target", "address"]},
-                "match": false, "when": false, "from_annotations": false, "labels_from_endpoint": false, "exclusive": false, "max_targets": false, "weight_template": false
+                "labels_from_endpoint": false, "exclusive": false, "max_targets": false, "weight_template": false
               }
             },
             "properties": {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
@@ -326,7 +327,7 @@ type staticStatusPage struct {
 	// Observers and Rules are the discovery rules of the static target
 	// file, in a build that has them (docs/DISCOVERY-RULES.md).
 	Observers []config.ObserverStatus `json:"observers,omitempty"`
-	Rules     []config.RuleStatus     `json:"rules,omitempty"`
+	Rules     []discovery.RuleStatus  `json:"rules,omitempty"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page

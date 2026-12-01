@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 )
 
 // The status of an allocator instance is for people who have no Prometheus
@@ -38,7 +40,7 @@ type Status struct {
 	// Rules are the discovery rules of the input files, the static target
 	// file's and then the probe targets file's, each with what it made at
 	// the last expansion; none without them (observers.go).
-	Rules []RuleStatus `json:"rules,omitempty"`
+	Rules []discovery.RuleStatus `json:"rules,omitempty"`
 }
 
 // InstanceStatus is the instance answering.
@@ -737,7 +739,7 @@ func (a *Allocator) jobSpreadLocked(j *ProbeJob) (JobSpread, map[string]string, 
 
 // sourcesOfJobs puts each probe job's discovery sources of sources in its
 // spread.
-func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus, rules []RuleStatus) {
+func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus, rules []discovery.RuleStatus) {
 	if sp == nil {
 		return
 	}
@@ -780,9 +782,9 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus, rules []RuleStatus)
 			// a rule of it makes.
 			for _, r := range rules {
 				if slices.Contains(r.Observers, s.Owner) {
-					if r.File == "probe" && !slices.Contains(sp.ProbeSources, name) {
+					if r.File == discovery.FileProbe && !slices.Contains(sp.ProbeSources, name) {
 						sp.ProbeSources = append(sp.ProbeSources, name)
-					} else if r.File != "probe" && !slices.Contains(sp.StaticSources, name) {
+					} else if r.File != discovery.FileProbe && !slices.Contains(sp.StaticSources, name) {
 						sp.StaticSources = append(sp.StaticSources, name)
 					}
 				}

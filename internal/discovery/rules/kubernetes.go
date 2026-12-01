@@ -3,19 +3,13 @@ package rules
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
-	"net/url"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A kubernetes observer lists, and never watches, the objects of its role
@@ -150,38 +144,9 @@ const serviceNameLabel = "kubernetes.io/service-name"
 // for the whole listing, every page of every namespace. The endpoints are
 // sorted by key; more than q.Limit fail the listing.
 func (Engine) ListKubernetes(ctx context.Context, q discovery.KubernetesQuery) ([]discovery.Endpoint, error) {
-	ctx, cancel := context.WithTimeout(ctx, q.Timeout)
-	defer cancel()
 	res, ok := resources[q.Role]
 	if !ok {
 		return nil, fmt.Errorf("no kubernetes role %q", q.Role)
-	}
-	server, err := kubeapi.InClusterServer()
-	if err != nil {
-		return nil, fmt.Errorf("%w: the allocator does not run in a Kubernetes pod, so it cannot reach the API server", err)
-	}
-	token, err := kubeapi.ReadToken(filepath.Join(q.ServiceAccountDir, kubeapi.TokenFile))
-	if err != nil {
-		return nil, fmt.Errorf("the service account token: %w", err)
-	}
-	paths := []string{res.group + "/" + res.name}
-	if res.namespaced && !q.AllNamespaces {
-		namespaces := q.Namespaces
-		if len(namespaces) == 0 {
-			own, err := kubeapi.OwnNamespace(q.ServiceAccountDir)
-			if err != nil {
-				return nil, fmt.Errorf("the allocator's own namespace cannot be read from %s; list kubernetes.namespaces", filepath.Join(q.ServiceAccountDir, kubeapi.NamespaceFile))
-			}
-			namespaces = []string{own}
-		}
-		paths = paths[:0]
-		for _, ns := range namespaces {
-			paths = append(paths, res.group+"/namespaces/"+url.PathEscape(ns)+"/"+res.name)
-		}
-	}
-	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: model.TLSConfig{CAFile: filepath.Join(q.ServiceAccountDir, kubeapi.CAFile)}}, false, q.Timeout)
-	if err != nil {
-		return nil, fmt.Errorf("the cluster's CA: %w", err)
 	}
 	if q.MaxPageBytes <= 0 {
 		q.MaxPageBytes = defaultMaxPageBytes
@@ -200,34 +165,26 @@ func (Engine) ListKubernetes(ctx context.Context, q discovery.KubernetesQuery) (
 		}
 		return nil
 	}
-	for _, path := range paths {
-		listing := kubeapi.Listing{
-			Client: client, Server: server, Path: path, Token: token, What: res.what, LabelSelector: q.LabelSelector,
-			PageSize: q.PageSize, MaxPageBytes: int64(q.MaxPageBytes),
-			Smaller: func(size int) {
-				if q.Smaller != nil {
-					q.Smaller(path, size)
-				}
-			},
-		}
-		err := listing.List(ctx, func(raw []byte) (string, error) {
-			next, endpoints, err := decodePage(q, raw)
-			if err != nil {
-				return "", fmt.Errorf("listing %s at %s: %w", res.what, server+path, err)
-			}
-			for _, e := range endpoints {
-				if err := add(e); err != nil {
-					return "", err
-				}
-			}
-			return next, nil
-		})
+	listing := discovery.InClusterListing{
+		ServiceAccountDir: q.ServiceAccountDir,
+		Group:             res.group, Resource: res.name, What: res.what, Namespaced: res.namespaced,
+		Namespaces: q.Namespaces, AllNamespaces: q.AllNamespaces, LabelSelector: q.LabelSelector,
+		Timeout: q.Timeout, PageSize: q.PageSize, MaxPageBytes: int64(q.MaxPageBytes), Smaller: q.Smaller,
+	}
+	err := listing.List(ctx, func(where string, raw []byte) (string, error) {
+		next, endpoints, err := decodePage(q, raw)
 		if err != nil {
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return nil, fmt.Errorf("listing the %s took longer than the timeout, %s: %w", res.what, q.Timeout, err)
-			}
-			return nil, err
+			return "", fmt.Errorf("listing %s at %s: %w", res.what, where, err)
 		}
+		for _, e := range endpoints {
+			if err := add(e); err != nil {
+				return "", err
+			}
+		}
+		return next, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	slices.SortFunc(out, func(a, b discovery.Endpoint) int { return strings.Compare(a.Key, b.Key) })
 	return out, nil

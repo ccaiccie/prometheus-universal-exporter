@@ -37,19 +37,6 @@ type fileRules struct {
 	samples []model.StaticTarget
 }
 
-// isRule says a discovered_targets entry is a rule: it names observers.
-func isRule(entry *yaml.Node) bool {
-	if entry.Kind != yaml.MappingNode {
-		return false
-	}
-	for i := 0; i+1 < len(entry.Content); i += 2 {
-		if entry.Content[i].Value == discovery.ObserversKey {
-			return true
-		}
-	}
-	return false
-}
-
 // SplitRules takes the rules out of a discovered_targets list: the inline
 // entries are left, nil when there are none.
 func SplitRules(list *yaml.Node) (inline *yaml.Node, rules []*yaml.Node) {
@@ -58,7 +45,7 @@ func SplitRules(list *yaml.Node) (inline *yaml.Node, rules []*yaml.Node) {
 	}
 	kept := &yaml.Node{Kind: yaml.SequenceNode, Tag: list.Tag, Line: list.Line, Column: list.Column}
 	for _, entry := range list.Content {
-		if isRule(entry) {
+		if discovery.IsRule(entry) {
 			rules = append(rules, entry)
 		} else {
 			kept.Content = append(kept.Content, entry)
@@ -151,7 +138,7 @@ func readFileRules(observers *yaml.Node, rules []*yaml.Node, head []*yaml.Node, 
 		return nil, nil, discovery.RulesNotBuilt(what)
 	}
 	if observers == nil {
-		return nil, nil, fmt.Errorf("%s entries name observers, but the file has no %s", DiscoveredTargetsKey, ObserversKey)
+		return nil, nil, fmt.Errorf("%s has rules, which read the endpoints of observers, but the file has no %s", DiscoveredTargetsKey, ObserversKey)
 	}
 	list, err := readObservers(observers)
 	if err != nil {
@@ -185,16 +172,8 @@ func readFileRules(observers *yaml.Node, rules []*yaml.Node, head []*yaml.Node, 
 			return nil, nil, fmt.Errorf("observer %q is named by no rule; remove it, or name it in a rule's observers", o.Name)
 		}
 	}
-	names := append(slices.Clone(inline), fr.set.Names()...)
-	for i, a := range names {
-		for j, b := range names {
-			switch {
-			case i != j && a == b:
-				return nil, nil, fmt.Errorf("%s entry %q is defined twice; give each entry and rule its own name", DiscoveredTargetsKey, a)
-			case i != j && strings.HasPrefix(b, a+"_"):
-				return nil, nil, fmt.Errorf("%s entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", DiscoveredTargetsKey, b, a)
-			}
-		}
+	if err := discovery.CheckEntryNames(append(slices.Clone(inline), fr.set.Names()...)); err != nil {
+		return nil, nil, err
 	}
 	return list, fr, nil
 }
@@ -356,15 +335,11 @@ func (m *Manager) noteRules(ev *ruleEvaluation) {
 	}
 }
 
-// RuleHelp is the help of the rules' families.
-var RuleHelp = map[string]string{
+// ObserverHelp is the help of the observers' families.
+var ObserverHelp = map[string]string{
 	"http_exporter_observer_endpoints":                      "Endpoints each observer of the static target file last found, by type.",
 	"http_exporter_observer_refreshes_total":                "Asks of each observer of the static target file, by result: success or failure.",
 	"http_exporter_observer_last_success_timestamp_seconds": "Unix time each observer of the static target file last answered; 0 for one that never has.",
-	"http_exporter_rule_endpoints_matched":                  "Endpoints each discovery rule of the static target file matched at its last evaluation.",
-	"http_exporter_rule_targets":                            "Targets each discovery rule of the static target file made at its last evaluation.",
-	"http_exporter_rule_endpoints_skipped":                  "Endpoints each discovery rule matched but made no target of at its last evaluation, by reason: unfilled, refused, over_bound, name_clash or exclusive.",
-	"http_exporter_rule_errors_total":                       "Endpoints each discovery rule's when or from_annotations failed on, over every evaluation.",
 }
 
 // ruleMetricsLocked renders the observers' and the rules' families, one
@@ -375,7 +350,7 @@ func (m *Manager) ruleMetricsLocked() []model.Metric {
 		for i := 0; i+1 < len(labels); i += 2 {
 			l[labels[i]] = labels[i+1]
 		}
-		return model.Metric{Name: name, Help: RuleHelp[name], Type: kind, Value: value, Labels: l}
+		return model.Metric{Name: name, Help: ObserverHelp[name], Type: kind, Value: value, Labels: l}
 	}
 	var observers []*discoverySourceState
 	for _, s := range m.discovery.sources {
@@ -411,16 +386,20 @@ func (m *Manager) ruleMetricsLocked() []model.Metric {
 	if m.discovery.rules == nil {
 		return out
 	}
-	var matched, targets, skipped, errs []model.Metric
-	for _, r := range m.discovery.rules.evaluation.Rules {
-		matched = append(matched, metric("http_exporter_rule_endpoints_matched", model.GaugeMetricType, float64(r.Matched), "rule", r.Name))
-		targets = append(targets, metric("http_exporter_rule_targets", model.GaugeMetricType, float64(len(r.Made)), "rule", r.Name))
-		for _, reason := range discovery.SkipReasons {
-			skipped = append(skipped, metric("http_exporter_rule_endpoints_skipped", model.GaugeMetricType, float64(r.Skipped[reason]), "rule", r.Name, "reason", reason))
+	for _, f := range discovery.RuleFamilies(m.discovery.rules.evaluation.Rules, m.discovery.ruleErrors) {
+		kind := model.GaugeMetricType
+		if f.Kind == "counter" {
+			kind = model.CounterMetricType
 		}
-		errs = append(errs, metric("http_exporter_rule_errors_total", model.CounterMetricType, float64(m.discovery.ruleErrors[r.Name]), "rule", r.Name))
+		for _, sample := range f.Samples {
+			l := map[string]string{}
+			for i := 0; i+1 < len(sample.Labels); i += 2 {
+				l[sample.Labels[i]] = sample.Labels[i+1]
+			}
+			out = append(out, model.Metric{Name: "http_exporter_" + f.Name, Help: f.Help, Type: kind, Value: sample.Value, Labels: l})
+		}
 	}
-	return append(append(append(append(out, matched...), targets...), skipped...), errs...)
+	return out
 }
 
 // ObserverStatus is an observer as the status page shows it.
@@ -433,21 +412,9 @@ type ObserverStatus struct {
 	LastError   string `json:"last_error,omitempty"`
 }
 
-// RuleStatus is a rule as the status page shows it: what it read, matched
-// and made at its last evaluation, and what it left out, by reason.
-type RuleStatus struct {
-	Name      string         `json:"name"`
-	Observers []string       `json:"observers"`
-	Matched   int            `json:"matched"`
-	Targets   []string       `json:"targets"`
-	Skipped   map[string]int `json:"skipped,omitempty"`
-	Errors    uint64         `json:"errors"`
-	LastError string         `json:"last_error,omitempty"`
-}
-
 // RulesStatus is the observers and rules of the static target file in
 // force, for the status page.
-func (m *Manager) RulesStatus() ([]ObserverStatus, []RuleStatus) {
+func (m *Manager) RulesStatus() ([]ObserverStatus, []discovery.RuleStatus) {
 	m.discovery.mu.Lock()
 	defer m.discovery.mu.Unlock()
 	var observers []ObserverStatus
@@ -462,7 +429,7 @@ func (m *Manager) RulesStatus() ([]ObserverStatus, []RuleStatus) {
 		observers = append(observers, o)
 	}
 	slices.SortFunc(observers, func(a, b ObserverStatus) int { return strings.Compare(a.Name, b.Name) })
-	var rules []RuleStatus
+	var rules []discovery.RuleStatus
 	if f := m.StaticTargetFile(); f != nil && m.discovery.rules == nil {
 		fr, _ := f.Rules.(*fileRules)
 		if fr == nil {
@@ -470,21 +437,12 @@ func (m *Manager) RulesStatus() ([]ObserverStatus, []RuleStatus) {
 		}
 		// Not yet evaluated: the rules of the file in force, of nothing.
 		for _, name := range fr.set.Names() {
-			rules = append(rules, RuleStatus{Name: name, Targets: []string{}})
+			rules = append(rules, discovery.RuleStatus{Name: name, File: discovery.FileStatic})
 		}
 	}
 	if m.discovery.rules != nil {
 		for _, r := range m.discovery.rules.evaluation.Rules {
-			st := RuleStatus{Name: r.Name, Observers: r.Observers, Matched: r.Matched, Targets: []string{}, Skipped: map[string]int{}, Errors: m.discovery.ruleErrors[r.Name], LastError: r.LastError}
-			for _, made := range r.Made {
-				st.Targets = append(st.Targets, made.Name)
-			}
-			for reason, n := range r.Skipped {
-				if n > 0 {
-					st.Skipped[reason] = n
-				}
-			}
-			rules = append(rules, st)
+			rules = append(rules, discovery.StatusOf(r, m.discovery.ruleErrors[r.Name]))
 		}
 	}
 	return observers, rules

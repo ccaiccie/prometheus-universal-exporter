@@ -136,3 +136,21 @@ func FuzzDiscoveredNamesAreInjective(f *testing.F) {
 		}
 	})
 }
+
+func TestCheckEntryNames(t *testing.T) {
+	for _, c := range []struct {
+		names []string
+		err   string
+	}{
+		{[]string{"web", "db", "web2"}, ""},
+		{nil, ""},
+		{[]string{"web", "db", "web"}, `entry "web" is defined twice`},
+		{[]string{"web_a", "web"}, `entry "web_a" begins with entry "web"'s name and _`},
+		{[]string{"web", "web_a"}, `entry "web_a" begins with entry "web"'s name and _`},
+	} {
+		err := CheckEntryNames(c.names)
+		if c.err == "" && err != nil || c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("%v: got %v, want %q", c.names, err, c.err)
+		}
+	}
+}

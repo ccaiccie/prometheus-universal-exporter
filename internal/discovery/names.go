@@ -81,3 +81,22 @@ func HashedAddress(address string) string {
 	sum := sha256.Sum256([]byte(address))
 	return readable + "_X" + hex.EncodeToString(sum[:8])
 }
+
+// CheckEntryNames refuses discovered_targets entries and rules, by name,
+// one named twice or one named as another followed by _. A target is named
+// <entry>_<key>, so were one entry's name another's followed by _, the two
+// could name a target alike, and which got the name would turn on what else
+// discovery found.
+func CheckEntryNames(names []string) error {
+	for i, a := range names {
+		for j, b := range names {
+			switch {
+			case i != j && a == b:
+				return fmt.Errorf("discovered_targets entry %q is defined twice; give each entry and rule its own name", a)
+			case i != j && strings.HasPrefix(b, a+"_"):
+				return fmt.Errorf("discovered_targets entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", b, a)
+			}
+		}
+	}
+	return nil
+}

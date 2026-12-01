@@ -1656,7 +1656,7 @@ true
        the discovery_rules tag reads (docs/DISCOVERY-RULES.md): its targets
        are those its rule makes, and from_annotations may name each one's
        collector. */ -}}
-{{- $rule := hasKey $job "observers" -}}
+{{- $rule := or (hasKey $job "observers") (hasKey $job "match") (hasKey $job "when") (hasKey $job "from_annotations") -}}
 {{- if and (not (get $job "collector")) (not (and $rule (hasKey $job "from_annotations"))) -}}
 {{- fail (printf "allocator.probeJobs entry %s names no collector; every probe of it would be answered 400" $name) -}}
 {{- end -}}

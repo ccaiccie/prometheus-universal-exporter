@@ -81,7 +81,7 @@ func TestTheExporterEvaluatesItsRules(t *testing.T) {
 		t.Errorf("an observer is counted as an entry's source:\n%s", text)
 	}
 	observers, rules := p.manager.RulesStatus()
-	if len(observers) != 1 || observers[0].Endpoints != 2 || len(rules) != 1 || rules[0].Matched != 1 || rules[0].Targets[0] != "node_node_2Da_test_3A9100" {
+	if len(observers) != 1 || observers[0].Endpoints != 2 || len(rules) != 1 || rules[0].Matched != 1 || rules[0].Targets != 1 || rules[0].File != "static" {
 		t.Errorf("status %+v %+v", observers, rules)
 	}
 	lines, ok := p.manager.ExplainRule("node", "node-b.test:8080")

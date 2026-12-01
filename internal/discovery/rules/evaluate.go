@@ -77,7 +77,7 @@ func (s *ruleSet) Explain(endpoints map[string][]discovery.Endpoint, host discov
 func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool, t *tracer) *discovery.Evaluation {
 	out := &discovery.Evaluation{}
 	for _, r := range s.rules {
-		o := &discovery.RuleOutcome{Name: r.name, Observers: r.observers, Skipped: map[string]int{}}
+		o := &discovery.RuleOutcome{Name: r.name, File: discovery.FileOf(s.opts.Probe), Observers: r.observers, Skipped: map[string]int{}}
 		out.Rules = append(out.Rules, o)
 		names := map[string]bool{}
 		var mine []string

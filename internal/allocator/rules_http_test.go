@@ -280,6 +280,8 @@ func TestRulesAreCheckedAtLoad(t *testing.T) {
 		{strings.Replace(ruleStatic, "      files: [nodes.yaml]\n", "      files: [nodes.yaml]\n    max_targets: 3\n", 1), "", "max_targets"},
 		{"interval: 30s\ndiscovered_targets:\n  - name: node\n    observers: [cmdb]\n    match: {type: group}\n    collector: demo\n", "", "no observer"},
 		{ruleStatic, strings.Replace(ruleProbes, "    collector: demo\n", "", 1), "collector is required"},
+		{ruleStatic, strings.Replace(ruleProbes, "    observers: [cmdb]\n", "", 1), "observers must list"},
+		{strings.Replace(ruleStatic, "    observers: [cmdb]\n", "", 1), "", "observers must list"},
 		{ruleStatic, strings.Replace(ruleProbes, "    collector: demo\n", "    collector: demo\n    targets: [https://a.example]\n", 1), "discovery rule, whose targets"},
 	} {
 		p := writeInputs(t, testConfig, c.static, c.probes)

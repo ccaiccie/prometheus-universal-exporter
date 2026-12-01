@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -103,7 +104,7 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 		view.Rule = true
 		if in.outcomes != nil {
 			for _, r := range in.outcomes.rules {
-				if r.Name == entry && !in.outcomes.probe[r.Name] {
+				if r.Name == entry && r.File == discovery.FileStatic {
 					observers = r.Observers
 				}
 			}

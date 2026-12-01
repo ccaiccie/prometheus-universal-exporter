@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -148,9 +149,9 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	}
 	// A discovery rule's sources are its observers.
 	var observers []string
-	if out := a.inputs.outcomes; out != nil && out.probe[job] {
+	if out := a.inputs.outcomes; out != nil {
 		for _, r := range out.rules {
-			if r.Name == job {
+			if r.Name == job && r.File == discovery.FileProbe {
 				observers = r.Observers
 			}
 		}

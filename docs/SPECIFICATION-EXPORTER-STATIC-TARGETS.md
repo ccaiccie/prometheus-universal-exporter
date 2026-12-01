@@ -1599,7 +1599,8 @@ The discovery rules MUST be built in only under the `discovery_rules` build
 tag (`sh tools/request-type-tags.sh '' '' '' discovery_rules`,
 `make build DISCOVERY_RULES=1`, the Dockerfile's `DISCOVERY_RULES`). A
 build without it MUST refuse `observers` and a `discovered_targets` entry
-or probe job with `observers`, naming the tag; an inline
+or probe job with any of `observers`, `match`, `when` and
+`from_annotations`, naming the tag; an inline
 `discovered_targets` entry MUST be read as ever.
 
 **Observers.** `observers` MUST be a top-level list of the static target
@@ -1621,8 +1622,10 @@ not empty, and an IPv6 host MUST be in brackets in `address`. A pod's key
 MUST hold its UID. An observer's endpoints MUST be sorted by key, and one
 not ready MUST be left out without `include_not_ready`.
 
-**Rules.** A `discovered_targets` entry or a probe job with `observers` MUST
-be a rule, with exactly one of `match`, `when` and `from_annotations`.
+**Rules.** A `discovered_targets` entry or a probe job with any of
+`observers`, `match`, `when` and `from_annotations` MUST be a rule, which
+MUST have `observers` and exactly one of `match`, `when` and
+`from_annotations`.
 `match` MUST map field paths to a value, `~` and an RE2 expression anchored
 to the whole value, a list of these, or a mapping of a map's keys; an
 endpoint without a field MUST NOT match it. `when` MUST be a jq program

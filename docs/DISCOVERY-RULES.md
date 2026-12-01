@@ -40,7 +40,8 @@ go build -tags "$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" ./cmd
 ```
 
 The published image and a build without the tag refuse `observers` and a
-rule, and say which tag builds them in. The schemas in `configs/` are the
+rule, an entry or probe job with any of `observers`, `match`, `when` and
+`from_annotations`, and say which tag builds them in. The schemas in `configs/` are the
 default build's; a binary built with the tag prints schemas with the rules'
 keys (`--static-targets-file-schema`, `--probe-targets-file-schema`).
 
@@ -111,9 +112,10 @@ so its endpoints and the targets made of them are new.
 
 ## Rules
 
-A rule is a `discovered_targets` entry, or a probe job, with `observers`: the
-observers whose endpoints it reads, in the order it reads them. It has
-exactly one of `match`, `when` and `from_annotations`.
+A rule is a `discovered_targets` entry, or a probe job, with any of
+`observers`, `match`, `when` and `from_annotations`. It has `observers`: the
+observers whose endpoints it reads, in the order it reads them; and exactly
+one of `match`, `when` and `from_annotations`.
 
 `match` maps field paths to what each must be: a value; `~` and an RE2
 expression the whole value must match; or a list of these, any of which will
@@ -324,7 +326,7 @@ says, line by line, whether the rule matches the endpoint and what it makes
 of it, or why not.
 
 The exporter's [status page](STATIC-TARGETS.md#status-page) lists its
-observers and rules, and `?rule=<name>&endpoint=<key>` explains a match as
+observers, and its rules with the allocator's fields, and `?rule=<name>&endpoint=<key>` explains a match as
 the allocator's does, as JSON; with `--web.debug`, its
 [debug page](DEBUGGING.md#the-debug-page) has a form that shows the same explanation.
 
