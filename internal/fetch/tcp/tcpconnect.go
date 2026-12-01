@@ -305,7 +305,7 @@ func tcpConnect(ctx context.Context, hostPort string, cfg *tls.Config, deadline 
 	tlsConn := tls.Client(conn, cfg)
 	if err := fetch.ConnTimingOf(ctx).Handshake("tls", func() error { return tlsConn.HandshakeContext(dialCtx) }); err != nil {
 		if ctx.Err() != nil {
-			return tcpPort{}, fetch.TCPFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
+			return tcpPort{}, fetch.NetFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
 		}
 		reason := tcpClosedTLS
 		if tcpTimedOut(err) {
@@ -328,7 +328,7 @@ func tcpConnectFailed(ctx context.Context, hostPort string, err error) error {
 		return err
 	}
 	if ctx.Err() != nil {
-		return fetch.TCPFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))
+		return fetch.NetFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) && !dnsErr.IsTimeout {

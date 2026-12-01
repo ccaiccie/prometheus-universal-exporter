@@ -2,11 +2,9 @@ package allocator
 
 import (
 	"maps"
-	"net/http"
 	"net/url"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -285,23 +283,6 @@ func matcher(filter string) func(texts ...string) bool {
 	return func(texts ...string) bool {
 		return needle == "" || slices.ContainsFunc(texts, func(s string) bool { return strings.Contains(strings.ToLower(s), needle) })
 	}
-}
-
-// serveMemberView answers StatusPath?member=<id> with the member's view
-// as JSON: 400 without an id, 404 for a member the allocator does not
-// know.
-func (a *Allocator) serveMemberView(w http.ResponseWriter, r *http.Request) {
-	member := r.URL.Query().Get("member")
-	if member == "" {
-		http.Error(w, "the member parameter names a member; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
-		return
-	}
-	view, known := a.MemberView(member, r.URL.Query().Get("filter"))
-	if !known {
-		http.Error(w, "the allocator knows no member "+strconv.Quote(member), http.StatusNotFound)
-		return
-	}
-	writeStatusJSON(w, view)
 }
 
 // memberPage is what a member's view renders: the view, and whether the

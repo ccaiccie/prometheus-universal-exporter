@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +36,7 @@ import (
 // with send, and tlscert, which reads the certificate the handshake
 // presents. The file is built with either. It holds what both need of a
 // plain connection: reading the greeting and a reply, and the failure of a
-// connection the scrape's deadline ended (TCPFailure).
+// connection the scrape's deadline ended (NetFailure).
 
 // The protocols whose request for TLS the exchange speaks.
 const (
@@ -184,7 +183,7 @@ func hasPrefixFold(b []byte, prefix string) bool {
 // connection's own address, which names the client to an SMTP server. Each
 // answer is held to limit, and an error says to raise it by limitKeys, the
 // keys that set it for the type. The connection's deadline ends a server
-// that does not answer, as ctx's cancellation does (TCPFailure). A server
+// that does not answer, as ctx's cancellation does (NetFailure). A server
 // that wrote more than its yes before the handshake fails it. Those bytes
 // came in plaintext, where anyone on the path could have put them, and would
 // be read as if they had come over TLS (CVE-2011-0411 is the server's side
@@ -310,7 +309,7 @@ func (d *startTLSDialogue) expect(command string, read func(*bufio.Reader, int64
 func (d *startTLSDialogue) ask(command string, read func(*bufio.Reader, int64) ([]byte, error)) ([]byte, error) {
 	verb := startTLSVerb(command)
 	if _, err := io.WriteString(d.conn, command); err != nil {
-		return nil, TCPFailure(d.ctx, fmt.Errorf("sending %s to %s, as request.starttls %s asks: %w", verb, d.hostPort, d.protocol, err))
+		return nil, NetFailure(d.ctx, fmt.Errorf("sending %s to %s, as request.starttls %s asks: %w", verb, d.hostPort, d.protocol, err))
 	}
 	reply, err := read(d.reader, d.limit)
 	d.steps = append(d.steps, StartTLSStep{command: command, reply: reply})
@@ -324,7 +323,7 @@ func (d *startTLSDialogue) ask(command string, read func(*bufio.Reader, int64) (
 	case errors.Is(err, io.EOF):
 		return nil, model.Errorf("the server %s closed the connection before its answer to %s ended, after %d bytes: %s", d.hostPort, verb, len(reply), model.Quoted(reply))
 	}
-	return nil, TCPFailure(d.ctx, fmt.Errorf("waiting for the answer of %s to %s, which request.starttls %s sends, %d bytes read: %w", d.hostPort, verb, d.protocol, len(reply), err))
+	return nil, NetFailure(d.ctx, fmt.Errorf("waiting for the answer of %s to %s, which request.starttls %s sends, %d bytes read: %w", d.hostPort, verb, d.protocol, len(reply), err))
 }
 
 // startTLSVerb is a command as an error names it: without its line end, and
@@ -422,7 +421,7 @@ func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, li
 	case errors.Is(err, io.EOF):
 		return nil, model.Errorf("the server %s closed the connection before its greeting ended, after %d bytes: %s", hostPort, len(greeting), model.Quoted(greeting))
 	}
-	return nil, TCPFailure(ctx, fmt.Errorf("waiting for the greeting of %s, as %s expects, %d bytes read: %w", hostPort, key, len(greeting), err))
+	return nil, NetFailure(ctx, fmt.Errorf("waiting for the greeting of %s, as %s expects, %d bytes read: %w", hostPort, key, len(greeting), err))
 }
 
 // TCPShown is what a debug report shows of the bytes sent or read: quoted,
@@ -430,20 +429,4 @@ func readGreeting(ctx context.Context, reader *bufio.Reader, hostPort string, li
 // failure.
 func TCPShown(send string) string {
 	return model.CutTo(strconv.Quote(send), model.MaxFailureBytes, false)
-}
-
-// TCPFailure is the failure of a connection, a handshake, the write or a
-// read. When the scrape's deadline or cancellation ended it, the failure is
-// that deadline or cancellation, since the connection's deadline is set to
-// make it end. The connection's deadline is the scrape's, and its timer can
-// fire before the context's own. So a connection that timed out is the
-// deadline's failure, whether or not the context says so yet.
-func TCPFailure(ctx context.Context, err error) error {
-	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
-		return fmt.Errorf("%w (%w)", ctxErr, err)
-	}
-	if errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w (%w)", context.DeadlineExceeded, err)
-	}
-	return err
 }

@@ -2,6 +2,7 @@ package allocator
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"math"
 	"net/netip"
@@ -855,14 +856,8 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 		}
 		out = append(out, st)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Kind != out[j].Kind {
-			return out[i].Kind < out[j].Kind
-		}
-		if out[i].Owner != out[j].Owner {
-			return out[i].Owner < out[j].Owner
-		}
-		return out[i].Name < out[j].Name
+	slices.SortFunc(out, func(x, y SourceStatus) int {
+		return cmp.Or(cmp.Compare(x.Kind, y.Kind), cmp.Compare(x.Owner, y.Owner), cmp.Compare(x.Name, y.Name))
 	})
 	return out
 }

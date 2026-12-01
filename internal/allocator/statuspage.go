@@ -30,19 +30,37 @@ const StatusPath = "/v1/status"
 const statusDocs = "https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md"
 
 func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Has("member") {
-		a.serveMemberView(w, r)
+	query := r.URL.Query()
+	switch {
+	case query.Has("member"):
+		serveView(w, r, "member", "a member", a.MemberView, "the allocator knows no member ")
+	case query.Has("job"):
+		// A job's view as JSON keeps every label of a target.
+		jobView := func(job, filter string) (JobView, bool) { return a.JobView(job, filter, true) }
+		serveView(w, r, "job", "a probe job", jobView, "the probe targets file has no probe job ")
+	case query.Has("entry"):
+		serveView(w, r, "entry", "a discovered_targets entry", a.EntryView, "the static target file has no discovered_targets entry ")
+	default:
+		writeStatusJSON(w, a.Status())
+	}
+}
+
+// serveView answers StatusPath?<param>=<name> with the view of what the
+// name names as JSON: 400 without a name, saying what the parameter names
+// (names), and 404 for one view does not know, saying so (unknown, before
+// the name).
+func serveView[V any](w http.ResponseWriter, r *http.Request, param, names string, view func(name, filter string) (V, bool), unknown string) {
+	name := r.URL.Query().Get(param)
+	if name == "" {
+		http.Error(w, "the "+param+" parameter names "+names+"; "+StatusPath+" without it serves the whole status", http.StatusBadRequest)
 		return
 	}
-	if r.URL.Query().Has("job") {
-		a.serveJobView(w, r)
+	v, known := view(name, r.URL.Query().Get("filter"))
+	if !known {
+		http.Error(w, unknown+strconv.Quote(name), http.StatusNotFound)
 		return
 	}
-	if r.URL.Query().Has("entry") {
-		a.serveEntryView(w, r)
-		return
-	}
-	writeStatusJSON(w, a.Status())
+	writeStatusJSON(w, v)
 }
 
 // writeStatusJSON answers v as JSON, which no cache keeps.

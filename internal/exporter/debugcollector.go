@@ -2,7 +2,6 @@ package exporter
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -425,18 +424,7 @@ func shownURL(raw string) string {
 
 // debugCollectorHandler answers a configured collector as the page shows it.
 func (s *Server) debugCollectorHandler(w http.ResponseWriter, r *http.Request) {
-	answer := func(code int, a debugCollectorAnswer) {
-		body, err := json.Marshal(a)
-		if err != nil {
-			http.Error(w, "the answer could not be written", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(code)
-		_, _ = w.Write(append(body, '\n'))
-	}
+	answer := func(code int, a debugCollectorAnswer) { writeDebugJSON(w, code, a) }
 	if !readOnly(w, r, "use GET to read a configured collector") {
 		return
 	}

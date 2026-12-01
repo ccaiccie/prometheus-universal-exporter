@@ -138,7 +138,7 @@ func tcpConverse(ctx context.Context, conn net.Conn, reader *bufio.Reader, addre
 	for i, step := range steps {
 		began := time.Now()
 		if _, err := io.WriteString(conn, step.send); err != nil {
-			return fetch.TCPFailure(ctx, fmt.Errorf("sending request.steps[%d] to %s: %w", i, address.hostPort, err))
+			return fetch.NetFailure(ctx, fmt.Errorf("sending request.steps[%d] to %s: %w", i, address.hostPort, err))
 		}
 		answer, err := tcpReadStep(ctx, reader, address, i, step.until, limit, shared+int64(len(body)))
 		if err != nil {
@@ -185,8 +185,8 @@ func tcpReadStep(ctx context.Context, reader *bufio.Reader, address tcpAddress, 
 		case errors.Is(err, io.EOF):
 			return nil, model.Errorf("the server closed the connection after %d bytes of the answer to request.steps[%d], %s, which does not match its until %q", len(answer), i, model.Quoted(answer), until)
 		case pattern != nil:
-			return nil, fetch.TCPFailure(ctx, model.Errorf("reading from %s: the answer to request.steps[%d], %d bytes, %s, did not come to match its until %q: %w", address.hostPort, i, len(answer), model.Quoted(answer), until, err))
+			return nil, fetch.NetFailure(ctx, model.Errorf("reading from %s: the answer to request.steps[%d], %d bytes, %s, did not come to match its until %q: %w", address.hostPort, i, len(answer), model.Quoted(answer), until, err))
 		}
-		return nil, fetch.TCPFailure(ctx, fmt.Errorf("reading from %s: the server kept the connection open after the last step, %d bytes read; a last step without until reads until the server closes it: %w", address.hostPort, len(answer), err))
+		return nil, fetch.NetFailure(ctx, fmt.Errorf("reading from %s: the server kept the connection open after the last step, %d bytes read; a last step without until reads until the server closes it: %w", address.hostPort, len(answer), err))
 	}
 }

@@ -196,10 +196,11 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 	return c, nil
 }
 
-// NetFailure returns the failure of a read, a write or a handshake. When the
-// scrape's deadline or cancellation ended it, that is the failure: the
-// connection's deadline is set to make it end, and its timer can fire before
-// the context's own.
+// NetFailure returns the failure of a connection, a handshake, a read or a
+// write. When the scrape's deadline or cancellation ended it, that is the
+// failure: the connection's deadline is set to make it end, and its timer
+// can fire before the context's own. So a connection that timed out is the
+// deadline's failure, whether or not the context says so yet.
 func NetFailure(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
 		return fmt.Errorf("%w (%w)", ctxErr, err)
