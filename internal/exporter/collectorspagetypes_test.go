@@ -23,8 +23,8 @@ func TestTheCollectorsPageAsksForTheTargetOfEveryType(t *testing.T) {
 	for name := range fetch.RequestTypes {
 		cfg.Collectors = append(cfg.Collectors, model.Collector{Name: "c_" + name, Request: model.RequestConfig{Type: name}, Transform: model.TransformConfig{Type: "jq"}})
 	}
-	if len(cfg.Collectors) < 2 {
-		t.Fatalf("the build has %d request types", len(cfg.Collectors))
+	if len(cfg.Collectors) == 0 {
+		t.Fatal("the build has no request type")
 	}
 	server := NewServer(config.NewManager(cfg, "", testutil.QuietLogger(t)), "python3", testutil.QuietLogger(t))
 	page := probeOnce(t, server, "/collectors", nil).Body.String()

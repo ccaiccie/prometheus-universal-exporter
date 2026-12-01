@@ -83,9 +83,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 ### Fixed
 
 - The [kubernetes](docs/KUBERNETES.md) page's example of each container's
-  ephemeral storage request is valid YAML: its `items` program is quoted,
-  where YAML read the program's `{namespace: ...}` as a mapping and refused
-  the file.
+  ephemeral storage request loads: its `items` program is quoted, where its
+  `{namespace: ...}` written bare made the file invalid YAML.
 
 - An `http` or `graphite` probe whose target holds a control character, such
   as a NUL, is answered `400` before anything is sent, as a bad parameter is.

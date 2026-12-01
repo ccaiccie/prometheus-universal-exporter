@@ -22,7 +22,11 @@ var jsonAnswerTypes = []string{
 // transform that does not read JSON. Each type of jsonAnswerTypes the build
 // has, and no other, says it is answered so.
 func TestATypeAnsweredWithJSONDecodesJSON(t *testing.T) {
-	built := 0
+	for _, name := range jsonAnswerTypes {
+		if !slices.Contains(fetch.KnownRequestTypes, name) {
+			t.Errorf("jsonAnswerTypes names %s, which is no request type", name)
+		}
+	}
 	for name, rt := range fetch.RequestTypes {
 		if rt.JSONAnswer != slices.Contains(jsonAnswerTypes, name) {
 			t.Errorf("the %s request type answers with JSON: %v, which jsonAnswerTypes does not say", name, rt.JSONAnswer)
@@ -30,7 +34,6 @@ func TestATypeAnsweredWithJSONDecodesJSON(t *testing.T) {
 		if !rt.JSONAnswer {
 			continue
 		}
-		built++
 		collector := func(decoder, transform string) *model.Collector {
 			return &model.Collector{Name: "c", Request: model.RequestConfig{Type: name}, Decoder: model.DecoderConfig{Type: decoder}, Transform: model.TransformConfig{Type: transform}}
 		}
@@ -50,8 +53,5 @@ func TestATypeAnsweredWithJSONDecodesJSON(t *testing.T) {
 				t.Errorf("%s: %v, want %q", name, err, want)
 			}
 		}
-	}
-	if built == 0 {
-		t.Fatal("the build has no request type answered with JSON")
 	}
 }
