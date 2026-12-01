@@ -192,16 +192,29 @@ func installConfig(server *Server, cfg *model.Config) {
 	server.manager = manager
 }
 
-// familyTypes are the built request types whose collectors have a family of
-// requestTypeFamilies, as their registrations give it, sorted.
-func familyTypes(family string) []string {
+// familyTypes are the built request types whose collectors have the
+// family, as their registrations give it, sorted.
+func familyTypes(t *testing.T, family string) []string {
+	t.Helper()
 	var types []string
 	for _, name := range fetch.BuiltRequestTypes() {
-		if typeHasFamily(name, family) {
+		if typeHasFamily(name, selfMetricDescriptorOf(t, family)) {
 			types = append(types, name)
 		}
 	}
 	return types
+}
+
+// selfMetricDescriptorOf is the per-collector family named name.
+func selfMetricDescriptorOf(t *testing.T, name string) selfMetricDescriptor {
+	t.Helper()
+	for _, d := range selfMetricDescriptors {
+		if d.Name == name {
+			return d
+		}
+	}
+	t.Fatalf("no per-collector family is named %s", name)
+	return selfMetricDescriptor{}
 }
 
 // builtOf are those of the types, given sorted, this build carries.

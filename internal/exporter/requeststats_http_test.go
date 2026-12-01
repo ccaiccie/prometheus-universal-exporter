@@ -91,7 +91,7 @@ func TestVerboseRepublishesEverySelfMetricPerRequest(t *testing.T) {
 	}
 	// Every family except the collector-wide cache size is republished.
 	for _, name := range verboseRequestSeriesNames() {
-		if _, typed := requestTypeFamilies[name]; typed {
+		if selfMetricDescriptorOf(t, name).Has != nil {
 			continue
 		}
 		if !strings.Contains(exposition, name+labels) {

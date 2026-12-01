@@ -75,7 +75,7 @@ func TestSelfMetricsExpositionIsWellFormed(t *testing.T) {
 		}
 	}
 	for _, d := range selfMetricDescriptors {
-		if _, typed := requestTypeFamilies[d.Name]; typed && types[d.Name] == "" {
+		if d.Has != nil && types[d.Name] == "" {
 			// Only the collectors of its request type have it.
 			continue
 		}
@@ -184,5 +184,16 @@ func TestReloadStatusCoversTheTargetFile(t *testing.T) {
 	// The configuration itself is unaffected.
 	if got := seriesValue(t, exposition, `http_exporter_config_last_reload_successful{file="config"}`); got != 1 {
 		t.Errorf("config = %v", got)
+	}
+}
+
+// Every per-collector family reads its value one way: from the counters of
+// a collector and of each request (Value), or from the collector alone
+// (Of), never both and never neither.
+func TestEverySelfMetricFamilyReadsItsValueOneWay(t *testing.T) {
+	for _, d := range selfMetricDescriptors {
+		if (d.Value == nil) == (d.Of == nil) {
+			t.Errorf("%s reads its value from the counters: %v, from the collector: %v; want one of them", d.Name, d.Value != nil, d.Of != nil)
+		}
 	}
 }
