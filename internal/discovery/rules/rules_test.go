@@ -500,3 +500,28 @@ func TestShardKeyOf(t *testing.T) {
 		}
 	}
 }
+
+// What an explanation or a rule's error shows of an endpoint withholds a
+// value whose key reads as a credential, and masks what reads as one in
+// any other value.
+func TestExplanationsWithholdCredentials(t *testing.T) {
+	set := mustRead(t, `[{name: x, observers: [pods], match: {pod.annotations.example.com/db-password: open, pod.labels.note: open}}]`, options(false))
+	endpoints := map[string][]discovery.Endpoint{"pods": {
+		{Type: TypePod, Key: "a", Observer: "pods", Fields: map[string]string{"address": "10.0.0.1"},
+			Maps: map[string]map[string]string{"pod.annotations": {"example.com/db-password": "hunter2"}, "pod.labels": {"note": "x"}}},
+		{Type: TypePod, Key: "b", Observer: "pods", Fields: map[string]string{"address": "10.0.0.2"},
+			Maps: map[string]map[string]string{"pod.annotations": {"example.com/db-password": "open"}, "pod.labels": {"note": "Bearer abcdefghijklmnop"}}},
+	}}
+	for key, secret := range map[string]string{"a": "hunter2", "b": "abcdefghijklmnop"} {
+		lines, _ := set.Explain(endpoints, host{}, map[string]bool{}, "x", key)
+		text := strings.Join(lines, "\n")
+		if strings.Contains(text, secret) || !strings.Contains(text, "does not match") {
+			t.Errorf("%s: %s", key, text)
+		}
+	}
+	failing := mustRead(t, `[{name: w, observers: [pods], when: '"token=" + .pod.labels.note | error'}]`, options(false))
+	ev := failing.Evaluate(map[string][]discovery.Endpoint{"pods": endpoints["pods"][1:]}, host{}, map[string]bool{})
+	if strings.Contains(ev.Rules[0].LastError, "abcdefghijklmnop") || ev.Rules[0].Errors != 1 {
+		t.Errorf("the error shows %q", ev.Rules[0].LastError)
+	}
+}

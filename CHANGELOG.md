@@ -41,11 +41,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   With the target allocator only the leader asks the observers and every
   instance makes the same targets; `shard_key: endpoint` keeps a pod's
   ports on one replica, and `weight_template` reads a target's weight. The
-  exporter alone takes `dns_sd` observers. The status pages list the
-  observers and rules and explain a match, and each has its self-metrics.
+  exporter alone takes `dns_sd` observers. An observer is asked every 10
+  seconds unless it says otherwise. The status pages list the observers and
+  rules, the allocator's with a view of each rule, and explain a match, as
+  the exporter's debug page does, credentials withheld; each has its
+  self-metrics.
   The published image and a build without the tag refuse them, naming the
-  tag. The chart grants a `kubernetes` observer `list` on its role's
-  objects alone.
+  tag. The chart takes probe job rules and `allocator.observers`, and grants
+  a `kubernetes` observer `list` on its role's objects alone.
 - A discovered target's name keeps `/` readable, as `_2F`, where it was
   hashed before.
 - The [status page](docs/ENDPOINTS.md#status-page)'s chained collectors say

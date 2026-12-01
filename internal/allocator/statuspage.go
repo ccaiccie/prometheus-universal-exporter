@@ -40,7 +40,7 @@ func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
 		serveView(w, r, "job", "a probe job", jobView, "the probe targets file has no probe job ")
 	case query.Has("entry"):
 		serveView(w, r, "entry", "a discovered_targets entry", a.EntryView, "the static target file has no discovered_targets entry ")
-	case query.Has("rule"):
+	case query.Has("rule") && query.Has("endpoint"):
 		endpoint := query.Get("endpoint")
 		explain := func(rule, _ string) (RuleExplanation, bool) { return a.ExplainRule(rule, endpoint) }
 		if endpoint == "" {
@@ -48,6 +48,13 @@ func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		serveView(w, r, "rule", "a discovery rule", explain, "the input files have no discovery rule ")
+	case query.Has("rule"):
+		// A rule of the static target file's view, as an entry's is.
+		ruleView := func(rule, filter string) (EntryView, bool) {
+			view, known := a.EntryView(rule, filter)
+			return view, known && (view.Rule || view.Partial)
+		}
+		serveView(w, r, "rule", "a discovery rule of the static target file", ruleView, "the static target file has no discovery rule ")
 	default:
 		writeStatusJSON(w, a.Status())
 	}
@@ -141,20 +148,28 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 				SourceLabelsBox: len(view.Sources) > 0, SourceLabels: sourceLabels}
 		}
 		page, content = jobPageTemplate, jobContentTemplate
-	case query.Has("entry"):
-		entry := query.Get("entry")
+	case query.Has("entry") || query.Has("rule"):
+		param := "entry"
+		if !query.Has("entry") {
+			param = "rule"
+		}
+		entry := query.Get(param)
 		if entry == "" {
-			http.Error(w, "the entry parameter names a discovered_targets entry; / without it is the whole status", http.StatusBadRequest)
+			http.Error(w, "the "+param+" parameter names a discovered_targets entry or rule; / without it is the whole status", http.StatusBadRequest)
 			return
 		}
 		// An entry the static target file does not have is a page that
 		// says so, answered 200, as a gone job's is. The JSON answers 404.
 		view, known := a.EntryView(entry, query.Get("filter"))
+		if param == "rule" && !view.Rule && !view.Partial {
+			known = false
+		}
+		view.Rule = view.Rule || param == "rule"
 		frame.Entry = entryPageOf(view, known)
 		frame.Content = frame.Entry
-		frame.JSON += "?" + url.Values{"entry": {entry}}.Encode()
+		frame.JSON += "?" + url.Values{param: {entry}}.Encode()
 		if !view.Partial {
-			frame.Filter = &filterForm{Param: "entry", Value: entry, Text: view.Filter, Hidden: !known, Limit: view.Limit}
+			frame.Filter = &filterForm{Param: param, Value: entry, Text: view.Filter, Hidden: !known, Limit: view.Limit}
 		}
 		page, content = entryPageTemplate, entryContentTemplate
 	default:

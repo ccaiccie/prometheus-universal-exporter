@@ -456,7 +456,7 @@ func (a *Allocator) Status() Status {
 		for i := range s.Sources {
 			s.Sources[i].WeightFallbacks = fallbacks[s.Sources[i].Kind+"/"+s.Sources[i].Owner+"/"+s.Sources[i].Name]
 		}
-		sourcesOfJobs(s.Spread, s.Sources)
+		sourcesOfJobs(s.Spread, s.Sources, s.Rules)
 	}
 	return s
 }
@@ -737,13 +737,24 @@ func (a *Allocator) jobSpreadLocked(j *ProbeJob) (JobSpread, map[string]string, 
 
 // sourcesOfJobs puts each probe job's discovery sources of sources in its
 // spread.
-func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
+func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus, rules []RuleStatus) {
 	if sp == nil {
 		return
 	}
+	// A rule's sources are its observers, of the job or the entry it is.
+	observersOf := map[string][]string{}
+	for _, r := range rules {
+		observersOf[r.File+"/"+r.Name] = r.Observers
+	}
+	feeds := func(kind, owner string, s SourceStatus) bool {
+		if s.Kind == observerKind {
+			return slices.Contains(observersOf[kind+"/"+owner], s.Owner)
+		}
+		return s.Kind == kind && s.Owner == owner
+	}
 	for i := range sp.Jobs {
 		for _, s := range sources {
-			if s.Kind == "probe" && s.Owner == sp.Jobs[i].Job {
+			if feeds("probe", sp.Jobs[i].Job, s) {
 				sp.Jobs[i].Sources = append(sp.Jobs[i].Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 			}
 		}
@@ -752,7 +763,7 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 	// of each kind of target, for the page's summary.
 	for i := range sp.Static {
 		for _, s := range sources {
-			if s.Kind == "static" && sp.Static[i].Entry != "" && s.Owner == sp.Static[i].Entry {
+			if sp.Static[i].Entry != "" && feeds("static", sp.Static[i].Entry, s) {
 				sp.Static[i].Sources = append(sp.Static[i].Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 			}
 		}
@@ -763,9 +774,22 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 		if name == "" {
 			name = "an unnamed " + s.Type
 		}
-		if s.Kind == "probe" {
+		switch s.Kind {
+		case observerKind:
+			// An observer is named in the summary of each kind of target
+			// a rule of it makes.
+			for _, r := range rules {
+				if slices.Contains(r.Observers, s.Owner) {
+					if r.File == "probe" && !slices.Contains(sp.ProbeSources, name) {
+						sp.ProbeSources = append(sp.ProbeSources, name)
+					} else if r.File != "probe" && !slices.Contains(sp.StaticSources, name) {
+						sp.StaticSources = append(sp.StaticSources, name)
+					}
+				}
+			}
+		case "probe":
 			sp.ProbeSources = append(sp.ProbeSources, name)
-		} else {
+		default:
 			sp.StaticSources = append(sp.StaticSources, name)
 		}
 	}
@@ -784,6 +808,9 @@ func (a *Allocator) staticSpreadLocked() []StaticSpread {
 	order := []string{""}
 	for _, e := range in.entries {
 		order = append(order, e.name)
+	}
+	if in.rules != nil && in.rules.static != nil {
+		order = append(order, in.rules.static.Names()...)
 	}
 	groups := map[string]*StaticSpread{}
 	counts := map[string]map[string]int{}

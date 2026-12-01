@@ -124,4 +124,10 @@ func TestTheExporterChecksItsRules(t *testing.T) {
 	if err != nil || f.Rules == nil || len(f.Observers) != 1 {
 		t.Fatalf("%v %+v", err, f)
 	}
+	// An observer that sets no refresh_interval is asked every 10s, so a
+	// new endpoint makes its target within it.
+	f, err = LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", strings.Replace(base, "      refresh_interval: 1s\n", "", 1)))
+	if err != nil || time.Duration(f.Observers[0].DNSSD.RefreshInterval) != 10*time.Second {
+		t.Errorf("%v: asked every %s", err, time.Duration(f.Observers[0].DNSSD.RefreshInterval))
+	}
 }

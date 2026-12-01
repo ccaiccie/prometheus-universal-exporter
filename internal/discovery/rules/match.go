@@ -142,7 +142,7 @@ func (m *matcher) matches(e *discovery.Endpoint) (ok bool, why string) {
 			return false, "it has no " + c.path
 		}
 		if !slices.ContainsFunc(c.values, func(t valueTest) bool { return t.takes(v) }) {
-			return false, fmt.Sprintf("its %s is %q", c.path, v)
+			return false, fmt.Sprintf("its %s is %q", c.path, shownValue(e, c.path, v))
 		}
 	}
 	return true, ""

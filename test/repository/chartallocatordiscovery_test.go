@@ -360,3 +360,46 @@ func TestChartGrantsTheAllocatorTheRolesItsObserversList(t *testing.T) {
 		t.Errorf("the allocator runs as %s", account)
 	}
 }
+
+// allocator.observers are rendered in the probe targets file beside the
+// probe jobs, whose discovery rules name them, and a kubernetes one is
+// granted its role's objects; observers without probe jobs are refused.
+func TestChartRendersProbeJobRulesAndTheirObservers(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	const name = "test-prometheus-universal-exporter-allocator"
+	values := valuesFile(t, `allocator:
+  enabled: true
+  observers:
+    - name: pods
+      kubernetes: {role: pod, namespaces: [shop]}
+  probeJobs:
+    - name: annotated
+      observers: [pods]
+      from_annotations: {prefix: prometheus.io/, collectors: [example]}
+    - name: health
+      observers: [pods]
+      match: {type: port, port_name: http}
+      collector: example
+      target_template: "http://{{endpoint.address}}/health"
+      shard_key: endpoint
+`)
+	docs := manifests(t, helm, "-f", values)
+	probeTargets := text(path(manifest(t, docs, "ConfigMap/"+name+"-probe-targets"), "data", "probe-targets.yaml"))
+	for _, want := range []string{"observers:", "role: pod", "from_annotations:", "target_template: http://{{endpoint.address}}/health", "shard_key: endpoint"} {
+		if !strings.Contains(probeTargets, want) {
+			t.Errorf("the probe targets file lacks %q:\n%s", want, probeTargets)
+		}
+	}
+	if got, want := allocatorRBAC(t, helm, "-f", values), []string{"Role/shop/" + name, "RoleBinding/shop/" + name, "ServiceAccount/" + name}; !slices.Equal(got, want) {
+		t.Errorf("rendered %v, want %v", got, want)
+	}
+	for values, want := range map[string]string{
+		"allocator:\n  enabled: true\n  observers: [{name: pods, kubernetes: {role: pod}}]\n":                                           "allocator.observers is set without allocator.probeJobs",
+		"allocator:\n  enabled: true\n  probeJobs: [{name: a, observers: [p], match: {type: pod}, collector: example, targets: [x]}]\n": "targets",
+	} {
+		if out, ok := helmTemplate(t, helm, chartDir, "-f", valuesFile(t, values)); ok || !strings.Contains(out, want) {
+			t.Errorf("rendered with %q: %s", values, out)
+		}
+	}
+}

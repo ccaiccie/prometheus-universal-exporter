@@ -1028,6 +1028,21 @@ allocator:
   #           labels:
   #             namespace: __meta_kubernetes_namespace
   probeJobs: []
+  # Observers of the probe targets file, rendered under observers beside
+  # probe_jobs, which a probe job with observers in place of targets reads:
+  # a discovery rule, which an image built with the discovery_rules tag
+  # alone takes (docs/DISCOVERY-RULES.md). Each has a name and one of
+  # kubernetes (with a role: pod, endpointslice, service or node), dns_sd,
+  # file_sd and http_sd. A kubernetes observer is granted list on its role's
+  # objects as a kubernetes source is (rbac below). Needs probeJobs.
+  #   observers:
+  #     - name: pods
+  #       kubernetes: {role: pod, namespaces: [shop]}
+  #   probeJobs:
+  #     - name: annotated
+  #       observers: [pods]
+  #       from_annotations: {prefix: prometheus.io/, collectors: [example]}
+  observers: []
   # A kubernetes discovery source, in probeJobs or in the
   # discovered_targets of staticTargets.data, runs the allocator as a
   # ServiceAccount <fullname>-allocator of its own, with its token mounted.

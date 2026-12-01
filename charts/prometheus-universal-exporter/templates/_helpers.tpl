@@ -1324,13 +1324,14 @@ true
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- /* The observers of the static target file, which an image built with
-       the discovery_rules tag reads (docs/DISCOVERY-RULES.md), are sources
-       too. */ -}}
-{{- $observers := get $static "observers" -}}
+{{- /* The observers of the static target file and of allocator.observers,
+       which an image built with the discovery_rules tag reads
+       (docs/DISCOVERY-RULES.md), are sources too. */ -}}
+{{- range $observers := list (get $static "observers") $allocator.observers -}}
 {{- if kindIs "slice" $observers -}}
 {{- range $observer := $observers -}}
 {{- if kindIs "map" $observer -}}{{- $sources = append $sources $observer -}}{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- toJson (dict "sources" $sources) -}}
@@ -1651,19 +1652,28 @@ true
 {{- fail (printf "allocator.probeJobs entries #%v and #%d are both named %q; each job renders a ScrapeConfig <fullname>-<name>, so names must be unique" (get $seen $name) $index $name) -}}
 {{- end -}}
 {{- $_ := set $seen $name $index -}}
-{{- if not (get $job "collector") -}}
+{{- /* A job with observers is a discovery rule, which an image built with
+       the discovery_rules tag reads (docs/DISCOVERY-RULES.md): its targets
+       are those its rule makes, and from_annotations may name each one's
+       collector. */ -}}
+{{- $rule := hasKey $job "observers" -}}
+{{- if and (not (get $job "collector")) (not (and $rule (hasKey $job "from_annotations"))) -}}
 {{- fail (printf "allocator.probeJobs entry %s names no collector; every probe of it would be answered 400" $name) -}}
 {{- end -}}
 {{- /* The allocator decodes the file strictly and refuses a job without
        targets, so either would stop it at start. */ -}}
 {{- range $key, $_ := $job -}}
-{{- if not (has $key (list "name" "collector" "targets" "params" "labels" "shard_key" "discovery" "target_template" "weight" "weight_label")) -}}
-{{- fail (printf "allocator.probeJobs entry %s has the key %s, which the allocator refuses; a probe job takes name, collector, targets, params, labels, shard_key, discovery, target_template, weight and weight_label" $name $key) -}}
+{{- if not (or (has $key (list "name" "collector" "targets" "params" "labels" "shard_key" "discovery" "target_template" "weight" "weight_label")) (and $rule (has $key (list "observers" "match" "when" "from_annotations" "labels_from_endpoint" "exclusive" "max_targets" "weight_template")))) -}}
+{{- fail (printf "allocator.probeJobs entry %s has the key %s, which the allocator refuses; a probe job takes name, collector, targets, params, labels, shard_key, discovery, target_template, weight and weight_label, and one with observers, a discovery rule, observers, match, when, from_annotations, labels_from_endpoint, exclusive, max_targets and weight_template" $name $key) -}}
 {{- end -}}
 {{- end -}}
 {{- $targets := get $job "targets" -}}
 {{- $discovery := get $job "discovery" -}}
-{{- if and (or (not (kindIs "slice" $targets)) (not $targets)) (or (not (kindIs "slice" $discovery)) (not $discovery)) -}}
+{{- if $rule -}}
+{{- if or $targets $discovery (get $job "weight_label") -}}
+{{- fail (printf "allocator.probeJobs entry %s has observers, so it is a discovery rule, whose targets are those the rule makes; write targets, discovery and weight_label in a job of their own" $name) -}}
+{{- end -}}
+{{- else if and (or (not (kindIs "slice" $targets)) (not $targets)) (or (not (kindIs "slice" $discovery)) (not $discovery)) -}}
 {{- fail (printf "allocator.probeJobs entry %s lists no targets and no discovery; the allocator refuses a probe job without either, so give it a target or a discovery source" $name) -}}
 {{- end -}}
 {{- end -}}

@@ -51,8 +51,11 @@ targets file. Each observer has a `name`, which the rules name it by, and
 exactly one of `kubernetes`, `dns_sd`, `file_sd` and `http_sd`, with the keys
 of a [discovery source](ALLOCATOR.md#sources) of that kind. `max_endpoints`
 bounds an answer, as `max_targets` bounds a source's; `--discovery.max-targets`
-is its default. An observer's name is unique across both files, and an
-observer that no rule names is refused.
+is its default. An observer that sets no `refresh_interval` is asked every
+10 seconds, unless `--discovery.refresh-interval` sets the default of every
+source, so a new endpoint makes its target within 10 seconds. An observer's
+name is unique across both files, and an observer that no rule names is
+refused.
 
 A `kubernetes` observer takes `role`:
 
@@ -72,8 +75,11 @@ node that is not ready is left out unless `include_not_ready` is true.
 
 Each role needs `list` on its objects: pods, EndpointSlices or Services in
 the namespaces it lists, and nodes, which are of no namespace, through a
-ClusterRole. The chart grants each role its observers use, and no other
-([On Kubernetes](ALLOCATOR.md#on-kubernetes)).
+ClusterRole. The chart grants each role its observers use, and no other:
+the observers of `allocator.staticTargets.data`, and `allocator.observers`,
+rendered in the probe targets file beside the probe jobs, whose rules
+`allocator.probeJobs` may hold
+([chart README](../charts/prometheus-universal-exporter/README.md#target-allocator)).
 
 ## Endpoints
 
@@ -303,15 +309,27 @@ discovered_targets:
 
 ## Status and explanations
 
-The allocator's `/v1/status` lists the rules under `rules`, each with its
-file, its observers, the endpoints it matched, the targets it made, those it
-skipped by reason, and its errors; its observers are among `sources`, of kind
-`observer`. `GET /v1/status?rule=<name>&endpoint=<key>` says, line by line,
-whether the rule matches the endpoint and what it makes of it, or why not.
+The allocator's status page and `/v1/status` list the rules under `rules`,
+each with its file, its observers, the endpoints it matched, the targets it
+made, those it skipped by reason, and its errors; its observers are among the
+discovery sources, of kind `observer`, and one whose endpoints a follower
+kept over a snapshot of another format says so. A rule of the static target
+file links its view, `/?rule=<name>` (`/v1/status?rule=<name>` as JSON): its
+targets, the member that owns each, how they spread, and its observers, as an
+entry's view shows an entry's ([A discovered_targets entry's targets](ALLOCATOR.md#a-discovered_targets-entrys-targets));
+a probe job rule links its job's view. `GET /v1/status?rule=<name>&endpoint=<key>`
+says, line by line, whether the rule matches the endpoint and what it makes
+of it, or why not.
 
 The exporter's [status page](STATIC-TARGETS.md#status-page) lists its
 observers and rules, and `?rule=<name>&endpoint=<key>` explains a match as
-the allocator's does.
+the allocator's does, as JSON; with `--web.debug`, its
+[debug page](DEBUGGING.md#the-debug-page) has a form that shows the same explanation.
+
+What an explanation or a rule's error shows of an endpoint withholds the
+value of a map key whose name reads as a credential, such as
+`pod.annotations.example.com/db-password`, and masks what reads as a
+credential in any other value, as the exporter masks them elsewhere.
 
 ## Metrics
 

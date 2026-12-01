@@ -8,10 +8,11 @@ import (
 	"testing"
 )
 
-// The status page lists the static target file's observers and rules, in
-// its JSON too, and ?rule=&endpoint= explains a rule's match as text.
-func TestTheStatusPageListsAndExplainsTheRules(t *testing.T) {
-	server := staticServerFromFiles(t, t.TempDir(), `collectors:
+// rulesServer is an exporter whose static target file has a dns_sd observer
+// and a rule of it.
+func rulesServer(t *testing.T) *Server {
+	t.Helper()
+	return staticServerFromFiles(t, t.TempDir(), `collectors:
   - name: text
     request: {type: http}
     transform: {type: regex}
@@ -27,6 +28,12 @@ discovered_targets:
     collector: text
     target_template: "http://{{endpoint.address}}"
 `)
+}
+
+// The status page lists the static target file's observers and rules, in
+// its JSON too, and ?rule=&endpoint= explains a rule's match as JSON.
+func TestTheStatusPageListsAndExplainsTheRules(t *testing.T) {
+	server := rulesServer(t)
 	page := statusJSON(t, server, "/static-targets/status")
 	if len(page.Observers) != 1 || page.Observers[0].Name != "nodes" || page.Observers[0].Answered || len(page.Rules) != 1 || page.Rules[0].Name != "node" {
 		t.Fatalf("observers %+v, rules %+v", page.Observers, page.Rules)
@@ -41,4 +48,14 @@ discovered_targets:
 			t.Errorf("%s: %d, want %d", query, got, code)
 		}
 	}
+}
+
+// The debug page offers the rules, and explains the match a form asks for;
+// a page without rules has no such form.
+func TestTheDebugPageExplainsARule(t *testing.T) {
+	server := rulesServer(t)
+	server.SetDebug(DebugFull)
+	requireContains(t, getPage(t, server, "/debug"), `id="rules-panel"`, `<option>node</option>`)
+	requireContains(t, getPage(t, server, "/debug?rule=node&endpoint=a.test:1"), `id="rule-explanation"`, "none of the rule&#39;s observers has an endpoint of the key")
+	requireContains(t, getPage(t, server, "/debug?rule=nope&endpoint=a.test:1"), `id="rule-unknown"`)
 }

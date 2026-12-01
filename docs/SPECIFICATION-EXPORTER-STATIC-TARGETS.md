@@ -1610,7 +1610,9 @@ both files, and exactly one of `kubernetes`, `dns_sd`, `file_sd` and
 `endpointslice` (the default), `service` or `node`, and no `port`;
 `address_type` MUST be the `endpointslice` role's alone. An observer that
 no rule names MUST be refused. A `kubernetes` observer MUST list, never
-watch, with `list` on its role's objects alone.
+watch, with `list` on its role's objects alone. An observer that sets no
+`refresh_interval` MUST be asked every 10 seconds, unless
+`--discovery.refresh-interval` sets the default.
 
 **Endpoints.** An endpoint MUST have a `type`, a `key` that stays the same
 while the endpoint does, and its observer, and the fields of its type
@@ -1680,9 +1682,15 @@ placeholders. A probe job rule's targets MUST each carry its own
 `match` or `when`, refuse the other kinds of observer and
 `from_annotations`, and leave `shard_key` and `weight_template` out.
 
-**Status and metrics.** The allocator's `/v1/status` MUST list the rules,
-and `?rule=<name>&endpoint=<key>` MUST explain one; the exporter's status
-page MUST list its observers and rules, and explain one the same way. The
+**Status and metrics.** The allocator's status page and `/v1/status` MUST
+list the rules, and its observers among the sources, marking one kept over a
+snapshot of another format; `?rule=<name>` MUST be a static rule's view as an
+entry's is, and `?rule=<name>&endpoint=<key>` MUST explain one. The
+exporter's status page MUST list its observers and rules and explain one the
+same way, and its debug page MUST offer the explanation. An explanation or a
+rule's error MUST withhold the value of a map key whose name reads as a
+credential, and mask what reads as a credential in any other value.
+`http_exporter_observer_endpoints` MUST count the endpoints by their type. The
 allocator MUST serve `pue_allocator_observer_endpoints{observer,type}`,
 `pue_allocator_observer_refreshes_total{observer,result}`,
 `pue_allocator_observer_last_success_timestamp_seconds{observer}`,

@@ -81,10 +81,32 @@ func readObservers(node *yaml.Node, base string, defaultRefresh time.Duration) (
 		}
 		out = append(out, d)
 	}
+	if defaultRefresh == 0 {
+		for i := range out {
+			out[i].defaultObserverRefresh()
+		}
+	}
 	if err := checkDiscovery(out, base, defaultRefresh); err != nil {
 		return nil, fmt.Errorf("observers: %s", strings.NewReplacer("discovery source", "observer", "max_targets", "max_endpoints").Replace(err.Error()))
 	}
 	return out, nil
+}
+
+// defaultObserverRefresh gives an observer that sets no refresh_interval
+// discovery.DefaultObserverRefresh, so a new endpoint makes its target
+// within it, where a source of its kind takes its kind's default.
+func (d *DiscoveryConfig) defaultObserverRefresh() {
+	every := model.Duration(discovery.DefaultObserverRefresh)
+	switch {
+	case d.FileSD != nil && d.FileSD.RefreshInterval == 0:
+		d.FileSD.RefreshInterval = every
+	case d.HTTPSD != nil && d.HTTPSD.RefreshInterval == 0:
+		d.HTTPSD.RefreshInterval = every
+	case d.Kubernetes != nil && d.Kubernetes.RefreshInterval == 0:
+		d.Kubernetes.RefreshInterval = every
+	case d.DNSSD != nil && d.DNSSD.RefreshInterval == 0:
+		d.DNSSD.RefreshInterval = every
+	}
 }
 
 // observerOf is the observer as the rules see it.
@@ -636,7 +658,7 @@ func (a *Allocator) logRuleChanges(before, now *Inputs) {
 	for _, id := range model.SortedKeys(current) {
 		if _, had := old[id]; !had {
 			rule, name, _ := strings.Cut(id, "\x00")
-			a.logger.Info("discovery rule made a target", "rule", rule, "target", name, "address", current[id])
+			a.logger.Info("discovery rule made a target", "rule", rule, "target", name, "address", fetch.RedactText(current[id]))
 		}
 	}
 	for _, id := range model.SortedKeys(old) {

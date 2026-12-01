@@ -27,6 +27,9 @@ binaryData:
   static-targets.yaml: {{ $content | b64enc | quote }}
 {{- end }}
 {{- end }}
+{{- if and .Values.allocator.observers (not .Values.allocator.probeJobs) }}
+{{- fail "allocator.observers is set without allocator.probeJobs, which renders the probe targets file the observers are written in; add the probe jobs whose rules name them, or write the observers of static target rules in allocator.staticTargets.data" }}
+{{- end }}
 {{- with .Values.allocator.probeJobs }}
 ---
 apiVersion: v1
@@ -42,6 +45,9 @@ metadata:
        text a block scalar holds unchanged. */}}
 data:
   probe-targets.yaml: |
+{{- with $.Values.allocator.observers }}
+{{ dict "observers" . | toYaml | indent 4 }}
+{{- end }}
 {{ dict "probe_jobs" . | toYaml | indent 4 }}
 {{- end }}
 {{- end }}

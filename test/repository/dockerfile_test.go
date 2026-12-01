@@ -411,9 +411,9 @@ func TestTheImagesBuildContextIsTheSourcesItBuilds(t *testing.T) {
 	}
 	tracked := strings.Split(strings.TrimRight(string(listing), "\x00"), "\x00")
 
-	// Every request type and sql driver, so the packages only some builds
-	// have are listed too.
-	tags := []string{"select_request_types"}
+	// Every request type and sql driver, and the discovery rules, so the
+	// packages only some builds have are listed too.
+	tags := []string{"select_request_types", "discovery_rules"}
 	types, _ := filepath.Glob("internal/requesttypes/*.go")
 	for _, file := range types {
 		if name := strings.TrimSuffix(filepath.Base(file), ".go"); name != "doc" {

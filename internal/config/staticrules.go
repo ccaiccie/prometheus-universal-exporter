@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -112,6 +113,10 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 		}
 		if o.DNSSD == nil {
 			return nil, fmt.Errorf("observer %q must set dns_sd, the one kind of observer the exporter asks", o.Name)
+		}
+		if o.DNSSD.RefreshInterval == 0 {
+			// So that a new endpoint makes its target within it.
+			o.DNSSD.RefreshInterval = model.Duration(discovery.DefaultObserverRefresh)
 		}
 		if err := checkDiscoverySource(&o); err != nil {
 			return nil, fmt.Errorf("observer %q: %s", o.Name, strings.Replace(err.Error(), "max_targets", "max_endpoints", 1))
@@ -327,7 +332,7 @@ func (m *Manager) noteRules(ev *ruleEvaluation) {
 		for _, made := range r.Made {
 			now[made.Name] = true
 			if _, had := old[made.Name]; !had {
-				m.logger.Info("discovery rule made a target", "rule", r.Name, "target", made.Name, "endpoint", made.Endpoint, "address", made.Target)
+				m.logger.Info("discovery rule made a target", "rule", r.Name, "target", made.Name, "endpoint", made.Endpoint, "address", fetch.RedactText(made.Target))
 			}
 		}
 	}
@@ -369,7 +374,17 @@ func (m *Manager) ruleMetricsLocked() []model.Metric {
 	var endpoints, refreshes, last []model.Metric
 	for _, s := range observers {
 		name := s.source.Name
-		endpoints = append(endpoints, metric("http_exporter_observer_endpoints", model.GaugeMetricType, float64(len(s.found)), "observer", name, "type", discovery.EndpointTypeDNS))
+		// By type, as the rules read them; an observer that has not
+		// answered counts none of its kind's type.
+		byType := map[string]int{discovery.EndpointTypeDNS: 0}
+		if discovery.Rules != nil {
+			for _, e := range discovery.Rules.Endpoints(name, discovery.KindDNSSD, s.found) {
+				byType[e.Type]++
+			}
+		}
+		for _, typ := range model.SortedKeys(byType) {
+			endpoints = append(endpoints, metric("http_exporter_observer_endpoints", model.GaugeMetricType, float64(byType[typ]), "observer", name, "type", typ))
+		}
 		refreshes = append(refreshes,
 			metric("http_exporter_observer_refreshes_total", model.CounterMetricType, float64(s.failures), "observer", name, "result", "failure"),
 			metric("http_exporter_observer_refreshes_total", model.CounterMetricType, float64(s.successes), "observer", name, "result", "success"))

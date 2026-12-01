@@ -403,7 +403,9 @@ observers; every instance evaluates the rules itself, so the same snapshot
 and files make the same bundles and service discovery answers on each.
 `shard_key: endpoint` allocates every port of a pod to one replica, and
 `weight_template` reads a target's weight from the endpoint. The shares
-hold plain static targets. See [Discovery rules](DISCOVERY-RULES.md).
+hold plain static targets. The status page lists the rules, and a rule of
+the static target file has a view, `/?rule=<name>`, as an entry has. See
+[Discovery rules](DISCOVERY-RULES.md).
 
 ### Sources
 

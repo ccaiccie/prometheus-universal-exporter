@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocator"
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -284,7 +285,19 @@ func TestTheAllocatorsSchemasDeclareTheDecodersKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	chartJob := at(t, chart, "allocator", "probeJobs", "[]")
-	if got, want := schemaKeyTree(chart, chartJob), schemaKeyTree(probes, at(t, probes, "probe_jobs", "[]")); !reflect.DeepEqual(got, want) {
+	// The chart's job also takes a discovery rule's keys, which the
+	// committed schema, the default build's, leaves out: an image built with
+	// the discovery rules reads them (docs/DISCOVERY-RULES.md).
+	got := schemaKeyTree(chart, chartJob)
+	for key := range config.RuleKeysSchema(true, true) {
+		if key != "target_template" && key != "shard_key" {
+			if _, ok := got[key]; !ok {
+				t.Errorf("values.schema.json declares no %s of a probe job, which a discovery rule takes", key)
+			}
+			delete(got, key)
+		}
+	}
+	if want := schemaKeyTree(probes, at(t, probes, "probe_jobs", "[]")); !reflect.DeepEqual(got, want) {
 		t.Errorf("values.schema.json declares a probe job's keys\n%v\nand configs/probe-targets.schema.json\n%v", got, want)
 	}
 }

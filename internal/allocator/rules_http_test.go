@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
@@ -158,7 +159,7 @@ func TestTheStatusExplainsARule(t *testing.T) {
 			t.Errorf("%s: %d %s, want %q", query, rec.Code, rec.Body, want)
 		}
 	}
-	for query, code := range map[string]int{"rule=nope&endpoint=x": http.StatusNotFound, "rule=node": http.StatusBadRequest} {
+	for query, code := range map[string]int{"rule=nope&endpoint=x": http.StatusNotFound, "rule=node&endpoint=": http.StatusBadRequest, "rule=websites": http.StatusNotFound} {
 		rec := httptest.NewRecorder()
 		a.serveStatus(rec, httptest.NewRequest(http.MethodGet, StatusPath+"?"+query, nil))
 		if rec.Code != code {
@@ -359,5 +360,97 @@ func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	st := a.Status()
 	if st.Rules[1].Errors != 1 || !strings.Contains(st.Rules[1].LastError, "declares no port") {
 		t.Errorf("rules %+v", st.Rules)
+	}
+}
+
+// page is the status page answered for query.
+func page(t *testing.T, a *Allocator, query string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	a.serveStatusPage(rec, httptest.NewRequest(http.MethodGet, "/?"+query, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/?%s answered %d: %s", query, rec.Code, rec.Body)
+	}
+	return rec.Body.String()
+}
+
+// The status page lists the rules, each linking its view, and an observer
+// among the sources as the rules' endpoints; a rule's view, on the page and
+// as JSON, is its targets and its observers, as an entry's is its targets
+// and its sources.
+func TestTheStatusPageShowsTheRules(t *testing.T) {
+	p := writeInputs(t, testConfig, ruleStatic, ruleProbes)
+	testutil.WriteIn(t, filepath.Dir(p.StaticTargets), "nodes.yaml", ruleNodes)
+	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
+	a.refreshDiscovery(context.Background())
+	home := page(t, a, "")
+	for _, want := range []string{`<h2 id="rules">Discovery rules</h2>`, `<a href="?rule=node"`, `<a href="?job=websites"`, "of the observer, read by the rules", "unfilled 1"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	view := page(t, a, "rule=node")
+	for _, want := range []string{"<h1>Rule", "<strong>cmdb</strong>", discovery.Name("node", "a.example:9100")} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the rule's view lacks %q", want)
+		}
+	}
+	if unknown := page(t, a, "rule=websites"); !strings.Contains(unknown, `id="unknown-entry"`) {
+		t.Error("a probe job is shown as a rule of the static target file")
+	}
+	rec := httptest.NewRecorder()
+	a.serveStatus(rec, httptest.NewRequest(http.MethodGet, StatusPath+"?rule=node", nil))
+	var v EntryView
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || !v.Rule || v.Targets.Total != 3 || len(v.Sources) != 1 || v.Sources[0].Owner != "cmdb" || v.Spread.Targets != 3 {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	for _, s := range a.Status().Spread.Static {
+		if s.Entry == "node" && (len(s.Sources) != 1 || s.Sources[0].Name != "cmdb") {
+			t.Errorf("the rule's spread has the sources %v", s.Sources)
+		}
+	}
+}
+
+// A follower that keeps its endpoints over a snapshot of another format
+// says so on its page.
+func TestThePageSaysASnapshotIsOfAnotherFormat(t *testing.T) {
+	p := writeInputs(t, testConfig, ruleStatic, "")
+	testutil.WriteIn(t, filepath.Dir(p.StaticTargets), "nodes.yaml", ruleNodes)
+	leader, _ := settledAllocator(t, mustLoad(t, p), "r1")
+	leader.refreshDiscovery(context.Background())
+	follower, _ := settledAllocator(t, mustLoad(t, p), "r1")
+	snap, _ := leader.snapshotOf()
+	for id, s := range snap.Sources {
+		for i := range s.Groups {
+			s.Groups[i].Labels = map[string]string{"__pue_endpoint_v99": "{}"}
+		}
+		snap.Sources[id] = s
+	}
+	follower.takeSnapshot(&snap)
+	if !strings.Contains(page(t, follower, ""), `class="bad other-version"`) {
+		t.Error("the page does not say the snapshot was of another format")
+	}
+}
+
+// An observer that sets no refresh_interval is asked every 10s, so a new
+// endpoint makes its target within it; --discovery.refresh-interval, or the
+// observer's own, wins.
+func TestAnObserverIsAskedEveryTenSeconds(t *testing.T) {
+	interval := func(p Paths) time.Duration {
+		t.Helper()
+		in := mustLoad(t, p)
+		return in.rules.observers[0].refresh()
+	}
+	p := writeInputs(t, testConfig, ruleStatic, "")
+	if got := interval(p); got != 10*time.Second {
+		t.Errorf("asked every %s", got)
+	}
+	p.DiscoveryRefresh = time.Minute
+	if got := interval(p); got != time.Minute {
+		t.Errorf("with the flag, asked every %s", got)
+	}
+	own := writeInputs(t, testConfig, strings.Replace(ruleStatic, "      files: [nodes.yaml]\n", "      files: [nodes.yaml]\n      refresh_interval: 5m\n", 1), "")
+	if got := interval(own); got != 5*time.Minute {
+		t.Errorf("with its own, asked every %s", got)
 	}
 }

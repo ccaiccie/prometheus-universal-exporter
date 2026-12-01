@@ -234,8 +234,8 @@
 {{- range .Sources}}
 <tr>
 <td class="id"><strong>{{if .Name}}{{.Name}}{{else}}<span class="muted">unnamed</span>{{end}}</strong><br><span class="muted kind">{{.Type}}</span></td>
-<td class="owner">{{if eq .Kind "probe"}}<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job={{.Owner}}" title="the targets of the probe job {{.Owner}}">{{.Owner}}</a>{{else}}<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry={{.Owner}}" title="the static targets of the discovered_targets entry {{.Owner}}">{{.Owner}}</a>{{end}}</td>
-<td class="result">{{template "result" .Result}}{{if eq .Result "failing"}}{{if .Targets}}, keeping its last answer{{end}}<br><span class="muted">{{.Error}}</span>{{end}}{{if .WeightFallbacks}}<br><span class="bad">{{.WeightFallbacks}} weight{{if ne .WeightFallbacks 1}}s{{end}} fell back</span> <span class="muted">on the owner's: their weight label gave no weight</span>{{end}}</td>
+<td class="owner">{{if eq .Kind "observer"}}endpoints<br><span class="muted kind">of the observer, read by the rules</span>{{else if eq .Kind "probe"}}<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job={{.Owner}}" title="the targets of the probe job {{.Owner}}">{{.Owner}}</a>{{else}}<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry={{.Owner}}" title="the static targets of the discovered_targets entry {{.Owner}}">{{.Owner}}</a>{{end}}</td>
+<td class="result">{{template "result" .Result}}{{if .OtherVersion}}<br><span class="bad other-version">the leader's snapshot is of another version's format</span> <span class="muted">this instance keeps the endpoints it holds</span>{{end}}{{if eq .Result "failing"}}{{if .Targets}}, keeping its last answer{{end}}<br><span class="muted">{{.Error}}</span>{{end}}{{if .WeightFallbacks}}<br><span class="bad">{{.WeightFallbacks}} weight{{if ne .WeightFallbacks 1}}s{{end}} fell back</span> <span class="muted">on the owner's: their weight label gave no weight</span>{{end}}</td>
 <td class="num">{{.Targets}}</td>
 <td class="num">{{interval .RefreshIntervalSeconds}}</td>
 <td class="num">{{if .LastRefresh}}<time class="ago" datetime="{{.LastRefresh}}" title="{{.LastRefresh}}">{{age .LastRefreshAgeSeconds}} ago</time>{{else}}<span class="muted">never</span>{{end}}</td>
@@ -247,6 +247,29 @@
 </div>
 {{- else}}
 <p class="muted">No discovery sources: the input files list every target.</p>
+{{- end}}
+{{- if .Rules}}
+
+<h2 id="rules">Discovery rules</h2>
+<p>The rules of the input files, the static target file's then the probe targets file's, as of the last evaluation. <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> says what a rule makes of one endpoint, and why.</p>
+<div class="scroll">
+<table class="rules">
+<thead><tr><th>Rule</th><th>Makes</th><th>Observers</th><th class="num">Matched</th><th class="num">Targets</th><th>Skipped</th><th class="num">Errors</th></tr></thead>
+<tbody>
+{{- range .Rules}}
+<tr>
+<td class="id"><strong>{{if eq .File "probe"}}<a href="?job={{.Name}}" title="the targets of the probe job {{.Name}}">{{.Name}}</a>{{else}}<a href="?rule={{.Name}}" title="the static targets of the rule {{.Name}}">{{.Name}}</a>{{end}}</strong></td>
+<td>{{if eq .File "probe"}}<b class="swatch seg-probe"></b>probe targets{{else}}<b class="swatch seg-static"></b>static targets{{end}}</td>
+<td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}{{$o}}{{end}}</td>
+<td class="num">{{.Matched}}</td>
+<td class="num">{{.Targets}}</td>
+<td>{{range $reason, $n := .Skipped}}<span class="source">{{$reason}} {{$n}}</span> {{else}}<span class="muted">none</span>{{end}}</td>
+<td class="num">{{.Errors}}{{if .LastError}}<br><span class="muted">{{.LastError}}</span>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
 {{- end}}
 {{- end}}
 {{end}}

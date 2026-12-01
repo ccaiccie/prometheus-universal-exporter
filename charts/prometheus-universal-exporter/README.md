@@ -1915,11 +1915,23 @@ of its `discovered_targets` name. A
 `list` on the objects of its role alone: `pods` or `services` (the core API
 group) in the namespaces it lists, as a Role, EndpointSlices as a source
 is, and `nodes`, which are of no namespace, as a ClusterRole. A Role or
-ClusterRole lists only the resources its observers and sources use. The
-published image leaves the rules out, and the values schema describes the
-probe jobs that image reads, so it refuses a probe job rule in
-`allocator.probeJobs`; a rule of `discovered_targets` makes static targets
-instead.
+ClusterRole lists only the resources its observers and sources use. A probe job with
+`observers` in `allocator.probeJobs` is a rule too, and `allocator.observers`
+holds the observers of the probe targets file, rendered beside its probe
+jobs; a kubernetes one is granted its role's objects as above. The published
+image leaves the rules out and refuses them.
+
+```yaml
+allocator:
+  enabled: true
+  observers:
+    - name: pods
+      kubernetes: {role: pod, namespaces: [shop]}
+  probeJobs:
+    - name: annotated
+      observers: [pods]
+      from_annotations: {prefix: prometheus.io/, collectors: [example]}
+```
 
 `allocator.serviceAccount.name` runs the allocator as an existing account
 instead, with or without a `kubernetes` source. The chart then creates no
@@ -2066,7 +2078,8 @@ allocator refuses.
 | `allocator.tokenSecret.name` / `key` | `""` / `token` | The Secret holding the shared bearer token, which the allocator always requires, the exporter pods send and the ScrapeConfigs present; empty, the chart generates one (see [The allocator's token](#the-allocators-token)). |
 | `allocator.staticTargets.data` | `""` | The static target document, as `staticTargets.data`; a target may add `shard_key`. |
 | `allocator.staticTargets.expandEnv` | `false` | `--static-targets.expand-env` on the exporter pods, which expand `${NAME}` references in their share of the document. |
-| `allocator.probeJobs` | `[]` | The probe jobs: `name`, a DNS-1123 label that also names the job's ScrapeConfig `<fullname>-<name>`, `collector`, one the configuration defines, `targets`, at least one unless `discovery` finds them, and optionally `params`, `labels`, `shard_key` (`target` or `address`), `discovery` and `target_template`; no other key. |
+| `allocator.probeJobs` | `[]` | The probe jobs: `name`, a DNS-1123 label that also names the job's ScrapeConfig `<fullname>-<name>`, `collector`, one the configuration defines, `targets`, at least one unless `discovery` finds them, and optionally `params`, `labels`, `shard_key` (`target` or `address`), `discovery` and `target_template`; no other key. A job with `observers` is a [discovery rule](../../docs/DISCOVERY-RULES.md), with its keys in place of `targets` and `discovery`. |
+| `allocator.observers` | `[]` | The observers of the probe targets file, rendered beside `probe_jobs`, whose endpoints the probe jobs' discovery rules read; an image built with the discovery rules reads them. Needs `allocator.probeJobs`. |
 | `allocator.rbac.create` | `true` | With a `kubernetes` discovery source, let the allocator's ServiceAccount list EndpointSlices where the sources list them, and, with a `kubernetes` observer of the discovery rules, the pods, Services or nodes of its role. |
 | `allocator.serviceAccount.name` | `""` | An existing ServiceAccount the allocator's pods run as, with or without a `kubernetes` source; the chart then creates none. Empty, `<fullname>-allocator` with a `kubernetes` source, the exporter's account without one. |
 | `allocator.extraVolumes` / `extraVolumeMounts` | `[]` | Volumes and mounts of the allocator's pods only, as `extraVolumes` and `extraVolumeMounts` are the exporter's: a `file_sd` source's files, an `http_sd` source's token and TLS files. |

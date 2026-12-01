@@ -3,17 +3,19 @@
 {{- if .Partial}}
 <p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members and the static targets are on the leader's page, this entry's at <code>/?entry=…</code> there.</p>
 {{- else if not .Known}}
-<p class="notice" id="unknown-entry">The static target file has no <code>discovered_targets</code> entry <strong>{{.Entry}}</strong>: it was renamed or taken out, or the allocator has no static target file.</p>
+<p class="notice" id="unknown-entry">The static target file has no <code>discovered_targets</code> {{if .Rule}}rule{{else}}entry{{end}} <strong>{{.Entry}}</strong>: it was renamed or taken out, or the allocator has no static target file.</p>
 {{- else}}
 {{- $sp := .Spread}}
 
-<h2>This entry</h2>
+<h2>This {{if .Rule}}rule{{else}}entry{{end}}</h2>
 <table class="facts">
-<tr><th>Targets</th><td>{{$sp.Targets}} <span class="muted">(what its sources find, made static targets)</span></td></tr>
+<tr><th>Targets</th><td>{{$sp.Targets}} <span class="muted">(what {{if .Rule}}it makes of the endpoints its observers find{{else}}its sources find, made static targets{{end}})</span></td></tr>
 <tr><th>Weight</th><td>{{weight $sp.Weight}}</td></tr>
+{{- if not .Rule}}
 <tr><th>Shard key</th><td>{{.ShardKey}}</td></tr>
 <tr><th>Labels</th><td>{{template "labels" .Labels}}</td></tr>
-<tr><th>Discovery</th><td>{{range .Sources}}<span class="source"><strong>{{.Name}}</strong> <span class="muted">{{.Type}}</span> {{template "result" .Result}}, refreshed every {{interval .RefreshIntervalSeconds}}</span><br>{{if eq .Result "failing"}}<span class="muted">{{.Error}}</span><br>{{end}}{{else}}<span class="muted">none</span>{{end}}</td></tr>
+{{- end}}
+<tr><th>{{if .Rule}}Observers{{else}}Discovery{{end}}</th><td>{{range .Sources}}<span class="source"><strong>{{.Name}}</strong> <span class="muted">{{.Type}}</span> {{template "result" .Result}}, refreshed every {{interval .RefreshIntervalSeconds}}</span><br>{{if eq .Result "failing"}}<span class="muted">{{.Error}}</span><br>{{end}}{{else}}<span class="muted">none</span>{{end}}</td></tr>
 </table>
 
 <h2>Members <span class="count">{{len $sp.Members}}</span></h2>

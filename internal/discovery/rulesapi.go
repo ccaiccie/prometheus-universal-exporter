@@ -33,6 +33,11 @@ const (
 	ObserversKey = "observers"
 )
 
+// DefaultObserverRefresh is how often an observer that sets no
+// refresh_interval is asked, so that a new endpoint makes its target within
+// it, unless a flag sets the default of every source.
+const DefaultObserverRefresh = 10 * time.Second
+
 // EndpointVersion is the format version of an endpoint document as the
 // allocator's leader shares it with the other instances. A follower that
 // takes a document of another version keeps what it has.
