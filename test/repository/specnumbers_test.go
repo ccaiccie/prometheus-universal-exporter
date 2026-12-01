@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -68,5 +69,45 @@ func TestTheSpecificationsNumbersNameOneSectionEach(t *testing.T) {
 				t.Errorf("%s cites § %s, which is no section of it: %q", page, number, flat[max(0, m[0]-60):min(len(flat), m[1]+20)])
 			}
 		}
+	}
+}
+
+// A section cited by the name of the specification it is in, as
+// SPECIFICATION-CHART.md § 33.10 or [SPECIFICATION-EXPORTER.md](...) § 42.5,
+// is a section of that specification, and of that very part when a part is
+// named. TestTheSpecificationsNumbersNameOneSectionEach passes over a
+// citation after a page's name, so nothing else checks it, and a section
+// moved to another part leaves the old part's name wrong.
+func TestASectionCitedByItsDocumentIsInIt(t *testing.T) {
+	cited := regexp.MustCompile(`(SPECIFICATION-(?:EXPORTER|CHART)(?:-[A-Z-]+)?)\.md(?:#[\w-]+)?\)?[\s,]*§ ?(\d+(?:\.\d+)*[a-z]?)`)
+	numbers := func(text string) map[string]bool {
+		held := map[string]bool{}
+		for _, m := range specSectionHeading.FindAllStringSubmatch(text, -1) {
+			held[m[1]] = true
+		}
+		return held
+	}
+	held := map[string]map[string]bool{
+		"SPECIFICATION-EXPORTER": numbers(docText(t, "docs/SPECIFICATION-EXPORTER.md")),
+		"SPECIFICATION-CHART":    numbers(docText(t, "docs/SPECIFICATION-CHART.md")),
+	}
+	pages, err := filepath.Glob("docs/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	citations := 0
+	for _, page := range append(pages, "README.md", "charts/prometheus-universal-exporter/README.md") {
+		for _, m := range cited.FindAllStringSubmatch(read(t, page), -1) {
+			citations++
+			if held[m[1]] == nil {
+				held[m[1]] = numbers(read(t, "docs/"+m[1]+".md"))
+			}
+			if !held[m[1]][m[2]] {
+				t.Errorf("%s cites %s.md § %s, a section it does not hold", page, m[1], m[2])
+			}
+		}
+	}
+	if citations < 20 {
+		t.Fatalf("%d citations found; the pattern has stopped matching", citations)
 	}
 }

@@ -86,9 +86,9 @@ type targetSchedule struct {
 type staticTargetState struct {
 	// target is the definition the state was made for. collector is the
 	// fingerprint of its collector's definition (collectorFingerprint). A
-	// reload that changes either restarts the target (plan). The fingerprint
-	// is only compared with the collector's fingerprint in the configuration
-	// used for planning. It is read where the reload computed it for that
+	// reload that changes either restarts the target (planFollowed). The
+	// fingerprint is only compared with the collector's fingerprint in the
+	// configuration used for planning. It is read where the reload computed it for that
 	// configuration (planFollowed, followedConfig.fingerprintOf), so the
 	// schedule never encodes a definition a second time. since is the
 	// generation at which the target's stay had begun when the state was made
@@ -193,7 +193,8 @@ func (s *targetSchedule) planFollowed(cfg *model.Config, targets []model.StaticT
 	// share it. They are read where the reload that put cfg in force computed
 	// them, through followed (followedConfig.fingerprintOf). The schedule
 	// encodes a definition itself only when it plans with a configuration
-	// other than followed's, as a caller that follows none does (plan).
+	// other than followed's, as the tests do with no followed
+	// configuration (plan, in testonly_test.go).
 	reloaded := cfg != s.config
 	changed := reloaded || len(targets) != len(s.targets) || len(targets) > 0 && &targets[0] != &s.targets[0]
 	s.config, s.targets = cfg, targets

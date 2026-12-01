@@ -1593,7 +1593,7 @@ and the same spellings in quotes are refused by both.
 No key accepts a value that YAML reads as none (nothing after its colon,
 `null`, `~`), and no list accepts such an entry. To a schema, null is none of
 a key's types, and the exporter refuses it in the one walk of a document
-beside the types that the schemas are generated from (`valueProblems`,
+beside the types that the schemas are generated from (`checkValues`,
 `internal/config/yamlvalues.go`), so a new key needs nothing for it.
 
 - `test/repository/schemanovalue_test.go` reads every key, list and mapping

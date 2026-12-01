@@ -1212,8 +1212,9 @@ The repository MUST include documentation covering:
     `docs/HOW-DO-I.md`, linked from the README's index, MUST list tasks a
     reader comes with, each linked to the section of the reference that
     does it; its links, as every page's, MUST resolve.
-27. Uptime probes of HTTP sites, in `docs/REQUESTS.md`, linked from the
-    README's index and from `docs/CONFIGURATION.md`: the collector of
+27. Uptime probes of HTTP sites, in `docs/REQUESTS-RETRIES.md`, a part of
+    `docs/REQUESTS.md`, linked from the README's index and from
+    `docs/CONFIGURATION.md`: the collector of
     `configs/config.uptime.example.yaml` — `report_failures`, `method:
     HEAD`, `follow_redirects`, `new_connection`, `accept_status: [any]`, `decoder.type: none`,
     and jq rules of `$status`, `$timings`, `$tls` and `$redirects` — the
@@ -1229,10 +1230,11 @@ The repository MUST include documentation covering:
 A list in the documentation that stands for every request type — the keys of
 each type in `docs/CONFIGURATION.md`, what a static target of each takes in
 `docs/STATIC-TARGETS.md`, the types label placeholders work with in
-`docs/REQUESTS.md` — MUST be marked with a line `<!-- request-types: all -->`
-before it and a line `<!-- /request-types -->` after it, and a test MUST
-find every type of the tree, the opt-in ones included, named in each marked
-list as `` `name` ``, or in the form the marker gives after `all`, such as
+`docs/REQUESTS-PATH-PARAMETERS.md` — MUST be marked with a line
+`<!-- request-types: all -->` before it and a line `<!-- /request-types -->`
+after it, and a test MUST find every type of the tree, the opt-in ones
+included, named in each marked list as `` `name` ``, or in the form the
+marker gives after `all`, such as
 `"For `%s`"`. A list of the types of a default build, as the
 `http_exporter_build_info` example in `docs/SELF-METRICS.md`, MUST be marked
 `<!-- request-types: default -->`, and the test MUST find every type but the
@@ -1240,6 +1242,15 @@ opt-in ones in it, and no opt-in one. So a new request type fails the test
 until each such list names it. The code layout of `docs/DEVELOPMENT.md` MUST
 name every package `go list ./...` lists, and every file of the root
 package that is not a test, which a test MUST check too.
+
+A page too long to read as one — the two specifications and
+`docs/REQUESTS.md` — MUST be kept in parts, a file each for a range of its
+sections, `docs/<PAGE>-<PART>.md`, its sections keeping their numbers. The
+first file MUST list every part in the order of its sections, each part MUST
+open with a line linking the first file, and no part may be longer than
+2,500 lines; a test MUST check all three. A page, or a section of one, that
+the code, the configuration examples, the schemas or the chart name as
+`docs/<PAGE>.md#<anchor>` MUST exist, which a test MUST check too.
 
 A sentence that says which request types take a key MUST name exactly the
 types whose registration in `internal/fetch` lists it, and a test MUST read

@@ -84,6 +84,58 @@ func TestDocumentationLinksResolve(t *testing.T) {
 	}
 }
 
+// A page or a section of one that the code, the configuration examples, the
+// schemas or the chart name, as docs/REQUESTS-PAGINATION.md#pagination in a
+// key's description, is there: those are read where no link check of the
+// pages reaches, by someone told to look there, and a page split or a section
+// renamed leaves them pointing at nothing. Tests are left out, as they name
+// pages the request type scaffold writes.
+func TestDocumentationTheCodeNamesExists(t *testing.T) {
+	named := regexp.MustCompile(`\bdocs/([A-Z0-9][A-Z0-9-]*\.md)(?:#([a-z0-9_-]+))?`)
+	anchors := map[string]map[string]bool{}
+	checked := 0
+	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if name := d.Name(); path != "." && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "zz_") || name == "testdata" || name == "third_party" || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		switch ext := filepath.Ext(path); {
+		case strings.HasSuffix(path, "_test.go"), ext != ".go" && ext != ".yaml" && ext != ".yml" && ext != ".json" && ext != ".tpl" && ext != ".txt" && d.Name() != "Makefile" && d.Name() != "Dockerfile":
+			return nil
+		}
+		text := read(t, path)
+		for _, m := range named.FindAllStringSubmatch(text, -1) {
+			checked++
+			page := "docs/" + m[1]
+			if _, err := os.Stat(page); err != nil {
+				t.Errorf("%s names %s, which does not exist", path, page)
+				continue
+			}
+			if m[2] == "" {
+				continue
+			}
+			if anchors[page] == nil {
+				anchors[page] = headingAnchors(read(t, page))
+			}
+			if !anchors[page][m[2]] {
+				t.Errorf("%s names %s#%s, a section %s does not have", path, page, m[2], page)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 100 {
+		t.Fatalf("only %d names of pages were found in the code; the walk has stopped finding them", checked)
+	}
+}
+
 // headingAnchors are the anchors GitHub gives the headings of a page, those
 // in code blocks left out, a heading's second and later namesakes taking
 // -1, -2 and on.
