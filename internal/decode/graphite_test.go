@@ -70,7 +70,7 @@ func TestGraphiteRenderJSON(t *testing.T) {
 }
 
 func TestGraphiteRenderJSONErrors(t *testing.T) {
-	for body, want := range map[string]string{
+	checkGraphiteRefuses(t, map[string]string{
 		`[{"target":"a","datapoints":[[1]]}]`:            `series "a" point 0 has 1 elements`,
 		`[{"target":"a","datapoints":[["x",1]]}]`:        `series "a" point 0 is [x 1], not [value, timestamp] as numbers`,
 		`[{"target":"a","datapoints":[[1,null]]}]`:       `not [value, timestamp] as numbers`,
@@ -78,12 +78,7 @@ func TestGraphiteRenderJSONErrors(t *testing.T) {
 		`[{"target":"a;env","datapoints":[]}]`:           `has a tag "env" that is not name=value`,
 		`[{"target":"a","datapoints":[[1,2]]}`:           "graphite render JSON",
 		`[{"target":"a","datapoints":{"not":"a list"}}]`: "graphite render JSON",
-	} {
-		c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}}
-		if _, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err=%v, want %q", body, err, want)
-		}
-	}
+	})
 }
 
 // response.graphite.value reduces the points, and max_age leaves out a
@@ -151,7 +146,7 @@ func TestGraphiteCarbonLines(t *testing.T) {
 }
 
 func TestGraphiteCarbonLineErrors(t *testing.T) {
-	for body, want := range map[string]string{
+	checkGraphiteRefuses(t, map[string]string{
 		"a.b 1 1000\na.b\n":           `carbon line 2: "a.b" has 1 fields`,
 		"a.b 1 1000 extra\n":          "carbon line 1: \"a.b 1 1000 extra\" has 4 fields",
 		"a.b one 1000\n":              `carbon line 1: the value "one" is not a number`,
@@ -159,12 +154,7 @@ func TestGraphiteCarbonLineErrors(t *testing.T) {
 		"a.b;env 1 1000\n":            `carbon line 1: the series "a.b;env" has a tag "env" that is not name=value`,
 		"\n\n;env=prod 1 1000\n":      `carbon line 3: the series ";env=prod" has no path`,
 		"a.b 1 1000\na.b;=x 1 1000\n": `carbon line 2: the series "a.b;=x" has a tag "=x"`,
-	} {
-		c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}}
-		if _, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: err=%v, want %q", body, err, want)
-		}
-	}
+	})
 }
 
 // decoder.type auto reads a file of carbon lines by its extension, and a body
@@ -330,6 +320,18 @@ func TestGraphiteCarbonNumbersAreNotInGoSyntax(t *testing.T) {
 		}
 		if got := detectFormat(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}); got != "graphite" && len(strings.Fields(line)) == 3 {
 			t.Errorf("%q: the body is taken for %s, want graphite", line, got)
+		}
+	}
+}
+
+// checkGraphiteRefuses checks that the graphite decoder refuses each body of
+// refused with an error that says what it maps the body to.
+func checkGraphiteRefuses(t *testing.T, refused map[string]string) {
+	t.Helper()
+	for body, want := range refused {
+		c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}}
+		if _, err := Decode(&fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}, c); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err=%v, want %q", body, err, want)
 		}
 	}
 }

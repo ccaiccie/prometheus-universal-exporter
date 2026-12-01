@@ -126,6 +126,18 @@ const sharedLimit = 1 << 17
 // seconds this was.
 const sharedTime = 30 * time.Second
 
+// runWorkerAsked runs c's script, one of these tests' workers, on a text
+// answer that asks it for what with a number, as "what\nn": the shape of
+// metrics to write and how many, or how deep.
+func runWorkerAsked(t *testing.T, c *model.Collector, what string, n int) (*model.MetricSet, error) {
+	t.Helper()
+	body := what + "\n" + strconv.Itoa(n)
+	r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(body), Headers: http.Header{}}
+	ctx, cancel := context.WithTimeout(context.Background(), sharedTime)
+	defer cancel()
+	return executePython(ctx, "python3", c.Transform.Script, &decode.Decoded{Kind: "text", Data: body, Raw: r.Body}, r, c)
+}
+
 // leaveShared runs the collector's pre-script on a response that names a
 // shape and its levels, and returns the data it left.
 func leaveShared(t *testing.T, c *model.Collector, shape string, levels int) (any, error) {
@@ -393,14 +405,7 @@ func TestListsDoubledInAMetricFailAsAShortListThere(t *testing.T) {
 	c := workerCollector("doubled", sharedMetrics)
 	c.Limits.MaxOutputBytes = sharedLimit
 	c.Limits.MaxScriptMemory = 64 << 20
-	run := func(place string, levels int) (*model.MetricSet, error) {
-		t.Helper()
-		body := place + "\n" + strconv.Itoa(levels)
-		r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(body), Headers: http.Header{}}
-		ctx, cancel := context.WithTimeout(context.Background(), sharedTime)
-		defer cancel()
-		return executePython(ctx, "python3", c.Transform.Script, &decode.Decoded{Kind: "text", Data: body, Raw: r.Body}, r, c)
-	}
+	run := func(shape string, size int) (*model.MetricSet, error) { return runWorkerAsked(t, c, shape, size) }
 	peak := func(what string) {
 		t.Helper()
 		set, err := run("peak", 0)

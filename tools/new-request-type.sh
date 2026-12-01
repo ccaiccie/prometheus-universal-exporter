@@ -378,8 +378,9 @@ import (
 // TODO(@name@): the type's tests through the exporter, as the other types'
 // requesttype_<name>_test.go here have: a probe of a collector, its label
 // values filled from the probe's parameters, and a python transform reading
-// its answer. This one holds until the type's Fetch is written, and goes
-// then.
+// its answer (checkTypeProbe and checkPythonProbe, once the build constraint
+// of requesttypeprobe_test.go names the type). This one holds until the
+// type's Fetch is written, and goes then.
 
 // Until the @name@ type is written, a probe of a collector of it fails,
 // saying so, whatever reads its answer, a python transform included.

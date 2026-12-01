@@ -60,21 +60,17 @@ collectors:
         metric(name="feed_queue", type="gauge", value=data["queue"], labels={"path": data["path"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=feed&param_site=berlin&target=ws://"+stub.Addr+"/status%3Ftoken=secret", nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `feed_queue_length{path="/status",site="berlin"} 7` {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=feed&param_site=berlin&target=http://"+stub.Addr, nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target of another scheme: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="feed",http_method="READ",url="ws://` + stub.Addr + `/status"} 1`; !strings.Contains(metrics, want) || strings.Contains(metrics, "secret") {
-		t.Errorf("no %s, or the query, in\n%s", want, metrics)
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=feed&param_site=berlin&target=ws://" + stub.Addr + "/status%3Ftoken=secret",
+		series:    `feed_queue_length{path="/status",site="berlin"} 7`,
+		refused:   "/probe?collector=feed&param_site=berlin&target=http://" + stub.Addr,
+		refusedAs: "a target of another scheme",
+		scrape:    `http_exporter_scrapes_total{collector="feed",http_method="READ",url="ws://` + stub.Addr + `/status"} 1`,
+	})
+	// The scrape's URL is labelled without its query.
+	if metrics := probeOnce(t, server, "/self-metrics", nil).Body.String(); strings.Contains(metrics, "secret") {
+		t.Errorf("the query is in\n%s", metrics)
 	}
 	// A python transform reads the message, decoded, as data.
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=feedpy&target=ws://"+stub.Addr+"/py", nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `feed_queue{path="/py"} 7` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkPythonProbe(t, server, "/probe?collector=feedpy&target=ws://"+stub.Addr+"/py", `feed_queue{path="/py"} 7`)
 }

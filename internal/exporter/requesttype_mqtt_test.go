@@ -5,7 +5,6 @@ package exporter
 import (
 	"io"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -76,21 +75,13 @@ collectors:
             metric(name="sensor_celsius", type="gauge", value=m["json"]["celsius"], labels={"topic": m["topic"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=sensors&param_site=berlin&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `sensor_temperature_celsius{topic="sites/berlin/temperature"} 21.5` {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=sensors&param_site=%23&target="+stub.Addr, nil); recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "a value is one level of a topic") {
-		t.Errorf("a wildcard in a parameter: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="sensors",http_method="SUBSCRIBE",url="mqtt://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	// A python transform reads the document as data.
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=sensorspy&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `sensor_celsius{topic="sites/berlin/temperature"} 21.5` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:       "/probe?collector=sensors&param_site=berlin&target=" + stub.Addr,
+		series:      `sensor_temperature_celsius{topic="sites/berlin/temperature"} 21.5`,
+		refused:     "/probe?collector=sensors&param_site=%23&target=" + stub.Addr,
+		refusedAs:   "a wildcard in a parameter",
+		refusedSays: "a value is one level of a topic",
+		scrape:      `http_exporter_scrapes_total{collector="sensors",http_method="SUBSCRIBE",url="mqtt://` + stub.Addr + `"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=sensorspy&target="+stub.Addr, `sensor_celsius{topic="sites/berlin/temperature"} 21.5`)
 }

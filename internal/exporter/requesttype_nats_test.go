@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -98,21 +97,12 @@ collectors:
         metric(name="nats_jetstream_offered", type="gauge", value=1 if data["info"]["jetstream"] else 0, labels={"server": data["info"]["server_name"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=bus&param_site=lab&target="+addr, nil)
-	want := `nats_consumer_pending{consumer="billing"} 7` + "\n" + `nats_stream_messages{stream="ORDERS"} 120` + "\n" + `nats_streams_missing 1` + "\n" + `nats_up{site="lab",version="2.10.18"} 1`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=bus&param_site=lab&target=http://nats.example.com", nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target that is no server: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="bus",http_method="PING",url="nats://` + addr + `"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=buspy&target="+addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `nats_jetstream_offered{server="n1"} 1` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=bus&param_site=lab&target=" + addr,
+		series:    `nats_consumer_pending{consumer="billing"} 7` + "\n" + `nats_stream_messages{stream="ORDERS"} 120` + "\n" + `nats_streams_missing 1` + "\n" + `nats_up{site="lab",version="2.10.18"} 1`,
+		refused:   "/probe?collector=bus&param_site=lab&target=http://nats.example.com",
+		refusedAs: "a target that is no server",
+		scrape:    `http_exporter_scrapes_total{collector="bus",http_method="PING",url="nats://` + addr + `"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=buspy&target="+addr, `nats_jetstream_offered{server="n1"} 1`)
 }

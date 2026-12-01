@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"fmt"
 	"net"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -59,21 +58,12 @@ collectors:
         metric(name="domain_registered", type="gauge", value=1 if data["registered"] else 0, labels={"domain": data["domain"]})
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=domain&param_owner=web&target=example.test", nil)
-	want := `domain_expiry_timestamp_seconds{owner="web",registrar="Example Registrar"} 1.8181296e+09` + "\n" + `domain_name_servers 2` + "\n" + `domain_registered 1`
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != want {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=domain&param_owner=web&target=https://example.test", nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a target that is no domain: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="domain",http_method="QUERY",url="whois://example.test"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=domainpy&target=other.test", nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `domain_registered{domain="other.test"} 0` {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=domain&param_owner=web&target=example.test",
+		series:    `domain_expiry_timestamp_seconds{owner="web",registrar="Example Registrar"} 1.8181296e+09` + "\n" + `domain_name_servers 2` + "\n" + `domain_registered 1`,
+		refused:   "/probe?collector=domain&param_owner=web&target=https://example.test",
+		refusedAs: "a target that is no domain",
+		scrape:    `http_exporter_scrapes_total{collector="domain",http_method="QUERY",url="whois://example.test"} 1`,
+	})
+	checkPythonProbe(t, server, "/probe?collector=domainpy&target=other.test", `domain_registered{domain="other.test"} 0`)
 }

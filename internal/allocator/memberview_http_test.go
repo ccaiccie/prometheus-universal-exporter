@@ -4,7 +4,6 @@ package allocator
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -19,15 +18,7 @@ import (
 // memberViewOf is the member view the JSON gives for path's query.
 func memberViewOf(t *testing.T, h http.Handler, query, header string) MemberView {
 	t.Helper()
-	rec := ask(h, StatusPath+"?"+query, header)
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("%s?%s answered %d: %s", StatusPath, query, rec.Code, rec.Body)
-	}
-	var v MemberView
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
-		t.Fatal(err)
-	}
-	return v
+	return statusViewOf[MemberView](t, h, query, header)
 }
 
 // A member's view lists the static targets it owns, those it keeps

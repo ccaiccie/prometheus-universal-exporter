@@ -5,8 +5,6 @@ package exporter
 import (
 	"io"
 	"net"
-	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -59,21 +57,13 @@ collectors:
         metric(name="meter_energy_kwh", type="gauge", value=data["energy"] / 1000)
     metrics: []
 `)
-	recorder := probeOnce(t, server, "/probe?collector=meter&param_site=berlin&target=modbus://"+stub.Addr+"/3", nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `meter_energy_watt_hours_total{site="berlin"} 100000` {
-		t.Errorf("%d %v\n%s", recorder.Code, got, recorder.Body)
-	}
-	if recorder := probeOnce(t, server, "/probe?collector=meter&param_site=berlin&target=modbus://"+stub.Addr+"/300", nil); recorder.Code != http.StatusBadRequest {
-		t.Errorf("a unit that is none: %d %s", recorder.Code, recorder.Body)
-	}
-	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
-	if want := `http_exporter_scrapes_total{collector="meter",http_method="READ",url="modbus://` + stub.Addr + `/3"} 1`; !strings.Contains(metrics, want) {
-		t.Errorf("no %s in\n%s", want, metrics)
-	}
+	checkTypeProbe(t, server, typeProbe{
+		query:     "/probe?collector=meter&param_site=berlin&target=modbus://" + stub.Addr + "/3",
+		series:    `meter_energy_watt_hours_total{site="berlin"} 100000`,
+		refused:   "/probe?collector=meter&param_site=berlin&target=modbus://" + stub.Addr + "/300",
+		refusedAs: "a unit that is none",
+		scrape:    `http_exporter_scrapes_total{collector="meter",http_method="READ",url="modbus://` + stub.Addr + `/3"} 1`,
+	})
 	// A python transform reads the document as data.
-	requirePython(t)
-	recorder = probeOnce(t, server, "/probe?collector=meterpy&target="+stub.Addr, nil)
-	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != "meter_energy_kwh 100" {
-		t.Errorf("python: %d %v\n%s", recorder.Code, got, recorder.Body)
-	}
+	checkPythonProbe(t, server, "/probe?collector=meterpy&target="+stub.Addr, "meter_energy_kwh 100")
 }

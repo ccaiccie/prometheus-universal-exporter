@@ -259,14 +259,7 @@ func TestMetricsWhoseStringsAreLongerThanTheLimitAreRefusedUnwritten(t *testing.
 	c := workerCollector("strings", longStringMetrics)
 	c.Limits.MaxOutputBytes = longStringsLimit
 	c.Limits.MaxScriptMemory = 256 << 20
-	run := func(shape string, size int) (*model.MetricSet, error) {
-		t.Helper()
-		body := shape + "\n" + strconv.Itoa(size)
-		r := &fetch.HTTPResponse{StatusCode: 200, Body: []byte(body), Headers: http.Header{}}
-		ctx, cancel := context.WithTimeout(context.Background(), sharedTime)
-		defer cancel()
-		return executePython(ctx, "python3", c.Transform.Script, &decode.Decoded{Kind: "text", Data: body, Raw: r.Body}, r, c)
-	}
+	run := func(shape string, size int) (*model.MetricSet, error) { return runWorkerAsked(t, c, shape, size) }
 	want := "python transform failed: " + fmt.Sprintf(tooLong, "metrics")
 	shapes := []string{"a label of every metric", "the help of every metric", "a label of every metric, one of them NaN", "under a key of the script's own"}
 	for _, shape := range shapes {
