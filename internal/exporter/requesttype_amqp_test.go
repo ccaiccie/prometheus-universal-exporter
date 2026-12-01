@@ -69,11 +69,10 @@ func amqpTestBroker(t *testing.T) string {
 }
 
 // An amqp collector's probe gives the series its jq rules read from the
-// document: each queue's ready messages and consumers by its name, whether
-// it exists, and the broker's version as a label, with a label value
-// filled from the probe; the verbose self-metrics label the scrape with
-// amqp:// and the broker; the collectors page hints the target; and a
-// python transform reads the document as data.
+// document: each queue's ready messages and consumers by its name, whether it
+// exists, and the broker's version as a label, with a label value filled from
+// the probe; the verbose self-metrics label the scrape with amqp:// and the
+// broker; and a python transform reads the document as data.
 func TestAnAMQPCollectorProbe(t *testing.T) {
 	addr := amqpTestBroker(t)
 	server := labelServer(t, `web:

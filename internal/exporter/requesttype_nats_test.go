@@ -50,10 +50,9 @@ func natsTestServer(t *testing.T) string {
 
 // A nats collector's probe gives the series its jq rules read from the
 // document: the round trip, the server's version as a label, a stream's
-// messages and a consumer's pending messages, with a label value filled
-// from the probe; the verbose self-metrics label the scrape with nats://
-// and the server; the collectors page hints the target; and a python
-// transform reads the document as data.
+// messages and a consumer's pending messages, with a label value filled from
+// the probe; the verbose self-metrics label the scrape with nats:// and the
+// server; and a python transform reads the document as data.
 func TestANATSCollectorProbe(t *testing.T) {
 	addr := natsTestServer(t)
 	server := labelServer(t, `web:

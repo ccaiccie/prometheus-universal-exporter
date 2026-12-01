@@ -92,11 +92,11 @@ func kubernetesExporter(t *testing.T) (*Server, *kubetest.Server) {
 	return NewServer(config.NewManager(cfg, path, testutil.QuietLogger(t)), "python3", testutil.QuietLogger(t)), api
 }
 
-// A kubernetes collector's probe, without a target, gives the series its
-// jq rules read from the listing: each Deployment's desired and available
-// replicas, a missing count read as 0, and the Pods by phase. The
-// collectors page asks for no target, and the verbose self-metrics label
-// the listing with the API server's URL and path, and LIST.
+// A kubernetes collector's probe, without a target, gives the series its jq
+// rules read from the listing: each Deployment's desired and available
+// replicas, a missing count read as 0, and the Pods by phase. The verbose
+// self-metrics label the listing with the API server's URL and path, and
+// LIST.
 func TestAKubernetesCollectorProbe(t *testing.T) {
 	server, api := kubernetesExporter(t)
 	recorder := probeOnce(t, server, "/probe?collector=deployments", nil)
@@ -114,7 +114,6 @@ func TestAKubernetesCollectorProbe(t *testing.T) {
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("%d %v, want %v", recorder.Code, got, want)
 	}
-	// The collectors page offers no target to fill in, and says so.
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
 	if want := `http_exporter_scrapes_total{collector="deployments",http_method="LIST",url="` + api.URL + `/apis/apps/v1/deployments"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)

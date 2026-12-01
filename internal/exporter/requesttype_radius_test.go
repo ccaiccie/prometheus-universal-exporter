@@ -44,11 +44,10 @@ func radiusAccepting(t *testing.T, secret string) string {
 }
 
 // A radius collector's probe gives the series its jq rules read from the
-// document of the reply, whether the account was accepted and the session
-// the server grants, with a label value filled from the probe; the verbose
-// self-metrics label the scrape with radius://host:port and the packet
-// sent; the collectors page hints the target as a RADIUS server; and a
-// python transform reads the document as data.
+// document of the reply, whether the account was accepted and the session the
+// server grants, with a label value filled from the probe; the verbose
+// self-metrics label the scrape with radius://host:port and the packet sent;
+// and a python transform reads the document as data.
 func TestARADIUSCollectorProbe(t *testing.T) {
 	addr := radiusAccepting(t, "shared")
 	secret := testutil.WriteFile(t, "secret", "shared\n")

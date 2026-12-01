@@ -15,11 +15,10 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A websocket collector's probe gives the series its jq rules read from
-// the message the server sent, its label values filled from the probe; the
-// verbose self-metrics label the scrape with the endpoint's URL, without
-// its query, and READ; and the collectors page hints the target as an
-// endpoint.
+// A websocket collector's probe gives the series its jq rules read from the
+// message the server sent, its label values filled from the probe; the
+// verbose self-metrics label the scrape with the endpoint's URL, without its
+// query, and READ.
 func TestAWebSocketCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		request, err := http.ReadRequest(bufio.NewReader(conn))

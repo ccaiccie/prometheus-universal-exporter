@@ -41,11 +41,10 @@ func sipTestServer(t *testing.T, status string) string {
 }
 
 // A sip collector's probe gives the series its jq rules read from the
-// document of the response, the status with the server as a label and a
-// label value filled from the probe; a response that is no success is a
-// probe that succeeded; the verbose self-metrics label the scrape with
-// sip:// and the server; the collectors page hints the target as a server;
-// and a python transform reads the document as data.
+// document of the response, the status with the server as a label and a label
+// value filled from the probe; a response that is no success is a probe that
+// succeeded; the verbose self-metrics label the scrape with sip:// and the
+// server; and a python transform reads the document as data.
 func TestASIPCollectorProbe(t *testing.T) {
 	up, missing := sipTestServer(t, "200 OK"), sipTestServer(t, "404 Not Found")
 	server := labelServer(t, `web:

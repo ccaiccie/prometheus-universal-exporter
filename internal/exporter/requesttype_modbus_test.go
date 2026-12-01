@@ -13,9 +13,8 @@ import (
 )
 
 // A modbus collector's probe gives the series its jq rules read from the
-// document of the values, its label values filled from the probe; the
-// verbose self-metrics label the scrape with modbus://host:port/unit and
-// READ; and the collectors page hints the target as a device.
+// document of the values, its label values filled from the probe; the verbose
+// self-metrics label the scrape with modbus://host:port/unit and READ.
 func TestAModbusCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		request := make([]byte, 12)

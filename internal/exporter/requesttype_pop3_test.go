@@ -16,9 +16,9 @@ import (
 // A pop3 collector's probe gives the series its jq rules read from the
 // document of the session, the mailbox's messages and their size, with a
 // label value filled from the probe and the mechanism the configuration
-// names; the verbose self-metrics label the scrape with pop3://host:port
-// and how far the session went; the collectors page hints the target as a
-// mail server; and a python transform reads the document as data.
+// names; the verbose self-metrics label the scrape with pop3://host:port and
+// how far the session went; and a python transform reads the document as
+// data.
 func TestAPOP3CollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)

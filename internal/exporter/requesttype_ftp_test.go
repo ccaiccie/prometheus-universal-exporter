@@ -17,8 +17,7 @@ import (
 // An ftp collector's probe gives the series its rules read from the file,
 // decoded as its extension says, the file named by the probe; the verbose
 // self-metrics label the scrape with the file's URL and RETR; a path
-// parameter that leads outside request.root is answered 400; and the
-// collectors page hints the target as a server.
+// parameter that leads outside request.root is answered 400.
 func TestAnFTPCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)

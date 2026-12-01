@@ -118,9 +118,10 @@ func (s *serverStats) snapshot() statsValues {
 }
 
 // selfMetricDescriptors are the exporter's per-collector metric families, in
-// the order they are exposed. Each has its name, type and help text, and how
-// its value is read from a collector's counters. They are the single source
-// of all three for both the text exposition and OTLP (selfMetricSet), so a
+// the order they are exposed. Each has its name, type and help text, how
+// its value is read, and which request types' collectors have it when not
+// every type's do. They are the single source of all of it for both the
+// text exposition and OTLP (selfMetricSet), so a
 // family cannot be declared a gauge in one and a counter in the other. A
 // shared placeholder help would make the endpoint self-documenting in name
 // only: HELP is what a reader sees in Grafana's metric browser or `curl`.

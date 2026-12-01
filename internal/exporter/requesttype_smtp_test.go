@@ -15,9 +15,8 @@ import (
 
 // An smtp collector's probe gives the series its jq rules read from the
 // document of the session, its label values filled from the probe; the
-// verbose self-metrics label the scrape with smtp://host:port and how far
-// the session went; and the collectors page hints the target as a mail
-// server.
+// verbose self-metrics label the scrape with smtp://host:port and how far the
+// session went.
 func TestAnSMTPCollectorProbe(t *testing.T) {
 	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
 		reader := bufio.NewReader(conn)

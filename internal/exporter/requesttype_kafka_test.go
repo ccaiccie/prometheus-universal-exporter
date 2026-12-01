@@ -27,11 +27,10 @@ func kafkaTestCluster(t *testing.T) string {
 }
 
 // A kafka collector's probe gives the series its jq rules read from the
-// document: the brokers, a topic's partitions and those under-replicated,
-// a group's lag by topic and its members, with a label value filled from
-// the probe; the verbose self-metrics label the scrape with kafka:// and
-// the broker; the collectors page hints the target; and a python transform
-// reads the document as data.
+// document: the brokers, a topic's partitions and those under-replicated, a
+// group's lag by topic and its members, with a label value filled from the
+// probe; the verbose self-metrics label the scrape with kafka:// and the
+// broker; and a python transform reads the document as data.
 func TestAKafkaCollectorProbe(t *testing.T) {
 	addr := kafkaTestCluster(t)
 	server := labelServer(t, `web:
