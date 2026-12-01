@@ -50,10 +50,12 @@ keys (`--static-targets-file-schema`, `--probe-targets-file-schema`).
 targets file. Each observer has a `name`, which the rules name it by, and
 exactly one of `kubernetes`, `dns_sd`, `file_sd` and `http_sd`, with the keys
 of a [discovery source](ALLOCATOR.md#sources) of that kind. `max_endpoints`
-bounds an answer, as `max_targets` bounds a source's; `--discovery.max-targets`
-is its default. An observer that sets no `refresh_interval` is asked every
-10 seconds, unless `--discovery.refresh-interval` sets the default of every
-source, so a new endpoint makes its target within 10 seconds. An observer's
+bounds an answer, as `max_targets` bounds a source's; the allocator's
+`--discovery.max-targets` is its default, and 10000 the exporter's. An
+observer that sets no `refresh_interval` is asked every 10 seconds, unless
+the allocator's `--discovery.refresh-interval` sets the default of every
+source, so a new endpoint makes its target within 10 seconds; its `timeout`
+is then 10 seconds at most. An observer's
 name is unique across both files, and an observer that no rule names is
 refused.
 

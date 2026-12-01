@@ -700,7 +700,7 @@ func (a *Allocator) loadsLocked() loads {
 // routed among, the member each target is routed to, "" for none, and the
 // weight routed to each member, in thousandths. Called under a.mu.
 func (a *Allocator) jobSpreadLocked(j *ProbeJob) (JobSpread, map[string]string, map[string]int64) {
-	out := JobSpread{Job: j.Name, Collector: j.Collector, Targets: len(j.Targets), Members: []JobMember{}, Sources: []JobSource{}}
+	out := JobSpread{Job: j.Name, Collector: j.shownCollector(), Targets: len(j.Targets), Members: []JobMember{}, Sources: []JobSource{}}
 	pool := a.routing(j)
 	owners := a.routeJob(j)
 	counts := make(map[string]int, len(pool))

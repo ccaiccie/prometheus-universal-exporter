@@ -131,3 +131,36 @@ func TestTheExporterChecksItsRules(t *testing.T) {
 		t.Errorf("%v: asked every %s", err, time.Duration(f.Observers[0].DNSSD.RefreshInterval))
 	}
 }
+
+// A reload's rules are noted, in the status and the self-metrics, once its
+// file is in force: a file the reload refuses leaves the rules in force as
+// they were.
+func TestARefusedReloadLeavesTheRulesStatus(t *testing.T) {
+	p := newPair(t, oneCollector, ruleTargets("127.0.0.1:1"))
+	ruleNames := func() []string {
+		var out []string
+		_, rules := p.manager.RulesStatus()
+		for _, r := range rules {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	renamed := strings.Replace(ruleTargets("127.0.0.1:1"), "  - name: node\n", "  - name: renamed\n", 1)
+	p.write(t, p.targetsAt, renamed)
+	if err := p.manager.Reload(ReloadTriggerSignal); err != nil {
+		t.Fatal(err)
+	}
+	if got := ruleNames(); !slices.Equal(got, []string{"renamed"}) {
+		t.Fatalf("after the reload, rules %v", got)
+	}
+	p.write(t, p.targetsAt, strings.Replace(strings.Replace(renamed, "  - name: renamed\n", "  - name: refused\n", 1), "collector: a\n    target_template", "collector: nope\n    target_template", 1))
+	if err := p.manager.Reload(ReloadTriggerSignal); err == nil {
+		t.Fatal("a rule of no collector was taken")
+	}
+	if got := ruleNames(); !slices.Equal(got, []string{"renamed"}) {
+		t.Errorf("after a refused reload, rules %v", got)
+	}
+	if text := metricsText(p.manager.DiscoveryMetrics()); strings.Contains(text, `rule="refused"`) {
+		t.Errorf("the refused file's rule is in the self-metrics:\n%s", text)
+	}
+}

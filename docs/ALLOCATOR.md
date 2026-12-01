@@ -1720,6 +1720,16 @@ hidden. `?entry=` without a name is answered `400`. Under
 `--peers.leader-only`, a follower serves no entry's view: the page names the
 leader, and the JSON is `partial`.
 
+A [discovery rule](DISCOVERY-RULES.md) of the static target file has the same
+view, `GET /?rule=<name>` and `GET /v1/status?rule=<name>`, linked from the
+discovery rules table: its targets, its weight and its observers in place of
+the entry's sources, with `"rule": true` in the JSON and no shard key or
+labels, since each target has its own. A probe job rule links its job's
+view, whose sources are its observers and whose collector, of a rule of
+`from_annotations`, is the collectors its annotations may name.
+`GET /v1/status?rule=<name>&endpoint=<key>` explains a match instead
+([Status and explanations](DISCOVERY-RULES.md#status-and-explanations)).
+
 ## Metrics
 
 | Metric | Type | Meaning |

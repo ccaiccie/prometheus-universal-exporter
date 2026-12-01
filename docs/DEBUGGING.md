@@ -227,7 +227,9 @@ playground: see [Dangerous debug mode](#dangerous-debug-mode).
 `/debug` runs one collector and shows the series that a probe would answer,
 the stages, the advice of the [metric lint](#metric-lint), what was logged,
 the requests sent, the response read and, folded away, the whole
-[report](#debug-probes).
+[report](#debug-probes). With [discovery rules](DISCOVERY-RULES.md) in the
+static target file, its *Discovery rules* panel explains what a rule makes of
+an endpoint (`/debug?rule=<name>&endpoint=<key>`), and why.
 
 It runs only when *Run* is pressed: not after an edit, and never when the
 page opens. On opening, the collector and the target that the page's address

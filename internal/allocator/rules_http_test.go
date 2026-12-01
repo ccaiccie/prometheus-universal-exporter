@@ -361,6 +361,21 @@ func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	if st.Rules[1].Errors != 1 || !strings.Contains(st.Rules[1].LastError, "declares no port") {
 		t.Errorf("rules %+v", st.Rules)
 	}
+	// The job's view names the collectors its annotations may name, and
+	// its observer among its sources.
+	view, known := a.JobView("annotated", "", false)
+	if !known || view.Spread.Collector != "demo or other" || len(view.Sources) != 1 || view.Sources[0].Owner != "pods" || view.Targets.Total != 2 {
+		t.Errorf("the job's view is %+v, sources %+v", view.Spread, view.Sources)
+	}
+	member, _ := a.MemberView("r1", "")
+	var collectors []string
+	for _, target := range member.Probes.List {
+		collectors = append(collectors, target.Collector)
+	}
+	slices.Sort(collectors)
+	if !slices.Equal(collectors, []string{"demo", "other"}) {
+		t.Errorf("the member's view gives its probes the collectors %v", collectors)
+	}
 }
 
 // page is the status page answered for query.

@@ -48,6 +48,10 @@ type staticDiscovery struct {
 	// manager's reloadMu.
 	checks  discoveryChecks
 	skipped string
+	// pending is the rules' evaluation that made pendingFile, noted once
+	// that file is in force (takePending).
+	pendingFile *model.StaticTargetFile
+	pending     *ruleEvaluation
 	// rules is the last evaluation of the file's rules, and ruleErrors
 	// counts each rule's failures over every evaluation, by name.
 	rules      *ruleEvaluation
@@ -112,11 +116,11 @@ func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
 
 // discovered is f with the targets its entries make of every source's last
 // answer, checked against c, logging what is left out once while it stays
-// the same. reloadMu is held.
+// the same. Its rules' evaluation is kept for the file it returns, and
+// noted, in the self-metrics, the status and the logs, once that file is in
+// force (install), not before: a reload may yet refuse it. reloadMu is held.
 func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.StaticTargetFile {
 	if f == nil || len(f.Discovered) == 0 && f.Rules == nil {
-		// A file without rules leaves no evaluation of them behind.
-		m.noteRules(nil)
 		return f
 	}
 	found := map[string][]discovery.Target{}
@@ -131,7 +135,9 @@ func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.
 	rules, ruleSkipped := expandRules(f, out, found, c, m.discovery.checks, checks)
 	skipped = append(skipped, ruleSkipped...)
 	m.discovery.checks = checks
-	m.noteRules(rules)
+	m.discovery.mu.Lock()
+	m.discovery.pendingFile, m.discovery.pending = out, rules
+	m.discovery.mu.Unlock()
 	if text := strings.Join(skipped, "; "); text != m.discovery.skipped {
 		m.discovery.skipped = text
 		for _, s := range skipped {
@@ -238,6 +244,9 @@ func (m *Manager) rediscover() {
 	if slices.EqualFunc(out.Targets, f.Targets, func(a, b model.StaticTarget) bool {
 		return a.Name == b.Name && a.Target == b.Target && mapsEqual(a.Labels, b.Labels)
 	}) {
+		// The same targets: the file in force stays, and its rules'
+		// evaluation, of what the sources found now, is noted.
+		m.noteRules(m.takePending(out))
 		return
 	}
 	m.install(discoveryTrigger, nil, out)

@@ -113,12 +113,13 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 		return view, false
 	}
 	spread, owners, _ := a.jobSpreadLocked(j)
-	collector := model.CollectorByName(a.inputs.Config, j.Collector)
-	if collector == nil {
-		collector = &model.Collector{}
-	}
 	var targets []JobTarget
 	for _, target := range j.Targets {
+		// A rule's target of from_annotations has a collector of its own.
+		collector := model.CollectorByName(a.inputs.Config, j.collectorOfTarget(target))
+		if collector == nil {
+			collector = &model.Collector{}
+		}
 		t := JobTarget{Target: fetch.DisplayTarget(collector, target), Member: owners[target], Weight: float64(j.weightOfTarget(target)) / milli}
 		for name, value := range j.labelsOf[target] {
 			if _, set := j.Labels[name]; !set && (sourceLabels || !isSourceLabel(name)) {
@@ -145,11 +146,20 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	for name, value := range j.Params {
 		view.Params[name] = shownParam(name, value)
 	}
+	// A discovery rule's sources are its observers.
+	var observers []string
+	if out := a.inputs.outcomes; out != nil && out.probe[job] {
+		for _, r := range out.rules {
+			if r.Name == job {
+				observers = r.Observers
+			}
+		}
+	}
 	a.mu.Unlock()
 
 	view.Sources = []SourceStatus{}
 	for _, s := range a.sourcesStatus(now) {
-		if s.Kind == "probe" && s.Owner == job {
+		if s.Kind == "probe" && s.Owner == job || s.Kind == observerKind && slices.Contains(observers, s.Owner) {
 			view.Sources = append(view.Sources, s)
 			spread.Sources = append(spread.Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 		}

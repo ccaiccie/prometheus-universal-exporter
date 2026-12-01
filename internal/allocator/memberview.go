@@ -198,12 +198,13 @@ func (a *Allocator) MemberView(member, filter string) (view MemberView, known bo
 		var routed []MemberProbeTarget
 		for i := range in.Probes.Jobs {
 			j := &in.Probes.Jobs[i]
-			job := MemberProbeJob{Job: j.Name, Collector: j.Collector}
+			job := MemberProbeJob{Job: j.Name, Collector: j.shownCollector()}
 			owners := a.routeJob(j)
 			var targets []MemberProbeTarget
 			for _, target := range j.Targets {
 				if owners[target] == member {
-					targets = append(targets, MemberProbeTarget{Job: j.Name, Collector: j.Collector, Target: shown(j.Collector, target), Weight: float64(j.weightOfTarget(target)) / milli})
+					c := j.collectorOfTarget(target)
+					targets = append(targets, MemberProbeTarget{Job: j.Name, Collector: c, Target: shown(c, target), Weight: float64(j.weightOfTarget(target)) / milli})
 				}
 			}
 			sort.Slice(targets, func(i, j int) bool { return targets[i].Target < targets[j].Target })

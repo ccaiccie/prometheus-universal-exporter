@@ -33,6 +33,25 @@ type ProbeFile struct {
 	ruleNodes []*yaml.Node
 }
 
+// collectorOf is the collector that probes target, the job's own or, of a
+// discovery rule's target, the one its annotations named.
+func (j *ProbeJob) collectorOfTarget(target string) string {
+	if c := j.collectorOf[target]; c != "" {
+		return c
+	}
+	return j.Collector
+}
+
+// shownCollector is the job's collector as the pages show it: of a rule of
+// from_annotations, which names none, the collectors its annotations may
+// name.
+func (j *ProbeJob) shownCollector() string {
+	if j.Collector == "" && len(j.collectors) > 0 {
+		return strings.Join(j.collectors, " or ")
+	}
+	return j.Collector
+}
+
 // job is the job of the name, nil when there is none.
 func (f *ProbeFile) job(name string) *ProbeJob {
 	for i := range f.Jobs {

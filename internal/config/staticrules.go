@@ -300,6 +300,19 @@ func expandRules(f, out *model.StaticTargetFile, found map[string][]discovery.Ta
 	return &ruleEvaluation{evaluation: ev, endpoints: endpoints}, skipped
 }
 
+// takePending is the rules' evaluation that made f, nil when f was made by
+// none (a file without rules, or one put in force without discovered).
+func (m *Manager) takePending(f *model.StaticTargetFile) *ruleEvaluation {
+	m.discovery.mu.Lock()
+	defer m.discovery.mu.Unlock()
+	if m.discovery.pendingFile != f {
+		return nil
+	}
+	ev := m.discovery.pending
+	m.discovery.pendingFile, m.discovery.pending = nil, nil
+	return ev
+}
+
 // noteRules keeps the rules' last evaluation, counts their failures, and
 // logs each target a rule makes that it did not before, and each it no
 // longer makes. reloadMu is held.

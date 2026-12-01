@@ -387,6 +387,7 @@ func (m *Manager) install(trigger string, c *model.Config, f *model.StaticTarget
 	if f != nil {
 		m.installedTargets(trigger, f, targetsChanged)
 		m.syncDiscovery(f)
+		m.noteRules(m.takePending(f))
 	}
 	if trigger != discoveryTrigger {
 		m.lastReload.Store(&ReloadSummary{At: time.Now(), Changes: joinReloadChanges(collectorsChanged, targetsChanged), Lists: changed})

@@ -937,7 +937,10 @@ page at the static targets path followed by `/status`,
 `/static-targets/status` by default; the landing page links to it. It shows
 the static targets first, then the recent probes and the state of the OTLP
 export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
-together with the page as a whole. The static targets section has a row per
+together with the page as a whole. With [discovery rules](DISCOVERY-RULES.md),
+a section lists the file's observers and rules, and
+`?rule=<name>&endpoint=<key>` explains what a rule makes of an endpoint, as
+JSON. The static targets section has a row per
 target, with:
 
 - its name, its collector (linked to its section on the
