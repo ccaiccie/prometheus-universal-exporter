@@ -20,7 +20,7 @@ func TestChartReadmeUptimeProbeExampleRenders(t *testing.T) {
 		t.Fatal("the chart README has no Uptime probes section")
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	blocks := yamlBlocks(section)
+	blocks := codeBlocks("yaml", section)
 	if len(blocks) < 2 {
 		t.Fatalf("%d examples in the section, want the values and the Probe they render", len(blocks))
 	}

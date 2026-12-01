@@ -237,9 +237,13 @@ such as the graphite decoder or `tcp` as a network.
   - what the collectors page and the debug page ask for as its target
     (`TargetHint`, a label and an example of its forms, or `NoTarget`), and
     what a response of it pasted on the debug page is (`AnswerHint`). Both
-    are required: a type registered without them fails at its start;
+    are required: a type registered without them fails at its start, and
+    `TestTheCollectorsPageAsksForTheTargetOfEveryType` renders every type's;
   - whether the debug page writes it (`DebugPage`);
-  - its decoder (`JSONAnswer`, `Decoder`, `Rows`, `FileExtensions`);
+  - its decoder (`JSONAnswer`, `Decoder`, `Rows`, `FileExtensions`); a type
+    with `JSONAnswer` is listed in `jsonAnswerTypes`
+    (`internal/config/jsonanswer_test.go`), whose test checks every such
+    type's decoder and transform;
   - the article that its name is read with (`Article`);
   - its rule in the configuration schema (`SchemaRule`) and what the schema
     says about its own keys (`KeyRules`);
@@ -589,6 +593,8 @@ For a new name it writes:
   target, Static targets, Limits, Errors and self-metrics, Limitations and
   Troubleshooting, and last its Specification, the type's section of spec
   § 5.1, opened like the other types', with a `TODO(<name>)` for its rules.
+  `TestEveryRequestTypePagesExamplesLoad` loads the collectors and static
+  targets the page shows, in every build that has the type.
 
 It also adds the type to every list that names each type:
 

@@ -111,9 +111,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="bus",http_method="PING",url="nats://` + addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "host:4222") {
-		t.Errorf("the collectors page hints no nats target:\n%s", page)
-	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=buspy&target="+addr, nil)
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `nats_jetstream_offered{server="n1"} 1` {

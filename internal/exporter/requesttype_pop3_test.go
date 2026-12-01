@@ -106,9 +106,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="mail",http_method="STAT",url="pop3://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "pop3s://host:995") {
-		t.Errorf("the collectors page hints no pop3 target:\n%s", page)
-	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=mailpy&target="+stub.Addr, nil)
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `pop3_mailbox_messages{tls="false"} 12` {

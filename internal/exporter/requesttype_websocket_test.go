@@ -72,9 +72,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="feed",http_method="READ",url="ws://` + stub.Addr + `/status"} 1`; !strings.Contains(metrics, want) || strings.Contains(metrics, "secret") {
 		t.Errorf("no %s, or the query, in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "wss://host/path") {
-		t.Errorf("the collectors page hints no websocket target:\n%s", page)
-	}
 	// A python transform reads the message, decoded, as data.
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=feedpy&target=ws://"+stub.Addr+"/py", nil)

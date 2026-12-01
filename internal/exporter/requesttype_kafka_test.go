@@ -100,9 +100,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="kafka",http_method="METADATA",url="kafka://` + addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "host:9092") {
-		t.Errorf("the collectors page hints no kafka target:\n%s", page)
-	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=kafkapy&target="+addr, nil)
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `kafka_topics{cluster="stand-in-cluster"} 1` {

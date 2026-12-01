@@ -181,7 +181,7 @@ func TestChartReadmeShowsTheServiceAccountAndTheTLSFiles(t *testing.T) {
 	}
 
 	account := section("## Service account")
-	blocks := yamlBlocksOf(account)
+	blocks := codeBlocks("yaml", account)
 	if len(blocks) == 0 {
 		t.Fatal("the Service account section shows no values")
 	}
@@ -199,7 +199,7 @@ func TestChartReadmeShowsTheServiceAccountAndTheTLSFiles(t *testing.T) {
 			t.Errorf("%s does not point to TLS files", heading)
 		}
 	}
-	tls := yamlBlocksOf(section("### TLS files"))
+	tls := codeBlocks("yaml", section("### TLS files"))
 	if len(tls) != 1 {
 		t.Fatalf("the TLS files subsection shows %d examples, want 1", len(tls))
 	}

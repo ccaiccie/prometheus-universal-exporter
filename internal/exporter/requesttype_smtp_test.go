@@ -82,9 +82,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="mail",http_method="RCPT",url="smtp://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "smtps://host:465") {
-		t.Errorf("the collectors page hints no smtp target:\n%s", page)
-	}
 	// A python transform reads the document as data.
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=mailpy&target="+stub.Addr, nil)

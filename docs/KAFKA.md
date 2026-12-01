@@ -330,6 +330,11 @@ collectors:
       type: kafka
       sasl_mechanism: AWS_MSK_IAM
       log_dirs: true
+    transform:
+      type: jq
+    metrics:
+      - name: kafka_brokers
+        expression: .brokers | length
 ```
 
 ```text

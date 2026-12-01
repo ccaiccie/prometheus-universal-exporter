@@ -14,11 +14,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// A redis collector is answered with a JSON document, so its decoder is
-// json without a word, and a decoder or a transform that cannot read JSON
-// is refused. Its commands may be written in any case and with arguments
-// YAML reads as numbers, each sent as the text it is written as.
-func TestARedisCollectorDecodesJSON(t *testing.T) {
+// A redis collector's commands may be written in any case and with
+// arguments YAML reads as numbers, each sent as the text it is written as.
+func TestARedisCollectorsCommandsAreWrittenAsText(t *testing.T) {
 	cfg, err := Load(testutil.WriteFile(t, "config.yaml", `collectors:
   - name: cache
     request:
@@ -35,25 +33,8 @@ func TestARedisCollectorDecodesJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := cfg.Collectors[0]
-	command := c.Request.Own.(redis.RedisConfig).Commands[0].Command
-	if c.Decoder.Type != "json" || strings.Join(command, " ") != "ZCOUNT events 0 100" || len(cfg.Warnings) != 0 {
-		t.Errorf("decoder %q, command %q, warnings %q", c.Decoder.Type, command, cfg.Warnings)
-	}
-	for transform, want := range map[string]string{"regex": "transforms with regex, which cannot read the JSON a redis collector is answered with", "jq\n    decoder:\n      type: yaml": "decodes with yaml, but a redis collector's answer is JSON"} {
-		_, err := Load(testutil.WriteFile(t, "config.yaml", `collectors:
-  - name: cache
-    request:
-      type: redis
-    transform:
-      type: `+transform+`
-    metrics:
-      - name: v
-        expression: .info
-`))
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", transform, err)
-		}
+	if command := cfg.Collectors[0].Request.Own.(redis.RedisConfig).Commands[0].Command; strings.Join(command, " ") != "ZCOUNT events 0 100" {
+		t.Errorf("command %q", command)
 	}
 }
 

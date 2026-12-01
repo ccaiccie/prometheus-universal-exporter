@@ -138,9 +138,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="mail",http_method="STATUS",url="imap://` + stub.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "imaps://host:993") {
-		t.Errorf("the collectors page hints no imap target:\n%s", page)
-	}
 	// request.counts, read from the configuration, are the matches of each
 	// search, a probe's value within its quotes.
 	recorder = probeOnce(t, server, "/probe?collector=mailcounts&param_sender=billing@example.com&target="+stub.Addr, nil)

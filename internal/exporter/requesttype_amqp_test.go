@@ -128,9 +128,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="broker",http_method="DECLARE-PASSIVE",url="amqp://` + addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "amqps://host") {
-		t.Errorf("the collectors page hints no amqp target:\n%s", page)
-	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=brokerpy&target="+addr, nil)
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `amqp_up{version="4.0.2"} 1` {

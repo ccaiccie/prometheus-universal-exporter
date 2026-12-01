@@ -272,18 +272,3 @@ func loadS3Config(t *testing.T, document string) *model.Config {
 	}
 	return cfg
 }
-
-// The collectors page hints an s3file collector's target as a bucket, which
-// it requires.
-func TestTheCollectorsPageHintsAnS3FileTarget(t *testing.T) {
-	s := newS3Store(t, nil)
-	server := labelServer(t, `collectors:
-  - name: objects
-    request: `+s.s3Request("path: app.prom")+`
-    transform:
-      type: prometheus
-`)
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, `placeholder="the bucket, or s3://bucket"`) {
-		t.Errorf("the page does not hint a bucket:\n%s", page)
-	}
-}

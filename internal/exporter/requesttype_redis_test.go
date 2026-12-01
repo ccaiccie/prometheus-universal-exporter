@@ -101,9 +101,6 @@ func TestARedisCollectorProbe(t *testing.T) {
 			t.Errorf("no %s in\n%s", want, metrics)
 		}
 	}
-	if page := probeOnce(t, exp, "/collectors", nil).Body.String(); !strings.Contains(page, `placeholder="host, host:port or rediss://host:port"`) {
-		t.Errorf("the collectors page hints no redis target:\n%s", page)
-	}
 }
 
 // A debug probe shows each command sent, AUTH with its password masked,

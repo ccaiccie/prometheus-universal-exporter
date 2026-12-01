@@ -12,9 +12,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/grpc"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -92,43 +90,6 @@ func TestGRPCProtosetMistakesFailTheLoad(t *testing.T) {
 		_, err := Load(testutil.WriteIn(t, dir, name+".yaml", strings.Replace(config, edit[0], edit[1], 1)))
 		if err == nil || !strings.Contains(err.Error(), `collector "queue_stats"`) {
 			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
-
-// A grpc collector's answer is JSON: another decoder, or a transform that
-// does not read JSON, is refused.
-func TestGRPCDecoderAndTransform(t *testing.T) {
-	base := func() model.Collector {
-		return model.Collector{
-			Name:      "health",
-			Request:   model.RequestConfig{Type: fetch.RequestTypeGRPC, Own: grpc.GRPCConfig{RPC: "grpc.health.v1.Health/Check"}},
-			Transform: model.TransformConfig{Type: "jq"},
-			Metrics:   []model.MetricRule{{Name: "v", Expression: ".status"}},
-		}
-	}
-	for want, edit := range map[string]func(*model.Collector){
-		"decodes with xml, but a grpc collector's answer is JSON": func(c *model.Collector) { c.Decoder.Type = "xml" },
-		"transforms with regex, which cannot read the JSON":       func(c *model.Collector) { c.Transform.Type = "regex" },
-	} {
-		c := base()
-		edit(&c)
-		if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("err=%v, want %q", err, want)
-		}
-	}
-	for _, edit := range []func(*model.Collector){
-		func(c *model.Collector) { c.Decoder.Type = "json" },
-		func(c *model.Collector) { c.Transform.Type = "yq" },
-		func(c *model.Collector) {
-			c.Transform = model.TransformConfig{Type: "python", Script: "pass"}
-			c.Metrics = nil
-		},
-	} {
-		c := base()
-		edit(&c)
-		if err := Validate(&model.Config{Collectors: []model.Collector{c}}); err != nil {
-			t.Error(err)
 		}
 	}
 }

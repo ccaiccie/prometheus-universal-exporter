@@ -62,10 +62,10 @@ func tcpDocsServer(conn net.Conn) {
 // TLS block and the placeholder example load, and so do the static targets
 // against the collectors.
 func TestTCPDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/TCP.md", "yaml")
+	blocks := docBlocks(t, "docs/TCP.md", "yaml")
 	server := testutil.NewTCPStub(t, tcpDocsServer)
 	dir := t.TempDir()
-	conf := pageBlock(t, blocks, "collectors:\n") + pageBlock(t, blocks, "  - name: zookeeper\n") + pageBlock(t, blocks, "  - name: haproxy\n")
+	conf := docBlock(t, blocks, "collectors:\n") + docBlock(t, blocks, "  - name: zookeeper\n") + docBlock(t, blocks, "  - name: haproxy\n")
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)
 	if err != nil {
@@ -98,7 +98,7 @@ func TestTCPDocumentationExamples(t *testing.T) {
 		}
 	}
 	for _, prefix := range []string{"request:\n  type: tcp\n  send: \"show stat\\n\"\n  tls:\n", "  - name: haproxy_proxy\n"} {
-		request := pageBlock(t, blocks, prefix)
+		request := docBlock(t, blocks, prefix)
 		if !strings.HasPrefix(request, "  - ") {
 			request = "  - name: tls\n    " + strings.ReplaceAll(strings.TrimSuffix(request, "\n"), "\n", "\n    ") + "\n"
 		}
@@ -107,7 +107,7 @@ func TestTCPDocumentationExamples(t *testing.T) {
 			t.Errorf("%v\n%s", err, document)
 		}
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 30s\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 30s\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}
@@ -143,11 +143,11 @@ func greetingStandIn(greeting, answer string) func(net.Conn) {
 // through regex, OpenSSH's version; an OpenSSH older than the greeting
 // takes fails the probe; the request snippet loads.
 func TestTCPGreetingDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/TCP.md", "yaml")
+	blocks := docBlocks(t, "docs/TCP.md", "yaml")
 	var b strings.Builder
 	b.WriteString("collectors:\n")
 	for _, name := range []string{"smtp", "ftp", "pop3", "imap", "ssh", "ssh_version"} {
-		b.WriteString(pageBlock(t, blocks, "  - name: "+name+"\n"))
+		b.WriteString(docBlock(t, blocks, "  - name: "+name+"\n"))
 	}
 	conf := b.String()
 	dir := t.TempDir()
@@ -188,7 +188,7 @@ func TestTCPGreetingDocumentationExamples(t *testing.T) {
 	if recorder.Code != http.StatusBadGateway || !strings.Contains(recorder.Body.String(), "does not match request.greeting") {
 		t.Errorf("an older OpenSSH: %d %s", recorder.Code, recorder.Body)
 	}
-	request := pageBlock(t, blocks, "request:\n  type: tcp\n  greeting: ")
+	request := docBlock(t, blocks, "request:\n  type: tcp\n  greeting: ")
 	document := "collectors:\n  - name: smtp\n    " + strings.ReplaceAll(strings.TrimSuffix(request, "\n"), "\n", "\n    ") + "\n    transform:\n      type: regex\n    metrics:\n      - name: v\n        expression: '(\\d+)'\n"
 	if _, err := config.Load(testutil.WriteIn(t, dir, "greeting.yaml", document)); err != nil {
 		t.Errorf("%v\n%s", err, document)
@@ -223,15 +223,15 @@ func startTLSStandIn(greeting string, replies []string, answer string) func(net.
 // replaces the examples' own or is added: SMTP's and POP3's up series and
 // the request's seconds after QUIT over TLS, IMAP's handshake alone.
 func TestTCPStartTLSDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/TCP.md", "yaml")
+	blocks := docBlocks(t, "docs/TCP.md", "yaml")
 	smtp := testutil.NewStartTLSStub(t, startTLSStandIn("220 mx.example.com ESMTP\r\n", []string{"250-mx.example.com\r\n250-PIPELINING\r\n250 STARTTLS\r\n", "220 2.0.0 Ready to start TLS\r\n"}, "221 2.0.0 Bye\r\n"))
 	imap := testutil.NewStartTLSStub(t, startTLSStandIn("* OK [CAPABILITY IMAP4rev1 STARTTLS] ready\r\n", []string{"a1 OK Begin TLS negotiation now\r\n"}, ""))
 	pop3 := testutil.NewStartTLSStub(t, startTLSStandIn("+OK POP3 ready\r\n", []string{"+OK Begin TLS negotiation now\r\n"}, "+OK bye\r\n"))
 	ca := "      tls:\n        ca_file: " + smtp.CAFile + "\n"
 	conf := "collectors:\n" +
-		strings.Replace(pageBlock(t, blocks, "  - name: smtp_submission\n"), "      document: true\n", "      document: true\n"+ca, 1) +
-		strings.Replace(pageBlock(t, blocks, "  - name: imap_starttls\n"), "/etc/exporter/mail-ca.pem", imap.CAFile, 1) +
-		strings.Replace(pageBlock(t, blocks, "  - name: pop3_starttls\n"), "      document: true\n", "      document: true\n      tls:\n        ca_file: "+pop3.CAFile+"\n", 1)
+		strings.Replace(docBlock(t, blocks, "  - name: smtp_submission\n"), "      document: true\n", "      document: true\n"+ca, 1) +
+		strings.Replace(docBlock(t, blocks, "  - name: imap_starttls\n"), "/etc/exporter/mail-ca.pem", imap.CAFile, 1) +
+		strings.Replace(docBlock(t, blocks, "  - name: pop3_starttls\n"), "      document: true\n", "      document: true\n      tls:\n        ca_file: "+pop3.CAFile+"\n", 1)
 	if strings.Count(conf, "ca_file: ") != 3 {
 		t.Fatalf("the stand-ins' CA is not in every example:\n%s", conf)
 	}

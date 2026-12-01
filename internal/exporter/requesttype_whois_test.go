@@ -72,9 +72,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="domain",http_method="QUERY",url="whois://example.test"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "example.com") {
-		t.Errorf("the collectors page hints no whois target:\n%s", page)
-	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=domainpy&target=other.test", nil)
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `domain_registered{domain="other.test"} 0` {

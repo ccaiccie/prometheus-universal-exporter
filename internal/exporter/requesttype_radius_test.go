@@ -98,9 +98,6 @@ collectors:
 	if want := `http_exporter_scrapes_total{collector="login",http_method="ACCESS-REQUEST",url="radius://` + addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}
-	if page := probeOnce(t, server, "/collectors", nil).Body.String(); !strings.Contains(page, "host:1812") {
-		t.Errorf("the collectors page hints no radius target:\n%s", page)
-	}
 	requirePython(t)
 	recorder = probeOnce(t, server, "/probe?collector=alive&target="+addr, nil)
 	if got := seriesLines(recorder.Body.String()); recorder.Code != http.StatusOK || strings.Join(got, "\n") != `radius_alive{mode="status-server"} 1` {

@@ -116,9 +116,6 @@ func TestATCPCollectorProbe(t *testing.T) {
 			t.Errorf("no %s in\n%s", want, metrics)
 		}
 	}
-	if page := probeOnce(t, exp, "/collectors", nil).Body.String(); !strings.Contains(page, `placeholder="host:port"`) {
-		t.Errorf("the collectors page hints no tcp target:\n%s", page)
-	}
 }
 
 // A debug probe shows the bytes sent, quoted with \r\n visible, how reading

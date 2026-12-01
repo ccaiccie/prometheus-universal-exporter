@@ -23,7 +23,7 @@ import (
 // capacity; the page's other collector, outside the
 // cluster, loads; and so does the static target against them.
 func TestKubernetesDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/KUBERNETES.md", "yaml")
+	blocks := docBlocks(t, "docs/KUBERNETES.md", "yaml")
 	api := kubetest.New(t)
 	deployments := kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: []map[string]any{
 		{"metadata": map[string]any{"name": "cart", "namespace": "shop"}, "spec": map[string]any{"replicas": 3}, "status": map[string]any{"availableReplicas": 3}},
@@ -50,7 +50,7 @@ func TestKubernetesDocumentationExamples(t *testing.T) {
 	// Each collector reaches the stand-in as one outside the cluster
 	// reaches its API server.
 	reach := "      type: kubernetes\n      api_server: " + api.URL + "\n      tls:\n        ca_file: " + filepath.Join(api.Dir, "ca.crt") + "\n      bearer_token_file: " + filepath.Join(api.Dir, "token") + "\n"
-	conf := pageBlock(t, blocks, "collectors:\n") + pageBlock(t, blocks, "  - name: deployment_replicas\n") + pageBlock(t, blocks, "  - name: certificates\n") + pageBlock(t, blocks, "  - name: pod_phases\n") + pageBlock(t, blocks, "  - name: node_status\n")
+	conf := docBlock(t, blocks, "collectors:\n") + docBlock(t, blocks, "  - name: deployment_replicas\n") + docBlock(t, blocks, "  - name: certificates\n") + docBlock(t, blocks, "  - name: pod_phases\n") + docBlock(t, blocks, "  - name: node_status\n")
 	conf = strings.ReplaceAll(conf, "      type: kubernetes\n", reach)
 	dir := t.TempDir()
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
@@ -85,11 +85,11 @@ func TestKubernetesDocumentationExamples(t *testing.T) {
 		t.Error("a Certificate without notAfter has an expiry")
 	}
 
-	outside := "collectors:\n  - name: nodes\n    request:\n" + pageBlock(t, blocks, "    request:\n      type: kubernetes\n      api_server: ")[len("    request:\n"):] + "    transform:\n      type: jq\n    metrics:\n      - name: kube_nodes\n        expression: .count\n"
+	outside := "collectors:\n  - name: nodes\n    request:\n" + docBlock(t, blocks, "    request:\n      type: kubernetes\n      api_server: ")[len("    request:\n"):] + "    transform:\n      type: jq\n    metrics:\n      - name: kube_nodes\n        expression: .count\n"
 	if _, err := config.Load(testutil.WriteIn(t, dir, "outside.yaml", outside)); err != nil {
 		t.Errorf("%v\n%s", err, outside)
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 1m\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 1m\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}
@@ -114,7 +114,7 @@ func probed(exp *exporter.Server, collector string) string {
 func TestTheKubernetesPagesGrantsRender(t *testing.T) {
 	helm := requireHelm(t)
 	found := 0
-	for _, block := range pageBlocks(t, "docs/KUBERNETES.md", "yaml") {
+	for _, block := range docBlocks(t, "docs/KUBERNETES.md", "yaml") {
 		if !strings.HasPrefix(block, "kubernetesAccess:\n") {
 			continue
 		}

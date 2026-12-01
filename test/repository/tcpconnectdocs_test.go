@@ -21,13 +21,13 @@ import (
 // its port, and ports_open counts them; the ping beside them, and the
 // static targets of both, load in a build with icmp too.
 func TestTCPConnectOnlyDocumentationExamples(t *testing.T) {
-	blocks := pageBlocks(t, "docs/TCP.md", "yaml")
+	blocks := docBlocks(t, "docs/TCP.md", "yaml")
 	open := testutil.NewTCPStub(t, func(net.Conn) {})
 	refusing := testutil.RefusingAddress(t)
 	_, openPort, _ := net.SplitHostPort(open.Addr)
 	_, refusingPort, _ := net.SplitHostPort(refusing)
-	ports := strings.Replace(pageBlock(t, blocks, "collectors:\n  - name: host_ports\n"), "[22, 443, 5432]", "["+openPort+", "+refusingPort+"]", 1)
-	conf := pageBlock(t, blocks, "collectors:\n  - name: port\n") + strings.TrimPrefix(ports, "collectors:\n")
+	ports := strings.Replace(docBlock(t, blocks, "collectors:\n  - name: host_ports\n"), "[22, 443, 5432]", "["+openPort+", "+refusingPort+"]", 1)
+	conf := docBlock(t, blocks, "collectors:\n  - name: port\n") + strings.TrimPrefix(ports, "collectors:\n")
 	dir := t.TempDir()
 	path := testutil.WriteIn(t, dir, "config.yaml", conf)
 	cfg, err := config.Load(path)
@@ -54,13 +54,13 @@ func TestTCPConnectOnlyDocumentationExamples(t *testing.T) {
 	if _, ok := fetch.RequestTypes["icmp"]; !ok {
 		return
 	}
-	ping := pageBlock(t, blocks, "collectors:\n  - name: ping\n")
+	ping := docBlock(t, blocks, "collectors:\n  - name: ping\n")
 	path = testutil.WriteIn(t, dir, "ping.yaml", ping)
 	pinged, err := config.Load(path)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, ping)
 	}
-	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", pageBlock(t, blocks, "interval: 1m\ntargets:\n")))
+	file, err := config.LoadStaticTargets(testutil.WriteIn(t, dir, "targets.yaml", docBlock(t, blocks, "interval: 1m\ntargets:\n")))
 	if err == nil {
 		err = config.ValidateStaticTargets(file)
 	}

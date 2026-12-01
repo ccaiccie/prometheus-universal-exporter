@@ -384,9 +384,8 @@ func normalizeFormats(x *model.Collector) error {
 // out, and its transform one that reads JSON.
 func checkJSONAnswer(x *model.Collector, rt *fetch.RequestType) error {
 	if rt.JSONAnswer {
-		// A grpc call, a dns lookup, a tlscert handshake, a kubernetes
-		// listing, a redis scrape and an ldap search are answered as JSON,
-		// whatever else their decoder could be.
+		// A type whose answer the exporter makes, as a grpc call's or a dns
+		// lookup's, is answered as JSON, whatever else its decoder could be.
 		switch x.Decoder.Type {
 		case "auto", "json":
 			x.Decoder.Type = "json"
