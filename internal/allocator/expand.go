@@ -270,14 +270,20 @@ type checkedTarget struct {
 // skipped says what was left out. checked holds the targets checked before,
 // by their text. The targets checked now are returned in its place, so a
 // discovery that changes little checks little.
-func (in *Inputs) expand(found map[string][]discovered, checked map[string]checkedTarget) (out *Inputs, skipped []string, now map[string]checkedTarget) {
+func (in *Inputs) expand(found sourcesFound, checked map[string]checkedTarget) (out *Inputs, skipped []string, now map[string]checkedTarget) {
+	return in.expandTraced(found, checked, nil)
+}
+
+// expandTraced is expand, telling trace, when not nil, what its rule makes
+// of its endpoint.
+func (in *Inputs) expandTraced(found sourcesFound, checked map[string]checkedTarget, trace *discovery.Trace) (out *Inputs, skipped []string, now map[string]checkedTarget) {
 	now = map[string]checkedTarget{}
 	if len(in.sources) == 0 {
 		return in, nil, now
 	}
 	digest := map[string]string{"files": in.digest}
 	for _, s := range in.sources {
-		if list, ok := found[s.key]; ok {
+		if list, ok := found.targets[s.key]; ok {
 			text, _ := json.Marshal(groupsOf(list))
 			digest["source/"+s.key] = string(text)
 		}
@@ -295,11 +301,11 @@ func (in *Inputs) expand(found map[string][]discovered, checked map[string]check
 	if len(in.entries) > 0 {
 		in.expandStatic(out, found, checked, now, &skipped)
 	}
-	in.expandRules(out, found, checked, now, &skipped)
+	in.expandRules(out, found, checked, now, &skipped, trace)
 	return out, skipped, now
 }
 
-func (in *Inputs) expandProbeJob(j *ProbeJob, found map[string][]discovered, skipped *[]string, fallbacks *[]weightFallback) ProbeJob {
+func (in *Inputs) expandProbeJob(j *ProbeJob, found sourcesFound, skipped *[]string, fallbacks *[]weightFallback) ProbeJob {
 	job := *j
 	if len(j.Discovery) == 0 && !j.rule {
 		return job
@@ -320,7 +326,7 @@ func (in *Inputs) expandProbeJob(j *ProbeJob, found map[string][]discovered, ski
 		if s.kind != "probe" || s.owner != j.Name {
 			continue
 		}
-		for _, d := range found[s.key] {
+		for _, d := range found.targets[s.key] {
 			target := discovery.FromTemplate(j.TargetTemplate, d.Address)
 			if seen[target] {
 				continue
@@ -382,7 +388,7 @@ type candidate struct {
 	fallback, source string
 }
 
-func (in *Inputs) expandStatic(out *Inputs, found map[string][]discovered, checked, now map[string]checkedTarget, skipped *[]string) {
+func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map[string]checkedTarget, skipped *[]string) {
 	var candidates []*candidate
 	for _, e := range in.entries {
 		addresses := map[string]bool{}
@@ -390,7 +396,7 @@ func (in *Inputs) expandStatic(out *Inputs, found map[string][]discovered, check
 			if s.kind != "static" || s.owner != e.name {
 				continue
 			}
-			for _, d := range found[s.key] {
+			for _, d := range found.targets[s.key] {
 				if addresses[d.Address] {
 					continue
 				}

@@ -110,7 +110,7 @@ func TestAMatchTakesValuesListsRegexpsAndMaps(t *testing.T) {
 		port("pods", "f", "10.0.0.6:9100", map[string]string{"namespace": "prod-eu"}, labels),
 		{Type: TypePod, Key: "g", Observer: "pods", Fields: map[string]string{"address": "10.0.0.7", "namespace": "prod-eu"}, Maps: labels},
 	}}
-	ev := set.Evaluate(endpoints, host{}, map[string]bool{})
+	ev := set.Evaluate(endpoints, host{}, map[string]bool{}, nil)
 	if got := targets(ev.Rules[0]); !slices.Equal(got, []string{"10.0.0.1:9100", "10.0.0.2:9100"}) {
 		t.Errorf("made %v", got)
 	}
@@ -166,7 +166,7 @@ func TestPlaceholdersAreFilledOnceFromTheEndpoint(t *testing.T) {
 		group("b:2", map[string]string{"team": "{{endpoint.key}}"}),
 		group("c:3", map[string]string{"zone": "z"}),
 	}}
-	ev := set.Evaluate(endpoints, host{}, map[string]bool{})
+	ev := set.Evaluate(endpoints, host{}, map[string]bool{}, nil)
 	r := ev.Rules[0]
 	if got := targets(r); !slices.Equal(got, []string{"http://a:1/p", "http://b:2/metrics"}) {
 		t.Fatalf("made %v", got)
@@ -202,7 +202,7 @@ func TestTheReasonsARuleMakesNoTarget(t *testing.T) {
 		"files2": Engine{}.Endpoints("files2", discovery.KindFileSD, []discovery.Target{{Address: "b:2"}, {Address: "e:5"}}),
 	}
 	h := host{refuse: map[string]bool{"a:1": true}, written: map[string]bool{discovery.Name("r", "c:3"): true}}
-	ev := set.Evaluate(endpoints, h, map[string]bool{})
+	ev := set.Evaluate(endpoints, h, map[string]bool{}, nil)
 	r := ev.Rules[0]
 	if got := targets(r); !slices.Equal(got, []string{"b:2", "d:4"}) {
 		t.Errorf("made %v", got)
@@ -224,7 +224,7 @@ func TestAnExclusiveRuleStopsLaterRules(t *testing.T) {
 `, options(false))
 	endpoints := map[string][]discovery.Endpoint{"files": Engine{}.Endpoints("files", discovery.KindFileSD, []discovery.Target{{Address: "a:1"}, {Address: "b:2"}})}
 	claimed := map[string]bool{}
-	ev := set.Evaluate(endpoints, host{}, claimed)
+	ev := set.Evaluate(endpoints, host{}, claimed, nil)
 	if got := targets(ev.Rules[1]); !slices.Equal(got, []string{"b:2"}) || ev.Rules[1].Skipped[discovery.SkipExclusive] != 1 {
 		t.Errorf("second made %v, skipped %v", got, ev.Rules[1].Skipped)
 	}
@@ -232,7 +232,7 @@ func TestAnExclusiveRuleStopsLaterRules(t *testing.T) {
 		t.Errorf("third made %v", got)
 	}
 	probe := mustRead(t, `[{name: job, observers: [files], match: {type: group}, collector: node}]`, options(true))
-	if got := targets(probe.Evaluate(endpoints, host{}, claimed).Rules[0]); !slices.Equal(got, []string{"b:2"}) {
+	if got := targets(probe.Evaluate(endpoints, host{}, claimed, nil).Rules[0]); !slices.Equal(got, []string{"b:2"}) {
 		t.Errorf("the probe job made %v after the exclusive rule", got)
 	}
 }
@@ -259,7 +259,7 @@ func TestTheTargetsDoNotDependOnTheEndpointsOrder(t *testing.T) {
 		for _, list := range endpoints {
 			r.Shuffle(len(list), func(i, j int) { list[i], list[j] = list[j], list[i] })
 		}
-		ev := set.Evaluate(endpoints, host{}, map[string]bool{})
+		ev := set.Evaluate(endpoints, host{}, map[string]bool{}, nil)
 		var b strings.Builder
 		for _, o := range ev.Rules {
 			for _, m := range o.Made {
@@ -302,17 +302,17 @@ func TestAWhenProgramIsPure(t *testing.T) {
 	set := mustRead(t, `[{name: w, observers: [slices], when: '.ready and .port == 9100 and (.slice.labels.tier // "") == "a"'}]`, options(false))
 	e := port("slices", "k", "10.0.0.1:9100", map[string]string{"ready": "true"}, map[string]map[string]string{"slice.labels": {"tier": "a"}})
 	other := port("slices", "l", "10.0.0.2:9100", map[string]string{"ready": "false"}, nil)
-	ev := set.Evaluate(map[string][]discovery.Endpoint{"slices": {e, other}}, host{}, map[string]bool{})
+	ev := set.Evaluate(map[string][]discovery.Endpoint{"slices": {e, other}}, host{}, map[string]bool{}, nil)
 	if got := targets(ev.Rules[0]); !slices.Equal(got, []string{"10.0.0.1:9100"}) {
 		t.Errorf("made %v", got)
 	}
 	failing := mustRead(t, `[{name: w, observers: [slices], when: '.port'}]`, options(false))
-	ev = failing.Evaluate(map[string][]discovery.Endpoint{"slices": {e}}, host{}, map[string]bool{})
+	ev = failing.Evaluate(map[string][]discovery.Endpoint{"slices": {e}}, host{}, map[string]bool{}, nil)
 	if ev.Rules[0].Errors != 1 || !strings.Contains(ev.Rules[0].LastError, "not a boolean") {
 		t.Errorf("errors %d, %q", ev.Rules[0].Errors, ev.Rules[0].LastError)
 	}
 	slow := mustRead(t, `[{name: w, observers: [slices], when: 'def f: f; f'}]`, options(false))
-	ev = slow.Evaluate(map[string][]discovery.Endpoint{"slices": {e}}, host{}, map[string]bool{})
+	ev = slow.Evaluate(map[string][]discovery.Endpoint{"slices": {e}}, host{}, map[string]bool{}, nil)
 	if ev.Rules[0].Errors != 1 || !strings.Contains(ev.Rules[0].LastError, "ran longer than") {
 		t.Errorf("errors %d, %q", ev.Rules[0].Errors, ev.Rules[0].LastError)
 	}
@@ -349,7 +349,7 @@ func TestAnnotationsAskForATarget(t *testing.T) {
 		{Type: TypeService, Key: "ns/s:81", Observer: "services", Fields: map[string]string{"address": "s.ns.svc:81", "host": "s.ns.svc", "port": "81", "port_name": "admin"},
 			Maps: map[string]map[string]string{"service.annotations": {"example.com/scrape": "true", "example.com/collector": "web", "example.com/port": "http"}}},
 	}}
-	ev := set.Evaluate(endpoints, host{}, map[string]bool{})
+	ev := set.Evaluate(endpoints, host{}, map[string]bool{}, nil)
 	r := ev.Rules[0]
 	if got := targets(r); !slices.Equal(got, []string{"http://10.0.0.1:9100", "[fd00::1]:6379", "http://s.ns.svc:80"}) {
 		t.Errorf("made %v", got)
@@ -364,7 +364,7 @@ func TestAnnotationsAskForATarget(t *testing.T) {
 		}
 	}
 	probe := mustRead(t, `[{name: ann, observers: [pods], from_annotations: {prefix: example.com/, collectors: [web]}}]`, options(true))
-	m := probe.Evaluate(endpoints, host{}, map[string]bool{}).Rules[0].Made[0]
+	m := probe.Evaluate(endpoints, host{}, map[string]bool{}, nil).Rules[0].Made[0]
 	if m.Target != "http://10.0.0.1:9100/m" || m.Collector != "web" || m.Params["region"] != "eu" {
 		t.Errorf("the probe target is %+v", m)
 	}
@@ -405,7 +405,7 @@ func TestLabelsFromEndpointShardKeyAndWeight(t *testing.T) {
 	e := port("pods", "ns/p/uid:9100", "10.0.0.1:9100", map[string]string{"namespace": "ns", "pod.name": "p", "container": "c", "node": "n1"},
 		map[string]map[string]string{"pod.annotations": {"weight": "2.5"}})
 	f := port("pods", "ns/q/uid:9100", "10.0.0.2:9100", map[string]string{"namespace": "ns", "pod.name": "q"}, nil)
-	ev := set.Evaluate(map[string][]discovery.Endpoint{"pods": {e, f}}, host{}, map[string]bool{})
+	ev := set.Evaluate(map[string][]discovery.Endpoint{"pods": {e, f}}, host{}, map[string]bool{}, nil)
 	made := ev.Rules[0].Made
 	text, _ := yaml.Marshal(made[0].Node)
 	for _, want := range []string{"namespace: ns", "pod: p", "container: c", "node: mine"} {
@@ -432,12 +432,15 @@ func TestExplainSaysWhy(t *testing.T) {
 		"c:3": "makes no target (unfilled): the endpoint has no labels.host",
 		"d:4": "none of the rule's observers has an endpoint of the key",
 	} {
-		lines, ok := set.Explain(endpoints, host{}, map[string]bool{}, "x", key)
+		tr := &discovery.Trace{Rule: "x", Key: key}
+		set.Evaluate(endpoints, host{}, map[string]bool{}, tr)
+		lines, ok := tr.Lines, tr.Known
 		if !ok || !strings.Contains(strings.Join(lines, "\n"), want) {
 			t.Errorf("%s: %v, want %q", key, lines, want)
 		}
 	}
-	if _, ok := set.Explain(endpoints, host{}, map[string]bool{}, "nope", "a:1"); ok {
+	nope := &discovery.Trace{Rule: "nope", Key: "a:1"}
+	if set.Evaluate(endpoints, host{}, map[string]bool{}, nope); nope.Known {
 		t.Error("an unknown rule is explained")
 	}
 }
@@ -513,15 +516,59 @@ func TestExplanationsWithholdCredentials(t *testing.T) {
 			Maps: map[string]map[string]string{"pod.annotations": {"example.com/db-password": "open"}, "pod.labels": {"note": "Bearer abcdefghijklmnop"}}},
 	}}
 	for key, secret := range map[string]string{"a": "hunter2", "b": "abcdefghijklmnop"} {
-		lines, _ := set.Explain(endpoints, host{}, map[string]bool{}, "x", key)
+		tr := &discovery.Trace{Rule: "x", Key: key}
+		set.Evaluate(endpoints, host{}, map[string]bool{}, tr)
+		lines := tr.Lines
 		text := strings.Join(lines, "\n")
 		if strings.Contains(text, secret) || !strings.Contains(text, "does not match") {
 			t.Errorf("%s: %s", key, text)
 		}
 	}
 	failing := mustRead(t, `[{name: w, observers: [pods], when: '"token=" + .pod.labels.note | error'}]`, options(false))
-	ev := failing.Evaluate(map[string][]discovery.Endpoint{"pods": endpoints["pods"][1:]}, host{}, map[string]bool{})
+	ev := failing.Evaluate(map[string][]discovery.Endpoint{"pods": endpoints["pods"][1:]}, host{}, map[string]bool{}, nil)
 	if strings.Contains(ev.Rules[0].LastError, "abcdefghijklmnop") || ev.Rules[0].Errors != 1 {
 		t.Errorf("the error shows %q", ev.Rules[0].LastError)
+	}
+}
+
+// A discovered_targets rule's request is filled for each endpoint, each
+// string with a placeholder alone, and one that reads no endpoint's field
+// is refused at load.
+func TestARulesRequestIsFilledPerEndpoint(t *testing.T) {
+	set := mustRead(t, `
+- name: r
+  observers: [pods]
+  match: {type: port}
+  collector: web
+  request:
+    headers: {Host: "{{endpoint.host}}.example", Accept: text/plain}
+    body: "{{endpoint.pod.labels.app:-none}}"
+`, options(false))
+	endpoints := map[string][]discovery.Endpoint{"pods": {
+		port("pods", "a", "10.0.0.1:9100", nil, map[string]map[string]string{"pod.labels": {"app": "web"}}),
+		port("pods", "b", "10.0.0.2:9100", nil, nil),
+	}}
+	ev := set.Evaluate(endpoints, host{}, map[string]bool{}, nil)
+	var got []string
+	for _, m := range ev.Rules[0].Made {
+		text, _ := yaml.Marshal(m.Node)
+		_, request, _ := strings.Cut(string(text), "request:")
+		got = append(got, strings.Join(strings.Fields(request), " "))
+	}
+	want := []string{
+		"headers: {Host: 10.0.0.1.example, Accept: text/plain} body: web",
+		"headers: {Host: 10.0.0.2.example, Accept: text/plain} body: none",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("requests\n%q\nwant\n%q", got, want)
+	}
+	if _, err := read(t, `
+- name: r
+  observers: [pods]
+  match: {type: port}
+  collector: web
+  request: {body: "{{endpoint.nope}}"}
+`, options(false)); err == nil || !strings.Contains(err.Error(), "reads nope") {
+		t.Errorf("a request placeholder of no field: %v", err)
 	}
 }

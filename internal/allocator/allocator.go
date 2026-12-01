@@ -292,7 +292,7 @@ func New(in *Inputs, opts Options) *Allocator {
 	a.proposedAt = a.started
 	if in != nil {
 		a.syncSources(in)
-		a.inputs, _, a.checked = in.expand(nil, nil)
+		a.inputs, _, a.checked = in.expand(sourcesFound{}, nil)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

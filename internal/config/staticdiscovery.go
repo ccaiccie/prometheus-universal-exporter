@@ -240,29 +240,40 @@ var (
 // refusing a key a source does not take, each refusal with the line of the
 // file it is on.
 func decodeSources(node *yaml.Node, out *[]model.DiscoverySource) error {
-	if node.Kind == yaml.SequenceNode {
-		for _, source := range node.Content {
-			if source.Kind != yaml.MappingNode {
-				continue
-			}
-			for i := 0; i+1 < len(source.Content); i += 2 {
-				key, value := source.Content[i], source.Content[i+1]
-				if !slices.Contains(discoverySourceKeys, key.Value) {
-					return fmt.Errorf("line %d: a source has no key %s; it has %s", key.Line, key.Value, strings.Join(discoverySourceKeys[:4], ", "))
-				}
-				if key.Value != "dns_sd" || value.Kind != yaml.MappingNode {
-					continue
-				}
-				for j := 0; j+1 < len(value.Content); j += 2 {
-					if k := value.Content[j]; !slices.Contains(dnsSDKeys, k.Value) {
-						return fmt.Errorf("line %d: dns_sd has no key %s; it has %s", k.Line, k.Value, strings.Join(dnsSDKeys, ", "))
-					}
-				}
-			}
-		}
+	if err := checkSourceKeys(node, "a source", discoverySourceKeys, strings.Join(discoverySourceKeys[:4], ", ")); err != nil {
+		return err
 	}
 	if err := node.Decode(out); err != nil {
 		return yamlError(err)
+	}
+	return nil
+}
+
+// checkSourceKeys refuses, at its line, a key of a source of the list node,
+// what such as "a source", that is not one of keys, which listed names, and
+// a key its dns_sd does not take.
+func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string) error {
+	if node.Kind != yaml.SequenceNode {
+		return nil
+	}
+	for _, source := range node.Content {
+		if source.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(source.Content); i += 2 {
+			key, value := source.Content[i], source.Content[i+1]
+			if !slices.Contains(keys, key.Value) {
+				return fmt.Errorf("line %d: %s has no key %s; it has %s", key.Line, what, key.Value, listed)
+			}
+			if key.Value != "dns_sd" || value.Kind != yaml.MappingNode {
+				continue
+			}
+			for j := 0; j+1 < len(value.Content); j += 2 {
+				if k := value.Content[j]; !slices.Contains(dnsSDKeys, k.Value) {
+					return fmt.Errorf("line %d: dns_sd has no key %s; it has %s", k.Line, k.Value, strings.Join(dnsSDKeys, ", "))
+				}
+			}
+		}
 	}
 	return nil
 }

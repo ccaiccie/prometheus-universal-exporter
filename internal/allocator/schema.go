@@ -236,23 +236,8 @@ func observersSchema() map[string]any {
 	schema := config.SchemaOf(reflect.TypeOf([]ObserverConfig{}), rules)
 	// A kubernetes observer is a kubernetes source's keys, inline, but
 	// port, and its role.
-	sourceRules := maps.Clone(rules)
-	delete(sourceRules, "[].kubernetes.role")
-	source := config.SchemaOf(reflect.TypeOf([]DiscoveryConfig{}), sourceRules)
-	observer := schema["items"].(map[string]any)["properties"].(map[string]any)
-	kubernetes := maps.Clone(source["items"].(map[string]any)["properties"].(map[string]any)["kubernetes"].(map[string]any))
-	properties := maps.Clone(kubernetes["properties"].(map[string]any))
-	delete(properties, "port")
-	properties["role"] = observer["kubernetes"].(map[string]any)["properties"].(map[string]any)["role"]
-	kubernetes["properties"] = properties
-	for _, key := range []string{"description", "required", "not"} {
-		if value, ok := observer["kubernetes"].(map[string]any)[key]; ok {
-			kubernetes[key] = value
-		} else {
-			delete(kubernetes, key)
-		}
-	}
-	observer["kubernetes"] = kubernetes
+	kubernetes := schema["items"].(map[string]any)["properties"].(map[string]any)["kubernetes"].(map[string]any)
+	delete(kubernetes["properties"].(map[string]any), "port")
 	return schema
 }
 

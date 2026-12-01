@@ -109,6 +109,8 @@ func TestTheExporterChecksItsRules(t *testing.T) {
 		strings.Replace(base, "observers: [nodes]", "observers: [other]", 1):                                                                 `observers names "other"`,
 		strings.Replace(base, "  - name: nodes\n", "  - name: spare\n    dns_sd: {names: [a.test], type: A, port: 1}\n  - name: nodes\n", 1): `observer "spare" is named by no rule`,
 		strings.Replace(base, "    match:", "    max_endpoints: 1\n    match:", 1):                                                           "max_endpoints",
+		strings.Replace(base, "    dns_sd:\n", "    bogus: 1\n    dns_sd:\n", 1):                                                             "line 8: an observer has no key bogus",
+		strings.Replace(base, "      refresh_interval: 1s\n", "      ports: 1\n", 1):                                                         "line 11: dns_sd has no key ports",
 		strings.Replace(base, "target_template: \"http://", "target_template: \"ftp://", 1):                                                  "made of a sample endpoint",
 		base + "  - name: node_x\n    collector: a\n    discovery: [{dns_sd: {names: [b.test], type: A, port: 1}}]\n":                        `begins with entry "node"'s name`,
 	} {

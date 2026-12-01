@@ -62,6 +62,9 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 	if node.Kind != yaml.SequenceNode || len(node.Content) == 0 {
 		return nil, errors.New("observers must be a list of observers, each with a name and dns_sd")
 	}
+	if err := checkSourceKeys(node, "an observer", observerKeys, "name, dns_sd and max_endpoints"); err != nil {
+		return nil, err
+	}
 	var out []model.DiscoverySource
 	for i, item := range node.Content {
 		if item.Kind != yaml.MappingNode {
@@ -70,9 +73,6 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 		o := model.DiscoverySource{}
 		for j := 0; j+1 < len(item.Content); j += 2 {
 			key, value := item.Content[j], item.Content[j+1]
-			if !slices.Contains(observerKeys, key.Value) {
-				return nil, fmt.Errorf("line %d: an observer has no key %s; it has name, dns_sd and max_endpoints", key.Line, key.Value)
-			}
 			switch key.Value {
 			case "name":
 				o.Name = value.Value
@@ -81,9 +81,6 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 					return nil, fmt.Errorf("observer %d: max_endpoints must be a whole number, 0 or more", i)
 				}
 			case discovery.KindDNSSD:
-				if err := checkDNSSDKeys(value); err != nil {
-					return nil, err
-				}
 				o.DNSSD = &model.DNSSDConfig{}
 				if err := value.Decode(o.DNSSD); err != nil {
 					return nil, fmt.Errorf("observer %d dns_sd: %w", i, yamlError(err))
@@ -111,19 +108,6 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 		out = append(out, o)
 	}
 	return out, nil
-}
-
-// checkDNSSDKeys refuses a key a dns_sd block does not take, at its line.
-func checkDNSSDKeys(value *yaml.Node) error {
-	if value.Kind != yaml.MappingNode {
-		return nil
-	}
-	for j := 0; j+1 < len(value.Content); j += 2 {
-		if k := value.Content[j]; !slices.Contains(dnsSDKeys, k.Value) {
-			return fmt.Errorf("line %d: dns_sd has no key %s; it has %s", k.Line, k.Value, strings.Join(dnsSDKeys, ", "))
-		}
-	}
-	return nil
 }
 
 // readFileRules reads the file's observers and rules, with head as the
@@ -251,7 +235,7 @@ func endpointsOf(f *model.StaticTargetFile, found map[string][]discovery.Target)
 // expandRules adds to out the targets f's rules make of what the observers
 // found, after out's own, and returns what each rule made and the
 // sentences of what was left out. checks and now are as expandDiscovered's.
-func expandRules(f, out *model.StaticTargetFile, found map[string][]discovery.Target, c *model.Config, checks, now discoveryChecks) (*ruleEvaluation, []string) {
+func expandRules(f, out *model.StaticTargetFile, found map[string][]discovery.Target, c *model.Config, checks, now discoveryChecks, trace *discovery.Trace) (*ruleEvaluation, []string) {
 	fr, ok := f.Rules.(*fileRules)
 	if !ok || discovery.Rules == nil {
 		return nil, nil
@@ -261,7 +245,7 @@ func expandRules(f, out *model.StaticTargetFile, found map[string][]discovery.Ta
 		host.taken[t.Name] = true
 	}
 	endpoints := endpointsOf(f, found)
-	ev := fr.set.Evaluate(endpoints, host, map[string]bool{})
+	ev := fr.set.Evaluate(endpoints, host, map[string]bool{}, trace)
 	var skipped []string
 	for _, r := range ev.Rules {
 		for _, m := range r.Made {
@@ -468,15 +452,17 @@ func (m *Manager) ExplainRule(rule, key string) ([]string, bool) {
 	}
 	checks := m.discovery.checks
 	m.discovery.mu.Unlock()
-	host := &ruleHost{head: fr.head, config: c, taken: map[string]bool{}, checks: checks, now: discoveryChecks{targets: map[string]discoveryCheck{}}, results: map[*discovery.Made]*model.StaticTarget{}}
+	// The targets before the rules' are those the file writes and those
+	// its inline entries make.
+	out := &model.StaticTargetFile{}
 	for _, t := range f.Targets {
-		// The targets before the rules' are those the file writes and
-		// those its inline entries make.
 		if !fr.ownsTarget(t.Name) {
-			host.taken[t.Name] = true
+			out.Targets = append(out.Targets, t)
 		}
 	}
-	return fr.set.Explain(endpointsOf(f, found), host, map[string]bool{}, rule, key)
+	trace := &discovery.Trace{Rule: rule, Key: key}
+	expandRules(f, out, found, c, checks, discoveryChecks{targets: map[string]discoveryCheck{}}, trace)
+	return trace.Lines, trace.Known
 }
 
 // ownsTarget says a target's name is one a rule of the file makes: its

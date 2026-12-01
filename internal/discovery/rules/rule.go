@@ -67,9 +67,11 @@ type rule struct {
 	target         *template
 	labels, params map[string]*template
 	// request is a discovered_targets rule's request, its strings filled
-	// for each endpoint, and keys its other keys, as written.
-	request *yaml.Node
-	keys    []*yaml.Node
+	// for each endpoint by requestTemplates, which holds each of its scalars
+	// that has a placeholder, and keys its other keys, as written.
+	request          *yaml.Node
+	requestTemplates map[*yaml.Node]*template
+	keys             []*yaml.Node
 
 	labelsFromEndpoint, exclusive bool
 	maxTargets                    int
@@ -251,8 +253,13 @@ func (r *rule) readTemplates(values map[string]*yaml.Node, o *discovery.RuleOpti
 		return err
 	}
 	if r.request != nil {
-		if err := walkScalars(r.request, func(s string) error {
-			_, err := parseTemplate(s)
+		r.requestTemplates = map[*yaml.Node]*template{}
+		if err := walkScalarNodes(r.request, func(n *yaml.Node) error {
+			if !hasPlaceholder(n.Value) {
+				return nil
+			}
+			t, err := parseTemplate(n.Value)
+			r.requestTemplates[n] = t
 			return err
 		}); err != nil {
 			return fmt.Errorf("request: %w", err)
@@ -363,9 +370,12 @@ func (r *rule) checkPlaceholders(o *discovery.RuleOptions) error {
 		}
 	}
 	if r.request != nil {
-		_ = walkScalars(r.request, func(s string) error {
-			t, _ := parseTemplate(s)
-			templates = append(templates, t)
+		// In the request's order, so the first placeholder refused is the
+		// first written.
+		_ = walkScalarNodes(r.request, func(n *yaml.Node) error {
+			if t := r.requestTemplates[n]; t != nil {
+				templates = append(templates, t)
+			}
 			return nil
 		})
 	}
@@ -401,11 +411,17 @@ func (r *rule) defined(what, path string) error {
 
 // walkScalars calls f with every scalar's value under node.
 func walkScalars(node *yaml.Node, f func(string) error) error {
+	return walkScalarNodes(node, func(n *yaml.Node) error { return f(n.Value) })
+}
+
+// walkScalarNodes calls f with each scalar node of node, in order, until
+// one fails.
+func walkScalarNodes(node *yaml.Node, f func(*yaml.Node) error) error {
 	if node.Kind == yaml.ScalarNode {
-		return f(node.Value)
+		return f(node)
 	}
 	for _, c := range node.Content {
-		if err := walkScalars(c, f); err != nil {
+		if err := walkScalarNodes(c, f); err != nil {
 			return err
 		}
 	}

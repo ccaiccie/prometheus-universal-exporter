@@ -468,7 +468,12 @@ func fieldSchemas(t reflect.Type, path string, rules map[string]map[string]any) 
 	schemas := map[string]any{}
 	for i := range t.NumField() {
 		field := t.Field(i)
-		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		key, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		if inline := field.Type; key == "" && options == "inline" && inline.Kind() == reflect.Struct {
+			// An inline struct's keys are the struct's own.
+			maps.Copy(schemas, fieldSchemas(inline, path, rules))
+			continue
+		}
 		if key == "" || key == "-" || !field.IsExported() {
 			continue
 		}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -878,7 +879,12 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		if err == nil {
 			err = checkGroups(got.Groups)
 		}
-		if err == nil && s.spec.kind == observerKind && !currentEndpoints(found) {
+		var endpoints []discovery.Endpoint
+		current := true
+		if err == nil && s.spec.kind == observerKind {
+			endpoints, current = endpointsOf(found)
+		}
+		if !current {
 			// An instance of another version writes its endpoints in
 			// another format: what this one holds stays, until the two
 			// agree again.
@@ -905,7 +911,7 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		if s.ok && sameDiscovered(s.found, found) {
 			continue
 		}
-		s.found, s.ok = found, true
+		s.found, s.ok, s.endpoints = found, true, endpoints
 		changed = true
 	}
 	a.dmu.Unlock()

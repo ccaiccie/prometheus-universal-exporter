@@ -209,11 +209,19 @@ type RuleSet interface {
 	Observers() []string
 	// Evaluate makes targets of the endpoints, by observer name. claimed
 	// holds the endpoints an exclusive rule of a file evaluated before
-	// took, by observer and key, and gets those of this one's.
-	Evaluate(endpoints map[string][]Endpoint, host Host, claimed map[string]bool) *Evaluation
-	// Explain says, line by line, what the rule made of the endpoint of the
-	// key, and why, as Evaluate would with the same claimed.
-	Explain(endpoints map[string][]Endpoint, host Host, claimed map[string]bool, rule, key string) ([]string, bool)
+	// took, by observer and key, and gets those of this one's. A trace,
+	// when not nil, is told what its rule made of its endpoint, when the
+	// set has the rule.
+	Evaluate(endpoints map[string][]Endpoint, host Host, claimed map[string]bool, trace *Trace) *Evaluation
+}
+
+// Trace asks an evaluation what the rule made of the endpoint of the key:
+// Lines say it, and why, line by line, and Known says a rule set evaluated
+// has the rule.
+type Trace struct {
+	Rule, Key string
+	Lines     []string
+	Known     bool
 }
 
 // KubernetesQuery is what a kubernetes observer lists, and how.

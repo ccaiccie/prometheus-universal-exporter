@@ -173,44 +173,39 @@ func (d *DiscoveryConfig) kind() string {
 // (defaultRefresh), or, without that, its kind's own default: 1m for file_sd
 // and http_sd, 30s for kubernetes and dns_sd.
 func (d *DiscoveryConfig) refresh() time.Duration {
-	var set model.Duration
-	var def time.Duration
+	set, def := d.refreshInterval()
 	switch {
-	case d.FileSD != nil:
-		set, def = d.FileSD.RefreshInterval, DefaultFileSDRefresh
-	case d.HTTPSD != nil:
-		set, def = d.HTTPSD.RefreshInterval, DefaultHTTPSDRefresh
-	case d.Kubernetes != nil:
-		set, def = d.Kubernetes.RefreshInterval, DefaultKubernetesRefresh
-	case d.DNSSD != nil:
-		set, def = d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
-	}
-	switch {
-	case set != 0:
-		return time.Duration(set)
+	case set != nil && *set != 0:
+		return time.Duration(*set)
 	case d.defaultRefresh > 0:
 		return d.defaultRefresh
 	}
 	return def
 }
 
+// refreshInterval is the source's refresh_interval, nil for a source of no
+// kind, and its kind's default.
+func (d *DiscoveryConfig) refreshInterval() (*model.Duration, time.Duration) {
+	switch {
+	case d.FileSD != nil:
+		return &d.FileSD.RefreshInterval, DefaultFileSDRefresh
+	case d.HTTPSD != nil:
+		return &d.HTTPSD.RefreshInterval, DefaultHTTPSDRefresh
+	case d.Kubernetes != nil:
+		return &d.Kubernetes.RefreshInterval, DefaultKubernetesRefresh
+	case d.DNSSD != nil:
+		return &d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
+	}
+	return nil, 0
+}
+
 // refreshText names the interval refresh is, and where it comes from, for a
 // refusal of a setting that has to fit in it: a source that sets no
 // refresh_interval has none of its own to be told of.
 func (d *DiscoveryConfig) refreshText() string {
-	var set model.Duration
+	set, _ := d.refreshInterval()
 	switch {
-	case d.FileSD != nil:
-		set = d.FileSD.RefreshInterval
-	case d.HTTPSD != nil:
-		set = d.HTTPSD.RefreshInterval
-	case d.Kubernetes != nil:
-		set = d.Kubernetes.RefreshInterval
-	case d.DNSSD != nil:
-		set = d.DNSSD.RefreshInterval
-	}
-	switch {
-	case set != 0:
+	case set != nil && *set != 0:
 		return fmt.Sprintf("its refresh_interval %s", d.refresh())
 	case d.defaultRefresh > 0:
 		return fmt.Sprintf("the default refresh interval %s (--discovery.refresh-interval)", d.refresh())

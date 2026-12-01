@@ -132,7 +132,7 @@ func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.
 	}
 	m.discovery.mu.Unlock()
 	out, skipped, checks := expandDiscovered(f, found, c, m.discovery.checks)
-	rules, ruleSkipped := expandRules(f, out, found, c, m.discovery.checks, checks)
+	rules, ruleSkipped := expandRules(f, out, found, c, m.discovery.checks, checks, nil)
 	skipped = append(skipped, ruleSkipped...)
 	m.discovery.checks = checks
 	m.discovery.mu.Lock()

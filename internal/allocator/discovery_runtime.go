@@ -23,8 +23,10 @@ type sourceState struct {
 	// The rest is guarded by Allocator.dmu. found is the last good answer
 	// and ok says there is one: a source that never answered has no
 	// targets, and one that fails keeps those of its last good answer.
-	found     []discovered
-	ok        bool
+	found []discovered
+	ok    bool
+	// endpoints are an observer's, which found encodes.
+	endpoints []discovery.Endpoint
 	lastErr   string
 	successes uint64
 	failures  uint64
@@ -115,7 +117,7 @@ func (a *Allocator) syncSources(in *Inputs) {
 		if old := replaced[spec.identity()]; old != nil {
 			// The failure text is left behind: the new settings' first
 			// failure is logged and counted, even one of the same text.
-			s.found, s.ok = old.found, old.ok
+			s.found, s.ok, s.endpoints = old.found, old.ok, old.endpoints
 			s.successes, s.failures, s.lastGood = old.successes, old.failures, old.lastGood
 			s.refreshed, s.fromSnapshot, s.leaderRefresh = old.refreshed, old.fromSnapshot, old.leaderRefresh
 		}
@@ -235,6 +237,10 @@ func (a *Allocator) takeAnswer(ctx context.Context, s *sourceState, found []disc
 		return false
 	}
 	s.found, s.ok = found, true
+	if s.spec.kind == observerKind {
+		// observe encoded them; they read back.
+		s.endpoints, _ = endpointsOf(found)
+	}
 	return true
 }
 
@@ -272,16 +278,27 @@ func sameDiscovered(a, b []discovered) bool {
 }
 
 // foundBySource is what every source that has answered found, by key.
-func (a *Allocator) foundBySource() map[string][]discovered {
+func (a *Allocator) foundBySource() sourcesFound {
 	a.dmu.Lock()
 	defer a.dmu.Unlock()
-	out := make(map[string][]discovered, len(a.sources))
+	out := sourcesFound{targets: make(map[string][]discovered, len(a.sources)), endpoints: map[string][]discovery.Endpoint{}}
 	for key, s := range a.sources {
 		if s.ok {
-			out[key] = s.found
+			out.targets[key] = s.found
+			if s.spec.kind == observerKind {
+				out.endpoints[key] = s.endpoints
+			}
 		}
 	}
 	return out
+}
+
+// sourcesFound is what the sources found, by source key: each one's
+// targets, and an observer's endpoints, which its targets encode, decoded
+// once as they were taken.
+type sourcesFound struct {
+	targets   map[string][]discovered
+	endpoints map[string][]discovery.Endpoint
 }
 
 // applyDiscoveryLocked puts in force the input files in force with what

@@ -204,8 +204,8 @@ func shardKeyOf(key string) string {
 
 // sampleEndpoint stands for an endpoint of the shape when a rule is checked
 // at load: an address of TEST-NET-1 (RFC 5737), which reaches nothing, at
-// port 9100, or a service's name, and "sample" for every other field and
-// every key of a map.
+// port 9100, or a service's name, and "sample" for every other field. Its
+// maps are empty, and lookupSample reads any key of an empty map.
 func sampleEndpoint(s shape) *discovery.Endpoint {
 	e := &discovery.Endpoint{Type: s.typ, Key: "sample", Observer: "sample", Fields: map[string]string{}, Maps: map[string]map[string]string{}}
 	for _, f := range s.scalars {
@@ -228,28 +228,23 @@ func sampleEndpoint(s shape) *discovery.Endpoint {
 	}
 	withAddress(e.Fields, host, port)
 	for _, m := range s.maps {
-		e.Maps[m] = map[string]string{sampleKey: "sample"}
+		e.Maps[m] = map[string]string{}
 	}
 	return e
 }
 
-// sampleKey marks a sample endpoint's map.
-const sampleKey = "\x00sample"
-
-// lookupSample is lookup, but any key of a sample endpoint's map is
-// "sample", and a pod's port of any name is 9100.
+// lookupSample is lookup of a sample endpoint, but any key of a map left
+// empty is "sample", and a pod's port of any name 9100.
 func lookupSample(e *discovery.Endpoint, path string) (string, bool) {
 	if v, ok := lookup(e, path); ok {
 		return v, true
 	}
 	for name, m := range e.Maps {
-		if _, ok := strings.CutPrefix(path, name+"."); ok {
-			if _, sample := m[sampleKey]; sample {
-				if name == "pod.ports" {
-					return "9100", true
-				}
-				return "sample", true
+		if _, ok := strings.CutPrefix(path, name+"."); ok && len(m) == 0 {
+			if name == "pod.ports" {
+				return "9100", true
 			}
+			return "sample", true
 		}
 	}
 	return "", false

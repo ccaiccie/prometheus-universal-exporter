@@ -54,20 +54,17 @@ func (t *tracer) say(format string, args ...any) {
 	t.lines = append(t.lines, fetch.RedactText(fmt.Sprintf(format, args...)))
 }
 
-func (s *ruleSet) Evaluate(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool) *discovery.Evaluation {
-	return s.evaluate(endpoints, host, claimed, nil)
-}
-
-func (s *ruleSet) Explain(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool, rule, key string) ([]string, bool) {
-	if !slices.Contains(s.Names(), rule) {
-		return nil, false
+func (s *ruleSet) Evaluate(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool, trace *discovery.Trace) *discovery.Evaluation {
+	if trace == nil || !slices.Contains(s.Names(), trace.Rule) {
+		return s.evaluate(endpoints, host, claimed, nil)
 	}
-	t := &tracer{rule: rule, key: key}
-	s.evaluate(endpoints, host, claimed, t)
+	t := &tracer{rule: trace.Rule, key: trace.Key}
+	ev := s.evaluate(endpoints, host, claimed, t)
 	if !t.seen {
-		t.say("none of the rule's observers has an endpoint of the key %q", key)
+		t.say("none of the rule's observers has an endpoint of the key %q", trace.Key)
 	}
-	return t.lines, true
+	trace.Lines, trace.Known = t.lines, true
+	return ev
 }
 
 // evaluate makes the rules' targets: each rule in file order, each of its
@@ -321,7 +318,7 @@ func (r *rule) node(name string, p *parts, field func(string) (string, bool)) (*
 	if r.request != nil || len(p.request) > 0 {
 		request := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 		if r.request != nil {
-			filled, err := fillNode(r.request, field)
+			filled, err := fillNode(r.request, r.requestTemplates, field)
 			if err != nil {
 				return nil, err
 			}
@@ -344,17 +341,15 @@ func (r *rule) node(name string, p *parts, field func(string) (string, bool)) (*
 	return n, nil
 }
 
-// fillNode is a copy of node with every scalar's placeholders filled.
-func fillNode(node *yaml.Node, field func(string) (string, bool)) (*yaml.Node, error) {
+// fillNode is a copy of node with each scalar of templates filled.
+func fillNode(node *yaml.Node, templates map[*yaml.Node]*template, field func(string) (string, bool)) (*yaml.Node, error) {
 	cp := *node
 	if node.Kind == yaml.ScalarNode {
-		if !hasPlaceholder(node.Value) {
+		t := templates[node]
+		if t == nil {
 			return &cp, nil
 		}
-		t, err := parseTemplate(node.Value)
-		if err != nil {
-			return nil, err
-		}
+		var err error
 		if cp.Value, err = t.fill(field); err != nil {
 			return nil, err
 		}
@@ -363,7 +358,7 @@ func fillNode(node *yaml.Node, field func(string) (string, bool)) (*yaml.Node, e
 	}
 	cp.Content = make([]*yaml.Node, len(node.Content))
 	for i, c := range node.Content {
-		filled, err := fillNode(c, field)
+		filled, err := fillNode(c, templates, field)
 		if err != nil {
 			return nil, err
 		}

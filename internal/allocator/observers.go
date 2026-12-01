@@ -96,16 +96,8 @@ func readObservers(node *yaml.Node, base string, defaultRefresh time.Duration) (
 // discovery.DefaultObserverRefresh, so a new endpoint makes its target
 // within it, where a source of its kind takes its kind's default.
 func (d *DiscoveryConfig) defaultObserverRefresh() {
-	every := model.Duration(discovery.DefaultObserverRefresh)
-	switch {
-	case d.FileSD != nil && d.FileSD.RefreshInterval == 0:
-		d.FileSD.RefreshInterval = every
-	case d.HTTPSD != nil && d.HTTPSD.RefreshInterval == 0:
-		d.HTTPSD.RefreshInterval = every
-	case d.Kubernetes != nil && d.Kubernetes.RefreshInterval == 0:
-		d.Kubernetes.RefreshInterval = every
-	case d.DNSSD != nil && d.DNSSD.RefreshInterval == 0:
-		d.DNSSD.RefreshInterval = every
+	if set, _ := d.refreshInterval(); set != nil && *set == 0 {
+		*set = model.Duration(discovery.DefaultObserverRefresh)
 	}
 }
 
@@ -187,13 +179,6 @@ func endpointsOf(found []discovered) ([]discovery.Endpoint, bool) {
 		out = append(out, e)
 	}
 	return out, true
-}
-
-// currentEndpoints says an observer's answer is endpoints of this
-// instance's format version.
-func currentEndpoints(found []discovered) bool {
-	_, ok := endpointsOf(found)
-	return ok
 }
 
 // inputRules are the discovery rules of the inputs: their observers, and
@@ -405,7 +390,7 @@ func (h *probeRuleHost) Check(m *discovery.Made) error {
 // expandRules adds the targets the rules make of what the observers found
 // to out, after the targets out has: the static target file's rules' to
 // its targets, and each rule job's to its job. Called by expand.
-func (in *Inputs) expandRules(out *Inputs, found map[string][]discovered, checked, now map[string]checkedTarget, skipped *[]string) {
+func (in *Inputs) expandRules(out *Inputs, found sourcesFound, checked, now map[string]checkedTarget, skipped *[]string, trace *discovery.Trace) {
 	if in.rules == nil {
 		return
 	}
@@ -420,14 +405,14 @@ func (in *Inputs) expandRules(out *Inputs, found map[string][]discovered, checke
 	}
 	if in.rules.static != nil {
 		host := &staticRuleHost{in: in, index: cloneIndex(out.targetIndex), checked: checked, now: now, loaded: map[*discovery.Made]*model.StaticTarget{}}
-		ev := in.rules.static.Evaluate(endpoints, host, claimed)
+		ev := in.rules.static.Evaluate(endpoints, host, claimed, trace)
 		in.addStaticRuleTargets(out, ev, host)
 		outcomes.rules = append(outcomes.rules, ev.Rules...)
 		noteSkipped(ev, "rule", skipped)
 	}
 	if in.rules.probe != nil && out.Probes != nil {
 		host := in.probeHost(out)
-		ev := in.rules.probe.Evaluate(endpoints, host, claimed)
+		ev := in.rules.probe.Evaluate(endpoints, host, claimed, trace)
 		for _, r := range ev.Rules {
 			addProbeRuleTargets(host.jobs[r.Name], r)
 		}
@@ -557,34 +542,20 @@ func (a *Allocator) ExplainRule(rule, key string) (RuleExplanation, bool) {
 	return RuleExplanation{Rule: rule, Endpoint: key, Lines: lines}, ok
 }
 
-// explainRule is expandRules for one rule and one endpoint: the inputs are
-// expanded without the rules, and the rules are evaluated as expandRules
-// evaluates them, the static target file's before the probe targets file's.
-func (in *Inputs) explainRule(found map[string][]discovered, rule, key string) ([]string, bool) {
-	bare := *in
-	bare.rules = nil
-	out, _, _ := bare.expand(found, map[string]checkedTarget{})
-	endpoints := in.ruleEndpoints(found)
-	claimed := map[string]bool{}
-	if set := in.rules.static; set != nil {
-		host := &staticRuleHost{in: in, index: cloneIndex(out.targetIndex), checked: map[string]checkedTarget{}, now: map[string]checkedTarget{}, loaded: map[*discovery.Made]*model.StaticTarget{}}
-		if slices.Contains(set.Names(), rule) {
-			return set.Explain(endpoints, host, claimed, rule, key)
-		}
-		set.Evaluate(endpoints, host, claimed)
-	}
-	if set := in.rules.probe; set != nil && slices.Contains(set.Names(), rule) && out.Probes != nil {
-		return set.Explain(endpoints, in.probeHost(out), claimed, rule, key)
-	}
-	return nil, false
+// explainRule is what expanding the inputs makes of the endpoint of the key
+// by the rule, line by line, as expandRules evaluates it.
+func (in *Inputs) explainRule(found sourcesFound, rule, key string) ([]string, bool) {
+	trace := &discovery.Trace{Rule: rule, Key: key}
+	in.expandTraced(found, map[string]checkedTarget{}, trace)
+	return trace.Lines, trace.Known
 }
 
 // ruleEndpoints are the endpoints each observer last found, by name.
-func (in *Inputs) ruleEndpoints(found map[string][]discovered) map[string][]discovery.Endpoint {
+func (in *Inputs) ruleEndpoints(found sourcesFound) map[string][]discovery.Endpoint {
 	endpoints := map[string][]discovery.Endpoint{}
 	for _, s := range in.sources {
 		if s.kind == observerKind {
-			endpoints[s.owner], _ = endpointsOf(found[s.key])
+			endpoints[s.owner] = found.endpoints[s.key]
 		}
 	}
 	return endpoints
