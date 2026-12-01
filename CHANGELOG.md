@@ -30,6 +30,24 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- Opt-in [discovery rules](docs/DISCOVERY-RULES.md), in a build with the
+  `discovery_rules` tag (`make build DISCOVERY_RULES=1`, or the image built
+  with `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the
+  pods, ports, Services or nodes of a cluster, the records of DNS names or
+  the targets of `file_sd` and `http_sd`, and a `discovered_targets` entry
+  or a probe job that names them is a rule, which makes a target of each
+  endpoint it matches by `match`, a jq `when` or the pods' and Services'
+  annotations, its fields filled into the target, labels and parameters.
+  With the target allocator only the leader asks the observers and every
+  instance makes the same targets; `shard_key: endpoint` keeps a pod's
+  ports on one replica, and `weight_template` reads a target's weight. The
+  exporter alone takes `dns_sd` observers. The status pages list the
+  observers and rules and explain a match, and each has its self-metrics.
+  The published image and a build without the tag refuse them, naming the
+  tag. The chart grants a `kubernetes` observer `list` on its role's
+  objects alone.
+- A discovered target's name keeps `/` readable, as `_2F`, where it was
+  hashed before.
 - The [status page](docs/ENDPOINTS.md#status-page)'s chained collectors say
   what made each one's last trip: a scrape of a static target, named, or a
   probe, with its target. Its *Recent probes* say that debug probes and the

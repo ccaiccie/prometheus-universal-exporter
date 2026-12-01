@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -246,6 +247,10 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 				}
 			}
 			tc.want = append(tc.want, "discovered_targets[].discovery[].dns_sd.names[]", "discovered_targets[].discovery[].dns_sd.type", "discovered_targets[].discovery[].labels.*", "discovered_targets[].discovery[].name", "discovered_targets[].shard_key", "discovered_targets[].target_template")
+			// A build with the discovery rules has their keys too.
+			if discovery.Rules != nil {
+				tc.want = append(tc.want, "discovered_targets[].observers[]", "discovered_targets[].weight_template", "discovered_targets[].when", "observers[].dns_sd.names[]", "observers[].dns_sd.type", "observers[].name")
+			}
 		}
 		got := model.SortedKeys(textOnlyKeys(tc.file))
 		slices.Sort(tc.want)

@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -247,27 +246,6 @@ func TestExamplesReferenceTheSchema(t *testing.T) {
 		if !strings.HasPrefix(string(raw), modeline+"\n") {
 			t.Errorf("%s does not start with %q", file, modeline)
 		}
-	}
-}
-
-// configs/static-targets.schema.json is the JSON Schema of the static target
-// file, generated from the StaticTargetFile struct and printed by
-// --static-targets-file-schema. The committed file is exactly what the code
-// generates, and the shipped example matches it.
-func TestCommittedStaticTargetsSchemaIsCurrent(t *testing.T) {
-	committed, err := os.ReadFile(staticTargetsSchemaFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	generated, err := config.StaticTargetsSchemaJSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(committed, generated) {
-		t.Fatalf("%s is out of date; regenerate the schemas with: make schemas", staticTargetsSchemaFile)
-	}
-	if errs := validateAgainstSchema(loadSchemaFile(t, staticTargetsSchemaFile), readYAMLDocument(t, "configs/static-targets.example.yaml")); len(errs) > 0 {
-		t.Fatalf("configs/static-targets.example.yaml does not match the schema:\n%s", strings.Join(errs, "\n"))
 	}
 }
 

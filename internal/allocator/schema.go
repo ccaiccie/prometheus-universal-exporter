@@ -58,10 +58,16 @@ func staticTargetsSchema() map[string]any {
 	itemProperties[weightKey] = weightSchema("The target's weight against the other targets: how much of a member it takes. Defaults to default_weight.")
 	properties["targets"] = targets
 	properties[defaultWeightKey] = weightSchema("The weight of a target or a discovered_targets entry that sets none. Defaults to 1.")
+	target := properties["targets"].(map[string]any)["items"].(map[string]any)
+	entry := discoveredEntrySchema(target)
+	if discovery.Rules != nil {
+		properties[config.ObserversKey] = observersSchema()
+		entry = config.WithRules(entry, true, false, []string{"discovery", weightLabelKey})
+	}
 	properties[config.DiscoveredTargetsKey] = map[string]any{
 		"type":        "array",
 		"minItems":    1,
-		"items":       discoveredEntrySchema(properties["targets"].(map[string]any)["items"].(map[string]any)),
+		"items":       entry,
 		"description": "Static targets written once for every target their discovery finds: each entry is a static target without target, whose other keys every target it makes takes. Only the allocator reads it; the exporter refuses it. See docs/ALLOCATOR.md#discovering-targets.",
 	}
 	schema["required"] = []string{"interval"}
@@ -118,6 +124,10 @@ func probeTargetsSchema() map[string]any {
 	job["properties"].(map[string]any)["target_template"] = targetTemplateSchema()
 	job["properties"].(map[string]any)[weightKey] = weightSchema("The weight of each of the job's targets, unless weight_label gives one of its own. Defaults to the file's default_weight.")
 	job["properties"].(map[string]any)[weightLabelKey] = weightLabelSchema()
+	if discovery.Rules != nil {
+		properties["probe_jobs"].(map[string]any)["items"] = config.WithRules(job, true, true, []string{"discovery", weightLabelKey, "targets"})
+		properties[config.ObserversKey] = observersSchema()
+	}
 	properties[defaultWeightKey] = weightSchema("The weight of a job that sets none. Defaults to 1.")
 	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	schema["$id"] = config.SchemaID(ProbeTargetsSchemaFile)
@@ -190,11 +200,60 @@ func targetTemplateSchema() map[string]any {
 
 // discoveryListSchema describes a discovery list, a probe job's or an
 // entry's, from DiscoveryConfig, with what checkDiscovery checks that a
-// schema can say.
+// schema can say. A kubernetes source of the list takes no role, which is
+// an observer's.
 func discoveryListSchema() map[string]any {
 	list := config.SchemaOf(reflect.TypeOf([]DiscoveryConfig{}), discoverySchemaRules())
 	list["description"] = "Discovery sources, whose targets are allocated as written ones are. See docs/ALLOCATOR.md#sources."
 	return list
+}
+
+// observersSchema describes an observers list, from ObserverConfig, with
+// the rules of a discovery list's sources: each named, a kubernetes one of
+// a role and no port, and max_endpoints for max_targets.
+func observersSchema() map[string]any {
+	rules := map[string]map[string]any{}
+	for path, rule := range discoverySchemaRules() {
+		switch path {
+		case "[].labels", "[].labels.*", "[].max_targets", "[].kubernetes.port":
+			continue
+		case "[].kubernetes":
+			rule = maps.Clone(rule)
+			delete(rule, "required")
+			rule["description"] = "The pods, EndpointSlices, Services or nodes of the cluster the allocator runs in, by role, listed and never watched."
+		case "[].name":
+			rule = map[string]any{"pattern": discoveryName.String(), "description": "Unique across the static target file's and the probe targets file's observers; what the rules name the observer by."}
+		}
+		rules[path] = rule
+	}
+	rules[""] = map[string]any{"minItems": 1, "description": "Observers, whose endpoints the rules of discovered_targets and probe_jobs read." + " Read by a build with the discovery_rules tag alone. See docs/DISCOVERY-RULES.md."}
+	rules["[]"] = maps.Clone(rules["[]"])
+	rules["[]"]["required"] = []string{"name"}
+	rules["[]"]["description"] = "One observer: a name and exactly one of file_sd, http_sd, kubernetes and dns_sd."
+	rules["[].max_endpoints"] = map[string]any{"minimum": 0, "description": "How many endpoints one answer may hold; one with more is a failure. 0 or left out takes --discovery.max-targets."}
+	rules["[].kubernetes.role"] = map[string]any{"enum": config.OptionalEnum([]string{"pod", "endpointslice", "service", "node"}), "description": "What is listed: pod, endpointslice (the default), service or node. Each needs the list permission on its objects; node a ClusterRole."}
+	rules["[].kubernetes.address_type"] = map[string]any{"enum": []string{"IPv4", "IPv6", "any"}, "description": "The endpointslice role's: the addressType of the EndpointSlices taken, IPv4, the default, IPv6, or any."}
+	schema := config.SchemaOf(reflect.TypeOf([]ObserverConfig{}), rules)
+	// A kubernetes observer is a kubernetes source's keys, inline, but
+	// port, and its role.
+	sourceRules := maps.Clone(rules)
+	delete(sourceRules, "[].kubernetes.role")
+	source := config.SchemaOf(reflect.TypeOf([]DiscoveryConfig{}), sourceRules)
+	observer := schema["items"].(map[string]any)["properties"].(map[string]any)
+	kubernetes := maps.Clone(source["items"].(map[string]any)["properties"].(map[string]any)["kubernetes"].(map[string]any))
+	properties := maps.Clone(kubernetes["properties"].(map[string]any))
+	delete(properties, "port")
+	properties["role"] = observer["kubernetes"].(map[string]any)["properties"].(map[string]any)["role"]
+	kubernetes["properties"] = properties
+	for _, key := range []string{"description", "required", "not"} {
+		if value, ok := observer["kubernetes"].(map[string]any)[key]; ok {
+			kubernetes[key] = value
+		} else {
+			delete(kubernetes, key)
+		}
+	}
+	observer["kubernetes"] = kubernetes
+	return schema
 }
 
 // discoverySchemaRules adds, by path from a discovery list, what the

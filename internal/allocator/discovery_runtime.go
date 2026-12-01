@@ -37,6 +37,9 @@ type sourceState struct {
 	// leaderRefresh is how often the leader asks the source, as its last
 	// snapshot taken said, 0 when it said none.
 	leaderRefresh time.Duration
+	// otherVersion says the leader's last snapshot held the observer's
+	// endpoints in a format of another version, which was not taken.
+	otherVersion bool
 }
 
 // interval is how often what the source holds is renewed. When it came from
@@ -54,6 +57,8 @@ func (s *sourceState) interval() time.Duration {
 func (s *sourceState) fetch(ctx context.Context, logger *slog.Logger) ([]discovered, error) {
 	d := &s.spec.cfg
 	switch {
+	case d.observer:
+		return observe(ctx, d, s.limit, logger)
 	case d.FileSD != nil:
 		groups, err := refreshFileSD(d.FileSD)
 		if err != nil {
@@ -319,6 +324,12 @@ func (a *Allocator) putInForce(base *Inputs, discovered bool, leader *peerSnapsh
 	defer a.mu.Unlock()
 	for key, n := range counts {
 		a.fallbacksTotal[key] += n
+	}
+	if in.outcomes != nil {
+		for _, r := range in.outcomes.rules {
+			a.ruleErrors[r.Name] += r.Errors
+		}
+		a.logRuleChanges(a.inputs, in)
 	}
 	same := a.inputs != nil && a.inputs.digest == in.digest
 	if same && leader == nil {

@@ -306,3 +306,57 @@ func TestChartSetsThePeersTimings(t *testing.T) {
 		t.Errorf("without discovery the allocator's grace period is %s, want Kubernetes' default", text(grace))
 	}
 }
+
+// A kubernetes observer of the static target document, which an image built
+// with the discovery rules reads, is granted the list of its role's objects
+// alone: pods and services in the namespaces it lists, and nodes, which are
+// of no namespace, cluster-wide.
+func TestChartGrantsTheAllocatorTheRolesItsObserversList(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	const name = "test-prometheus-universal-exporter-allocator"
+	static := valuesFile(t, `allocator:
+  enabled: true
+  staticTargets:
+    data: |
+      interval: 1m
+      observers:
+        - name: pods
+          kubernetes: {role: pod, namespaces: [apps]}
+        - name: services
+          kubernetes: {role: service, namespaces: [apps]}
+        - name: nodes
+          kubernetes: {role: node}
+      discovered_targets:
+        - name: kubelet
+          observers: [nodes]
+          match: {type: node}
+          collector: example
+`)
+	want := []string{"ClusterRole/default-" + name, "ClusterRoleBinding/default-" + name, "Role/apps/" + name, "RoleBinding/apps/" + name, "ServiceAccount/" + name}
+	if got := allocatorRBAC(t, helm, "-f", static); !slices.Equal(got, want) {
+		t.Fatalf("rendered %v, want %v", got, want)
+	}
+	docs := manifests(t, helm, "-f", static)
+	for object, want := range map[string][2][]string{
+		"ClusterRole/default-" + name: {{""}, {"nodes"}},
+		"Role/apps/" + name:           {{""}, {"pods", "services"}},
+	} {
+		var rule *yaml.Node
+		for _, doc := range renderedDocuments(t, helm, "-f", static) {
+			kind := text(path(doc, "kind"))
+			if kind+"/"+text(path(doc, "metadata", "name")) == object || kind+"/"+text(path(doc, "metadata", "namespace"))+"/"+text(path(doc, "metadata", "name")) == object {
+				if len(path(doc, "rules").Content) != 1 {
+					t.Errorf("%s has %d rules", object, len(path(doc, "rules").Content))
+				}
+				rule = path(doc, "rules", "0")
+			}
+		}
+		if rule == nil || !slices.Equal(scalars(path(rule, "apiGroups")), want[0]) || !slices.Equal(scalars(path(rule, "resources")), want[1]) || !slices.Equal(scalars(path(rule, "verbs")), []string{"list"}) {
+			t.Errorf("%s allows %v", object, rule)
+		}
+	}
+	if account := text(path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec", "serviceAccountName")); account != name {
+		t.Errorf("the allocator runs as %s", account)
+	}
+}

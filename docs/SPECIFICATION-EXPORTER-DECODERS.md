@@ -647,7 +647,8 @@ this order, without cycles:
 7. `discovery`: what the target allocator and the exporter's static target
    file share of discovering targets: the `dns_sd` source, and the names,
    targets and labels a `discovered_targets` entry makes of what a source
-   found.
+   found; and, in `discovery/rules`, the opt-in discovery rules, which
+   `config` imports under the `discovery_rules` build tag alone (§ 42.14f).
 8. `decode`: response decoding and charset conversion.
 9. `transform`: transforms, metric rules and the Python worker pool.
 10. `config`: loading, validating and reloading the configuration and target

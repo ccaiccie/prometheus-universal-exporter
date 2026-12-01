@@ -1908,6 +1908,19 @@ Without a `kubernetes` source none of this is rendered, and the allocator
 runs as the exporter's account, with `serviceAccount.automount` deciding
 whether its token is mounted.
 
+An image built with the [discovery rules](../../docs/DISCOVERY-RULES.md)
+reads the `observers` of `allocator.staticTargets.data` too, which the rules
+of its `discovered_targets` name. A
+`kubernetes` observer is a `kubernetes` source to the chart, and is granted
+`list` on the objects of its role alone: `pods` or `services` (the core API
+group) in the namespaces it lists, as a Role, EndpointSlices as a source
+is, and `nodes`, which are of no namespace, as a ClusterRole. A Role or
+ClusterRole lists only the resources its observers and sources use. The
+published image leaves the rules out, and the values schema describes the
+probe jobs that image reads, so it refuses a probe job rule in
+`allocator.probeJobs`; a rule of `discovered_targets` makes static targets
+instead.
+
 `allocator.serviceAccount.name` runs the allocator as an existing account
 instead, with or without a `kubernetes` source. The chart then creates no
 `<fullname>-allocator` account:
@@ -2054,7 +2067,7 @@ allocator refuses.
 | `allocator.staticTargets.data` | `""` | The static target document, as `staticTargets.data`; a target may add `shard_key`. |
 | `allocator.staticTargets.expandEnv` | `false` | `--static-targets.expand-env` on the exporter pods, which expand `${NAME}` references in their share of the document. |
 | `allocator.probeJobs` | `[]` | The probe jobs: `name`, a DNS-1123 label that also names the job's ScrapeConfig `<fullname>-<name>`, `collector`, one the configuration defines, `targets`, at least one unless `discovery` finds them, and optionally `params`, `labels`, `shard_key` (`target` or `address`), `discovery` and `target_template`; no other key. |
-| `allocator.rbac.create` | `true` | With a `kubernetes` discovery source, let the allocator's ServiceAccount list EndpointSlices where the sources list them. |
+| `allocator.rbac.create` | `true` | With a `kubernetes` discovery source, let the allocator's ServiceAccount list EndpointSlices where the sources list them, and, with a `kubernetes` observer of the discovery rules, the pods, Services or nodes of its role. |
 | `allocator.serviceAccount.name` | `""` | An existing ServiceAccount the allocator's pods run as, with or without a `kubernetes` source; the chart then creates none. Empty, `<fullname>-allocator` with a `kubernetes` source, the exporter's account without one. |
 | `allocator.extraVolumes` / `extraVolumeMounts` | `[]` | Volumes and mounts of the allocator's pods only, as `extraVolumes` and `extraVolumeMounts` are the exporter's: a `file_sd` source's files, an `http_sd` source's token and TLS files. |
 | `allocator.networkPolicy.enabled` | `true` | Admit ingress to the allocator only from the exporter pods and from `prometheus`, and with a discovery source from the allocator's own pods. |

@@ -389,6 +389,22 @@ discovered target is checked as a written one is; one that is refused, or
 that is listed already, is left out, and what is left out is logged once
 while it stays the same.
 
+### Observers and rules
+
+In a build with the discovery rules, both files may also have `observers`,
+named discovery sources of every kind, and a `kubernetes` one of a `role`:
+pods, EndpointSlices, Services or nodes. A `discovered_targets` entry or a
+probe job that names observers in place of `discovery` is a rule: it
+matches the endpoints its observers find, by their fields (`match`), a jq
+program (`when`) or the pods' and Services' annotations
+(`from_annotations`), and makes a target of each, its fields filled into
+the target, the labels and the parameters. Only the leader asks the
+observers; every instance evaluates the rules itself, so the same snapshot
+and files make the same bundles and service discovery answers on each.
+`shard_key: endpoint` allocates every port of a pod to one replica, and
+`weight_template` reads a target's weight from the endpoint. The shares
+hold plain static targets. See [Discovery rules](DISCOVERY-RULES.md).
+
 ### Sources
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes` and
@@ -1733,6 +1749,15 @@ leader, and the JSON is `partial`.
 
 With `--peers.leader-only` a follower serves the families of `--peers`
 alone ([Leader-only metrics](#leader-only-metrics)).
+
+With the [discovery rules](DISCOVERY-RULES.md#metrics), the observers are
+counted by `pue_allocator_observer_endpoints`,
+`pue_allocator_observer_refreshes_total` and
+`pue_allocator_observer_last_success_timestamp_seconds`, by `observer`, in
+place of the discovery sources' families, and each rule by
+`pue_allocator_rule_endpoints_matched`, `pue_allocator_rule_targets`,
+`pue_allocator_rule_endpoints_skipped` and `pue_allocator_rule_errors_total`,
+by `rule`.
 
 With `--peers`, only the leader asks the discovery sources, so only its
 `pue_allocator_discovery_refreshes_total` and

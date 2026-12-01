@@ -62,6 +62,7 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 	fmt.Fprintf(&b, "pue_allocator_members_same_name %d\n", sameName)
 
 	a.writeDiscoveryMetricsLocked(&b, family)
+	a.writeRuleMetricsLocked(&b, family)
 	a.writePeerMetrics(&b, family)
 	_, err := io.WriteString(w, b.String())
 	return err
@@ -157,7 +158,15 @@ func (a *Allocator) writeDiscoveryMetricsLocked(b *strings.Builder, family func(
 		fmt.Fprintf(b, "pue_allocator_weight_label_fallbacks_total{kind=\"%s\",owner=\"%s\",reason=\"%s\"} %d\n", key.kind, escape(key.owner), key.reason, a.fallbacksTotal[key])
 	}
 
-	sources := a.sourceMetrics()
+	var sources, observers []sourceMetric
+	for _, m := range a.sourceMetrics() {
+		if m.kind == observerKind {
+			observers = append(observers, m)
+		} else {
+			sources = append(sources, m)
+		}
+	}
+	defer writeObserverMetrics(b, family, observers)
 	labels := func(m sourceMetric) string {
 		return fmt.Sprintf("kind=\"%s\",owner=\"%s\",source=\"%s\"", m.kind, escape(m.owner), escape(m.name))
 	}
@@ -177,6 +186,27 @@ func (a *Allocator) writeDiscoveryMetricsLocked(b *strings.Builder, family func(
 			at = float64(m.lastGood.UnixNano()) / 1e9
 		}
 		fmt.Fprintf(b, "pue_allocator_discovery_last_success_timestamp_seconds{%s} %s\n", labels(m), strconv.FormatFloat(at, 'f', -1, 64))
+	}
+}
+
+// writeObserverMetrics writes how each observer's refreshes went, as
+// writeDiscoveryMetricsLocked writes a discovery source's.
+func writeObserverMetrics(b *strings.Builder, family func(name, kind, help string), observers []sourceMetric) {
+	if len(observers) == 0 {
+		return
+	}
+	family("pue_allocator_observer_refreshes_total", "counter", "Refreshes of each observer, by result: success for every answer taken, failure once for a failure while its text stays the same.")
+	for _, m := range observers {
+		fmt.Fprintf(b, "pue_allocator_observer_refreshes_total{observer=\"%s\",result=\"failure\"} %d\n", escape(m.owner), m.failures)
+		fmt.Fprintf(b, "pue_allocator_observer_refreshes_total{observer=\"%s\",result=\"success\"} %d\n", escape(m.owner), m.successes)
+	}
+	family("pue_allocator_observer_last_success_timestamp_seconds", "gauge", "When each observer last answered, in seconds since the Unix epoch; 0 for an observer that has never answered.")
+	for _, m := range observers {
+		at := 0.0
+		if !m.lastGood.IsZero() {
+			at = float64(m.lastGood.UnixNano()) / 1e9
+		}
+		fmt.Fprintf(b, "pue_allocator_observer_last_success_timestamp_seconds{observer=\"%s\"} %s\n", escape(m.owner), strconv.FormatFloat(at, 'f', -1, 64))
 	}
 }
 

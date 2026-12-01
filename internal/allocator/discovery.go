@@ -1,11 +1,13 @@
 package allocator
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +38,10 @@ type DiscoveryConfig struct {
 	// MaxTargets bounds the targets one answer may hold; an answer with
 	// more is refused as a failure. 0 takes --discovery.max-targets.
 	MaxTargets int `yaml:"max_targets"`
+	// observer says the source is an observer (observers.go), whose answer
+	// is endpoints, and role is a kubernetes observer's role.
+	observer bool
+	role     string
 	// defaultRefresh is --discovery.refresh-interval, which checkDiscovery
 	// fills: the refresh_interval of a source that sets none, 0 for its
 	// kind's own.
@@ -74,6 +80,7 @@ type KubernetesConfig struct {
 	// LabelSelector is sent as written, a Kubernetes label selector.
 	LabelSelector string `yaml:"label_selector"`
 	// Port is the endpoint port each target is at, by its name or number.
+	// An observer sets none: its endpoints carry every port.
 	Port string `yaml:"port"`
 	// IncludeNotReady takes the endpoints that are not ready too.
 	IncludeNotReady bool `yaml:"include_not_ready"`
@@ -274,7 +281,7 @@ func (d *DiscoveryConfig) check(base string) error {
 	case d.DNSSD != nil:
 		return discovery.CheckDNSSD(d.DNSSD, d.refresh(), d.refreshText())
 	default:
-		return d.Kubernetes.check(d.refresh(), d.refreshText())
+		return d.Kubernetes.check(d.refresh(), d.refreshText(), d.observer, d.role)
 	}
 }
 
@@ -328,7 +335,7 @@ func (h *HTTPSDConfig) check(base string, refresh time.Duration, refreshText str
 	return nil
 }
 
-func (k *KubernetesConfig) check(refresh time.Duration, refreshText string) error {
+func (k *KubernetesConfig) check(refresh time.Duration, refreshText string, observer bool, role string) error {
 	if k.AllNamespaces && len(k.Namespaces) > 0 {
 		return errors.New("kubernetes sets both namespaces and all_namespaces; list namespaces, or take them all")
 	}
@@ -345,8 +352,17 @@ func (k *KubernetesConfig) check(refresh time.Duration, refreshText string) erro
 	if err := checkLabelSelector(k.LabelSelector); err != nil {
 		return fmt.Errorf("kubernetes.label_selector %q: %w", k.LabelSelector, err)
 	}
-	if _, _, err := k.port(); err != nil {
-		return err
+	switch {
+	case observer && k.Port != "":
+		return errors.New("kubernetes.port is set, but an observer's endpoints carry every port; a rule's match picks the port, such as port_name: metrics")
+	case observer && discovery.Rules != nil && !slices.Contains(discovery.Rules.Roles(), cmp.Or(role, "endpointslice")):
+		return fmt.Errorf("kubernetes.role %q is none of %s", role, strings.Join(discovery.Rules.Roles(), ", "))
+	case observer && k.AddressType != "" && cmp.Or(role, "endpointslice") != "endpointslice":
+		return fmt.Errorf("kubernetes.address_type is the endpointslice role's, not the %s role's", role)
+	case !observer:
+		if _, _, err := k.port(); err != nil {
+			return err
+		}
 	}
 	switch k.AddressType {
 	case "", "IPv4", "IPv6", "any":

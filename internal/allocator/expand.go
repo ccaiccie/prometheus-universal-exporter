@@ -236,7 +236,8 @@ func (in *Inputs) discoverySources() []sourceSpec {
 	add := func(kind, owner, weightLabel string, list []DiscoveryConfig) {
 		for _, d := range list {
 			text, _ := json.Marshal(d)
-			out = append(out, sourceSpec{key: kind + "/" + owner + "/" + d.Name + "\x00" + string(text) + "\x00" + weightLabel, kind: kind, owner: owner, cfg: d, weightLabel: weightLabel})
+			// A kubernetes observer's role is part of what it is asked.
+			out = append(out, sourceSpec{key: kind + "/" + owner + "/" + d.Name + "\x00" + string(text) + "\x00" + weightLabel + "\x00" + d.role, kind: kind, owner: owner, cfg: d, weightLabel: weightLabel})
 		}
 	}
 	if in.Probes != nil {
@@ -247,8 +248,16 @@ func (in *Inputs) discoverySources() []sourceSpec {
 	for _, e := range in.entries {
 		add("static", e.name, e.weightLabel, e.discovery)
 	}
+	if in.rules != nil {
+		for _, o := range in.rules.observers {
+			add(observerKind, o.Name, "", []DiscoveryConfig{o})
+		}
+	}
 	return out
 }
+
+// observerKind is the kind of source an observer is.
+const observerKind = "observer"
 
 // checkedTarget is a discovered static target as checked: the target
 // loaded, or why it was refused.
@@ -296,17 +305,22 @@ func (in *Inputs) expand(found map[string][]discovered, checked map[string]check
 	if len(in.entries) > 0 {
 		in.expandStatic(out, found, checked, now, &skipped)
 	}
+	in.expandRules(out, found, checked, now, &skipped)
 	return out, skipped, now
 }
 
 func (in *Inputs) expandProbeJob(j *ProbeJob, found map[string][]discovered, skipped *[]string, fallbacks *[]weightFallback) ProbeJob {
 	job := *j
-	if len(j.Discovery) == 0 {
+	if len(j.Discovery) == 0 && !j.rule {
 		return job
 	}
 	job.Targets = slices.Clone(j.Targets)
 	job.labelsOf = map[string]map[string]string{}
 	job.weightOf = map[string]int64{}
+	if j.rule {
+		job.paramsOf, job.collectorOf, job.shardKeys = map[string]map[string]string{}, map[string]string{}, map[string]string{}
+		return job
+	}
 	seen := map[string]bool{}
 	for _, target := range j.Targets {
 		seen[target] = true

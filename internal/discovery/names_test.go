@@ -50,7 +50,8 @@ func TestDiscoveredNames(t *testing.T) {
 		"a-b.example:9100":       "node_a_2Db_example_3A9100",
 		"Host.example:9100":      "node_host_example_9100_X" + hashHex("Host.example:9100"),
 		"a_b.example:9100":       "node_a_b_example_9100_X" + hashHex("a_b.example:9100"),
-		"https://a.example/x":    "node_https___a_example_x_X" + hashHex("https://a.example/x"),
+		"https://a.example/x?y":  "node_https___a_example_x_y_X" + hashHex("https://a.example/x?y"),
+		"default/web-0/u1:9100":  "node_default_2Fweb_2D0_2Fu1_3A9100",
 		strings.Repeat("a", 129): "node_" + strings.Repeat("a", HashedAddressPrefix) + "_X" + hashHex(strings.Repeat("a", 129)),
 	} {
 		got := Name("node", address)
@@ -72,7 +73,7 @@ func hashHex(address string) string {
 // takes, so no two of them share a name; checked over every address of up
 // to 5 of those characters, and random longer ones.
 func TestEscapedAddressesReadBack(t *testing.T) {
-	const alphabet = "a9.:-[]"
+	const alphabet = "a9.:-[]/"
 	names := map[string]string{}
 	check := func(address string) {
 		escaped, ok := EscapeAddress(address)

@@ -1,4 +1,4 @@
-//go:build !select_request_types && !request_type_amqp && !request_type_ftp && !request_type_imap && !request_type_kafka && !request_type_modbus && !request_type_mqtt && !request_type_nats && !request_type_pop3 && !request_type_radius && !request_type_sip && !request_type_smtp && !request_type_websocket && !request_type_whois && !sql_driver_clickhouse && !sql_driver_oracle && !sql_driver_snowflake && !sql_driver_vertica
+//go:build !select_request_types && !request_type_amqp && !request_type_ftp && !request_type_imap && !request_type_kafka && !request_type_modbus && !request_type_mqtt && !request_type_nats && !request_type_pop3 && !request_type_radius && !request_type_sip && !request_type_smtp && !request_type_websocket && !request_type_whois && !sql_driver_clickhouse && !sql_driver_oracle && !sql_driver_snowflake && !sql_driver_vertica && !discovery_rules
 
 package repository
 
@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocator"
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 )
 
@@ -59,5 +61,50 @@ func TestCommittedConfigSchemaIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(committed, generated) {
 		t.Fatalf("%s is out of date; regenerate the schemas with: make schemas", configSchemaFile)
+	}
+}
+
+// configs/static-targets.schema.json is the JSON Schema of the static target
+// file, generated from the StaticTargetFile struct and printed by
+// --static-targets-file-schema. The committed file is exactly what the code
+// generates, and the shipped example matches it.
+func TestCommittedStaticTargetsSchemaIsCurrent(t *testing.T) {
+	committed, err := os.ReadFile(staticTargetsSchemaFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	generated, err := config.StaticTargetsSchemaJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(committed, generated) {
+		t.Fatalf("%s is out of date; regenerate the schemas with: make schemas", staticTargetsSchemaFile)
+	}
+	if errs := validateAgainstSchema(loadSchemaFile(t, staticTargetsSchemaFile), readYAMLDocument(t, "configs/static-targets.example.yaml")); len(errs) > 0 {
+		t.Fatalf("configs/static-targets.example.yaml does not match the schema:\n%s", strings.Join(errs, "\n"))
+	}
+}
+
+// The committed schemas are exactly what the allocator generates, and each
+// says where it is published.
+func TestCommittedAllocatorSchemasAreCurrent(t *testing.T) {
+	for file, render := range map[string]func() ([]byte, error){
+		allocatorStaticTargetsSchemaFile: allocator.StaticTargetsSchemaJSON,
+		probeTargetsSchemaFile:           allocator.ProbeTargetsSchemaJSON,
+	} {
+		committed, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		generated, err := render()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(committed, generated) {
+			t.Errorf("%s is out of date; regenerate the schemas with: make schemas", file)
+		}
+		if id := parsedSchema(t, render)["$id"]; id != "https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/"+file {
+			t.Errorf("%s says it is published at %v", file, id)
+		}
 	}
 }

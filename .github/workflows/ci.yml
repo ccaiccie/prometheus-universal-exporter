@@ -674,6 +674,12 @@ jobs:
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$tags"
         if: steps.changes.outputs.go == 'true'
+      # Nor is the wiring of the discovery rules, built under its tag alone:
+      # lint the build with them, as make lint-discovery-rules does.
+      - name: Lint with the discovery rules
+        run: |
+          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && golangci-lint run --build-tags "$tags"
+        if: steps.changes.outputs.go == 'true'
       # What an editor shows comes from gopls, some of whose analyzers
       # golangci-lint does not have. The Makefile pins its version. The
       # install downloads gopls and what it is built from, which
@@ -802,6 +808,15 @@ jobs:
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/...
+        if: steps.changes.outputs.go == 'true'
+      # The discovery rules are wired in under their tag alone, and the
+      # exporter's and the allocator's tests of them are of that build: vet,
+      # build and test it whole, as make build-discovery-rules and
+      # test-discovery-rules do.
+      - name: Build and test with the discovery rules
+        run: |
+          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
+          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$tags" ./...
         if: steps.changes.outputs.go == 'true'
   # The image the release publishes, built from the Dockerfile and pushed
   # nowhere, so a change that breaks its build fails here rather than in the

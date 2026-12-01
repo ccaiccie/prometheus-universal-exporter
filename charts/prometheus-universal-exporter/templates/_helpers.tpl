@@ -1324,6 +1324,15 @@ true
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* The observers of the static target file, which an image built with
+       the discovery_rules tag reads (docs/DISCOVERY-RULES.md), are sources
+       too. */ -}}
+{{- $observers := get $static "observers" -}}
+{{- if kindIs "slice" $observers -}}
+{{- range $observer := $observers -}}
+{{- if kindIs "map" $observer -}}{{- $sources = append $sources $observer -}}{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- toJson (dict "sources" $sources) -}}
 {{- end }}
 {{- /* The kubernetes discovery sources of the allocator's inputs, each the

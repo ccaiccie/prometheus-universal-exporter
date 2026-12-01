@@ -467,6 +467,13 @@ and `http_exporter_discovery_last_success_timestamp_seconds`, each by
 The exporter asks `dns_sd` sources alone. For `file_sd`, `http_sd` or
 `kubernetes`, run the [target allocator](ALLOCATOR.md#discovering-targets).
 
+In a build with the discovery rules, the file may also have `observers`, and
+`discovered_targets` entries that name them in place of `discovery`: a rule
+matches the endpoints its observers find, by their fields or a jq program,
+and makes a target of each, its fields filled into the target and the
+labels. The exporter reads `dns_sd` observers alone. See
+[Discovery rules](DISCOVERY-RULES.md).
+
 ## Credentials and TLS of a target
 
 One collector can serve several servers that each require their own

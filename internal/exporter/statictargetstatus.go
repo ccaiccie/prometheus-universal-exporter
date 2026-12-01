@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
@@ -322,6 +323,10 @@ type staticStatusPage struct {
 	Probes        []probeStatusRow `json:"probes"`
 	// Chains are the chained collectors' last trips (chainStatusRows).
 	Chains []chainStatusRow `json:"chains,omitempty"`
+	// Observers and Rules are the discovery rules of the static target
+	// file, in a build that has them (docs/DISCOVERY-RULES.md).
+	Observers []config.ObserverStatus `json:"observers,omitempty"`
+	Rules     []config.RuleStatus     `json:"rules,omitempty"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page
@@ -370,6 +375,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		page.Bundle = allocatorBundleFor(s.allocatorStatus(), s.manager.Generation(), now)
 	}
 	page.Chains = s.chainStatusRows(cfg, now)
+	page.Observers, page.Rules = s.manager.RulesStatus()
 	page.Probes = s.probeRowsAt(now)
 	page.ProbeKeys = len(page.Probes)
 	for i := range page.Probes {
@@ -597,6 +603,10 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "the format parameter is html, json or fragment", http.StatusBadRequest)
 		return
 	}
+	if query := r.URL.Query(); query.Has("rule") {
+		s.explainRule(w, query.Get("rule"), query.Get("endpoint"))
+		return
+	}
 	cfg, file := s.manager.InForce()
 	targets := staticTargetsOf(file)
 	page := s.staticStatusPageFor(cfg, targets, time.Now())
@@ -626,6 +636,37 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 }
 
 var staticStatusTemplate = pageTemplate("static-status", page("static-status.html"))
+
+// explainRule answers ?rule=<name>&endpoint=<key>: what the discovery rule
+// of the static target file makes of the endpoint, line by line, as JSON.
+func (s *Server) explainRule(w http.ResponseWriter, rule, endpoint string) {
+	if rule == "" || endpoint == "" {
+		http.Error(w, "the rule parameter names a discovery rule of the static target file, and endpoint the key of an endpoint of its observers", http.StatusBadRequest)
+		return
+	}
+	lines, ok := s.manager.ExplainRule(rule, endpoint)
+	if !ok {
+		http.Error(w, "the static target file has no discovery rule "+strconv.Quote(rule), http.StatusNotFound)
+		return
+	}
+	body, err := json.Marshal(ruleExplanation{Rule: rule, Endpoint: endpoint, Lines: lines})
+	if err != nil {
+		http.Error(w, "the explanation could not be rendered", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(append(body, '\n'))
+}
+
+// ruleExplanation is what a discovery rule makes of one endpoint, line by
+// line, as the allocator's /v1/status?rule= answers it.
+type ruleExplanation struct {
+	Rule     string   `json:"rule"`
+	Endpoint string   `json:"endpoint"`
+	Lines    []string `json:"lines"`
+}
 
 // staticStatusContentTemplate is the page's content section alone, which a
 // refresh swaps in.

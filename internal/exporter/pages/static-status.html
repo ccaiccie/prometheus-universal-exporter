@@ -280,6 +280,27 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- end}}
 {{- end}}
 
+{{- if or .Observers .Rules}}
+<h2 id="rules">Discovery rules</h2>
+<p>The observers of the static target file and the rules that make targets of their endpoints, as of the rules' last evaluation. <code>?rule=&lt;name&gt;&amp;endpoint=&lt;key&gt;</code> says what a rule makes of an endpoint, and why.</p>
+<table>
+<thead><tr><th>Observer</th><th>Kind</th><th>Endpoints</th><th>Last answer</th><th>Last error</th></tr></thead>
+<tbody>
+{{- range .Observers}}
+<tr><td>{{.Name}}</td><td>{{.Kind}}</td><td>{{if .Answered}}{{.Endpoints}}{{else}}<span class="muted">not yet answered</span>{{end}}</td><td>{{if .LastSuccess}}{{template "at" .LastSuccess}}{{end}}</td><td>{{if .LastError}}{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+<table>
+<thead><tr><th>Rule</th><th>Observers</th><th>Matched</th><th>Targets</th><th>Skipped</th><th>Errors</th></tr></thead>
+<tbody>
+{{- range .Rules}}
+<tr><td>{{.Name}}</td><td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}{{$o}}{{end}}</td><td>{{.Matched}}</td><td>{{len .Targets}}</td><td>{{range $reason, $n := .Skipped}}{{$reason}} {{$n}} {{end}}</td><td>{{.Errors}}{{if .LastError}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- end}}
+
 <h2>Recent probes</h2>
 {{- if .ProbeKeys}}
 <p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the debug page's runs are not listed.</p>

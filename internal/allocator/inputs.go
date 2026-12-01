@@ -33,6 +33,9 @@ type Paths struct {
 	// default (DiscoveryConfig.refresh). It is read with the files, since
 	// the sources are checked against it.
 	DiscoveryRefresh time.Duration
+	// MaxDiscoveredTargets is the max_targets of a discovery rule that sets
+	// none (--discovery.max-targets); 0 for DefaultMaxDiscoveredTargets.
+	MaxDiscoveredTargets int
 }
 
 // Inputs are the allocator's input files as one checked whole: what every
@@ -80,6 +83,13 @@ type Inputs struct {
 	// sources every discovery source of them and of the probe jobs.
 	entries []*discoveredEntry
 	sources []sourceSpec
+	// rules are the discovery rules of both files, nil without any, and
+	// outcomes what they made at the last expansion (observers.go).
+	// defaultWeight is the static target file's default_weight, in
+	// thousandths, which a rule's target without a weight of its own takes.
+	rules         *inputRules
+	outcomes      *ruleOutcomes
+	defaultWeight int64
 }
 
 // ErrChanged says the input files changed while they were being read. What
@@ -111,16 +121,20 @@ func LoadInputs(p Paths) (*Inputs, error) {
 		in.collectors[conf.Collectors[i].Name] = true
 	}
 	var stripped []byte
-	var entries *yaml.Node
-	var weights staticWeights
+	var entries, staticObservers *yaml.Node
+	var ruleEntries []*yaml.Node
+	weights := staticWeights{defaultWeight: milli}
 	if p.StaticTargets != "" {
-		stripped, entries = config.SplitDiscoveredTargets(before.staticTargets)
+		stripped, entries, staticObservers = config.SplitDiscoveredTargets(before.staticTargets)
+		if entries != nil {
+			entries, ruleEntries = config.SplitRules(entries)
+		}
 		stripped, weights, err = stripStaticWeights(stripped)
 		if err != nil {
 			return nil, fmt.Errorf("static target file %s: %w", p.StaticTargets, err)
 		}
 		targets, err := config.ParseStaticTargets(p.StaticTargets, stripped)
-		if err == nil && entries != nil {
+		if err == nil && (entries != nil || len(ruleEntries) > 0 || staticObservers != nil) {
 			err = config.ValidateDiscoveringStaticTargets(targets)
 		} else if err == nil {
 			err = config.ValidateStaticTargets(targets)
@@ -174,6 +188,14 @@ func LoadInputs(p Paths) (*Inputs, error) {
 			}
 			in.weights = append(in.weights, w)
 		}
+	}
+	in.defaultWeight = weights.defaultWeight
+	var probeObservers *yaml.Node
+	if in.Probes != nil {
+		probeObservers = in.Probes.observers
+	}
+	if err := in.readInputRules(staticObservers, probeObservers, ruleEntries, p); err != nil {
+		return nil, err
 	}
 	in.sources = in.discoverySources()
 	return in, nil

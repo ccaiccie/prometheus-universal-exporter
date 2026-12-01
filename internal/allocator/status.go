@@ -35,6 +35,10 @@ type Status struct {
 	Members *MembersStatus `json:"members"`
 	Spread  *SpreadStatus  `json:"spread"`
 	Sources []SourceStatus `json:"sources"`
+	// Rules are the discovery rules of the input files, the static target
+	// file's and then the probe targets file's, each with what it made at
+	// the last expansion; none without them (observers.go).
+	Rules []RuleStatus `json:"rules,omitempty"`
 }
 
 // InstanceStatus is the instance answering.
@@ -408,6 +412,10 @@ type SourceStatus struct {
 	// WeightFallbacks are the targets it found whose owner's weight_label
 	// gave no weight, which take the owner's weight.
 	WeightFallbacks int `json:"weight_fallbacks"`
+	// OtherVersion says the leader's last snapshot held an observer's
+	// endpoints in another version's format, which this instance did not
+	// take: it keeps what it held.
+	OtherVersion bool `json:"other_version,omitempty"`
 }
 
 // Status is the status of the allocator now. An instance that does not lead
@@ -443,6 +451,7 @@ func (a *Allocator) Status() Status {
 		}
 	}
 	if !s.Partial {
+		s.Rules = a.rulesStatus()
 		s.Sources = a.sourcesStatus(now)
 		for i := range s.Sources {
 			s.Sources[i].WeightFallbacks = fallbacks[s.Sources[i].Kind+"/"+s.Sources[i].Owner+"/"+s.Sources[i].Name]
@@ -854,6 +863,7 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 		if !s.lastGood.IsZero() {
 			st.LastSuccess = s.lastGood.UTC().Format(time.RFC3339)
 		}
+		st.OtherVersion = s.otherVersion
 		out = append(out, st)
 	}
 	slices.SortFunc(out, func(x, y SourceStatus) int {

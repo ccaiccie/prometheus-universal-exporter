@@ -68,11 +68,29 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 	}
 	f := w.StaticTargetFile
 	f.Written = len(f.Targets)
+	var rules []*yaml.Node
 	if w.Entries.Kind != 0 {
 		if err = discoveredValueProblems(b); err != nil {
 			return nil, err
 		}
-		if f.Discovered, err = readDiscoveredEntries(ResolvedNode(&w.Entries), fileHead(b)); err != nil {
+		var inline *yaml.Node
+		inline, rules = SplitRules(ResolvedNode(&w.Entries))
+		if inline != nil {
+			if f.Discovered, err = readDiscoveredEntries(inline, fileHead(b)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if len(rules) > 0 || w.Observers.Kind != 0 {
+		var observers *yaml.Node
+		if w.Observers.Kind != 0 {
+			observers = ResolvedNode(&w.Observers)
+		}
+		inline := make([]string, len(f.Discovered))
+		for i := range f.Discovered {
+			inline[i] = f.Discovered[i].Name
+		}
+		if f.Observers, f.Rules, err = readFileRules(observers, rules, fileHead(b), inline); err != nil {
 			return nil, err
 		}
 	}
@@ -80,10 +98,12 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 }
 
 // staticTargetDocument is a static target file as it is decoded: the file,
-// and its discovered_targets apart, which readDiscoveredEntries reads.
+// and its discovered_targets and observers apart, which
+// readDiscoveredEntries and readFileRules read.
 type staticTargetDocument struct {
 	model.StaticTargetFile `yaml:",inline"`
 	Entries                yaml.Node `yaml:"discovered_targets"`
+	Observers              yaml.Node `yaml:"observers"`
 }
 
 // refuseAllocatorKeys refuses a document with a key that only the target
@@ -129,7 +149,7 @@ func refuseAllocatorKeys(b []byte) error {
 // ValidateStaticTargets checks the document in isolation. ValidateStaticTargetsAgainst
 // applies the checks that need the exporter configuration.
 func ValidateStaticTargets(f *model.StaticTargetFile) error {
-	if len(f.Targets) == 0 && len(f.Discovered) == 0 {
+	if len(f.Targets) == 0 && len(f.Discovered) == 0 && f.Rules == nil {
 		return errors.New("targets must not be empty")
 	}
 	return validateStaticTargets(f)
@@ -448,7 +468,7 @@ func ValidateStaticTargetsAgainst(f *model.StaticTargetFile, c *model.Config) er
 			return fmt.Errorf("%s entry %q, checked with the address %s in place of a discovered one: %w", DiscoveredTargetsKey, e.Name, discoverySampleAddress, err)
 		}
 	}
-	return nil
+	return checkRuleSamples(f, c)
 }
 
 // checkTargetsAgainst is what ValidateStaticTargetsAgainst checks of each

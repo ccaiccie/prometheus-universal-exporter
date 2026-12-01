@@ -1,6 +1,7 @@
 package allocator
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"sort"
@@ -76,8 +77,11 @@ func (a *Allocator) SD(job string) ([]SDGroup, error) {
 		for name, value := range j.Params {
 			labels["__param_"+name] = value
 		}
+		for name, value := range j.paramsOf[target] {
+			labels["__param_"+name] = value
+		}
 		labels["__metrics_path__"] = ProbePath
-		labels["__param_collector"] = j.Collector
+		labels["__param_collector"] = cmp.Or(j.collectorOf[target], j.Collector)
 		labels["__param_target"] = target
 		labels["instance"] = target
 		labels[MemberMetaLabel] = owner
@@ -120,8 +124,13 @@ func (a *Allocator) routing(j *ProbeJob) []string {
 		base = all
 	}
 	var qualified []string
+	needed := []string{j.Collector}
+	if j.Collector == "" {
+		needed = j.collectors
+	}
 	for _, name := range base {
-		if a.collectorsOf[a.members[name].generation][j.Collector] {
+		has := a.collectorsOf[a.members[name].generation]
+		if !slices.ContainsFunc(needed, func(c string) bool { return !has[c] }) {
 			qualified = append(qualified, name)
 		}
 	}

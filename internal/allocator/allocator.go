@@ -131,6 +131,9 @@ type Allocator struct {
 	// while any of their targets falls back. The last two change under
 	// reloadMu, the counts under mu.
 	fallbacksTotal map[fallbackKey]uint64
+	// ruleErrors counts each discovery rule's failures over every
+	// expansion, by rule (observers.go).
+	ruleErrors     map[string]uint64
 	fallingBack    map[weightFallback]bool
 	fallbackLogged map[string]bool
 	// draining are the static targets a member has lost and keeps for one
@@ -267,6 +270,7 @@ func New(in *Inputs, opts Options) *Allocator {
 		balanceFactor:     factorMilli(opts.BalanceFactor),
 		heavy:             map[string]bool{},
 		fallbacksTotal:    map[fallbackKey]uint64{},
+		ruleErrors:        map[string]uint64{},
 	}
 	if a.clock == nil {
 		a.clock = realClock{}

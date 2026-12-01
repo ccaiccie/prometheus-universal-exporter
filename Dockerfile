@@ -37,6 +37,10 @@ ARG OPT_IN_REQUEST_TYPES
 # comma-separated list such as "oracle,snowflake". Empty, the default, the
 # type has its built-in mysql, postgres and sqlserver drivers alone.
 ARG SQL_DRIVERS
+# DISCOVERY_RULES, set to anything, builds the discovery rules in: observers,
+# and the rules that make targets of their endpoints (docs/DISCOVERY-RULES.md),
+# which the published image leaves out.
+ARG DISCOVERY_RULES
 # VERSION is the release this image is, reported by --version and the
 # http_exporter_build_info self-metric. Empty, the version Go stamps is used.
 ARG VERSION
@@ -51,7 +55,7 @@ ARG REVISION
 # of the image, and with -trimpath the binaries are the same with or without
 # it. The linux/amd64 and linux/arm64 builds share it, as Go's cache allows.
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    tags="$(sh tools/request-type-tags.sh "${REQUEST_TYPES}" "${SQL_DRIVERS}" "${OPT_IN_REQUEST_TYPES}")" || exit 1; \
+    tags="$(sh tools/request-type-tags.sh "${REQUEST_TYPES}" "${SQL_DRIVERS}" "${OPT_IN_REQUEST_TYPES}" "${DISCOVERY_RULES:+discovery_rules}")" || exit 1; \
     CGO_ENABLED=0 \
     GOOS=${TARGETOS} \
     GOARCH=${TARGETARCH} \

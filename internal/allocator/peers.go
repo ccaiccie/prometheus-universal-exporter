@@ -878,6 +878,17 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		if err == nil {
 			err = checkGroups(got.Groups)
 		}
+		if err == nil && s.spec.kind == observerKind && !currentEndpoints(found) {
+			// An instance of another version writes its endpoints in
+			// another format: what this one holds stays, until the two
+			// agree again.
+			if !s.otherVersion {
+				s.otherVersion = true
+				a.logger.Warn("the leader's snapshot holds an observer's endpoints in a format this instance does not read, from an allocator of another version; it keeps the endpoints it holds", append(attrs, "format", endpointLabel)...)
+			}
+			continue
+		}
+		s.otherVersion = false
 		s.refreshed = a.clock.Now()
 		if err != nil {
 			a.sourceFailed(s, fmt.Errorf("the leader's snapshot of it is refused: %w", err))

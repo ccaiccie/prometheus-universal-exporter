@@ -22,6 +22,7 @@ import (
 
 // discoverySourceState is a source being asked.
 type discoverySourceState struct {
+	// entry is the inline entry the source is of, "" for an observer.
 	key, entry string
 	source     model.DiscoverySource
 	// next is when it is asked again, and running says it is being asked.
@@ -47,6 +48,10 @@ type staticDiscovery struct {
 	// manager's reloadMu.
 	checks  discoveryChecks
 	skipped string
+	// rules is the last evaluation of the file's rules, and ruleErrors
+	// counts each rule's failures over every evaluation, by name.
+	rules      *ruleEvaluation
+	ruleErrors map[string]uint64
 }
 
 // discoveryNow is the clock of the sources' schedule; a test sets it.
@@ -83,6 +88,15 @@ func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
 			kept[key] = s
 		}
 	}
+	for i := range f.Observers {
+		o := &f.Observers[i]
+		key := observerSourceKey(o)
+		s := m.discovery.sources[key]
+		if s == nil {
+			s = &discoverySourceState{key: key, source: *o, next: discoveryNow()}
+		}
+		kept[key] = s
+	}
 	changed := len(kept) != len(m.discovery.sources)
 	for key := range kept {
 		if m.discovery.sources[key] == nil {
@@ -100,7 +114,9 @@ func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
 // answer, checked against c, logging what is left out once while it stays
 // the same. reloadMu is held.
 func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.StaticTargetFile {
-	if f == nil || len(f.Discovered) == 0 {
+	if f == nil || len(f.Discovered) == 0 && f.Rules == nil {
+		// A file without rules leaves no evaluation of them behind.
+		m.noteRules(nil)
 		return f
 	}
 	found := map[string][]discovery.Target{}
@@ -112,7 +128,10 @@ func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.
 	}
 	m.discovery.mu.Unlock()
 	out, skipped, checks := expandDiscovered(f, found, c, m.discovery.checks)
+	rules, ruleSkipped := expandRules(f, out, found, c, m.discovery.checks, checks)
+	skipped = append(skipped, ruleSkipped...)
 	m.discovery.checks = checks
+	m.noteRules(rules)
 	if text := strings.Join(skipped, "; "); text != m.discovery.skipped {
 		m.discovery.skipped = text
 		for _, s := range skipped {
@@ -185,7 +204,11 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 		s.failures++
 		if text := err.Error(); text != s.lastErr {
 			s.lastErr = text
-			m.logger.Warn("discovery source failed; its last answer stays", "entry", s.entry, "source", s.source.Name, "error", err)
+			if s.entry == "" {
+				m.logger.Warn("observer failed; its last answer stays", "observer", s.source.Name, "error", err)
+			} else {
+				m.logger.Warn("discovery source failed; its last answer stays", "entry", s.entry, "source", s.source.Name, "error", err)
+			}
 		}
 	default:
 		s.successes++
@@ -208,7 +231,7 @@ func (m *Manager) rediscover() {
 	m.reloadMu.Lock()
 	defer m.reloadMu.Unlock()
 	f := m.StaticTargetFile()
-	if f == nil || len(f.Discovered) == 0 {
+	if f == nil || len(f.Discovered) == 0 && f.Rules == nil {
 		return
 	}
 	out := m.discovered(f, m.Get())
@@ -260,6 +283,10 @@ func (m *Manager) DiscoveryMetrics() []model.Metric {
 	var targets, refreshes, last []model.Metric
 	for _, key := range keys {
 		s := m.discovery.sources[key]
+		if s.entry == "" {
+			// An observer's are the rules' families (ruleMetricsLocked).
+			continue
+		}
 		labels := func(extra ...string) map[string]string {
 			l := map[string]string{"entry": s.entry, "source": s.source.Name}
 			for i := 0; i+1 < len(extra); i += 2 {
@@ -277,5 +304,5 @@ func (m *Manager) DiscoveryMetrics() []model.Metric {
 		}
 		last = append(last, model.Metric{Name: "http_exporter_discovery_last_success_timestamp_seconds", Help: DiscoveryHelp["http_exporter_discovery_last_success_timestamp_seconds"], Type: model.GaugeMetricType, Value: at, Labels: labels()})
 	}
-	return append(append(targets, refreshes...), last...)
+	return append(append(append(targets, refreshes...), last...), m.ruleMetricsLocked()...)
 }

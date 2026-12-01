@@ -40,6 +40,14 @@ func (a *Allocator) serveStatus(w http.ResponseWriter, r *http.Request) {
 		serveView(w, r, "job", "a probe job", jobView, "the probe targets file has no probe job ")
 	case query.Has("entry"):
 		serveView(w, r, "entry", "a discovered_targets entry", a.EntryView, "the static target file has no discovered_targets entry ")
+	case query.Has("rule"):
+		endpoint := query.Get("endpoint")
+		explain := func(rule, _ string) (RuleExplanation, bool) { return a.ExplainRule(rule, endpoint) }
+		if endpoint == "" {
+			http.Error(w, "the endpoint parameter names the key of an endpoint of the rule's observers, whose evaluation the rule parameter's rule explains", http.StatusBadRequest)
+			return
+		}
+		serveView(w, r, "rule", "a discovery rule", explain, "the input files have no discovery rule ")
 	default:
 		writeStatusJSON(w, a.Status())
 	}

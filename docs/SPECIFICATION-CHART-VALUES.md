@@ -463,9 +463,15 @@ by default, it MUST render, allowing only `list` on
 a Role and a RoleBinding `<fullname>-allocator` in each namespace a source
 lists, in the release's namespace for a source that lists none, and a
 ClusterRole and a ClusterRoleBinding `<namespace>-<fullname>-allocator` for a
-source with `all_namespaces`. Without such a source none of them MUST be
-rendered, and the allocator's pods MUST run as the exporter's ServiceAccount
-with `serviceAccount.automount`.
+source with `all_namespaces`. A `kubernetes` observer of
+`allocator.staticTargets.data`'s `observers` (SPECIFICATION-EXPORTER.md § 42.14f) MUST count as such a
+source, and the Role or ClusterRole MUST allow `list` on the resources of
+its role alone: `pods` or `services` of the core API group, as a Role in the
+namespaces it lists, `endpointslices` as a source, and `nodes` in a
+ClusterRole, whatever namespaces it lists. Each Role and ClusterRole MUST
+list only the resources its observers and sources use. Without such a source
+none of them MUST be rendered, and the allocator's pods MUST run as the
+exporter's ServiceAccount with `serviceAccount.automount`.
 
 `allocator.serviceAccount.name`, empty by default, when set MUST run the
 allocator's pods as the existing account it names, with or without a

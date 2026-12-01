@@ -7,10 +7,14 @@
 # opt-in ones is built, which is every type of the tree now, none being
 # opt-in; with no drivers, the sql type has its three default ones (mysql,
 # postgres, sqlserver); an opt-in type, one made with make new-request-type
-# OPT_IN=1, is built only when the third list, or the first, names it.
+# OPT_IN=1, is built only when the third list, or the first, names it. A
+# fourth comma-separated list names opt-in features, each built under a tag
+# of its name: discovery_rules, the observers and the rules that make targets
+# of their endpoints (docs/DISCOVERY-RULES.md).
 #
 #   go build -tags "$(tools/request-type-tags.sh http)" .
 #   go build -tags "$(tools/request-type-tags.sh '' oracle,snowflake)" .
+#   go build -tags "$(tools/request-type-tags.sh '' '' '' discovery_rules)" .
 #
 # Each name must be a request type in this tree: an
 # internal/requesttypes/<name>.go, whose build constraint includes it under
@@ -28,6 +32,7 @@ set -eu
 list="${1:-}"
 drivers="${2:-}"
 optin="${3:-}"
+features="${4:-}"
 
 # typefile is the file whose build constraint decides whether a build has a
 # request type, in internal/requesttypes.
@@ -91,6 +96,18 @@ for type in $(printf '%s' "$optin" | tr ',' ' '); do
 	case ",${tags}," in
 	*",request_type_${type},"*) ;;
 	*) tags="${tags:+${tags},}request_type_${type}" ;;
+	esac
+done
+# A feature is built under the tag of its name, which its file in
+# internal/config is built under alone.
+for feature in $(printf '%s' "$features" | tr ',' ' '); do
+	if ! grep -qx "//go:build ${feature}" "internal/config/$(printf '%s' "$feature" | tr -d _).go" 2>/dev/null; then
+		echo "request-type-tags: no opt-in feature \"${feature}\"" >&2
+		exit 1
+	fi
+	case ",${tags}," in
+	*",${feature},"*) ;;
+	*) tags="${tags:+${tags},}${feature}" ;;
 	esac
 done
 [ -z "$tags" ] || printf '%s\n' "$tags"

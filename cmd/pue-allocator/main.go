@@ -70,7 +70,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	paths := allocator.Paths{Config: o.configFile, StaticTargets: o.staticTargetsFile, ProbeTargets: o.probeTargetsFile, DiscoveryRefresh: o.discoveryRefresh}
+	paths := allocator.Paths{Config: o.configFile, StaticTargets: o.staticTargetsFile, ProbeTargets: o.probeTargetsFile, DiscoveryRefresh: o.discoveryRefresh, MaxDiscoveredTargets: o.maxDiscovered}
 	inputs, err := loadStartInputs(allocator.LoadInputs, paths, time.Sleep)
 	if err != nil {
 		logger.Error("invalid input files; exiting", "error", err)

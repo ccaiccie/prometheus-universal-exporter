@@ -39,31 +39,39 @@ const DefaultMaxDiscoveredTargets = 10000
 // and a word in logs.
 var discoverySourceName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 
-// SplitDiscoveredTargets takes discovered_targets out of a static target file's
-// text. It returns the text of the rest, which the exporter's loader reads,
-// and the entries, with aliases and merge keys replaced by what they stand
-// for. Text without the key, or that is no mapping, is given back as it is.
-func SplitDiscoveredTargets(raw []byte) ([]byte, *yaml.Node) {
+// SplitDiscoveredTargets takes discovered_targets, and observers, out of a
+// static target file's text. It returns the text of the rest, which the
+// exporter's loader reads, and the entries and the observers, with aliases
+// and merge keys replaced by what they stand for; nil for a key the file
+// does not have. Text that is no mapping is given back as it is.
+func SplitDiscoveredTargets(raw []byte) (rest []byte, entries, observers *yaml.Node) {
 	var doc yaml.Node
 	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return raw, nil
+		return raw, nil, nil
 	}
 	root := doc.Content[0]
+	kept := root.Content[:0:0]
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value != DiscoveredTargetsKey {
-			continue
+		switch root.Content[i].Value {
+		case DiscoveredTargetsKey:
+			entries = ResolvedNode(root.Content[i+1])
+		case ObserversKey:
+			observers = ResolvedNode(root.Content[i+1])
+		default:
+			kept = append(kept, root.Content[i], root.Content[i+1])
 		}
-		entries := ResolvedNode(root.Content[i+1])
-		root.Content = slices.Delete(root.Content, i, i+2)
-		var b bytes.Buffer
-		enc := yaml.NewEncoder(&b)
-		enc.SetIndent(2)
-		if enc.Encode(&doc) != nil || enc.Close() != nil {
-			return raw, nil
-		}
-		return b.Bytes(), entries
 	}
-	return raw, nil
+	if entries == nil && observers == nil {
+		return raw, nil, nil
+	}
+	root.Content = kept
+	var b bytes.Buffer
+	enc := yaml.NewEncoder(&b)
+	enc.SetIndent(2)
+	if enc.Encode(&doc) != nil || enc.Close() != nil {
+		return raw, nil, nil
+	}
+	return b.Bytes(), entries, observers
 }
 
 // discoveredTargetsDocument is the type the values written in a file's
@@ -109,7 +117,7 @@ func fileHead(raw []byte) []*yaml.Node {
 	root := doc.Content[0]
 	var head []*yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if key := root.Content[i]; key.Value != "targets" && key.Value != DiscoveredTargetsKey && !strings.HasPrefix(key.Value, "x-") {
+		if key := root.Content[i]; key.Value != "targets" && key.Value != DiscoveredTargetsKey && key.Value != ObserversKey && !strings.HasPrefix(key.Value, "x-") {
 			head = append(head, ResolvedNode(key), ResolvedNode(root.Content[i+1]))
 		}
 	}
