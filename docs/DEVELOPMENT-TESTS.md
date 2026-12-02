@@ -609,9 +609,15 @@ builds them in.
   (`internal/config/staticrules_http_test.go`,
   `internal/allocator/rules_http_test.go`), and those of a build without it
   in files built without it.
-- `make build-discovery-rules`, `make lint-discovery-rules` and
-  `make test-discovery-rules` vet, build, lint and test the build with the
-  tag, every package, as CI does.
+- `make build-discovery-rules` and `make lint-discovery-rules` vet, build
+  and lint the build with the tag, every package, as CI does.
+  `make test-discovery-rules` tests the packages whose tests link the rules
+  in that build, `sh tools/ci-packages.sh discovery-rules "$tags"`, and of
+  the repository's checks those of the rules
+  (`test/repository/discoveryrules_test.go`): every other package compiles
+  to the same code with the tag or without it, so the default build's run
+  of its tests stands for both. CI runs them in a job of their own,
+  `discovery-rules`, beside `build`.
 - The schemas describe the rules' keys only in a build with the tag: the
   committed ones are the default build's, and the tests that compare them
   with the generated ones run without the tag

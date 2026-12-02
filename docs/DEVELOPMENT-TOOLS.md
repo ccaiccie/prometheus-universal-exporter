@@ -731,6 +731,9 @@ longest job:
   drivers' and the opt-in request types') and gopls.
 - `build` runs `go vet`, the default build, darwin's, and the builds with
   the opt-in sql drivers and request types with their tests.
+- `discovery-rules` vets and builds every package with the discovery rules,
+  and tests those whose tests link them, with the repository's checks of
+  the rules ([The discovery rules](DEVELOPMENT-TESTS.md#the-discovery-rules)).
 - `image` builds the image, with its layers read from and written to the
   GitHub Actions cache (`type=gha`, `mode=max`) through buildx, so a change
   to the sources alone downloads no module and installs nothing in the

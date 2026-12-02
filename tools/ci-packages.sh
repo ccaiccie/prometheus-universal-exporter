@@ -7,6 +7,11 @@
 # race detector in two jobs, since one would be its longest: "exporter-core",
 # internal/exporter alone, and "exporter-rest", every other package of the
 # side.
+# "discovery-rules", given the build tags with discovery_rules, lists the
+# packages whose tests link the discovery rules (internal/discovery/rules)
+# in that build, test/repository but its own: the packages whose tests can
+# come out otherwise with the tag. Every other package compiles to the same
+# code with it or without it, and the default build has run its tests.
 # A second argument gives the build tags the packages are listed with, so a
 # package a build with those tags compiles nothing of is left out rather than
 # named to go test, which would fail on it. A build that selects its request
@@ -61,8 +66,18 @@ exporter-core)
 exporter-rest)
 	selected="$(printf '%s\n' "$packages" | grep -v -E -e "$allocator" -e "$repository" -e "$core" || true)"
 	;;
+discovery-rules)
+	# A package's tests are listed by go list -test as the package, its
+	# test variant "<path> [<path>.test]", its external tests
+	# "<path>_test [<path>.test]" and its test binary "<path>.test"; each
+	# is put back to its package's path.
+	rules="${module}/internal/discovery/rules"
+	selected="$(go list -tags "$tags" -test -f '{{.ImportPath}} {{join .Deps " "}}' ./... |
+		awk -v rules="$rules" '{ for (i = 1; i <= NF; i++) if ($i == rules) { print $1; next } }' |
+		sed -e 's/\.test$//' -e 's/_test$//' | sort -u | grep -v -E "$repository" || true)"
+	;;
 *)
-	echo "ci-packages: the side must be allocator, exporter, exporter-core or exporter-rest, not \"${side}\"" >&2
+	echo "ci-packages: the side must be allocator, exporter, exporter-core, exporter-rest or discovery-rules, not \"${side}\"" >&2
 	exit 2
 	;;
 esac
