@@ -87,25 +87,16 @@ func refreshKubernetes(ctx context.Context, k *KubernetesConfig, mapping map[str
 	portName, portNumber, _ := k.port()
 	var out []discovered
 	seen := map[string]bool{}
-	smaller, paths := map[string]int{}, []string(nil)
 	listing := discovery.InClusterListing{
 		ServiceAccountDir: serviceAccountDir,
 		Group:             "/apis/discovery.k8s.io/v1", Resource: "endpointslices", What: "EndpointSlices", Namespaced: true,
 		Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces, LabelSelector: k.LabelSelector,
 		Timeout: timeout, PageSize: kubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
+		// Told once a path is listed, with the size it fell to.
 		Smaller: func(path string, size int) {
-			if _, ok := smaller[path]; !ok {
-				paths = append(paths, path)
-			}
-			smaller[path] = size
+			logger.Debug("a page of EndpointSlices was larger than a discovery answer may be; the listing asked for smaller pages", "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", size)
 		},
 	}
-	// Logged once a path is listed, with the size it fell to.
-	defer func() {
-		for _, path := range paths {
-			logger.Debug("a page of EndpointSlices was larger than a discovery answer may be; the listing asked for smaller pages", "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", smaller[path])
-		}
-	}()
 	err := listing.List(ctx, func(where string, raw []byte) (string, error) {
 		var list endpointSliceList
 		if err := json.Unmarshal(raw, &list); err != nil {

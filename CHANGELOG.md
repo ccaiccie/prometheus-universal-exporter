@@ -34,22 +34,33 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
-- The landing page sums up the static target file's discovery: its
-  `discovered_targets` entries and sources, its rules and observers, the
-  targets they make and the sources failing. The status page lists each
-  `dns_sd` source, an entry's or an observer, with what it feeds, what it
-  last found, when it is asked next and its last error, names a failing
-  one at the top, lists what discovery left out, and marks each target
-  with the entry or rule that made it (`discovery_sources`,
-  `discovery_left_out` and `discovered_by` in its JSON); a form there
-  explains a rule's match.
-- The allocator's status page names a failing discovery source at its top
-  and lists what discovery left out under the sources (`left_out` in
+- **Discovery without the target allocator.** The static target file's
+  `discovered_targets` entries of `dns_sd` sources are read by the exporter
+  itself: it looks the names up, SRV, A or AAAA, on each source's refresh
+  interval, and puts the targets they make in force beside the file's own
+  as they change, with the allocator's names, labels and checks. Each
+  source is in the self-metrics as `http_exporter_discovery_targets`,
+  `http_exporter_discovery_refreshes_total` and
+  `http_exporter_discovery_last_success_timestamp_seconds`
+  ([Discovering targets by DNS](docs/STATIC-TARGETS.md#discovering-targets-by-dns)).
+  A discovered target's name keeps `/` readable, as `_2F`, where it was
+  hashed before.
+  The landing page sums up the file's discovery: its `discovered_targets`
+  entries and sources, its rules and observers, the targets they make and
+  the sources failing. The status page lists each `dns_sd` source, an
+  entry's or an observer, with what it feeds, what it last found, when it
+  is asked next and its last error, names a failing one at the top, lists
+  what discovery left out, and marks each target with the entry or rule
+  that made it (`discovery_sources`, `discovery_left_out` and
+  `discovered_by` in its JSON); a form there explains a rule's match. The
+  allocator's status page, too, names a failing discovery source at its
+  top and lists what discovery left out under the sources (`left_out` in
   `/v1/status`), as the log says it once.
-- Opt-in [discovery rules](docs/DISCOVERY-RULES.md), in a build with the
-  `discovery_rules` tag (`make build DISCOVERY_RULES=1`, or the image built
-  with `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the
-  pods, ports, Services or nodes of a cluster, the records of DNS names or
+- **Discovery rules, opt-in.** [Discovery rules](docs/DISCOVERY-RULES.md)
+  come in a build with the `discovery_rules` tag (`make build
+  DISCOVERY_RULES=1`, or the image built with
+  `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the pods,
+  ports, Services or nodes of a cluster, the records of DNS names or
   the targets of `file_sd` and `http_sd`, and a `discovered_targets` entry
   or a probe job with `observers`, `match`, `when` or `from_annotations` is
   a rule, which makes a target of each endpoint of its observers it matches
@@ -65,8 +76,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   The published image and a build without the tag refuse them, naming the
   tag. The chart takes probe job rules and `allocator.observers`, and grants
   a `kubernetes` observer `list` on its role's objects alone.
-- A discovered target's name keeps `/` readable, as `_2F`, where it was
-  hashed before.
 - The [status page](docs/ENDPOINTS.md#status-page)'s chained collectors say
   what made each one's last trip: a scrape of a static target, named, or a
   probe, with its target. Its *Recent probes* say that debug probes and the
@@ -89,15 +98,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `kafka`: groups of Kafka 4's consumer protocol (KIP-848,
   `group.protocol=consumer`) have their state and members, asked with
   `ConsumerGroupDescribe`, and each group says its `group_protocol`.
-- The static target file's `discovered_targets` entries of `dns_sd` sources
-  are read by the exporter itself, without the target allocator: it looks
-  the names up, SRV, A or AAAA, on each source's refresh interval, and puts
-  the targets they make in force beside the file's own as they change, with
-  the allocator's names, labels and checks. Each source is in the
-  self-metrics as `http_exporter_discovery_targets`,
-  `http_exporter_discovery_refreshes_total` and
-  `http_exporter_discovery_last_success_timestamp_seconds`
-  ([Discovering targets by DNS](docs/STATIC-TARGETS.md#discovering-targets-by-dns)).
 - `kafka`: `sasl_mechanism: AWS_MSK_IAM` logs in to Amazon MSK with IAM,
   signing with the credentials the AWS SDK finds, in the builds that have
   the `s3file` type ([Amazon MSK with IAM](docs/KAFKA.md#amazon-msk-with-iam)).
