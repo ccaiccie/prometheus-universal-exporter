@@ -323,7 +323,10 @@ func TestOnlyALibrarysOwnFormIsReadForWhatMoves(t *testing.T) {
 // The resolver's own error for an exchange with a name server that failed
 // is of the form the text is read for: a resolver whose name server does
 // not answer, asked twice, gives two errors that name the port each
-// question was sent from, and both are recognised by one text.
+// question was sent from, and both are recognised by one text. The refusal
+// of a closed port can be lost, as on a busy runner, and the question then
+// times out instead: each error is read with the mark for its port, and
+// two errors of one kind are recognised by one text.
 func TestAResolversExchangeErrorIsRecognisedWhateverPortItAskedFrom(t *testing.T) {
 	// A port nothing listens on: the question is refused at once.
 	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
@@ -349,8 +352,20 @@ func TestAResolversExchangeErrorIsRecognisedWhateverPortItAskedFrom(t *testing.T
 	if a.Error() == b.Error() {
 		t.Skipf("both questions were sent from one port: %v", a)
 	}
-	same := model.SameFailureText(a)
-	if same != model.SameFailureText(b) || !strings.Contains(same, " #->"+server+": ") || same == a.Error() {
-		t.Errorf("the failures\n%v\n%v\nare recognised by\n%s\n%s\nwant one text with the mark for the port", a, b, same, model.SameFailureText(b))
+	for _, err := range []error{a, b} {
+		if same := model.SameFailureText(err); !strings.Contains(same, " #->"+server+": ") || same == err.Error() {
+			t.Errorf("the failure\n%v\nis recognised by\n%s\nwant the text with the mark for the port", err, same)
+		}
+	}
+	// What follows the name server's address says the kind of failure:
+	// refused, or timed out.
+	kind := func(err error) string {
+		_, after, _ := strings.Cut(err.Error(), "->"+server+": ")
+		return after
+	}
+	if kind(a) != kind(b) {
+		t.Logf("the questions failed in two ways, so the texts are not compared:\n%v\n%v", a, b)
+	} else if model.SameFailureText(a) != model.SameFailureText(b) {
+		t.Errorf("the failures\n%v\n%v\nare recognised by\n%s\n%s\nwant one text", a, b, model.SameFailureText(a), model.SameFailureText(b))
 	}
 }
