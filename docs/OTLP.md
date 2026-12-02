@@ -643,7 +643,7 @@ otlp:
 - `attribute` is the attribute's key, `pue.exporter.instance` by default. It
   is not blanks alone and holds no control character.
 - `value` is the attribute's value, as written, `${NAME}` expanded with
-  [`--config.expand-env`](CONFIGURATION.md#environment-variables), as every
+  [`--config.expand-env`](CONFIGURATION-FILES.md#environment-variables), as every
   value is. Left out, or written `""`, it is the
   [`--allocator.member`](ALLOCATOR.md) name in allocator mode, which is the
   name the allocator knows the replica by, and otherwise the host name, a

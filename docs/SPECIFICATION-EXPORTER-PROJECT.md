@@ -1246,12 +1246,13 @@ until each such list names it. The code layout of `docs/DEVELOPMENT.md` MUST
 name every package `go list ./...` lists, and every file of the root
 package that is not a test, which a test MUST check too.
 
-A page too long to read as one — the two specifications and
-`docs/REQUESTS.md` — MUST be kept in parts, a file each for a range of its
-sections, `docs/<PAGE>-<PART>.md`, its sections keeping their numbers. The
-first file MUST list every part in the order of its sections, each part MUST
-open with a line linking the first file, and no part may be longer than
-2,500 lines; a test MUST check all three. A page, or a section of one, that
+A page too long to read as one — the two specifications,
+`docs/REQUESTS.md`, `docs/CONFIGURATION.md` and `docs/DEVELOPMENT.md` —
+MUST be kept in parts, a file each for a range of its sections,
+`docs/<PAGE>-<PART>.md`, its sections keeping their numbers. The first file
+MUST list every part in the order of its sections, each part MUST open with
+a line linking the first file, and no page or part under `docs/` may be
+longer than 2,500 lines; a test MUST check all three. A page, or a section of one, that
 the code, the configuration examples, the schemas or the chart name as
 `docs/<PAGE>.md#<anchor>` MUST exist, which a test MUST check too.
 

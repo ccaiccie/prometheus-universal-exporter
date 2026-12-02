@@ -194,6 +194,8 @@ type entryPage struct {
 	Known      bool
 	Bars       []jobBar
 	AveragePct float64
+	// Explain is a rule's explanation form, nil for an entry.
+	Explain *explainForm
 }
 
 func entryPageOf(view EntryView, known bool) *entryPage {
@@ -201,7 +203,11 @@ func entryPageOf(view EntryView, known bool) *entryPage {
 	if view.Spread == nil {
 		return page
 	}
-	page.Bars, page.AveragePct = spreadBars(view.Spread.Members, view.Spread.Max, view.Spread.Average, " static targets of the entry owned")
+	what := " static targets of the entry owned"
+	if view.Rule {
+		what = " static targets of the rule owned"
+	}
+	page.Bars, page.AveragePct = spreadBars(view.Spread.Members, view.Spread.Max, view.Spread.Average, what)
 	return page
 }
 

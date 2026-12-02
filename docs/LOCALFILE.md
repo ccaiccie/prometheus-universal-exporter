@@ -38,7 +38,7 @@ collectors:
 | `max_response_bytes` | limit | The most that is read of one file; a larger file fails the scrape. |
 | `files` | — | Read a whole directory instead of one file: the [file name patterns](#reading-a-directory) to read. Not with `path`. |
 | `max_files` | `100` | With `files`: the most files one scrape reads. |
-| `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every file. A [size](CONFIGURATION.md#sizes), with or without a unit. |
+| `max_total_bytes` | `64MiB` | With `files`: the most one scrape reads across every file. A [size](CONFIGURATION-FILES.md#sizes), with or without a unit. |
 
 No other request key applies, and setting one — `method`, `headers`, a
 credential — is a startup error, as it is for any key that belongs to another

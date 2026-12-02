@@ -227,9 +227,9 @@ playground: see [Dangerous debug mode](#dangerous-debug-mode).
 `/debug` runs one collector and shows the series that a probe would answer,
 the stages, the advice of the [metric lint](#metric-lint), what was logged,
 the requests sent, the response read and, folded away, the whole
-[report](#debug-probes). With [discovery rules](DISCOVERY-RULES.md) in the
-static target file, its *Discovery rules* panel explains what a rule makes of
-an endpoint (`/debug?rule=<name>&endpoint=<key>`), and why.
+[report](#debug-probes). What a [discovery rule](DISCOVERY-RULES.md) makes
+of an endpoint is explained on the
+[status page](STATIC-TARGETS.md#status-page) instead.
 
 It runs only when *Run* is pressed: not after an edit, and never when the
 page opens. On opening, the collector and the target that the page's address
@@ -255,7 +255,7 @@ The collector run is one of two:
     The keys that a request needs in order to be made, such as an `sshfile`
     collector's `known_hosts_file` or a `grpc` collector's `proto_files`,
     are not required.
-  - It takes no [defaults](CONFIGURATION.md#defaults-for-the-collectors-of-a-file).
+  - It takes no [defaults](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file).
     `defaults` is a key of a file and is refused here, as `collectors` is. A
     configured collector runs with the keys it took from its file's
     defaults.
@@ -278,7 +278,7 @@ configured:
   them. The file's comments are left out. A folded block scalar, such as a
   `statement: >-` of several lines, is shown on the lines the file uses, not
   folded into one, like a literal one (`|`). The keys it takes from its
-  file's [defaults](CONFIGURATION.md#defaults-for-the-collectors-of-a-file) are added where
+  file's [defaults](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file) are added where
   it would write them, each marked `# from the file's defaults`.
 - **Without its credentials**, at `edit` as at `full`:
   - A value whose key looks like a credential's is shown as `<redacted>`:
@@ -1177,11 +1177,11 @@ The `config` entry's `details` also list:
 
 - **`details.deprecations`**: a deprecated spelling. It does not fail the
   check, and it is logged.
-- **`details.collector_files`**: the [collector files](CONFIGURATION.md#collector-files)
+- **`details.collector_files`**: the [collector files](CONFIGURATION-FILES.md#collector-files)
   that the configuration read. A collector name defined twice fails the
   check.
 - **`details.collector_defaults`**: each collector that took keys from its
-  file's [defaults](CONFIGURATION.md#defaults-for-the-collectors-of-a-file), by name, with
+  file's [defaults](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file), by name, with
   the keys it took in the order of the block, such as
   `{"payments_api": ["request.allowed_targets", "limits.max_metrics"]}`. Its
   values are the collector's, wherever they are written, and
@@ -1295,7 +1295,7 @@ The report lists one entry per startup step, in the order startup runs them:
 | `check` | Present | What it validates |
 | --- | --- | --- |
 | `config` | always | The configuration file and its collector files load and are valid, and no collector name is defined twice. With [`otlp.exporter_instance`](OTLP.md#the-exporter-instance) on, `details.otlp_exporter_instance` has its `attribute` and its `value` as startup resolves it: the host name, or in allocator mode the `--allocator.member` name, when the file writes none. |
-| `python_scripts` | always | Every pre-script and `python` transform compiles, and every pre-script produces `data`. Each faulty script is its own entry in `errors`, which names the [collector file](CONFIGURATION.md#collector-files) of a collector defined in one. A configuration without Python needs no interpreter and passes with `"scripts": 0`. |
+| `python_scripts` | always | Every pre-script and `python` transform compiles, and every pre-script produces `data`. Each faulty script is its own entry in `errors`, which names the [collector file](CONFIGURATION-FILES.md#collector-files) of a collector defined in one. A configuration without Python needs no interpreter and passes with `"scripts": 0`. |
 | `config_watch` | with `--config.watch` | Reports `--config.watch-interval` under `details.interval`. A non-positive interval is a command-line error (exit 2) before the check, so this entry does not fail. |
 | `static_targets` | with `--static-targets-file` | The [static target file](STATIC-TARGETS.md) is valid on its own, and against the configuration: every collector exists, and a target with `export_via_otlp` has OTLP export enabled. `details.targets` names the targets the file writes, and `details.discovered_targets`, when it has some, its [entries](STATIC-TARGETS.md#discovering-targets-by-dns), each checked at a sample address; their targets are found once the exporter runs. |
 

@@ -11,7 +11,7 @@ import (
 // partedPages are the pages kept in parts, a file each, as they grew too
 // long to read as one: docs/<STEM>.md, which links its parts, and
 // docs/<STEM>-<PART>.md.
-var partedPages = []string{"docs/SPECIFICATION-EXPORTER.md", "docs/SPECIFICATION-CHART.md", "docs/REQUESTS.md"}
+var partedPages = []string{"docs/SPECIFICATION-EXPORTER.md", "docs/SPECIFICATION-CHART.md", "docs/REQUESTS.md", "docs/CONFIGURATION.md", "docs/DEVELOPMENT.md"}
 
 // partPreamble is how a part opens, its title and a line linking the page it
 // is a part of, ended by a rule; docText cuts it.
@@ -54,8 +54,11 @@ func docText(t *testing.T, path string) string {
 // is one nobody finds, and one that does not say what it is part of reads
 // as a page of its own. No part is longer than maxPartLines, which the
 // three pages were well over when they were split.
+// maxPartLines bounds a page of docs/, a part or not; a page that grows
+// past it is split into parts, as the pages in partedPages were.
+const maxPartLines = 2500
+
 func TestAPageInPartsListsThemAll(t *testing.T) {
-	const maxPartLines = 2500
 	for _, path := range partedPages {
 		stem := strings.TrimSuffix(path, ".md")
 		found, err := filepath.Glob(stem + "-*.md")
@@ -63,7 +66,7 @@ func TestAPageInPartsListsThemAll(t *testing.T) {
 			t.Fatal(err)
 		}
 		parts := docParts(t, path)
-		if len(parts) < 2 {
+		if len(parts) == 0 {
 			t.Fatalf("%s links %d parts; the list of its parts has moved", path, len(parts))
 		}
 		if sorted := slices.Sorted(slices.Values(parts)); !slices.Equal(sorted, found) {
@@ -77,6 +80,20 @@ func TestAPageInPartsListsThemAll(t *testing.T) {
 			if lines := strings.Count(text, "\n"); lines > maxPartLines {
 				t.Errorf("%s has %d lines, over %d: split it again", part, lines, maxPartLines)
 			}
+		}
+	}
+}
+
+// No page of docs/ is longer than maxPartLines: one that grows past it is
+// split into parts, a file each, which its first page lists.
+func TestNoPageIsLongerThanAPart(t *testing.T) {
+	pages, err := filepath.Glob("docs/*.md")
+	if err != nil || len(pages) < 10 {
+		t.Fatalf("found %d pages: %v", len(pages), err)
+	}
+	for _, page := range pages {
+		if lines := strings.Count(read(t, page), "\n"); lines > maxPartLines {
+			t.Errorf("%s has %d lines, over %d: split it into parts (partedPages)", page, lines, maxPartLines)
 		}
 	}
 }

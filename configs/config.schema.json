@@ -188,7 +188,7 @@
   },
   "properties": {
     "collector_files": {
-      "description": "Further files of collectors, as paths or glob patterns such as collectors.d/*.yaml, relative to this file. A collector file holds a collectors list and their defaults, and nothing else. See docs/CONFIGURATION.md#collector-files.",
+      "description": "Further files of collectors, as paths or glob patterns such as collectors.d/*.yaml, relative to this file. A collector file holds a collectors list and their defaults, and nothing else. See docs/CONFIGURATION-FILES.md#collector-files.",
       "items": {
         "minLength": 1,
         "type": "string"
@@ -8444,7 +8444,7 @@
     },
     "defaults": {
       "additionalProperties": false,
-      "description": "What every collector of this file takes for a key of these it does not set itself, key by key: one that sets limits.max_metrics keeps the other limits written here. A list is replaced whole. A request key applies to the collectors whose request type takes it. Collectors of other files do not take it. See docs/CONFIGURATION.md#defaults-for-the-collectors-of-a-file.",
+      "description": "What every collector of this file takes for a key of these it does not set itself, key by key: one that sets limits.max_metrics keeps the other limits written here. A list is replaced whole. A request key applies to the collectors whose request type takes it. Collectors of other files do not take it. See docs/CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file.",
       "properties": {
         "cache": {
           "additionalProperties": false,

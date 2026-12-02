@@ -6,7 +6,7 @@ package exporter
 // the self-metrics does (collectorStats in selfmetrics.go), for 50, 500 and
 // 2,000 collectors, and how much of it is done with the statistics lock
 // held, which every probe takes to find its collector's statistics
-// (docs/DEVELOPMENT.md):
+// (docs/DEVELOPMENT-TOOLS.md):
 //
 //	go test -run '^$' -bench 'CollectorStats/steady' ./internal/exporter/
 //	go test -run '^$' -bench 'CollectorStats/reloaded' -benchtime 20x ./internal/exporter/

@@ -323,23 +323,23 @@ its observers among the sources. A rule of the static target
 file links its view, `/?rule=<name>` (`/v1/status?rule=<name>` as JSON): its
 targets, the member that owns each, how they spread, and its observers, as an
 entry's view shows an entry's ([A discovered_targets entry's targets](ALLOCATOR.md#a-discovered_targets-entrys-targets)),
-and what it matched, skipped and failed on (`rule_status`), with a form
-that explains a match; a probe job rule links its job's view, which shows
-the same of it. What the rules and the sources left out is listed under
-the discovery sources (`left_out`). `GET /v1/status?rule=<name>&endpoint=<key>`
-says, line by line, whether the rule matches the endpoint and what it makes
-of it, or why not.
+and what it matched, skipped and failed on (`rule_status`); a probe job
+rule links its job's view, which shows the same of it. What the rules and
+the sources left out is listed under the discovery sources (`left_out`).
+A form on a rule's view says, line by line, whether the rule matches an
+endpoint and what it makes of it, or why not, in place
+(`/?rule=<name>&endpoint=<key>`, or `/?job=<name>&endpoint=<key>`);
+`GET /v1/status?rule=<name>&endpoint=<key>` answers the same as JSON.
 
 The exporter's landing page sums up its rules and observers and names a
 failing one. Its [status page](STATIC-TARGETS.md#status-page) marks each
 target a rule made with the rule, lists its observers among its discovery
-sources, each with the rules that read it (`discovery_sources`, an
-observer's without `entry` and with `read_by`), lists what the rules left
+sources, each with the rules that read it (`discovery_sources`, of `kind`
+`observer`, with `read_by`), lists what the rules left
 out, and lists its rules with the allocator's fields, each linking its
-observers. A form under the rules, and `?rule=<name>&endpoint=<key>`,
-explain a match as the allocator does, as JSON; with `--web.debug`, its
-[debug page](DEBUGGING.md#the-debug-page) has a form that shows the same
-explanation.
+observers. A form under the rules explains a match in place
+(`?rule=<name>&endpoint=<key>`), and with `&format=json` as JSON, as the
+allocator's does.
 
 What an explanation or a rule's error shows of an endpoint withholds the
 value of a map key whose name reads as a credential, such as

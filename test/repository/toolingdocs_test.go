@@ -112,7 +112,7 @@ func TestTheNewRequestTypeTargetIsListedAndLeftOutOfCI(t *testing.T) {
 	if reached["new-request-type"] {
 		t.Error("make ci reaches new-request-type, which changes the tree")
 	}
-	page := read(t, "docs/DEVELOPMENT.md")
+	page := docText(t, "docs/DEVELOPMENT.md")
 	block, _, _ := strings.Cut(page, "\n## Code layout\n")
 	if !regexp.MustCompile(`(?m)^make new-request-type NAME=<name> \[OPT_IN=1\] \[GO_NAME=<GoName>\] +# .*not part of make ci$`).MatchString(block) {
 		t.Error("the make targets of docs/DEVELOPMENT.md do not list make new-request-type NAME=<name> [OPT_IN=1] [GO_NAME=<GoName>] as not part of make ci")

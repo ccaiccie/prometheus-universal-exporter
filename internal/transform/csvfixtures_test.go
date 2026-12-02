@@ -19,7 +19,7 @@ import (
 )
 
 // The files of testdata/csv are CSV in the shapes it comes in, each written
-// as the tool it stands for writes it (docs/DEVELOPMENT.md lists them, and
+// as the tool it stands for writes it (docs/DEVELOPMENT-TESTS.md lists them, and
 // internal/decode's csvfixtures test the rows each decodes into). These
 // tests decode each and transform it with the rules a collector reading such
 // a file would have, and hold every series, every rule's failures and every

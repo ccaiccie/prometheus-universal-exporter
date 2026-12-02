@@ -641,7 +641,7 @@ collectors:
 - **Configuration only.** No probe parameter sets the proxy, and neither
   does a static target: a target behind another proxy needs its own
   collector. A file's
-  [`defaults`](CONFIGURATION.md#defaults-for-the-collectors-of-a-file) may
+  [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file) may
   give its `http` and `graphite` collectors their proxy and the files of its
   credentials.
   - The credentials of a `defaults` block that names the proxy are for that
@@ -720,7 +720,7 @@ A probe of `target=http://docker` sends `GET /v1.43/info` with
   `proxy_basic_auth_file` beside `unix_socket` are refused, the
   environment's proxy does not apply, and the collector takes neither from
   its file's
-  [`defaults`](CONFIGURATION.md#defaults-for-the-collectors-of-a-file).
+  [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file).
   `--dry-run` lists the collector under `request_policies` with its
   `unix_socket` and no `proxy`. [`ip_family`](#address-families) beside
   `unix_socket` is refused too, because the socket's connection has no

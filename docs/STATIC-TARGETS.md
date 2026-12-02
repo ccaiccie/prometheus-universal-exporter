@@ -259,7 +259,7 @@ A value is written as the kind that its key takes, as in the
 Targets that share a collector, a target or labels can write them once with
 a YAML anchor under a top-level `x-` key, which the exporter ignores, and
 merge the anchor into each target (see
-[Reusing settings with YAML anchors](CONFIGURATION.md#reusing-settings-with-yaml-anchors)):
+[Reusing settings with YAML anchors](CONFIGURATION-FILES.md#reusing-settings-with-yaml-anchors)):
 
 ```yaml
 x-open-meteo: &open_meteo
@@ -759,7 +759,7 @@ BILLING_URL=https://billing.internal BILLING_TOKEN=... REGION=eu \
 ```
 
 It follows the configuration's
-[rules](CONFIGURATION.md#environment-variables):
+[rules](CONFIGURATION-FILES.md#environment-variables):
 
 - Only the braced `${NAME}` is a reference, and `$$` writes a literal dollar.
 - A variable that is not set stops the exporter at startup, and fails
@@ -948,11 +948,16 @@ an observer's endpoints, with the rules that read them), what it looks up
 and how often, what its last answer found and when it came, when it is
 asked next, how many asks it answered and how many failed, and its last
 error. Then it lists what the targets in force left out, a reason a line,
-the first 20 (`?format=json` has them all, as `discovery_sources` and
-`discovery_left_out`). A failing source is also named at the top of the
-page. With discovery rules, a table of the rules follows, each linking its
-observers, and a form under it, or `?rule=<name>&endpoint=<key>`, explains
-what a rule makes of an endpoint, as JSON. The static targets section has a row per target,
+the first 20. `?format=json` has them all, as `discovery_left_out`, and
+the sources as `discovery_sources`, in the shape of the allocator's
+`sources` (`name`, `kind` `static` or `observer`, `owner` the entry or the
+observer, `type` `dns_sd`, `result` `ok`, `failing` or `pending`, `error`,
+`found`, `last_success`, `refresh_interval_seconds` and an observer's
+`read_by`), with `names`, `record_type`, `successes`, `failures` and
+`next_ask`. A failing source is also named at the top of the page. With discovery rules, a table of the rules follows, each linking its
+observers, and a form under it explains what a rule makes of an endpoint,
+in place (`?rule=<name>&endpoint=<key>`, which a refresh keeps), and with
+`&format=json` as JSON. The static targets section has a row per target,
 with:
 
 - its name and, for a target an entry or a rule made, which one

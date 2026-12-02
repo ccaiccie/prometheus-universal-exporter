@@ -60,12 +60,12 @@ discovered_targets:
 	testutil.WaitFor(t, "node to answer and gone to fail", func() bool {
 		sources, _ := manager.DiscoveryStatus()
 		// And the file with what node found is in force.
-		return len(sources) == 2 && sources[0].LastError != "" && sources[1].Answered && len(config.TargetOrigins(manager.StaticTargetFile())) == 2
+		return len(sources) == 2 && sources[0].Result == "failing" && sources[1].Result == "ok" && len(config.TargetOrigins(manager.StaticTargetFile())) == 2
 	})
 
 	page := statusJSON(t, server, "/static-targets/status")
-	if s := page.DiscoverySources; len(s) != 2 || s[0].Entry != "gone" || s[0].Answered || s[0].Failures == 0 ||
-		s[1].Entry != "node" || s[1].Name != "dns_sd_0" || s[1].Found != 2 || s[1].Type != "A" || s[1].Successes == 0 || s[1].LastSuccess == "" || s[1].NextAsk == "" {
+	if s := page.DiscoverySources; len(s) != 2 || s[0].Owner != "gone" || s[0].Result != "failing" || s[0].Failures == 0 ||
+		s[1].Owner != "node" || s[1].Kind != "static" || s[1].Name != "dns_sd_0" || s[1].Found != 2 || s[1].RecordType != "A" || s[1].Result != "ok" || s[1].Successes == 0 || s[1].LastSuccess == "" || s[1].NextAsk == "" {
 		t.Errorf("sources %+v", s)
 	}
 	if page.DiscoveryLeftOut != nil {

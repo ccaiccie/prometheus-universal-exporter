@@ -6,7 +6,7 @@ import "time"
 // TTL, the settle time, a draining target's interval and a long poll's wait
 // run out. Every decision the allocator makes in time goes through it, so
 // its tests drive membership with a clock of their own, moved by hand, and
-// wait for no length of time (docs/DEVELOPMENT.md, "Repeatable tests").
+// wait for no length of time (docs/DEVELOPMENT-TESTS.md, "Repeatable tests").
 type Clock interface {
 	Now() time.Time
 	// AfterFunc calls f, on a goroutine of its own, once d has passed.

@@ -16,6 +16,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- In the target allocator's `/v1/status`, a discovery source's count of
+  what it last found is `found`, not `targets`, as the exporter's status
+  names it; its `error` masks what reads as a credential.
 - Building the image yourself needs BuildKit, `docker build`'s builder since
   Docker 23; the legacy builder (`DOCKER_BUILDKIT=0`) can no longer build it.
   A rebuild after a change to the sources recompiles only the packages that
@@ -24,9 +27,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - [Target requests](docs/REQUESTS.md) and the
   [exporter](docs/SPECIFICATION-EXPORTER.md) and
   [chart](docs/SPECIFICATION-CHART.md) specifications are in parts, a file
-  each, which the first page lists; nothing in them was removed. A bookmark
-  to one of their sections now opens the first page, where its part is
-  listed.
+  each, which the first page lists; nothing in them was removed. So are
+  [Configuration](docs/CONFIGURATION.md) and
+  [Development](docs/DEVELOPMENT.md). A bookmark to one of their sections
+  now opens the first page, where its part is listed.
 
 ### New
 
@@ -56,9 +60,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   ports on one replica, and `weight_template` reads a target's weight. The
   exporter alone takes `dns_sd` observers. An observer is asked every 10
   seconds unless it says otherwise. The status pages list the observers and
-  rules, the allocator's with a view of each rule, and explain a match, as
-  the exporter's debug page does, credentials withheld; each has its
-  self-metrics.
+  rules, the allocator's with a view of each rule, and explain a match in
+  place, credentials withheld; each has its self-metrics.
   The published image and a build without the tag refuse them, naming the
   tag. The chart takes probe job rules and `allocator.observers`, and grants
   a `kubernetes` observer `list` on its role's objects alone.

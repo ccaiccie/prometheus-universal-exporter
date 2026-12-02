@@ -1012,7 +1012,7 @@ The ConfigMap is mounted at `/etc/prometheus-universal-exporter/config.yaml`, an
 
 ### Collector files
 
-Every key of `config.data` becomes a file in the mounted configuration directory, next to `config.yaml`. This is where [collector files](../../docs/CONFIGURATION.md#collector-files) go: add each one as a key and list them under `collector_files`, relative to `config.yaml`. A key is a ConfigMap key: letters, digits, `-`, `_` and `.`, at most 253 characters, and not `.` or `..`. The directory is flat, so a key such as `collectors/payments.yaml` fails at rendering rather than at install. Name it `collectors-payments.yaml`, or mount a directory of your own as described below:
+Every key of `config.data` becomes a file in the mounted configuration directory, next to `config.yaml`. This is where [collector files](../../docs/CONFIGURATION-FILES.md#collector-files) go: add each one as a key and list them under `collector_files`, relative to `config.yaml`. A key is a ConfigMap key: letters, digits, `-`, `_` and `.`, at most 253 characters, and not `.` or `..`. The directory is flat, so a key such as `collectors/payments.yaml` fails at rendering rather than at install. Name it `collectors-payments.yaml`, or mount a directory of your own as described below:
 
 ```yaml
 config:
@@ -1047,7 +1047,7 @@ config:
               expression: 'up=(\d+)'
 ```
 
-A collector file holds `collectors` and, optionally, a [`defaults`](../../docs/CONFIGURATION.md#defaults-for-the-collectors-of-a-file) block that supplies the keys its collectors do not set. It holds nothing else, and the chart mounts it as written.
+A collector file holds `collectors` and, optionally, a [`defaults`](../../docs/CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file) block that supplies the keys its collectors do not set. It holds nothing else, and the chart mounts it as written.
 
 - Collector names must be unique across `config.yaml` and every file, or the pod refuses to start.
 - A pattern such as `*.yaml` matches every key except `config.yaml`, which the exporter never reads as a collector file. The static target document is mounted in its own directory, `/etc/prometheus-universal-exporter-static-targets`, so no pattern here matches it.

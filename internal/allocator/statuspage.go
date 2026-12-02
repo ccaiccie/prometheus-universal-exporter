@@ -139,6 +139,9 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 		sourceLabels := query.Get("meta") == "1"
 		view, known := a.JobView(job, query.Get("filter"), sourceLabels)
 		frame.Job = jobPageOf(view, known)
+		if view.RuleStatus != nil {
+			frame.Job.Explain = a.explainFormOf("job", job, query.Get("endpoint"))
+		}
 		frame.Content = frame.Job
 		frame.JSON += "?" + url.Values{"job": {job}}.Encode()
 		if !view.Partial {
@@ -166,6 +169,9 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 		}
 		view.Rule = view.Rule || param == "rule"
 		frame.Entry = entryPageOf(view, known)
+		if view.Rule && known && !view.Partial {
+			frame.Entry.Explain = a.explainFormOf(param, entry, query.Get("endpoint"))
+		}
 		frame.Content = frame.Entry
 		frame.JSON += "?" + url.Values{param: {entry}}.Encode()
 		if !view.Partial {

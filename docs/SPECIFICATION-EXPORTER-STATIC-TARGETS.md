@@ -402,10 +402,13 @@ then one of the OTLP export. Of the static targets:
   answered and when it is asked next, its asks answered and failed, and its
   last error while it has not answered since; and then what the targets in
   force left out, a reason a line, at most 20, the JSON giving them all as
-  `discovery_sources` and `discovery_left_out`. A failing source MUST also
-  be named at the top of the page. With rules, a form MUST ask for a rule
-  and an endpoint's key and explain the match as `?rule=&endpoint=` does,
-  keeping what was chosen and typed through a refresh. What a reload
+  `discovery_left_out` and the sources as `discovery_sources`, each with
+  the allocator's source fields (`name`, `kind`, `owner`, `type`, `result`,
+  `error`, `found`, `last_success`, `refresh_interval_seconds`, `read_by`).
+  A failing source MUST also be named at the top of the page. With rules, a
+  form MUST ask for a rule and an endpoint's key and explain the match in
+  place under it (`?rule=&endpoint=`, JSON with `&format=json`), keeping
+  what was chosen and typed through a refresh. What a reload
   refuses MUST NOT show there. What reads as a credential MUST be masked.
 - Every value MUST be HTML-escaped, and the page MUST be served as the
   other pages are (no caching, the pages' Content-Security-Policy).
@@ -1708,10 +1711,12 @@ sources, each naming the rules that read it (`read_by`) and marking one
 kept over a snapshot of another format, and what the inputs in force left
 out (`left_out`), naming a failing source at the page's top; a rule's view,
 and a probe job rule's, MUST give its status (`rule_status`) and a form
-that explains a match; `?rule=<name>` MUST be a static rule's view as an
-entry's is, and `?rule=<name>&endpoint=<key>` MUST explain one. The
+that explains a match in place, on the view with `&endpoint=<key>`;
+`?rule=<name>` MUST be a static rule's view as an entry's is, and
+`/v1/status?rule=<name>&endpoint=<key>` MUST explain one as JSON. The
 exporter's status page MUST list its observers, among its sources, and
-rules and explain one the same way, and its debug page MUST offer the explanation. An explanation or a
+rules and explain one in place under its form (`?rule=&endpoint=`), and as
+JSON with `&format=json`. An explanation or a
 rule's error MUST withhold the value of a map key whose name reads as a
 credential, and mask what reads as a credential in any other value.
 `http_exporter_observer_endpoints` MUST count the endpoints by their type. The

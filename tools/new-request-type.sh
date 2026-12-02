@@ -34,7 +34,7 @@
 # to the lists of internal/fetch/requesttype.go, the guard of requesttype_none.go, the loops
 # and the opt-in lists of the Makefile and .github/workflows/ci.yml, the
 # lists the documentation marks <!-- request-types -->, the indexes of the
-# README and docs/CONFIGURATION.md, spec § 35's list of pages and § 5.1's of
+# README and docs/CONFIGURATION-FILES.md, spec § 35's list of pages and § 5.1's of
 # the types' specifications, the copies in
 # the documentation of the sorted list of a default build's types, the tables of
 # the repository tests that name every type and the pages whose static
@@ -135,7 +135,7 @@ need Makefile 'for type in [a-z0-9 ]*; do'
 need Makefile "^	tags=\"\$\$(sh tools/request-type-tags.sh '' '' [a-z0-9,]*)\""
 need .github/workflows/ci.yml '^  request-types:$'
 need README.md '^- \[.*\](docs/[A-Z0-9]*\.md) — the `[a-z0-9]*` request type'
-need docs/CONFIGURATION.md '^- \[[A-Z0-9]*\.md\]([A-Z0-9]*\.md) — the .*`[a-z0-9]*` request type'
+need docs/CONFIGURATION-FILES.md '^- \[[A-Z0-9]*\.md\]([A-Z0-9]*\.md) — the .*`[a-z0-9]*` request type'
 need docs/SPECIFICATION-EXPORTER-PROJECT.md ', with `localfile` and `grpc` above'
 need docs/SPECIFICATION-EXPORTER.md '^#### The other request types$'
 need docs/SPECIFICATION-EXPORTER.md '^- \[`[a-z0-9]*`\]([A-Z0-9]*\.md#specification)$'
@@ -723,7 +723,7 @@ add_after_last() {
 
 # The README's index groups the pages by what they read, so the type's line
 # goes after the last of the types', for a person to move beside those it
-# is like. docs/CONFIGURATION.md's related pages, as spec § 35's list, name
+# is like. docs/CONFIGURATION-FILES.md's related pages, as spec § 35's list, name
 # the types of the default build and then the opt-in ones: the line goes
 # after the last of its group.
 if [ -n "$optin" ]; then
@@ -736,8 +736,8 @@ else
 	relatedGroup='^- \[[A-Z0-9]+\.md\]\([A-Z0-9]+\.md\) — the `[a-z0-9]+` request type'
 fi
 add_after_last README.md '^- \[.*\]\(docs/[A-Z0-9]+\.md\) — the `[a-z0-9]+` request type' "$readmeLine"
-grep -E -q -e "$relatedGroup" docs/CONFIGURATION.md || relatedGroup='^- \[[A-Z0-9]+\.md\]\([A-Z0-9]+\.md\) — the .*`[a-z0-9]+` request type'
-add_after_last docs/CONFIGURATION.md "$relatedGroup" "$relatedLine"
+grep -E -q -e "$relatedGroup" docs/CONFIGURATION-FILES.md || relatedGroup='^- \[[A-Z0-9]+\.md\]\([A-Z0-9]+\.md\) — the .*`[a-z0-9]+` request type'
+add_after_last docs/CONFIGURATION-FILES.md "$relatedGroup" "$relatedLine"
 
 # Spec § 35's list of the request types' pages: a type of the default build
 # before ", and the opt-in" in the lines before the end of the list, or last

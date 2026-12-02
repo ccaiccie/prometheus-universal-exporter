@@ -40,6 +40,7 @@ table.facts th { background: none; font-weight: 600; white-space: nowrap; }
 form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 4px; }
 form.explain select, form.explain input, form.explain button { height: 32px; padding: 0 10px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 form.explain input { min-width: 16em; }
+div.explanation pre { margin: 4px 0 12px; padding: 10px; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; white-space: pre-wrap; }
 form.explain button { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 /* A source, an observer or a rule a link leads to stands out. */
 tr:target > td { background: var(--panel); }
@@ -309,14 +310,15 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <thead><tr><th>Source</th><th>Feeds</th><th>Looks up</th><th>Found</th><th>Last answer</th><th>Asks</th><th>Last error</th></tr></thead>
 <tbody>
 {{- range .DiscoverySources}}
-<tr id="{{if .Entry}}source-{{.Entry}}-{{.Name}}{{else}}observer-{{.Name}}{{end}}">
-<td><strong>{{.Name}}</strong><br><span class="muted">{{if .Entry}}source{{else}}observer{{end}}</span></td>
-<td>{{if .Entry}}static targets of the entry <strong>{{.Entry}}</strong><br><span class="muted">{{.EntryTargets}} in force</span>{{else}}endpoints, read by {{range $i, $r := .ReadBy}}{{if $i}}, {{end}}<a href="#rule-{{$r}}">{{$r}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}</td>
-<td>{{.Type}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td>
-<td>{{if .Answered}}{{.Found}} {{if .Entry}}target{{else}}endpoint{{end}}{{if ne .Found 1}}s{{end}}{{else}}<span class="muted">not yet answered</span>{{end}}</td>
+{{- $entry := eq .Kind "static"}}
+<tr id="{{if $entry}}source-{{.Owner}}-{{.Name}}{{else}}observer-{{.Name}}{{end}}">
+<td><strong>{{.Name}}</strong><br><span class="muted">{{if $entry}}source{{else}}observer{{end}}</span></td>
+<td>{{if $entry}}static targets of the entry <strong>{{.Owner}}</strong><br><span class="muted">{{.EntryTargets}} in force</span>{{else}}endpoints, read by {{range $i, $r := .ReadBy}}{{if $i}}, {{end}}<a href="#rule-{{$r.Name}}">{{$r.Name}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}</td>
+<td>{{.RecordType}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td>
+<td>{{if not .LastSuccess}}<span class="muted">not yet answered</span>{{else}}{{.Found}} {{if $entry}}target{{else}}endpoint{{end}}{{if ne .Found 1}}s{{end}}{{end}}</td>
 <td>{{if .LastSuccess}}{{template "at" .LastSuccess}}<br><span class="muted">{{.Age}} ago</span>{{else}}<span class="muted">none yet</span>{{end}}{{if .NextIn}}<br><span class="muted">next ask {{if eq .NextIn "now"}}due now{{else}}in {{.NextIn}}{{end}}</span>{{end}}</td>
 <td>{{.Successes}} answered{{if .Failures}}<br><span class="bad">{{.Failures}} failed</span>{{end}}</td>
-<td class="err">{{if .LastError}}<span class="bad">failing</span>{{if .Answered}}<span class="muted">, keeping what it last found</span>{{end}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td>
+<td class="err">{{if .Error}}<span class="bad">failing</span>{{if .LastSuccess}}<span class="muted">, keeping what it last found</span>{{end}}<br>{{template "long" (long "error" .Error)}}{{end}}</td>
 </tr>
 {{- end}}
 </tbody>
@@ -345,12 +347,23 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </tbody>
 </table>
 </div>
-<form class="explain" method="get" action="">
-<label>Explain what the rule <select name="rule">{{range .Rules}}<option>{{.Name}}</option>{{end}}</select></label>
-<label>makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" autocomplete="off" spellcheck="false"></label>
+<form class="explain" method="get" action="#explanation">
+<label>Explain what the rule <select name="rule">{{range .Rules}}<option{{if eq .Name $.ExplainRule}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+<label>makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" value="{{.ExplainEndpoint}}" autocomplete="off" spellcheck="false"></label>
 <button type="submit">Explain</button>
 </form>
-<p class="note muted">The answer is JSON: whether the rule matches the endpoint, and the target it makes or why none, line by line.</p>
+{{- if .Explanation}}{{with .Explanation}}
+<div class="explanation" id="explanation">
+<p>What the rule <strong>{{.Rule}}</strong> makes of the endpoint <code>{{.Endpoint}}</code>, at its observers' last answers:</p>
+<pre>{{range .Lines}}{{.}}
+{{end}}</pre>
+</div>
+{{- end}}
+{{- else if .UnknownRule}}
+<p class="bad" id="explanation">The static target file has no discovery rule <strong>{{.ExplainRule}}</strong>.</p>
+{{- else}}
+<p class="note muted">Says, line by line, whether the rule matches the endpoint, and the target it makes or why none; <code>&amp;format=json</code> answers it as JSON.</p>
+{{- end}}
 {{- end}}
 {{- end}}
 

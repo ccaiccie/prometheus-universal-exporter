@@ -162,7 +162,7 @@ func TestEveryRequestTypeHasItsPage(t *testing.T) {
 	}
 	required := spec[start:end]
 	readme := read(t, "README.md")
-	_, related, ok := strings.Cut(read(t, "docs/CONFIGURATION.md"), "\n## Related pages\n")
+	_, related, ok := strings.Cut(docText(t, "docs/CONFIGURATION.md"), "\n## Related pages\n")
 	if !ok {
 		t.Fatal("docs/CONFIGURATION.md has no \"## Related pages\" section; it has moved")
 	}
@@ -193,7 +193,7 @@ func TestEveryRequestTypeHasItsPage(t *testing.T) {
 // and every file of the root package that is not a test, is named there in
 // backquotes.
 func TestTheCodeLayoutNamesEveryPackage(t *testing.T) {
-	_, layout, ok := strings.Cut(read(t, "docs/DEVELOPMENT.md"), "\n## Code layout\n")
+	_, layout, ok := strings.Cut(docText(t, "docs/DEVELOPMENT.md"), "\n## Code layout\n")
 	if !ok {
 		t.Fatal("docs/DEVELOPMENT.md has no \"## Code layout\" section; it has moved")
 	}

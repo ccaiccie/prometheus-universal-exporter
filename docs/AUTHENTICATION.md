@@ -1265,7 +1265,7 @@ static target alike, with an error that names the key and the character but
 never the value. Go refuses to send a bearer token with such a character,
 which would fail every scrape, and RFC 7617 allows no Basic credential to
 hold one. The usual case is the line break at the end of a variable that
-[`--config.expand-env`](CONFIGURATION.md#environment-variables) substitutes,
+[`--config.expand-env`](CONFIGURATION-FILES.md#environment-variables) substitutes,
 taken from a Secret made from a file that ends with one:
 
 ```text

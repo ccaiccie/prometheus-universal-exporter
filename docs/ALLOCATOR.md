@@ -1550,7 +1550,9 @@ with its age in seconds beside it. The fields are:
     `probe_listed`, `probe_discovered` and `probe_sources`: the counts and
     the names of the sources of the summary above the table;
 - `sources`: `name`, `kind`, `owner`, `type`, `result` (`ok`, `failing` or
-  `pending`), `error`, `targets`, `refresh_interval_seconds`,
+  `pending`), `error` (with what reads as a credential masked), `found`
+  (the targets, or an observer's endpoints, of its last good answer),
+  `refresh_interval_seconds`,
   `last_refresh`, `last_success`, `from` (`own` or `snapshot`), and
   `weight_fallbacks` (its targets whose owner's `weight_label` gave no
   weight), and, of an observer, `read_by`: the rules that read it, each
@@ -1740,7 +1742,9 @@ the entry's sources, with `"rule": true` in the JSON and no shard key or
 labels, since each target has its own. A probe job rule links its job's
 view, whose sources are its observers and whose collector, of a rule of
 `from_annotations`, is the collectors its annotations may name.
-`GET /v1/status?rule=<name>&endpoint=<key>` explains a match instead
+A rule's view explains a match in place, `/?rule=<name>&endpoint=<key>`
+or `/?job=<name>&endpoint=<key>`, and
+`GET /v1/status?rule=<name>&endpoint=<key>` as JSON
 ([Status and explanations](DISCOVERY-RULES.md#status-and-explanations)).
 
 ## Metrics
@@ -1839,7 +1843,7 @@ in the chart README.
   waits for the allocator, answering every endpoint except `/health` and
   `/ready` with `503` until the first bundle brings its `web.basic_auth`,
   the self-metrics included (see
-  [Configuration from the target allocator](CONFIGURATION.md#configuration-from-the-target-allocator)).
+  [Configuration from the target allocator](CONFIGURATION-FILES.md#configuration-from-the-target-allocator)).
   A restarted container starts with the bundle that its exporter installed
   there, and with nothing else: a `config.yaml` put into the directory by
   other means is removed.

@@ -20,8 +20,8 @@
 {{template "ruleFacts" .}}
 {{- end}}
 </table>
-{{- if .Rule}}
-{{template "explainRule" .Entry}}
+{{- with .Explain}}
+{{template "explainRule" .}}
 {{- end}}
 
 <h2>Members <span class="count">{{len $sp.Members}}</span></h2>

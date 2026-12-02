@@ -214,7 +214,7 @@ func TestTheSchemaRuleFunctionsDevelopmentNamesExist(t *testing.T) {
 			}
 		}
 	}
-	named := regexp.MustCompile("`([a-zA-Z]+SchemaRules)`").FindAllStringSubmatch(read(t, "docs/DEVELOPMENT.md"), -1)
+	named := regexp.MustCompile("`([a-zA-Z]+SchemaRules)`").FindAllStringSubmatch(docText(t, "docs/DEVELOPMENT.md"), -1)
 	if len(named) < 2 {
 		t.Fatalf("docs/DEVELOPMENT.md names %d schema rule functions; the paragraph has moved", len(named))
 	}

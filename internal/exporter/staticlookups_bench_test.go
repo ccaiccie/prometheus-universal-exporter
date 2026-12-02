@@ -4,7 +4,7 @@ package exporter
 
 // Benchmarks of what the exporter looks up by a name for a static target,
 // for 100, 2,000 and 10,000 static targets of as many collectors
-// (docs/DEVELOPMENT.md):
+// (docs/DEVELOPMENT-TOOLS.md):
 //
 //	go test -run '^$' -bench 'StaticTargetLookup|SelfMetricsSeedStatic|VerboseSelfMetricsRead' ./internal/exporter/
 //

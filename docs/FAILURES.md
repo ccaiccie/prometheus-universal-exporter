@@ -308,7 +308,7 @@ duration, and a `max` shorter than `initial`.
 `failure_backoff: {enabled: false}` turns the backoff off: every scrape
 contacts the target, as without the block. This is how a collector turns off
 the backoff that its file's
-[defaults](CONFIGURATION.md#defaults-for-the-collectors-of-a-file) give it. In a collector
+[defaults](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file) give it. In a collector
 without defaults it is equivalent to omitting the block, and a reload and
 the response cache treat it as such. Keys written beside it are still
 checked. `enabled` defaults to true.

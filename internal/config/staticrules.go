@@ -321,53 +321,27 @@ func (m *Manager) noteRules(ev *ruleEvaluation) {
 	}
 }
 
-// ObserverHelp is the help of the observers' families.
-var ObserverHelp = map[string]string{
-	"http_exporter_observer_endpoints":                      "Endpoints each observer of the static target file last found, by type.",
-	"http_exporter_observer_refreshes_total":                "Asks of each observer of the static target file, by result: success or failure.",
-	"http_exporter_observer_last_success_timestamp_seconds": "Unix time each observer of the static target file last answered; 0 for one that never has.",
-}
-
 // ruleMetricsLocked renders the observers' and the rules' families, one
 // family at a time. discovery.mu is held.
-func (m *Manager) ruleMetricsLocked() []model.Metric {
-	metric := func(name string, kind model.MetricType, value float64, labels ...string) model.Metric {
-		l := map[string]string{}
-		for i := 0; i+1 < len(labels); i += 2 {
-			l[labels[i]] = labels[i+1]
-		}
-		return model.Metric{Name: name, Help: ObserverHelp[name], Type: kind, Value: value, Labels: l}
-	}
-	var observers []*discoverySourceState
-	for _, s := range m.discovery.sources {
-		if s.entry == "" {
-			observers = append(observers, s)
-		}
-	}
-	slices.SortFunc(observers, func(a, b *discoverySourceState) int { return strings.Compare(a.source.Name, b.source.Name) })
-	var endpoints, refreshes, last []model.Metric
+func (m *Manager) ruleMetricsLocked(observers []*discoverySourceState) []model.Metric {
+	var endpoints []model.Metric
 	for _, s := range observers {
 		name := s.source.Name
-		// By type, as the rules read them; an observer that has not
-		// answered counts none of its kind's type.
+		// By type, as the last evaluation of the rules read them; an
+		// observer that has not answered counts none of its kind's type.
 		byType := map[string]int{discovery.EndpointTypeDNS: 0}
-		if discovery.Rules != nil {
-			for _, e := range discovery.Rules.Endpoints(name, discovery.KindDNSSD, s.found) {
+		if m.discovery.rules != nil {
+			for _, e := range m.discovery.rules.endpoints[name] {
 				byType[e.Type]++
 			}
 		}
 		for _, typ := range model.SortedKeys(byType) {
-			endpoints = append(endpoints, metric("http_exporter_observer_endpoints", model.GaugeMetricType, float64(byType[typ]), "observer", name, "type", typ))
+			endpoints = append(endpoints, discoveryMetric("http_exporter_observer_endpoints", model.GaugeMetricType, float64(byType[typ]), "observer", name, "type", typ))
 		}
-		refreshes = append(refreshes,
-			metric("http_exporter_observer_refreshes_total", model.CounterMetricType, float64(s.failures), "observer", name, "result", "failure"),
-			metric("http_exporter_observer_refreshes_total", model.CounterMetricType, float64(s.successes), "observer", name, "result", "success"))
-		at := 0.0
-		if !s.lastSuccess.IsZero() {
-			at = model.ScrapeTimestamp(s.lastSuccess)
-		}
-		last = append(last, metric("http_exporter_observer_last_success_timestamp_seconds", model.GaugeMetricType, at, "observer", name))
 	}
+	refreshes, last := sourceFamilies(observers, "http_exporter_observer_", func(s *discoverySourceState) []string {
+		return []string{"observer", s.source.Name}
+	})
 	out := append(append(endpoints, refreshes...), last...)
 	if m.discovery.rules == nil {
 		return out
