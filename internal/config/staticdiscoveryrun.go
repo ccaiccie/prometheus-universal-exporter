@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -272,49 +273,69 @@ func mapsEqual(a, b map[string]string) bool {
 	return true
 }
 
-// DiscoveryHelp is the help of the discovery families.
-var DiscoveryHelp = map[string]string{
+// discoveryHelp is the help of the discovery families: the
+// discovered_targets entries' sources' and the observers'.
+var discoveryHelp = map[string]string{
 	"http_exporter_discovery_targets":                        "Targets each dns_sd source of the static target file's discovered_targets last found.",
 	"http_exporter_discovery_refreshes_total":                "Asks of each dns_sd source of the static target file's discovered_targets, by result: success or failure.",
 	"http_exporter_discovery_last_success_timestamp_seconds": "Unix time each dns_sd source of the static target file's discovered_targets last answered; 0 for one that never has.",
+	"http_exporter_observer_endpoints":                       "Endpoints each observer of the static target file last found, by type.",
+	"http_exporter_observer_refreshes_total":                 "Asks of each observer of the static target file, by result: success or failure.",
+	"http_exporter_observer_last_success_timestamp_seconds":  "Unix time each observer of the static target file last answered; 0 for one that never has.",
 }
 
-// DiscoveryMetrics renders the sources' state, one family at a time, by
-// entry and source.
-func (m *Manager) DiscoveryMetrics() []model.Metric {
-	m.discovery.mu.Lock()
-	defer m.discovery.mu.Unlock()
-	keys := make([]string, 0, len(m.discovery.sources))
-	for key := range m.discovery.sources {
-		keys = append(keys, key)
+// discoveryMetric is a sample of a discovery family, its labels as name
+// and value pairs.
+func discoveryMetric(name string, kind model.MetricType, value float64, labels ...string) model.Metric {
+	l := make(map[string]string, len(labels)/2)
+	for i := 0; i+1 < len(labels); i += 2 {
+		l[labels[i]] = labels[i+1]
 	}
-	slices.SortFunc(keys, func(a, b string) int {
-		x, y := m.discovery.sources[a], m.discovery.sources[b]
-		return strings.Compare(x.entry+"\x00"+x.source.Name, y.entry+"\x00"+y.source.Name)
-	})
-	var targets, refreshes, last []model.Metric
-	for _, key := range keys {
-		s := m.discovery.sources[key]
-		if s.entry == "" {
-			// An observer's are the rules' families (ruleMetricsLocked).
-			continue
-		}
-		labels := func(extra ...string) map[string]string {
-			l := map[string]string{"entry": s.entry, "source": s.source.Name}
-			for i := 0; i+1 < len(extra); i += 2 {
-				l[extra[i]] = extra[i+1]
-			}
-			return l
-		}
-		targets = append(targets, model.Metric{Name: "http_exporter_discovery_targets", Help: DiscoveryHelp["http_exporter_discovery_targets"], Type: model.GaugeMetricType, Value: float64(len(s.found)), Labels: labels()})
+	return model.Metric{Name: name, Help: discoveryHelp[name], Type: kind, Value: value, Labels: l}
+}
+
+// sourceFamilies are the refreshes and last-success families of sources,
+// named after prefix, each sample labelled with labels of its source.
+func sourceFamilies(sources []*discoverySourceState, prefix string, labels func(*discoverySourceState) []string) (refreshes, last []model.Metric) {
+	for _, s := range sources {
+		l := labels(s)
 		refreshes = append(refreshes,
-			model.Metric{Name: "http_exporter_discovery_refreshes_total", Help: DiscoveryHelp["http_exporter_discovery_refreshes_total"], Type: model.CounterMetricType, Value: float64(s.failures), Labels: labels("result", "failure")},
-			model.Metric{Name: "http_exporter_discovery_refreshes_total", Help: DiscoveryHelp["http_exporter_discovery_refreshes_total"], Type: model.CounterMetricType, Value: float64(s.successes), Labels: labels("result", "success")})
+			discoveryMetric(prefix+"refreshes_total", model.CounterMetricType, float64(s.failures), append(slices.Clone(l), "result", "failure")...),
+			discoveryMetric(prefix+"refreshes_total", model.CounterMetricType, float64(s.successes), append(slices.Clone(l), "result", "success")...))
 		at := 0.0
 		if !s.lastSuccess.IsZero() {
 			at = model.ScrapeTimestamp(s.lastSuccess)
 		}
-		last = append(last, model.Metric{Name: "http_exporter_discovery_last_success_timestamp_seconds", Help: DiscoveryHelp["http_exporter_discovery_last_success_timestamp_seconds"], Type: model.GaugeMetricType, Value: at, Labels: labels()})
+		last = append(last, discoveryMetric(prefix+"last_success_timestamp_seconds", model.GaugeMetricType, at, l...))
 	}
-	return append(append(append(targets, refreshes...), last...), m.ruleMetricsLocked()...)
+	return refreshes, last
+}
+
+// DiscoveryMetrics renders the sources' state, one family at a time: the
+// entries' sources by entry and source, then the observers by name and
+// the rules (ruleMetricsLocked).
+func (m *Manager) DiscoveryMetrics() []model.Metric {
+	m.discovery.mu.Lock()
+	defer m.discovery.mu.Unlock()
+	var entries, observers []*discoverySourceState
+	for _, s := range m.discovery.sources {
+		if s.entry == "" {
+			observers = append(observers, s)
+		} else {
+			entries = append(entries, s)
+		}
+	}
+	slices.SortFunc(entries, func(a, b *discoverySourceState) int {
+		return cmp.Or(strings.Compare(a.entry, b.entry), strings.Compare(a.source.Name, b.source.Name))
+	})
+	slices.SortFunc(observers, func(a, b *discoverySourceState) int { return strings.Compare(a.source.Name, b.source.Name) })
+	var targets []model.Metric
+	for _, s := range entries {
+		targets = append(targets, discoveryMetric("http_exporter_discovery_targets", model.GaugeMetricType, float64(len(s.found)), "entry", s.entry, "source", s.source.Name))
+	}
+	refreshes, last := sourceFamilies(entries, "http_exporter_discovery_", func(s *discoverySourceState) []string {
+		return []string{"entry", s.entry, "source", s.source.Name}
+	})
+	out := append(append(targets, refreshes...), last...)
+	return append(out, m.ruleMetricsLocked(observers)...)
 }

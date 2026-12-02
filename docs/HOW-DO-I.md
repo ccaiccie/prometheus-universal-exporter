@@ -93,7 +93,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Change the configuration without a restart | [Watching the configuration](RUNNING.md#watching-the-configuration) and [Reloading on demand](RUNNING.md#reloading-on-demand) |
 | Check a configuration in CI before deploying it | [Dry run](DEBUGGING.md#dry-run) |
 | Get editor completion and checks for the configuration | [Editor support](CONFIGURATION.md#editor-support) |
-| Split the configuration over several files | [Collector files](CONFIGURATION.md#collector-files) |
+| Split the configuration over several files | [Collector files](CONFIGURATION-FILES.md#collector-files) |
 | Send metrics, logs and traces over OTLP | [OTLP](OTLP.md) |
 
 ## Find out what is wrong

@@ -7,7 +7,7 @@ package exporter
 // and 2,000 collectors, how much of it is left to do once the configuration
 // is in force, when a probe may ask for the state, and how much of that is
 // done with the statistics lock held, which every probe takes to find its
-// collector's statistics (docs/DEVELOPMENT.md):
+// collector's statistics (docs/DEVELOPMENT-TOOLS.md):
 //
 //	go test -run '^$' -bench 'FollowReload' -benchtime 20x ./internal/exporter/
 //

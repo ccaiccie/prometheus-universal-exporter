@@ -83,7 +83,7 @@ first, for example `urllib.parse.urlsplit(target).hostname`.
 
 The worker is started with the exporter's environment, so `os.environ` in a
 script holds whatever the exporter was given, a secret passed in a variable
-for [`--config.expand-env`](CONFIGURATION.md#environment-variables) among it.
+for [`--config.expand-env`](CONFIGURATION-FILES.md#environment-variables) among it.
 The same care applies: a script that prints the environment writes it to the
 debug log, and one that puts a variable in a label hands it to Prometheus.
 
@@ -720,7 +720,7 @@ start once and then serves scrape after scrape.
     credential masked. They often explain the failure, need no second run at
     debug level, and are written as sparingly as a repeating failure is.
 - **The size of an answer.** `limits.max_output_bytes`, a
-  [size](CONFIGURATION.md#sizes), bounds what a worker writes back for one
+  [size](CONFIGURATION-FILES.md#sizes), bounds what a worker writes back for one
   run: the metrics that a script emitted, or the data that a pre-script
   left, with what it printed. It is 1 MiB when left out or `0`.
 

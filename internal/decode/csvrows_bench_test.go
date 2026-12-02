@@ -51,7 +51,7 @@ func decodeCSVBody(body []byte) (*Decoded, error) {
 	return Decode(&fetch.HTTPResponse{StatusCode: http.StatusOK, Body: body, Headers: http.Header{}}, c)
 }
 
-// BenchmarkCSVDecode decodes the shapes docs/DEVELOPMENT.md measures the
+// BenchmarkCSVDecode decodes the shapes docs/DEVELOPMENT-TOOLS.md measures the
 // csv decoder by, and reports beside what each decode allocates what the
 // decoded rows hold once it is done (held-B/op), a collection later.
 func BenchmarkCSVDecode(b *testing.B) {

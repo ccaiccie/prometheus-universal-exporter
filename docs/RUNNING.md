@@ -538,7 +538,7 @@ with an error that names the rule:
 the transform was stopped at metric "queue_jobs": the exporter's memory grew by more than limits.max_expression_memory, 268435456 bytes, while it ran; make the expression keep less at once, or raise the limit
 ```
 
-The limit is a [size](CONFIGURATION.md#sizes) of at least 1 MiB. It applies to what the
+The limit is a [size](CONFIGURATION-FILES.md#sizes) of at least 1 MiB. It applies to what the
 transform holds, not to what it creates and releases.
 
 - Go measures memory for the process, not for one scrape, so what other
@@ -780,7 +780,7 @@ shows.
 - A reload rejected for what a file contains is not tried again until a file
   changes.
 
-The watch covers the [collector files](CONFIGURATION.md#collector-files) too: an edited
+The watch covers the [collector files](CONFIGURATION-FILES.md#collector-files) too: an edited
 collector file, a new file that matches a pattern, or a removed file
 triggers a reload.
 
@@ -1084,7 +1084,7 @@ the static targets. Each list is sorted, and a reload without changes says
 
 - A collector is changed when anything in its definition differs, in the
   configuration file or in a collector file, including a key that it takes
-  from its file's [defaults](CONFIGURATION.md#defaults-for-the-collectors-of-a-file). The
+  from its file's [defaults](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file). The
   same condition drops its cached results (see
   [Response caching](#response-caching)).
 - A static target is changed when anything in its entry differs, including
@@ -1194,7 +1194,7 @@ with one `not ready:` line per reason:
 - The exporter received `SIGTERM` or `SIGINT` and is waiting for
   `--web.shutdown-delay` to pass before it stops; see
   [Shutting down](#shutting-down). It never becomes ready again.
-- In [allocator mode](CONFIGURATION.md#configuration-from-the-target-allocator), no bundle
+- In [allocator mode](CONFIGURATION-FILES.md#configuration-from-the-target-allocator), no bundle
   from the allocator is in force yet: `not ready: no configuration yet:
   waiting for the allocator`. The exporter is ready once the first one is.
 

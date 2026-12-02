@@ -5,7 +5,7 @@ package exporter
 // A benchmark of a whole probe of a grpc collector whose descriptors are
 // read from files, so it measures, with the call to a server on this
 // machine, the check at each call that the files did not change
-// (docs/DEVELOPMENT.md "Measuring speed"):
+// (docs/DEVELOPMENT-TOOLS.md "Measuring speed"):
 //
 //	go test -run '^$' -bench 'ProbeGRPC' -benchtime 2s ./internal/exporter/
 //

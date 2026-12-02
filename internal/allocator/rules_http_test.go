@@ -408,19 +408,29 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 		}
 	}
 	for _, src := range a.Status().Sources {
-		if src.Kind == observerKind && !slices.Equal(src.ReadBy, []RuleRef{{"node", "static"}, {"websites", "probe"}}) {
+		if src.Kind == observerKind && !slices.Equal(src.ReadBy, []discovery.RuleRef{{Name: "node", File: "static"}, {Name: "websites", File: "probe"}}) {
 			t.Errorf("the observer %s is read by %v", src.Owner, src.ReadBy)
 		}
 	}
 	view := page(t, a, "rule=node")
 	for _, want := range []string{"<h1>Rule", "<strong>cmdb</strong>", discovery.Name("node", "a.example:9100"),
-		"<tr><th>Matched</th>", "The rule's targets are spread over", `<form class="explain" method="get" action="v1/status">`, `<input type="hidden" name="rule" value="node">`} {
+		"<tr><th>Matched</th>", "The rule's targets are spread over", "r1: 3 static targets of the rule owned", `<form class="explain" method="get" action="#explanation">`, `<input type="hidden" name="rule" value="node">`} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the rule's view lacks %q", want)
 		}
 	}
-	if job := page(t, a, "job=websites"); !strings.Contains(job, "<tr><th>Skipped</th>") || !strings.Contains(job, `<input type="hidden" name="rule" value="websites">`) {
+	if job := page(t, a, "job=websites"); !strings.Contains(job, "<tr><th>Skipped</th>") || !strings.Contains(job, `<input type="hidden" name="job" value="websites">`) {
 		t.Errorf("the probe job rule's view lacks its counts or its explanation form:\n%s", job)
+	}
+	// The views explain a match in place, the fragment a refresh swaps in
+	// too, the form keeping the endpoint asked.
+	for _, query := range []string{"rule=node&endpoint=a.example:9100", "job=websites&endpoint=nope:1", "rule=node&endpoint=a.example:9100&format=fragment"} {
+		if view := page(t, a, query); !strings.Contains(view, `<div class="explanation" id="explanation">`) || !strings.Contains(view, `value="`+strings.Split(strings.Split(query, "endpoint=")[1], "&")[0]+`"`) {
+			t.Errorf("?%s does not explain the match in place:\n%s", query, view)
+		}
+	}
+	if view := page(t, a, "rule=node&endpoint=a.example:9100"); !strings.Contains(view, "makes the target "+discovery.Name("node", "a.example:9100")) {
+		t.Errorf("the explanation lacks the target made:\n%s", view)
 	}
 	if v, _ := a.EntryView("node", ""); v.RuleStatus == nil || v.RuleStatus.Name != "node" || v.RuleStatus.File != "static" {
 		t.Errorf("the rule's view has the status %+v", v.RuleStatus)

@@ -84,7 +84,7 @@ collectors:
   ([Metrics per item](docs/METRICS.md#metrics-per-item)); a paged API
   is read into one answer ([Pagination](docs/REQUESTS-PAGINATION.md#pagination)).
 - Collectors can live in separate files, such as one per team
-  ([Collector files](docs/CONFIGURATION.md#collector-files)); their names
+  ([Collector files](docs/CONFIGURATION-FILES.md#collector-files)); their names
   must be unique across all files.
 
 To have your editor check the file as you type, start it with this line:
@@ -149,7 +149,7 @@ answers, and [Command-line flags](docs/FLAGS.md) for every flag.
 
 New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to Prometheus scraping your first metric in about 15 minutes. [How do I…](docs/HOW-DO-I.md) finds the page for a task, and [Which request type?](docs/CONFIGURATION.md#which-request-type) has a table of what each request type is for.
 
-- [Configuration](docs/CONFIGURATION.md) — collectors, request types, collector files and environment variables, with [decoding responses](docs/DECODERS.md), [writing metrics](docs/METRICS.md), [failed probes](docs/FAILURES.md), [running the exporter](docs/RUNNING.md) (caching, reloads, readiness) and [debugging collectors](docs/DEBUGGING.md).
+- [Configuration](docs/CONFIGURATION.md) — collectors, request types, collector files and environment variables (its part: [anchors, collector files, defaults, environment and sizes](docs/CONFIGURATION-FILES.md)), with [decoding responses](docs/DECODERS.md), [writing metrics](docs/METRICS.md), [failed probes](docs/FAILURES.md), [running the exporter](docs/RUNNING.md) (caching, reloads, readiness) and [debugging collectors](docs/DEBUGGING.md).
 - [Endpoints](docs/ENDPOINTS.md) and [command-line flags](docs/FLAGS.md) — every endpoint's parameters and responses, and every flag.
 - [Target requests](docs/REQUESTS.md) — the request URL and `Host` header, redirects, HTTP/2, retries, accepted statuses, timings, pagination, restricting targets, TLS, proxies, per-scrape overrides, and [dates and times](docs/REQUESTS-PATH-PARAMETERS.md#dates-and-times) in a request. Its parts: [path parameters](docs/REQUESTS-PATH-PARAMETERS.md), [redirects and connections](docs/REQUESTS-CONNECTIONS.md), [retries and uptime probes](docs/REQUESTS-RETRIES.md), [pagination, chains, rate limits and TLS](docs/REQUESTS-PAGINATION.md).
 - [Uptime probes](docs/REQUESTS-RETRIES.md#uptime-probes) — availability, status, request phases, redirects and certificate expiry of HTTP and HTTPS sites from one collector, as blackbox_exporter's `http` prober reports them. See [`configs/config.uptime.example.yaml`](configs/config.uptime.example.yaml).
@@ -192,7 +192,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter; each request type's is the *Specification* section of its page. Its parts: [decoders](docs/SPECIFICATION-EXPORTER-DECODERS.md), [transforms](docs/SPECIFICATION-EXPORTER-TRANSFORMS.md), [errors, limits and self-metrics](docs/SPECIFICATION-EXPORTER-METRICS.md), [operations](docs/SPECIFICATION-EXPORTER-OPERATIONS.md), [the project](docs/SPECIFICATION-EXPORTER-PROJECT.md), [OTLP](docs/SPECIFICATION-EXPORTER-OTLP.md), [authentication](docs/SPECIFICATION-EXPORTER-AUTHENTICATION.md), [request overrides](docs/SPECIFICATION-EXPORTER-REQUEST-OVERRIDES.md), [releases](docs/SPECIFICATION-EXPORTER-RELEASES.md), [caching](docs/SPECIFICATION-EXPORTER-CACHING.md), [static targets](docs/SPECIFICATION-EXPORTER-STATIC-TARGETS.md), [redirects](docs/SPECIFICATION-EXPORTER-REDIRECTS.md), [environment variables](docs/SPECIFICATION-EXPORTER-ENVIRONMENT.md), [dependency updates](docs/SPECIFICATION-EXPORTER-DEPENDENCY-UPDATES.md), [debugging](docs/SPECIFICATION-EXPORTER-DEBUGGING.md).
 - [Chart specification](docs/SPECIFICATION-CHART.md) — the implementation specification for the Helm chart. Its parts: [values](docs/SPECIFICATION-CHART-VALUES.md), [validation and tests](docs/SPECIFICATION-CHART-TESTS.md), [deployment controls](docs/SPECIFICATION-CHART-CONTROLS.md).
 
-For contributors: [development](docs/DEVELOPMENT.md), [dependencies](docs/DEPENDENCIES.md) and [releasing](docs/RELEASING.md).
+For contributors: [development](docs/DEVELOPMENT.md) (its parts: [the tests](docs/DEVELOPMENT-TESTS.md), [schemas, speed and the toolchain](docs/DEVELOPMENT-TOOLS.md)), [dependencies](docs/DEPENDENCIES.md) and [releasing](docs/RELEASING.md).
 
 ## License
 

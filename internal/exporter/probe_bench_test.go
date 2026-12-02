@@ -5,7 +5,7 @@ package exporter
 // Benchmarks of a whole probe: the request to a target on this machine, the
 // decode, the transform, validation and the answer, for each transform over
 // the same items written in the format it reads. They are what a change to
-// the pipeline's speed is measured with (docs/DEVELOPMENT.md):
+// the pipeline's speed is measured with (docs/DEVELOPMENT-TOOLS.md):
 //
 //	go test -run '^$' -bench 'Probe' -benchtime 2s ./internal/exporter/
 //

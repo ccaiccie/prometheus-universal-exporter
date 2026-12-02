@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -15,35 +16,41 @@ import (
 // and which entry or rule made each target.
 
 // DiscoverySourceStatus is a dns_sd source of the static target file as
-// the pages show it: a discovered_targets entry's, or an observer, which
-// the rules read.
+// the pages show it, in the shape of the allocator's sources: a
+// discovered_targets entry's (Kind static, Owner the entry), or an observer
+// (Kind observer, Owner its name), which the rules read.
 type DiscoverySourceStatus struct {
-	Name string `json:"name"`
-	// Entry is the entry the source is of, "" for an observer, and ReadBy
-	// the rules that read an observer, in file order.
-	Entry  string   `json:"entry,omitempty"`
-	ReadBy []string `json:"read_by,omitempty"`
-	// Names and Type are its lookup: the names asked, and the record type,
-	// SRV, A or AAAA.
-	Names []string `json:"names"`
-	Type  string   `json:"type"`
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Owner string `json:"owner"`
+	// Type is the source's kind, dns_sd.
+	Type string `json:"type"`
+	// Result is ok, failing (it keeps what it last found) or pending (it
+	// has not answered yet), and Error the last failure's text while it
+	// fails, with what reads as a credential masked.
+	Result string `json:"result"`
+	Error  string `json:"error,omitempty"`
 	// Found are the targets, or an observer's endpoints, of its last
-	// answer, Answered whether it gave one, and LastSuccess when.
+	// answer, and LastSuccess when it came.
 	Found       int    `json:"found"`
-	Answered    bool   `json:"answered"`
 	LastSuccess string `json:"last_success,omitempty"`
-	// Successes and Failures count its asks, and LastError is its last
-	// failure's text, with what reads as a credential masked, while it has
-	// not answered since: a source failing keeps its last answer.
-	Successes uint64 `json:"successes"`
-	Failures  uint64 `json:"failures"`
-	LastError string `json:"last_error,omitempty"`
 	// RefreshSeconds is how often it is asked, and Refresh the same as a
 	// Go duration, for the pages; NextAsk is when it is asked next.
 	RefreshSeconds float64 `json:"refresh_interval_seconds"`
 	Refresh        string  `json:"-"`
 	NextAsk        string  `json:"next_ask,omitempty"`
+	// ReadBy are the rules that read an observer, in file order.
+	ReadBy []discovery.RuleRef `json:"read_by,omitempty"`
+	// Names and RecordType are its lookup: the names asked, and the record
+	// type, SRV, A or AAAA; Successes and Failures count its asks.
+	Names      []string `json:"names"`
+	RecordType string   `json:"record_type"`
+	Successes  uint64   `json:"successes"`
+	Failures   uint64   `json:"failures"`
 }
+
+// The kind of a source that is an observer, beside discovery.FileStatic's.
+const sourceKindObserver = "observer"
 
 // DiscoveryStatus is the dns_sd sources of the static target file, its
 // discovered_targets entries' by entry and name and then its observers by
@@ -65,12 +72,16 @@ func (m *Manager) DiscoveryStatus() ([]DiscoverySourceStatus, []string) {
 		}
 		refresh, _ := discoveryRefresh(&s.source)
 		st := DiscoverySourceStatus{
-			Name: s.source.Name, Entry: s.entry, Names: s.source.DNSSD.Names, Type: cmp.Or(s.source.DNSSD.Type, "SRV"),
-			Found: len(s.found), Answered: s.answered, Successes: s.successes, Failures: s.failures, LastError: fetch.RedactText(s.lastErr),
+			Name: s.source.Name, Kind: discovery.FileStatic, Owner: s.entry, Type: discovery.KindDNSSD,
+			Result: discovery.SourceResult(s.answered, s.lastErr), Error: fetch.RedactText(s.lastErr), Found: len(s.found),
 			RefreshSeconds: refresh.Seconds(), Refresh: refresh.String(),
+			Names: s.source.DNSSD.Names, RecordType: cmp.Or(s.source.DNSSD.Type, "SRV"), Successes: s.successes, Failures: s.failures,
 		}
 		if s.entry == "" {
-			st.ReadBy = readBy[s.source.Name]
+			st.Kind, st.Owner = sourceKindObserver, s.source.Name
+			for _, rule := range readBy[s.source.Name] {
+				st.ReadBy = append(st.ReadBy, discovery.RuleRef{Name: rule, File: discovery.FileStatic})
+			}
 		}
 		if !s.lastSuccess.IsZero() {
 			st.LastSuccess = s.lastSuccess.UTC().Format(time.RFC3339)
@@ -82,20 +93,19 @@ func (m *Manager) DiscoveryStatus() ([]DiscoverySourceStatus, []string) {
 	}
 	slices.SortFunc(out, func(a, b DiscoverySourceStatus) int {
 		// The entries' sources first, then the observers.
-		return cmp.Or(cmp.Compare(boolInt(a.Entry == ""), boolInt(b.Entry == "")), strings.Compare(a.Entry, b.Entry), strings.Compare(a.Name, b.Name))
+		observer := func(s DiscoverySourceStatus) int {
+			if s.Kind == sourceKindObserver {
+				return 1
+			}
+			return 0
+		}
+		return cmp.Or(cmp.Compare(observer(a), observer(b)), strings.Compare(a.Owner, b.Owner), strings.Compare(a.Name, b.Name))
 	})
 	leftOut := make([]string, len(m.discovery.leftOut))
 	for i, text := range m.discovery.leftOut {
 		leftOut[i] = fetch.RedactText(text)
 	}
 	return out, leftOut
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // TargetOrigin says what made a static target: a discovered_targets entry

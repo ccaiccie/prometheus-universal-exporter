@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 )
 
 // rulesServer is an exporter whose static target file has a dns_sd observer
@@ -32,36 +34,46 @@ discovered_targets:
 }
 
 // The status page lists the static target file's observers and rules, in
-// its JSON too, and ?rule=&endpoint= explains a rule's match as JSON.
+// its JSON too, and ?rule=&endpoint=&format=json explains a rule's match as
+// JSON.
 func TestTheStatusPageListsAndExplainsTheRules(t *testing.T) {
 	server := rulesServer(t)
 	page := statusJSON(t, server, "/static-targets/status")
-	if s := page.DiscoverySources; len(s) != 1 || s[0].Name != "nodes" || s[0].Entry != "" || s[0].Answered || !slices.Equal(s[0].ReadBy, []string{"node"}) ||
+	if s := page.DiscoverySources; len(s) != 1 || s[0].Name != "nodes" || s[0].Kind != "observer" || s[0].Result != "pending" || !slices.Equal(s[0].ReadBy, []discovery.RuleRef{{Name: "node", File: "static"}}) ||
 		len(page.Rules) != 1 || page.Rules[0].Name != "node" || !slices.Equal(page.Rules[0].Observers, []string{"nodes"}) {
 		t.Fatalf("sources %+v, rules %+v", page.DiscoverySources, page.Rules)
 	}
 	requireContains(t, getPage(t, server, "/static-targets/status"), `<h2 id="rules">Discovery rules</h2>`,
 		`<tr id="observer-nodes">`, `endpoints, read by <a href="#rule-node">node</a>`, `<tr id="rule-node">`, `<a href="#observer-nodes">nodes</a>`,
-		`<form class="explain" method="get" action="">`, `<option>node</option>`, "next ask due now")
-	response := getPath(server, http.MethodGet, "/static-targets/status?rule=node&endpoint=a.test:1")
+		`<form class="explain" method="get" action="#explanation">`, `<option>node</option>`, "next ask due now")
+	response := getPath(server, http.MethodGet, "/static-targets/status?rule=node&endpoint=a.test:1&format=json")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "none of the rule's observers has an endpoint") || response.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Errorf("%d %s", response.Code, response.Body)
 	}
-	for query, code := range map[string]int{"rule=nope&endpoint=x": http.StatusNotFound, "rule=node": http.StatusBadRequest} {
+	for query, code := range map[string]int{"rule=nope&endpoint=x&format=json": http.StatusNotFound, "rule=node&format=json": http.StatusBadRequest} {
 		if got := getPath(server, http.MethodGet, "/static-targets/status?"+query).Code; got != code {
 			t.Errorf("%s: %d, want %d", query, got, code)
 		}
 	}
 }
 
-// The debug page offers the rules, and explains the match a form asks for;
-// a page without rules has no such form.
-func TestTheDebugPageExplainsARule(t *testing.T) {
+// The status page explains a rule's match in place, under its form, which
+// keeps the rule and the endpoint asked, in the fragment a refresh swaps in
+// too, and says when the file has no such rule; the debug page no longer
+// offers it.
+func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 	server := rulesServer(t)
+	for _, path := range []string{"/static-targets/status?rule=node&endpoint=a.test:1", "/static-targets/status?rule=node&endpoint=a.test:1&format=fragment"} {
+		requireContains(t, getPage(t, server, path), `<div class="explanation" id="explanation">`,
+			"What the rule <strong>node</strong> makes of the endpoint <code>a.test:1</code>",
+			"none of the rule&#39;s observers has an endpoint of the key", `<option selected>node</option>`, `value="a.test:1"`)
+	}
+	requireContains(t, getPage(t, server, "/static-targets/status?rule=nope&endpoint=a.test:1"),
+		`<p class="bad" id="explanation">The static target file has no discovery rule <strong>nope</strong>.</p>`)
 	server.SetDebug(DebugFull)
-	requireContains(t, getPage(t, server, "/debug"), `id="rules-panel"`, `<option>node</option>`)
-	requireContains(t, getPage(t, server, "/debug?rule=node&endpoint=a.test:1"), `id="rule-explanation"`, "none of the rule&#39;s observers has an endpoint of the key")
-	requireContains(t, getPage(t, server, "/debug?rule=nope&endpoint=a.test:1"), `id="rule-unknown"`)
+	if strings.Contains(getPage(t, server, "/debug"), "rules-panel") {
+		t.Error("the debug page still offers the rules")
+	}
 }
 
 // The landing page sums up a file's rules, and links them on the status

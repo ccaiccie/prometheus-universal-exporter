@@ -158,7 +158,7 @@
       }
     }
   ],
-  "description": "A collector file of the exporter, listed under collector_files in the configuration. It holds collectors and the defaults they take, and nothing else. See docs/CONFIGURATION.md#collector-files.",
+  "description": "A collector file of the exporter, listed under collector_files in the configuration. It holds collectors and the defaults they take, and nothing else. See docs/CONFIGURATION-FILES.md#collector-files.",
   "patternProperties": {
     "^x-.+": {
       "description": "The file's own, ignored by the exporter: a place for YAML anchors (\u0026name) the rest of the file reuses with aliases (*name) and merge keys (\u003c\u003c: *name)."
@@ -8415,7 +8415,7 @@
     },
     "defaults": {
       "additionalProperties": false,
-      "description": "What every collector of this file takes for a key of these it does not set itself, key by key: one that sets limits.max_metrics keeps the other limits written here. A list is replaced whole. A request key applies to the collectors whose request type takes it. Collectors of other files do not take it. See docs/CONFIGURATION.md#defaults-for-the-collectors-of-a-file.",
+      "description": "What every collector of this file takes for a key of these it does not set itself, key by key: one that sets limits.max_metrics keeps the other limits written here. A list is replaced whole. A request key applies to the collectors whose request type takes it. Collectors of other files do not take it. See docs/CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file.",
       "properties": {
         "cache": {
           "additionalProperties": false,

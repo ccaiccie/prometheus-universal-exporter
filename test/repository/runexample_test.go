@@ -450,7 +450,7 @@ func TestDocsGiveMakeRun(t *testing.T) {
 			t.Errorf("README.md does not give %q", want)
 		}
 	}
-	if !strings.Contains(read(t, "docs/DEVELOPMENT.md"), "make run EXAMPLE=open-meteo") {
+	if !strings.Contains(docText(t, "docs/DEVELOPMENT.md"), "make run EXAMPLE=open-meteo") {
 		t.Error("docs/DEVELOPMENT.md does not list make run")
 	}
 }

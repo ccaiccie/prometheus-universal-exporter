@@ -82,7 +82,7 @@ func TestTheExporterEvaluatesItsRules(t *testing.T) {
 	}
 	observers, _ := p.manager.DiscoveryStatus()
 	rules := p.manager.RulesStatus()
-	if len(observers) != 1 || observers[0].Found != 2 || observers[0].Entry != "" || len(rules) != 1 || rules[0].Matched != 1 || rules[0].Targets != 1 || rules[0].File != "static" {
+	if len(observers) != 1 || observers[0].Found != 2 || observers[0].Kind != "observer" || len(rules) != 1 || rules[0].Matched != 1 || rules[0].Targets != 1 || rules[0].File != "static" {
 		t.Errorf("status %+v %+v", observers, rules)
 	}
 	lines, ok := p.manager.ExplainRule("node", "node-b.test:8080")

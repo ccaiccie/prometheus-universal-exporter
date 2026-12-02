@@ -16,7 +16,7 @@ import (
 )
 
 // The files of testdata/csv are CSV in the shapes it comes in, each written
-// as the tool it stands for writes it (docs/DEVELOPMENT.md lists them;
+// as the tool it stands for writes it (docs/DEVELOPMENT-TESTS.md lists them;
 // internal/decode's csvfixtures tests hold the rows each decodes into, and
 // internal/transform's the series of each). The csvfixtures tests here read
 // them the whole way, through /probe: served by a stand-in for an http

@@ -839,7 +839,7 @@ func TestMakeBuildKeepsTheExportersBinary(t *testing.T) {
 		t.Errorf("docs/ALLOCATOR.md does not say make build leaves the allocator in bin/%s", allocator[1])
 	}
 	for _, doc := range []string{"docs/CONFIGURATION.md", "docs/DEVELOPMENT.md", "docs/GRPC.md"} {
-		text := read(t, doc)
+		text := docText(t, doc)
 		if !strings.Contains(text, "make build") {
 			t.Errorf("%s no longer gives make build", doc)
 		}

@@ -215,6 +215,29 @@ type jobPage struct {
 	// the average falls on it.
 	Bars       []jobBar
 	AveragePct float64
+	// Explain is a discovery rule's explanation form, nil for a job that
+	// is none.
+	Explain *explainForm
+}
+
+// explainForm is a rule's view's form that explains what the rule makes of
+// an endpoint: Param and Rule the view's parameter and the rule, Endpoint
+// the key asked (?endpoint=), and, when one was, Lines what the rule makes
+// of it, line by line.
+type explainForm struct {
+	Param, Rule, Endpoint string
+	Lines                 []string
+}
+
+// explainFormOf is the explanation form of the rule's view, with what the
+// rule makes of the endpoint asked, when one is.
+func (a *Allocator) explainFormOf(param, rule, endpoint string) *explainForm {
+	form := &explainForm{Param: param, Rule: rule, Endpoint: endpoint}
+	if endpoint != "" {
+		explanation, _ := a.ExplainRule(rule, endpoint)
+		form.Lines = explanation.Lines
+	}
+	return form
 }
 
 type jobBar struct {

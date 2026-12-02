@@ -134,7 +134,14 @@ func TestRulesOfOneMetricNameAreReportedEachByItself(t *testing.T) {
 // log and both rules' failures, and twins both under ignore are counted and
 // not logged.
 func TestTwinRulesAreLoggedWhenEitherHasLog(t *testing.T) {
-	static := func(value string) model.LabelRule { return model.LabelRule{Name: "copy", Value: value} }
+	// twins are two copies of r, each with a static label of its own and
+	// label.
+	twins := func(r model.MetricRule, label model.LabelRule) []model.MetricRule {
+		a, b := r, r
+		a.Labels = []model.LabelRule{{Name: "copy", Value: "1"}, label}
+		b.Labels = []model.LabelRule{{Name: "copy", Value: "2"}, label}
+		return []model.MetricRule{a, b}
+	}
 	for name, tc := range map[string]struct {
 		c           model.Collector
 		contentType string
@@ -142,28 +149,22 @@ func TestTwinRulesAreLoggedWhenEitherHasLog(t *testing.T) {
 		want        reported
 	}{
 		"csv": {
-			c: model.Collector{Name: "twins", Decoder: model.DecoderConfig{Type: "csv"}, Transform: model.TransformConfig{Type: "csv"}, Metrics: []model.MetricRule{
-				{Name: "used", Type: model.GaugeMetricType, Expression: "used", Labels: []model.LabelRule{static("1"), {Name: "host", Expression: "host"}}},
-				{Name: "used", Type: model.GaugeMetricType, Expression: "used", Labels: []model.LabelRule{static("2"), {Name: "host", Expression: "host"}}},
-			}},
+			c: model.Collector{Name: "twins", Decoder: model.DecoderConfig{Type: "csv"}, Transform: model.TransformConfig{Type: "csv"},
+				Metrics: twins(model.MetricRule{Name: "used", Type: model.GaugeMetricType, Expression: "used"}, model.LabelRule{Name: "host", Expression: "host"})},
 			contentType: "text/csv",
 			body:        "host,used\nh1,10\nh2,\n",
 			want:        reported{"used", "used", "", 2, 2, `CSV column "used" is empty in row 2`, true},
 		},
 		"jq": {
-			c: model.Collector{Name: "twins", Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"}, Metrics: []model.MetricRule{
-				{Name: "jobs", Type: model.GaugeMetricType, Items: ".queues[]", Expression: ".jobs", Labels: []model.LabelRule{static("1"), {Name: "queue", Expression: ".name"}}},
-				{Name: "jobs", Type: model.GaugeMetricType, Items: ".queues[]", Expression: ".jobs", Labels: []model.LabelRule{static("2"), {Name: "queue", Expression: ".name"}}},
-			}},
+			c: model.Collector{Name: "twins", Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"},
+				Metrics: twins(model.MetricRule{Name: "jobs", Type: model.GaugeMetricType, Items: ".queues[]", Expression: ".jobs"}, model.LabelRule{Name: "queue", Expression: ".name"})},
 			contentType: "application/json",
 			body:        `{"queues":[{"name":"a","jobs":null},{"name":"b","jobs":2},{"name":"c","jobs":null}]}`,
 			want:        reported{"jobs", ".jobs", ".queues[]", 4, 4, `metric "jobs" value is missing for item 0`, true},
 		},
 		"xpath": {
-			c: model.Collector{Name: "twins", Decoder: model.DecoderConfig{Type: "xml"}, Transform: model.TransformConfig{Type: "xpath"}, Metrics: []model.MetricRule{
-				{Name: "used", Type: model.GaugeMetricType, Expression: "//disk/used", Labels: []model.LabelRule{static("1"), {Name: "disk", Expression: "../@name"}}},
-				{Name: "used", Type: model.GaugeMetricType, Expression: "//disk/used", Labels: []model.LabelRule{static("2"), {Name: "disk", Expression: "../@name"}}},
-			}},
+			c: model.Collector{Name: "twins", Decoder: model.DecoderConfig{Type: "xml"}, Transform: model.TransformConfig{Type: "xpath"},
+				Metrics: twins(model.MetricRule{Name: "used", Type: model.GaugeMetricType, Expression: "//disk/used"}, model.LabelRule{Name: "disk", Expression: "../@name"})},
 			contentType: "application/xml",
 			body:        `<disks><disk name="a"><used>1</used></disk><disk name="b"><used></used></disk></disks>`,
 			want:        reported{"used", "//disk/used", "", 2, 2, `metric "used" value is missing for node 1: XPath "//disk/used" selected a node without a value`, true},

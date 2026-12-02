@@ -23,10 +23,11 @@ func TestTheDiscoveryStatusMasksCredentials(t *testing.T) {
 	}
 	m.discovery.leftOut = []string{"target \"http://user:hunter2@a.test/\" refused"}
 	sources, leftOut := m.DiscoveryStatus()
-	if len(sources) != 2 || sources[0].Entry != "web" || sources[1].Name != "nodes" || sources[0].Type != "SRV" {
+	if len(sources) != 2 || sources[0].Kind != "static" || sources[0].Owner != "web" || sources[0].RecordType != "SRV" || sources[0].Type != "dns_sd" ||
+		sources[1].Kind != "observer" || sources[1].Owner != "nodes" || sources[1].Result != "failing" {
 		t.Fatalf("sources %+v", sources)
 	}
-	for _, text := range []string{sources[0].LastError, sources[1].LastError, leftOut[0]} {
+	for _, text := range []string{sources[0].Error, sources[1].Error, leftOut[0]} {
 		if strings.Contains(text, "hunter2") {
 			t.Errorf("a credential is shown: %s", text)
 		}

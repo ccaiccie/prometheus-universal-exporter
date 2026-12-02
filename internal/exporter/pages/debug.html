@@ -466,25 +466,6 @@ p.danger strong { color: var(--bad); }
 <pre id="otlp-test-result" aria-live="polite" hidden></pre>
 </section>
 {{- end}}
-{{- if .Rules}}
-<section class="panel" style="margin-top:16px" id="rules-panel" aria-labelledby="rules-heading">
-<h2 id="rules-heading">Discovery rules</h2>
-<p class="note">Says what a discovery rule of the static target file makes of one endpoint of its observers, as they last found it: whether the rule matches it, and the target it makes or why none. The endpoint is named by its key, such as <code>10.0.0.5:9100</code>.</p>
-<form method="get" action="" id="rule-form">
-<label>Rule <select name="rule">{{range .Rules}}<option{{if eq . $.Rule}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-<label>Endpoint <input type="text" name="endpoint" value="{{.Endpoint}}" required></label>
-<button type="submit" class="secondary">Explain</button>
-</form>
-{{- if .Explains}}
-{{- if .UnknownRule}}
-<p class="note" id="rule-unknown">The static target file has no discovery rule <strong>{{.Rule}}</strong>.</p>
-{{- else}}
-<pre id="rule-explanation">{{range .Explanation}}{{.}}
-{{end}}</pre>
-{{- end}}
-{{- end}}
-</section>
-{{- end}}
 </main>
 <script type="application/json" id="forms">{{.Forms}}</script>
 <script>

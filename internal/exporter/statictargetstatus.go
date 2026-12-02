@@ -339,6 +339,13 @@ type staticStatusPage struct {
 	DiscoveryLeftOut []string               `json:"discovery_left_out,omitempty"`
 	LeftOutShown     []string               `json:"-"`
 	DiscoveryFailing []string               `json:"-"`
+	// ExplainRule and ExplainEndpoint are the rule and the endpoint's key
+	// the page was asked to explain (?rule=&endpoint=), which its form
+	// keeps, and Explanation what the rule makes of the endpoint, or
+	// UnknownRule that the file has no such rule.
+	ExplainRule, ExplainEndpoint string           `json:"-"`
+	Explanation                  *ruleExplanation `json:"-"`
+	UnknownRule                  bool             `json:"-"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page
@@ -387,7 +394,10 @@ func (s *Server) discoveryStatus(page *staticStatusPage, origins map[string]conf
 		}
 	}
 	for _, src := range sources {
-		row := discoverySourceRow{DiscoverySourceStatus: src, EntryTargets: made[src.Entry]}
+		row := discoverySourceRow{DiscoverySourceStatus: src}
+		if src.Kind == discovery.FileStatic {
+			row.EntryTargets = made[src.Owner]
+		}
 		if at, err := time.Parse(time.RFC3339, src.LastSuccess); err == nil {
 			row.Age = shortDuration(max(now.Sub(at), 0))
 		}
@@ -397,7 +407,7 @@ func (s *Server) discoveryStatus(page *staticStatusPage, origins map[string]conf
 				row.NextIn = shortDuration(at.Sub(now))
 			}
 		}
-		if src.LastError != "" {
+		if src.Result == discovery.ResultFailing {
 			page.DiscoveryFailing = append(page.DiscoveryFailing, sourceName(src))
 		}
 		page.DiscoverySources = append(page.DiscoverySources, row)
@@ -409,10 +419,10 @@ func (s *Server) discoveryStatus(page *staticStatusPage, origins map[string]conf
 // sourceName names a source as the pages do: an entry's as entry/source, an
 // observer by its name.
 func sourceName(src config.DiscoverySourceStatus) string {
-	if src.Entry == "" {
+	if src.Kind != discovery.FileStatic {
 		return src.Name
 	}
-	return src.Entry + "/" + src.Name
+	return src.Owner + "/" + src.Name
 }
 
 // leftOutShown bounds the sentences of what discovery left out that the
@@ -673,13 +683,25 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "the format parameter is html, json or fragment", http.StatusBadRequest)
 		return
 	}
-	if query := r.URL.Query(); query.Has("rule") {
+	query := r.URL.Query()
+	if query.Has("rule") && format == "json" {
 		s.explainRule(w, query.Get("rule"), query.Get("endpoint"))
 		return
 	}
 	cfg, file := s.manager.InForce()
 	targets := staticTargetsOf(file)
 	page := s.staticStatusPageFor(cfg, targets, time.Now())
+	if rule, endpoint := query.Get("rule"), query.Get("endpoint"); rule != "" {
+		// The page explains the match under its form, which keeps them.
+		page.ExplainRule, page.ExplainEndpoint = rule, endpoint
+		if endpoint != "" {
+			if lines, ok := s.manager.ExplainRule(rule, endpoint); ok {
+				page.Explanation = &ruleExplanation{Rule: rule, Endpoint: endpoint, Lines: lines}
+			} else {
+				page.UnknownRule = true
+			}
+		}
+	}
 	if format == "json" {
 		body, err := json.Marshal(page)
 		if err != nil {
@@ -707,8 +729,9 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 
 var staticStatusTemplate = pageTemplate("static-status", page("static-status.html"))
 
-// explainRule answers ?rule=<name>&endpoint=<key>: what the discovery rule
-// of the static target file makes of the endpoint, line by line, as JSON.
+// explainRule answers ?rule=<name>&endpoint=<key>&format=json: what the
+// discovery rule of the static target file makes of the endpoint, line by
+// line, as JSON.
 func (s *Server) explainRule(w http.ResponseWriter, rule, endpoint string) {
 	if rule == "" || endpoint == "" {
 		http.Error(w, "the rule parameter names a discovery rule of the static target file, and endpoint the key of an endpoint of its observers", http.StatusBadRequest)

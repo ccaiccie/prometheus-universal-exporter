@@ -65,7 +65,7 @@ func collectorFileSchema() map[string]any {
 	schema["required"] = []string{collectorFileKey}
 	collectors := schema["properties"].(map[string]any)[collectorFileKey].(map[string]any)
 	collectors["minItems"] = 1
-	schema["description"] = "A collector file of the exporter, listed under collector_files in the configuration. It holds collectors and the defaults they take, and nothing else. See docs/CONFIGURATION.md#collector-files."
+	schema["description"] = "A collector file of the exporter, listed under collector_files in the configuration. It holds collectors and the defaults they take, and nothing else. See docs/CONFIGURATION-FILES.md#collector-files."
 	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	schema["$id"] = collectorFileSchemaID
 	allowExtensionKeys(schema)
@@ -605,7 +605,7 @@ func withDefaultsRules(rules map[string]map[string]any) map[string]map[string]an
 			}
 		}
 	}
-	rules["defaults"] = map[string]any{"description": "What every collector of this file takes for a key of these it does not set itself, key by key: one that sets limits.max_metrics keeps the other limits written here. A list is replaced whole. A request key applies to the collectors whose request type takes it. Collectors of other files do not take it. See docs/CONFIGURATION.md#defaults-for-the-collectors-of-a-file."}
+	rules["defaults"] = map[string]any{"description": "What every collector of this file takes for a key of these it does not set itself, key by key: one that sets limits.max_metrics keeps the other limits written here. A list is replaced whole. A request key applies to the collectors whose request type takes it. Collectors of other files do not take it. See docs/CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file."}
 	// Defaults that turn the backoff off would give every collector the same
 	// as leaving failure_backoff out; a collector turns it off itself. The
 	// schema leaves the value to the exporter, because for a boolean it checks
@@ -637,7 +637,7 @@ func configRootSchemaRules() map[string]map[string]any {
 			"description": "The exporter configuration. See docs/CONFIGURATION.md. Collectors are defined under collectors, in the files collector_files lists, or both.",
 		},
 		"collectors":                                   {"description": "The collectors. A probe names one with its collector parameter. A name must be unique across this list and every collector file."},
-		"collector_files":                              {"description": "Further files of collectors, as paths or glob patterns such as collectors.d/*.yaml, relative to this file. A collector file holds a collectors list and their defaults, and nothing else. See docs/CONFIGURATION.md#collector-files."},
+		"collector_files":                              {"description": "Further files of collectors, as paths or glob patterns such as collectors.d/*.yaml, relative to this file. A collector file holds a collectors list and their defaults, and nothing else. See docs/CONFIGURATION-FILES.md#collector-files."},
 		"collector_files[]":                            {"type": "string", "minLength": 1},
 		"secret_stores":                                {"description": "Secret stores a credential is read from in place of a file, where a secret may not be written to disk. A key that names a credential file, such as password_file or bearer_token_file, takes a reference to one: secret://<name>/<path>#<field>. What a store answered is kept in memory for cache_ttl. See docs/AUTHENTICATION.md#secret-stores."},
 		"secret_stores[]":                              {"required": []string{"name", "type"}},

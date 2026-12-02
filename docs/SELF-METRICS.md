@@ -317,7 +317,7 @@ http_exporter_config_reloads_total{file="config",result="failure"} 1
 ```
 
 `file="config"` is the configuration with its
-[collector files](CONFIGURATION.md#collector-files); `file="static_targets"`
+[collector files](CONFIGURATION-FILES.md#collector-files); `file="static_targets"`
 is the [static target file](STATIC-TARGETS.md), reported only when there is
 one.
 
@@ -395,7 +395,7 @@ rate(http_exporter_otlp_traces_dropped_total{reason="rate"}[15m]) > 0
 
 ## Target allocator
 
-An exporter in [allocator mode](CONFIGURATION.md#configuration-from-the-target-allocator)
+An exporter in [allocator mode](CONFIGURATION-FILES.md#configuration-from-the-target-allocator)
 says how it keeps up with the allocator; one outside it has none of these:
 
 | Metric | Type | Meaning |

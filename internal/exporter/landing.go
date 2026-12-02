@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
@@ -138,15 +139,15 @@ func (s *Server) discoverySummary(f *model.StaticTargetFile) *landingDiscovery {
 	sources, leftOut := s.manager.DiscoveryStatus()
 	d.LeftOut, d.Rules = len(leftOut), len(s.manager.RulesStatus())
 	for _, src := range sources {
-		if src.Entry == "" {
-			d.Observers++
-		} else {
+		if src.Kind == discovery.FileStatic {
 			d.Sources++
+		} else {
+			d.Observers++
 		}
-		switch {
-		case src.LastError != "":
+		switch src.Result {
+		case discovery.ResultFailing:
 			failing = append(failing, sourceName(src))
-		case !src.Answered:
+		case discovery.ResultPending:
 			d.Waiting++
 		}
 	}

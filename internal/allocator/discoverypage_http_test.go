@@ -47,3 +47,21 @@ func TestTheStatusPageShowsWhatDiscoveryLeftOutAndWhatFails(t *testing.T) {
 		t.Errorf("with a failing source, the page is:\n%s", page)
 	}
 }
+
+// A source's error is shown with what reads as a credential masked, as the
+// exporter shows it.
+func TestASourcesErrorIsMasked(t *testing.T) {
+	p := writeInputs(t, testConfig, "", discoveredProbes)
+	testutil.WriteIn(t, filepath.Dir(p.ProbeTargets), "sd/a.json", discoveredGroups)
+	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
+	a.dmu.Lock()
+	for _, s := range a.sources {
+		s.lastErr = "GET http://user:hunter2@sd.example/targets failed"
+	}
+	a.dmu.Unlock()
+	for _, src := range a.Status().Sources {
+		if src.Result != "failing" || strings.Contains(src.Error, "hunter2") {
+			t.Errorf("the source is %+v", src)
+		}
+	}
+}

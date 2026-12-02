@@ -398,11 +398,12 @@ type SourceStatus struct {
 	Type  string `json:"type"`
 	// Result is ok, failing (it keeps the targets of its last good answer)
 	// or pending (it has not answered yet); Error is the last failure's
-	// text while it fails.
+	// text while it fails, with what reads as a credential masked.
 	Result string `json:"result"`
 	Error  string `json:"error,omitempty"`
-	// Targets are those of its last good answer.
-	Targets int `json:"targets"`
+	// Found are the targets, or an observer's endpoints, of its last good
+	// answer.
+	Found int `json:"found"`
 	// RefreshIntervalSeconds is how often it is asked: its refresh_interval,
 	// or --discovery.refresh-interval for a source that sets none, or its
 	// kind's default. For what a follower took from the leader's snapshot
@@ -426,13 +427,7 @@ type SourceStatus struct {
 	OtherVersion bool `json:"other_version,omitempty"`
 	// ReadBy are the rules that read an observer's endpoints, in file
 	// order, each with its file: static or probe.
-	ReadBy []RuleRef `json:"read_by,omitempty"`
-}
-
-// RuleRef names a discovery rule and its file, static or probe.
-type RuleRef struct {
-	Name string `json:"name"`
-	File string `json:"file"`
+	ReadBy []discovery.RuleRef `json:"read_by,omitempty"`
 }
 
 // Status is the status of the allocator now. An instance that does not lead
@@ -483,7 +478,7 @@ func (a *Allocator) Status() Status {
 			}
 			for _, r := range s.Rules {
 				if slices.Contains(r.Observers, src.Owner) {
-					src.ReadBy = append(src.ReadBy, RuleRef{Name: r.Name, File: r.File})
+					src.ReadBy = append(src.ReadBy, discovery.RuleRef{Name: r.Name, File: r.File})
 				}
 			}
 		}
@@ -775,7 +770,7 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 	// A rule's sources are its observers, of the job or the entry it is.
 	feeds := func(kind, owner string, s SourceStatus) bool {
 		if s.Kind == observerKind {
-			return slices.Contains(s.ReadBy, RuleRef{Name: owner, File: kind})
+			return slices.Contains(s.ReadBy, discovery.RuleRef{Name: owner, File: kind})
 		}
 		return s.Kind == kind && s.Owner == owner
 	}
@@ -893,16 +888,9 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 	for _, s := range a.sources {
 		st := SourceStatus{Name: s.spec.cfg.Name, Kind: s.spec.kind, Owner: s.spec.owner, Type: s.spec.cfg.kind(),
 			RefreshIntervalSeconds: s.interval().Seconds()}
-		switch {
-		case s.lastErr != "":
-			st.Result, st.Error = "failing", s.lastErr
-		case s.ok:
-			st.Result = "ok"
-		default:
-			st.Result = "pending"
-		}
+		st.Result, st.Error = discovery.SourceResult(s.ok, s.lastErr), fetch.RedactText(s.lastErr)
 		if s.ok {
-			st.Targets = len(s.found)
+			st.Found = len(s.found)
 			st.From = "own"
 			if s.fromSnapshot {
 				st.From = "snapshot"

@@ -21,7 +21,7 @@ import (
 // internal/exporter make series of them.
 
 // csvFixtures says, for every file of testdata/csv, the shape it stands for.
-// docs/DEVELOPMENT.md lists them too.
+// docs/DEVELOPMENT-TESTS.md lists them too.
 var csvFixtures = map[string]string{
 	"status.csv":                   "the specification's own example: a header and two rows",
 	"tickets-rfc4180.csv":          "a helpdesk's ticket export as RFC 4180 writes it: CRLF line ends, and fields with commas, doubled quotes and line breaks in quotes",
@@ -76,7 +76,7 @@ func decodeCSVFixture(t *testing.T, name, contentType string, response model.Res
 }
 
 // Every file of testdata/csv is one of the fixtures listed here, with the
-// shape it stands for, and docs/DEVELOPMENT.md names each: a fixture added
+// shape it stands for, and docs/DEVELOPMENT-TESTS.md names each: a fixture added
 // without a word of what it is for, or left behind by a test that no longer
 // reads it, fails this.
 func TestEveryCSVFixtureIsListedAndDocumented(t *testing.T) {
@@ -91,13 +91,13 @@ func TestEveryCSVFixtureIsListedAndDocumented(t *testing.T) {
 	if listed := slices.Sorted(maps.Keys(csvFixtures)); !slices.Equal(files, listed) {
 		t.Errorf("testdata/csv holds\n%s\nand the fixtures listed are\n%s", strings.Join(files, "\n"), strings.Join(listed, "\n"))
 	}
-	development, err := os.ReadFile("../../docs/DEVELOPMENT.md")
+	development, err := os.ReadFile("../../docs/DEVELOPMENT-TESTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range files {
 		if !bytes.Contains(development, []byte("`"+name+"`")) {
-			t.Errorf("docs/DEVELOPMENT.md does not name testdata/csv/%s", name)
+			t.Errorf("docs/DEVELOPMENT-TESTS.md does not name testdata/csv/%s", name)
 		}
 	}
 }
@@ -213,6 +213,18 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 	const oblastiColumns = "град,област,температура,влажност,състояние"
 	sofia := map[string]any{"città": "София", "Land": "България", "température": "14.5", "влажност": "62", "状態": "晴れ", "sky": "☀️"}
 	quebec := map[string]any{"città": "Québec, QC", "Land": "Canada", "température": "5", "влажност": "74", "状態": "雨", "sky": "🌧"}
+	// sensorRows are a case's rows of sensors.tsv with those that trimming
+	// leaves the same, which every case of it has.
+	sensorRows := func(own map[int]any) map[int]any {
+		rows := map[int]any{
+			1: map[string]any{"sensor": "th-02", "location": "cold room 2", "temperature": "", "humidity": "68", "battery": "97", "note": ""},
+			5: map[string]any{"sensor": "th-06", "location": "roof", "temperature": "-3.5", "humidity": "88", "battery": "64", "note": "north\tside"},
+			6: map[string]any{"sensor": "th-07", "location": "", "temperature": "19.0", "humidity": "45", "battery": "81", "note": ""},
+			7: map[string]any{"sensor": "th-08", "location": "basement", "temperature": "", "humidity": "", "battery": "", "note": "offline"},
+		}
+		maps.Copy(rows, own)
+		return rows
+	}
 	bansko := map[string]any{"град": "Банско, ски зона", "област": "Благоевград", "температура": "-2.5", "влажност": "91", "състояние": "сняг"}
 	noHeader := boolPtr(false)
 	for _, tc := range []struct {
@@ -243,24 +255,16 @@ func TestTheCSVFixturesDecodeIntoTheirRows(t *testing.T) {
 			4:  map[string]any{"Artikel": "Unterlegscheibe 4,3", "Lager": "München", "Bestand": "44000", "Mindestbestand": "10000", "Preis": "0,01", "Gewicht_kg": "0,0005", "Auslastung": "88"},
 			11: map[string]any{"Artikel": "Stahlträger IPE 100", "Lager": "Leipzig", "Bestand": "48", "Mindestbestand": "10", "Preis": "1.234,56", "Gewicht_kg": "48,6", "Auslastung": "4,8"},
 		}},
-		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t"}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: map[int]any{
-			1:  map[string]any{"sensor": "th-02", "location": "cold room 2", "temperature": "", "humidity": "68", "battery": "97", "note": ""},
+		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t"}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: sensorRows(map[int]any{
 			2:  map[string]any{"sensor": "th-03", "location": `  "dock, east"`, "temperature": "17.9", "humidity": "", "battery": "", "note": ""},
 			3:  map[string]any{"sensor": "th-04", "location": " office ", "temperature": " 21.5", "humidity": "40 ", "battery": " 12 ", "note": "battery low"},
-			5:  map[string]any{"sensor": "th-06", "location": "roof", "temperature": "-3.5", "humidity": "88", "battery": "64", "note": "north\tside"},
-			6:  map[string]any{"sensor": "th-07", "location": "", "temperature": "19.0", "humidity": "45", "battery": "81", "note": ""},
-			7:  map[string]any{"sensor": "th-08", "location": "basement", "temperature": "", "humidity": "", "battery": "", "note": "offline"},
 			10: map[string]any{"sensor": "th-11", "location": "freezer", "temperature": "-18.4", "humidity": "52", "battery": "9", "note": " battery low "},
-		}},
-		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t", TrimSpace: true}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: map[int]any{
-			1:  map[string]any{"sensor": "th-02", "location": "cold room 2", "temperature": "", "humidity": "68", "battery": "97", "note": ""},
+		})},
+		{fixture: "sensors.tsv", contentType: "text/tab-separated-values", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "\t", TrimSpace: true}}, rows: 12, columns: "sensor\tlocation\ttemperature\thumidity\tbattery\tnote", want: sensorRows(map[int]any{
 			2:  map[string]any{"sensor": "th-03", "location": "dock, east", "temperature": "17.9", "humidity": "", "battery": "", "note": ""},
 			3:  map[string]any{"sensor": "th-04", "location": "office", "temperature": "21.5", "humidity": "40", "battery": "12", "note": "battery low"},
-			5:  map[string]any{"sensor": "th-06", "location": "roof", "temperature": "-3.5", "humidity": "88", "battery": "64", "note": "north\tside"},
-			6:  map[string]any{"sensor": "th-07", "location": "", "temperature": "19.0", "humidity": "45", "battery": "81", "note": ""},
-			7:  map[string]any{"sensor": "th-08", "location": "basement", "temperature": "", "humidity": "", "battery": "", "note": "offline"},
 			10: map[string]any{"sensor": "th-11", "location": "freezer", "temperature": "-18.4", "humidity": "52", "battery": "9", "note": "battery low"},
-		}},
+		})},
 		{fixture: "queues-pipe.txt", contentType: "text/plain", response: model.ResponseConfig{CSV: model.CSVConfig{Delimiter: "|"}}, rows: 13, columns: "queue|vhost|consumers|messages_ready|messages_unacked|state", want: map[int]any{
 			0:  map[string]any{"queue": "orders", "vhost": "/shop", "consumers": "4", "messages_ready": "120", "messages_unacked": "3", "state": "running"},
 			12: map[string]any{"queue": "(12 rows)", "vhost": "", "consumers": "", "messages_ready": "", "messages_unacked": "", "state": ""},

@@ -26,7 +26,7 @@ Dependabot handles the Go modules and the GitHub Actions, configured in
   parser the suite runs the exporter's answers through; a new major of it
   can read the formats differently. CI runs the suite, with the module
   required, on a change to that file (see
-  [Repeatable tests](DEVELOPMENT.md#repeatable-tests)).
+  [Repeatable tests](DEVELOPMENT-TESTS.md#repeatable-tests)).
 
 The Dockerfile is updated by `.github/workflows/update-docker-deps.yml`
 instead. Dependabot cannot read it: `GO_VERSION`, `PYTHON_VERSION` and the
@@ -320,7 +320,7 @@ Measured as the image builds, the three built-in drivers add about 6 MB:
 same without `sql`. The four opt-in drivers add about 46 MB more: that build
 with all seven drivers is 76.0 MB, most of it Snowflake's. CI vets, builds
 and tests a build with all four opt-in drivers, which no other build
-compiles (see [Development](DEVELOPMENT.md#the-sql-request-type)). The
+compiles (see [Development](DEVELOPMENT-TESTS.md#the-sql-request-type)). The
 stand-in database of the tests (`internal/sqltest`) uses only
 `database/sql/driver`.
 

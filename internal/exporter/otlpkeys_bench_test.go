@@ -5,7 +5,7 @@ package exporter
 // map of each resource's series, which is emptied in order for the export,
 // and the start time of each cumulative point, kept by series. Each makes
 // the key of every point (otlpSeriesKey), so they are what a change to the
-// keys is measured with (docs/DEVELOPMENT.md):
+// keys is measured with (docs/DEVELOPMENT-TOOLS.md):
 //
 //	go test -run '^$' -bench 'OTLP' -benchtime 2s ./internal/exporter/
 //

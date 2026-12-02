@@ -82,7 +82,7 @@ in the collector's [fixed label values](#in-label-values).
 
 **Environment variables.** Placeholders use `{{…}}` so that they never
 collide with the `${NAME}` references that
-[`--config.expand-env`](CONFIGURATION.md#environment-variables) substitutes.
+[`--config.expand-env`](CONFIGURATION-FILES.md#environment-variables) substitutes.
 The environment is read once, when the file is loaded; path parameters are
 bound on every probe. The two can be combined, so a default can come from
 the environment:

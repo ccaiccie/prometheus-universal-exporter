@@ -2,6 +2,33 @@ package discovery
 
 import "fmt"
 
+// RuleRef names a discovery rule and its file, FileStatic or FileProbe.
+type RuleRef struct {
+	Name string `json:"name"`
+	File string `json:"file"`
+}
+
+// The results of a discovery source, as the status pages show them: it
+// answered last, it fails (and keeps what it last found), or it has not
+// answered yet.
+const (
+	ResultOK      = "ok"
+	ResultFailing = "failing"
+	ResultPending = "pending"
+)
+
+// SourceResult is the result of a source that answered or not, whose last
+// failure's text, while it has not answered since, is lastErr.
+func SourceResult(answered bool, lastErr string) string {
+	switch {
+	case lastErr != "":
+		return ResultFailing
+	case answered:
+		return ResultOK
+	}
+	return ResultPending
+}
+
 // RuleStatus is a discovery rule as a status page shows it: its file, its
 // observers, the endpoints it matched and the targets it made at its last
 // evaluation, those it matched and made none of by reason, and its failures

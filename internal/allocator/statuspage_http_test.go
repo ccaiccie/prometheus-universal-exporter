@@ -270,7 +270,7 @@ func TestThePeersStatusAgreesWithTheMetrics(t *testing.T) {
 			t.Fatalf("the %s's sources are %+v", name, s.Sources)
 		}
 		for _, src := range s.Sources {
-			if src.From != want || src.Result != "ok" || src.Targets != 1 || src.LastRefresh == "" || src.Type != "http_sd" {
+			if src.From != want || src.Result != "ok" || src.Found != 1 || src.LastRefresh == "" || src.Type != "http_sd" {
 				t.Errorf("the %s's source is %+v, want it from %s", name, src, want)
 			}
 		}

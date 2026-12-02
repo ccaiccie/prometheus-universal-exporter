@@ -21,7 +21,7 @@ import (
 // The examples that read a public service are run, as shipped, against a
 // stand-in that answers in the service's documented shape, so they are
 // covered with the rest of the suite and without the network
-// (docs/DEVELOPMENT.md). The opt-in external suite probes the services
+// (docs/DEVELOPMENT-TOOLS.md, "Tests that reach the internet"). The opt-in external suite probes the services
 // themselves (external_e2e_test.go).
 
 // standInAnswer is what the stand-in sends for one path.
