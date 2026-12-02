@@ -115,7 +115,9 @@ so its endpoints and the targets made of them are new.
 A rule is a `discovered_targets` entry, or a probe job, with any of
 `observers`, `match`, `when` and `from_annotations`. It has `observers`: the
 observers whose endpoints it reads, in the order it reads them; and exactly
-one of `match`, `when` and `from_annotations`.
+one of `match`, `when` and `from_annotations`. A rule is known by its name,
+in its metrics and its explanation, so a probe job rule may not be named as
+a rule of the static target file.
 
 `match` maps field paths to what each must be: a value; `~` and an RE2
 expression the whole value must match; or a list of these, any of which will
@@ -329,7 +331,10 @@ the sources left out is listed under the discovery sources (`left_out`).
 A form on a rule's view says, line by line, whether the rule matches an
 endpoint and what it makes of it, or why not, in place
 (`/?rule=<name>&endpoint=<key>`, or `/?job=<name>&endpoint=<key>`);
-`GET /v1/status?rule=<name>&endpoint=<key>` answers the same as JSON.
+`GET /v1/status?rule=<name>&endpoint=<key>` answers the same as JSON:
+`rule`, `endpoint` and `lines`. A rule the input files do not have is
+answered `404`, and an empty `endpoint` `400`; the exporter's
+`&format=json` answers the same way.
 
 The exporter's landing page sums up its rules and observers and names a
 failing one. Its [status page](STATIC-TARGETS.md#status-page) marks each

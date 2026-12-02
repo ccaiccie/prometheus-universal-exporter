@@ -63,7 +63,7 @@ pue-allocator \
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
-| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`. A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
+| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
@@ -1290,7 +1290,7 @@ Prometheus asking again. Each wait has its own setting:
 | A change of | Waits for | Set by |
 | --- | --- | --- |
 | The input files: the configuration, its collector files, the static and probe target files | the next read of them, every `1m` | `--config.watch-interval`; the chart's `allocator.configWatchInterval`. On Kubernetes the kubelet also takes up to about a minute to update a mounted ConfigMap. |
-| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd` and `30s` for `kubernetes` and `dns_sd` | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
+| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | the next fetch of the leader's snapshot, every `2s` | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
 | The leader, among peers, when it stops answering | the failure threshold's failed checks, at most `3` check intervals and check timeouts, `9s` | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
 | The members: a replica joining, shutting down or gone | the settle time for a replica joining and for one shutting down cleanly, whose last heartbeat says so (on `SIGTERM`); for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
@@ -1553,7 +1553,10 @@ with its age in seconds beside it. The fields are:
   `pending`), `error` (with what reads as a credential masked), `found`
   (the targets, or an observer's endpoints, of its last good answer),
   `refresh_interval_seconds`,
-  `last_refresh`, `last_success`, `from` (`own` or `snapshot`), and
+  `last_refresh` and how long ago it was, `last_refresh_age_seconds`,
+  `last_success`, `from` (`own` or `snapshot`), `other_version` (an
+  observer whose endpoints the leader's snapshot held in another version's
+  format, which this instance did not take), and
   `weight_fallbacks` (its targets whose owner's `weight_label` gave no
   weight), and, of an observer, `read_by`: the rules that read it, each
   with its `name` and `file` (`static` or `probe`). A follower's
@@ -1743,7 +1746,8 @@ labels, since each target has its own. A probe job rule links its job's
 view, whose sources are its observers and whose collector, of a rule of
 `from_annotations`, is the collectors its annotations may name.
 A rule's view explains a match in place, `/?rule=<name>&endpoint=<key>`
-or `/?job=<name>&endpoint=<key>`, and
+or `/?job=<name>&endpoint=<key>`, its form keeping the view's filter, source
+labels and auto-refresh, and
 `GET /v1/status?rule=<name>&endpoint=<key>` as JSON
 ([Status and explanations](DISCOVERY-RULES.md#status-and-explanations)).
 

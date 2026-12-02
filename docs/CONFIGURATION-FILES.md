@@ -1,4 +1,4 @@
-# Configuration — Anchors, collector files, defaults, environment and sizes
+# Configuration — Anchors, collector files, defaults, the environment, sizes, the target allocator and related pages
 
 This is a part of [Configuration](CONFIGURATION.md), whose
 [Contents](CONFIGURATION.md#contents) lists the sections of every part.

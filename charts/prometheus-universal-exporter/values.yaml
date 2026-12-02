@@ -929,7 +929,8 @@ allocator:
   # refresh_interval (--discovery.refresh-interval), the delay before a
   # target a source adds or drops is served. A Go duration from 1s to 24h;
   # empty leaves the flag out and each kind its own default: 1m for file_sd
-  # and http_sd, 30s for kubernetes and dns_sd.
+  # and http_sd, 30s for kubernetes and dns_sd, 10s for an observer of the
+  # discovery rules.
   discoveryRefreshInterval: ""
   # How many live members the allocator takes (--members.max): the heartbeat
   # of a new pod beyond them is refused until one stops heartbeating. A whole

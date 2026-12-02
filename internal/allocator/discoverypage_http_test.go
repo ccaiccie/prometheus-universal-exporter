@@ -65,3 +65,35 @@ func TestASourcesErrorIsMasked(t *testing.T) {
 		}
 	}
 }
+
+// A failing source that answered before keeps its last answer, and says
+// so, even when that answer found nothing; one that never answered does
+// not.
+func TestAFailingSourceSaysItKeepsItsLastAnswer(t *testing.T) {
+	p := writeInputs(t, testConfig, "", discoveredProbes)
+	sd := testutil.WriteIn(t, filepath.Dir(p.ProbeTargets), "sd/a.json", "[]")
+	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
+	statusPage := func() string {
+		rec := httptest.NewRecorder()
+		a.serveStatusPage(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		return rec.Body.String()
+	}
+	if err := os.WriteFile(sd, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshDiscovery(context.Background())
+	if page := statusPage(); !strings.Contains(page, `<span class="bad">failing</span><br>`) || strings.Contains(page, "keeping its last answer") {
+		t.Errorf("a source that never answered says it keeps an answer:\n%s", page)
+	}
+	if err := os.WriteFile(sd, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshDiscovery(context.Background())
+	if err := os.WriteFile(sd, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshDiscovery(context.Background())
+	if page := statusPage(); !strings.Contains(page, `<span class="bad">failing</span>, keeping its last answer`) {
+		t.Errorf("a source that answered with nothing does not say it keeps that answer:\n%s", page)
+	}
+}

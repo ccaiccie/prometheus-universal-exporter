@@ -2,6 +2,7 @@ package allocator
 
 import (
 	"maps"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
 // A probe job's view, at /?job=<name> and as JSON at StatusPath?job=<name>,
@@ -227,12 +229,16 @@ type jobPage struct {
 type explainForm struct {
 	Param, Rule, Endpoint string
 	Lines                 []string
+	// Keeps are the view's other parameters, such as refresh and filter,
+	// which the form sends again, so that asking keeps them.
+	Keeps []pagekit.Param
 }
 
 // explainFormOf is the explanation form of the rule's view, with what the
 // rule makes of the endpoint asked, when one is.
-func (a *Allocator) explainFormOf(param, rule, endpoint string) *explainForm {
-	form := &explainForm{Param: param, Rule: rule, Endpoint: endpoint}
+func (a *Allocator) explainFormOf(param, rule string, query url.Values) *explainForm {
+	endpoint := query.Get("endpoint")
+	form := &explainForm{Param: param, Rule: rule, Endpoint: endpoint, Keeps: pagekit.OtherParams(query, param, "endpoint", "format")}
 	if endpoint != "" {
 		explanation, _ := a.ExplainRule(rule, endpoint)
 		form.Lines = explanation.Lines
