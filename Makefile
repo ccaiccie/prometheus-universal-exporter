@@ -123,7 +123,7 @@ test-sql-drivers:
 build-opt-in-types:
 	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$$tags" ./... && go build -tags "$$tags" ./...
 
-# What ci.yml's build step of the discovery rules runs: every package vetted
+# What ci.yml's job discovery-rules builds: every package vetted
 # and built with the discovery_rules tag, which no other build compiles the
 # rules' wiring under (docs/DISCOVERY-RULES.md).
 build-discovery-rules:
@@ -134,11 +134,15 @@ build-discovery-rules:
 lint-discovery-rules: lint-version
 	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && golangci-lint run --build-tags "$$tags"
 
-# Every test of the build with the discovery rules, as ci.yml runs them: the
-# exporter's and the allocator's tests of the rules are of that build alone,
-# and the rest must pass in it too.
+# The tests of the build with the discovery rules, as ci.yml's job
+# discovery-rules runs them: those of the packages whose tests link the
+# rules (tools/ci-packages.sh discovery-rules), and of the repository's
+# checks those of the rules alone. Every other package compiles to the same
+# code with the tag or without it, so its tests in the default build are
+# its tests in this one.
 test-discovery-rules:
-	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$$tags" ./...
+	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$$tags" $$(sh tools/ci-packages.sh discovery-rules "$$tags")
+	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$$tags" -run '^TestTheDiscoveryRules' ./test/repository/
 
 # golangci-lint over the build with every opt-in request type, as ci.yml's
 # opt-in lint step runs it: no other lint run compiles them beside the

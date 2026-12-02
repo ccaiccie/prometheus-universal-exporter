@@ -809,14 +809,95 @@ jobs:
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/...
         if: steps.changes.outputs.go == 'true'
-      # The discovery rules are wired in under their tag alone, and the
-      # exporter's and the allocator's tests of them are of that build: vet,
-      # build and test it whole, as make build-discovery-rules and
-      # test-discovery-rules do.
-      - name: Build and test with the discovery rules
+  # The build with the discovery rules, beside build rather than in it, where
+  # it was the longest step: vet and build every package with the tag, which
+  # no other build compiles, and test the packages whose tests link the
+  # rules (tools/ci-packages.sh discovery-rules), with the repository's
+  # checks of the rules alone. Every other package compiles to the same code
+  # with the tag or without it, and test runs its tests.
+  discovery-rules:
+    runs-on: ubuntu-latest
+    # The tests that need the strict reference parser fail without it
+    # instead of being skipped (internal/exporter/openmetricsstrict_test.go).
+    env:
+      STRICT_OPENMETRICS_PARSER: required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: .github/ci-filters.yml
+      - name: Run every step on a tag push
+        id: changes
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          CHANGED: ${{ steps.filter.outputs.changes }}
+          OUTPUTS: go chart exporter allocator
+        run: sh tools/ci-changes.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changes.outputs.go == 'true'
+        with:
+          go-version: 'stable'
+      # The Python tests run against the Python the image ships, the
+      # Dockerfile's PYTHON_VERSION, not whichever one the runner happens to
+      # have: the sandbox depends on what the standard library imports, which
+      # changes between releases (zoneinfo needs threading from 3.12 on).
+      - name: Read the Python version the image ships
+        id: python
+        if: steps.changes.outputs.go == 'true'
         run: |
-          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
-          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$tags" ./...
+          set -eu
+          version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
+          if [ -z "$version" ]; then
+            echo "the Dockerfile declares no PYTHON_VERSION" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.changes.outputs.go == 'true'
+        with:
+          python-version: ${{ steps.python.outputs.version }}
+      # That Python comes bare, without the runner's system packages. Install
+      # the libraries the image ships, at its versions: the Python tests use
+      # them as the image does, and tools/check-manifests.py reads YAML.
+      - name: Install the Python libraries the image ships
+        if: steps.changes.outputs.go == 'true'
+        run: |
+          set -eu
+          arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
+          python3 -m pip install --disable-pip-version-check \
+            "lxml==$(arg LXML_VERSION)" \
+            "PyYAML==$(arg PYYAML_VERSION)" \
+            "python-dateutil==$(arg PYTHON_DATEUTIL_VERSION)"
+      # The OpenMetrics answers are also given to prometheus_client's parser,
+      # the strict reference parser, which the image does not ship. It is
+      # installed for the tests alone, at the version test/python pins, and
+      # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
+      # module be missing, where they would otherwise be skipped.
+      - name: Install the Python modules only the tests use
+        if: steps.changes.outputs.go == 'true'
+        run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
+      - name: Download the modules, retried
+        if: steps.changes.outputs.go == 'true'
+        # proxy.golang.org now and then breaks off a download ("stream error:
+        # INTERNAL_ERROR"), which fails the job for nothing the change did;
+        # three tries, 10 s and 20 s apart, ride that out.
+        run: |
+          for attempt in 1 2 3; do
+            if go mod download; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "go mod download failed (attempt $attempt of 3); trying again in $((attempt * 10))s" >&2
+              sleep $((attempt * 10))
+            fi
+          done
+          exit 1
+      - name: Build with the discovery rules
+        run: tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
+        if: steps.changes.outputs.go == 'true'
+      - name: Test with the discovery rules
+        run: |
+          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$tags" $(sh tools/ci-packages.sh discovery-rules "$tags")
+          tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$tags" -run '^TestTheDiscoveryRules' ./test/repository/
         if: steps.changes.outputs.go == 'true'
   # The image the release publishes, built from the Dockerfile and pushed
   # nowhere, so a change that breaks its build fails here rather than in the
