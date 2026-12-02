@@ -4,6 +4,7 @@
 {{- define "state"}}{{if .ShuttingDown}}<span class="bad">shutting down</span>{{else if and .Live .InList}}<span class="good">in the list</span>{{else if .Live}}joining{{else if .InList}}<span class="bad">silent</span>, leaving{{else}}<span class="muted">gone</span>{{end}}{{if .SameName}}, <span class="bad" title="Two exporters heartbeat under this member name, and each scrapes its share: give each a name of its own with --allocator.member">two exporters under this name</span>{{end}}{{end}}
 {{- define "capacity"}}{{if and .InList (ne .CapacityInList .Capacity)}}<span title="the member list places it by {{weight .CapacityInList}} until its heartbeats' {{weight .Capacity}} has held for the settle time">{{weight .CapacityInList}} <span class="bad">→</span> {{weight .Capacity}}</span>{{else}}{{weight .Capacity}}{{end}}{{end}}
 {{- define "result"}}{{if eq . "ok"}}<span class="good">ok</span>{{else if eq . "failing"}}<span class="bad">failing</span>{{else}}<span class="muted">not answered yet</span>{{end}}{{end}}
+{{- define "ruleLink"}}{{if eq .File "probe"}}<a href="?job={{.Name}}" title="the targets of the probe job {{.Name}}">{{.Name}}</a>{{else}}<a href="?rule={{.Name}}" title="the static targets of the rule {{.Name}}">{{.Name}}</a>{{end}}{{end}}
 {{- define "topology-edge"}}
 <line class="edge{{with .Class}} {{.}}{{end}}" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
 {{- define "topology-label"}}

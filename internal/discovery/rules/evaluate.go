@@ -26,6 +26,15 @@ func (s *ruleSet) Names() []string {
 	return out
 }
 
+func (s *ruleSet) ObserversOf(rule string) []string {
+	for _, r := range s.rules {
+		if r.name == rule {
+			return slices.Clone(r.observers)
+		}
+	}
+	return nil
+}
+
 func (s *ruleSet) Observers() []string {
 	var out []string
 	for _, r := range s.rules {

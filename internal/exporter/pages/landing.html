@@ -29,7 +29,7 @@
 {{- if and .Entries .Rules}}, and {{end}}
 {{- if .Rules}}{{.Rules}} discovery rule{{if eq .Rules 1}} reads{{else}}s read{{end}} the endpoints of {{.Observers}} observer{{if ne .Observers 1}}s{{end}}{{end}}
 {{- if .Rules}}{{if .Entries}}; together they make{{else}}, which make{{end}}{{else}}, which make{{end}} {{.Targets}} of the static targets.
-{{- if .Failing}} <span class="bad">Failing, and keeping its last answer: {{range $i, $n := .Failing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}.</span>{{end}}
+{{- if .Failing}} <span class="bad">Failing: {{range $i, $n := .Failing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}.</span>{{end}}
 {{- if .Waiting}} {{.Waiting}} not answered yet.{{end}}
 {{- if .LeftOut}} Some of what was found was left out ({{.LeftOut}} reason{{if ne .LeftOut 1}}s{{end}}, listed on the status page).{{end}}
 {{- if .Entries}} <a href="{{$.StatusHref}}#discovery">See each source</a>{{if .Rules}} and <a href="{{$.StatusHref}}#rules">each rule</a>{{end}}.{{else}} <a href="{{$.StatusHref}}#rules">See each rule</a>.{{end}}</p>

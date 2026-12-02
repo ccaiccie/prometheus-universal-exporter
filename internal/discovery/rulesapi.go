@@ -207,6 +207,9 @@ type RuleSet interface {
 	Names() []string
 	// Observers are the names of the observers the rules read.
 	Observers() []string
+	// ObserversOf are the names of the observers the rule reads, in the
+	// order it lists them; none for a rule the set has not.
+	ObserversOf(rule string) []string
 	// Evaluate makes targets of the endpoints, by observer name. claimed
 	// holds the endpoints an exclusive rule of a file evaluated before
 	// took, by observer and key, and gets those of this one's. A trace,

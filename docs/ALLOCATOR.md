@@ -1466,7 +1466,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - its kind;
   - what it feeds, in its kind's colour: *probe targets of the job* and the
     job, or *static targets of the entry* and the `discovered_targets`
-    entry, each linked to its view;
+    entry, each linked to its view; or, of an observer in a build with
+    [discovery rules](DISCOVERY-RULES.md), its endpoints and the rules that
+    read them, each linked to its view;
   - its result, with the error while it fails, and how many of its targets'
     weights fell back on their owner's because their `weight_label` gave
     none;
@@ -1550,7 +1552,8 @@ with its age in seconds beside it. The fields are:
   `pending`), `error`, `targets`, `refresh_interval_seconds`,
   `last_refresh`, `last_success`, `from` (`own` or `snapshot`), and
   `weight_fallbacks` (its targets whose owner's `weight_label` gave no
-  weight). A follower's `refresh_interval_seconds` for a source that it
+  weight), and, of an observer, `read_by`: the rules that read it, each
+  with its `name` and `file` (`static` or `probe`). A follower's `refresh_interval_seconds` for a source that it
   takes from the leader's snapshot is the leader's, since the leader asks
   the source, not its own setting, as during a rolling update that changes
   it.

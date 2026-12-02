@@ -37,6 +37,13 @@ table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }
 .strip { font-family: ui-monospace, monospace; letter-spacing: 2px; white-space: nowrap; }
 table.facts { width: auto; }
 table.facts th { background: none; font-weight: 600; white-space: nowrap; }
+form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 4px; }
+form.explain select, form.explain input, form.explain button { height: 32px; padding: 0 10px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+form.explain input { min-width: 16em; }
+form.explain button { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+/* A source, an observer or a rule a link leads to stands out. */
+tr:target > td { background: var(--panel); }
+ul.left-out { margin: 4px 0 12px; padding-left: 20px; }
 @@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
 dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
 dialog#whole::backdrop { background: rgb(0 0 0 / 0.5); }
@@ -113,9 +120,19 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
   function swap(fragment) {
     const summaries = () => [...content.querySelectorAll("details.long > summary")];
     const focused = summaries().indexOf(document.activeElement);
+    // The rule explanation form keeps what was chosen and typed, and focus.
+    const explain = () => content.querySelector("form.explain");
+    const form = explain();
+    const kept = form && {rule: form.elements.rule.value, endpoint: form.elements.endpoint.value, focus: form.contains(document.activeElement) ? document.activeElement.name : ""};
     arrangeTargets(() => { content.innerHTML = fragment; });
     localTimes(content);
     if (focused >= 0 && summaries()[focused]) summaries()[focused].focus();
+    if (kept && explain()) {
+      const now = explain().elements;
+      now.rule.value = kept.rule;
+      now.endpoint.value = kept.endpoint;
+      if (kept.focus && now[kept.focus]) now[kept.focus].focus();
+    }
     refreshedAt = Date.now();
     state.className = "muted";
     asOf();
@@ -236,6 +253,9 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- if .OTLP.Enabled}}{{if .OTLP.Failing}}
 <p class="bad">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>
 {{- end}}{{end}}
+{{- if .DiscoveryFailing}}
+<p class="bad" id="discovery-failing">Discovery is failing: {{range $i, $n := .DiscoveryFailing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}. Each keeps what it last found. See <a href="#discovery">Discovery</a>.</p>
+{{- end}}
 <p>This page is also served as JSON with <code>?format=json</code>.</p>
 
 <h2>Static targets</h2>
@@ -252,7 +272,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <tbody>
 {{- range $i, $row := .Rows}}{{with $row}}
 <tr data-order="{{$i}}" data-match="{{.Match}}">
-<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rules{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
+<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rule-{{.Name}}{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
 <td data-value="{{.IntervalSeconds}}">{{duration .Interval}}</td>
 <td data-value="{{.ScrapedAt}}">{{if .LastScrape}}{{template "at" .LastScrape}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td>
 <td>{{if .Failing}}<span class="bad">{{.Result}}</span>{{else if eq .Result "success"}}<span class="good">{{.Result}}</span>{{else}}<span class="muted">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
@@ -280,50 +300,58 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- end}}
 {{- end}}
 
-{{- if or .DiscoverySources .DiscoveryLeftOut}}
-<h2 id="discovery">Discovered targets</h2>
-<p>The <code>dns_sd</code> sources of the static target file's <code>discovered_targets</code> entries, each asked on its own refresh interval. A source that fails keeps the targets of its last answer; one that has not answered yet gives none.</p>
+{{- if or .DiscoverySources .DiscoveryLeftOut .Rules}}
+<h2 id="discovery">Discovery</h2>
+<p>The <code>dns_sd</code> sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>
 {{- if .DiscoverySources}}
 <div class="scroll">
 <table id="discovery-sources">
-<thead><tr><th>Entry</th><th>Source</th><th>Looks up</th><th>Targets</th><th>Last answer</th><th>Asks</th><th>Last error</th></tr></thead>
+<thead><tr><th>Source</th><th>Feeds</th><th>Looks up</th><th>Found</th><th>Last answer</th><th>Asks</th><th>Last error</th></tr></thead>
 <tbody>
 {{- range .DiscoverySources}}
-<tr><td>{{.Entry}}</td><td>{{.Source}}</td><td>{{.Type}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td><td>{{if .Answered}}{{.Targets}}{{else}}<span class="muted">not yet answered</span>{{end}}</td><td>{{if .LastSuccess}}{{template "at" .LastSuccess}}{{else}}<span class="muted">none yet</span>{{end}}</td><td>{{.Successes}} answered{{if .Failures}}, <span class="bad">{{.Failures}} failed</span>{{end}}</td><td class="err">{{if .LastError}}{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
+<tr id="{{if .Entry}}source-{{.Entry}}-{{.Name}}{{else}}observer-{{.Name}}{{end}}">
+<td><strong>{{.Name}}</strong><br><span class="muted">{{if .Entry}}source{{else}}observer{{end}}</span></td>
+<td>{{if .Entry}}static targets of the entry <strong>{{.Entry}}</strong><br><span class="muted">{{.EntryTargets}} in force</span>{{else}}endpoints, read by {{range $i, $r := .ReadBy}}{{if $i}}, {{end}}<a href="#rule-{{$r}}">{{$r}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}</td>
+<td>{{.Type}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td>
+<td>{{if .Answered}}{{.Found}} {{if .Entry}}target{{else}}endpoint{{end}}{{if ne .Found 1}}s{{end}}{{else}}<span class="muted">not yet answered</span>{{end}}</td>
+<td>{{if .LastSuccess}}{{template "at" .LastSuccess}}<br><span class="muted">{{.Age}} ago</span>{{else}}<span class="muted">none yet</span>{{end}}{{if .NextIn}}<br><span class="muted">next ask {{if eq .NextIn "now"}}due now{{else}}in {{.NextIn}}{{end}}</span>{{end}}</td>
+<td>{{.Successes}} answered{{if .Failures}}<br><span class="bad">{{.Failures}} failed</span>{{end}}</td>
+<td class="err">{{if .LastError}}<span class="bad">failing</span>{{if .Answered}}<span class="muted">, keeping what it last found</span>{{end}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td>
+</tr>
 {{- end}}
 </tbody>
 </table>
 </div>
 {{- end}}
 {{- if .DiscoveryLeftOut}}
-<p>Left out of the targets in force, {{len .DiscoveryLeftOut}}{{if gt (len .DiscoveryLeftOut) (len .LeftOutShown)}}, the first {{len .LeftOutShown}} listed; <code>?format=json</code> has them all{{end}}:</p>
+<p id="left-out">Left out of the targets in force, {{len .DiscoveryLeftOut}}{{if gt (len .DiscoveryLeftOut) (len .LeftOutShown)}}, the first {{len .LeftOutShown}} listed; <code>?format=json</code> has them all{{end}}:</p>
 <ul class="left-out">
 {{- range .LeftOutShown}}
 <li>{{template "long" (long "reason" .)}}</li>
 {{- end}}
 </ul>
 {{- end}}
-{{- end}}
+{{- if .Rules}}
 
-{{- if or .Observers .Rules}}
 <h2 id="rules">Discovery rules</h2>
-<p>The observers of the static target file and the rules that make targets of their endpoints, as of the rules' last evaluation. <code>?rule=&lt;name&gt;&amp;endpoint=&lt;key&gt;</code> says what a rule makes of an endpoint, and why.</p>
-<table>
-<thead><tr><th>Observer</th><th>Kind</th><th>Endpoints</th><th>Last answer</th><th>Last error</th></tr></thead>
-<tbody>
-{{- range .Observers}}
-<tr><td>{{.Name}}</td><td>{{.Kind}}</td><td>{{if .Answered}}{{.Endpoints}}{{else}}<span class="muted">not yet answered</span>{{end}}</td><td>{{if .LastSuccess}}{{template "at" .LastSuccess}}{{end}}</td><td>{{if .LastError}}{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
-{{- end}}
-</tbody>
-</table>
-<table>
+<p>The rules of the static target file, as of their last evaluation: each makes a static target of each endpoint of its observers it matches.</p>
+<div class="scroll">
+<table id="discovery-rules">
 <thead><tr><th>Rule</th><th>Observers</th><th>Matched</th><th>Targets</th><th>Skipped</th><th>Errors</th></tr></thead>
 <tbody>
 {{- range .Rules}}
-<tr><td>{{.Name}}</td><td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}{{$o}}{{end}}</td><td>{{.Matched}}</td><td>{{.Targets}}</td><td>{{range $reason, $n := .Skipped}}{{$reason}} {{$n}} {{end}}</td><td>{{.Errors}}{{if .LastError}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
+<tr id="rule-{{.Name}}"><td><strong>{{.Name}}</strong></td><td>{{range $i, $o := .Observers}}{{if $i}}, {{end}}<a href="#observer-{{$o}}">{{$o}}</a>{{end}}</td><td>{{.Matched}}</td><td>{{.Targets}}</td><td>{{range $reason, $n := .Skipped}}{{$reason}} {{$n}}<br>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Errors}}{{if .LastError}}<br>{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
 {{- end}}
 </tbody>
 </table>
+</div>
+<form class="explain" method="get" action="">
+<label>Explain what the rule <select name="rule">{{range .Rules}}<option>{{.Name}}</option>{{end}}</select></label>
+<label>makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" autocomplete="off" spellcheck="false"></label>
+<button type="submit">Explain</button>
+</form>
+<p class="note muted">The answer is JSON: whether the rule matches the endpoint, and the target it makes or why none, line by line.</p>
+{{- end}}
 {{- end}}
 
 <h2>Recent probes</h2>

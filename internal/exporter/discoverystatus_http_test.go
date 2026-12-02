@@ -41,6 +41,9 @@ discovered_targets:
 	}
 	file, err := config.LoadStaticTargets(path)
 	if err == nil {
+		err = config.ValidateStaticTargets(file)
+	}
+	if err == nil {
 		err = config.ValidateStaticTargetsAgainst(file, cfg)
 	}
 	if err != nil {
@@ -61,7 +64,7 @@ discovered_targets:
 
 	page := statusJSON(t, server, "/static-targets/status")
 	if s := page.DiscoverySources; len(s) != 2 || s[0].Entry != "gone" || s[0].Answered || s[0].Failures == 0 ||
-		s[1].Entry != "node" || s[1].Source != "dns_sd_0" || s[1].Targets != 2 || s[1].Type != "A" || s[1].Successes == 0 || s[1].LastSuccess == "" {
+		s[1].Entry != "node" || s[1].Name != "dns_sd_0" || s[1].Found != 2 || s[1].Type != "A" || s[1].Successes == 0 || s[1].LastSuccess == "" || s[1].NextAsk == "" {
 		t.Errorf("sources %+v", s)
 	}
 	if page.DiscoveryLeftOut != nil {
@@ -77,13 +80,15 @@ discovered_targets:
 		t.Errorf("origins %v", by)
 	}
 	requireContains(t, getPage(t, server, "/static-targets/status"),
-		`<h2 id="discovery">Discovered targets</h2>`, `<span class="muted">discovered by entry</span> <a href="#discovery">node</a>`,
-		`A <code>node.test</code>`, "not yet answered")
+		`<h2 id="discovery">Discovery</h2>`, `<span class="muted">discovered by entry</span> <a href="#discovery">node</a>`,
+		`<tr id="source-node-dns_sd_0">`, "static targets of the entry <strong>node</strong><br><span class=\"muted\">2 in force</span>",
+		`A <code>node.test</code>`, "2 targets", "not yet answered", "next ask in",
+		`<p class="bad" id="discovery-failing">Discovery is failing: <code>gone/dns_sd_0</code>.`)
 
 	landing := getPage(t, server, "/")
 	requireContains(t, landing, "<h2>Discovery</h2>",
 		"2 <code>discovered_targets</code> entries ask 2 <code>dns_sd</code> sources, which make 2 of the static targets.",
-		"Failing, and keeping its last answer: <code>gone/dns_sd_0</code>.",
+		"Failing: <code>gone/dns_sd_0</code>.",
 		`<a href="static-targets/status#discovery">See each source</a>.`)
 	if strings.Contains(landing, "left out") {
 		t.Error("the landing page says something was left out")

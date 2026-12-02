@@ -33,10 +33,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The landing page sums up the static target file's discovery: its
   `discovered_targets` entries and sources, its rules and observers, the
   targets they make and the sources failing. The status page lists each
-  `dns_sd` source of the entries, with what it last found and its last
-  error, and what discovery left out, and marks each target with the entry
-  or rule that made it (`discovery_sources`, `discovery_left_out` and
-  `discovered_by` in its JSON).
+  `dns_sd` source, an entry's or an observer, with what it feeds, what it
+  last found, when it is asked next and its last error, names a failing
+  one at the top, lists what discovery left out, and marks each target
+  with the entry or rule that made it (`discovery_sources`,
+  `discovery_left_out` and `discovered_by` in its JSON); a form there
+  explains a rule's match.
 - Opt-in [discovery rules](docs/DISCOVERY-RULES.md), in a build with the
   `discovery_rules` tag (`make build DISCOVERY_RULES=1`, or the image built
   with `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the

@@ -80,8 +80,9 @@ func TestTheExporterEvaluatesItsRules(t *testing.T) {
 	if strings.Contains(text, `entry=""`) {
 		t.Errorf("an observer is counted as an entry's source:\n%s", text)
 	}
-	observers, rules := p.manager.RulesStatus()
-	if len(observers) != 1 || observers[0].Endpoints != 2 || len(rules) != 1 || rules[0].Matched != 1 || rules[0].Targets != 1 || rules[0].File != "static" {
+	observers, _ := p.manager.DiscoveryStatus()
+	rules := p.manager.RulesStatus()
+	if len(observers) != 1 || observers[0].Found != 2 || observers[0].Entry != "" || len(rules) != 1 || rules[0].Matched != 1 || rules[0].Targets != 1 || rules[0].File != "static" {
 		t.Errorf("status %+v %+v", observers, rules)
 	}
 	lines, ok := p.manager.ExplainRule("node", "node-b.test:8080")
@@ -141,8 +142,7 @@ func TestARefusedReloadLeavesTheRulesStatus(t *testing.T) {
 	p := newPair(t, oneCollector, ruleTargets("127.0.0.1:1"))
 	ruleNames := func() []string {
 		var out []string
-		_, rules := p.manager.RulesStatus()
-		for _, r := range rules {
+		for _, r := range p.manager.RulesStatus() {
 			out = append(out, r.Name)
 		}
 		return out

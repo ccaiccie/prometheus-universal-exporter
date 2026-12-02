@@ -941,15 +941,18 @@ page at the static targets path followed by `/status`,
 `/static-targets/status` by default; the landing page links to it. It shows
 the static targets first, then the recent probes and the state of the OTLP
 export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
-together with the page as a whole. With `discovered_targets` entries, a *Discovered targets* section lists
-each `dns_sd` source: its entry and name, what it looks up and how often,
-the targets of its last answer and when it came, how many asks it answered
-and how many failed, and its last error; then what the targets in force
-left out, a reason a line, the first 20 (`?format=json` has them all, as
-`discovery_sources` and `discovery_left_out`). With
-[discovery rules](DISCOVERY-RULES.md), a section lists the file's observers
-and rules, and `?rule=<name>&endpoint=<key>` explains what a rule makes of
-an endpoint, as JSON. The static targets section has a row per target,
+together with the page as a whole. With `discovered_targets` entries or [discovery rules](DISCOVERY-RULES.md),
+a *Discovery* section lists each `dns_sd` source of the file: its name,
+what it feeds (an entry's static targets, with how many are in force, or
+an observer's endpoints, with the rules that read them), what it looks up
+and how often, what its last answer found and when it came, when it is
+asked next, how many asks it answered and how many failed, and its last
+error. Then it lists what the targets in force left out, a reason a line,
+the first 20 (`?format=json` has them all, as `discovery_sources` and
+`discovery_left_out`). A failing source is also named at the top of the
+page. With discovery rules, a table of the rules follows, each linking its
+observers, and a form under it, or `?rule=<name>&endpoint=<key>`, explains
+what a rule makes of an endpoint, as JSON. The static targets section has a row per target,
 with:
 
 - its name and, for a target an entry or a rule made, which one

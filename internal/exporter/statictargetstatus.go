@@ -327,18 +327,18 @@ type staticStatusPage struct {
 	Probes        []probeStatusRow `json:"probes"`
 	// Chains are the chained collectors' last trips (chainStatusRows).
 	Chains []chainStatusRow `json:"chains,omitempty"`
-	// Observers and Rules are the discovery rules of the static target
-	// file, in a build that has them (docs/DISCOVERY-RULES.md).
-	Observers []config.ObserverStatus `json:"observers,omitempty"`
-	Rules     []discovery.RuleStatus  `json:"rules,omitempty"`
-	// DiscoverySources are the sources of the static target file's
-	// discovered_targets entries, and DiscoveryLeftOut what the targets in
-	// force left out of what they and the rules found, a sentence each,
-	// with what reads as a credential masked. LeftOutShown are as many of
-	// them as the page lists.
-	DiscoverySources []config.DiscoverySourceStatus `json:"discovery_sources,omitempty"`
-	DiscoveryLeftOut []string                       `json:"discovery_left_out,omitempty"`
-	LeftOutShown     []string                       `json:"-"`
+	// DiscoverySources are the dns_sd sources of the static target file,
+	// its discovered_targets entries' and its observers, and Rules its
+	// discovery rules, in a build that has them (docs/DISCOVERY-RULES.md).
+	// DiscoveryLeftOut is what the targets in force left out of what they
+	// found, a sentence each, LeftOutShown as many of them as the page
+	// lists, and DiscoveryFailing the sources failing, as the page names
+	// them.
+	DiscoverySources []discoverySourceRow   `json:"discovery_sources,omitempty"`
+	Rules            []discovery.RuleStatus `json:"rules,omitempty"`
+	DiscoveryLeftOut []string               `json:"discovery_left_out,omitempty"`
+	LeftOutShown     []string               `json:"-"`
+	DiscoveryFailing []string               `json:"-"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page
@@ -363,6 +363,56 @@ type staticStatusPage struct {
 	Chrome pageChrome `json:"-"`
 	// Refresh is the page's refresh controls (statusrefresh.go).
 	Refresh statusRefreshControl `json:"-"`
+}
+
+// discoverySourceRow is a source as the status page shows it: its status,
+// how long ago it last answered and how soon it is asked again ("now" when
+// due), and, of an
+// entry's source, how many targets in force the entry made.
+type discoverySourceRow struct {
+	config.DiscoverySourceStatus
+	Age, NextIn  string `json:"-"`
+	EntryTargets int    `json:"-"`
+}
+
+// discoveryStatus puts the static target file's discovery in page: its
+// sources, rules, what was left out and the sources failing.
+func (s *Server) discoveryStatus(page *staticStatusPage, origins map[string]config.TargetOrigin, now time.Time) {
+	page.Rules = s.manager.RulesStatus()
+	sources, leftOut := s.manager.DiscoveryStatus()
+	made := map[string]int{}
+	for _, o := range origins {
+		if o.Kind == config.OriginEntry {
+			made[o.Name]++
+		}
+	}
+	for _, src := range sources {
+		row := discoverySourceRow{DiscoverySourceStatus: src, EntryTargets: made[src.Entry]}
+		if at, err := time.Parse(time.RFC3339, src.LastSuccess); err == nil {
+			row.Age = shortDuration(max(now.Sub(at), 0))
+		}
+		if at, err := time.Parse(time.RFC3339, src.NextAsk); err == nil {
+			row.NextIn = "now"
+			if at.After(now) {
+				row.NextIn = shortDuration(at.Sub(now))
+			}
+		}
+		if src.LastError != "" {
+			page.DiscoveryFailing = append(page.DiscoveryFailing, sourceName(src))
+		}
+		page.DiscoverySources = append(page.DiscoverySources, row)
+	}
+	page.DiscoveryLeftOut = leftOut
+	page.LeftOutShown = leftOut[:min(len(leftOut), leftOutShown)]
+}
+
+// sourceName names a source as the pages do: an entry's as entry/source, an
+// observer by its name.
+func sourceName(src config.DiscoverySourceStatus) string {
+	if src.Entry == "" {
+		return src.Name
+	}
+	return src.Entry + "/" + src.Name
 }
 
 // leftOutShown bounds the sentences of what discovery left out that the
@@ -391,16 +441,8 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		page.Bundle = allocatorBundleFor(s.allocatorStatus(), s.manager.Generation(), now)
 	}
 	page.Chains = s.chainStatusRows(cfg, now)
-	page.Observers, page.Rules = s.manager.RulesStatus()
-	page.DiscoverySources, page.DiscoveryLeftOut = s.manager.DiscoveryStatus()
-	for i := range page.DiscoverySources {
-		page.DiscoverySources[i].LastError = fetch.RedactText(page.DiscoverySources[i].LastError)
-	}
-	for i, text := range page.DiscoveryLeftOut {
-		page.DiscoveryLeftOut[i] = fetch.RedactText(text)
-	}
-	page.LeftOutShown = page.DiscoveryLeftOut[:min(len(page.DiscoveryLeftOut), leftOutShown)]
 	origins := config.TargetOrigins(s.manager.StaticTargetFile())
+	s.discoveryStatus(&page, origins, now)
 	page.Probes = s.probeRowsAt(now)
 	page.ProbeKeys = len(page.Probes)
 	for i := range page.Probes {

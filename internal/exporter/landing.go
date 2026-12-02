@@ -136,22 +136,17 @@ func (s *Server) discoverySummary(f *model.StaticTargetFile) *landingDiscovery {
 	d := &landingDiscovery{Entries: len(f.Discovered), Targets: len(config.TargetOrigins(f))}
 	var failing []string
 	sources, leftOut := s.manager.DiscoveryStatus()
-	d.Sources, d.LeftOut = len(sources), len(leftOut)
+	d.LeftOut, d.Rules = len(leftOut), len(s.manager.RulesStatus())
 	for _, src := range sources {
+		if src.Entry == "" {
+			d.Observers++
+		} else {
+			d.Sources++
+		}
 		switch {
 		case src.LastError != "":
-			failing = append(failing, src.Entry+"/"+src.Source)
+			failing = append(failing, sourceName(src))
 		case !src.Answered:
-			d.Waiting++
-		}
-	}
-	observers, rules := s.manager.RulesStatus()
-	d.Observers, d.Rules = len(observers), len(rules)
-	for _, o := range observers {
-		switch {
-		case o.LastError != "":
-			failing = append(failing, o.Name)
-		case !o.Answered:
 			d.Waiting++
 		}
 	}

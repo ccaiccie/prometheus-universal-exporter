@@ -4,6 +4,7 @@ package exporter
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,10 +36,13 @@ discovered_targets:
 func TestTheStatusPageListsAndExplainsTheRules(t *testing.T) {
 	server := rulesServer(t)
 	page := statusJSON(t, server, "/static-targets/status")
-	if len(page.Observers) != 1 || page.Observers[0].Name != "nodes" || page.Observers[0].Answered || len(page.Rules) != 1 || page.Rules[0].Name != "node" {
-		t.Fatalf("observers %+v, rules %+v", page.Observers, page.Rules)
+	if s := page.DiscoverySources; len(s) != 1 || s[0].Name != "nodes" || s[0].Entry != "" || s[0].Answered || !slices.Equal(s[0].ReadBy, []string{"node"}) ||
+		len(page.Rules) != 1 || page.Rules[0].Name != "node" || !slices.Equal(page.Rules[0].Observers, []string{"nodes"}) {
+		t.Fatalf("sources %+v, rules %+v", page.DiscoverySources, page.Rules)
 	}
-	requireContains(t, getPage(t, server, "/static-targets/status"), `<h2 id="rules">Discovery rules</h2>`)
+	requireContains(t, getPage(t, server, "/static-targets/status"), `<h2 id="rules">Discovery rules</h2>`,
+		`<tr id="observer-nodes">`, `endpoints, read by <a href="#rule-node">node</a>`, `<tr id="rule-node">`, `<a href="#observer-nodes">nodes</a>`,
+		`<form class="explain" method="get" action="">`, `<option>node</option>`, "next ask due now")
 	response := getPath(server, http.MethodGet, "/static-targets/status?rule=node&endpoint=a.test:1")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "none of the rule's observers has an endpoint") || response.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Errorf("%d %s", response.Code, response.Body)

@@ -316,8 +316,10 @@ discovered_targets:
 The allocator's status page and `/v1/status` list the rules under `rules`,
 each with its file, its observers, the endpoints it matched, the targets it
 made, those it skipped by reason, and its errors; its observers are among the
-discovery sources, of kind `observer`, and one whose endpoints a follower
-kept over a snapshot of another format says so. A rule of the static target
+discovery sources, of kind `observer`, each naming and linking the rules
+that read it (`read_by`, each rule with its `file`), and one whose endpoints
+a follower kept over a snapshot of another format says so. Each rule links
+its observers among the sources. A rule of the static target
 file links its view, `/?rule=<name>` (`/v1/status?rule=<name>` as JSON): its
 targets, the member that owns each, how they spread, and its observers, as an
 entry's view shows an entry's ([A discovered_targets entry's targets](ALLOCATOR.md#a-discovered_targets-entrys-targets));
@@ -326,11 +328,15 @@ says, line by line, whether the rule matches the endpoint and what it makes
 of it, or why not.
 
 The exporter's landing page sums up its rules and observers and names a
-failing one; its [status page](STATIC-TARGETS.md#status-page) marks each
-target a rule made with the rule, lists what the rules left out, and lists
-its observers, and its rules with the allocator's fields, and `?rule=<name>&endpoint=<key>` explains a match as
-the allocator's does, as JSON; with `--web.debug`, its
-[debug page](DEBUGGING.md#the-debug-page) has a form that shows the same explanation.
+failing one. Its [status page](STATIC-TARGETS.md#status-page) marks each
+target a rule made with the rule, lists its observers among its discovery
+sources, each with the rules that read it (`discovery_sources`, an
+observer's without `entry` and with `read_by`), lists what the rules left
+out, and lists its rules with the allocator's fields, each linking its
+observers. A form under the rules, and `?rule=<name>&endpoint=<key>`,
+explain a match as the allocator does, as JSON; with `--web.debug`, its
+[debug page](DEBUGGING.md#the-debug-page) has a form that shows the same
+explanation.
 
 What an explanation or a rule's error shows of an endpoint withholds the
 value of a map key whose name reads as a credential, such as

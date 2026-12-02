@@ -391,8 +391,9 @@ func page(t *testing.T, a *Allocator, query string) string {
 	return rec.Body.String()
 }
 
-// The status page lists the rules, each linking its view, and an observer
-// among the sources as the rules' endpoints; a rule's view, on the page and
+// The status page lists the rules, each linking its view and its
+// observers, and an observer among the sources as the endpoints of the
+// rules it names, each linked; a rule's view, on the page and
 // as JSON, is its targets and its observers, as an entry's is its targets
 // and its sources.
 func TestTheStatusPageShowsTheRules(t *testing.T) {
@@ -401,9 +402,14 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
 	a.refreshDiscovery(context.Background())
 	home := page(t, a, "")
-	for _, want := range []string{`<h2 id="rules">Discovery rules</h2>`, `<a href="?rule=node"`, `<a href="?job=websites"`, "of the observer, read by the rules", "unfilled 1"} {
+	for _, want := range []string{`<h2 id="rules">Discovery rules</h2>`, `<a href="?rule=node"`, `<a href="?job=websites"`, `<tr id="observer-cmdb">`, `of the observer, read by</span> <a href="?rule=node"`, `<a href="?job=websites" title="the targets of the probe job websites">websites</a></td>`, `<a href="#observer-cmdb"`, "unfilled 1"} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the page lacks %q", want)
+		}
+	}
+	for _, src := range a.Status().Sources {
+		if src.Kind == observerKind && !slices.Equal(src.ReadBy, []RuleRef{{"node", "static"}, {"websites", "probe"}}) {
+			t.Errorf("the observer %s is read by %v", src.Owner, src.ReadBy)
 		}
 	}
 	view := page(t, a, "rule=node")

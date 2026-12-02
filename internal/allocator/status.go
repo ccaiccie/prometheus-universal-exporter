@@ -418,6 +418,15 @@ type SourceStatus struct {
 	// endpoints in another version's format, which this instance did not
 	// take: it keeps what it held.
 	OtherVersion bool `json:"other_version,omitempty"`
+	// ReadBy are the rules that read an observer's endpoints, in file
+	// order, each with its file: static or probe.
+	ReadBy []RuleRef `json:"read_by,omitempty"`
+}
+
+// RuleRef names a discovery rule and its file, static or probe.
+type RuleRef struct {
+	Name string `json:"name"`
+	File string `json:"file"`
 }
 
 // Status is the status of the allocator now. An instance that does not lead
@@ -456,9 +465,18 @@ func (a *Allocator) Status() Status {
 		s.Rules = a.rulesStatus()
 		s.Sources = a.sourcesStatus(now)
 		for i := range s.Sources {
-			s.Sources[i].WeightFallbacks = fallbacks[s.Sources[i].Kind+"/"+s.Sources[i].Owner+"/"+s.Sources[i].Name]
+			src := &s.Sources[i]
+			src.WeightFallbacks = fallbacks[src.Kind+"/"+src.Owner+"/"+src.Name]
+			if src.Kind != observerKind {
+				continue
+			}
+			for _, r := range s.Rules {
+				if slices.Contains(r.Observers, src.Owner) {
+					src.ReadBy = append(src.ReadBy, RuleRef{Name: r.Name, File: r.File})
+				}
+			}
 		}
-		sourcesOfJobs(s.Spread, s.Sources, s.Rules)
+		sourcesOfJobs(s.Spread, s.Sources)
 	}
 	return s
 }
@@ -739,18 +757,14 @@ func (a *Allocator) jobSpreadLocked(j *ProbeJob) (JobSpread, map[string]string, 
 
 // sourcesOfJobs puts each probe job's discovery sources of sources in its
 // spread.
-func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus, rules []discovery.RuleStatus) {
+func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 	if sp == nil {
 		return
 	}
 	// A rule's sources are its observers, of the job or the entry it is.
-	observersOf := map[string][]string{}
-	for _, r := range rules {
-		observersOf[r.File+"/"+r.Name] = r.Observers
-	}
 	feeds := func(kind, owner string, s SourceStatus) bool {
 		if s.Kind == observerKind {
-			return slices.Contains(observersOf[kind+"/"+owner], s.Owner)
+			return slices.Contains(s.ReadBy, RuleRef{Name: owner, File: kind})
 		}
 		return s.Kind == kind && s.Owner == owner
 	}
@@ -780,13 +794,11 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus, rules []discovery.R
 		case observerKind:
 			// An observer is named in the summary of each kind of target
 			// a rule of it makes.
-			for _, r := range rules {
-				if slices.Contains(r.Observers, s.Owner) {
-					if r.File == discovery.FileProbe && !slices.Contains(sp.ProbeSources, name) {
-						sp.ProbeSources = append(sp.ProbeSources, name)
-					} else if r.File != discovery.FileProbe && !slices.Contains(sp.StaticSources, name) {
-						sp.StaticSources = append(sp.StaticSources, name)
-					}
+			for _, r := range s.ReadBy {
+				if r.File == discovery.FileProbe && !slices.Contains(sp.ProbeSources, name) {
+					sp.ProbeSources = append(sp.ProbeSources, name)
+				} else if r.File != discovery.FileProbe && !slices.Contains(sp.StaticSources, name) {
+					sp.StaticSources = append(sp.StaticSources, name)
 				}
 			}
 		case "probe":

@@ -712,8 +712,7 @@ func (s *Server) debugPageHandler(w http.ResponseWriter, r *http.Request) {
 	if auth := s.manager.Get().Web.BasicAuth; auth != nil && auth.Enabled {
 		page.BasicAuth = true
 	}
-	_, rules := s.manager.RulesStatus()
-	for _, r := range rules {
+	for _, r := range s.manager.RulesStatus() {
 		page.Rules = append(page.Rules, r.Name)
 	}
 	if query := r.URL.Query(); query.Get("rule") != "" && query.Get("endpoint") != "" {

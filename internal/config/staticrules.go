@@ -388,50 +388,38 @@ func (m *Manager) ruleMetricsLocked() []model.Metric {
 	return out
 }
 
-// ObserverStatus is an observer as the status page shows it.
-type ObserverStatus struct {
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Endpoints   int    `json:"endpoints"`
-	Answered    bool   `json:"answered"`
-	LastSuccess string `json:"last_success,omitempty"`
-	LastError   string `json:"last_error,omitempty"`
-}
-
-// RulesStatus is the observers and rules of the static target file in
-// force, for the status page.
-func (m *Manager) RulesStatus() ([]ObserverStatus, []discovery.RuleStatus) {
+// RulesStatus is the rules of the static target file in force, for the
+// pages: as of their last evaluation, or, before one, of nothing.
+func (m *Manager) RulesStatus() []discovery.RuleStatus {
 	m.discovery.mu.Lock()
 	defer m.discovery.mu.Unlock()
-	var observers []ObserverStatus
-	for _, s := range m.discovery.sources {
-		if s.entry != "" {
-			continue
-		}
-		o := ObserverStatus{Name: s.source.Name, Kind: discovery.KindDNSSD, Endpoints: len(s.found), Answered: s.answered, LastError: s.lastErr}
-		if !s.lastSuccess.IsZero() {
-			o.LastSuccess = s.lastSuccess.UTC().Format("2006-01-02T15:04:05Z07:00")
-		}
-		observers = append(observers, o)
-	}
-	slices.SortFunc(observers, func(a, b ObserverStatus) int { return strings.Compare(a.Name, b.Name) })
 	var rules []discovery.RuleStatus
-	if f := m.StaticTargetFile(); f != nil && m.discovery.rules == nil {
-		fr, _ := f.Rules.(*fileRules)
-		if fr == nil {
-			return observers, nil
-		}
-		// Not yet evaluated: the rules of the file in force, of nothing.
-		for _, name := range fr.set.Names() {
-			rules = append(rules, discovery.RuleStatus{Name: name, File: discovery.FileStatic})
-		}
-	}
 	if m.discovery.rules != nil {
 		for _, r := range m.discovery.rules.evaluation.Rules {
 			rules = append(rules, discovery.StatusOf(r, m.discovery.ruleErrors[r.Name]))
 		}
+		return rules
 	}
-	return observers, rules
+	if f := m.StaticTargetFile(); f != nil {
+		if fr, ok := f.Rules.(*fileRules); ok {
+			for _, name := range fr.set.Names() {
+				rules = append(rules, discovery.RuleStatus{Name: name, File: discovery.FileStatic, Observers: fr.set.ObserversOf(name)})
+			}
+		}
+	}
+	return rules
+}
+
+// readBy are the rules that read each observer, by observer name, in file
+// order.
+func (fr *fileRules) readBy() map[string][]string {
+	out := map[string][]string{}
+	for _, name := range fr.set.Names() {
+		for _, o := range fr.set.ObserversOf(name) {
+			out[o] = append(out[o], name)
+		}
+	}
+	return out
 }
 
 // ExplainRule says what the rule made of the endpoint of the key, at the

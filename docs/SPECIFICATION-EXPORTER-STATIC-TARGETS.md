@@ -393,14 +393,20 @@ then one of the OTLP export. Of the static targets:
 - A target that a `discovered_targets` entry or a discovery rule made MUST
   name it, linked to its section, and the JSON MUST give it as
   `discovered_by` (`kind` `entry` or `rule`, and `name`); a written target
-  MUST have none. With `discovered_targets` entries, a section MUST list
-  each `dns_sd` source, by entry and name: the names and record type it
-  looks up, its refresh interval, the targets of its last answer or that it
-  has not answered, when it last answered, its asks answered and failed, and
-  its last error while it has not answered since; and then what the targets
-  in force left out, a reason a line, at most 20, the JSON giving them all
-  as `discovery_sources` and `discovery_left_out`. What a reload refuses
-  MUST NOT show there. What reads as a credential MUST be masked.
+  MUST have none. With `discovered_targets` entries or observers, a section
+  MUST list each `dns_sd` source, the entries' by entry and name and then
+  the observers by name: what it feeds (an entry's targets, with how many
+  are in force, or an observer's endpoints, with the rules that read them,
+  `read_by`), the names and record type it looks up, its refresh interval,
+  what its last answer found or that it has not answered, when it last
+  answered and when it is asked next, its asks answered and failed, and its
+  last error while it has not answered since; and then what the targets in
+  force left out, a reason a line, at most 20, the JSON giving them all as
+  `discovery_sources` and `discovery_left_out`. A failing source MUST also
+  be named at the top of the page. With rules, a form MUST ask for a rule
+  and an endpoint's key and explain the match as `?rule=&endpoint=` does,
+  keeping what was chosen and typed through a refresh. What a reload
+  refuses MUST NOT show there. What reads as a credential MUST be masked.
 - Every value MUST be HTML-escaped, and the page MUST be served as the
   other pages are (no caching, the pages' Content-Security-Policy).
 - `?format=json` MUST serve the same rows and summary as JSON, and
@@ -1697,11 +1703,12 @@ placeholders. A probe job rule's targets MUST each carry its own
 `from_annotations`, and leave `shard_key` and `weight_template` out.
 
 **Status and metrics.** The allocator's status page and `/v1/status` MUST
-list the rules, and its observers among the sources, marking one kept over a
-snapshot of another format; `?rule=<name>` MUST be a static rule's view as an
+list the rules, each linking its observers, and its observers among the
+sources, each naming the rules that read it (`read_by`) and marking one
+kept over a snapshot of another format; `?rule=<name>` MUST be a static rule's view as an
 entry's is, and `?rule=<name>&endpoint=<key>` MUST explain one. The
-exporter's status page MUST list its observers and rules and explain one the
-same way, and its debug page MUST offer the explanation. An explanation or a
+exporter's status page MUST list its observers, among its sources, and
+rules and explain one the same way, and its debug page MUST offer the explanation. An explanation or a
 rule's error MUST withhold the value of a map key whose name reads as a
 credential, and mask what reads as a credential in any other value.
 `http_exporter_observer_endpoints` MUST count the endpoints by their type. The
