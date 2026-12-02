@@ -82,7 +82,7 @@ discovered_targets:
 	}
 	requireContains(t, getPage(t, server, "/static-targets/status"),
 		`<h2 id="discovery">Discovery</h2>`, `<span class="muted">discovered by entry</span> <a href="#discovery">node</a>`,
-		`<tr id="source-node-dns_sd_0">`, "static targets of the entry <strong>node</strong><br><span class=\"muted\">2 in force</span>",
+		`<tr id="source-node/dns_sd_0">`, "static targets of the entry <strong>node</strong><br><span class=\"muted\">2 in force</span>",
 		`A <code>node.test</code>`, "2 targets", "not yet answered", "next ask in",
 		`<p class="bad" id="discovery-failing">Discovery is failing: <code>gone/dns_sd_0</code>.`)
 

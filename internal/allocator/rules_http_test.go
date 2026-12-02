@@ -441,7 +441,8 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 <label>`) {
 		t.Errorf("the explanation form does not keep the view's parameters:\n%s", view)
 	}
-	if view := page(t, a, "rule=node&endpoint=a.example:9100"); !strings.Contains(view, "makes the target "+discovery.Name("node", "a.example:9100")) {
+	if view := page(t, a, "rule=node&endpoint=a.example:9100"); !strings.Contains(view, "makes the target "+discovery.Name("node", "a.example:9100")) ||
+		!strings.Contains(view, `(<a href="v1/status?rule=node&amp;endpoint=a.example%3a9100">as JSON</a>)`) {
 		t.Errorf("the explanation lacks the target made:\n%s", view)
 	}
 	if v, _ := a.EntryView("node", ""); v.RuleStatus == nil || v.RuleStatus.Name != "node" || v.RuleStatus.File != "static" {

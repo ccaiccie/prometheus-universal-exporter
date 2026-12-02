@@ -311,7 +311,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <tbody>
 {{- range .DiscoverySources}}
 {{- $entry := eq .Kind "static"}}
-<tr id="{{if $entry}}source-{{.Owner}}-{{.Name}}{{else}}observer-{{.Name}}{{end}}">
+<tr id="{{if $entry}}source-{{.Owner}}/{{.Name}}{{else}}observer-{{.Name}}{{end}}">
 <td><strong>{{.Name}}</strong><br><span class="muted">{{if $entry}}source{{else}}observer{{end}}</span></td>
 <td>{{if $entry}}static targets of the entry <strong>{{.Owner}}</strong><br><span class="muted">{{.EntryTargets}} in force</span>{{else}}endpoints, read by {{range $i, $r := .ReadBy}}{{if $i}}, {{end}}<a href="#rule-{{$r.Name}}">{{$r.Name}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}</td>
 <td>{{.RecordType}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td>
@@ -357,7 +357,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </form>
 {{- if .Explanation}}{{with .Explanation}}
 <div class="explanation" id="explanation">
-<p>What the rule <strong>{{.Rule}}</strong> makes of the endpoint <code>{{.Endpoint}}</code>, at its observers' last answers:</p>
+<p>What the rule <strong>{{.Rule}}</strong> makes of the endpoint <code>{{.Endpoint}}</code>, at its observers' last answers (<a href="?rule={{.Rule}}&amp;endpoint={{.Endpoint}}&amp;format=json">as JSON</a>):</p>
 <pre>{{range .Lines}}{{.}}
 {{end}}</pre>
 </div>

@@ -66,7 +66,8 @@ func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 	for _, path := range []string{"/static-targets/status?rule=node&endpoint=a.test:1", "/static-targets/status?rule=node&endpoint=a.test:1&format=fragment"} {
 		requireContains(t, getPage(t, server, path), `<div class="explanation" id="explanation">`,
 			"What the rule <strong>node</strong> makes of the endpoint <code>a.test:1</code>",
-			"none of the rule&#39;s observers has an endpoint of the key", `<option selected>node</option>`, `value="a.test:1"`)
+			"none of the rule&#39;s observers has an endpoint of the key", `<option selected>node</option>`, `value="a.test:1"`,
+			`(<a href="?rule=node&amp;endpoint=a.test%3a1&amp;format=json">as JSON</a>)`)
 	}
 	// The form sends the page's other parameters again, its auto-refresh
 	// kept.

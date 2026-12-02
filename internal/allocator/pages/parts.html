@@ -18,7 +18,7 @@
 </form>
 {{- if .Lines}}
 <div class="explanation" id="explanation">
-<p>What the rule <strong>{{.Rule}}</strong> makes of the endpoint <code>{{.Endpoint}}</code>, at its observers' last answers:</p>
+<p>What the rule <strong>{{.Rule}}</strong> makes of the endpoint <code>{{.Endpoint}}</code>, at its observers' last answers (<a href="v1/status?rule={{.Rule}}&amp;endpoint={{.Endpoint}}">as JSON</a>):</p>
 <pre>{{range .Lines}}{{.}}
 {{end}}</pre>
 </div>
