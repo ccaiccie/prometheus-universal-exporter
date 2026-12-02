@@ -335,3 +335,20 @@ func TestTheSchemasHaveTheRateLimit(t *testing.T) {
 		}
 	}
 }
+
+// An inline struct's keys are the outer struct's own, under the outer
+// struct's paths.
+func TestASchemaTakesAnInlineStructsKeys(t *testing.T) {
+	type inner struct {
+		A string `yaml:"a"`
+	}
+	type outer struct {
+		inner `yaml:",inline"`
+		B     int `yaml:"b"`
+	}
+	schema := SchemaOf(reflect.TypeOf(outer{}), map[string]map[string]any{"a": {"description": "the a"}})
+	properties := schema["properties"].(map[string]any)
+	if len(properties) != 2 || properties["b"] == nil || properties["a"].(map[string]any)["description"] != "the a" {
+		t.Errorf("properties %v", properties)
+	}
+}

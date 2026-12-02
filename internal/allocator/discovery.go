@@ -1,11 +1,13 @@
 package allocator
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +38,10 @@ type DiscoveryConfig struct {
 	// MaxTargets bounds the targets one answer may hold; an answer with
 	// more is refused as a failure. 0 takes --discovery.max-targets.
 	MaxTargets int `yaml:"max_targets"`
+	// observer says the source is an observer (observers.go), whose answer
+	// is endpoints, and role is a kubernetes observer's role.
+	observer bool
+	role     string
 	// defaultRefresh is --discovery.refresh-interval, which checkDiscovery
 	// fills: the refresh_interval of a source that sets none, 0 for its
 	// kind's own.
@@ -74,6 +80,7 @@ type KubernetesConfig struct {
 	// LabelSelector is sent as written, a Kubernetes label selector.
 	LabelSelector string `yaml:"label_selector"`
 	// Port is the endpoint port each target is at, by its name or number.
+	// An observer sets none: its endpoints carry every port.
 	Port string `yaml:"port"`
 	// IncludeNotReady takes the endpoints that are not ready too.
 	IncludeNotReady bool `yaml:"include_not_ready"`
@@ -166,44 +173,39 @@ func (d *DiscoveryConfig) kind() string {
 // (defaultRefresh), or, without that, its kind's own default: 1m for file_sd
 // and http_sd, 30s for kubernetes and dns_sd.
 func (d *DiscoveryConfig) refresh() time.Duration {
-	var set model.Duration
-	var def time.Duration
+	set, def := d.refreshInterval()
 	switch {
-	case d.FileSD != nil:
-		set, def = d.FileSD.RefreshInterval, DefaultFileSDRefresh
-	case d.HTTPSD != nil:
-		set, def = d.HTTPSD.RefreshInterval, DefaultHTTPSDRefresh
-	case d.Kubernetes != nil:
-		set, def = d.Kubernetes.RefreshInterval, DefaultKubernetesRefresh
-	case d.DNSSD != nil:
-		set, def = d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
-	}
-	switch {
-	case set != 0:
-		return time.Duration(set)
+	case set != nil && *set != 0:
+		return time.Duration(*set)
 	case d.defaultRefresh > 0:
 		return d.defaultRefresh
 	}
 	return def
 }
 
+// refreshInterval is the source's refresh_interval, nil for a source of no
+// kind, and its kind's default.
+func (d *DiscoveryConfig) refreshInterval() (*model.Duration, time.Duration) {
+	switch {
+	case d.FileSD != nil:
+		return &d.FileSD.RefreshInterval, DefaultFileSDRefresh
+	case d.HTTPSD != nil:
+		return &d.HTTPSD.RefreshInterval, DefaultHTTPSDRefresh
+	case d.Kubernetes != nil:
+		return &d.Kubernetes.RefreshInterval, DefaultKubernetesRefresh
+	case d.DNSSD != nil:
+		return &d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
+	}
+	return nil, 0
+}
+
 // refreshText names the interval refresh is, and where it comes from, for a
 // refusal of a setting that has to fit in it: a source that sets no
 // refresh_interval has none of its own to be told of.
 func (d *DiscoveryConfig) refreshText() string {
-	var set model.Duration
+	set, _ := d.refreshInterval()
 	switch {
-	case d.FileSD != nil:
-		set = d.FileSD.RefreshInterval
-	case d.HTTPSD != nil:
-		set = d.HTTPSD.RefreshInterval
-	case d.Kubernetes != nil:
-		set = d.Kubernetes.RefreshInterval
-	case d.DNSSD != nil:
-		set = d.DNSSD.RefreshInterval
-	}
-	switch {
-	case set != 0:
+	case set != nil && *set != 0:
 		return fmt.Sprintf("its refresh_interval %s", d.refresh())
 	case d.defaultRefresh > 0:
 		return fmt.Sprintf("the default refresh interval %s (--discovery.refresh-interval)", d.refresh())
@@ -274,7 +276,7 @@ func (d *DiscoveryConfig) check(base string) error {
 	case d.DNSSD != nil:
 		return discovery.CheckDNSSD(d.DNSSD, d.refresh(), d.refreshText())
 	default:
-		return d.Kubernetes.check(d.refresh(), d.refreshText())
+		return d.Kubernetes.check(d.refresh(), d.refreshText(), d.observer, d.role)
 	}
 }
 
@@ -328,7 +330,7 @@ func (h *HTTPSDConfig) check(base string, refresh time.Duration, refreshText str
 	return nil
 }
 
-func (k *KubernetesConfig) check(refresh time.Duration, refreshText string) error {
+func (k *KubernetesConfig) check(refresh time.Duration, refreshText string, observer bool, role string) error {
 	if k.AllNamespaces && len(k.Namespaces) > 0 {
 		return errors.New("kubernetes sets both namespaces and all_namespaces; list namespaces, or take them all")
 	}
@@ -345,8 +347,17 @@ func (k *KubernetesConfig) check(refresh time.Duration, refreshText string) erro
 	if err := checkLabelSelector(k.LabelSelector); err != nil {
 		return fmt.Errorf("kubernetes.label_selector %q: %w", k.LabelSelector, err)
 	}
-	if _, _, err := k.port(); err != nil {
-		return err
+	switch {
+	case observer && k.Port != "":
+		return errors.New("kubernetes.port is set, but an observer's endpoints carry every port; a rule's match picks the port, such as port_name: metrics")
+	case observer && discovery.Rules != nil && !slices.Contains(discovery.Rules.Roles(), cmp.Or(role, "endpointslice")):
+		return fmt.Errorf("kubernetes.role %q is none of %s", role, strings.Join(discovery.Rules.Roles(), ", "))
+	case observer && k.AddressType != "" && cmp.Or(role, "endpointslice") != "endpointslice":
+		return fmt.Errorf("kubernetes.address_type is the endpointslice role's, not the %s role's", role)
+	case !observer:
+		if _, _, err := k.port(); err != nil {
+			return err
+		}
 	}
 	switch k.AddressType {
 	case "", "IPv4", "IPv6", "any":

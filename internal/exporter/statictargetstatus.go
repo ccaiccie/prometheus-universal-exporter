@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
@@ -250,26 +252,29 @@ const (
 
 // staticStatusRow is one target's row, and its object in the JSON.
 type staticStatusRow struct {
-	Name           string            `json:"name"`
-	Collector      string            `json:"collector"`
-	Target         string            `json:"target"`
-	Labels         map[string]string `json:"labels"`
-	Interval       string            `json:"interval"`
-	ExportViaOTLP  bool              `json:"export_via_otlp"`
-	Result         string            `json:"result"`
-	Failing        bool              `json:"failing"`
-	LastScrape     string            `json:"last_scrape,omitempty"`
-	LastScrapeAge  *float64          `json:"last_scrape_age_seconds,omitempty"`
-	Duration       *float64          `json:"duration_seconds,omitempty"`
-	Cached         bool              `json:"cached"`
-	Stale          bool              `json:"stale"`
-	Failures       int               `json:"consecutive_failures"`
-	LastError      string            `json:"last_error,omitempty"`
-	LastErrorAt    string            `json:"last_error_at,omitempty"`
-	Backoff        string            `json:"backoff,omitempty"`
-	BackoffUntil   string            `json:"backoff_until,omitempty"`
-	BackoffTrial   bool              `json:"backoff_trial"`
-	BackoffFailure int               `json:"backoff_failures,omitempty"`
+	Name string `json:"name"`
+	// DiscoveredBy is the discovered_targets entry or discovery rule that
+	// made the target, nil for one the file writes.
+	DiscoveredBy   *config.TargetOrigin `json:"discovered_by,omitempty"`
+	Collector      string               `json:"collector"`
+	Target         string               `json:"target"`
+	Labels         map[string]string    `json:"labels"`
+	Interval       string               `json:"interval"`
+	ExportViaOTLP  bool                 `json:"export_via_otlp"`
+	Result         string               `json:"result"`
+	Failing        bool                 `json:"failing"`
+	LastScrape     string               `json:"last_scrape,omitempty"`
+	LastScrapeAge  *float64             `json:"last_scrape_age_seconds,omitempty"`
+	Duration       *float64             `json:"duration_seconds,omitempty"`
+	Cached         bool                 `json:"cached"`
+	Stale          bool                 `json:"stale"`
+	Failures       int                  `json:"consecutive_failures"`
+	LastError      string               `json:"last_error,omitempty"`
+	LastErrorAt    string               `json:"last_error_at,omitempty"`
+	Backoff        string               `json:"backoff,omitempty"`
+	BackoffUntil   string               `json:"backoff_until,omitempty"`
+	BackoffTrial   bool                 `json:"backoff_trial"`
+	BackoffFailure int                  `json:"backoff_failures,omitempty"`
 	// LastErrorRecovered, given with LastError alone, says the last error
 	// is of a scrape before the last, which succeeded: the error is kept,
 	// so that a failure in the night can still be read in the morning, but
@@ -322,6 +327,18 @@ type staticStatusPage struct {
 	Probes        []probeStatusRow `json:"probes"`
 	// Chains are the chained collectors' last trips (chainStatusRows).
 	Chains []chainStatusRow `json:"chains,omitempty"`
+	// DiscoverySources are the dns_sd sources of the static target file,
+	// its discovered_targets entries' and its observers, and Rules its
+	// discovery rules, in a build that has them (docs/DISCOVERY-RULES.md).
+	// DiscoveryLeftOut is what the targets in force left out of what they
+	// found, a sentence each, LeftOutShown as many of them as the page
+	// lists, and DiscoveryFailing the sources failing, as the page names
+	// them.
+	DiscoverySources []discoverySourceRow   `json:"discovery_sources,omitempty"`
+	Rules            []discovery.RuleStatus `json:"rules,omitempty"`
+	DiscoveryLeftOut []string               `json:"discovery_left_out,omitempty"`
+	LeftOutShown     []string               `json:"-"`
+	DiscoveryFailing []string               `json:"-"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page
@@ -348,6 +365,60 @@ type staticStatusPage struct {
 	Refresh statusRefreshControl `json:"-"`
 }
 
+// discoverySourceRow is a source as the status page shows it: its status,
+// how long ago it last answered and how soon it is asked again ("now" when
+// due), and, of an
+// entry's source, how many targets in force the entry made.
+type discoverySourceRow struct {
+	config.DiscoverySourceStatus
+	Age, NextIn  string `json:"-"`
+	EntryTargets int    `json:"-"`
+}
+
+// discoveryStatus puts the static target file's discovery in page: its
+// sources, rules, what was left out and the sources failing.
+func (s *Server) discoveryStatus(page *staticStatusPage, origins map[string]config.TargetOrigin, now time.Time) {
+	page.Rules = s.manager.RulesStatus()
+	sources, leftOut := s.manager.DiscoveryStatus()
+	made := map[string]int{}
+	for _, o := range origins {
+		if o.Kind == config.OriginEntry {
+			made[o.Name]++
+		}
+	}
+	for _, src := range sources {
+		row := discoverySourceRow{DiscoverySourceStatus: src, EntryTargets: made[src.Entry]}
+		if at, err := time.Parse(time.RFC3339, src.LastSuccess); err == nil {
+			row.Age = shortDuration(max(now.Sub(at), 0))
+		}
+		if at, err := time.Parse(time.RFC3339, src.NextAsk); err == nil {
+			row.NextIn = "now"
+			if at.After(now) {
+				row.NextIn = shortDuration(at.Sub(now))
+			}
+		}
+		if src.LastError != "" {
+			page.DiscoveryFailing = append(page.DiscoveryFailing, sourceName(src))
+		}
+		page.DiscoverySources = append(page.DiscoverySources, row)
+	}
+	page.DiscoveryLeftOut = leftOut
+	page.LeftOutShown = leftOut[:min(len(leftOut), leftOutShown)]
+}
+
+// sourceName names a source as the pages do: an entry's as entry/source, an
+// observer by its name.
+func sourceName(src config.DiscoverySourceStatus) string {
+	if src.Entry == "" {
+		return src.Name
+	}
+	return src.Entry + "/" + src.Name
+}
+
+// leftOutShown bounds the sentences of what discovery left out that the
+// page lists; the JSON has them all.
+const leftOutShown = 20
+
 // staticStatusPageFor builds the page of targets, those in force with cfg,
 // as of now.
 func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTarget, now time.Time) staticStatusPage {
@@ -370,6 +441,8 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		page.Bundle = allocatorBundleFor(s.allocatorStatus(), s.manager.Generation(), now)
 	}
 	page.Chains = s.chainStatusRows(cfg, now)
+	origins := config.TargetOrigins(s.manager.StaticTargetFile())
+	s.discoveryStatus(&page, origins, now)
 	page.Probes = s.probeRowsAt(now)
 	page.ProbeKeys = len(page.Probes)
 	for i := range page.Probes {
@@ -406,6 +479,9 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 			ExportViaOTLP: target.ExportViaOTLP,
 			Result:        statusNotScraped,
 			Recent:        []staticStatusScrape{},
+		}
+		if o, ok := origins[target.Name]; ok {
+			row.DiscoveredBy = &o
 		}
 		if c := collectors[target.Collector]; c != nil {
 			row.Target = fetch.DisplayTarget(c, target.Target)
@@ -597,6 +673,10 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "the format parameter is html, json or fragment", http.StatusBadRequest)
 		return
 	}
+	if query := r.URL.Query(); query.Has("rule") {
+		s.explainRule(w, query.Get("rule"), query.Get("endpoint"))
+		return
+	}
 	cfg, file := s.manager.InForce()
 	targets := staticTargetsOf(file)
 	page := s.staticStatusPageFor(cfg, targets, time.Now())
@@ -626,6 +706,37 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 }
 
 var staticStatusTemplate = pageTemplate("static-status", page("static-status.html"))
+
+// explainRule answers ?rule=<name>&endpoint=<key>: what the discovery rule
+// of the static target file makes of the endpoint, line by line, as JSON.
+func (s *Server) explainRule(w http.ResponseWriter, rule, endpoint string) {
+	if rule == "" || endpoint == "" {
+		http.Error(w, "the rule parameter names a discovery rule of the static target file, and endpoint the key of an endpoint of its observers", http.StatusBadRequest)
+		return
+	}
+	lines, ok := s.manager.ExplainRule(rule, endpoint)
+	if !ok {
+		http.Error(w, "the static target file has no discovery rule "+strconv.Quote(rule), http.StatusNotFound)
+		return
+	}
+	body, err := json.Marshal(ruleExplanation{Rule: rule, Endpoint: endpoint, Lines: lines})
+	if err != nil {
+		http.Error(w, "the explanation could not be rendered", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(append(body, '\n'))
+}
+
+// ruleExplanation is what a discovery rule makes of one endpoint, line by
+// line, as the allocator's /v1/status?rule= answers it.
+type ruleExplanation struct {
+	Rule     string   `json:"rule"`
+	Endpoint string   `json:"endpoint"`
+	Lines    []string `json:"lines"`
+}
 
 // staticStatusContentTemplate is the page's content section alone, which a
 // refresh swaps in.

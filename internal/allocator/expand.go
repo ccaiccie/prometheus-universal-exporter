@@ -55,27 +55,17 @@ func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node, conf *model.Confi
 		return nil, fmt.Errorf("%s must be a list of entries, each a static target with discovery", config.DiscoveredTargetsKey)
 	}
 	var out []*discoveredEntry
-	seen := map[string]bool{}
+	var names []string
 	for i, node := range list.Content {
 		e, err := readDiscoveredEntry(node, head, conf, base, defaultRefresh, defaultWeight)
 		if err != nil {
 			return nil, fmt.Errorf("%s entry %d: %w", config.DiscoveredTargetsKey, i, err)
 		}
-		if seen[e.name] {
-			return nil, fmt.Errorf("%s entry %q is defined twice; give each entry its own name", config.DiscoveredTargetsKey, e.name)
-		}
-		seen[e.name] = true
 		out = append(out, e)
+		names = append(names, e.name)
 	}
-	// A target is named <entry>_<address>, so were one entry's name another's
-	// followed by _, the two could name a target alike, and which got the
-	// name would turn on what else discovery found.
-	for _, a := range out {
-		for _, b := range out {
-			if a != b && strings.HasPrefix(b.name, a.name+"_") {
-				return nil, fmt.Errorf("%s entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", config.DiscoveredTargetsKey, b.name, a.name)
-			}
-		}
+	if err := discovery.CheckEntryNames(names); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -236,7 +226,8 @@ func (in *Inputs) discoverySources() []sourceSpec {
 	add := func(kind, owner, weightLabel string, list []DiscoveryConfig) {
 		for _, d := range list {
 			text, _ := json.Marshal(d)
-			out = append(out, sourceSpec{key: kind + "/" + owner + "/" + d.Name + "\x00" + string(text) + "\x00" + weightLabel, kind: kind, owner: owner, cfg: d, weightLabel: weightLabel})
+			// A kubernetes observer's role is part of what it is asked.
+			out = append(out, sourceSpec{key: kind + "/" + owner + "/" + d.Name + "\x00" + string(text) + "\x00" + weightLabel + "\x00" + d.role, kind: kind, owner: owner, cfg: d, weightLabel: weightLabel})
 		}
 	}
 	if in.Probes != nil {
@@ -247,8 +238,16 @@ func (in *Inputs) discoverySources() []sourceSpec {
 	for _, e := range in.entries {
 		add("static", e.name, e.weightLabel, e.discovery)
 	}
+	if in.rules != nil {
+		for _, o := range in.rules.observers {
+			add(observerKind, o.Name, "", []DiscoveryConfig{o})
+		}
+	}
 	return out
 }
+
+// observerKind is the kind of source an observer is.
+const observerKind = "observer"
 
 // checkedTarget is a discovered static target as checked: the target
 // loaded, or why it was refused.
@@ -271,14 +270,20 @@ type checkedTarget struct {
 // skipped says what was left out. checked holds the targets checked before,
 // by their text. The targets checked now are returned in its place, so a
 // discovery that changes little checks little.
-func (in *Inputs) expand(found map[string][]discovered, checked map[string]checkedTarget) (out *Inputs, skipped []string, now map[string]checkedTarget) {
+func (in *Inputs) expand(found sourcesFound, checked map[string]checkedTarget) (out *Inputs, skipped []string, now map[string]checkedTarget) {
+	return in.expandTraced(found, checked, nil)
+}
+
+// expandTraced is expand, telling trace, when not nil, what its rule makes
+// of its endpoint.
+func (in *Inputs) expandTraced(found sourcesFound, checked map[string]checkedTarget, trace *discovery.Trace) (out *Inputs, skipped []string, now map[string]checkedTarget) {
 	now = map[string]checkedTarget{}
 	if len(in.sources) == 0 {
 		return in, nil, now
 	}
 	digest := map[string]string{"files": in.digest}
 	for _, s := range in.sources {
-		if list, ok := found[s.key]; ok {
+		if list, ok := found.targets[s.key]; ok {
 			text, _ := json.Marshal(groupsOf(list))
 			digest["source/"+s.key] = string(text)
 		}
@@ -296,17 +301,23 @@ func (in *Inputs) expand(found map[string][]discovered, checked map[string]check
 	if len(in.entries) > 0 {
 		in.expandStatic(out, found, checked, now, &skipped)
 	}
+	in.expandRules(out, found, checked, now, &skipped, trace)
+	out.leftOut = skipped
 	return out, skipped, now
 }
 
-func (in *Inputs) expandProbeJob(j *ProbeJob, found map[string][]discovered, skipped *[]string, fallbacks *[]weightFallback) ProbeJob {
+func (in *Inputs) expandProbeJob(j *ProbeJob, found sourcesFound, skipped *[]string, fallbacks *[]weightFallback) ProbeJob {
 	job := *j
-	if len(j.Discovery) == 0 {
+	if len(j.Discovery) == 0 && !j.rule {
 		return job
 	}
 	job.Targets = slices.Clone(j.Targets)
 	job.labelsOf = map[string]map[string]string{}
 	job.weightOf = map[string]int64{}
+	if j.rule {
+		job.paramsOf, job.collectorOf, job.shardKeys = map[string]map[string]string{}, map[string]string{}, map[string]string{}
+		return job
+	}
 	seen := map[string]bool{}
 	for _, target := range j.Targets {
 		seen[target] = true
@@ -316,7 +327,7 @@ func (in *Inputs) expandProbeJob(j *ProbeJob, found map[string][]discovered, ski
 		if s.kind != "probe" || s.owner != j.Name {
 			continue
 		}
-		for _, d := range found[s.key] {
+		for _, d := range found.targets[s.key] {
 			target := discovery.FromTemplate(j.TargetTemplate, d.Address)
 			if seen[target] {
 				continue
@@ -378,7 +389,7 @@ type candidate struct {
 	fallback, source string
 }
 
-func (in *Inputs) expandStatic(out *Inputs, found map[string][]discovered, checked, now map[string]checkedTarget, skipped *[]string) {
+func (in *Inputs) expandStatic(out *Inputs, found sourcesFound, checked, now map[string]checkedTarget, skipped *[]string) {
 	var candidates []*candidate
 	for _, e := range in.entries {
 		addresses := map[string]bool{}
@@ -386,7 +397,7 @@ func (in *Inputs) expandStatic(out *Inputs, found map[string][]discovered, check
 			if s.kind != "static" || s.owner != e.name {
 				continue
 			}
-			for _, d := range found[s.key] {
+			for _, d := range found.targets[s.key] {
 				if addresses[d.Address] {
 					continue
 				}

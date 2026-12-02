@@ -460,12 +460,23 @@ the source's.
 - A discovered target that the checks refuse, or whose name another target
   has, is left out, and is logged once while the reason stays the same.
 
+The [status page](#status-page) lists each source, with what it last found
+and its last error, and what was left out; the landing page sums it up and
+names the failing sources.
+
 The sources are in the self-metrics:
 `http_exporter_discovery_targets`, `http_exporter_discovery_refreshes_total`
 and `http_exporter_discovery_last_success_timestamp_seconds`, each by
 `entry` and `source` ([Self-metrics](SELF-METRICS.md#discovered-static-targets)).
 The exporter asks `dns_sd` sources alone. For `file_sd`, `http_sd` or
 `kubernetes`, run the [target allocator](ALLOCATOR.md#discovering-targets).
+
+In a build with the discovery rules, the file may also have `observers`, and
+`discovered_targets` entries that name them in place of `discovery`: a rule
+matches the endpoints its observers find, by their fields or a jq program,
+and makes a target of each, its fields filled into the target and the
+labels. The exporter reads `dns_sd` observers alone. See
+[Discovery rules](DISCOVERY-RULES.md).
 
 ## Credentials and TLS of a target
 
@@ -930,10 +941,23 @@ page at the static targets path followed by `/status`,
 `/static-targets/status` by default; the landing page links to it. It shows
 the static targets first, then the recent probes and the state of the OTLP
 export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
-together with the page as a whole. The static targets section has a row per
-target, with:
+together with the page as a whole. With `discovered_targets` entries or [discovery rules](DISCOVERY-RULES.md),
+a *Discovery* section lists each `dns_sd` source of the file: its name,
+what it feeds (an entry's static targets, with how many are in force, or
+an observer's endpoints, with the rules that read them), what it looks up
+and how often, what its last answer found and when it came, when it is
+asked next, how many asks it answered and how many failed, and its last
+error. Then it lists what the targets in force left out, a reason a line,
+the first 20 (`?format=json` has them all, as `discovery_sources` and
+`discovery_left_out`). A failing source is also named at the top of the
+page. With discovery rules, a table of the rules follows, each linking its
+observers, and a form under it, or `?rule=<name>&endpoint=<key>`, explains
+what a rule makes of an endpoint, as JSON. The static targets section has a row per target,
+with:
 
-- its name, its collector (linked to its section on the
+- its name and, for a target an entry or a rule made, which one
+  (`discovered_by` in the JSON), linked to its section; its collector
+  (linked to its section on the
   [collectors page](ENDPOINTS.md)), target and labels, its interval, and
   whether it is exported over OTLP. Once the target has been scraped, its
   name links to the series that the endpoint serves of it,

@@ -158,7 +158,8 @@ ones above them in this list:
 | `internal/fetch/fastcgi` | The FastCGI client of `http`'s `request.fastcgi`: a RoundTripper that sends an HTTP request as a FastCGI responder's and reads the CGI answer as an HTTP one. It needs nothing of `internal/fetch`, whose `fastcgi.go` registers it, behind `http`'s tag. |
 | `internal/fetch/fetchtest` | What the tests of those packages share. Only tests import it. |
 | `internal/requesttypes` | The imports of the request types that are packages of their own, one file a type under the build constraint that decides whether a build has it; `internal/config` imports it, so every program and test that reads a configuration knows its build's types. |
-| `internal/discovery` | What the target allocator and the exporter's static target file share of discovering targets: the `dns_sd` source, which both run, and the names, targets and labels a `discovered_targets` entry makes of what a source found. The exporter's reading and running of an entry is in `internal/config` (`staticdiscovery.go`, `staticdiscoveryrun.go`). |
+| `internal/discovery` | What the target allocator and the exporter's static target file share of discovering targets: the `dns_sd` source, which both run, and the names, targets and labels a `discovered_targets` entry makes of what a source found, the check of entries' and rules' names, the in-cluster Kubernetes listing (`kubernetes.go`), and the discovery rules' status and metric families (`rulestatus.go`). The exporter's reading and running of an entry is in `internal/config` (`staticdiscovery.go`, `staticdiscoveryrun.go`). |
+| `internal/discovery/rules` | The opt-in discovery rules ([Discovery rules](DISCOVERY-RULES.md)): the endpoints each kind of observer gives, the Kubernetes roles' listings, and the rules (`match`, `when`, `from_annotations`, templates) and their evaluation. It is built in under the `discovery_rules` tag alone: `internal/config/discoveryrules.go` registers it as `discovery.Rules`, and `internal/discovery/rulesapi.go` holds what the exporter (`internal/config/staticrules.go`) and the allocator (`internal/allocator/observers.go`) call it by. |
 | `internal/decode` | Decoders for every response format, the Prometheus text parser, and charset conversion. The `protobuf` decoder's descriptors are read in `internal/fetch/grpc` (`protobufdecoder.go`), with the `grpc` type's, which registers the decoder with `internal/fetch`. |
 | `internal/transform` | The transforms and metric rules, each transform in a file of its own (`jq.go`, `regex.go`, `xpath.go`, `css.go`, `csv.go`, `prometheus.go`) beside what they share (`transform.go`), the Python worker pool and the worker itself, a Python program (`pythonworker.py`) the binary embeds and runs with `python3 -c`, the states scripts keep between runs (`pythonstate.go`), the checks run on rules and scripts at load, and the metric lint (`lint.go`), the advice on the series a collector makes that `--dry-run` and the debug report give. |
 | `internal/config` | Loading, validating and reloading the configuration, collector and target files, and their JSON Schemas. A file for each concern: reading and loading a document (`load.go`); checking a collector (`config.go`), its metric rules (`rulechecks.go`) and the `otlp` section (`otlpchecks.go`); the `Manager` that holds what is in force and watches the files (`manager.go`), and its reloads (`reload.go`). |
@@ -1379,6 +1380,33 @@ includes it only when its tag is given.
   schema that the binary generates in a build with the type
   (`built: true`), because the committed schemas, the default build's, do
   not have the type.
+
+### The discovery rules
+
+The discovery rules ([Discovery rules](DISCOVERY-RULES.md)) are an opt-in
+feature rather than a request type, built in under the `discovery_rules`
+tag: `internal/config/discoveryrules.go` imports
+`internal/discovery/rules` under that tag alone, which registers itself as
+`discovery.Rules`. Every other build leaves `discovery.Rules` nil, and the
+exporter and the allocator refuse `observers` and a rule, saying which tag
+builds them in.
+
+- `sh tools/request-type-tags.sh '' '' '' discovery_rules`, from the fourth
+  argument, adds the tag, and `make build DISCOVERY_RULES=1` and the
+  Dockerfile's `DISCOVERY_RULES` build argument pass it.
+- The package itself, and its tests, are built in every build, as an
+  opt-in request type's are; the exporter's and the allocator's tests of
+  the rules are in files built under the tag
+  (`internal/config/staticrules_http_test.go`,
+  `internal/allocator/rules_http_test.go`), and those of a build without it
+  in files built without it.
+- `make build-discovery-rules`, `make lint-discovery-rules` and
+  `make test-discovery-rules` vet, build, lint and test the build with the
+  tag, every package, as CI does.
+- The schemas describe the rules' keys only in a build with the tag: the
+  committed ones are the default build's, and the tests that compare them
+  with the generated ones run without the tag
+  (`test/repository/schema_fullbuild_test.go`).
 
 ### The sql request type
 

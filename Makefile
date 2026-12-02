@@ -20,7 +20,7 @@ HELM_VERSION := v4.3.0
 # Kept in step with .github/workflows/govulncheck.yml by a test.
 GOVULNCHECK_VERSION := v1.8.0
 
-.PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas lint-sql-drivers new-request-type
+.PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas lint-sql-drivers new-request-type
 # REQUEST_TYPES builds only the listed request types, comma-separated, for
 # example `make build REQUEST_TYPES=http`. Empty, the default, builds every type
 # but the opt-in ones: smtp, modbus, mqtt, websocket, ftp, imap, pop3, radius, whois, sip, amqp and nats.
@@ -42,12 +42,16 @@ OPT_IN_REQUEST_TYPES ?=
 # type has its three built-in drivers alone, mysql, postgres and sqlserver.
 # See "Building with more drivers" in docs/SQL.md.
 SQL_DRIVERS ?=
+# DISCOVERY_RULES=1 builds the discovery rules in: observers, and the rules
+# that make targets of the endpoints they find (docs/DISCOVERY-RULES.md),
+# which a build leaves out unless asked, as in `make build DISCOVERY_RULES=1`.
+DISCOVERY_RULES ?=
 
 # The exporter's binary, bin/$(APP), built from the main package, and the
 # target allocator's, bin/$(ALLOCATOR), with the same request types: the
 # allocator checks the configuration it serves with the exporter's loader.
 build:
-	tags="$$(sh tools/request-type-tags.sh '$(REQUEST_TYPES)' '$(SQL_DRIVERS)' '$(OPT_IN_REQUEST_TYPES)')" && go build -tags "$$tags" -o bin/$(APP) . && go build -tags "$$tags" -o bin/$(ALLOCATOR) ./cmd/$(ALLOCATOR)
+	tags="$$(sh tools/request-type-tags.sh '$(REQUEST_TYPES)' '$(SQL_DRIVERS)' '$(OPT_IN_REQUEST_TYPES)' '$(if $(DISCOVERY_RULES),discovery_rules)')" && go build -tags "$$tags" -o bin/$(APP) . && go build -tags "$$tags" -o bin/$(ALLOCATOR) ./cmd/$(ALLOCATOR)
 	@sh tools/run-example.sh check-root-binaries $(APP) $(ALLOCATOR)
 
 # EXAMPLE names the shipped example `make run` runs: a directory under
@@ -118,6 +122,23 @@ test-sql-drivers:
 # compile, and the targets say so and stop.
 build-opt-in-types:
 	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$$tags" ./... && go build -tags "$$tags" ./...
+
+# What ci.yml's build step of the discovery rules runs: every package vetted
+# and built with the discovery_rules tag, which no other build compiles the
+# rules' wiring under (docs/DISCOVERY-RULES.md).
+build-discovery-rules:
+	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go vet -tags "$$tags" ./... && go build -tags "$$tags" ./...
+
+# golangci-lint over the build with the discovery rules, as ci.yml's lint
+# step of them runs it.
+lint-discovery-rules: lint-version
+	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && golangci-lint run --build-tags "$$tags"
+
+# Every test of the build with the discovery rules, as ci.yml runs them: the
+# exporter's and the allocator's tests of the rules are of that build alone,
+# and the rest must pass in it too.
+test-discovery-rules:
+	tags="$$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$$tags" ./...
 
 # golangci-lint over the build with every opt-in request type, as ci.yml's
 # opt-in lint step runs it: no other lint run compiles them beside the
@@ -296,7 +317,7 @@ precommit: fmt-check lint gopls-check vet
 # internal/grpctest, are left out: a vulnerability only a test can reach is
 # none of the exporter's. A test keeps the packages equal to the workflow's
 # and the list of what is left out complete.
-VULNCHECK_PACKAGES := . ./cmd/... ./tools/... ./internal/fetch/...
+VULNCHECK_PACKAGES := . ./cmd/... ./tools/... ./internal/fetch/... ./internal/discovery/...
 
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) $(VULNCHECK_PACKAGES)
@@ -688,4 +709,4 @@ helm-test: helm-version
 		fi; \
 	done
 
-ci: fmt-check lint lint-sql-drivers lint-opt-in-types lint-request-types gopls-check test test-scaffold vet build-request-types test-request-types build-sql-drivers test-sql-drivers build-opt-in-types test-opt-in-types helm-test
+ci: fmt-check lint lint-sql-drivers lint-opt-in-types lint-discovery-rules lint-request-types gopls-check test test-scaffold vet build-request-types test-request-types build-sql-drivers test-sql-drivers build-opt-in-types test-opt-in-types build-discovery-rules test-discovery-rules helm-test

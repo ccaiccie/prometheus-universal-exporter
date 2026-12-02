@@ -49,6 +49,15 @@ type debugPage struct {
 	// BasicAuth is whether the exporter asks for web.basic_auth, which the
 	// probe's Copy as says to give.
 	BasicAuth bool
+	// Rules are the names of the static target file's discovery rules, in
+	// a build that has them, which the page explains a match of
+	// (docs/DISCOVERY-RULES.md): Rule and Endpoint as asked, and
+	// Explanation the lines that say what the rule made of the endpoint,
+	// or UnknownRule when the file has no such rule.
+	Rules                 []string
+	Rule, Endpoint        string
+	Explanation           []string
+	UnknownRule, Explains bool
 	// Dangerous is --web.debug.dangerous: the playground runs Python, names
 	// the server's files and probes a target with its own request.
 	Dangerous bool

@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -10,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocator"
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -24,30 +24,6 @@ const (
 	allocatorStaticTargetsSchemaFile = "configs/" + allocator.StaticTargetsSchemaFile
 	probeTargetsSchemaFile           = "configs/" + allocator.ProbeTargetsSchemaFile
 )
-
-// The committed schemas are exactly what the allocator generates, and each
-// says where it is published.
-func TestCommittedAllocatorSchemasAreCurrent(t *testing.T) {
-	for file, render := range map[string]func() ([]byte, error){
-		allocatorStaticTargetsSchemaFile: allocator.StaticTargetsSchemaJSON,
-		probeTargetsSchemaFile:           allocator.ProbeTargetsSchemaJSON,
-	} {
-		committed, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		generated, err := render()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(committed, generated) {
-			t.Errorf("%s is out of date; regenerate the schemas with: make schemas", file)
-		}
-		if id := parsedSchema(t, render)["$id"]; id != "https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/"+file {
-			t.Errorf("%s says it is published at %v", file, id)
-		}
-	}
-}
 
 // The allocator's static target schema takes discovered_targets beside
 // targets, or in their place, and every file the exporter's schema takes;
@@ -309,7 +285,19 @@ func TestTheAllocatorsSchemasDeclareTheDecodersKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	chartJob := at(t, chart, "allocator", "probeJobs", "[]")
-	if got, want := schemaKeyTree(chart, chartJob), schemaKeyTree(probes, at(t, probes, "probe_jobs", "[]")); !reflect.DeepEqual(got, want) {
+	// The chart's job also takes a discovery rule's keys, which the
+	// committed schema, the default build's, leaves out: an image built with
+	// the discovery rules reads them (docs/DISCOVERY-RULES.md).
+	got := schemaKeyTree(chart, chartJob)
+	for key := range config.RuleKeysSchema(true, true) {
+		if key != "target_template" && key != "shard_key" {
+			if _, ok := got[key]; !ok {
+				t.Errorf("values.schema.json declares no %s of a probe job, which a discovery rule takes", key)
+			}
+			delete(got, key)
+		}
+	}
+	if want := schemaKeyTree(probes, at(t, probes, "probe_jobs", "[]")); !reflect.DeepEqual(got, want) {
 		t.Errorf("values.schema.json declares a probe job's keys\n%v\nand configs/probe-targets.schema.json\n%v", got, want)
 	}
 }

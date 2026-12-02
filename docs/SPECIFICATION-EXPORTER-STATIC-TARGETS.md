@@ -390,6 +390,23 @@ then one of the OTLP export. Of the static targets:
 - A summary line MUST give the number of targets, of those failing, and of
   those not yet scraped; the failing targets MUST come first, each part in
   name order.
+- A target that a `discovered_targets` entry or a discovery rule made MUST
+  name it, linked to its section, and the JSON MUST give it as
+  `discovered_by` (`kind` `entry` or `rule`, and `name`); a written target
+  MUST have none. With `discovered_targets` entries or observers, a section
+  MUST list each `dns_sd` source, the entries' by entry and name and then
+  the observers by name: what it feeds (an entry's targets, with how many
+  are in force, or an observer's endpoints, with the rules that read them,
+  `read_by`), the names and record type it looks up, its refresh interval,
+  what its last answer found or that it has not answered, when it last
+  answered and when it is asked next, its asks answered and failed, and its
+  last error while it has not answered since; and then what the targets in
+  force left out, a reason a line, at most 20, the JSON giving them all as
+  `discovery_sources` and `discovery_left_out`. A failing source MUST also
+  be named at the top of the page. With rules, a form MUST ask for a rule
+  and an endpoint's key and explain the match as `?rule=&endpoint=` does,
+  keeping what was chosen and typed through a refresh. What a reload
+  refuses MUST NOT show there. What reads as a credential MUST be masked.
 - Every value MUST be HTML-escaped, and the page MUST be served as the
   other pages are (no caching, the pages' Content-Security-Policy).
 - `?format=json` MUST serve the same rows and summary as JSON, and
@@ -1592,3 +1609,119 @@ generation before it, or none. The timestamp MUST be the last answer to a bundle
 one; `stage` MUST be `heartbeat` (one per address a heartbeat failed for),
 `fetch` or `write`, each from zero. An exporter outside allocator mode MUST
 have none of them.
+
+### 42.14f Discovery rules
+
+The discovery rules MUST be built in only under the `discovery_rules` build
+tag (`sh tools/request-type-tags.sh '' '' '' discovery_rules`,
+`make build DISCOVERY_RULES=1`, the Dockerfile's `DISCOVERY_RULES`). A
+build without it MUST refuse `observers` and a `discovered_targets` entry
+or probe job with any of `observers`, `match`, `when` and
+`from_annotations`, naming the tag; an inline
+`discovered_targets` entry MUST be read as ever.
+
+**Observers.** `observers` MUST be a top-level list of the static target
+file and the probe targets file, each observer with a `name`, unique across
+both files, and exactly one of `kubernetes`, `dns_sd`, `file_sd` and
+`http_sd`, with that source's keys, `max_endpoints` in place of
+`max_targets`. A `kubernetes` observer MUST take `role`: `pod`,
+`endpointslice` (the default), `service` or `node`, and no `port`;
+`address_type` MUST be the `endpointslice` role's alone. An observer that
+no rule names MUST be refused. A `kubernetes` observer MUST list, never
+watch, with `list` on its role's objects alone. An observer that sets no
+`refresh_interval` MUST be asked every 10 seconds, unless
+`--discovery.refresh-interval` sets the default.
+
+**Endpoints.** An endpoint MUST have a `type`, a `key` that stays the same
+while the endpoint does, and its observer, and the fields of its type
+(docs/DISCOVERY-RULES.md#endpoints): a field without a value MUST be absent,
+not empty, and an IPv6 host MUST be in brackets in `address`. A pod's key
+MUST hold its UID. An observer's endpoints MUST be sorted by key, and one
+not ready MUST be left out without `include_not_ready`.
+
+**Rules.** A `discovered_targets` entry or a probe job with any of
+`observers`, `match`, `when` and `from_annotations` MUST be a rule, which
+MUST have `observers` and exactly one of `match`, `when` and
+`from_annotations`.
+`match` MUST map field paths to a value, `~` and an RE2 expression anchored
+to the whole value, a list of these, or a mapping of a map's keys; an
+endpoint without a field MUST NOT match it. `when` MUST be a jq program
+compiled at load, the endpoint matching when its first value is `true`; it
+MUST be refused when it names `now`, `env`, `$ENV`, `input`, `inputs`,
+`$__loc__`, `debug`, `stderr`, `input_filename`, `input_line_number`, a
+function of the clock or a date, or imports a module, and each run MUST be
+bounded in time and in the size of a value. A path or a placeholder that
+reads a field no endpoint of the rule's observers has MUST be refused at
+load, and so MUST a regular expression that does not compile.
+`target_template` (`{{endpoint.address}}` by default), the values of
+`labels` and `params`, and a static target's `request` strings MUST take
+`{{endpoint.<path>}}` and `{{endpoint.<path>:-<default>}}`, filled in one
+pass, and no other key MUST; a filter MUST be refused. An absent field
+without a default MUST make no target (`unfilled`), and a target the checks
+refuse none (`refused`). `labels_from_endpoint` MUST add `namespace`, `pod`,
+`container`, `node` and `service` under the rule's own labels. `exclusive`
+MUST take the endpoints the rule matches from every later rule, the static
+target file's rules in file order before the probe targets file's.
+`max_targets` MUST bound a rule's targets, `--discovery.max-targets` by
+default, the rest skipped (`over_bound`). Each rule MUST be checked at load
+with a sample endpoint of each type its observers find, `192.0.2.1:9100`,
+or `svc.ns.svc:9100` for a service, the target it makes passing the checks
+of a written target.
+
+**Annotations.** `from_annotations: {prefix, collectors}` MUST read pod and
+service endpoints alone: `<prefix>scrape: "true"` and `<prefix>collector`,
+one of `collectors`, MUST be required, and a pod's `<prefix>port` MUST be a
+port it declares; `<prefix>interval`, `<prefix>param.<name>` and an `http`
+collector's `<prefix>path` MAY be given. The target MUST be the endpoint's
+own host and port; annotations MUST NOT set a URL, a host, credentials or
+labels, and any other annotation under the prefix MUST make no target and
+count as the rule's error. The exporter alone MUST refuse it.
+
+**Targets.** A target MUST be named `<rule>_` and its key escaped
+(`discovery.Name`); a name another target has MUST make no target
+(`name_clash`). A changed field MUST keep the name. A new endpoint MUST make
+a target from the observer's answer that has it, and one no longer found or
+matched MUST take it away at once; each change MUST be logged, and MUST NOT
+count as a reload. A failed observer MUST keep its last good answer, and a
+rule's failure on an endpoint MUST affect that endpoint alone. A reload that
+changes only the rules MUST evaluate them again without asking an observer.
+
+**The allocator.** Only the leader MUST ask the observers. Its snapshot MUST
+carry each observer's endpoint documents in key order, of a format version;
+an instance taking a snapshot of another version's format MUST keep what it
+holds, log it once and show it. Every instance MUST evaluate the rules
+itself, so that the same snapshot and files give byte-equal bundles,
+generations and `/v1/sd` answers. `shard_key: endpoint` MUST allocate by the
+endpoint's key without its port, and `weight_template` MUST give a target's
+weight, a value that is no number above 0 falling back to the rule's.
+Shares MUST hold plain static targets, without observers, rule keys or
+placeholders. A probe job rule's targets MUST each carry its own
+`__param_collector` and parameters.
+
+**The exporter.** The exporter MUST take `dns_sd` observers and rules of
+`match` or `when`, refuse the other kinds of observer and
+`from_annotations`, and leave `shard_key` and `weight_template` out.
+
+**Status and metrics.** The allocator's status page and `/v1/status` MUST
+list the rules, each linking its observers, and its observers among the
+sources, each naming the rules that read it (`read_by`) and marking one
+kept over a snapshot of another format, and what the inputs in force left
+out (`left_out`), naming a failing source at the page's top; a rule's view,
+and a probe job rule's, MUST give its status (`rule_status`) and a form
+that explains a match; `?rule=<name>` MUST be a static rule's view as an
+entry's is, and `?rule=<name>&endpoint=<key>` MUST explain one. The
+exporter's status page MUST list its observers, among its sources, and
+rules and explain one the same way, and its debug page MUST offer the explanation. An explanation or a
+rule's error MUST withhold the value of a map key whose name reads as a
+credential, and mask what reads as a credential in any other value.
+`http_exporter_observer_endpoints` MUST count the endpoints by their type. The
+allocator MUST serve `pue_allocator_observer_endpoints{observer,type}`,
+`pue_allocator_observer_refreshes_total{observer,result}`,
+`pue_allocator_observer_last_success_timestamp_seconds{observer}`,
+`pue_allocator_rule_endpoints_matched{rule}`,
+`pue_allocator_rule_targets{rule}`,
+`pue_allocator_rule_endpoints_skipped{rule,reason}` (`unfilled`, `refused`,
+`over_bound`, `name_clash`, `exclusive`) and
+`pue_allocator_rule_errors_total{rule}`, and the exporter the same families
+under `http_exporter_`. The schemas a build with the tag prints MUST
+describe the rules' keys; the committed ones MUST be the default build's.

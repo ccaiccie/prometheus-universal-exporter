@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocator"
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
@@ -218,10 +219,21 @@ func TestChartProbeJobKeysAreTheAllocatorsKeys(t *testing.T) {
 			want = append(want, key)
 		}
 	}
-	slices.Sort(want)
 	if len(want) < 6 {
 		t.Fatalf("read only %v from allocator.ProbeJob; the reader has stopped finding its keys", want)
 	}
+	// And a discovery rule's, of a job with observers, which an image built
+	// with the discovery rules reads (docs/DISCOVERY-RULES.md).
+	var ruleKeys []string
+	for key := range config.RuleKeysSchema(true, true) {
+		if !slices.Contains(want, key) {
+			ruleKeys = append(ruleKeys, key)
+		}
+	}
+	slices.Sort(ruleKeys)
+	jobKeys := slices.Sorted(slices.Values(want))
+	want = append(want, ruleKeys...)
+	slices.Sort(want)
 
 	items, _ := schemaAt(t, "allocator.probeJobs")["items"].(map[string]any)
 	properties, _ := items["properties"].(map[string]any)
@@ -231,20 +243,22 @@ func TestChartProbeJobKeysAreTheAllocatorsKeys(t *testing.T) {
 	if items["additionalProperties"] != false {
 		t.Error("values.schema.json's probe job takes keys of any name, which the allocator refuses")
 	}
+	// Of a job that is no rule, which has no observers.
+	otherwise, _ := items["else"].(map[string]any)
 	var required []string
-	if list, ok := items["required"].([]any); ok {
+	if list, ok := otherwise["required"].([]any); ok {
 		for _, key := range list {
 			required = append(required, key.(string))
 		}
 	}
 	slices.Sort(required)
-	if !slices.Equal(required, []string{"collector", "name"}) {
-		t.Errorf("values.schema.json's probe job requires %v, want collector and name", required)
+	if top, _ := items["required"].([]any); !slices.Equal(required, []string{"collector"}) || len(top) != 1 || top[0] != "name" {
+		t.Errorf("values.schema.json's probe job requires %v and, without observers, %v, want name and collector", top, required)
 	}
 	// And at least one target or one discovery source, either of which the
 	// allocator takes.
 	var either []string
-	alternatives, _ := items["anyOf"].([]any)
+	alternatives, _ := otherwise["anyOf"].([]any)
 	for _, alternative := range alternatives {
 		a, _ := alternative.(map[string]any)
 		list, _ := a["required"].([]any)
@@ -261,13 +275,15 @@ func TestChartProbeJobKeysAreTheAllocatorsKeys(t *testing.T) {
 		t.Errorf("values.schema.json's probe job needs one of %v not empty, want targets or discovery, without which the allocator refuses it", either)
 	}
 
-	match := regexp.MustCompile(`has \$key \(list((?: "[a-z_]+")+)\)`).FindStringSubmatch(readChartFile(t, "templates/_helpers.tpl"))
-	if match == nil {
-		t.Fatal("templates/_helpers.tpl no longer lists the keys a probe job takes")
+	lists := regexp.MustCompile(`has \$key \(list((?: "[a-z_]+")+)\)`).FindAllStringSubmatch(readChartFile(t, "templates/_helpers.tpl"), 2)
+	if len(lists) != 2 {
+		t.Fatal("templates/_helpers.tpl no longer lists the keys a probe job and a probe job rule take")
 	}
-	got := strings.Fields(strings.ReplaceAll(match[1], `"`, ""))
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		t.Errorf("the templates take the probe job keys %v, but the allocator's ProbeJob decodes %v", got, want)
+	for i, keys := range [][]string{jobKeys, ruleKeys} {
+		got := strings.Fields(strings.ReplaceAll(lists[i][1], `"`, ""))
+		slices.Sort(got)
+		if !slices.Equal(got, keys) {
+			t.Errorf("the templates take the keys %v, but the allocator decodes %v", got, keys)
+		}
 	}
 }

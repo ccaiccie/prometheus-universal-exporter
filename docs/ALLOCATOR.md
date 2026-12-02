@@ -389,6 +389,24 @@ discovered target is checked as a written one is; one that is refused, or
 that is listed already, is left out, and what is left out is logged once
 while it stays the same.
 
+### Observers and rules
+
+In a build with the discovery rules, both files may also have `observers`,
+named discovery sources of every kind, and a `kubernetes` one of a `role`:
+pods, EndpointSlices, Services or nodes. A `discovered_targets` entry or a
+probe job that names observers in place of `discovery` is a rule: it
+matches the endpoints its observers find, by their fields (`match`), a jq
+program (`when`) or the pods' and Services' annotations
+(`from_annotations`), and makes a target of each, its fields filled into
+the target, the labels and the parameters. Only the leader asks the
+observers; every instance evaluates the rules itself, so the same snapshot
+and files make the same bundles and service discovery answers on each.
+`shard_key: endpoint` allocates every port of a pod to one replica, and
+`weight_template` reads a target's weight from the endpoint. The shares
+hold plain static targets. The status page lists the rules, and a rule of
+the static target file has a view, `/?rule=<name>`, as an entry has. See
+[Discovery rules](DISCOVERY-RULES.md).
+
 ### Sources
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes` and
@@ -1448,7 +1466,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - its kind;
   - what it feeds, in its kind's colour: *probe targets of the job* and the
     job, or *static targets of the entry* and the `discovered_targets`
-    entry, each linked to its view;
+    entry, each linked to its view; or, of an observer in a build with
+    [discovery rules](DISCOVERY-RULES.md), its endpoints and the rules that
+    read them, each linked to its view;
   - its result, with the error while it fails, and how many of its targets'
     weights fell back on their owner's because their `weight_label` gave
     none;
@@ -1523,7 +1543,8 @@ with its age in seconds beside it. The fields are:
     `imbalance`, `uneven` (the mark above), and `sources`, each with its
     `name`, `type` and `result`;
   - `static`, the static targets by origin, each with `entry` (`""` for
-    those that the file writes), `targets`, `weight`, `members`, `min`,
+    those that the file writes), `rule` (`true` for a discovery rule's),
+    `targets`, `weight`, `members`, `min`,
     `average`, `max`, `imbalance`, `uneven` and `sources`, as a job's;
   - `static_written`, `static_discovered` and `static_sources`,
     `probe_listed`, `probe_discovered` and `probe_sources`: the counts and
@@ -1532,10 +1553,15 @@ with its age in seconds beside it. The fields are:
   `pending`), `error`, `targets`, `refresh_interval_seconds`,
   `last_refresh`, `last_success`, `from` (`own` or `snapshot`), and
   `weight_fallbacks` (its targets whose owner's `weight_label` gave no
-  weight). A follower's `refresh_interval_seconds` for a source that it
-  takes from the leader's snapshot is the leader's, since the leader asks
-  the source, not its own setting, as during a rolling update that changes
-  it.
+  weight), and, of an observer, `read_by`: the rules that read it, each
+  with its `name` and `file` (`static` or `probe`). A follower's
+  `refresh_interval_seconds` for a source that it takes from the leader's
+  snapshot is the leader's, since the leader asks the source, not its own
+  setting, as during a rolling update that changes it;
+- `left_out`: what the targets in force left out of what the sources
+  found, a sentence each, as the log says it once, with what reads as a
+  credential masked. The page lists the first 20 under the discovery
+  sources, and names a failing source in a notice at its top.
 
 With `--web.token-file` a browser asks for a user name and a password on
 the first visit: give any user name, and the token as the password
@@ -1656,7 +1682,9 @@ matches: `generated_at`, `job`, `filter`, `limit` (1000), `partial`,
 first), `shard_key`, `job_weight` and `weight_label`, `labels`, `params`,
 `sources` (as the status's `sources` have them) and `targets` (`total`,
 `matching` and `list`, each with `target`, `member`, `labels` and
-`weight`).
+`weight`), and, of a job that is a [discovery rule](DISCOVERY-RULES.md),
+`rule_status`, the rule as the status's `rules` have it, which the page
+shows with a form that explains what the rule makes of an endpoint.
 
 A job that the probe targets file does not have is answered `404` as JSON,
 while the page and its fragment say so with `200`, with the filter box
@@ -1694,13 +1722,26 @@ Its bar's JSON link is `GET /v1/status?entry=<name>`, the same as JSON:
 (the entry as `spread.static` has it, its `members` the most first),
 `shard_key`, `labels`, `sources` and `targets` (`total`, `matching` and
 `list`, each with `name`, `collector`, `target`, `labels`, `interval`,
-`weight` and `member`).
+`weight` and `member`). A discovery rule's view, `/?rule=<name>`, is the
+same, with `rule` and `rule_status`, the rule as the status's `rules` have
+it, which the page shows with a form that explains what the rule makes of
+an endpoint.
 
 An entry that the static target file does not have is answered `404` as
 JSON, while the page and its fragment say so with `200`, with the filter box
 hidden. `?entry=` without a name is answered `400`. Under
 `--peers.leader-only`, a follower serves no entry's view: the page names the
 leader, and the JSON is `partial`.
+
+A [discovery rule](DISCOVERY-RULES.md) of the static target file has the same
+view, `GET /?rule=<name>` and `GET /v1/status?rule=<name>`, linked from the
+discovery rules table: its targets, its weight and its observers in place of
+the entry's sources, with `"rule": true` in the JSON and no shard key or
+labels, since each target has its own. A probe job rule links its job's
+view, whose sources are its observers and whose collector, of a rule of
+`from_annotations`, is the collectors its annotations may name.
+`GET /v1/status?rule=<name>&endpoint=<key>` explains a match instead
+([Status and explanations](DISCOVERY-RULES.md#status-and-explanations)).
 
 ## Metrics
 
@@ -1733,6 +1774,15 @@ leader, and the JSON is `partial`.
 
 With `--peers.leader-only` a follower serves the families of `--peers`
 alone ([Leader-only metrics](#leader-only-metrics)).
+
+With the [discovery rules](DISCOVERY-RULES.md#metrics), the observers are
+counted by `pue_allocator_observer_endpoints`,
+`pue_allocator_observer_refreshes_total` and
+`pue_allocator_observer_last_success_timestamp_seconds`, by `observer`, in
+place of the discovery sources' families, and each rule by
+`pue_allocator_rule_endpoints_matched`, `pue_allocator_rule_targets`,
+`pue_allocator_rule_endpoints_skipped` and `pue_allocator_rule_errors_total`,
+by `rule`.
 
 With `--peers`, only the leader asks the discovery sources, so only its
 `pue_allocator_discovery_refreshes_total` and

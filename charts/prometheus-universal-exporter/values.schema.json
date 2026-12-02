@@ -792,22 +792,63 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "collector"],
-            "anyOf": [
-              {"required": ["targets"], "properties": {"targets": {"minItems": 1}}},
-              {"required": ["discovery"], "properties": {"discovery": {"minItems": 1}}}
-            ],
+            "required": ["name"],
+            "if": {"anyOf": [{"required": ["observers"]}, {"required": ["match"]}, {"required": ["when"]}, {"required": ["from_annotations"]}]},
+            "then": {
+              "description": "A discovery rule, which an image built with the discovery_rules tag reads: observers, exactly one of match, when and from_annotations, a collector unless from_annotations names it, and neither targets nor discovery. See docs/DISCOVERY-RULES.md.",
+              "required": ["observers"],
+              "oneOf": [{"required": ["match"]}, {"required": ["when"]}, {"required": ["from_annotations"]}],
+              "allOf": [{"if": {"not": {"required": ["from_annotations"]}}, "then": {"required": ["collector"]}}],
+              "properties": {"targets": false, "discovery": false, "weight_label": false}
+            },
+            "else": {
+              "required": ["collector"],
+              "anyOf": [
+                {"required": ["targets"], "properties": {"targets": {"minItems": 1}}},
+                {"required": ["discovery"], "properties": {"discovery": {"minItems": 1}}}
+              ],
+              "properties": {
+                "target_template": {"pattern": "\\{\\{address\\}\\}"},
+                "shard_key": {"enum": ["", "target", "address"]},
+                "labels_from_endpoint": false, "exclusive": false, "max_targets": false, "weight_template": false
+              }
+            },
             "properties": {
+              "observers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "The observers whose endpoints the rule reads, of allocator.observers or of the observers of allocator.staticTargets.data; see docs/DISCOVERY-RULES.md."},
+              "match": {"type": "object", "minProperties": 1, "description": "Field paths of an endpoint and what each must be: a value, ~ and an RE2 expression, a list of these, or a mapping of a map's keys."},
+              "when": {"type": "string", "minLength": 1, "description": "A jq program run on the endpoint's document; the endpoint matches when its first value is true."},
+              "from_annotations": {"type": "object", "additionalProperties": false, "required": ["prefix", "collectors"], "properties": {"prefix": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?/([A-Za-z0-9][A-Za-z0-9._-]*)?$"}, "collectors": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}}, "description": "Make a target of each pod or Service whose annotations under prefix ask for one, with the collector they name of collectors."},
+              "labels_from_endpoint": {"type": "boolean", "description": "Add the labels namespace, pod, container, node and service of the endpoint."},
+              "exclusive": {"type": "boolean", "description": "An endpoint the rule matches is no later rule's."},
+              "max_targets": {"type": "integer", "minimum": 1, "maximum": 2147483647, "description": "How many targets the rule makes at most."},
+              "weight_template": {"type": "string", "description": "A target's weight, filled from the endpoint as target_template is."},
               "name": {"type": "string", "description": "A DNS-1123 label: it names the job's ScrapeConfig and its path on the allocator.", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
               "collector": {"type": "string", "minLength": 1},
               "targets": {"type": "array", "uniqueItems": true, "description": "The probes' targets, at least one unless discovery finds them; the allocator refuses an empty entry and one listed twice.", "items": {"type": "string", "minLength": 1}},
               "discovery": {"type": "array", "description": "Sources whose targets are probed besides targets; see Discovering targets in docs/ALLOCATOR.md.", "items": {"$ref": "#/$defs/allocatorDiscoverySource"}},
-              "target_template": {"type": "string", "pattern": "\\{\\{address\\}\\}", "description": "Makes a target of each discovered address, {{address}} standing for it, such as https://{{address}}/health."},
+              "target_template": {"type": "string", "description": "Makes a target of each discovered address, {{address}} standing for it, such as https://{{address}}/health; of a rule, of each endpoint it matches, {{endpoint.<path>}} standing for its fields."},
               "params": {"type": "object", "description": "Query parameters sent on every probe.", "additionalProperties": {"type": ["string", "number", "boolean"]}},
               "labels": {"type": "object", "description": "Labels on every target of the job.", "additionalProperties": {"type": ["string", "number", "boolean"]}},
-              "shard_key": {"enum": ["", "target", "address"], "description": "What a target is allocated by: its text (target, the default) or the host and port it reaches (address)."},
+              "shard_key": {"enum": ["", "target", "address", "endpoint"], "description": "What a target is allocated by: its text (target, the default), the host and port it reaches (address), or, of a rule, its endpoint's key without its port (endpoint)."},
               "weight": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "The weight of each of the job's targets against the other targets, above 0 and at most 1000 with at most three decimals; 1 when left out. See docs/ALLOCATOR.md#weights-and-capacity."},
               "weight_label": {"type": "string", "pattern": "^$|^[A-Za-z_][A-Za-z0-9_]*$", "description": "With discovery, a label of the sources, such as __meta_pue_weight, whose value is a discovered target's own weight; the job's weight when it gives none."}
+            }
+          }
+        },
+        "observers": {
+          "type": "array",
+          "description": "Observers of the probe targets file, rendered under observers beside probe_jobs, whose endpoints the probe jobs' discovery rules read; an image built with the discovery_rules tag reads them. Each is named, with exactly one of kubernetes, dns_sd, file_sd and http_sd. See docs/DISCOVERY-RULES.md.",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "oneOf": [{"required": ["kubernetes"]}, {"required": ["dns_sd"]}, {"required": ["file_sd"]}, {"required": ["http_sd"]}],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"},
+              "kubernetes": {"type": "object", "properties": {"role": {"enum": ["pod", "endpointslice", "service", "node"]}}},
+              "dns_sd": {"type": "object"},
+              "file_sd": {"type": "object"},
+              "http_sd": {"type": "object"},
+              "max_endpoints": {"type": "integer", "minimum": 0, "maximum": 2147483647}
             }
           }
         },

@@ -2,11 +2,13 @@
 {{- /* What a kubernetes discovery source needs: a ServiceAccount of the
        allocator's own, unless allocator.serviceAccount.name names one, so
        the exporter's keeps no token and no permission, and, with
-       allocator.rbac.create, the right to list EndpointSlices where the
-       sources list them, and no more: the allocator polls with list
-       requests, never getting one slice nor watching. A source without
-       namespaces lists the allocator's own; one with all_namespaces lists
-       the cluster's, which takes a ClusterRole. */ -}}
+       allocator.rbac.create, the right to list what the sources list where
+       they list it, and no more: the allocator polls with list requests,
+       never getting one object nor watching. A source lists EndpointSlices,
+       and a kubernetes observer the objects of its role: pods, EndpointSlices,
+       Services, or nodes, which are of no namespace and take a ClusterRole.
+       A source without namespaces lists the allocator's own; one with
+       all_namespaces lists the cluster's, which takes a ClusterRole. */ -}}
 {{- if include "prometheus-universal-exporter.allocatorUsesKubernetes" . }}
 {{- $name := include "prometheus-universal-exporter.allocatorFullname" . }}
 {{- $account := include "prometheus-universal-exporter.allocatorServiceAccountName" . }}
@@ -27,19 +29,35 @@ metadata:
 automountServiceAccountToken: true
 {{- end }}
 {{- if (.Values.allocator.rbac | default dict).create }}
-{{- $cluster := false }}
+{{- $clusterResources := dict }}
+{{- $resources := dict }}
 {{- $namespaces := list }}
 {{- range $source := (include "prometheus-universal-exporter.allocatorKubernetesSources" . | fromJson).sources }}
-{{- if get $source "all_namespaces" }}
-{{- $cluster = true }}
+{{- $role := get $source "role" | default "endpointslice" | toString }}
+{{- $resource := get (dict "pod" "pods" "endpointslice" "endpointslices" "service" "services" "node" "nodes") $role | default "endpointslices" }}
+{{- if eq $role "node" }}
+{{- $_ := set $clusterResources $resource true }}
+{{- else if get $source "all_namespaces" }}
+{{- $_ := set $clusterResources $resource true }}
 {{- else if get $source "namespaces" }}
+{{- $_ := set $resources $resource true }}
 {{- range $ns := get $source "namespaces" }}{{ $namespaces = append $namespaces (toString $ns) }}{{ end }}
 {{- else }}
+{{- $_ := set $resources $resource true }}
 {{- $namespaces = append $namespaces $namespace }}
 {{- end }}
 {{- end }}
-{{- $rule := dict "apiGroups" (list "discovery.k8s.io") "resources" (list "endpointslices") "verbs" (list "list") }}
-{{- if $cluster }}
+{{- /* A rule of each API group, its resources in order. */}}
+{{- $rulesOf := dict }}
+{{- range $scope := list (dict "name" "cluster" "set" $clusterResources) (dict "name" "namespaced" "set" $resources) }}
+{{- $rules := list }}
+{{- $core := list }}
+{{- range $r := list "nodes" "pods" "services" }}{{ if hasKey $scope.set $r }}{{ $core = append $core $r }}{{ end }}{{ end }}
+{{- if $core }}{{ $rules = append $rules (dict "apiGroups" (list "") "resources" $core "verbs" (list "list")) }}{{ end }}
+{{- if hasKey $scope.set "endpointslices" }}{{ $rules = append $rules (dict "apiGroups" (list "discovery.k8s.io") "resources" (list "endpointslices") "verbs" (list "list")) }}{{ end }}
+{{- $_ := set $rulesOf $scope.name $rules }}
+{{- end }}
+{{- if $clusterResources }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -50,7 +68,7 @@ metadata:
   annotations:
     {{- include "prometheus-universal-exporter.metadataAnnotations" (list .) | nindent 4 }}
 rules:
-  {{- toYaml (list $rule) | nindent 2 }}
+  {{- toYaml (get $rulesOf "cluster") | nindent 2 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -81,7 +99,7 @@ metadata:
   annotations:
     {{- include "prometheus-universal-exporter.metadataAnnotations" (list $) | nindent 4 }}
 rules:
-  {{- toYaml (list $rule) | nindent 2 }}
+  {{- toYaml (get $rulesOf "namespaced") | nindent 2 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

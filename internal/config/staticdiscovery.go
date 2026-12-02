@@ -39,31 +39,39 @@ const DefaultMaxDiscoveredTargets = 10000
 // and a word in logs.
 var discoverySourceName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 
-// SplitDiscoveredTargets takes discovered_targets out of a static target file's
-// text. It returns the text of the rest, which the exporter's loader reads,
-// and the entries, with aliases and merge keys replaced by what they stand
-// for. Text without the key, or that is no mapping, is given back as it is.
-func SplitDiscoveredTargets(raw []byte) ([]byte, *yaml.Node) {
+// SplitDiscoveredTargets takes discovered_targets, and observers, out of a
+// static target file's text. It returns the text of the rest, which the
+// exporter's loader reads, and the entries and the observers, with aliases
+// and merge keys replaced by what they stand for; nil for a key the file
+// does not have. Text that is no mapping is given back as it is.
+func SplitDiscoveredTargets(raw []byte) (rest []byte, entries, observers *yaml.Node) {
 	var doc yaml.Node
 	if yaml.Unmarshal(raw, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return raw, nil
+		return raw, nil, nil
 	}
 	root := doc.Content[0]
+	kept := root.Content[:0:0]
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value != DiscoveredTargetsKey {
-			continue
+		switch root.Content[i].Value {
+		case DiscoveredTargetsKey:
+			entries = ResolvedNode(root.Content[i+1])
+		case ObserversKey:
+			observers = ResolvedNode(root.Content[i+1])
+		default:
+			kept = append(kept, root.Content[i], root.Content[i+1])
 		}
-		entries := ResolvedNode(root.Content[i+1])
-		root.Content = slices.Delete(root.Content, i, i+2)
-		var b bytes.Buffer
-		enc := yaml.NewEncoder(&b)
-		enc.SetIndent(2)
-		if enc.Encode(&doc) != nil || enc.Close() != nil {
-			return raw, nil
-		}
-		return b.Bytes(), entries
 	}
-	return raw, nil
+	if entries == nil && observers == nil {
+		return raw, nil, nil
+	}
+	root.Content = kept
+	var b bytes.Buffer
+	enc := yaml.NewEncoder(&b)
+	enc.SetIndent(2)
+	if enc.Encode(&doc) != nil || enc.Close() != nil {
+		return raw, nil, nil
+	}
+	return b.Bytes(), entries, observers
 }
 
 // discoveredTargetsDocument is the type the values written in a file's
@@ -109,7 +117,7 @@ func fileHead(raw []byte) []*yaml.Node {
 	root := doc.Content[0]
 	var head []*yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if key := root.Content[i]; key.Value != "targets" && key.Value != DiscoveredTargetsKey && !strings.HasPrefix(key.Value, "x-") {
+		if key := root.Content[i]; key.Value != "targets" && key.Value != DiscoveredTargetsKey && key.Value != ObserversKey && !strings.HasPrefix(key.Value, "x-") {
 			head = append(head, ResolvedNode(key), ResolvedNode(root.Content[i+1]))
 		}
 	}
@@ -150,27 +158,17 @@ func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node) ([]model.Discover
 		return nil, fmt.Errorf("%s must be a list of entries, each a static target with discovery", DiscoveredTargetsKey)
 	}
 	var out []model.DiscoveredEntry
-	seen := map[string]bool{}
+	var names []string
 	for i, node := range list.Content {
 		e, err := readDiscoveredEntry(node, head)
 		if err != nil {
 			return nil, fmt.Errorf("%s entry %d: %w", DiscoveredTargetsKey, i, err)
 		}
-		if seen[e.Name] {
-			return nil, fmt.Errorf("%s entry %q is defined twice; give each entry its own name", DiscoveredTargetsKey, e.Name)
-		}
-		seen[e.Name] = true
 		out = append(out, *e)
+		names = append(names, e.Name)
 	}
-	// A target is named <entry>_<address>, so were one entry's name another's
-	// followed by _, the two could name a target alike, and which got the
-	// name would turn on what else discovery found.
-	for _, a := range out {
-		for _, b := range out {
-			if a.Name != b.Name && strings.HasPrefix(b.Name, a.Name+"_") {
-				return nil, fmt.Errorf("%s entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", DiscoveredTargetsKey, b.Name, a.Name)
-			}
-		}
+	if err := discovery.CheckEntryNames(names); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -242,29 +240,40 @@ var (
 // refusing a key a source does not take, each refusal with the line of the
 // file it is on.
 func decodeSources(node *yaml.Node, out *[]model.DiscoverySource) error {
-	if node.Kind == yaml.SequenceNode {
-		for _, source := range node.Content {
-			if source.Kind != yaml.MappingNode {
-				continue
-			}
-			for i := 0; i+1 < len(source.Content); i += 2 {
-				key, value := source.Content[i], source.Content[i+1]
-				if !slices.Contains(discoverySourceKeys, key.Value) {
-					return fmt.Errorf("line %d: a source has no key %s; it has %s", key.Line, key.Value, strings.Join(discoverySourceKeys[:4], ", "))
-				}
-				if key.Value != "dns_sd" || value.Kind != yaml.MappingNode {
-					continue
-				}
-				for j := 0; j+1 < len(value.Content); j += 2 {
-					if k := value.Content[j]; !slices.Contains(dnsSDKeys, k.Value) {
-						return fmt.Errorf("line %d: dns_sd has no key %s; it has %s", k.Line, k.Value, strings.Join(dnsSDKeys, ", "))
-					}
-				}
-			}
-		}
+	if err := checkSourceKeys(node, "a source", discoverySourceKeys, strings.Join(discoverySourceKeys[:4], ", ")); err != nil {
+		return err
 	}
 	if err := node.Decode(out); err != nil {
 		return yamlError(err)
+	}
+	return nil
+}
+
+// checkSourceKeys refuses, at its line, a key of a source of the list node,
+// what such as "a source", that is not one of keys, which listed names, and
+// a key its dns_sd does not take.
+func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string) error {
+	if node.Kind != yaml.SequenceNode {
+		return nil
+	}
+	for _, source := range node.Content {
+		if source.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(source.Content); i += 2 {
+			key, value := source.Content[i], source.Content[i+1]
+			if !slices.Contains(keys, key.Value) {
+				return fmt.Errorf("line %d: %s has no key %s; it has %s", key.Line, what, key.Value, listed)
+			}
+			if key.Value != "dns_sd" || value.Kind != yaml.MappingNode {
+				continue
+			}
+			for j := 0; j+1 < len(value.Content); j += 2 {
+				if k := value.Content[j]; !slices.Contains(dnsSDKeys, k.Value) {
+					return fmt.Errorf("line %d: dns_sd has no key %s; it has %s", k.Line, k.Value, strings.Join(dnsSDKeys, ", "))
+				}
+			}
+		}
 	}
 	return nil
 }

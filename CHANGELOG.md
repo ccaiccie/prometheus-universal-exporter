@@ -30,6 +30,40 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- The landing page sums up the static target file's discovery: its
+  `discovered_targets` entries and sources, its rules and observers, the
+  targets they make and the sources failing. The status page lists each
+  `dns_sd` source, an entry's or an observer, with what it feeds, what it
+  last found, when it is asked next and its last error, names a failing
+  one at the top, lists what discovery left out, and marks each target
+  with the entry or rule that made it (`discovery_sources`,
+  `discovery_left_out` and `discovered_by` in its JSON); a form there
+  explains a rule's match.
+- The allocator's status page names a failing discovery source at its top
+  and lists what discovery left out under the sources (`left_out` in
+  `/v1/status`), as the log says it once.
+- Opt-in [discovery rules](docs/DISCOVERY-RULES.md), in a build with the
+  `discovery_rules` tag (`make build DISCOVERY_RULES=1`, or the image built
+  with `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the
+  pods, ports, Services or nodes of a cluster, the records of DNS names or
+  the targets of `file_sd` and `http_sd`, and a `discovered_targets` entry
+  or a probe job with `observers`, `match`, `when` or `from_annotations` is
+  a rule, which makes a target of each endpoint of its observers it matches
+  by `match`, a jq `when` or the pods' and Services' annotations, its
+  fields filled into the target, labels and parameters.
+  With the target allocator only the leader asks the observers and every
+  instance makes the same targets; `shard_key: endpoint` keeps a pod's
+  ports on one replica, and `weight_template` reads a target's weight. The
+  exporter alone takes `dns_sd` observers. An observer is asked every 10
+  seconds unless it says otherwise. The status pages list the observers and
+  rules, the allocator's with a view of each rule, and explain a match, as
+  the exporter's debug page does, credentials withheld; each has its
+  self-metrics.
+  The published image and a build without the tag refuse them, naming the
+  tag. The chart takes probe job rules and `allocator.observers`, and grants
+  a `kubernetes` observer `list` on its role's objects alone.
+- A discovered target's name keeps `/` readable, as `_2F`, where it was
+  hashed before.
 - The [status page](docs/ENDPOINTS.md#status-page)'s chained collectors say
   what made each one's last trip: a scrape of a static target, named, or a
   probe, with its target. Its *Recent probes* say that debug probes and the

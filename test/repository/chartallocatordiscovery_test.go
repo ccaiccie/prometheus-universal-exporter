@@ -306,3 +306,100 @@ func TestChartSetsThePeersTimings(t *testing.T) {
 		t.Errorf("without discovery the allocator's grace period is %s, want Kubernetes' default", text(grace))
 	}
 }
+
+// A kubernetes observer of the static target document, which an image built
+// with the discovery rules reads, is granted the list of its role's objects
+// alone: pods and services in the namespaces it lists, and nodes, which are
+// of no namespace, cluster-wide.
+func TestChartGrantsTheAllocatorTheRolesItsObserversList(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	const name = "test-prometheus-universal-exporter-allocator"
+	static := valuesFile(t, `allocator:
+  enabled: true
+  staticTargets:
+    data: |
+      interval: 1m
+      observers:
+        - name: pods
+          kubernetes: {role: pod, namespaces: [apps]}
+        - name: services
+          kubernetes: {role: service, namespaces: [apps]}
+        - name: nodes
+          kubernetes: {role: node}
+      discovered_targets:
+        - name: kubelet
+          observers: [nodes]
+          match: {type: node}
+          collector: example
+`)
+	want := []string{"ClusterRole/default-" + name, "ClusterRoleBinding/default-" + name, "Role/apps/" + name, "RoleBinding/apps/" + name, "ServiceAccount/" + name}
+	if got := allocatorRBAC(t, helm, "-f", static); !slices.Equal(got, want) {
+		t.Fatalf("rendered %v, want %v", got, want)
+	}
+	docs := manifests(t, helm, "-f", static)
+	for object, want := range map[string][2][]string{
+		"ClusterRole/default-" + name: {{""}, {"nodes"}},
+		"Role/apps/" + name:           {{""}, {"pods", "services"}},
+	} {
+		var rule *yaml.Node
+		for _, doc := range renderedDocuments(t, helm, "-f", static) {
+			kind := text(path(doc, "kind"))
+			if kind+"/"+text(path(doc, "metadata", "name")) == object || kind+"/"+text(path(doc, "metadata", "namespace"))+"/"+text(path(doc, "metadata", "name")) == object {
+				if len(path(doc, "rules").Content) != 1 {
+					t.Errorf("%s has %d rules", object, len(path(doc, "rules").Content))
+				}
+				rule = path(doc, "rules", "0")
+			}
+		}
+		if rule == nil || !slices.Equal(scalars(path(rule, "apiGroups")), want[0]) || !slices.Equal(scalars(path(rule, "resources")), want[1]) || !slices.Equal(scalars(path(rule, "verbs")), []string{"list"}) {
+			t.Errorf("%s allows %v", object, rule)
+		}
+	}
+	if account := text(path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec", "serviceAccountName")); account != name {
+		t.Errorf("the allocator runs as %s", account)
+	}
+}
+
+// allocator.observers are rendered in the probe targets file beside the
+// probe jobs, whose discovery rules name them, and a kubernetes one is
+// granted its role's objects; observers without probe jobs are refused.
+func TestChartRendersProbeJobRulesAndTheirObservers(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	const name = "test-prometheus-universal-exporter-allocator"
+	values := valuesFile(t, `allocator:
+  enabled: true
+  observers:
+    - name: pods
+      kubernetes: {role: pod, namespaces: [shop]}
+  probeJobs:
+    - name: annotated
+      observers: [pods]
+      from_annotations: {prefix: prometheus.io/, collectors: [example]}
+    - name: health
+      observers: [pods]
+      match: {type: port, port_name: http}
+      collector: example
+      target_template: "http://{{endpoint.address}}/health"
+      shard_key: endpoint
+`)
+	docs := manifests(t, helm, "-f", values)
+	probeTargets := text(path(manifest(t, docs, "ConfigMap/"+name+"-probe-targets"), "data", "probe-targets.yaml"))
+	for _, want := range []string{"observers:", "role: pod", "from_annotations:", "target_template: http://{{endpoint.address}}/health", "shard_key: endpoint"} {
+		if !strings.Contains(probeTargets, want) {
+			t.Errorf("the probe targets file lacks %q:\n%s", want, probeTargets)
+		}
+	}
+	if got, want := allocatorRBAC(t, helm, "-f", values), []string{"Role/shop/" + name, "RoleBinding/shop/" + name, "ServiceAccount/" + name}; !slices.Equal(got, want) {
+		t.Errorf("rendered %v, want %v", got, want)
+	}
+	for values, want := range map[string]string{
+		"allocator:\n  enabled: true\n  observers: [{name: pods, kubernetes: {role: pod}}]\n":                                           "allocator.observers is set without allocator.probeJobs",
+		"allocator:\n  enabled: true\n  probeJobs: [{name: a, observers: [p], match: {type: pod}, collector: example, targets: [x]}]\n": "targets",
+	} {
+		if out, ok := helmTemplate(t, helm, chartDir, "-f", valuesFile(t, values)); ok || !strings.Contains(out, want) {
+			t.Errorf("rendered with %q: %s", values, out)
+		}
+	}
+}

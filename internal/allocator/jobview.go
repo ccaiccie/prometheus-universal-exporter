@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -64,6 +65,9 @@ type JobView struct {
 	// Sources are the job's discovery sources, as the status has them.
 	Sources []SourceStatus `json:"sources"`
 	Targets *JobTargetList `json:"targets"`
+	// RuleStatus is, of a job that is a discovery rule, what it matched,
+	// made and left out at the last expansion.
+	RuleStatus *discovery.RuleStatus `json:"rule_status,omitempty"`
 }
 
 // JobTargetList is a probe job's targets: Total counts them all, Matching
@@ -113,12 +117,13 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 		return view, false
 	}
 	spread, owners, _ := a.jobSpreadLocked(j)
-	collector := model.CollectorByName(a.inputs.Config, j.Collector)
-	if collector == nil {
-		collector = &model.Collector{}
-	}
 	var targets []JobTarget
 	for _, target := range j.Targets {
+		// A rule's target of from_annotations has a collector of its own.
+		collector := model.CollectorByName(a.inputs.Config, j.collectorOfTarget(target))
+		if collector == nil {
+			collector = &model.Collector{}
+		}
 		t := JobTarget{Target: fetch.DisplayTarget(collector, target), Member: owners[target], Weight: float64(j.weightOfTarget(target)) / milli}
 		for name, value := range j.labelsOf[target] {
 			if _, set := j.Labels[name]; !set && (sourceLabels || !isSourceLabel(name)) {
@@ -145,11 +150,16 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	for name, value := range j.Params {
 		view.Params[name] = shownParam(name, value)
 	}
+	// A discovery rule's sources are its observers.
+	var observers []string
+	if view.RuleStatus = a.ruleStatusLocked(job, discovery.FileProbe); view.RuleStatus != nil {
+		observers = view.RuleStatus.Observers
+	}
 	a.mu.Unlock()
 
 	view.Sources = []SourceStatus{}
 	for _, s := range a.sourcesStatus(now) {
-		if s.Kind == "probe" && s.Owner == job {
+		if s.Kind == "probe" && s.Owner == job || s.Kind == observerKind && slices.Contains(observers, s.Owner) {
 			view.Sources = append(view.Sources, s)
 			spread.Sources = append(spread.Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 		}

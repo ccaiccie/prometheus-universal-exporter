@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
@@ -96,7 +97,13 @@ const staticTargetsSchemaID = schemaBaseURL + "static-targets.schema.json"
 func staticTargetsSchema() map[string]any {
 	schema := schemaFor(reflect.TypeOf(model.StaticTargetFile{}), "", staticTargetsSchemaRules())
 	properties := schema["properties"].(map[string]any)
-	properties[DiscoveredTargetsKey] = discoveredTargetsSchema(properties["targets"].(map[string]any)["items"].(map[string]any))
+	target := properties["targets"].(map[string]any)["items"].(map[string]any)
+	entries := discoveredTargetsSchema(target)
+	properties[DiscoveredTargetsKey] = entries
+	if discovery.Rules != nil {
+		entries["items"] = WithRules(entries["items"].(map[string]any), false, false, []string{"discovery"})
+		properties[ObserversKey] = exporterObserversSchema()
+	}
 	// targets, or discovered_targets, or both.
 	delete(properties["targets"].(map[string]any), "minItems")
 	schema["anyOf"] = []any{
@@ -461,7 +468,12 @@ func fieldSchemas(t reflect.Type, path string, rules map[string]map[string]any) 
 	schemas := map[string]any{}
 	for i := range t.NumField() {
 		field := t.Field(i)
-		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		key, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		if inline := field.Type; key == "" && options == "inline" && inline.Kind() == reflect.Struct {
+			// An inline struct's keys are the struct's own.
+			maps.Copy(schemas, fieldSchemas(inline, path, rules))
+			continue
+		}
 		if key == "" || key == "-" || !field.IsExported() {
 			continue
 		}

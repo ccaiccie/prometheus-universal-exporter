@@ -4,6 +4,16 @@
 {{- define "state"}}{{if .ShuttingDown}}<span class="bad">shutting down</span>{{else if and .Live .InList}}<span class="good">in the list</span>{{else if .Live}}joining{{else if .InList}}<span class="bad">silent</span>, leaving{{else}}<span class="muted">gone</span>{{end}}{{if .SameName}}, <span class="bad" title="Two exporters heartbeat under this member name, and each scrapes its share: give each a name of its own with --allocator.member">two exporters under this name</span>{{end}}{{end}}
 {{- define "capacity"}}{{if and .InList (ne .CapacityInList .Capacity)}}<span title="the member list places it by {{weight .CapacityInList}} until its heartbeats' {{weight .Capacity}} has held for the settle time">{{weight .CapacityInList}} <span class="bad">→</span> {{weight .Capacity}}</span>{{else}}{{weight .Capacity}}{{end}}{{end}}
 {{- define "result"}}{{if eq . "ok"}}<span class="good">ok</span>{{else if eq . "failing"}}<span class="bad">failing</span>{{else}}<span class="muted">not answered yet</span>{{end}}{{end}}
+{{- define "ruleLink"}}{{if eq .File "probe"}}<a href="?job={{.Name}}" title="the targets of the probe job {{.Name}}">{{.Name}}</a>{{else}}<a href="?rule={{.Name}}" title="the static targets of the rule {{.Name}}">{{.Name}}</a>{{end}}{{end}}
+{{- define "ruleFacts"}}<tr><th>Matched</th><td>{{.Matched}} endpoint{{if ne .Matched 1}}s{{end}} <span class="muted">at the last evaluation</span></td></tr>
+<tr><th>Skipped</th><td>{{range $reason, $n := .Skipped}}<span class="source">{{$reason}} {{$n}}</span> {{else}}<span class="muted">none</span>{{end}}</td></tr>
+<tr><th>Errors</th><td>{{.Errors}}{{if .LastError}}<br><span class="muted">{{.LastError}}</span>{{end}}</td></tr>{{end}}
+{{- define "explainRule"}}<form class="explain" method="get" action="v1/status">
+<input type="hidden" name="rule" value="{{.}}">
+<label>Explain what the rule makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" autocomplete="off" spellcheck="false"></label>
+<button type="submit">Explain</button>
+</form>
+<p class="note muted">The answer is JSON: whether the rule matches the endpoint, and the target it makes or why none, line by line.</p>{{end}}
 {{- define "topology-edge"}}
 <line class="edge{{with .Class}} {{.}}{{end}}" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
 {{- define "topology-label"}}

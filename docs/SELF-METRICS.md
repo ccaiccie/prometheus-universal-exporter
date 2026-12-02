@@ -256,6 +256,14 @@ on one that has not answered for a while:
 time() - http_exporter_discovery_last_success_timestamp_seconds > 600
 ```
 
+In a build with the [discovery rules](DISCOVERY-RULES.md), the static
+target file's observers and rules have families of their own:
+`http_exporter_observer_endpoints`, `http_exporter_observer_refreshes_total`
+and `http_exporter_observer_last_success_timestamp_seconds`, by `observer`,
+and `http_exporter_rule_endpoints_matched`, `http_exporter_rule_targets`,
+`http_exporter_rule_endpoints_skipped` and `http_exporter_rule_errors_total`,
+by `rule` ([Metrics](DISCOVERY-RULES.md#metrics)).
+
 ## Rate limits per host
 
 | Family | Type | Meaning |

@@ -432,7 +432,16 @@ file takes, `name`, `collector`, `targets`, `params`, `labels`,
 it strictly, and MUST list at least one target or one discovery source; the
 values schema MUST declare exactly those keys, and of each discovery source
 exactly the allocator's (`name`, `labels`, `max_targets` and one of
-`file_sd`, `http_sd`, `kubernetes` and `dns_sd`, each with its own keys).
+`file_sd`, `http_sd`, `kubernetes` and `dns_sd`, each with its own keys). A
+probe job with any of `observers`, `match`, `when` and `from_annotations` is
+a discovery rule (SPECIFICATION-EXPORTER.md § 42.14f), which MUST have
+`observers`: it MUST take the rule's keys too (`observers`, `match`, `when`,
+`from_annotations`, `labels_from_endpoint`, `exclusive`, `max_targets` and
+`weight_template`), MUST have a `collector` unless it has
+`from_annotations`, and MUST NOT have `targets`, `discovery` or
+`weight_label`. `allocator.observers`, empty by default, MUST be rendered
+under `observers` in the probe targets file, before `probe_jobs`, and
+refused while `allocator.probeJobs` is empty.
 
 `allocator.extraVolumes` and `allocator.extraVolumeMounts`, empty by default,
 MUST be passed through unchanged into the allocator's pods, appended after the
@@ -463,9 +472,15 @@ by default, it MUST render, allowing only `list` on
 a Role and a RoleBinding `<fullname>-allocator` in each namespace a source
 lists, in the release's namespace for a source that lists none, and a
 ClusterRole and a ClusterRoleBinding `<namespace>-<fullname>-allocator` for a
-source with `all_namespaces`. Without such a source none of them MUST be
-rendered, and the allocator's pods MUST run as the exporter's ServiceAccount
-with `serviceAccount.automount`.
+source with `all_namespaces`. A `kubernetes` observer of
+`allocator.staticTargets.data`'s `observers` (SPECIFICATION-EXPORTER.md § 42.14f) MUST count as such a
+source, and the Role or ClusterRole MUST allow `list` on the resources of
+its role alone: `pods` or `services` of the core API group, as a Role in the
+namespaces it lists, `endpointslices` as a source, and `nodes` in a
+ClusterRole, whatever namespaces it lists. Each Role and ClusterRole MUST
+list only the resources its observers and sources use. Without such a source
+none of them MUST be rendered, and the allocator's pods MUST run as the
+exporter's ServiceAccount with `serviceAccount.automount`.
 
 `allocator.serviceAccount.name`, empty by default, when set MUST run the
 allocator's pods as the existing account it names, with or without a

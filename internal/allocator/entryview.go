@@ -1,10 +1,12 @@
 package allocator
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -25,6 +27,11 @@ type EntryView struct {
 	// GeneratedAt is when the view was taken, RFC 3339 in UTC.
 	GeneratedAt string `json:"generated_at"`
 	Entry       string `json:"entry"`
+	// Rule says Entry is a discovery rule of the static target file
+	// (observers.go), whose sources are its observers, and RuleStatus is
+	// what it matched, made and left out at the last expansion.
+	Rule       bool                  `json:"rule,omitempty"`
+	RuleStatus *discovery.RuleStatus `json:"rule_status,omitempty"`
 	// Partial says the instance follows under --peers.leader-only and leaves
 	// the members to the leader, at Leader; Spread, Labels, Sources and
 	// Targets are nil.
@@ -94,7 +101,13 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 			}
 		}
 	}
-	if e == nil {
+	var observers []string
+	if e == nil && in != nil && in.rules != nil && in.rules.staticNames[entry] {
+		view.Rule = true
+		if view.RuleStatus = a.ruleStatusLocked(entry, discovery.FileStatic); view.RuleStatus != nil {
+			observers = view.RuleStatus.Observers
+		}
+	} else if e == nil {
 		a.mu.Unlock()
 		return view, false
 	}
@@ -133,21 +146,27 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 		}
 	}
 	view.ShardKey = ShardKeyTarget
-	if e.byAddress {
-		view.ShardKey = ShardKeyAddress
-	}
 	view.Labels = map[string]string{}
-	for name, value := range e.labels {
-		if value != "" {
-			view.Labels[name] = value
+	if e != nil {
+		if e.byAddress {
+			view.ShardKey = ShardKeyAddress
 		}
+		for name, value := range e.labels {
+			if value != "" {
+				view.Labels[name] = value
+			}
+		}
+	} else {
+		// A rule's targets each have their own shard key and labels,
+		// filled from their endpoints.
+		view.ShardKey = ""
 	}
 	a.mu.Unlock()
 
 	view.Sources = []SourceStatus{}
 	spread.Sources = []JobSource{}
 	for _, s := range a.sourcesStatus(now) {
-		if s.Kind == "static" && s.Owner == entry {
+		if s.Kind == "static" && s.Owner == entry || view.Rule && s.Kind == observerKind && slices.Contains(observers, s.Owner) {
 			view.Sources = append(view.Sources, s)
 			spread.Sources = append(spread.Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 		}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -878,6 +879,22 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		if err == nil {
 			err = checkGroups(got.Groups)
 		}
+		var endpoints []discovery.Endpoint
+		current := true
+		if err == nil && s.spec.kind == observerKind {
+			endpoints, current = endpointsOf(found)
+		}
+		if !current {
+			// An instance of another version writes its endpoints in
+			// another format: what this one holds stays, until the two
+			// agree again.
+			if !s.otherVersion {
+				s.otherVersion = true
+				a.logger.Warn("the leader's snapshot holds an observer's endpoints in a format this instance does not read, from an allocator of another version; it keeps the endpoints it holds", append(attrs, "format", endpointLabel)...)
+			}
+			continue
+		}
+		s.otherVersion = false
 		s.refreshed = a.clock.Now()
 		if err != nil {
 			a.sourceFailed(s, fmt.Errorf("the leader's snapshot of it is refused: %w", err))
@@ -894,7 +911,7 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		if s.ok && sameDiscovered(s.found, found) {
 			continue
 		}
-		s.found, s.ok = found, true
+		s.found, s.ok, s.endpoints = found, true, endpoints
 		changed = true
 	}
 	a.dmu.Unlock()

@@ -11,6 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The status of an allocator instance is for people who have no Prometheus
@@ -35,6 +38,13 @@ type Status struct {
 	Members *MembersStatus `json:"members"`
 	Spread  *SpreadStatus  `json:"spread"`
 	Sources []SourceStatus `json:"sources"`
+	// Rules are the discovery rules of the input files, the static target
+	// file's and then the probe targets file's, each with what it made at
+	// the last expansion; none without them (observers.go).
+	Rules []discovery.RuleStatus `json:"rules,omitempty"`
+	// LeftOut is what the inputs in force left out of what the sources
+	// found, a sentence each, with what reads as a credential masked.
+	LeftOut []string `json:"left_out,omitempty"`
 }
 
 // InstanceStatus is the instance answering.
@@ -241,7 +251,9 @@ type SpreadStatus struct {
 // or "" for those the file writes. The rest is as in a JobSpread, with
 // Members counting the targets each member owns.
 type StaticSpread struct {
-	Entry     string      `json:"entry"`
+	Entry string `json:"entry"`
+	// Rule says Entry is a discovery rule, not a discovered_targets entry.
+	Rule      bool        `json:"rule,omitempty"`
 	Targets   int         `json:"targets"`
 	Weight    float64     `json:"weight"`
 	Members   []JobMember `json:"members"`
@@ -408,6 +420,19 @@ type SourceStatus struct {
 	// WeightFallbacks are the targets it found whose owner's weight_label
 	// gave no weight, which take the owner's weight.
 	WeightFallbacks int `json:"weight_fallbacks"`
+	// OtherVersion says the leader's last snapshot held an observer's
+	// endpoints in another version's format, which this instance did not
+	// take: it keeps what it held.
+	OtherVersion bool `json:"other_version,omitempty"`
+	// ReadBy are the rules that read an observer's endpoints, in file
+	// order, each with its file: static or probe.
+	ReadBy []RuleRef `json:"read_by,omitempty"`
+}
+
+// RuleRef names a discovery rule and its file, static or probe.
+type RuleRef struct {
+	Name string `json:"name"`
+	File string `json:"file"`
 }
 
 // Status is the status of the allocator now. An instance that does not lead
@@ -424,6 +449,11 @@ func (a *Allocator) Status() Status {
 	if !s.Partial {
 		s.Members = a.membersStatusLocked(now)
 		s.Spread = a.spreadLocked()
+		if a.inputs != nil {
+			for _, text := range a.inputs.leftOut {
+				s.LeftOut = append(s.LeftOut, fetch.RedactText(text))
+			}
+		}
 		if a.inputs != nil {
 			for _, f := range a.inputs.fallbacks {
 				fallbacks[f.kind+"/"+f.owner+"/"+f.source]++
@@ -443,9 +473,19 @@ func (a *Allocator) Status() Status {
 		}
 	}
 	if !s.Partial {
+		s.Rules = a.rulesStatus()
 		s.Sources = a.sourcesStatus(now)
 		for i := range s.Sources {
-			s.Sources[i].WeightFallbacks = fallbacks[s.Sources[i].Kind+"/"+s.Sources[i].Owner+"/"+s.Sources[i].Name]
+			src := &s.Sources[i]
+			src.WeightFallbacks = fallbacks[src.Kind+"/"+src.Owner+"/"+src.Name]
+			if src.Kind != observerKind {
+				continue
+			}
+			for _, r := range s.Rules {
+				if slices.Contains(r.Observers, src.Owner) {
+					src.ReadBy = append(src.ReadBy, RuleRef{Name: r.Name, File: r.File})
+				}
+			}
 		}
 		sourcesOfJobs(s.Spread, s.Sources)
 	}
@@ -691,7 +731,7 @@ func (a *Allocator) loadsLocked() loads {
 // routed among, the member each target is routed to, "" for none, and the
 // weight routed to each member, in thousandths. Called under a.mu.
 func (a *Allocator) jobSpreadLocked(j *ProbeJob) (JobSpread, map[string]string, map[string]int64) {
-	out := JobSpread{Job: j.Name, Collector: j.Collector, Targets: len(j.Targets), Members: []JobMember{}, Sources: []JobSource{}}
+	out := JobSpread{Job: j.Name, Collector: j.shownCollector(), Targets: len(j.Targets), Members: []JobMember{}, Sources: []JobSource{}}
 	pool := a.routing(j)
 	owners := a.routeJob(j)
 	counts := make(map[string]int, len(pool))
@@ -732,9 +772,16 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 	if sp == nil {
 		return
 	}
+	// A rule's sources are its observers, of the job or the entry it is.
+	feeds := func(kind, owner string, s SourceStatus) bool {
+		if s.Kind == observerKind {
+			return slices.Contains(s.ReadBy, RuleRef{Name: owner, File: kind})
+		}
+		return s.Kind == kind && s.Owner == owner
+	}
 	for i := range sp.Jobs {
 		for _, s := range sources {
-			if s.Kind == "probe" && s.Owner == sp.Jobs[i].Job {
+			if feeds("probe", sp.Jobs[i].Job, s) {
 				sp.Jobs[i].Sources = append(sp.Jobs[i].Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 			}
 		}
@@ -743,7 +790,7 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 	// of each kind of target, for the page's summary.
 	for i := range sp.Static {
 		for _, s := range sources {
-			if s.Kind == "static" && sp.Static[i].Entry != "" && s.Owner == sp.Static[i].Entry {
+			if sp.Static[i].Entry != "" && feeds("static", sp.Static[i].Entry, s) {
 				sp.Static[i].Sources = append(sp.Static[i].Sources, JobSource{Name: s.Name, Type: s.Type, Result: s.Result})
 			}
 		}
@@ -754,9 +801,20 @@ func sourcesOfJobs(sp *SpreadStatus, sources []SourceStatus) {
 		if name == "" {
 			name = "an unnamed " + s.Type
 		}
-		if s.Kind == "probe" {
+		switch s.Kind {
+		case observerKind:
+			// An observer is named in the summary of each kind of target
+			// a rule of it makes.
+			for _, r := range s.ReadBy {
+				if r.File == discovery.FileProbe && !slices.Contains(sp.ProbeSources, name) {
+					sp.ProbeSources = append(sp.ProbeSources, name)
+				} else if r.File != discovery.FileProbe && !slices.Contains(sp.StaticSources, name) {
+					sp.StaticSources = append(sp.StaticSources, name)
+				}
+			}
+		case "probe":
 			sp.ProbeSources = append(sp.ProbeSources, name)
-		} else {
+		default:
 			sp.StaticSources = append(sp.StaticSources, name)
 		}
 	}
@@ -776,6 +834,9 @@ func (a *Allocator) staticSpreadLocked() []StaticSpread {
 	for _, e := range in.entries {
 		order = append(order, e.name)
 	}
+	if in.rules != nil && in.rules.static != nil {
+		order = append(order, in.rules.static.Names()...)
+	}
 	groups := map[string]*StaticSpread{}
 	counts := map[string]map[string]int{}
 	weights := map[string]map[string]int64{}
@@ -786,7 +847,7 @@ func (a *Allocator) staticSpreadLocked() []StaticSpread {
 		}
 		g := groups[origin]
 		if g == nil {
-			g = &StaticSpread{Entry: origin, Members: []JobMember{}, Sources: []JobSource{}}
+			g = &StaticSpread{Entry: origin, Rule: in.rules != nil && in.rules.staticNames[origin], Members: []JobMember{}, Sources: []JobSource{}}
 			groups[origin], counts[origin], weights[origin] = g, map[string]int{}, map[string]int64{}
 		}
 		w := in.staticWeight(i)
@@ -854,6 +915,7 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 		if !s.lastGood.IsZero() {
 			st.LastSuccess = s.lastGood.UTC().Format(time.RFC3339)
 		}
+		st.OtherVersion = s.otherVersion
 		out = append(out, st)
 	}
 	slices.SortFunc(out, func(x, y SourceStatus) int {

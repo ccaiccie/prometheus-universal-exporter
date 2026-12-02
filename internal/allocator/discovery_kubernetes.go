@@ -3,21 +3,16 @@ package allocator
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
-	"net/url"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // serviceAccountDir is where Kubernetes mounts a pod's service account:
@@ -89,78 +84,53 @@ const serviceNameLabel = "kubernetes.io/service-name"
 // most timeout. A listing that falls to smaller pages is logged once at
 // debug level, with the page size it fell to.
 func refreshKubernetes(ctx context.Context, k *KubernetesConfig, mapping map[string]string, limit int, timeout time.Duration, logger *slog.Logger) ([]discovered, error) {
-	// The client's own timeout bounds one request alone; a listing of many
-	// pages could take many times it.
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	server, err := kubeapi.InClusterServer()
-	if err != nil {
-		return nil, fmt.Errorf("%w: the allocator does not run in a Kubernetes pod, so it cannot reach the API server", err)
-	}
-	token, err := readToken(filepath.Join(serviceAccountDir, kubeapi.TokenFile))
-	if err != nil {
-		return nil, fmt.Errorf("the service account token: %w", err)
-	}
-	namespaces := k.Namespaces
-	if !k.AllNamespaces && len(namespaces) == 0 {
-		namespace, err := kubeapi.OwnNamespace(serviceAccountDir)
-		if err != nil {
-			return nil, fmt.Errorf("the allocator's own namespace cannot be read from %s; list kubernetes.namespaces", filepath.Join(serviceAccountDir, kubeapi.NamespaceFile))
-		}
-		namespaces = []string{namespace}
-	}
-	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: model.TLSConfig{CAFile: filepath.Join(serviceAccountDir, kubeapi.CAFile)}}, false, timeout)
-	if err != nil {
-		return nil, fmt.Errorf("the cluster's CA: %w", err)
-	}
-	paths := []string{"/apis/discovery.k8s.io/v1/endpointslices"}
-	if !k.AllNamespaces {
-		paths = paths[:0]
-		for _, ns := range namespaces {
-			paths = append(paths, "/apis/discovery.k8s.io/v1/namespaces/"+url.PathEscape(ns)+"/endpointslices")
-		}
-	}
 	portName, portNumber, _ := k.port()
 	var out []discovered
 	seen := map[string]bool{}
-	for _, path := range paths {
-		pageSize := 0
-		listing := kubeapi.Listing{
-			Client: client, Server: server, Path: path, Token: token, What: "EndpointSlices", LabelSelector: k.LabelSelector, PageSize: kubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
-			Smaller: func(size int) { pageSize = size },
-		}
-		err := listing.List(ctx, func(raw []byte) (string, error) {
-			var list endpointSliceList
-			if err := json.Unmarshal(raw, &list); err != nil {
-				return "", fmt.Errorf("listing EndpointSlices at %s: not an EndpointSliceList: %w", server+path, err)
+	smaller, paths := map[string]int{}, []string(nil)
+	listing := discovery.InClusterListing{
+		ServiceAccountDir: serviceAccountDir,
+		Group:             "/apis/discovery.k8s.io/v1", Resource: "endpointslices", What: "EndpointSlices", Namespaced: true,
+		Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces, LabelSelector: k.LabelSelector,
+		Timeout: timeout, PageSize: kubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
+		Smaller: func(path string, size int) {
+			if _, ok := smaller[path]; !ok {
+				paths = append(paths, path)
 			}
-			for i := range list.Items {
-				if !k.takes(list.Items[i].AddressType) {
+			smaller[path] = size
+		},
+	}
+	// Logged once a path is listed, with the size it fell to.
+	defer func() {
+		for _, path := range paths {
+			logger.Debug("a page of EndpointSlices was larger than a discovery answer may be; the listing asked for smaller pages", "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", smaller[path])
+		}
+	}()
+	err := listing.List(ctx, func(where string, raw []byte) (string, error) {
+		var list endpointSliceList
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return "", fmt.Errorf("listing EndpointSlices at %s: not an EndpointSliceList: %w", where, err)
+		}
+		for i := range list.Items {
+			if !k.takes(list.Items[i].AddressType) {
+				continue
+			}
+			for _, d := range sliceTargets(&list.Items[i], portName, portNumber, k.IncludeNotReady) {
+				if seen[d.Address] {
 					continue
 				}
-				for _, d := range sliceTargets(&list.Items[i], portName, portNumber, k.IncludeNotReady) {
-					if seen[d.Address] {
-						continue
-					}
-					seen[d.Address] = true
-					d.Labels = discovery.MapLabels(d.Labels, mapping)
-					out = append(out, d)
-					if len(out) > limit {
-						return "", fmt.Errorf("the EndpointSlices hold more than the %d targets max_targets allows", limit)
-					}
+				seen[d.Address] = true
+				d.Labels = discovery.MapLabels(d.Labels, mapping)
+				out = append(out, d)
+				if len(out) > limit {
+					return "", fmt.Errorf("the EndpointSlices hold more than the %d targets max_targets allows", limit)
 				}
 			}
-			return list.Metadata.Continue, nil
-		})
-		if pageSize > 0 {
-			logger.Debug("a page of EndpointSlices was larger than a discovery answer may be; the listing asked for smaller pages", "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", pageSize)
 		}
-		if err != nil {
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return nil, fmt.Errorf("listing the EndpointSlices took longer than the timeout, %s: %w", timeout, err)
-			}
-			return nil, err
-		}
+		return list.Metadata.Continue, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Address < out[j].Address })
 	return out, nil

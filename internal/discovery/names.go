@@ -30,12 +30,13 @@ func Name(entry, address string) string {
 }
 
 // EscapeAddress writes an address made of lower-case letters, digits, ., :,
-// -, [ and ] in the characters of a name. It keeps an IPv4 or IPv6 address
-// with its port, and a lower-case host name, readable. A letter or digit is
-// written as itself, . as _, and :, -, [ and ] as _ and their byte in
-// upper-case hex (_3A, _2D, _5B, _5D). So 10.0.0.5:9100 is 10_0_0_5_3A9100.
-// It is injective. Reading left to right, _ followed by a digit and an
-// upper-case letter is one of the four escapes, since an upper-case letter
+// -, [, ] and / in the characters of a name. It keeps an IPv4 or IPv6
+// address with its port, a lower-case host name, and an endpoint's key such
+// as default/web-0/<uid>:9100, readable. A letter or digit is written as
+// itself, . as _, and :, -, [, ] and / as _ and their byte in upper-case hex
+// (_3A, _2D, _5B, _5D, _2F). So 10.0.0.5:9100 is 10_0_0_5_3A9100. It is
+// injective. Reading left to right, _ followed by a digit and an upper-case
+// letter is one of the five escapes, since an upper-case letter
 // appears in nothing else. Any other _ is a dot. So the address is read back
 // whole. Any other address, or one escaped longer than maxEscapedAddress, is
 // not taken.
@@ -47,7 +48,7 @@ func EscapeAddress(address string) (string, bool) {
 			b.WriteByte(c)
 		case c == '.':
 			b.WriteByte('_')
-		case c == ':' || c == '-' || c == '[' || c == ']':
+		case c == ':' || c == '-' || c == '[' || c == ']' || c == '/':
 			_, _ = fmt.Fprintf(&b, "_%02X", c)
 		default:
 			return "", false
@@ -79,4 +80,23 @@ func HashedAddress(address string) string {
 	}, prefix)
 	sum := sha256.Sum256([]byte(address))
 	return readable + "_X" + hex.EncodeToString(sum[:8])
+}
+
+// CheckEntryNames refuses discovered_targets entries and rules, by name,
+// one named twice or one named as another followed by _. A target is named
+// <entry>_<key>, so were one entry's name another's followed by _, the two
+// could name a target alike, and which got the name would turn on what else
+// discovery found.
+func CheckEntryNames(names []string) error {
+	for i, a := range names {
+		for j, b := range names {
+			switch {
+			case i != j && a == b:
+				return fmt.Errorf("discovered_targets entry %q is defined twice; give each entry and rule its own name", a)
+			case i != j && strings.HasPrefix(b, a+"_"):
+				return fmt.Errorf("discovered_targets entry %q begins with entry %q's name and _, so a target of one could be named as a target of the other; rename one", b, a)
+			}
+		}
+	}
+	return nil
 }

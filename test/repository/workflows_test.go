@@ -801,13 +801,13 @@ func TestMakeCIRunsTheGoCommandsOfTheCIWorkflow(t *testing.T) {
 // `make build` compiled every package and kept nothing, while the docs gave
 // it as the way to build the exporter with only some request types. It
 // builds the main package into bin/, under the name the image gives the
-// binary, with the tags of REQUEST_TYPES, SQL_DRIVERS and
-// OPT_IN_REQUEST_TYPES, and the docs that
+// binary, with the tags of REQUEST_TYPES, SQL_DRIVERS,
+// OPT_IN_REQUEST_TYPES and DISCOVERY_RULES, and the docs that
 // give it say where the binary lands. The target allocator, cmd/pue-allocator,
 // is built beside it with the same tags, and the image carries both.
 func TestMakeBuildKeepsTheExportersBinary(t *testing.T) {
 	_, recipes := makefileRules(t)
-	const command = `tags="$(sh tools/request-type-tags.sh '$(REQUEST_TYPES)' '$(SQL_DRIVERS)' '$(OPT_IN_REQUEST_TYPES)')" && go build -tags "$tags" -o bin/$(APP) . && go build -tags "$tags" -o bin/$(ALLOCATOR) ./cmd/$(ALLOCATOR)`
+	const command = `tags="$(sh tools/request-type-tags.sh '$(REQUEST_TYPES)' '$(SQL_DRIVERS)' '$(OPT_IN_REQUEST_TYPES)' '$(if $(DISCOVERY_RULES),discovery_rules)')" && go build -tags "$tags" -o bin/$(APP) . && go build -tags "$tags" -o bin/$(ALLOCATOR) ./cmd/$(ALLOCATOR)`
 	// The first line builds; the second warns of an old binary in the root.
 	if got, _, _ := strings.Cut(recipes["build"], "\n"); strings.TrimSpace(got) != command {
 		t.Errorf("make build runs %q, want %q", got, command)

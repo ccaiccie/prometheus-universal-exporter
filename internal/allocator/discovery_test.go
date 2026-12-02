@@ -248,7 +248,7 @@ func TestASourceThatNeverAnsweredHasNoTargets(t *testing.T) {
 	if a.refreshSource(context.Background(), s) || s.ok || s.failures != 1 {
 		t.Fatalf("ok %v, failures %d", s.ok, s.failures)
 	}
-	if found := a.foundBySource(); len(found) != 0 {
+	if found := a.foundBySource(); len(found.targets) != 0 {
 		t.Errorf("a source that never answered found %v", found)
 	}
 }

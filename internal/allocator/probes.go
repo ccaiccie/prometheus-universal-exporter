@@ -7,10 +7,12 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -25,6 +27,39 @@ type ProbeFile struct {
 	// out.
 	DefaultWeight *float64   `yaml:"default_weight"`
 	Jobs          []ProbeJob `yaml:"probe_jobs"`
+	// observers is the file's observers, and ruleNodes its rule jobs as
+	// written, which the discovery rules read (observers.go).
+	observers *yaml.Node
+	ruleNodes []*yaml.Node
+}
+
+// collectorOf is the collector that probes target, the job's own or, of a
+// discovery rule's target, the one its annotations named.
+func (j *ProbeJob) collectorOfTarget(target string) string {
+	if c := j.collectorOf[target]; c != "" {
+		return c
+	}
+	return j.Collector
+}
+
+// shownCollector is the job's collector as the pages show it: of a rule of
+// from_annotations, which names none, the collectors its annotations may
+// name.
+func (j *ProbeJob) shownCollector() string {
+	if j.Collector == "" && len(j.collectors) > 0 {
+		return strings.Join(j.collectors, " or ")
+	}
+	return j.Collector
+}
+
+// job is the job of the name, nil when there is none.
+func (f *ProbeFile) job(name string) *ProbeJob {
+	for i := range f.Jobs {
+		if f.Jobs[i].Name == name {
+			return &f.Jobs[i]
+		}
+	}
+	return nil
 }
 
 // ProbeJob is one /v1/sd/<name> answer: targets probed with one collector.
@@ -64,6 +99,15 @@ type ProbeJob struct {
 	// weights a discovered target's weight_label gave, by target.
 	weight   int64
 	weightOf map[string]int64
+	// rule says the job is a discovery rule (observers.go), whose targets
+	// its rule makes; collectors are its from_annotations collectors. A
+	// target it makes may have parameters, a collector and a shard key of
+	// its own, by target.
+	rule        bool
+	collectors  []string
+	paramsOf    map[string]map[string]string
+	collectorOf map[string]string
+	shardKeys   map[string]string
 }
 
 // The values of a probe job's shard_key.
@@ -81,9 +125,14 @@ const (
 // name. Everything below the top level is decoded strictly.
 type probeDocument struct {
 	DefaultWeight *float64       `yaml:"default_weight"`
-	Jobs          []ProbeJob     `yaml:"probe_jobs"`
+	Jobs          []yaml.Node    `yaml:"probe_jobs"`
+	Observers     yaml.Node      `yaml:"observers"`
 	Rest          map[string]any `yaml:",inline"`
 }
+
+// ruleJobKeys are the keys of a probe job that makes it a discovery rule,
+// which the rule reads and the job's own decoding leaves out.
+var ruleJobKeys = []string{"observers", "match", "when", "from_annotations", "labels_from_endpoint", "exclusive", "max_targets", "weight_template"}
 
 // parseProbeFile reads a probe targets file's text.
 func parseProbeFile(path string, raw []byte) (*ProbeFile, error) {
@@ -102,10 +151,60 @@ func parseProbeFile(path string, raw []byte) (*ProbeFile, error) {
 	}
 	for _, key := range model.SortedKeys(doc.Rest) {
 		if !strings.HasPrefix(key, "x-") {
-			return nil, fmt.Errorf("probe targets file %s: %q is not allowed; the file holds probe_jobs, and x- keys of its own for YAML anchors", path, key)
+			return nil, fmt.Errorf("probe targets file %s: %q is not allowed; the file holds probe_jobs, observers, and x- keys of its own for YAML anchors", path, key)
 		}
 	}
-	return &ProbeFile{DefaultWeight: doc.DefaultWeight, Jobs: doc.Jobs}, nil
+	f := &ProbeFile{DefaultWeight: doc.DefaultWeight}
+	if doc.Observers.Kind != 0 {
+		f.observers = config.ResolvedNode(&doc.Observers)
+	}
+	for i := range doc.Jobs {
+		node := config.ResolvedNode(&doc.Jobs[i])
+		job, rule, err := readProbeJob(node)
+		if err != nil {
+			return nil, fmt.Errorf("probe targets file %s: probe job %d: %w", path, i, err)
+		}
+		if rule {
+			f.ruleNodes = append(f.ruleNodes, node)
+		}
+		f.Jobs = append(f.Jobs, job)
+	}
+	return f, nil
+}
+
+// readProbeJob decodes a job strictly. A job with a rule's key
+// (discovery.IsRule) is a rule: its
+// rule's keys are left to the rule, and its from_annotations collectors are
+// kept for routing.
+func readProbeJob(node *yaml.Node) (ProbeJob, bool, error) {
+	var job ProbeJob
+	own := node
+	if node.Kind == yaml.MappingNode {
+		own = &yaml.Node{Kind: yaml.MappingNode, Tag: node.Tag, Line: node.Line, Column: node.Column}
+		job.rule = discovery.IsRule(node)
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			key, value := node.Content[i], node.Content[i+1]
+			if key.Value == "from_annotations" {
+				var a struct {
+					Collectors []string `yaml:"collectors"`
+				}
+				_ = value.Decode(&a)
+				job.collectors = a.Collectors
+			}
+			if !slices.Contains(ruleJobKeys, key.Value) {
+				own.Content = append(own.Content, key, value)
+			}
+		}
+		if !job.rule {
+			own = node
+		}
+	}
+	rule, collectors := job.rule, job.collectors
+	if err := decodeStrict(own, &job); err != nil {
+		return job, false, err
+	}
+	job.rule, job.collectors = rule, collectors
+	return job, rule, nil
 }
 
 var (
@@ -143,7 +242,11 @@ func checkProbeFile(f *ProbeFile, c *model.Config, base string, defaultRefresh t
 			return fmt.Errorf("probe job %q is defined twice; give each job its own name", job.Name)
 		}
 		seen[job.Name] = true
-		if err := checkProbeJob(job, c, base, defaultRefresh); err != nil {
+		check := checkProbeJob
+		if job.rule {
+			check = checkRuleJob
+		}
+		if err := check(job, c, base, defaultRefresh); err != nil {
 			return fmt.Errorf("probe job %q: %w", job.Name, err)
 		}
 		job.weight = defaultWeight
@@ -205,33 +308,89 @@ func checkProbeJob(job *ProbeJob, c *model.Config, base string, defaultRefresh t
 			return fmt.Errorf("target %q: %w", target, err)
 		}
 	}
-	query := url.Values{}
-	for _, name := range model.SortedKeys(job.Params) {
-		switch {
-		case !labelName.MatchString(name):
-			return fmt.Errorf("params has %q, which cannot be sent as the label __param_%s; a parameter name is letters, digits and underscores", name, name)
-		case name == "target" || name == "collector":
-			return fmt.Errorf("params has %q, which the allocator sets itself on every probe", name)
-		case name == "debug":
-			return errors.New("params has debug, which turns a probe into a report rather than metrics")
+	if err := checkProbeParams(collector, job.Params); err != nil {
+		return err
+	}
+	for _, name := range model.SortedKeys(job.Labels) {
+		if err := checkProbeLabel(name); err != nil {
+			return err
 		}
-		query.Set(name, job.Params[name])
+	}
+	return nil
+}
+
+// checkProbeParams refuses a parameter a probe of the collector may not be
+// sent, or that the allocator sets itself.
+func checkProbeParams(collector *model.Collector, params map[string]string) error {
+	query := url.Values{}
+	for _, name := range model.SortedKeys(params) {
+		if err := checkParamName(name); err != nil {
+			return err
+		}
+		query.Set(name, params[name])
 	}
 	if _, err := fetch.ParseRequestOverrides(query); err != nil {
 		return fmt.Errorf("params: %w", err)
 	}
-	if err := fetch.CheckOverrideParams(collector, query); err != nil {
-		return err
+	return fetch.CheckOverrideParams(collector, query)
+}
+
+// checkParamName refuses a parameter's name that cannot be sent as a label,
+// or names one the allocator sets itself.
+func checkParamName(name string) error {
+	switch {
+	case !labelName.MatchString(name):
+		return fmt.Errorf("params has %q, which cannot be sent as the label __param_%s; a parameter name is letters, digits and underscores", name, name)
+	case name == "target" || name == "collector":
+		return fmt.Errorf("params has %q, which the allocator sets itself on every probe", name)
+	case name == "debug":
+		return errors.New("params has debug, which turns a probe into a report rather than metrics")
+	}
+	return nil
+}
+
+// checkProbeLabel refuses a label a probe job may not set.
+func checkProbeLabel(name string) error {
+	switch {
+	case !labelName.MatchString(name):
+		return fmt.Errorf("labels has %q, which is not a label name: letters, digits and underscores, not starting with a digit", name)
+	case strings.HasPrefix(name, "__"):
+		return fmt.Errorf("labels has %q; a label starting with __ is Prometheus's own", name)
+	case name == "instance":
+		return errors.New("labels has instance, which the allocator sets to each probe's target")
+	}
+	return nil
+}
+
+// checkRuleJob checks a job that is a discovery rule as far as the job
+// alone goes; the rule checks the targets it makes (observers.go). Its
+// labels and params may hold placeholders, so their names alone are checked
+// here, and its values with each target, filled. They are the targets'
+// then, and the job keeps none of its own.
+func checkRuleJob(job *ProbeJob, c *model.Config, _ string, _ time.Duration) error {
+	switch {
+	case len(job.Targets) > 0 || len(job.Discovery) > 0:
+		return errors.New("a probe job with observers is a discovery rule, whose targets are the ones the rule makes; write targets and discovery in a job of their own")
+	case job.WeightLabel != "":
+		return errors.New("weight_label is set, but a discovery rule's targets take their weight from weight_template")
+	case job.Collector == "" && len(job.collectors) == 0:
+		return errors.New("collector is required: the collector of the configuration that probes the targets the rule makes, unless from_annotations names it")
+	case job.Collector != "" && model.CollectorByName(c, job.Collector) == nil:
+		return fmt.Errorf("collector %q is not a collector of the configuration", job.Collector)
+	}
+	for _, name := range model.SortedKeys(job.Params) {
+		if err := checkParamName(name); err != nil {
+			return err
+		}
 	}
 	for _, name := range model.SortedKeys(job.Labels) {
-		switch {
-		case !labelName.MatchString(name):
-			return fmt.Errorf("labels has %q, which is not a label name: letters, digits and underscores, not starting with a digit", name)
-		case strings.HasPrefix(name, "__"):
-			return fmt.Errorf("labels has %q; a label starting with __ is Prometheus's own", name)
-		case name == "instance":
-			return errors.New("labels has instance, which the allocator sets to each probe's target")
+		if err := checkProbeLabel(name); err != nil {
+			return err
 		}
+	}
+	job.Labels, job.Params, job.TargetTemplate = nil, nil, ""
+	if job.ShardKey == "endpoint" {
+		job.ShardKey = ""
 	}
 	return nil
 }
@@ -241,6 +400,9 @@ func formatWeight(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64)
 
 // shardKeyOf is what the probe of target in job is allocated by.
 func shardKeyOf(job *ProbeJob, target string) string {
+	if key, ok := job.shardKeys[target]; ok {
+		return key
+	}
 	if job.ShardKey == ShardKeyAddress {
 		return addressOf(target)
 	}

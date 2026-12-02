@@ -23,8 +23,10 @@ type sourceState struct {
 	// The rest is guarded by Allocator.dmu. found is the last good answer
 	// and ok says there is one: a source that never answered has no
 	// targets, and one that fails keeps those of its last good answer.
-	found     []discovered
-	ok        bool
+	found []discovered
+	ok    bool
+	// endpoints are an observer's, which found encodes.
+	endpoints []discovery.Endpoint
 	lastErr   string
 	successes uint64
 	failures  uint64
@@ -37,6 +39,9 @@ type sourceState struct {
 	// leaderRefresh is how often the leader asks the source, as its last
 	// snapshot taken said, 0 when it said none.
 	leaderRefresh time.Duration
+	// otherVersion says the leader's last snapshot held the observer's
+	// endpoints in a format of another version, which was not taken.
+	otherVersion bool
 }
 
 // interval is how often what the source holds is renewed. When it came from
@@ -54,6 +59,8 @@ func (s *sourceState) interval() time.Duration {
 func (s *sourceState) fetch(ctx context.Context, logger *slog.Logger) ([]discovered, error) {
 	d := &s.spec.cfg
 	switch {
+	case d.observer:
+		return observe(ctx, d, s.limit, logger)
 	case d.FileSD != nil:
 		groups, err := refreshFileSD(d.FileSD)
 		if err != nil {
@@ -110,7 +117,7 @@ func (a *Allocator) syncSources(in *Inputs) {
 		if old := replaced[spec.identity()]; old != nil {
 			// The failure text is left behind: the new settings' first
 			// failure is logged and counted, even one of the same text.
-			s.found, s.ok = old.found, old.ok
+			s.found, s.ok, s.endpoints = old.found, old.ok, old.endpoints
 			s.successes, s.failures, s.lastGood = old.successes, old.failures, old.lastGood
 			s.refreshed, s.fromSnapshot, s.leaderRefresh = old.refreshed, old.fromSnapshot, old.leaderRefresh
 		}
@@ -230,6 +237,10 @@ func (a *Allocator) takeAnswer(ctx context.Context, s *sourceState, found []disc
 		return false
 	}
 	s.found, s.ok = found, true
+	if s.spec.kind == observerKind {
+		// observe encoded them; they read back.
+		s.endpoints, _ = endpointsOf(found)
+	}
 	return true
 }
 
@@ -267,16 +278,27 @@ func sameDiscovered(a, b []discovered) bool {
 }
 
 // foundBySource is what every source that has answered found, by key.
-func (a *Allocator) foundBySource() map[string][]discovered {
+func (a *Allocator) foundBySource() sourcesFound {
 	a.dmu.Lock()
 	defer a.dmu.Unlock()
-	out := make(map[string][]discovered, len(a.sources))
+	out := sourcesFound{targets: make(map[string][]discovered, len(a.sources)), endpoints: map[string][]discovery.Endpoint{}}
 	for key, s := range a.sources {
 		if s.ok {
-			out[key] = s.found
+			out.targets[key] = s.found
+			if s.spec.kind == observerKind {
+				out.endpoints[key] = s.endpoints
+			}
 		}
 	}
 	return out
+}
+
+// sourcesFound is what the sources found, by source key: each one's
+// targets, and an observer's endpoints, which its targets encode, decoded
+// once as they were taken.
+type sourcesFound struct {
+	targets   map[string][]discovered
+	endpoints map[string][]discovery.Endpoint
 }
 
 // applyDiscoveryLocked puts in force the input files in force with what
@@ -319,6 +341,12 @@ func (a *Allocator) putInForce(base *Inputs, discovered bool, leader *peerSnapsh
 	defer a.mu.Unlock()
 	for key, n := range counts {
 		a.fallbacksTotal[key] += n
+	}
+	if in.outcomes != nil {
+		for _, r := range in.outcomes.rules {
+			a.ruleErrors[r.Name] += r.Errors
+		}
+		a.logRuleChanges(a.inputs, in)
 	}
 	same := a.inputs != nil && a.inputs.digest == in.digest
 	if same && leader == nil {

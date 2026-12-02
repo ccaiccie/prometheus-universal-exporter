@@ -24,6 +24,12 @@ type StaticTargetFile struct {
 	// targets, as their sources last found them (config/staticdiscovery.go).
 	Discovered []DiscoveredEntry `yaml:"-"`
 	Written    int               `yaml:"-"`
+	// Observers and Rules are the file's discovery rules, in a build that
+	// has them (config/staticrules.go): its dns_sd observers, and its
+	// discovered_targets entries that name them, which make the targets
+	// after the entries'. Rules is the config package's own.
+	Observers []DiscoverySource `yaml:"-"`
+	Rules     any               `yaml:"-"`
 }
 
 // DefaultStaticTargetConcurrency is how many static targets are scraped at

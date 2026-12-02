@@ -21,6 +21,19 @@
 <h2>Static targets</h2>
 <p>{{.StaticTargets}} static target{{if ne .StaticTargets 1}}s{{end}}, scraped by the exporter on their own intervals and served at <a href="{{.StaticTargetsHref}}">{{.StaticTargetsPath}}</a>{{if .StaticTargetsViaOTLP}}; {{.StaticTargetsViaOTLP}} also exported over OTLP{{end}}. <a href="{{.StatusHref}}">See how each one's last scrape went</a>.</p>
 {{- end}}
+{{- with .Discovery}}
+
+<h2>Discovery</h2>
+<p>
+{{- if .Entries}}{{.Entries}} <code>discovered_targets</code> entr{{if eq .Entries 1}}y asks{{else}}ies ask{{end}} {{.Sources}} <code>dns_sd</code> source{{if ne .Sources 1}}s{{end}}{{end}}
+{{- if and .Entries .Rules}}, and {{end}}
+{{- if .Rules}}{{.Rules}} discovery rule{{if eq .Rules 1}} reads{{else}}s read{{end}} the endpoints of {{.Observers}} observer{{if ne .Observers 1}}s{{end}}{{end}}
+{{- if .Rules}}{{if .Entries}}; together they make{{else}}, which make{{end}}{{else}}, which make{{end}} {{.Targets}} of the static targets.
+{{- if .Failing}} <span class="bad">Failing: {{range $i, $n := .Failing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}.</span>{{end}}
+{{- if .Waiting}} {{.Waiting}} not answered yet.{{end}}
+{{- if .LeftOut}} Some of what was found was left out ({{.LeftOut}} reason{{if ne .LeftOut 1}}s{{end}}, listed on the status page).{{end}}
+{{- if .Entries}} <a href="{{$.StatusHref}}#discovery">See each source</a>{{if .Rules}} and <a href="{{$.StatusHref}}#rules">each rule</a>{{end}}.{{else}} <a href="{{$.StatusHref}}#rules">See each rule</a>.{{end}}</p>
+{{- end}}
 
 <h2>Configuration</h2>
 {{- if .Reloaded}}

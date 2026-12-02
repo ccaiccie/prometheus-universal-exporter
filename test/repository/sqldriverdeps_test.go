@@ -151,12 +151,13 @@ func TestCILintsTheBuildWithEveryOptInSQLDriver(t *testing.T) {
 
 // The tests that compare the committed configuration and collector file
 // schemas with the ones the code generates run in the build make schemas
-// generates them in, without the opt-in request types and with the sql
-// type's default drivers alone: a build with an opt-in type or driver
-// generates a schema that names it, as its loader takes it, which the
-// agreement tests hold it to (builtSchema). So the constraint of their file
-// leaves out the tag of every opt-in type and driver of the tree, and one
-// added to the tree is left out there too.
+// generates them in, without the opt-in request types, with the sql type's
+// default drivers alone, and without the discovery rules: a build with an
+// opt-in type, driver or the rules generates a schema that names it, as its
+// loader takes it, which the agreement tests hold it to (builtSchema). So
+// the constraint of their file leaves out the tag of every opt-in type and
+// driver of the tree, one added to the tree is left out there too, and so
+// is discovery_rules.
 func TestTheCommittedSchemaComparisonsRunInTheDefaultBuild(t *testing.T) {
 	terms := []string{"//go:build !select_request_types"}
 	for _, name := range optInRequestTypes(t) {
@@ -165,6 +166,7 @@ func TestTheCommittedSchemaComparisonsRunInTheDefaultBuild(t *testing.T) {
 	for _, driver := range slices.Sorted(maps.Keys(sqlOptInModules)) {
 		terms = append(terms, "!sql_driver_"+driver)
 	}
+	terms = append(terms, "!discovery_rules")
 	want := strings.Join(terms, " && ")
 	if first, _, _ := strings.Cut(read(t, "test/repository/schema_fullbuild_test.go"), "\n"); first != want {
 		t.Errorf("test/repository/schema_fullbuild_test.go is built under %q, want %q", first, want)
