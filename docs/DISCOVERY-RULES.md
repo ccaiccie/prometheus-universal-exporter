@@ -115,7 +115,9 @@ so its endpoints and the targets made of them are new.
 A rule is a `discovered_targets` entry, or a probe job, with any of
 `observers`, `match`, `when` and `from_annotations`. It has `observers`: the
 observers whose endpoints it reads, in the order it reads them; and exactly
-one of `match`, `when` and `from_annotations`.
+one of `match`, `when` and `from_annotations`. A rule is known by its name,
+in its metrics and its explanation, so a probe job rule may not be named as
+a rule of the static target file.
 
 `match` maps field paths to what each must be: a value; `~` and an RE2
 expression the whole value must match; or a list of these, any of which will

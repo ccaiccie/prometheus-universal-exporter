@@ -68,6 +68,9 @@ func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 			"What the rule <strong>node</strong> makes of the endpoint <code>a.test:1</code>",
 			"none of the rule&#39;s observers has an endpoint of the key", `<option selected>node</option>`, `value="a.test:1"`)
 	}
+	// The form sends the page's other parameters again, its auto-refresh
+	// kept.
+	requireContains(t, getPage(t, server, "/static-targets/status?refresh=30s&rule=node&endpoint=a.test:1"), `<input type="hidden" name="refresh" value="30s">`)
 	requireContains(t, getPage(t, server, "/static-targets/status?rule=nope&endpoint=a.test:1"),
 		`<p class="bad" id="explanation">The static target file has no discovery rule <strong>nope</strong>.</p>`)
 	server.SetDebug(DebugFull)

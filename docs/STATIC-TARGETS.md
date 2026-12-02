@@ -956,7 +956,8 @@ observer, `type` `dns_sd`, `result` `ok`, `failing` or `pending`, `error`,
 `read_by`), with `names`, `record_type`, `successes`, `failures` and
 `next_ask`. A failing source is also named at the top of the page. With discovery rules, a table of the rules follows, each linking its
 observers, and a form under it explains what a rule makes of an endpoint,
-in place (`?rule=<name>&endpoint=<key>`, which a refresh keeps), and with
+in place (`?rule=<name>&endpoint=<key>`, which a refresh keeps, the
+page's other settings, such as its auto-refresh, kept too), and with
 `&format=json` as JSON. The static targets section has a row per target,
 with:
 

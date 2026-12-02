@@ -1645,7 +1645,8 @@ not ready MUST be left out without `include_not_ready`.
 **Rules.** A `discovered_targets` entry or a probe job with any of
 `observers`, `match`, `when` and `from_annotations` MUST be a rule, which
 MUST have `observers` and exactly one of `match`, `when` and
-`from_annotations`.
+`from_annotations`. A probe job rule named as a static target file's rule
+MUST be refused.
 `match` MUST map field paths to a value, `~` and an RE2 expression anchored
 to the whole value, a list of these, or a mapping of a map's keys; an
 endpoint without a field MUST NOT match it. `when` MUST be a jq program

@@ -10,6 +10,9 @@
 <tr><th>Errors</th><td>{{.Errors}}{{if .LastError}}<br><span class="muted">{{.LastError}}</span>{{end}}</td></tr>{{end}}
 {{- define "explainRule"}}<form class="explain" method="get" action="#explanation">
 <input type="hidden" name="{{.Param}}" value="{{.Rule}}">
+{{- range .Keeps}}
+<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{- end}}
 <label>Explain what the rule makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" value="{{.Endpoint}}" autocomplete="off" spellcheck="false"></label>
 <button type="submit">Explain</button>
 </form>

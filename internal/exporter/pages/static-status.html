@@ -348,6 +348,9 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </table>
 </div>
 <form class="explain" method="get" action="#explanation">
+{{- range .ExplainKeeps}}
+<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{- end}}
 <label>Explain what the rule <select name="rule">{{range .Rules}}<option{{if eq .Name $.ExplainRule}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
 <label>makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" value="{{.ExplainEndpoint}}" autocomplete="off" spellcheck="false"></label>
 <button type="submit">Explain</button>

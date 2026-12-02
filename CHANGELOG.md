@@ -119,6 +119,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- The allocator's status page says a failing discovery source keeps its
+  last answer whenever it has one, an answer that found nothing too, where
+  it said so only of one that found targets.
 - The [kubernetes](docs/KUBERNETES.md) page's example of each container's
   ephemeral storage request loads: its `items` program is quoted, where its
   `{namespace: ...}` written bare made the file invalid YAML.

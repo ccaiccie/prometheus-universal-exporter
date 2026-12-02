@@ -1743,7 +1743,8 @@ labels, since each target has its own. A probe job rule links its job's
 view, whose sources are its observers and whose collector, of a rule of
 `from_annotations`, is the collectors its annotations may name.
 A rule's view explains a match in place, `/?rule=<name>&endpoint=<key>`
-or `/?job=<name>&endpoint=<key>`, and
+or `/?job=<name>&endpoint=<key>`, its form keeping the view's filter, source
+labels and auto-refresh, and
 `GET /v1/status?rule=<name>&endpoint=<key>` as JSON
 ([Status and explanations](DISCOVERY-RULES.md#status-and-explanations)).
 

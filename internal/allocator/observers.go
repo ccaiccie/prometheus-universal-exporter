@@ -255,6 +255,13 @@ func (in *Inputs) readInputRules(staticObservers, probeObservers *yaml.Node, sta
 		if err != nil {
 			return fmt.Errorf("probe targets file %s: %w", p.ProbeTargets, err)
 		}
+		// A rule is known by its name alone, in its metrics, its errors
+		// and its explanation, so two files' rules may not share one.
+		for _, name := range r.probe.Names() {
+			if r.staticNames[name] {
+				return fmt.Errorf("probe targets file %s: probe job %q is a discovery rule named as a rule of the static target file; give each rule its own name", p.ProbeTargets, name)
+			}
+		}
 	}
 	var used []string
 	for _, set := range []discovery.RuleSet{r.static, r.probe} {
@@ -552,16 +559,18 @@ func (a *Allocator) ExplainRule(rule, key string) (RuleExplanation, bool) {
 	if base == nil || base.rules == nil {
 		return RuleExplanation{}, false
 	}
-	found := a.foundBySource()
-	lines, ok := base.explainRule(found, rule, key)
+	// What the last expansion checked, by text, which only an expansion
+	// under reloadMu changes, so the explanation checks only what is new.
+	lines, ok := base.explainRule(a.foundBySource(), a.checked, rule, key)
 	return RuleExplanation{Rule: rule, Endpoint: key, Lines: lines}, ok
 }
 
 // explainRule is what expanding the inputs makes of the endpoint of the key
-// by the rule, line by line, as expandRules evaluates it.
-func (in *Inputs) explainRule(found sourcesFound, rule, key string) ([]string, bool) {
+// by the rule, line by line, as expandRules evaluates it, checked holding
+// the targets checked before, as expand takes them.
+func (in *Inputs) explainRule(found sourcesFound, checked map[string]checkedTarget, rule, key string) ([]string, bool) {
 	trace := &discovery.Trace{Rule: rule, Key: key}
-	in.expandTraced(found, map[string]checkedTarget{}, trace)
+	in.expandTraced(found, checked, trace)
 	return trace.Lines, trace.Known
 }
 

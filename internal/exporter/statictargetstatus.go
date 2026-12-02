@@ -346,6 +346,9 @@ type staticStatusPage struct {
 	ExplainRule, ExplainEndpoint string           `json:"-"`
 	Explanation                  *ruleExplanation `json:"-"`
 	UnknownRule                  bool             `json:"-"`
+	// ExplainKeeps are the page's other parameters, such as refresh, which
+	// its explanation form sends again, so that asking keeps them.
+	ExplainKeeps []pagekit.Param `json:"-"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page
@@ -691,6 +694,7 @@ func (s *Server) staticTargetsStatusHandler(w http.ResponseWriter, r *http.Reque
 	cfg, file := s.manager.InForce()
 	targets := staticTargetsOf(file)
 	page := s.staticStatusPageFor(cfg, targets, time.Now())
+	page.ExplainKeeps = pagekit.OtherParams(query, "rule", "endpoint", "format")
 	if rule, endpoint := query.Get("rule"), query.Get("endpoint"); rule != "" {
 		// The page explains the match under its form, which keeps them.
 		page.ExplainRule, page.ExplainEndpoint = rule, endpoint

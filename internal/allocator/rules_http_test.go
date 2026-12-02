@@ -5,6 +5,7 @@ package allocator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -268,13 +269,15 @@ func TestARuleOnlyReloadAsksNoObserver(t *testing.T) {
 }
 
 // The inputs are checked at load: a rule naming no observer of the files,
-// an observer no rule names, one defined in both files, and a rule whose
-// target the configuration refuses.
+// an observer no rule names, one defined in both files, a probe job rule
+// named as a static rule, and a rule whose target the configuration
+// refuses.
 func TestRulesAreCheckedAtLoad(t *testing.T) {
 	for _, c := range []struct{ static, probes, want string }{
 		{strings.Replace(ruleStatic, "observers: [cmdb]", "observers: [other]", 1), "", `names "other", which is no observer`},
 		{strings.Replace(ruleStatic, "  - name: cmdb\n", "  - name: unused\n    dns_sd: {names: [a.example], type: A, port: 1}\n  - name: cmdb\n", 1), "", `observer "unused" is named by no rule`},
 		{ruleStatic, "observers:\n  - name: cmdb\n    file_sd: {files: [x.json]}\n" + ruleProbes, `observer "cmdb" is defined twice`},
+		{ruleStatic, strings.Replace(ruleProbes, "  - name: websites\n", "  - name: node\n", 1), `probe job "node" is a discovery rule named as a rule of the static target file`},
 		{strings.Replace(ruleStatic, "collector: demo", "collector: nope", 1), "", "nope"},
 		{strings.Replace(ruleStatic, "shard_key: endpoint", "shard_key: pod", 1), "", "shard_key"},
 		{strings.Replace(ruleStatic, "      files: [nodes.yaml]\n", "      files: [nodes.yaml]\n    max_targets: 3\n", 1), "", "max_targets"},
@@ -429,6 +432,15 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 			t.Errorf("?%s does not explain the match in place:\n%s", query, view)
 		}
 	}
+	// The form sends the view's other parameters again, not its own.
+	if view := page(t, a, "rule=node&filter=a&meta=1&refresh=10s&endpoint=x:1"); !strings.Contains(view, `<form class="explain" method="get" action="#explanation">
+<input type="hidden" name="rule" value="node">
+<input type="hidden" name="filter" value="a">
+<input type="hidden" name="meta" value="1">
+<input type="hidden" name="refresh" value="10s">
+<label>`) {
+		t.Errorf("the explanation form does not keep the view's parameters:\n%s", view)
+	}
 	if view := page(t, a, "rule=node&endpoint=a.example:9100"); !strings.Contains(view, "makes the target "+discovery.Name("node", "a.example:9100")) {
 		t.Errorf("the explanation lacks the target made:\n%s", view)
 	}
@@ -495,5 +507,27 @@ func TestAnObserverIsAskedEveryTenSeconds(t *testing.T) {
 	own := writeInputs(t, testConfig, strings.Replace(ruleStatic, "      files: [nodes.yaml]\n", "      files: [nodes.yaml]\n      refresh_interval: 5m\n", 1), "")
 	if got := interval(own); got != 5*time.Minute {
 		t.Errorf("with its own, asked every %s", got)
+	}
+}
+
+// An explanation takes the targets the last expansion checked as it found
+// them, as an expansion does, rather than checking every target again.
+func TestAnExplanationTakesTheChecksMadeBefore(t *testing.T) {
+	p := writeInputs(t, testConfig, ruleStatic, ruleProbes)
+	testutil.WriteIn(t, filepath.Dir(p.StaticTargets), "nodes.yaml", ruleNodes)
+	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
+	a.refreshDiscovery(context.Background())
+	a.reloadMu.Lock()
+	if len(a.checked) == 0 {
+		a.reloadMu.Unlock()
+		t.Fatal("the expansion checked nothing")
+	}
+	for text := range a.checked {
+		a.checked[text] = checkedTarget{err: errors.New("as checked before")}
+	}
+	a.reloadMu.Unlock()
+	explained, ok := a.ExplainRule("node", "a.example:9100")
+	if !ok || !strings.Contains(strings.Join(explained.Lines, "\n"), "as checked before") {
+		t.Errorf("the explanation checked the target again: %v", explained.Lines)
 	}
 }
