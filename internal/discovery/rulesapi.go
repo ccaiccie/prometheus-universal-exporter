@@ -249,9 +249,10 @@ type KubernetesQuery struct {
 	// ServiceAccountDir holds the pod's token, the cluster's CA and its
 	// namespace.
 	ServiceAccountDir string
-	// PageSize is how many objects a page asks for, MaxPageBytes how large
-	// a page may be, and Smaller is told when a page was asked for again
-	// with fewer.
+	// PageSize is how many objects a page asks for at first, MaxPageBytes
+	// how large a page may be, and Smaller is told, once a path is listed,
+	// that a page of it was too large and the page size the listing fell
+	// to (InClusterListing.Smaller).
 	PageSize, MaxPageBytes int
 	Smaller                func(path string, size int)
 }

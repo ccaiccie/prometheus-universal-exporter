@@ -35,8 +35,10 @@ type InClusterListing struct {
 	// Timeout bounds the whole listing, every page of every namespace.
 	Timeout time.Duration
 	// PageSize is how many objects a page asks for at first, MaxPageBytes
-	// how large a page may be, and Smaller is told when a page of the path
-	// was asked for again with fewer.
+	// how large a page may be, and Smaller is told, once a path is listed,
+	// that a page of it was too large and the page size the listing fell
+	// to: once a path, however many times the page was halved, so that a
+	// listing of large objects is logged once at each refresh.
 	PageSize     int
 	MaxPageBytes int64
 	Smaller      func(path string, size int)
@@ -77,16 +79,16 @@ func (l InClusterListing) List(ctx context.Context, page func(where string, raw 
 		return fmt.Errorf("the cluster's CA: %w", err)
 	}
 	for _, path := range paths {
+		smaller := 0
 		listing := kubeapi.Listing{
 			Client: client, Server: server, Path: path, Token: token, What: l.What, LabelSelector: l.LabelSelector,
 			PageSize: l.PageSize, MaxPageBytes: l.MaxPageBytes,
-			Smaller: func(size int) {
-				if l.Smaller != nil {
-					l.Smaller(path, size)
-				}
-			},
+			Smaller: func(size int) { smaller = size },
 		}
 		err := listing.List(ctx, func(raw []byte) (string, error) { return page(server+path, raw) })
+		if smaller > 0 && l.Smaller != nil {
+			l.Smaller(path, smaller)
+		}
 		if err != nil {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				return fmt.Errorf("listing the %s took longer than the timeout, %s: %w", l.What, l.Timeout, err)
