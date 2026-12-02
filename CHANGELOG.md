@@ -39,6 +39,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   with the entry or rule that made it (`discovery_sources`,
   `discovery_left_out` and `discovered_by` in its JSON); a form there
   explains a rule's match.
+- The allocator's status page names a failing discovery source at its top
+  and lists what discovery left out under the sources (`left_out` in
+  `/v1/status`), as the log says it once.
 - Opt-in [discovery rules](docs/DISCOVERY-RULES.md), in a build with the
   `discovery_rules` tag (`make build DISCOVERY_RULES=1`, or the image built
   with `--build-arg DISCOVERY_RULES=1`): `observers` find endpoints, the

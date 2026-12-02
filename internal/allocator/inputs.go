@@ -90,6 +90,9 @@ type Inputs struct {
 	rules         *inputRules
 	outcomes      *ruleOutcomes
 	defaultWeight int64
+	// leftOut is what the expansion that made these inputs left out of what
+	// the sources found, a sentence each.
+	leftOut []string
 }
 
 // ErrChanged says the input files changed while they were being read. What

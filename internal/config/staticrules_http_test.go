@@ -181,7 +181,7 @@ func TestTheRulesLeftOutIsListed(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-done })
 	testutil.WaitFor(t, "the rule to leave one endpoint out", func() bool {
 		_, left := p.manager.DiscoveryStatus()
-		return len(left) == 1 && strings.Contains(left[0], `rule "node": 1 endpoints matched made no target (over_bound)`)
+		return len(left) == 1 && strings.Contains(left[0], `rule "node": 1 endpoint it matched made no target (over_bound)`)
 	})
 	origins := TargetOrigins(p.manager.StaticTargetFile())
 	if o := origins["node_node_2Da_test_3A9100"]; o.Kind != OriginRule || o.Name != "node" || len(origins) != 1 {

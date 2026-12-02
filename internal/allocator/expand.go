@@ -302,6 +302,7 @@ func (in *Inputs) expandTraced(found sourcesFound, checked map[string]checkedTar
 		in.expandStatic(out, found, checked, now, &skipped)
 	}
 	in.expandRules(out, found, checked, now, &skipped, trace)
+	out.leftOut = skipped
 	return out, skipped, now
 }
 

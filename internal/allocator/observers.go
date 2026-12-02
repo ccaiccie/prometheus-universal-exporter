@@ -428,11 +428,11 @@ func noteSkipped(ev *discovery.Evaluation, what string, skipped *[]string) {
 	for _, r := range ev.Rules {
 		for _, reason := range discovery.SkipReasons {
 			if n := r.Skipped[reason]; n > 0 && reason != discovery.SkipExclusive {
-				*skipped = append(*skipped, fmt.Sprintf("%s %q: %d endpoints it matched made no target (%s)", what, r.Name, n, reason))
+				*skipped = append(*skipped, fmt.Sprintf("%s %q: %s it matched made no target (%s)", what, r.Name, discovery.Endpoints(n), reason))
 			}
 		}
 		if r.Errors > 0 {
-			*skipped = append(*skipped, fmt.Sprintf("%s %q failed on %d endpoints, last %s", what, r.Name, r.Errors, r.LastError))
+			*skipped = append(*skipped, fmt.Sprintf("%s %q failed on %s, last %s", what, r.Name, discovery.Endpoints(r.Errors), r.LastError))
 		}
 	}
 }
@@ -504,6 +504,21 @@ func cloneIndex(m map[string]int) map[string]int {
 		out[k] = v
 	}
 	return out
+}
+
+// ruleStatusLocked is the status of the rule of the name and file, nil
+// when the last expansion has no such rule. Called under mu.
+func (a *Allocator) ruleStatusLocked(name, file string) *discovery.RuleStatus {
+	if a.inputs == nil || a.inputs.outcomes == nil {
+		return nil
+	}
+	for _, r := range a.inputs.outcomes.rules {
+		if r.Name == name && r.File == file {
+			st := discovery.StatusOf(r, a.ruleErrors[r.Name])
+			return &st
+		}
+	}
+	return nil
 }
 
 // rulesStatus are the rules of the inputs in force.

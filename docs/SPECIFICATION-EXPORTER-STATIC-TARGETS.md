@@ -1705,7 +1705,10 @@ placeholders. A probe job rule's targets MUST each carry its own
 **Status and metrics.** The allocator's status page and `/v1/status` MUST
 list the rules, each linking its observers, and its observers among the
 sources, each naming the rules that read it (`read_by`) and marking one
-kept over a snapshot of another format; `?rule=<name>` MUST be a static rule's view as an
+kept over a snapshot of another format, and what the inputs in force left
+out (`left_out`), naming a failing source at the page's top; a rule's view,
+and a probe job rule's, MUST give its status (`rule_status`) and a form
+that explains a match; `?rule=<name>` MUST be a static rule's view as an
 entry's is, and `?rule=<name>&endpoint=<key>` MUST explain one. The
 exporter's status page MUST list its observers, among its sources, and
 rules and explain one the same way, and its debug page MUST offer the explanation. An explanation or a

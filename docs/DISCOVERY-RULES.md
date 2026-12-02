@@ -322,8 +322,11 @@ a follower kept over a snapshot of another format says so. Each rule links
 its observers among the sources. A rule of the static target
 file links its view, `/?rule=<name>` (`/v1/status?rule=<name>` as JSON): its
 targets, the member that owns each, how they spread, and its observers, as an
-entry's view shows an entry's ([A discovered_targets entry's targets](ALLOCATOR.md#a-discovered_targets-entrys-targets));
-a probe job rule links its job's view. `GET /v1/status?rule=<name>&endpoint=<key>`
+entry's view shows an entry's ([A discovered_targets entry's targets](ALLOCATOR.md#a-discovered_targets-entrys-targets)),
+and what it matched, skipped and failed on (`rule_status`), with a form
+that explains a match; a probe job rule links its job's view, which shows
+the same of it. What the rules and the sources left out is listed under
+the discovery sources (`left_out`). `GET /v1/status?rule=<name>&endpoint=<key>`
 says, line by line, whether the rule matches the endpoint and what it makes
 of it, or why not.
 

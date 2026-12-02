@@ -254,8 +254,16 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       const text = await response.text();
       if (inFlight !== mine) return;
+      // A rule's explanation form keeps what was typed, and focus.
+      const form = content.querySelector("form.explain");
+      const kept = form && {endpoint: form.elements.endpoint.value, focused: form.contains(document.activeElement)};
       arrangeJobs(() => keepDiagram(() => {
         content.innerHTML = text;
+        const now = content.querySelector("form.explain");
+        if (kept && now) {
+          now.elements.endpoint.value = kept.endpoint;
+          if (kept.focused) now.elements.endpoint.focus();
+        }
         refreshedAt = Date.now();
         asOf();
         filterRows();

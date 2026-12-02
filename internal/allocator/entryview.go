@@ -28,8 +28,10 @@ type EntryView struct {
 	GeneratedAt string `json:"generated_at"`
 	Entry       string `json:"entry"`
 	// Rule says Entry is a discovery rule of the static target file
-	// (observers.go), whose sources are its observers.
-	Rule bool `json:"rule,omitempty"`
+	// (observers.go), whose sources are its observers, and RuleStatus is
+	// what it matched, made and left out at the last expansion.
+	Rule       bool                  `json:"rule,omitempty"`
+	RuleStatus *discovery.RuleStatus `json:"rule_status,omitempty"`
 	// Partial says the instance follows under --peers.leader-only and leaves
 	// the members to the leader, at Leader; Spread, Labels, Sources and
 	// Targets are nil.
@@ -102,12 +104,8 @@ func (a *Allocator) EntryView(entry, filter string) (view EntryView, known bool)
 	var observers []string
 	if e == nil && in != nil && in.rules != nil && in.rules.staticNames[entry] {
 		view.Rule = true
-		if in.outcomes != nil {
-			for _, r := range in.outcomes.rules {
-				if r.Name == entry && r.File == discovery.FileStatic {
-					observers = r.Observers
-				}
-			}
+		if view.RuleStatus = a.ruleStatusLocked(entry, discovery.FileStatic); view.RuleStatus != nil {
+			observers = view.RuleStatus.Observers
 		}
 	} else if e == nil {
 		a.mu.Unlock()

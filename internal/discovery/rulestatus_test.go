@@ -27,3 +27,9 @@ func TestStatusOfAndRuleFamilies(t *testing.T) {
 		t.Errorf("rule_endpoints_skipped %+v", s)
 	}
 }
+
+func TestEndpointsCountsInWords(t *testing.T) {
+	if got := Endpoints(1) + ", " + Endpoints(0) + ", " + Endpoints(uint64(3)); got != "1 endpoint, 0 endpoints, 3 endpoints" {
+		t.Errorf("got %q", got)
+	}
+}

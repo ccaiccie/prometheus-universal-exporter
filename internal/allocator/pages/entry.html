@@ -1,7 +1,7 @@
 {{define "content"}}
 <p class="meta" id="as-of">As of <time datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time>.</p>
 {{- if .Partial}}
-<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members and the static targets are on the leader's page, this entry's at <code>/?entry=…</code> there.</p>
+<p class="notice">This instance {{if .Leader}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members and the static targets are on the leader's page, this {{if .Rule}}rule's at <code>/?rule=…</code>{{else}}entry's at <code>/?entry=…</code>{{end}} there.</p>
 {{- else if not .Known}}
 <p class="notice" id="unknown-entry">The static target file has no <code>discovered_targets</code> {{if .Rule}}rule{{else}}entry{{end}} <strong>{{.Entry}}</strong>: it was renamed or taken out, or the allocator has no static target file.</p>
 {{- else}}
@@ -16,11 +16,17 @@
 <tr><th>Labels</th><td>{{template "labels" .Labels}}</td></tr>
 {{- end}}
 <tr><th>{{if .Rule}}Observers{{else}}Discovery{{end}}</th><td>{{range .Sources}}<span class="source"><strong>{{.Name}}</strong> <span class="muted">{{.Type}}</span> {{template "result" .Result}}, refreshed every {{interval .RefreshIntervalSeconds}}</span><br>{{if eq .Result "failing"}}<span class="muted">{{.Error}}</span><br>{{end}}{{else}}<span class="muted">none</span>{{end}}</td></tr>
+{{- with .RuleStatus}}
+{{template "ruleFacts" .}}
+{{- end}}
 </table>
+{{- if .Rule}}
+{{template "explainRule" .Entry}}
+{{- end}}
 
 <h2>Members <span class="count">{{len $sp.Members}}</span></h2>
 {{- if $sp.Members}}
-<p>The entry's targets are spread over {{len $sp.Members}} member{{if ne (len $sp.Members) 1}}s{{end}}: {{$sp.Min}} to {{$sp.Max}} owned by each, {{average $sp.Average}} on average, the most {{if $sp.Uneven}}<span class="bad" title="the most is further above the average than hashing puts a member's targets by chance">{{imbalance $sp.Imbalance}}</span>{{else}}{{imbalance $sp.Imbalance}}{{end}} the average.</p>
+<p>The {{if .Rule}}rule{{else}}entry{{end}}'s targets are spread over {{len $sp.Members}} member{{if ne (len $sp.Members) 1}}s{{end}}: {{$sp.Min}} to {{$sp.Max}} owned by each, {{average $sp.Average}} on average, the most {{if $sp.Uneven}}<span class="bad" title="the most is further above the average than hashing puts a member's targets by chance">{{imbalance $sp.Imbalance}}</span>{{else}}{{imbalance $sp.Imbalance}}{{end}} the average.</p>
 <div class="scroll">
 <table class="spread job-members">
 <thead><tr><th>Member</th><th class="num">Targets</th><th class="num">Weight</th><th>Share</th></tr></thead>
@@ -37,7 +43,7 @@
 </tbody>
 </table>
 </div>
-<p class="legend"><span><b class="seg-static"></b>static targets of the entry, owned</span><span><b class="avg"></b>average per member</span><span>Bars run to the most of a member.</span></p>
+<p class="legend"><span><b class="seg-static"></b>static targets of the {{if .Rule}}rule{{else}}entry{{end}}, owned</span><span><b class="avg"></b>average per member</span><span>Bars run to the most of a member.</span></p>
 {{- else}}
 <p class="muted">No member owns static targets yet: the member list has not formed.</p>
 {{- end}}

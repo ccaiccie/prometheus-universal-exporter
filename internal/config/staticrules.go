@@ -253,11 +253,11 @@ func expandRules(f, out *model.StaticTargetFile, found map[string][]discovery.Ta
 		}
 		for _, reason := range discovery.SkipReasons {
 			if n := r.Skipped[reason]; n > 0 {
-				skipped = append(skipped, fmt.Sprintf("rule %q: %d endpoints matched made no target (%s)", r.Name, n, reason))
+				skipped = append(skipped, fmt.Sprintf("rule %q: %s it matched made no target (%s)", r.Name, discovery.Endpoints(n), reason))
 			}
 		}
 		if r.Errors > 0 {
-			skipped = append(skipped, fmt.Sprintf("rule %q failed on %d endpoints, last %s", r.Name, r.Errors, r.LastError))
+			skipped = append(skipped, fmt.Sprintf("rule %q failed on %s, last %s", r.Name, discovery.Endpoints(r.Errors), r.LastError))
 		}
 	}
 	return &ruleEvaluation{evaluation: ev, endpoints: endpoints}, skipped

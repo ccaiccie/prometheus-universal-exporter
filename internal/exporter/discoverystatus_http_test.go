@@ -59,7 +59,8 @@ discovered_targets:
 	t.Cleanup(func() { cancel(); <-done })
 	testutil.WaitFor(t, "node to answer and gone to fail", func() bool {
 		sources, _ := manager.DiscoveryStatus()
-		return len(sources) == 2 && sources[0].LastError != "" && sources[1].Answered
+		// And the file with what node found is in force.
+		return len(sources) == 2 && sources[0].LastError != "" && sources[1].Answered && len(config.TargetOrigins(manager.StaticTargetFile())) == 2
 	})
 
 	page := statusJSON(t, server, "/static-targets/status")

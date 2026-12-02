@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The status of an allocator instance is for people who have no Prometheus
@@ -41,6 +42,9 @@ type Status struct {
 	// file's and then the probe targets file's, each with what it made at
 	// the last expansion; none without them (observers.go).
 	Rules []discovery.RuleStatus `json:"rules,omitempty"`
+	// LeftOut is what the inputs in force left out of what the sources
+	// found, a sentence each, with what reads as a credential masked.
+	LeftOut []string `json:"left_out,omitempty"`
 }
 
 // InstanceStatus is the instance answering.
@@ -247,7 +251,9 @@ type SpreadStatus struct {
 // or "" for those the file writes. The rest is as in a JobSpread, with
 // Members counting the targets each member owns.
 type StaticSpread struct {
-	Entry     string      `json:"entry"`
+	Entry string `json:"entry"`
+	// Rule says Entry is a discovery rule, not a discovered_targets entry.
+	Rule      bool        `json:"rule,omitempty"`
 	Targets   int         `json:"targets"`
 	Weight    float64     `json:"weight"`
 	Members   []JobMember `json:"members"`
@@ -443,6 +449,11 @@ func (a *Allocator) Status() Status {
 	if !s.Partial {
 		s.Members = a.membersStatusLocked(now)
 		s.Spread = a.spreadLocked()
+		if a.inputs != nil {
+			for _, text := range a.inputs.leftOut {
+				s.LeftOut = append(s.LeftOut, fetch.RedactText(text))
+			}
+		}
 		if a.inputs != nil {
 			for _, f := range a.inputs.fallbacks {
 				fallbacks[f.kind+"/"+f.owner+"/"+f.source]++
@@ -836,7 +847,7 @@ func (a *Allocator) staticSpreadLocked() []StaticSpread {
 		}
 		g := groups[origin]
 		if g == nil {
-			g = &StaticSpread{Entry: origin, Members: []JobMember{}, Sources: []JobSource{}}
+			g = &StaticSpread{Entry: origin, Rule: in.rules != nil && in.rules.staticNames[origin], Members: []JobMember{}, Sources: []JobSource{}}
 			groups[origin], counts[origin], weights[origin] = g, map[string]int{}, map[string]int64{}
 		}
 		w := in.staticWeight(i)

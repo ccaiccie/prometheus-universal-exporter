@@ -3,6 +3,10 @@
 {{- if .Partial}}{{with .Peers}}
 <p class="notice">This instance {{if eq .Role "follower"}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members, the spread of the targets and the discovery sources are on the leader's page, and in the leader's metrics. Below are this instance and its peers.</p>
 {{- end}}{{end}}
+{{- $failing := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{end}}{{end}}
+{{- if $failing}}
+<p class="notice" id="sources-failing"><span class="bad">Discovery is failing:</span> {{$i := 0}}{{range .Sources}}{{if eq .Result "failing"}}{{if $i}}, {{end}}{{$i = 1}}<strong>{{if .Name}}{{.Name}}{{else}}an unnamed {{.Type}}{{end}}</strong>{{end}}{{end}}. A failing source keeps what it last found. See the <a href="#sources">discovery sources</a>.</p>
+{{- end}}
 
 <h2>This instance</h2>
 <table class="facts">
@@ -168,7 +172,7 @@
 <tbody>
 {{- range .Static}}
 <tr{{if .Entry}} id="static-entry-{{.Entry}}"{{end}}>
-<td class="id">{{if .Entry}}<a href="?entry={{.Entry}}" title="the static targets of the discovered_targets entry {{.Entry}}"><strong>{{.Entry}}</strong></a><br><span class="muted kind">discovered_targets entry</span>{{else}}<strong>written</strong><br><span class="muted kind">in the static target file</span>{{end}}</td>
+<td class="id">{{if .Rule}}<a href="?rule={{.Entry}}" title="the static targets of the discovery rule {{.Entry}}"><strong>{{.Entry}}</strong></a><br><span class="muted kind">discovery rule</span>{{else if .Entry}}<a href="?entry={{.Entry}}" title="the static targets of the discovered_targets entry {{.Entry}}"><strong>{{.Entry}}</strong></a><br><span class="muted kind">discovered_targets entry</span>{{else}}<strong>written</strong><br><span class="muted kind">in the static target file</span>{{end}}</td>
 <td class="num">{{.Targets}}</td>
 <td class="num">{{weight .Weight}}</td>
 <td class="num">{{len .Members}}</td>
@@ -225,7 +229,7 @@
 {{- end}}{{end}}
 {{- if .Members}}
 
-<h2>Discovery sources</h2>
+<h2 id="sources">Discovery sources</h2>
 {{- if .Sources}}
 <div class="scroll">
 <table class="sources">
@@ -247,6 +251,14 @@
 </div>
 {{- else}}
 <p class="muted">No discovery sources: the input files list every target.</p>
+{{- end}}
+{{- if .LeftOut}}
+<p id="left-out">Left out of the targets in force, {{len .LeftOut}}{{if gt (len .LeftOut) 20}}, the first 20 listed; <code>{{"/v1/status"}}</code> has them all{{end}}:</p>
+<ul class="left-out">
+{{- range $i, $text := .LeftOut}}{{if lt $i 20}}
+<li><span class="muted">{{$text}}</span></li>
+{{- end}}{{end}}
+</ul>
 {{- end}}
 {{- if .Rules}}
 

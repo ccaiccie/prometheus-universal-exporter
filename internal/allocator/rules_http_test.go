@@ -402,7 +402,7 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 	a, _ := settledAllocator(t, mustLoad(t, p), "r1")
 	a.refreshDiscovery(context.Background())
 	home := page(t, a, "")
-	for _, want := range []string{`<h2 id="rules">Discovery rules</h2>`, `<a href="?rule=node"`, `<a href="?job=websites"`, `<tr id="observer-cmdb">`, `of the observer, read by</span> <a href="?rule=node"`, `<a href="?job=websites" title="the targets of the probe job websites">websites</a></td>`, `<a href="#observer-cmdb"`, "unfilled 1"} {
+	for _, want := range []string{`<h2 id="rules">Discovery rules</h2>`, `<a href="?rule=node"`, `<a href="?job=websites"`, `<tr id="observer-cmdb">`, `of the observer, read by</span> <a href="?rule=node"`, `<a href="?job=websites" title="the targets of the probe job websites">websites</a></td>`, `<a href="#observer-cmdb"`, "unfilled 1", `<a href="?rule=node" title="the static targets of the discovery rule node"><strong>node</strong></a><br><span class="muted kind">discovery rule</span>`, `probe job &#34;websites&#34;: 1 endpoint it matched made no target (unfilled)`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the page lacks %q", want)
 		}
@@ -413,10 +413,20 @@ func TestTheStatusPageShowsTheRules(t *testing.T) {
 		}
 	}
 	view := page(t, a, "rule=node")
-	for _, want := range []string{"<h1>Rule", "<strong>cmdb</strong>", discovery.Name("node", "a.example:9100")} {
+	for _, want := range []string{"<h1>Rule", "<strong>cmdb</strong>", discovery.Name("node", "a.example:9100"),
+		"<tr><th>Matched</th>", "The rule's targets are spread over", `<form class="explain" method="get" action="v1/status">`, `<input type="hidden" name="rule" value="node">`} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the rule's view lacks %q", want)
 		}
+	}
+	if job := page(t, a, "job=websites"); !strings.Contains(job, "<tr><th>Skipped</th>") || !strings.Contains(job, `<input type="hidden" name="rule" value="websites">`) {
+		t.Errorf("the probe job rule's view lacks its counts or its explanation form:\n%s", job)
+	}
+	if v, _ := a.EntryView("node", ""); v.RuleStatus == nil || v.RuleStatus.Name != "node" || v.RuleStatus.File != "static" {
+		t.Errorf("the rule's view has the status %+v", v.RuleStatus)
+	}
+	if v, _ := a.JobView("websites", "", false); v.RuleStatus == nil || v.RuleStatus.File != "probe" {
+		t.Errorf("the probe job rule's view has the status %+v", v.RuleStatus)
 	}
 	if unknown := page(t, a, "rule=websites"); !strings.Contains(unknown, `id="unknown-entry"`) {
 		t.Error("a probe job is shown as a rule of the static target file")

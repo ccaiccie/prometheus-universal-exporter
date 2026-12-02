@@ -1,5 +1,7 @@
 package discovery
 
+import "fmt"
+
 // RuleStatus is a discovery rule as a status page shows it: its file, its
 // observers, the endpoints it matched and the targets it made at its last
 // evaluation, those it matched and made none of by reason, and its failures
@@ -63,4 +65,12 @@ func RuleFamilies(rules []*RuleOutcome, errors map[string]uint64) []MetricFamily
 		errs.Samples = append(errs.Samples, MetricSample{rule, float64(errors[r.Name])})
 	}
 	return []MetricFamily{matched, targets, skipped, errs}
+}
+
+// Endpoints is n endpoints, as a sentence says it: 1 endpoint, 2 endpoints.
+func Endpoints[N int | uint64](n N) string {
+	if n == 1 {
+		return "1 endpoint"
+	}
+	return fmt.Sprintf("%d endpoints", n)
 }

@@ -1543,7 +1543,8 @@ with its age in seconds beside it. The fields are:
     `imbalance`, `uneven` (the mark above), and `sources`, each with its
     `name`, `type` and `result`;
   - `static`, the static targets by origin, each with `entry` (`""` for
-    those that the file writes), `targets`, `weight`, `members`, `min`,
+    those that the file writes), `rule` (`true` for a discovery rule's),
+    `targets`, `weight`, `members`, `min`,
     `average`, `max`, `imbalance`, `uneven` and `sources`, as a job's;
   - `static_written`, `static_discovered` and `static_sources`,
     `probe_listed`, `probe_discovered` and `probe_sources`: the counts and
@@ -1553,10 +1554,14 @@ with its age in seconds beside it. The fields are:
   `last_refresh`, `last_success`, `from` (`own` or `snapshot`), and
   `weight_fallbacks` (its targets whose owner's `weight_label` gave no
   weight), and, of an observer, `read_by`: the rules that read it, each
-  with its `name` and `file` (`static` or `probe`). A follower's `refresh_interval_seconds` for a source that it
-  takes from the leader's snapshot is the leader's, since the leader asks
-  the source, not its own setting, as during a rolling update that changes
-  it.
+  with its `name` and `file` (`static` or `probe`). A follower's
+  `refresh_interval_seconds` for a source that it takes from the leader's
+  snapshot is the leader's, since the leader asks the source, not its own
+  setting, as during a rolling update that changes it;
+- `left_out`: what the targets in force left out of what the sources
+  found, a sentence each, as the log says it once, with what reads as a
+  credential masked. The page lists the first 20 under the discovery
+  sources, and names a failing source in a notice at its top.
 
 With `--web.token-file` a browser asks for a user name and a password on
 the first visit: give any user name, and the token as the password
@@ -1677,7 +1682,9 @@ matches: `generated_at`, `job`, `filter`, `limit` (1000), `partial`,
 first), `shard_key`, `job_weight` and `weight_label`, `labels`, `params`,
 `sources` (as the status's `sources` have them) and `targets` (`total`,
 `matching` and `list`, each with `target`, `member`, `labels` and
-`weight`).
+`weight`), and, of a job that is a [discovery rule](DISCOVERY-RULES.md),
+`rule_status`, the rule as the status's `rules` have it, which the page
+shows with a form that explains what the rule makes of an endpoint.
 
 A job that the probe targets file does not have is answered `404` as JSON,
 while the page and its fragment say so with `200`, with the filter box
@@ -1715,7 +1722,10 @@ Its bar's JSON link is `GET /v1/status?entry=<name>`, the same as JSON:
 (the entry as `spread.static` has it, its `members` the most first),
 `shard_key`, `labels`, `sources` and `targets` (`total`, `matching` and
 `list`, each with `name`, `collector`, `target`, `labels`, `interval`,
-`weight` and `member`).
+`weight` and `member`). A discovery rule's view, `/?rule=<name>`, is the
+same, with `rule` and `rule_status`, the rule as the status's `rules` have
+it, which the page shows with a form that explains what the rule makes of
+an endpoint.
 
 An entry that the static target file does not have is answered `404` as
 JSON, while the page and its fragment say so with `200`, with the filter box

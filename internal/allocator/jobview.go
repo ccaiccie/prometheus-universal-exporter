@@ -65,6 +65,9 @@ type JobView struct {
 	// Sources are the job's discovery sources, as the status has them.
 	Sources []SourceStatus `json:"sources"`
 	Targets *JobTargetList `json:"targets"`
+	// RuleStatus is, of a job that is a discovery rule, what it matched,
+	// made and left out at the last expansion.
+	RuleStatus *discovery.RuleStatus `json:"rule_status,omitempty"`
 }
 
 // JobTargetList is a probe job's targets: Total counts them all, Matching
@@ -149,12 +152,8 @@ func (a *Allocator) JobView(job, filter string, sourceLabels bool) (view JobView
 	}
 	// A discovery rule's sources are its observers.
 	var observers []string
-	if out := a.inputs.outcomes; out != nil {
-		for _, r := range out.rules {
-			if r.Name == job && r.File == discovery.FileProbe {
-				observers = r.Observers
-			}
-		}
+	if view.RuleStatus = a.ruleStatusLocked(job, discovery.FileProbe); view.RuleStatus != nil {
+		observers = view.RuleStatus.Observers
 	}
 	a.mu.Unlock()
 
