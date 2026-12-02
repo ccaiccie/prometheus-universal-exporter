@@ -1647,7 +1647,13 @@ Recommended behavior:
   something in force did, and what it changed, as § 24.1a says it, and
   before the first that the exporter has not been reloaded since it
   started. It MUST link the status page (§ 42.14a), with static targets in
-  force or without them. Only `/` itself MUST be
+  force or without them. When the static target file in force has
+  `discovered_targets` entries or discovery rules, it MUST say how many
+  entries ask how many sources and how many rules read how many observers,
+  the targets they make, the sources and observers failing (at most five
+  named, the rest counted), those not yet answered, and whether anything was
+  left out, and link their sections of the status page; without them it
+  MUST have no such section. Only `/` itself MUST be
   the page, for `GET` and `HEAD`; another unknown path MUST still answer `404`,
   and another method `405`.
 - `/collectors`: an HTML page listing the collectors in force, each with a form

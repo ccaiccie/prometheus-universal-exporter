@@ -252,7 +252,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <tbody>
 {{- range $i, $row := .Rows}}{{with $row}}
 <tr data-order="{{$i}}" data-match="{{.Match}}">
-<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
+<td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rules{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
 <td data-value="{{.IntervalSeconds}}">{{duration .Interval}}</td>
 <td data-value="{{.ScrapedAt}}">{{if .LastScrape}}{{template "at" .LastScrape}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td>
 <td>{{if .Failing}}<span class="bad">{{.Result}}</span>{{else if eq .Result "success"}}<span class="good">{{.Result}}</span>{{else}}<span class="muted">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
@@ -277,6 +277,31 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <p class="muted">{{if .At}}last trip {{template "at" .At}}, {{.Age}} ago, {{if .StaticTarget}}a scrape of the static target <strong>{{.StaticTarget}}</strong>{{else}}a probe{{end}}{{if .Target}} of {{.Target}}{{end}}; {{.Requests}} request{{if ne .Requests 1}}s{{end}} per trip{{else}}no trip yet{{end}}</p>
 {{.Diagram}}
 </section>
+{{- end}}
+{{- end}}
+
+{{- if or .DiscoverySources .DiscoveryLeftOut}}
+<h2 id="discovery">Discovered targets</h2>
+<p>The <code>dns_sd</code> sources of the static target file's <code>discovered_targets</code> entries, each asked on its own refresh interval. A source that fails keeps the targets of its last answer; one that has not answered yet gives none.</p>
+{{- if .DiscoverySources}}
+<div class="scroll">
+<table id="discovery-sources">
+<thead><tr><th>Entry</th><th>Source</th><th>Looks up</th><th>Targets</th><th>Last answer</th><th>Asks</th><th>Last error</th></tr></thead>
+<tbody>
+{{- range .DiscoverySources}}
+<tr><td>{{.Entry}}</td><td>{{.Source}}</td><td>{{.Type}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td><td>{{if .Answered}}{{.Targets}}{{else}}<span class="muted">not yet answered</span>{{end}}</td><td>{{if .LastSuccess}}{{template "at" .LastSuccess}}{{else}}<span class="muted">none yet</span>{{end}}</td><td>{{.Successes}} answered{{if .Failures}}, <span class="bad">{{.Failures}} failed</span>{{end}}</td><td class="err">{{if .LastError}}{{template "long" (long "error" .LastError)}}{{end}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+{{- if .DiscoveryLeftOut}}
+<p>Left out of the targets in force, {{len .DiscoveryLeftOut}}{{if gt (len .DiscoveryLeftOut) (len .LeftOutShown)}}, the first {{len .LeftOutShown}} listed; <code>?format=json</code> has them all{{end}}:</p>
+<ul class="left-out">
+{{- range .LeftOutShown}}
+<li>{{template "long" (long "reason" .)}}</li>
+{{- end}}
+</ul>
 {{- end}}
 {{- end}}
 

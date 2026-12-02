@@ -166,3 +166,25 @@ func TestARefusedReloadLeavesTheRulesStatus(t *testing.T) {
 		t.Errorf("the refused file's rule is in the self-metrics:\n%s", text)
 	}
 }
+
+// What a rule left out of the targets in force is listed, a sentence a
+// reason, and a target a rule made is the rule's.
+func TestTheRulesLeftOutIsListed(t *testing.T) {
+	stub := testutil.NewDNSStub(t,
+		testutil.DNSSRV("_metrics._tcp.nodes.test", 0, 0, 9100, "node-a.test"),
+		testutil.DNSSRV("_metrics._tcp.nodes.test", 0, 0, 9101, "node-b.test"),
+	)
+	p := newPair(t, oneCollector, strings.Replace(ruleTargets(stub.Addr), "    collector: a\n    target_template", "    max_targets: 1\n    collector: a\n    target_template", 1))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	testutil.WaitFor(t, "the rule to leave one endpoint out", func() bool {
+		_, left := p.manager.DiscoveryStatus()
+		return len(left) == 1 && strings.Contains(left[0], `rule "node": 1 endpoints matched made no target (over_bound)`)
+	})
+	origins := TargetOrigins(p.manager.StaticTargetFile())
+	if o := origins["node_node_2Da_test_3A9100"]; o.Kind != OriginRule || o.Name != "node" || len(origins) != 1 {
+		t.Errorf("origins %v", origins)
+	}
+}

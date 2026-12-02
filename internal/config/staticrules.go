@@ -269,10 +269,12 @@ func (m *Manager) takePending(f *model.StaticTargetFile) *ruleEvaluation {
 	m.discovery.mu.Lock()
 	defer m.discovery.mu.Unlock()
 	if m.discovery.pendingFile != f {
+		m.discovery.leftOut = nil
 		return nil
 	}
 	ev := m.discovery.pending
-	m.discovery.pendingFile, m.discovery.pending = nil, nil
+	m.discovery.leftOut = m.discovery.pendingLeftOut
+	m.discovery.pendingFile, m.discovery.pending, m.discovery.pendingLeftOut = nil, nil, nil
 	return ev
 }
 

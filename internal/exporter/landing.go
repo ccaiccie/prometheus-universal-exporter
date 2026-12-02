@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
@@ -104,7 +106,58 @@ type landingPage struct {
 	// ReloadLists are those changes a list a row, and none when the reload
 	// changed nothing.
 	ReloadLists []landingChanges
-	Docs        string
+	// Discovery is what the static target file in force discovers, nil
+	// when it discovers nothing.
+	Discovery *landingDiscovery
+	Docs      string
+}
+
+// landingDiscovery is the landing page's summary of discovery: how many
+// discovered_targets entries ask how many dns_sd sources, how many rules
+// read how many observers, the targets they make, which sources or
+// observers are failing (a few named, More counted), how many have not
+// answered yet, and how many targets were left out.
+type landingDiscovery struct {
+	Entries, Sources, Rules, Observers int
+	Targets, Waiting, LeftOut          int
+	Failing                            []string
+	More                               int
+}
+
+// landingFailingShown bounds the failing sources the landing page names.
+const landingFailingShown = 5
+
+// discoverySummary is the landing page's discovery summary of f, nil when
+// f discovers nothing.
+func (s *Server) discoverySummary(f *model.StaticTargetFile) *landingDiscovery {
+	if f == nil || len(f.Discovered) == 0 && f.Rules == nil {
+		return nil
+	}
+	d := &landingDiscovery{Entries: len(f.Discovered), Targets: len(config.TargetOrigins(f))}
+	var failing []string
+	sources, leftOut := s.manager.DiscoveryStatus()
+	d.Sources, d.LeftOut = len(sources), len(leftOut)
+	for _, src := range sources {
+		switch {
+		case src.LastError != "":
+			failing = append(failing, src.Entry+"/"+src.Source)
+		case !src.Answered:
+			d.Waiting++
+		}
+	}
+	observers, rules := s.manager.RulesStatus()
+	d.Observers, d.Rules = len(observers), len(rules)
+	for _, o := range observers {
+		switch {
+		case o.LastError != "":
+			failing = append(failing, o.Name)
+		case !o.Answered:
+			d.Waiting++
+		}
+	}
+	d.Failing = failing[:min(len(failing), landingFailingShown)]
+	d.More = len(failing) - len(d.Failing)
+	return d
 }
 
 var landingTemplate = pageTemplate("landing", page("landing.html"))
@@ -137,6 +190,7 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 			})
 		}
 	}
+	page.Discovery = s.discoverySummary(file)
 	for _, target := range staticTargetsOf(file) {
 		page.StaticTargets++
 		if target.ExportViaOTLP {

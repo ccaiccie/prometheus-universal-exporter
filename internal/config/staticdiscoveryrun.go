@@ -48,10 +48,13 @@ type staticDiscovery struct {
 	// manager's reloadMu.
 	checks  discoveryChecks
 	skipped string
-	// pending is the rules' evaluation that made pendingFile, noted once
-	// that file is in force (takePending).
-	pendingFile *model.StaticTargetFile
-	pending     *ruleEvaluation
+	// pending is the rules' evaluation that made pendingFile, and
+	// pendingLeftOut what its expansion left out, noted once that file is
+	// in force (takePending) as leftOut.
+	pendingFile    *model.StaticTargetFile
+	pending        *ruleEvaluation
+	pendingLeftOut []string
+	leftOut        []string
 	// rules is the last evaluation of the file's rules, and ruleErrors
 	// counts each rule's failures over every evaluation, by name.
 	rules      *ruleEvaluation
@@ -136,7 +139,7 @@ func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.
 	skipped = append(skipped, ruleSkipped...)
 	m.discovery.checks = checks
 	m.discovery.mu.Lock()
-	m.discovery.pendingFile, m.discovery.pending = out, rules
+	m.discovery.pendingFile, m.discovery.pending, m.discovery.pendingLeftOut = out, rules, skipped
 	m.discovery.mu.Unlock()
 	if text := strings.Join(skipped, "; "); text != m.discovery.skipped {
 		m.discovery.skipped = text

@@ -460,6 +460,10 @@ the source's.
 - A discovered target that the checks refuse, or whose name another target
   has, is left out, and is logged once while the reason stays the same.
 
+The [status page](#status-page) lists each source, with what it last found
+and its last error, and what was left out; the landing page sums it up and
+names the failing sources.
+
 The sources are in the self-metrics:
 `http_exporter_discovery_targets`, `http_exporter_discovery_refreshes_total`
 and `http_exporter_discovery_last_success_timestamp_seconds`, each by
@@ -937,13 +941,20 @@ page at the static targets path followed by `/status`,
 `/static-targets/status` by default; the landing page links to it. It shows
 the static targets first, then the recent probes and the state of the OTLP
 export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
-together with the page as a whole. With [discovery rules](DISCOVERY-RULES.md),
-a section lists the file's observers and rules, and
-`?rule=<name>&endpoint=<key>` explains what a rule makes of an endpoint, as
-JSON. The static targets section has a row per
-target, with:
+together with the page as a whole. With `discovered_targets` entries, a *Discovered targets* section lists
+each `dns_sd` source: its entry and name, what it looks up and how often,
+the targets of its last answer and when it came, how many asks it answered
+and how many failed, and its last error; then what the targets in force
+left out, a reason a line, the first 20 (`?format=json` has them all, as
+`discovery_sources` and `discovery_left_out`). With
+[discovery rules](DISCOVERY-RULES.md), a section lists the file's observers
+and rules, and `?rule=<name>&endpoint=<key>` explains what a rule makes of
+an endpoint, as JSON. The static targets section has a row per target,
+with:
 
-- its name, its collector (linked to its section on the
+- its name and, for a target an entry or a rule made, which one
+  (`discovered_by` in the JSON), linked to its section; its collector
+  (linked to its section on the
   [collectors page](ENDPOINTS.md)), target and labels, its interval, and
   whether it is exported over OTLP. Once the target has been scraped, its
   name links to the series that the endpoint serves of it,

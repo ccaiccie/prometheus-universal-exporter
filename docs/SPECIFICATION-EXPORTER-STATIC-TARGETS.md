@@ -390,6 +390,17 @@ then one of the OTLP export. Of the static targets:
 - A summary line MUST give the number of targets, of those failing, and of
   those not yet scraped; the failing targets MUST come first, each part in
   name order.
+- A target that a `discovered_targets` entry or a discovery rule made MUST
+  name it, linked to its section, and the JSON MUST give it as
+  `discovered_by` (`kind` `entry` or `rule`, and `name`); a written target
+  MUST have none. With `discovered_targets` entries, a section MUST list
+  each `dns_sd` source, by entry and name: the names and record type it
+  looks up, its refresh interval, the targets of its last answer or that it
+  has not answered, when it last answered, its asks answered and failed, and
+  its last error while it has not answered since; and then what the targets
+  in force left out, a reason a line, at most 20, the JSON giving them all
+  as `discovery_sources` and `discovery_left_out`. What a reload refuses
+  MUST NOT show there. What reads as a credential MUST be masked.
 - Every value MUST be HTML-escaped, and the page MUST be served as the
   other pages are (no caching, the pages' Content-Security-Policy).
 - `?format=json` MUST serve the same rows and summary as JSON, and

@@ -59,3 +59,11 @@ func TestTheDebugPageExplainsARule(t *testing.T) {
 	requireContains(t, getPage(t, server, "/debug?rule=node&endpoint=a.test:1"), `id="rule-explanation"`, "none of the rule&#39;s observers has an endpoint of the key")
 	requireContains(t, getPage(t, server, "/debug?rule=nope&endpoint=a.test:1"), `id="rule-unknown"`)
 }
+
+// The landing page sums up a file's rules, and links them on the status
+// page; a target a rule made is marked as the rule's there.
+func TestTheLandingPageSumsUpTheRules(t *testing.T) {
+	requireContains(t, getPage(t, rulesServer(t), "/"), "<h2>Discovery</h2>",
+		"1 discovery rule reads the endpoints of 1 observer, which make 0 of the static targets. 1 not answered yet.",
+		`<a href="static-targets/status#rules">See each rule</a>.`)
+}

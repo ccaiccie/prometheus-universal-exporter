@@ -252,26 +252,29 @@ const (
 
 // staticStatusRow is one target's row, and its object in the JSON.
 type staticStatusRow struct {
-	Name           string            `json:"name"`
-	Collector      string            `json:"collector"`
-	Target         string            `json:"target"`
-	Labels         map[string]string `json:"labels"`
-	Interval       string            `json:"interval"`
-	ExportViaOTLP  bool              `json:"export_via_otlp"`
-	Result         string            `json:"result"`
-	Failing        bool              `json:"failing"`
-	LastScrape     string            `json:"last_scrape,omitempty"`
-	LastScrapeAge  *float64          `json:"last_scrape_age_seconds,omitempty"`
-	Duration       *float64          `json:"duration_seconds,omitempty"`
-	Cached         bool              `json:"cached"`
-	Stale          bool              `json:"stale"`
-	Failures       int               `json:"consecutive_failures"`
-	LastError      string            `json:"last_error,omitempty"`
-	LastErrorAt    string            `json:"last_error_at,omitempty"`
-	Backoff        string            `json:"backoff,omitempty"`
-	BackoffUntil   string            `json:"backoff_until,omitempty"`
-	BackoffTrial   bool              `json:"backoff_trial"`
-	BackoffFailure int               `json:"backoff_failures,omitempty"`
+	Name string `json:"name"`
+	// DiscoveredBy is the discovered_targets entry or discovery rule that
+	// made the target, nil for one the file writes.
+	DiscoveredBy   *config.TargetOrigin `json:"discovered_by,omitempty"`
+	Collector      string               `json:"collector"`
+	Target         string               `json:"target"`
+	Labels         map[string]string    `json:"labels"`
+	Interval       string               `json:"interval"`
+	ExportViaOTLP  bool                 `json:"export_via_otlp"`
+	Result         string               `json:"result"`
+	Failing        bool                 `json:"failing"`
+	LastScrape     string               `json:"last_scrape,omitempty"`
+	LastScrapeAge  *float64             `json:"last_scrape_age_seconds,omitempty"`
+	Duration       *float64             `json:"duration_seconds,omitempty"`
+	Cached         bool                 `json:"cached"`
+	Stale          bool                 `json:"stale"`
+	Failures       int                  `json:"consecutive_failures"`
+	LastError      string               `json:"last_error,omitempty"`
+	LastErrorAt    string               `json:"last_error_at,omitempty"`
+	Backoff        string               `json:"backoff,omitempty"`
+	BackoffUntil   string               `json:"backoff_until,omitempty"`
+	BackoffTrial   bool                 `json:"backoff_trial"`
+	BackoffFailure int                  `json:"backoff_failures,omitempty"`
 	// LastErrorRecovered, given with LastError alone, says the last error
 	// is of a scrape before the last, which succeeded: the error is kept,
 	// so that a failure in the night can still be read in the morning, but
@@ -328,6 +331,14 @@ type staticStatusPage struct {
 	// file, in a build that has them (docs/DISCOVERY-RULES.md).
 	Observers []config.ObserverStatus `json:"observers,omitempty"`
 	Rules     []discovery.RuleStatus  `json:"rules,omitempty"`
+	// DiscoverySources are the sources of the static target file's
+	// discovered_targets entries, and DiscoveryLeftOut what the targets in
+	// force left out of what they and the rules found, a sentence each,
+	// with what reads as a credential masked. LeftOutShown are as many of
+	// them as the page lists.
+	DiscoverySources []config.DiscoverySourceStatus `json:"discovery_sources,omitempty"`
+	DiscoveryLeftOut []string                       `json:"discovery_left_out,omitempty"`
+	LeftOutShown     []string                       `json:"-"`
 	// OTLP is how OTLP exports are going.
 	OTLP otlpStatusSection `json:"otlp"`
 	// PerKey and MaxKeys are the bounds of the recent probes, as the page
@@ -354,6 +365,10 @@ type staticStatusPage struct {
 	Refresh statusRefreshControl `json:"-"`
 }
 
+// leftOutShown bounds the sentences of what discovery left out that the
+// page lists; the JSON has them all.
+const leftOutShown = 20
+
 // staticStatusPageFor builds the page of targets, those in force with cfg,
 // as of now.
 func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTarget, now time.Time) staticStatusPage {
@@ -377,6 +392,15 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 	}
 	page.Chains = s.chainStatusRows(cfg, now)
 	page.Observers, page.Rules = s.manager.RulesStatus()
+	page.DiscoverySources, page.DiscoveryLeftOut = s.manager.DiscoveryStatus()
+	for i := range page.DiscoverySources {
+		page.DiscoverySources[i].LastError = fetch.RedactText(page.DiscoverySources[i].LastError)
+	}
+	for i, text := range page.DiscoveryLeftOut {
+		page.DiscoveryLeftOut[i] = fetch.RedactText(text)
+	}
+	page.LeftOutShown = page.DiscoveryLeftOut[:min(len(page.DiscoveryLeftOut), leftOutShown)]
+	origins := config.TargetOrigins(s.manager.StaticTargetFile())
 	page.Probes = s.probeRowsAt(now)
 	page.ProbeKeys = len(page.Probes)
 	for i := range page.Probes {
@@ -413,6 +437,9 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 			ExportViaOTLP: target.ExportViaOTLP,
 			Result:        statusNotScraped,
 			Recent:        []staticStatusScrape{},
+		}
+		if o, ok := origins[target.Name]; ok {
+			row.DiscoveredBy = &o
 		}
 		if c := collectors[target.Collector]; c != nil {
 			row.Target = fetch.DisplayTarget(c, target.Target)

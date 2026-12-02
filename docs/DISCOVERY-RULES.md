@@ -325,8 +325,10 @@ a probe job rule links its job's view. `GET /v1/status?rule=<name>&endpoint=<key
 says, line by line, whether the rule matches the endpoint and what it makes
 of it, or why not.
 
-The exporter's [status page](STATIC-TARGETS.md#status-page) lists its
-observers, and its rules with the allocator's fields, and `?rule=<name>&endpoint=<key>` explains a match as
+The exporter's landing page sums up its rules and observers and names a
+failing one; its [status page](STATIC-TARGETS.md#status-page) marks each
+target a rule made with the rule, lists what the rules left out, and lists
+its observers, and its rules with the allocator's fields, and `?rule=<name>&endpoint=<key>` explains a match as
 the allocator's does, as JSON; with `--web.debug`, its
 [debug page](DEBUGGING.md#the-debug-page) has a form that shows the same explanation.
 
