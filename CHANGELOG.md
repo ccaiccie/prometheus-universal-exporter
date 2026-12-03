@@ -24,6 +24,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   whose name server fails the same way is logged once, where it was logged
   at each refresh: the error names the port each question was asked from,
   another every time.
+- The target allocator counts each failure of a discovery source or an
+  observer in `pue_allocator_discovery_refreshes_total{result="failure"}`
+  and `pue_allocator_observer_refreshes_total{result="failure"}`, as the
+  exporter does, where a failure that stayed the same was counted once, so
+  an alert on their rate went quiet while a source kept failing. It is
+  still logged once.
+- The target allocator's status page and `/v1/status` show a failing
+  source's error as it is, where they showed the text it is recognised
+  by, with `#` in place of the port a connection or a question was made
+  from.
 - The exporter no longer lists, or warns of, an endpoint that an
   `exclusive` discovery rule took from a later rule as left out, as the
   target allocator already did not; the later rule still counts it among

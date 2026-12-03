@@ -582,9 +582,9 @@ Each source answers on its own. A source that fails keeps the targets of
 its last good answer; one that has never answered adds none, and the
 allocator forms its member list and serves the rest meanwhile. An answer
 with more targets than the bound, larger than 16 MiB, or that is not a list
-of target groups is a failure. A failure is logged, and counted in
-`pue_allocator_discovery_refreshes_total{result="failure"}`, once while its
-text stays the same.
+of target groups is a failure. A failure is counted in
+`pue_allocator_discovery_refreshes_total{result="failure"}` each time, and
+logged once while it stays the same.
 
 What a source finds is put in force as a reload is: a bundle changes only
 when its share does, a static target no longer found leaves every share at
@@ -1770,7 +1770,7 @@ labels and auto-refresh, and
 | `pue_allocator_members_refused_total` | counter | Heartbeats of new members refused because `--members.max` members were live. |
 | `pue_allocator_members_same_name` | gauge | Members under whose name two exporters heartbeat, each scraping the member's share; `0` unless two exporters were given one `--allocator.member` ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_discovered_targets{kind,owner,source}` | gauge | Targets of each discovery source's last good answer, by `kind` (`probe` or `static`), `owner` (the probe job or the `discovered_targets` entry) and `source` (its name); `0` before it answers. |
-| `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), one counted once while its text stays the same. |
+| `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), each counted. |
 | `pue_allocator_discovery_last_success_timestamp_seconds{kind,owner,source}` | gauge | When each discovery source last answered, in Unix seconds; `0` before it does. |
 | `pue_allocator_peers` | gauge | With `--peers`: the live instances, this one included. |
 | `pue_allocator_peer_up{peer}` | gauge | With `--peers`: `1` for each other instance that is live, by its address, `0` for one that has stopped answering, until its name no longer resolves to it. |

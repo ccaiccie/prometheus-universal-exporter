@@ -1,8 +1,11 @@
 package allocator
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -130,7 +133,7 @@ func TestDNSSDAnswersAlikeWhateverTheRecordsOrder(t *testing.T) {
 // A lookup that fails other than with a name not found, a server failure
 // or a refusal of any one name, or a server that does not answer within
 // the timeout, fails the whole answer: the targets of the last good one
-// stay, and the failure is counted once while it stays the same.
+// stay, and each failure is counted.
 func TestDNSSDKeepsItsLastGoodAnswerWhenALookupFails(t *testing.T) {
 	tier.Slow(t)
 	stub := testutil.NewDNSStub(t, srvRecords()...)
@@ -162,6 +165,44 @@ func TestDNSSDKeepsItsLastGoodAnswerWhenALookupFails(t *testing.T) {
 	stub.SetRcode(0)
 	if a.refreshSource(ctx, s) || s.lastErr != "" || s.successes != 2 {
 		t.Errorf("the server answering again: changed, or %q with %d successes", s.lastErr, s.successes)
+	}
+}
+
+// A source whose name server refuses every question fails the same way at
+// each refresh, though its error names another port each time: each
+// failure is counted, it is logged once, and the status shows its error as
+// it is, the port it asked from in it, not the text it is recognised by.
+func TestADNSSDSourceFailingTheSameWayIsCountedEachTimeAndLoggedOnce(t *testing.T) {
+	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := listener.LocalAddr().String()
+	_ = listener.Close()
+	a, s := testSource(t, DiscoveryConfig{DNSSD: &DNSSDConfig{Names: []string{"nodes.test"}, Type: "A", Port: 9100, Server: server}}, 10)
+	a.sources = map[string]*sourceState{s.spec.key: s}
+	var logs bytes.Buffer
+	a.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	for range 2 {
+		a.refreshSource(context.Background(), s)
+		if !strings.Contains(s.lastErr, "->"+server+": read: connection refused") {
+			t.Skipf("the lookup failed otherwise than in a refused exchange: %q", s.lastErr)
+		}
+	}
+	if s.failures != 2 {
+		t.Errorf("%d failures counted, want 2", s.failures)
+	}
+	if n := strings.Count(logs.String(), "a discovery source failed"); n != 1 {
+		t.Errorf("logged %d times, want once:\n%s", n, logs.String())
+	}
+	statuses := a.sourcesStatus(time.Now())
+	if len(statuses) != 1 {
+		t.Fatalf("the status lists %d sources, want the one", len(statuses))
+	}
+	for _, st := range statuses {
+		if st.Result != "failing" || !strings.Contains(st.Error, "read udp 127.0.0.1:") || strings.Contains(st.Error, model.MovingMark) {
+			t.Errorf("the status shows %s, %q; want failing, with the port the question was asked from", st.Result, st.Error)
+		}
 	}
 }
 
