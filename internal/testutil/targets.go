@@ -3,6 +3,8 @@ package testutil
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -26,7 +28,37 @@ func Serving(t testing.TB, contentType, body string) *httptest.Server {
 	return Target(t, http.StatusOK, contentType, body)
 }
 
-// CountedTarget is a Target that counts the requests it is sent.
+// OwnServer is an httptest server of handler, closed when the test ends,
+// whose URL has a path of its own: a request under it reaches handler with
+// that path taken off, as http.StripPrefix takes it, and any other request
+// is answered 404 and never reaches handler. A client an earlier test left
+// running can reach a port the system gave out again, as one did in CI, so
+// a target that counts its requests, or answers the first otherwise than the
+// rest, takes them from its own test alone.
+func OwnServer(t testing.TB, handler http.Handler) *httptest.Server {
+	t.Helper()
+	own := ownPath(t)
+	server := httptest.NewServer(http.StripPrefix(own, handler))
+	t.Cleanup(server.Close)
+	server.URL += own
+	return server
+}
+
+// ownPath is a path no other test's server has: the test's name and the
+// time, made safe for a URL.
+func ownPath(t testing.TB) string {
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			return r
+		}
+		return '_'
+	}, t.Name())
+	return "/" + name + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+}
+
+// CountedTarget is a Target that counts the requests it is sent. Its URL is
+// the bare origin, which its tests write into what they expect; a test that
+// takes a path under the URL can count on an OwnServer instead.
 func CountedTarget(t testing.TB, status int, contentType, body string) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var requests atomic.Int64

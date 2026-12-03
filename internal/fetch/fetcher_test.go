@@ -85,7 +85,7 @@ func TestFetchRejectsDisallowedSchemeAndOversizedResponse(t *testing.T) {
 
 func TestFetchRetriesTransientResponsesAndQueryOverrides(t *testing.T) {
 	var requests int
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		if requests == 1 {
 			w.WriteHeader(http.StatusBadGateway)
@@ -119,7 +119,7 @@ func TestFetchRetriesTransientResponsesAndQueryOverrides(t *testing.T) {
 
 func TestFetchDoesNotRetryNonTransientHTTPStatus(t *testing.T) {
 	requests := 0
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		w.WriteHeader(http.StatusBadRequest)
 	}))
@@ -233,7 +233,7 @@ func TestRequestLabelDropsCredentialsAndQuery(t *testing.T) {
 // deadline to the nanosecond, which is the deadline cutting the wait short.
 func TestACutShortRetryWaitKeepsTheTargetsAnswer(t *testing.T) {
 	var requests atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		// A connection kept for the next request is one the client still
 		// reads from, and the clock would stand still for as long as it did.
@@ -262,7 +262,7 @@ func TestACutShortRetryWaitKeepsTheTargetsAnswer(t *testing.T) {
 // A network error whose retry wait is cut short keeps its own error, and says
 // the wait was cut short.
 func TestACutShortRetryWaitAfterANetworkErrorKeepsTheError(t *testing.T) {
-	closed := httptest.NewServer(http.NotFoundHandler())
+	closed := testutil.OwnServer(t, http.NotFoundHandler())
 	address := closed.URL
 	closed.Close()
 	// As above: the clock stands still while the connection is being

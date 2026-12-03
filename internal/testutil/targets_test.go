@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -173,5 +175,29 @@ func TestAHeldTargetAnswersPastAFullArrived(t *testing.T) {
 	}
 	if got := h.Requests(); got != 1100 {
 		t.Errorf("%d requests counted, want 1100", got)
+	}
+}
+
+// An OwnServer answers its own test's requests alone: one under its URL
+// reaches the handler with the server's own path taken off, and one to the
+// bare origin, as a client an earlier test left running sends to a port
+// given out again, is answered 404 without reaching it.
+func TestAnOwnServerTakesItsOwnTestsRequestsAlone(t *testing.T) {
+	var paths []string
+	server := OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+	}))
+	origin := "http://" + server.Listener.Addr().String()
+	for _, target := range []string{server.URL, server.URL + "/a/b", origin + "/", origin + "/a/b"} {
+		want := http.StatusOK
+		if !strings.HasPrefix(target, server.URL) {
+			want = http.StatusNotFound
+		}
+		if status, _, _ := get(t, server.Client(), target); status != want {
+			t.Errorf("%s was answered %d, want %d", target, status, want)
+		}
+	}
+	if !slices.Equal(paths, []string{"", "/a/b"}) {
+		t.Errorf("the handler was sent %q, want the own test's two requests with the own path taken off", paths)
 	}
 }
