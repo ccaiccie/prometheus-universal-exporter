@@ -16,6 +16,28 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.3.0
+
+### What changed for you
+
+- Deploys exporter 2.3.0: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- The chart takes [discovery rules](docs/DISCOVERY-RULES.md) for an image
+  built with them: probe job rules in `allocator.probeJobs`, observers in
+  `allocator.observers`, and the observers of
+  `allocator.staticTargets.data`, and grants a `kubernetes` observer `list`
+  on its role's objects alone
+  ([Target allocator](charts/prometheus-universal-exporter/README.md#target-allocator)).
+
+## exporter 2.3.0
+
+### What changed for you
+
 - In the target allocator's `/v1/status`, a discovery source's count of
   what it last found is `found`, not `targets`, as the exporter's status
   names it; its `error` masks what reads as a credential.
@@ -74,8 +96,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   rules, the allocator's with a view of each rule, and explain a match in
   place, credentials withheld; each has its self-metrics.
   The published image and a build without the tag refuse them, naming the
-  tag. The chart takes probe job rules and `allocator.observers`, and grants
-  a `kubernetes` observer `list` on its role's objects alone.
+  tag.
 - The [status page](docs/ENDPOINTS.md#status-page)'s chained collectors say
   what made each one's last trip: a scrape of a static target, named, or a
   probe, with its target. Its *Recent probes* say that debug probes and the
@@ -125,7 +146,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The [kubernetes](docs/KUBERNETES.md) page's example of each container's
   ephemeral storage request loads: its `items` program is quoted, where its
   `{namespace: ...}` written bare made the file invalid YAML.
-
 - An `http` or `graphite` probe whose target holds a control character, such
   as a NUL, is answered `400` before anything is sent, as a bad parameter is.
   It was answered `502` and logged, counted and backed off from as the
