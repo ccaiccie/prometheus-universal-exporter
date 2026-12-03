@@ -188,3 +188,35 @@ func TestTheRulesLeftOutIsListed(t *testing.T) {
 		t.Errorf("origins %v", origins)
 	}
 }
+
+// An endpoint an exclusive rule took from a later one is not left out: the
+// file asks for it. The later rule counts it among its skips, and nothing
+// is listed or warned of.
+func TestAnEndpointAnExclusiveRuleTookIsNotLeftOut(t *testing.T) {
+	stub := testutil.NewDNSStub(t,
+		testutil.DNSSRV("_metrics._tcp.nodes.test", 0, 0, 9100, "node-a.test"),
+		testutil.DNSSRV("_metrics._tcp.nodes.test", 0, 0, 9101, "node-b.test"),
+	)
+	text := strings.Replace(ruleTargets(stub.Addr), "    collector: a\n    target_template", "    exclusive: true\n    collector: a\n    target_template", 1) + `  - name: every
+    observers: [nodes]
+    when: 'true'
+    collector: a
+    target_template: "http://{{endpoint.address}}/all"
+`
+	p := newPair(t, oneCollector, text)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	testutil.WaitFor(t, "the rule every to count what node took", func() bool {
+		for _, r := range p.manager.RulesStatus() {
+			if r.Name == "every" && r.Skipped["exclusive"] == 2 {
+				return true
+			}
+		}
+		return false
+	})
+	if _, left := p.manager.DiscoveryStatus(); len(left) != 0 {
+		t.Errorf("left out: %q", left)
+	}
+}

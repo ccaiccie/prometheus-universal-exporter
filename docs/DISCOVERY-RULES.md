@@ -162,7 +162,9 @@ placeholders again.
 `node` and `service` of the fields the endpoint has; the rule's own `labels`
 win. `exclusive: true` takes the endpoints the rule matches from every rule
 after it: the static target file's rules in file order, then the probe
-targets file's. `max_targets` bounds the targets a rule makes,
+targets file's. A later rule counts such an endpoint among its skips
+(`exclusive`), and it is not listed as left out or warned of, since the
+file asks for it. `max_targets` bounds the targets a rule makes,
 `--discovery.max-targets` by default; the rest are skipped (`over_bound`).
 
 The other keys are the static target's, or the probe job's, as written:

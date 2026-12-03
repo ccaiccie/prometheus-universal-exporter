@@ -246,20 +246,12 @@ func expandRules(f, out *model.StaticTargetFile, found map[string][]discovery.Ta
 	}
 	endpoints := endpointsOf(f, found)
 	ev := fr.set.Evaluate(endpoints, host, map[string]bool{}, trace)
-	var skipped []string
 	for _, r := range ev.Rules {
 		for _, m := range r.Made {
 			out.Targets = append(out.Targets, *host.results[m])
 		}
-		for _, reason := range discovery.SkipReasons {
-			if n := r.Skipped[reason]; n > 0 {
-				skipped = append(skipped, fmt.Sprintf("rule %q: %s it matched made no target (%s)", r.Name, discovery.Endpoints(n), reason))
-			}
-		}
-		if r.Errors > 0 {
-			skipped = append(skipped, fmt.Sprintf("rule %q failed on %s, last %s", r.Name, discovery.Endpoints(r.Errors), r.LastError))
-		}
 	}
+	skipped := discovery.LeftOut(ev, "rule")
 	return &ruleEvaluation{evaluation: ev, endpoints: endpoints}, skipped
 }
 

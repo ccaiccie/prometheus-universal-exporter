@@ -94,6 +94,26 @@ func RuleFamilies(rules []*RuleOutcome, errors map[string]uint64) []MetricFamily
 	return []MetricFamily{matched, targets, skipped, errs}
 }
 
+// LeftOut is a sentence for each reason a rule of ev made no target of
+// endpoints it matched, and for its failures, each rule named as what, such
+// as "rule": what the pages list as left out and the log warns of. An
+// endpoint an exclusive rule before it took is not left out, since the file
+// asks for that; it is counted in the rule's skips alone.
+func LeftOut(ev *Evaluation, what string) []string {
+	var out []string
+	for _, r := range ev.Rules {
+		for _, reason := range SkipReasons {
+			if n := r.Skipped[reason]; n > 0 && reason != SkipExclusive {
+				out = append(out, fmt.Sprintf("%s %q: %s it matched made no target (%s)", what, r.Name, Endpoints(n), reason))
+			}
+		}
+		if r.Errors > 0 {
+			out = append(out, fmt.Sprintf("%s %q failed on %s, last %s", what, r.Name, Endpoints(r.Errors), r.LastError))
+		}
+	}
+	return out
+}
+
 // Endpoints is n endpoints, as a sentence says it: 1 endpoint, 2 endpoints.
 func Endpoints[N int | uint64](n N) string {
 	if n == 1 {
