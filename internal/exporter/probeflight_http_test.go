@@ -36,7 +36,7 @@ type gatedTarget struct {
 func newGatedTarget(t *testing.T, status int, body string) *gatedTarget {
 	t.Helper()
 	g := &gatedTarget{release: make(chan struct{}), status: status, body: body}
-	g.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	g.Server = testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.requests.Add(1)
 		select {
 		case <-g.release:

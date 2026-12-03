@@ -45,7 +45,7 @@ var labelBodies = map[string][2]string{
 func newLabelTarget(t *testing.T) *labelTarget {
 	t.Helper()
 	target := &labelTarget{}
-	target.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target.Server = testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		target.requests.Add(1)
 		target.mu.Lock()
 		target.paths = append(target.paths, r.URL.Path)

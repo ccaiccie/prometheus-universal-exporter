@@ -146,7 +146,7 @@ func TestTheStatusPageShowsOTLPExportsGettingThrough(t *testing.T) {
 // otherwise.
 func flakyOTLPEndpoint(t *testing.T, down *atomic.Bool) *httptest.Server {
 	t.Helper()
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = readOTLPBody(t, r)
 		if down.Load() {
 			conn, _, err := w.(http.Hijacker).Hijack()
@@ -235,7 +235,7 @@ func TestTheStatusPagesOTLPNumbersAreTheSelfMetrics(t *testing.T) {
 	fastRetries(t)
 	var status atomic.Int32
 	status.Store(http.StatusBadRequest)
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = readOTLPBody(t, r)
 		switch code := int(status.Load()); code {
 		case http.StatusOK:

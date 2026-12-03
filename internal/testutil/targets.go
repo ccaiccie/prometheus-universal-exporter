@@ -56,18 +56,16 @@ func ownPath(t testing.TB) string {
 	return "/" + name + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
-// CountedTarget is a Target that counts the requests it is sent. Its URL is
-// the bare origin, which its tests write into what they expect; a test that
-// takes a path under the URL can count on an OwnServer instead.
+// CountedTarget is a Target that counts the requests it is sent, its own
+// test's alone: an OwnServer, whose URL has a path of its own.
 func CountedTarget(t testing.TB, status int, contentType, body string) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var requests atomic.Int64
 	answer := answering(status, nil, contentType, body)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		answer(w, r)
 	}))
-	t.Cleanup(server.Close)
 	return server, &requests
 }
 

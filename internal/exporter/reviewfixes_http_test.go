@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,7 +23,7 @@ func TestAnAbandonedProbeIsNotAFailure(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	var block atomic.Bool
 	var arrived atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		arrived.Add(1)
 		if block.Load() {
 			<-r.Context().Done()
@@ -173,7 +172,7 @@ func TestARefusedTargetIsAnswered403(t *testing.T) {
 // name still fails the probe.
 func TestAnAcceptedStatusIsDecoded(t *testing.T) {
 	status := http.StatusServiceUnavailable
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Mode", "maintenance")
 		w.WriteHeader(status)

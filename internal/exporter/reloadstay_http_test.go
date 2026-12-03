@@ -6,7 +6,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strconv"
@@ -132,7 +131,7 @@ func TestTheScrapeLoopScrapesAnewATargetChangedBackWhileItsScrapeRan(t *testing.
 	name := soonScraped(t, time.Hour, 1)[0]
 	// Each request is answered with its number.
 	var hits atomic.Int64
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = w.Write([]byte("value=" + strconv.FormatInt(hits.Add(1), 10) + "\n"))
 	}))

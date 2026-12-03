@@ -136,7 +136,7 @@ func movingFailureServer(t *testing.T) (*Server, *bytes.Buffer, *movingFailureTa
 	table := &movingFailureTarget{}
 	empty := ""
 	table.value.Store(&empty)
-	target := httptest.NewServer(table)
+	target := testutil.OwnServer(t, table)
 	t.Cleanup(target.Close)
 	cfg, err := config.Load(testutil.WriteIn(t, t.TempDir(), "config.yaml", movingFailureCollectors))
 	if err != nil {
@@ -299,7 +299,7 @@ func TestALimitFailureOfAnotherSizeIsOneFailureToTheLog(t *testing.T) {
 		t.Run(fmt.Sprintf("growing=%v", growing), func(t *testing.T) {
 			testutil.CaptureLogs(t)
 			var scrapes atomic.Int64
-			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				length := 600
 				if n := int(scrapes.Add(1)); growing {
 					length += n

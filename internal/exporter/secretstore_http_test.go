@@ -5,7 +5,6 @@ package exporter
 import (
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -22,7 +21,7 @@ import (
 func TestACollectorReadsItsTokenFromASecretStore(t *testing.T) {
 	testutil.CaptureLogs(t)
 	var reads atomic.Int64
-	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	vault := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/secret/data/api" || r.Header.Get("X-Vault-Token") != "root" {
 			http.Error(w, `{"errors":["permission denied"]}`, http.StatusForbidden)
 			return
@@ -31,7 +30,7 @@ func TestACollectorReadsItsTokenFromASecretStore(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":{"data":{"token":"tok-123","user":"monitor","password":"p4ss"},"metadata":{"version":1}}}`)
 	}))
 	t.Cleanup(vault.Close)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, password, basic := r.BasicAuth()
 		byToken := r.Header.Get("Authorization") == "Bearer tok-123"
 		byPassword := basic && user == "monitor" && password == "p4ss" && r.URL.Path == "/basic"

@@ -75,7 +75,7 @@ func TestRateLimitSpacesRequestsAfterTheBurst(t *testing.T) {
 	if waited, refused := CollectorRateLimit("legacy"); waited != 2 || refused != 0 {
 		t.Errorf("counted %d waits and %d refusals; want 2, the debug run's not counted, and 0", waited, refused)
 	}
-	note := "sent after waiting 500ms for its turn under the rate limit of 2 requests per second, 3 at once for " + server.URL
+	note := "sent after waiting 500ms for its turn under the rate limit of 2 requests per second, 3 at once for http://" + server.Listener.Addr().String()
 	if len(traced) != 1 || traced[0].Wait != note {
 		t.Errorf("the trace is %+v; want the wait %q", traced, note)
 	}
@@ -124,7 +124,7 @@ func TestRateLimitRefusesAWaitPastTheDeadline(t *testing.T) {
 	}
 	start := time.Now()
 	err := fetchCounted(server.URL, c, 300*time.Millisecond)
-	want := fmt.Sprintf("rate limit of 1 request per second for %s would delay the request past its deadline: it would wait 1s for its turn, and ", server.URL)
+	want := fmt.Sprintf("rate limit of 1 request per second for %s would delay the request past its deadline: it would wait 1s for its turn, and ", "http://"+server.Listener.Addr().String())
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "raise request.rate_limit, or the timeout") {
 		t.Fatalf("got %v; want %q", err, want)
 	}

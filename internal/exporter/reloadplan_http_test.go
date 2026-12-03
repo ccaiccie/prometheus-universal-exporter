@@ -44,7 +44,7 @@ type followGate struct{ arrived, release chan struct{} }
 func newFollowTarget(t *testing.T) *followTarget {
 	t.Helper()
 	target := &followTarget{}
-	target.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target.Server = testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		target.requests.Add(1)
 		if gate := target.gate.Swap(nil); gate != nil {
 			close(gate.arrived)

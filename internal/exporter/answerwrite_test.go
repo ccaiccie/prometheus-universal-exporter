@@ -325,7 +325,7 @@ func TestTheWriteDeadlineIsTheAnswersAlone(t *testing.T) {
 	testutil.CaptureLogs(t)
 	var mu sync.Mutex
 	var answered []time.Time
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		mu.Lock()
 		answered = append(answered, time.Now())
 		mu.Unlock()

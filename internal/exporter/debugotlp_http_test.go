@@ -661,7 +661,7 @@ func TestTheOTLPEndpointTest(t *testing.T) {
 	var auth, body atomic.Value
 	var slow atomic.Bool
 	status.Store(http.StatusOK)
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		auth.Store(r.Header.Get("Authorization") + " " + r.Header.Get("X-Honeycomb-Team"))
 		body.Store(string(readOTLPBody(t, r)))
