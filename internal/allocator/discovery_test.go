@@ -160,7 +160,8 @@ func TestDiscoveryIsCheckedAtLoad(t *testing.T) {
 }
 
 // file_sd files are read again at every refresh: a change is what the
-// source finds next, and a file that cannot be read keeps what was found.
+// source finds next, and a file that cannot be read keeps what was found
+// and counts a failure at each refresh.
 func TestFileSDReadsItsFilesAgain(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteIn(t, dir, "a.json", `[{"targets":["a:1"],"labels":{"team":"web"}}]`)
@@ -182,8 +183,8 @@ func TestFileSDReadsItsFilesAgain(t *testing.T) {
 		t.Errorf("a broken file: found %v with %d failures, want the last good targets and one failure", addresses(s.found), s.failures)
 	}
 	a.refreshSource(ctx, s)
-	if s.failures != 1 {
-		t.Errorf("the same failure again counted %d failures, want 1", s.failures)
+	if s.failures != 2 {
+		t.Errorf("the same failure again counted %d failures in all, want each counted, 2", s.failures)
 	}
 }
 

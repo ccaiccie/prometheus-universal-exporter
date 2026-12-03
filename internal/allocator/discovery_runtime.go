@@ -27,10 +27,14 @@ type sourceState struct {
 	ok    bool
 	// endpoints are an observer's, which found encodes.
 	endpoints []discovery.Endpoint
-	lastErr   string
-	successes uint64
-	failures  uint64
-	lastGood  time.Time
+	// lastErr is the text of its failure since its last answer, "" after
+	// an answer, as the status shows it, and lastSame the text the failure
+	// is recognised by (model.SameFailureText), so that one that stays the
+	// same is logged once.
+	lastErr, lastSame string
+	successes         uint64
+	failures          uint64
+	lastGood          time.Time
 	// refreshed is when the source was last asked here, or its targets
 	// last taken from the leader's snapshot, whatever came of it, and
 	// fromSnapshot says what the source holds came from the snapshot.
@@ -116,7 +120,7 @@ func (a *Allocator) syncSources(in *Inputs) {
 		s := &sourceState{spec: spec, limit: limit}
 		if old := replaced[spec.identity()]; old != nil {
 			// The failure text is left behind: the new settings' first
-			// failure is logged and counted, even one of the same text.
+			// failure is logged, even one of the same text.
 			s.found, s.ok, s.endpoints = old.found, old.ok, old.endpoints
 			s.successes, s.failures, s.lastGood = old.successes, old.failures, old.lastGood
 			s.refreshed, s.fromSnapshot, s.leaderRefresh = old.refreshed, old.fromSnapshot, old.leaderRefresh
@@ -244,16 +248,17 @@ func (a *Allocator) takeAnswer(ctx context.Context, s *sourceState, found []disc
 	return true
 }
 
-// sourceFailed logs and counts a failure of s, an answer of its own or
-// the leader's snapshot of it refused, once while its text stays the same.
-// Called under dmu.
+// sourceFailed counts a failure of s, an answer of its own or the
+// leader's snapshot of it refused, and logs it once while it stays the
+// same. Called under dmu.
 func (a *Allocator) sourceFailed(s *sourceState, err error) {
-	text := model.SameFailureText(err)
-	if text == s.lastErr {
+	s.failures++
+	s.lastErr = err.Error()
+	same := model.SameFailureText(err)
+	if same == s.lastSame {
 		return
 	}
-	s.lastErr = text
-	s.failures++
+	s.lastSame = same
 	attrs := []any{"kind", s.spec.kind, "owner", s.spec.owner, "source", s.spec.cfg.Name, "error", err}
 	if s.ok {
 		a.logger.Warn("a discovery source failed; the targets of its last good answer stay in force", attrs...)
@@ -268,7 +273,7 @@ func (a *Allocator) sourceAnswered(s *sourceState) {
 	if s.lastErr != "" {
 		a.logger.Info("a discovery source answers again", "kind", s.spec.kind, "owner", s.spec.owner, "source", s.spec.cfg.Name)
 	}
-	s.lastErr = ""
+	s.lastErr, s.lastSame = "", ""
 }
 
 func sameDiscovered(a, b []discovered) bool {

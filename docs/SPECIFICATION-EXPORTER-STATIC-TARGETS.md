@@ -840,9 +840,10 @@ MUST have `__meta_dns_name`, the name asked, and an SRV target
 `__meta_dns_srv_record_port`. An
 answer larger than 16 MiB (for `kubernetes`, a page of one slice), with
 more targets than its bound or that cannot be read MUST be a failure; a failing source MUST keep the targets of its last
-good answer, one that never answered MUST add none, and a failure MUST be
-logged and counted (`pue_allocator_discovery_refreshes_total{result="failure"}`)
-once while its text stays the same. A probe job's discovered target MUST be
+good answer, one that never answered MUST add none, and each failure MUST be
+counted (`pue_allocator_discovery_refreshes_total{result="failure"}`) and
+logged once while its text (`model.SameFailureText`) stays the same; the
+status MUST show the failure's own text. A probe job's discovered target MUST be
 its `target_template` (which MUST hold `{{address}}`, and MUST NOT be set
 without `discovery`) with the address in place of `{{address}}`, or the
 address without one; one listed already or that the collector refuses MUST
