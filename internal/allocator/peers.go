@@ -20,7 +20,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // Instances of the allocator that discover run as peers (--peers). They find
@@ -270,10 +270,10 @@ type peers struct {
 	a *Allocator
 	o PeerOptions
 	// resolved are the addresses each entry of o.Peers last resolved to,
-	// and resolveErr the text of its last failure, logged once. Only the
-	// round touches them.
+	// and resolveErr the failure in force of each whose lookup fails,
+	// logged once while it stays the same. Only the round touches them.
 	resolved   map[string][]netip.AddrPort
-	resolveErr map[string]string
+	resolveErr map[string]*fetch.FailureOnce
 	// fetch is the snapshot fetch running beside the rounds, or the last
 	// one, which has ended; nil before the first. Only the round touches
 	// it.
@@ -329,7 +329,7 @@ func (a *Allocator) UsePeers(o PeerOptions) {
 		o.Self = netip.AddrPortFrom(o.Self.Addr().Unmap(), o.Self.Port())
 	}
 	o = o.withDefaults()
-	a.peers = &peers{a: a, o: o, resolved: map[string][]netip.AddrPort{}, resolveErr: map[string]string{},
+	a.peers = &peers{a: a, o: o, resolved: map[string][]netip.AddrPort{}, resolveErr: map[string]*fetch.FailureOnce{},
 		known: map[netip.AddrPort]*peerState{}, self: o.Self}
 }
 
@@ -380,13 +380,17 @@ func (p *peers) resolve(ctx context.Context) []netip.AddrPort {
 			hosts, err := p.o.Resolve(lookupCtx, host)
 			cancel()
 			if err != nil {
-				if text := model.SameFailureText(err); text != p.resolveErr[entry] {
-					p.resolveErr[entry] = text
+				failure := p.resolveErr[entry]
+				if failure == nil {
+					failure = &fetch.FailureOnce{}
+					p.resolveErr[entry] = failure
+				}
+				if failure.New(err) {
 					p.a.logger.Warn("the peers' name does not resolve; the addresses it resolved to last stay the peers", "peer", entry, "error", err)
 				}
 				addrs = p.resolved[entry]
 			} else {
-				if p.resolveErr[entry] != "" {
+				if failure := p.resolveErr[entry]; failure != nil {
 					p.a.logger.Info("the peers' name resolves again", "peer", entry)
 					delete(p.resolveErr, entry)
 				}

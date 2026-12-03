@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // DefaultSettle is how long a changed member list has to hold before it
@@ -162,11 +162,10 @@ type Allocator struct {
 	refusals map[string]string
 	// What /metrics counts.
 	reloadsOK, reloadsFailed, memberChanges, membersRefused uint64
-	// reloadMu serializes reloads; lastRefusal is the text the last
-	// refused reload is recognised by (model.SameFailureText), so the
+	// reloadMu serializes reloads; refusal is the refusal in force, so the
 	// same refusal at every check is logged and counted once.
-	reloadMu    sync.Mutex
-	lastRefusal string
+	reloadMu sync.Mutex
+	refusal  fetch.FailureOnce
 	// base are the input files in force, as read. inputs are base with the
 	// discovered targets added (Inputs.expand). checked are the discovered
 	// static targets last checked. lastSkipped is what the last expansion
@@ -833,7 +832,7 @@ func (a *Allocator) isHeld(generation string) bool {
 func (a *Allocator) Reload(p Paths) bool {
 	a.reloadMu.Lock()
 	defer a.reloadMu.Unlock()
-	if s, err := takeSnapshot(p); err == nil && a.lastRefusal == "" && a.base != nil && a.base.digest == s.digest {
+	if s, err := takeSnapshot(p); err == nil && !a.refusal.Failing() && a.base != nil && a.base.digest == s.digest {
 		return false
 	}
 	in, err := LoadInputs(p)
@@ -842,8 +841,7 @@ func (a *Allocator) Reload(p Paths) bool {
 		return false
 	}
 	if err != nil {
-		if text := model.SameFailureText(err); text != a.lastRefusal {
-			a.lastRefusal = text
+		if a.refusal.New(err) {
 			a.mu.Lock()
 			a.reloadsFailed++
 			a.mu.Unlock()
@@ -851,7 +849,7 @@ func (a *Allocator) Reload(p Paths) bool {
 		}
 		return false
 	}
-	a.lastRefusal = ""
+	a.refusal.Ended()
 	if a.base != nil && a.base.digest == in.digest {
 		return false
 	}

@@ -1,13 +1,17 @@
 package allocator
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"net"
 	"net/netip"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -116,6 +120,51 @@ func TestPeersAreResolvedEveryRound(t *testing.T) {
 	want = []string{"10.0.0.4:9116", "10.0.0.5:9116", "10.0.0.9:9116", "10.0.0.20:9116"}
 	if got := resolved(); !slices.Equal(got, want) {
 		t.Errorf("resolved %v, want %v", got, want)
+	}
+}
+
+// A peers' name whose lookups keep failing the same way is warned of once,
+// though the resolver's error names another port it asked from at each
+// round, and its resolving again is logged once.
+func TestAPeersNameFailingTheSameWayIsLoggedOnce(t *testing.T) {
+	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := listener.LocalAddr().String()
+	_ = listener.Close()
+	refused := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "udp", server)
+	}}
+	answers := true
+	var logs bytes.Buffer
+	a := New(nil, Options{Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+	a.UsePeers(PeerOptions{
+		Peers:        []string{"pue-allocator.monitoring.svc:9116"},
+		CheckTimeout: 5 * time.Second,
+		Resolve: func(ctx context.Context, host string) ([]string, error) {
+			if answers {
+				return []string{"10.0.0.9"}, nil
+			}
+			return refused.LookupHost(ctx, host+".")
+		},
+	})
+	a.peers.resolve(context.Background())
+	answers = false
+	for range 3 {
+		a.peers.resolve(context.Background())
+	}
+	if !strings.Contains(logs.String(), "->"+server+": read: connection refused") {
+		t.Skipf("the lookups failed otherwise than in a refused exchange:\n%s", logs.String())
+	}
+	if n := strings.Count(logs.String(), "the peers' name does not resolve"); n != 1 {
+		t.Errorf("warned %d times, want once:\n%s", n, logs.String())
+	}
+	answers = true
+	a.peers.resolve(context.Background())
+	a.peers.resolve(context.Background())
+	if n := strings.Count(logs.String(), "the peers' name resolves again"); n != 1 {
+		t.Errorf("its resolving again was logged %d times, want once:\n%s", n, logs.String())
 	}
 }
 

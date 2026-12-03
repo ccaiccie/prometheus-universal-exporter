@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // sourceState is a running discovery source and what it last found.
@@ -28,13 +28,13 @@ type sourceState struct {
 	// endpoints are an observer's, which found encodes.
 	endpoints []discovery.Endpoint
 	// lastErr is the text of its failure since its last answer, "" after
-	// an answer, as the status shows it, and lastSame the text the failure
-	// is recognised by (model.SameFailureText), so that one that stays the
-	// same is logged once.
-	lastErr, lastSame string
-	successes         uint64
-	failures          uint64
-	lastGood          time.Time
+	// an answer, as the status shows it, and failure the failure in force,
+	// logged once while it stays the same.
+	lastErr   string
+	failure   fetch.FailureOnce
+	successes uint64
+	failures  uint64
+	lastGood  time.Time
 	// refreshed is when the source was last asked here, or its targets
 	// last taken from the leader's snapshot, whatever came of it, and
 	// fromSnapshot says what the source holds came from the snapshot.
@@ -254,11 +254,9 @@ func (a *Allocator) takeAnswer(ctx context.Context, s *sourceState, found []disc
 func (a *Allocator) sourceFailed(s *sourceState, err error) {
 	s.failures++
 	s.lastErr = err.Error()
-	same := model.SameFailureText(err)
-	if same == s.lastSame {
+	if !s.failure.New(err) {
 		return
 	}
-	s.lastSame = same
 	attrs := []any{"kind", s.spec.kind, "owner", s.spec.owner, "source", s.spec.cfg.Name, "error", err}
 	if s.ok {
 		a.logger.Warn("a discovery source failed; the targets of its last good answer stay in force", attrs...)
@@ -270,10 +268,10 @@ func (a *Allocator) sourceFailed(s *sourceState, err error) {
 // sourceAnswered notes an answer of s taken, logging the end of a
 // failure. Called under dmu.
 func (a *Allocator) sourceAnswered(s *sourceState) {
-	if s.lastErr != "" {
+	if s.failure.Ended() {
 		a.logger.Info("a discovery source answers again", "kind", s.spec.kind, "owner", s.spec.owner, "source", s.spec.cfg.Name)
 	}
-	s.lastErr, s.lastSame = "", ""
+	s.lastErr = ""
 }
 
 func sameDiscovered(a, b []discovered) bool {
