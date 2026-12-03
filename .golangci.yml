@@ -90,6 +90,10 @@ linters:
 
   exclusions:
     generated: lax
+    # A directory whose name begins with zz_ is a throwaway folder in a
+    # checkout, as .gitignore has it, never committed.
+    paths:
+      - (^|/)zz_
     presets:
       - std-error-handling
     rules:
@@ -136,3 +140,6 @@ issues:
 formatters:
   enable:
     - gofmt
+  exclusions:
+    paths:
+      - (^|/)zz_

@@ -415,7 +415,7 @@ func (in *Inputs) expandRules(out *Inputs, found sourcesFound, checked, now map[
 		ev := in.rules.static.Evaluate(endpoints, host, claimed, trace)
 		in.addStaticRuleTargets(out, ev, host)
 		outcomes.rules = append(outcomes.rules, ev.Rules...)
-		noteSkipped(ev, "rule", skipped)
+		*skipped = append(*skipped, discovery.LeftOut(ev, "rule")...)
 	}
 	if in.rules.probe != nil && out.Probes != nil {
 		host := in.probeHost(out)
@@ -424,24 +424,9 @@ func (in *Inputs) expandRules(out *Inputs, found sourcesFound, checked, now map[
 			addProbeRuleTargets(host.jobs[r.Name], r)
 		}
 		outcomes.rules = append(outcomes.rules, ev.Rules...)
-		noteSkipped(ev, "probe job", skipped)
+		*skipped = append(*skipped, discovery.LeftOut(ev, "probe job")...)
 	}
 	out.outcomes = outcomes
-}
-
-// noteSkipped adds a sentence for each reason a rule made no target of
-// endpoints it matched, and for its failures.
-func noteSkipped(ev *discovery.Evaluation, what string, skipped *[]string) {
-	for _, r := range ev.Rules {
-		for _, reason := range discovery.SkipReasons {
-			if n := r.Skipped[reason]; n > 0 && reason != discovery.SkipExclusive {
-				*skipped = append(*skipped, fmt.Sprintf("%s %q: %s it matched made no target (%s)", what, r.Name, discovery.Endpoints(n), reason))
-			}
-		}
-		if r.Errors > 0 {
-			*skipped = append(*skipped, fmt.Sprintf("%s %q failed on %s, last %s", what, r.Name, discovery.Endpoints(r.Errors), r.LastError))
-		}
-	}
 }
 
 // addStaticRuleTargets puts the static rules' targets after out's, each

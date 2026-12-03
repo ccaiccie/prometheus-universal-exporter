@@ -992,7 +992,7 @@ func TestCIEndsAPullRequestsSupersededRunAndNoPushs(t *testing.T) {
 // sideCondition is the condition of the steps that run when the named output
 // of ci.yml's changed-path filter is true.
 func sideCondition(output string) string {
-	return "steps.changes.outputs." + output + " == 'true'"
+	return "steps.filter.outputs." + output + " == 'true'"
 }
 
 // everyPackage is a go command of ci.yml as make runs it: over ./..., every
@@ -1020,8 +1020,8 @@ func everyPackage(command string) string {
 // `if`, which would leave a matrix job reported as skipped under a name no
 // check requires. A job that runs no Go and no Python, as the image's build
 // does, whose Dockerfile brings both, starts with the setup's steps up to
-// the step changes, checkout, the filter and the outputs its steps read,
-// and nothing of the rest: its machine is test's, and the environment, which
+// checkout and the filter whose outputs its steps read, and
+// nothing of the rest: its machine is test's, and the environment, which
 // is for the Go tests, is not required of it. A job that sets up Go or
 // Python, or runs either in any shape (setsUpGoOrPython), has the whole
 // setup.
@@ -1052,16 +1052,16 @@ func goJobSetupProblems(all map[string][]map[string]any, jobs map[string]any) []
 	if len(setup) < 8 {
 		return []string{fmt.Sprintf("only %d setup steps were read from ci.yml's job test; the reader has stopped finding them", len(setup))}
 	}
-	common := slices.IndexFunc(setup, func(step map[string]any) bool { return step["id"] == "changes" }) + 1
-	if common < 3 {
-		return []string{"ci.yml's job test has no step changes after its checkout and filter, where the setup a job without Go needs ends"}
+	common := slices.IndexFunc(setup, func(step map[string]any) bool { return step["id"] == "filter" }) + 1
+	if common < 2 {
+		return []string{"ci.yml's job test has no changed-path filter after its checkout, where the setup a job without Go needs ends"}
 	}
 	testJob, _ := jobs["test"].(map[string]any)
 	others := 0
 	for _, name := range slices.Sorted(maps.Keys(jobs)) {
 		definition, _ := jobs[name].(map[string]any)
 		if _, ok := definition["if"]; ok {
-			report("ci.yml's job %s has a job-level `if`; gate its steps with `if: steps.changes.outputs.go == 'true'` instead", name)
+			report("ci.yml's job %s has a job-level `if`; gate its steps with `if: steps.filter.outputs.go == 'true'` instead", name)
 		}
 		if name == "test" {
 			continue

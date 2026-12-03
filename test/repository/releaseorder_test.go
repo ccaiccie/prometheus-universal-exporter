@@ -191,8 +191,8 @@ func TestCIBuildsForMacOSAndBuildsTheImage(t *testing.T) {
 	} else if env, _ := image[checked]["env"].(map[string]any); env["REVISION"] != "${{ github.sha }}" {
 		t.Errorf("ci.yml checks the image's revision against %v, not the commit's", env["REVISION"])
 	}
-	changes := slices.IndexFunc(image, func(step map[string]any) bool { return step["id"] == "changes" })
-	for _, step := range image[changes+1:] {
+	filter := slices.IndexFunc(image, func(step map[string]any) bool { return step["id"] == "filter" })
+	for _, step := range image[filter+1:] {
 		if step["if"] != sideCondition("go") {
 			t.Errorf("a step of ci.yml's job image runs under %v, not the go filter:\n%s", step["if"], yamlText(step))
 		}

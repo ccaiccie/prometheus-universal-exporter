@@ -99,7 +99,7 @@ func TestAFetchErrorOfALongURLShowsItsStartAndSaysWhy(t *testing.T) {
 	// from.
 	secret := "http://user:pw@db.internal:9100/" + path[:600] + "?token=s3cret&tenant=" + path[:300]
 	reset := &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 1), Port: 53412}, Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 2), Port: 80}, Err: errors.New("read: connection reset by peer")}
-	err := sameFetchFailure(shortURLErrors(RedactURLErrors(fmt.Errorf("HTTP request failed: %w", &url.Error{Op: "Get", URL: secret, Err: reset}))))
+	err := SameFetchFailure(shortURLErrors(RedactURLErrors(fmt.Errorf("HTTP request failed: %w", &url.Error{Op: "Get", URL: secret, Err: reset}))))
 	redacted := "http://redacted:redacted@db.internal:9100/" + path[:600] + "?token=<redacted>&tenant=<redacted>"
 	if text, want := err.Error(), fmt.Sprintf("HTTP request failed: Get %q... (%d bytes): read tcp 10.0.0.1:53412->10.0.0.2:80: read: connection reset by peer", redacted[:shownURLBytes], len(redacted)); text != want || strings.Contains(text, "s3cret") || strings.Contains(text, ":pw@") {
 		t.Errorf("the error of a long URL with credentials reads\n%s\nwant\n%s", text, want)

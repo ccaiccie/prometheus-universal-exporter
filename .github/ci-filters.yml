@@ -1,6 +1,6 @@
 # The changed-path filter of every job of .github/workflows/ci.yml: each
 # output is true when a file one of its patterns matches changed, and the
-# job runs its steps by them through tools/ci-changes.sh.
+# job runs its steps by them.
 go:
   - '**/*.go'
   # The pages a package embeds, which its build compiles in.
@@ -58,7 +58,6 @@ chart:
   # them.
   - '.github/workflows/ci.yml'
   - '.github/ci-filters.yml'
-  - 'tools/ci-changes.sh'
 # Each side's tests run when a file they need changed: the
 # directories of the module's packages tools/ci-packages.sh lists
 # for that side and of every package of the module their tests
@@ -72,7 +71,6 @@ exporter:
   - 'go.sum'
   - '.github/workflows/ci.yml'
   - '.github/ci-filters.yml'
-  - 'tools/ci-changes.sh'
   - 'tools/ci-packages.sh'
   - 'tools/request-type-tags.sh'
   - 'internal/allocapi/**'
@@ -114,7 +112,6 @@ allocator:
   - 'go.sum'
   - '.github/workflows/ci.yml'
   - '.github/ci-filters.yml'
-  - 'tools/ci-changes.sh'
   - 'tools/ci-packages.sh'
   - 'cmd/pue-allocator/**'
   - 'internal/allocapi/**'

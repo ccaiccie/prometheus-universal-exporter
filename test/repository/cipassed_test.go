@@ -22,6 +22,7 @@ import (
 type ciRun struct {
 	ID         int    `json:"id"`
 	Event      string `json:"event"`
+	HeadBranch string `json:"head_branch"`
 	HeadSHA    string `json:"head_sha"`
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion,omitempty"`
@@ -42,12 +43,12 @@ const ciSuiteCommand = "go test -skip '^" + scaffoldTest + "$' ./test/repository
 
 const ciPassedSHA = "0123456789abcdef0123456789abcdef01234567"
 
-// pushRun is a run a push of ciPassedSHA started.
+// pushRun is a run a push of ciPassedSHA to main started.
 func pushRun(id int, status, conclusion, updated string) ciRun {
-	return ciRun{ID: id, Event: "push", HeadSHA: ciPassedSHA, Status: status, Conclusion: conclusion, UpdatedAt: updated, Suite: "success"}
+	return ciRun{ID: id, Event: "push", HeadBranch: "main", HeadSHA: ciPassedSHA, Status: status, Conclusion: conclusion, UpdatedAt: updated, Suite: "success"}
 }
 
-// skippedRun is a run a push of ciPassedSHA started that concluded success
+// skippedRun is a run a push of ciPassedSHA to main started that concluded success
 // with every step after the setup skipped.
 func skippedRun(id int, updated string) ciRun {
 	run := pushRun(id, "completed", "success", updated)
@@ -58,10 +59,13 @@ func skippedRun(id int, updated string) ciRun {
 // fakeRunsAPI answers the runs of ci.yml for ciPassedSHA, one answer per
 // request in turn and the last one from then on; an answer of nil is a 500.
 // It answers the jobs of a run of the answer last given, their steps those
-// of ci.yml's job test with the suite's concluded as the run says. It
-// refuses a request that is not one the script is meant to make.
+// of ci.yml's job test with the suite's concluded as the run says, and
+// whether ciPassedSHA is on main: it is, behind its newest commit, unless
+// offMain is set. It refuses a request that is not one the script is meant
+// to make.
 type fakeRunsAPI struct {
 	t        *testing.T
+	offMain  bool
 	answers  [][]ciRun
 	mu       sync.Mutex
 	requests int
@@ -75,13 +79,22 @@ func (api *fakeRunsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		api.serveJobs(w, r, match[1])
 		return
 	}
+	if r.URL.Path == "/repos/owner/name/compare/main..."+ciPassedSHA {
+		status := "behind"
+		if api.offMain {
+			status = "diverged"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": status})
+		return
+	}
 	api.mu.Lock()
 	index := min(api.requests, len(api.answers)-1)
 	api.requests++
 	api.last = api.answers[index]
 	api.mu.Unlock()
 	query := r.URL.Query()
-	if r.URL.Path != "/repos/owner/name/actions/workflows/ci.yml/runs" || query.Get("head_sha") != ciPassedSHA || query.Get("event") != "push" {
+	if r.URL.Path != "/repos/owner/name/actions/workflows/ci.yml/runs" || query.Get("head_sha") != ciPassedSHA || query.Get("event") != "push" || query.Get("branch") != "main" {
 		api.t.Errorf("tools/ci-passed.py asked for %s", r.URL)
 		http.NotFound(w, r)
 		return
@@ -122,7 +135,6 @@ func (api *fakeRunsAPI) serveJobs(w http.ResponseWriter, r *http.Request, id str
 				step("Set up job", "success"),
 				step("Run actions/checkout", "success"),
 				step("Run dorny/paths-filter", "success"),
-				step("Run every step on a tag push", "success"),
 				step("Run actions/setup-go", run.Suite),
 				step(ciSuiteStep, run.Suite),
 				step("Complete job", "success"),
@@ -173,7 +185,8 @@ func runCIPassed(t *testing.T, handler http.Handler, timeout string) (string, bo
 
 // The release workflows publish only once tools/ci-passed.py has found CI
 // passed on the tagged commit: the newest finished ci.yml run a push of the
-// commit started, and that ran the suite, concluded success. A run that
+// commit to main started, and that ran the suite, concluded success; a run
+// of a tag's push, as CI ran before, counts for nothing. A run that
 // succeeded with every step skipped, as a push whose changed paths ran none
 // of the Go steps does, takes back no failure before it. It fails at once when every run has
 // finished and the newest did not succeed, waits while a run is queued or
@@ -217,7 +230,7 @@ func TestTheCIGateOfTheReleasesPassesOnlyWhenCIPassedOnTheCommit(t *testing.T) {
 			timeout: "60", passes: true, want: "waiting for CI on " + ciPassedSHA, requests: 3,
 		},
 		{
-			name: "the branch's run passed while the tag's own still runs",
+			name: "an earlier run passed while a later one still runs",
 			answers: [][]ciRun{{
 				pushRun(2, "in_progress", "", "2026-10-14T10:05:00Z"),
 				pushRun(1, "completed", "success", "2026-10-14T10:00:00Z"),
@@ -266,7 +279,7 @@ func TestTheCIGateOfTheReleasesPassesOnlyWhenCIPassedOnTheCommit(t *testing.T) {
 			timeout: "60", passes: true, want: "concluded success", requests: 1,
 		},
 		{
-			name: "a run that skipped the suite passes nothing while the tag's own runs",
+			name: "a run that skipped the suite passes nothing while another runs",
 			answers: [][]ciRun{
 				{skippedRun(1, "2026-10-14T10:00:00Z"), pushRun(2, "in_progress", "", "2026-10-14T10:01:00Z")},
 				{skippedRun(1, "2026-10-14T10:00:00Z"), pushRun(2, "completed", "failure", "2026-10-14T10:30:00Z")},
@@ -277,6 +290,14 @@ func TestTheCIGateOfTheReleasesPassesOnlyWhenCIPassedOnTheCommit(t *testing.T) {
 			name:    "every run skipped the suite",
 			answers: [][]ciRun{{skippedRun(1, "2026-10-14T10:00:00Z"), skippedRun(2, "2026-10-14T10:10:00Z")}},
 			timeout: "60", want: "no ci.yml run of a push of this commit ran the suite", requests: 1,
+		},
+		{
+			name: "a tag's run that failed after main's passed counts for nothing",
+			answers: [][]ciRun{{
+				pushRun(1, "completed", "success", "2026-10-14T10:00:00Z"),
+				{ID: 2, Event: "push", HeadBranch: "exporter/prometheus-universal-exporter-v1.0.0", HeadSHA: ciPassedSHA, Status: "completed", Conclusion: "failure", UpdatedAt: "2026-10-14T10:30:00Z"},
+			}},
+			timeout: "60", passes: true, want: "concluded success", requests: 1,
 		},
 		{
 			name:    "no run found",
@@ -312,6 +333,16 @@ func TestTheCIGateOfTheReleasesPassesOnlyWhenCIPassedOnTheCommit(t *testing.T) {
 				t.Errorf("tools/ci-passed.py asked %d times, want %d:\n%s", api.count(), test.requests, out)
 			}
 		})
+	}
+}
+
+// A release tag on a commit that is not on main fails the gate at once, asking
+// for no run: CI runs on a push to main alone, so none would ever come.
+func TestTheCIGateOfTheReleasesRefusesACommitNotOnMain(t *testing.T) {
+	api := &fakeRunsAPI{t: t, offMain: true, answers: [][]ciRun{{pushRun(1, "completed", "success", "2026-10-14T10:00:00Z")}}}
+	out, passed := runCIPassed(t, api, "60")
+	if passed || !strings.Contains(out, ciPassedSHA+" is not on main") || api.count() != 0 {
+		t.Errorf("tools/ci-passed.py passed=%t after %d requests for runs, want a refusal before any:\n%s", passed, api.count(), out)
 	}
 }
 

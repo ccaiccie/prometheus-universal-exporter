@@ -39,9 +39,10 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The tag push starts a CI run of its own, and a tag is often pushed
-      # right after its commit, so CI is waited for rather than required to
-      # have finished already.
+      # A tag is often pushed right after its commit is merged, while the
+      # run of that push to main still goes on, so CI is waited for rather
+      # than required to have finished already. The commit must be on main,
+      # whose push runs alone count.
       - name: Wait for CI to pass on the tagged commit
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

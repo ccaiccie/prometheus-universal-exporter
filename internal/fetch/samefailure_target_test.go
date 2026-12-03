@@ -39,7 +39,7 @@ func TestAValueTheTargetSentInAStatusMessageTellsFailuresApart(t *testing.T) {
 		"a larger than max; b larger than max (%d vs. 4)",
 	} {
 		a, b := status(format, 7), status(format, 8)
-		gotA, gotB := sameFetchFailure(a), sameFetchFailure(b)
+		gotA, gotB := SameFetchFailure(a), SameFetchFailure(b)
 		if gotA != a || gotB != b { //nolint:errorlint // the error itself: it is handed on, not wrapped
 			t.Errorf("%v is handed on as %T", a, gotA)
 		}
@@ -52,7 +52,7 @@ func TestAValueTheTargetSentInAStatusMessageTellsFailuresApart(t *testing.T) {
 		"relayed: x509: certificate has expired or is not yet valid: current time 2026-10-04T08:00:0%dZ is after 2026-10-03T00:00:00Z": "gRPC call failed: INTERNAL: relayed: x509: certificate has expired or is not yet valid: current time # is after 2026-10-03T00:00:00Z",
 		"relayed: grpc: received message larger than max (%d vs. 1000)":                                                                "gRPC call failed: INTERNAL: relayed: grpc: received message larger than max (# vs. 1000)",
 	} {
-		a, b := sameFetchFailure(status(format, 7)), sameFetchFailure(status(format, 8))
+		a, b := SameFetchFailure(status(format, 7)), SameFetchFailure(status(format, 8))
 		if model.SameFailureText(a) != same || model.SameFailureText(b) != same || a.Error() == b.Error() {
 			t.Errorf("the failures\n%v\n%v\nare recognised by\n%s\n%s\nwant both by\n%s", a, b, model.SameFailureText(a), model.SameFailureText(b), same)
 		}
@@ -211,7 +211,7 @@ func TestWhatTheClientsLibrariesWriteIsReadAsBeforeTheirWordsWereAskedFor(t *tes
 			} else {
 				want = strings.Replace(want, text, was, 1)
 			}
-			if same := model.SameFailureText(sameFetchFailure(err)); same != want {
+			if same := model.SameFailureText(SameFetchFailure(err)); same != want {
 				t.Fatalf("%v is recognised by\n%s\nit was by\n%s", err, same, want)
 			}
 		}
@@ -323,7 +323,7 @@ func TestAnErrorOfAnotherShapeThanTheHTTP2ClientsIsLeftAloneWithoutAPanic(t *tes
 				}
 			}()
 			want := fmt.Sprint(err)
-			got := sameFetchFailure(RedactURLErrors(err))
+			got := SameFetchFailure(RedactURLErrors(err))
 			if got != err { //nolint:errorlint // the error itself: it is handed on, not wrapped
 				t.Errorf("%s: %s is handed on as %T", name, want, got)
 			}
@@ -336,12 +336,12 @@ func TestAnErrorOfAnotherShapeThanTheHTTP2ClientsIsLeftAloneWithoutAPanic(t *tes
 		}()
 	}
 	for _, err := range []error{unwrapsWithAPanic{}, fmt.Errorf("reading response: %w", unwrapsWithAPanic{})} {
-		if got := sameFetchFailure(err); got != err || model.SameFailureText(got) != err.Error() { //nolint:errorlint // the error itself
+		if got := SameFetchFailure(err); got != err || model.SameFailureText(got) != err.Error() { //nolint:errorlint // the error itself
 			t.Errorf("%v, which panics when asked what it wraps, is handed on as %T and recognised by %q", err, got, model.SameFailureText(got))
 		}
 	}
 	// The client's own shape is still read.
-	if got := model.SameFailureText(sameFetchFailure(fakeStreamError{StreamID: 5})); got != "stream error: stream ID #; INTERNAL_ERROR; received from peer" {
+	if got := model.SameFailureText(SameFetchFailure(fakeStreamError{StreamID: 5})); got != "stream error: stream ID #; INTERNAL_ERROR; received from peer" {
 		t.Errorf("a stream error is recognised by %q", got)
 	}
 	// And an error that is a nil pointer is still found by errors.As where it was.

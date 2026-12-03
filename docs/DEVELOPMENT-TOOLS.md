@@ -688,12 +688,9 @@ instead of the next red build.
   change under `charts/` runs the Go checks because the template guard above
   lives there, and is least useful on exactly the changes that would break
   it.
-- A tag push runs everything. The filter compares a tag with its merge base
-  on `main`, which for a tag on `main`'s newest commit finds no change, so
-  the steps run under the outputs of the step `changes` after the filter,
-  which runs `tools/ci-changes.sh`: all true on a tag push, and the filter's
-  own otherwise (`TestATagPushRunsEveryStepOfCI` runs that step). A step
-  reads those outputs, never the filter's own.
+- A tag push runs nothing. A release tag names a commit on `main`, and the
+  release workflows wait for the run its push to `main` started
+  ([Releases](RELEASING.md#ci-has-to-pass-first)).
 
 **Sides.** The tests of the packages themselves are split into two sides,
 each run only when something that it depends on changed.

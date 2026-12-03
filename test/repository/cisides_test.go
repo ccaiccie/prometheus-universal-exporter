@@ -39,21 +39,21 @@ var ciSides = []string{"allocator", "exporter"}
 
 // ciSideRuns are the files outside any package each side's run needs beside
 // those its packages are built from and their tests open: the module files,
-// the workflow that runs the tests, its filter, the script that sets the
-// outputs the steps run by and the one listing the packages, and
+// the workflow that runs the tests, its filter, the script listing the
+// packages, and
 // for the exporter the script of the request types' tags its matrix job runs
 // and what its Python tests run with, the Python version the Dockerfile
 // names and the modules test/python pins.
 var ciSideRuns = map[string][]string{
-	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile, "tools/ci-changes.sh", "tools/ci-packages.sh"},
+	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile, "tools/ci-packages.sh"},
 	"exporter": {
-		"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile, "tools/ci-changes.sh",
+		"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile,
 		"tools/ci-packages.sh", "tools/request-type-tags.sh", "Dockerfile", "test/python/requirements.txt",
 	},
 }
 
-// ciFilterFile is the changed-path filter every job of ci.yml names, which
-// tools/ci-changes.sh then gives the job's steps.
+// ciFilterFile is the changed-path filter every job of ci.yml names, whose
+// outputs the job's steps run under.
 const ciFilterFile = ".github/ci-filters.yml"
 
 // pathFilters reads the filters of a paths-filter step, each output with its
@@ -463,10 +463,6 @@ func TestTheFilterPatternsAreMatchedAsPathsFilterMatchesThem(t *testing.T) {
 // runs in.
 func TestEveryPackageIsTestedByOneSideOfCI(t *testing.T) {
 	tier.Slow(t)
-	out, err := exec.Command("go", "list", "./...").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
 	module, err := exec.Command("go", "list", "-m").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -478,7 +474,7 @@ func TestEveryPackageIsTestedByOneSideOfCI(t *testing.T) {
 			sides[pkg] = append(sides[pkg], side)
 		}
 	}
-	packages := strings.Fields(string(out))
+	packages := modulePackages(t)
 	for _, pkg := range packages {
 		switch {
 		case pkg == repository && len(sides[pkg]) == 0:
@@ -504,12 +500,12 @@ func TestEveryPackageIsTestedByOneSideOfCI(t *testing.T) {
 }
 
 // stepOutputCondition reads the filter output a step's if tests.
-var stepOutputCondition = regexp.MustCompile(`steps\.changes\.outputs\.([A-Za-z0-9_-]+) == 'true'`)
+var stepOutputCondition = regexp.MustCompile(`steps\.filter\.outputs\.([A-Za-z0-9_-]+) == 'true'`)
 
 // The steps of ci.yml are part of what each filter output guards: a pull
 // request that changes only the helm steps, or only the go steps, must run
 // them. So every output a step of a ci.yml job runs under matches ci.yml
-// itself, the filter and the script that set the outputs; the chart filter
+// itself and the filter; the chart filter
 // once listed only the chart and the files it renders, and a change to its
 // steps alone skipped them.
 func TestEveryFilterACIStepRunsUnderMatchesCIItself(t *testing.T) {
@@ -532,10 +528,10 @@ func TestEveryFilterACIStepRunsUnderMatchesCIItself(t *testing.T) {
 	for output := range used {
 		patterns, ok := filters[output]
 		if !ok {
-			t.Errorf("a step of ci.yml runs under steps.changes.outputs.%s, which its changed-path filter does not define", output)
+			t.Errorf("a step of ci.yml runs under steps.filter.outputs.%s, which its changed-path filter does not define", output)
 			continue
 		}
-		for _, file := range []string{workflow, ciFilterFile, "tools/ci-changes.sh"} {
+		for _, file := range []string{workflow, ciFilterFile} {
 			if !matchesAny(patterns, file) {
 				t.Errorf("the %s filter does not match %s, so a change to what decides its steps alone would skip them", output, file)
 			}

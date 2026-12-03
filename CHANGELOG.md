@@ -18,6 +18,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### Fixed
+
+- A `dns_sd` discovery source, of the exporter or the target allocator,
+  whose name server fails the same way is logged once, where it was logged
+  at each refresh: the error names the port each question was asked from,
+  another every time.
+- The exporter no longer lists, or warns of, an endpoint that an
+  `exclusive` discovery rule took from a later rule as left out, as the
+  target allocator already did not; the later rule still counts it among
+  its skips (`exclusive`).
+
 ## chart 2.3.0
 
 ### What changed for you

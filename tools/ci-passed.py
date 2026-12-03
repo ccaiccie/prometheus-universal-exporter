@@ -2,8 +2,10 @@
 
 The release workflows run on a tag push whatever CI said about the commit the
 tag names, so each runs this first and publishes nothing unless it succeeds.
-CI has passed on a commit when the newest finished run of the CI workflow
-(ci.yml) that a push of that very commit started, and that ran the suite,
+A tag push runs no CI of its own: a release tag names a commit on main, and
+a commit not on main fails at once, since no run would ever come. CI has
+passed on a commit when the newest finished run of the CI workflow (ci.yml)
+that a push of that very commit to main started, and that ran the suite,
 concluded `success`. A run that failed, or ended any other way than in
 success, counts whatever it ran. A run that succeeded counts only when its
 step SUITE_STEP did: a push whose changed paths ran none of the Go steps
@@ -12,9 +14,9 @@ failure before it is not taken back by it. A run a pull request started is
 not counted: it tested the pull request merged into its base, not the
 commit.
 
-A tag is often pushed right after its commit, and the tag push starts a CI
-run of its own, so a commit whose counted runs are all still queued or
-running, or that has none yet, is waited for, up to --timeout seconds. A
+A tag is often pushed right after its commit is merged, so a commit whose
+counted runs are all still queued or running, or that has none yet, is
+waited for, up to --timeout seconds. A
 commit whose runs have all finished fails at once when the newest counted
 one did not succeed, or when none ran the suite.
 
@@ -34,6 +36,9 @@ import urllib.parse
 import urllib.request
 
 WORKFLOW = "ci.yml"
+
+# The branch whose push runs count, and that a release tag's commit is on.
+BRANCH = "main"
 
 # The step of ci.yml that runs whenever the Go suite does; a run whose step of
 # this name concluded success ran the suite. A test keeps the two in step.
@@ -69,16 +74,22 @@ def get(url: str, token: str):
     return body
 
 
+def on_branch(api: str, repository: str, sha: str, token: str) -> bool:
+    """Reports whether sha is BRANCH's newest commit or one before it."""
+    body = get(f"{api}/repos/{repository}/compare/{BRANCH}...{sha}", token)
+    return body.get("status") in ("identical", "behind")
+
+
 def runs_of(api: str, repository: str, sha: str, token: str) -> list:
-    """Returns the CI runs a push of sha started."""
-    query = urllib.parse.urlencode({"head_sha": sha, "event": "push", "per_page": "100"})
+    """Returns the CI runs a push of sha to BRANCH started."""
+    query = urllib.parse.urlencode({"head_sha": sha, "event": "push", "branch": BRANCH, "per_page": "100"})
     body = get(f"{api}/repos/{repository}/actions/workflows/{WORKFLOW}/runs?{query}", token)
     # The query asks for these runs alone; they are picked out again in case
     # the API ever lets one through.
     return [
         run
         for run in body.get("workflow_runs") or []
-        if run.get("head_sha") == sha and run.get("event") == "push"
+        if run.get("head_sha") == sha and run.get("event") == "push" and run.get("head_branch") == BRANCH
     ]
 
 
@@ -139,6 +150,28 @@ def main() -> int:
         f"again or re-run this release"
     )
     deadline = time.monotonic() + args.timeout
+    while True:
+        try:
+            on_main = on_branch(api, args.repository, args.sha, token)
+        except Refused as err:
+            print(f"{advice} ({err}).", file=sys.stderr)
+            return 1
+        except (urllib.error.URLError, OSError, ValueError) as err:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                print(f"{advice} (the GitHub API could not be read: {err}).", file=sys.stderr)
+                return 1
+            print(f"waiting to read whether {args.sha} is on {BRANCH}: {err}.", flush=True)
+            time.sleep(min(args.interval, left))
+            continue
+        if not on_main:
+            print(
+                f"{args.sha} is not on {BRANCH}, and CI runs on a push to {BRANCH} alone: "
+                f"tag a commit of {BRANCH}.",
+                file=sys.stderr,
+            )
+            return 1
+        break
     while True:
         try:
             state, detail = verdict(

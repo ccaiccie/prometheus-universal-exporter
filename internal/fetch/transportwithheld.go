@@ -30,7 +30,7 @@ import (
 // to, which the caller named, stays. The log, a debug report and, with
 // --web.debug=full, the status page have the whole text.
 //
-// The addresses are read from the errors' types, as sameFetchFailure reads
+// The addresses are read from the errors' types, as SameFetchFailure reads
 // them, and from the texts only in the forms those packages write.
 
 // withTransportWithheld is err marked as the operator's when it names an
@@ -40,7 +40,7 @@ func withTransportWithheld(err error) error {
 	if err == nil {
 		return nil
 	}
-	// As sameFetchFailure: reading an error must never take a probe down.
+	// As SameFetchFailure: reading an error must never take a probe down.
 	return rewrittenError(err, appendTransportParts, model.CallerText, model.WithOperatorDetail)
 }
 
@@ -71,7 +71,7 @@ func appendTransportParts(parts []string, e error) []string {
 			add(e.Error(), e.Op+" "+e.Net+": "+model.WithheldMark)
 		}
 		if e.Source != nil {
-			// As (*net.OpError).Error writes it, as sameFetchFailure reads it.
+			// As (*net.OpError).Error writes it, as SameFetchFailure reads it.
 			if source := e.Source.String(); e.Addr != nil {
 				add(" "+source+"->", " "+model.WithheldMark+"->")
 			} else {

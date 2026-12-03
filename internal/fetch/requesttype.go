@@ -963,7 +963,7 @@ func FetchCollector(ctx context.Context, target string, c *model.Collector, over
 	// (shortURLErrors). The error is the same failure to the log whichever
 	// connection it happened on. A probe's caller is told it without the
 	// addresses of the exporter's side of the network (transportwithheld.go).
-	return response, withTransportWithheld(sameFetchFailure(shortURLErrors(RedactURLErrors(err))))
+	return response, withTransportWithheld(SameFetchFailure(shortURLErrors(RedactURLErrors(err))))
 }
 
 // ErrMissingTarget is CheckTarget's answer to a target left out by a type
