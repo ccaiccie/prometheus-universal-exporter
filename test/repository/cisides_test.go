@@ -463,10 +463,6 @@ func TestTheFilterPatternsAreMatchedAsPathsFilterMatchesThem(t *testing.T) {
 // runs in.
 func TestEveryPackageIsTestedByOneSideOfCI(t *testing.T) {
 	tier.Slow(t)
-	out, err := exec.Command("go", "list", "./...").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
 	module, err := exec.Command("go", "list", "-m").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -478,7 +474,7 @@ func TestEveryPackageIsTestedByOneSideOfCI(t *testing.T) {
 			sides[pkg] = append(sides[pkg], side)
 		}
 	}
-	packages := strings.Fields(string(out))
+	packages := modulePackages(t)
 	for _, pkg := range packages {
 		switch {
 		case pkg == repository && len(sides[pkg]) == 0:

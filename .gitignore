@@ -22,7 +22,10 @@ coverage.html
 *.prof
 *.log
 
-# Local configuration and editor files
+# Local configuration and editor files; a directory whose name begins with
+# zz_ is a throwaway folder, which the repository's tests and the lint pass
+# over too
+zz_*/
 config.local.yaml
 config.*.local.yaml
 .idea/

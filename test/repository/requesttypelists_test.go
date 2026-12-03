@@ -204,13 +204,9 @@ func TestTheCodeLayoutNamesEveryPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command("go", "list", "./...").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
 	prefix := strings.TrimSpace(string(module)) + "/"
 	var named int
-	for _, pkg := range strings.Fields(string(out)) {
+	for _, pkg := range modulePackages(t) {
 		rel, ok := strings.CutPrefix(pkg, prefix)
 		if !ok {
 			continue // the root package, whose files are checked below

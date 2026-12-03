@@ -632,13 +632,7 @@ func TestTheVulnerabilityCheckScansWhatShips(t *testing.T) {
 	for _, pkg := range list(append([]string{"-deps"}, patterns...)...) {
 		scanned[pkg] = true
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(func() []byte {
-		out, err := exec.Command("go", "list", "-f", "{{.Name}} {{.ImportPath}}", "./...").Output()
-		if err != nil {
-			t.Fatalf("go list ./...: %v", err)
-		}
-		return out
-	}())), "\n") {
+	for _, line := range modulePackages(t, "-f", "{{.Name}} {{.ImportPath}}") {
 		name, pkg, _ := strings.Cut(line, " ")
 		if name == "main" && !scanned[pkg] {
 			t.Errorf("%s is a command of the module and the vulnerability check does not scan it; add it to VULNCHECK_PACKAGES and to govulncheck.yml", pkg)
@@ -658,7 +652,7 @@ func TestTheVulnerabilityCheckScansWhatShips(t *testing.T) {
 		module + "/internal/testutil/tier":      "the tests' two tiers, the quick one leaving the slow tests out",
 		module + "/test/repository":             "the repository's own tests, a package of tests only",
 	}
-	for _, pkg := range list("./...") {
+	for _, pkg := range modulePackages(t) {
 		_, listed := leftOut[pkg]
 		switch {
 		case !scanned[pkg] && !listed:

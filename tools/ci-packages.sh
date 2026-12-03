@@ -82,6 +82,10 @@ discovery-rules)
 	;;
 esac
 
+# A directory whose name begins with zz_ is a throwaway folder in a
+# checkout, as .gitignore has it, and no side's.
+selected="$(printf '%s\n' "$selected" | grep -v -E "^${module}/(.*/)?zz_" || true)"
+
 if [ -z "$selected" ]; then
 	echo "ci-packages: no package is on the ${side} side" >&2
 	exit 1

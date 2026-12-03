@@ -165,6 +165,9 @@ itself (`cli_test.go`, `shutdown_test.go`).
   chart, the workflows, the Dockerfile, the shipped examples and schemas,
   and the layering below) are in `test/repository`, a package of tests only,
   which runs from the repository root.
+- A directory whose name begins with `zz_`, such as a demo kept in a
+  checkout, is a throwaway folder: git ignores it, and the repository's
+  tests, the sides of CI (`tools/ci-packages.sh`) and the lint pass over it.
 
 Everything else is under `internal/`, in packages that each import only the
 ones above them in this list:
