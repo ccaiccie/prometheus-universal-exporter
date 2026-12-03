@@ -691,6 +691,15 @@ instead of the next red build.
 - A tag push runs nothing. A release tag names a commit on `main`, and the
   release workflows wait for the run its push to `main` started
   ([Releases](RELEASING.md#ci-has-to-pass-first)).
+- A pull request's runs start once GitHub has made its test merge commit,
+  which can take a minute or more after the pull request is opened. A pull
+  request merged before then has no run of its own; the run of its merge's
+  push to `main` still tests the commit, and is the one a release waits for.
+  A pull request that shows no checks after a few minutes gets them with an
+  empty commit pushed to its branch (`git commit --allow-empty`), or by
+  being closed and opened again. A branch protection rule on `main` that
+  requires the `ci` checks keeps a pull request from being merged without
+  them.
 
 **Sides.** The tests of the packages themselves are split into two sides,
 each run only when something that it depends on changed.
