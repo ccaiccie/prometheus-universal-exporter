@@ -63,7 +63,7 @@ type otlpEndpoint struct {
 func newOTLPEndpoint(t *testing.T, statuses ...int) *otlpEndpoint {
 	t.Helper()
 	e := &otlpEndpoint{t: t, statuses: statuses, header: http.Header{}}
-	e.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	e.server = testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := readOTLPBody(t, r)
 		e.mu.Lock()
 		status := http.StatusOK
@@ -295,7 +295,7 @@ func TestRefusedOTLPDataIsDropped(t *testing.T) {
 // passes; a slow machine makes it slower.
 func TestUnreachableOTLPEndpoint(t *testing.T) {
 	fastRetries(t)
-	endpoint := httptest.NewServer(http.NotFoundHandler())
+	endpoint := testutil.OwnServer(t, http.NotFoundHandler())
 	url := endpoint.URL
 	endpoint.Close()
 	for budget := 200 * time.Millisecond; ; budget *= 2 {
@@ -344,7 +344,7 @@ func TestTheLastOTLPExportAtShutdown(t *testing.T) {
 	var requests atomic.Int64
 	var mu sync.Mutex
 	var bodies []string
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body := readOTLPBody(t, r)
 		if requests.Add(1) == 1 {
 			<-block

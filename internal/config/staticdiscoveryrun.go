@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -33,9 +34,9 @@ type discoverySourceState struct {
 	found    []discovery.Target
 	answered bool
 	// lastErr is the text of its last failure, "" after an answer, and
-	// lastSame the text it is recognised by (model.SameFailureText), so a
-	// failure that stays the same is logged once.
-	lastErr, lastSame   string
+	// failure the failure in force, logged once while it stays the same.
+	lastErr             string
+	failure             fetch.FailureOnce
 	successes, failures uint64
 	lastSuccess         time.Time
 }
@@ -214,8 +215,7 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 	case err != nil:
 		s.failures++
 		s.lastErr = err.Error()
-		if same := model.SameFailureText(err); same != s.lastSame {
-			s.lastSame = same
+		if s.failure.New(err) {
 			if s.entry == "" {
 				m.logger.Warn("observer failed; its last answer stays", "observer", s.source.Name, "error", err)
 			} else {
@@ -224,7 +224,8 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 		}
 	default:
 		s.successes++
-		s.lastSuccess, s.lastErr, s.lastSame = discoveryNow(), "", ""
+		s.lastSuccess, s.lastErr = discoveryNow(), ""
+		s.failure.Ended()
 		changed = !s.answered || !slices.EqualFunc(s.found, found, func(a, b discovery.Target) bool {
 			return a.Address == b.Address && mapsEqual(a.Labels, b.Labels)
 		})

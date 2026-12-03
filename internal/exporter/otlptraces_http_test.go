@@ -263,7 +263,7 @@ func TestTheTraceOfAFailedProbeIsExportedWithErrors(t *testing.T) {
 // failed now and then.
 func TestEveryAttemptAndPageIsASpan(t *testing.T) {
 	var calls atomic.Int32
-	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	flaky := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if calls.Add(1) <= 2 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -388,7 +388,7 @@ func TestAProbeContinuesItsCallersTrace(t *testing.T) {
 func TestATraceOverThePendingBoundIsDropped(t *testing.T) {
 	// Each probe makes a connection of its own, so the two traces have the
 	// same spans, the request's phases among them.
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	slow := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(10 * time.Millisecond)
 		w.Header().Set("Connection", "close")
 		_, _ = w.Write([]byte("value=3\n"))
@@ -559,7 +559,7 @@ func TestAFailedExportPutsBackWholeTraces(t *testing.T) {
 	var during func()
 	var once atomic.Bool
 	receiver := &logReceiver{status: http.StatusOK}
-	receiver.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	receiver.server = testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		body := readOTLPBody(t, req)
 		if failing.Load() {
 			if once.CompareAndSwap(false, true) {
@@ -719,7 +719,7 @@ func TestAnHTTPRequestsSpanHasItsPhases(t *testing.T) {
 		}
 	}
 
-	refused := httptest.NewServer(http.NotFoundHandler())
+	refused := testutil.OwnServer(t, http.NotFoundHandler())
 	refusedURL := strings.Replace(refused.URL, "127.0.0.1", "localhost", 1)
 	refused.Close()
 	if answer := probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(refusedURL), nil); answer.Code == http.StatusOK {

@@ -35,7 +35,7 @@ import (
 // collector can declare a metric that works beside one that cannot.
 func jsonTarget(t *testing.T, hits *atomic.Int64) *httptest.Server {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if hits != nil {
 			hits.Add(1)
 		}

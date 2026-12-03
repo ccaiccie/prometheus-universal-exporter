@@ -7,7 +7,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -28,7 +27,7 @@ func TestOTLPExportsDoNotFollowRedirects(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			other, elsewhere := testutil.CountedTarget(t, http.StatusOK, "", "")
 			var asked atomic.Int32
-			endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				asked.Add(1)
 				http.Redirect(w, r, other.URL+"/v1/metrics", status)
 			}))
@@ -58,7 +57,7 @@ func TestOTLPExportsDoNotFollowRedirects(t *testing.T) {
 			if _, ok := pendingValue(server, "probe_value"); ok {
 				t.Fatal("the data of a redirected export was kept")
 			}
-			otherHost := strings.TrimPrefix(other.URL, "http://")
+			otherHost := other.Listener.Addr().String()
 			log := logs.String()
 			for _, want := range []string{"redirect, which is not followed", `"status":` + strconv.Itoa(status), `"location_host":"` + otherHost + `"`, "otlp.endpoint"} {
 				if !strings.Contains(log, want) {
@@ -77,7 +76,7 @@ func TestOTLPExportsDoNotFollowRedirects(t *testing.T) {
 func TestARedirectedOTLPAttemptSaysWhereItLed(t *testing.T) {
 	for name, location := range map[string]string{"to another host": "http://collector.example:4318/v1/metrics", "without a Location": ""} {
 		t.Run(name, func(t *testing.T) {
-			endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if location != "" {
 					w.Header().Set("Location", location)
 				}

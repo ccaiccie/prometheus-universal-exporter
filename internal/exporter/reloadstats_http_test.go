@@ -54,7 +54,7 @@ func bodyHeldTarget(t *testing.T) (target *httptest.Server, arrived <-chan struc
 	var once sync.Once
 	held, reached := make(chan struct{}), make(chan struct{}, 16)
 	release = func() { once.Do(func() { close(held) }) }
-	target = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target = testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if first.CompareAndSwap(false, true) {
 			_, _ = w.Write([]byte("value="))
 			w.(http.Flusher).Flush()

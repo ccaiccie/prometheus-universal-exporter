@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -85,7 +84,7 @@ func TestStaticTargetsAreScrapedOnTheirOwnIntervals(t *testing.T) {
 func TestTheExportLoopDoesNotScrape(t *testing.T) {
 	target, requests := testutil.CountedTarget(t, http.StatusOK, "", "value=1\n")
 	var exports atomic.Int64
-	endpoint := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err == nil {
 			exports.Add(1)
 		}
@@ -129,7 +128,7 @@ func TestTheScrapeLoopKeepsToTheFilesConcurrency(t *testing.T) {
 	t.Cleanup(func() { slotWaitHook.Store(nil) })
 	release := make(chan struct{})
 	letGo := sync.OnceFunc(func() { close(release) })
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		now := inFlight.Add(1)
 		for {
 			seen := most.Load()

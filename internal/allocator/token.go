@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // TokenFile is --web.token-file: the bearer token every request but
@@ -28,8 +30,9 @@ type TokenFile struct {
 	// again.
 	stamp string
 	token string
-	// logged is the failure last logged, "" when the file reads well.
-	logged string
+	// failure is the failure in force, logged once while it stays the
+	// same; none when the file reads well.
+	failure fetch.FailureOnce
 }
 
 // NewTokenFile reads the token file at path. A file that cannot be read or
@@ -62,14 +65,12 @@ func (f *TokenFile) Token() (string, error) {
 	}
 	token, err := f.readLocked()
 	if err != nil {
-		if text := err.Error(); text != f.logged {
-			f.logged = text
-			f.logger.Error("the token file cannot be used; every request but /healthz and /ready is refused until it can", "file", f.path, "error", text)
+		if f.failure.New(err) {
+			f.logger.Error("the token file cannot be used; every request but /healthz and /ready is refused until it can", "file", f.path, "error", err.Error())
 		}
 		return "", err
 	}
-	if f.logged != "" {
-		f.logged = ""
+	if f.failure.Ended() {
 		f.logger.Info("the token file can be used again", "file", f.path)
 	}
 	return token, nil

@@ -355,7 +355,7 @@ func TestTheDebugPageRefusesRunsAnotherSiteCouldSend(t *testing.T) {
 // collector to fetch through; a configured one fetches through itself.
 func TestTheDebugPageFetchesATargetThroughAConfiguredCollectorAtFullOnly(t *testing.T) {
 	var got http.Header
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.Header.Clone()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(debugExampleBody))
@@ -430,7 +430,7 @@ func TestTheDebugPageFetchesATargetThroughAConfiguredCollectorAtFullOnly(t *test
 // probe of it would answer for the same response.
 func TestTheDebugPageRunsAConfiguredCollectorOnAPastedBody(t *testing.T) {
 	var hits int
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits++
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(debugExampleBody))
@@ -477,7 +477,7 @@ func TestTheDebugPageRunsAConfiguredCollectorsPython(t *testing.T) {
 // published.
 func TestTheDebugPageScrapesAStaticTargetAtFull(t *testing.T) {
 	var authorization atomic.Value
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization.Store(r.Header.Get("Authorization"))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(debugExampleBody))

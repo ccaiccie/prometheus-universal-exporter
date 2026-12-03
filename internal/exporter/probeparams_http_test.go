@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -213,7 +212,7 @@ func TestAForwardedHeaderValueWithAControlCharacterIsRefused(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	var hits atomic.Int32
 	var got atomic.Value
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		got.Store(r.Header.Get("X-Tenant"))
 		_, _ = w.Write([]byte("value=42\n"))

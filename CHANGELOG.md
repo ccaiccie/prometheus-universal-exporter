@@ -20,6 +20,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- The target allocator warns once of a `--peers` name whose lookups keep
+  failing the same way, where a timeout or a failure of the name server was
+  warned of at each `--peers.check-interval`: the error names the port each
+  question was asked from, another every time.
 - A `dns_sd` discovery source, of the exporter or the target allocator,
   whose name server fails the same way is logged once, where it was logged
   at each refresh: the error names the port each question was asked from,

@@ -443,7 +443,7 @@ func TestProbesScrapesAndReloadsTogetherLeaveOnlyWhatIsInForce(t *testing.T) {
 	var asked atomic.Int64
 	target, _ := countingTarget(func(*http.Request) string { return "value=42\n" })
 	defer target.Close()
-	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	failing := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		// One answer in five fails, so failures are remembered and recovered
 		// from throughout.
 		if asked.Add(1)%5 == 0 {
