@@ -32,9 +32,10 @@ type discoverySourceState struct {
 	// found is its last answer, answered whether it gave one.
 	found    []discovery.Target
 	answered bool
-	// lastErr is the text of its last failure, "" after an answer, so a
+	// lastErr is the text of its last failure, "" after an answer, and
+	// lastSame the text it is recognised by (model.SameFailureText), so a
 	// failure that stays the same is logged once.
-	lastErr             string
+	lastErr, lastSame   string
 	successes, failures uint64
 	lastSuccess         time.Time
 }
@@ -212,8 +213,9 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 	switch {
 	case err != nil:
 		s.failures++
-		if text := err.Error(); text != s.lastErr {
-			s.lastErr = text
+		s.lastErr = err.Error()
+		if same := model.SameFailureText(err); same != s.lastSame {
+			s.lastSame = same
 			if s.entry == "" {
 				m.logger.Warn("observer failed; its last answer stays", "observer", s.source.Name, "error", err)
 			} else {
@@ -222,7 +224,7 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 		}
 	default:
 		s.successes++
-		s.lastSuccess, s.lastErr = discoveryNow(), ""
+		s.lastSuccess, s.lastErr, s.lastSame = discoveryNow(), "", ""
 		changed = !s.answered || !slices.EqualFunc(s.found, found, func(a, b discovery.Target) bool {
 			return a.Address == b.Address && mapsEqual(a.Labels, b.Labels)
 		})

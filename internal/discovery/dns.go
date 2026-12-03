@@ -138,9 +138,9 @@ func RefreshDNSSD(ctx context.Context, n *DNSSDConfig, mapping map[string]string
 			case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
 				continue
 			case errors.As(err, &dnsErr):
-				return nil, fmt.Errorf("looking up %s %s on %s: %s", n.Type, name, server, dnsErr.Err)
+				return nil, fetch.SameFetchFailure(fmt.Errorf("looking up %s %s on %s: %w", n.Type, name, server, exchangeError{dnsErr}))
 			default:
-				return nil, fmt.Errorf("looking up %s %s on %s: %w", n.Type, name, server, err)
+				return nil, fetch.SameFetchFailure(fmt.Errorf("looking up %s %s on %s: %w", n.Type, name, server, err))
 			}
 		}
 		for _, d := range found {
@@ -210,3 +210,15 @@ func lookupDNSSD(ctx context.Context, resolver *net.Resolver, n *DNSSDConfig, na
 func unmapped(addr netip.Addr) netip.Addr {
 	return addr.Unmap().WithZone("")
 }
+
+// exchangeError is a resolver's error as a lookup writes it: what the
+// exchange with the name server failed with alone, the name and the server
+// being in the lookup's own words. It keeps the resolver's error in the
+// chain, so that the failure is recognised without the port the question
+// was sent from (fetch.SameFetchFailure), which is another at each ask: a
+// source failing the same way is logged once, not at each refresh.
+type exchangeError struct{ err *net.DNSError }
+
+func (e exchangeError) Error() string { return e.err.Err }
+
+func (e exchangeError) Unwrap() error { return e.err }

@@ -171,7 +171,7 @@ func TestAFetchFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testing.T
 			"gRPC call failed: UNAVAILABLE: asking the reflection service: grpc: message after decompression larger than max (5007 vs. 1000)",
 			"gRPC call failed: UNAVAILABLE: asking the reflection service: grpc: message after decompression larger than max (# vs. 1000)"},
 	} {
-		a, b, other := sameFetchFailure(tc.a), sameFetchFailure(tc.b), sameFetchFailure(tc.other)
+		a, b, other := SameFetchFailure(tc.a), SameFetchFailure(tc.b), SameFetchFailure(tc.other)
 		if a.Error() != tc.wantA || a.Error() != tc.a.Error() || b.Error() != tc.b.Error() || a.Error() == b.Error() {
 			t.Errorf("%s: the failures read\n%v\n%v\nwant them as they were made, the first\n%s", name, a, b, tc.wantA)
 		}
@@ -203,7 +203,7 @@ func TestAFetchFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testing.T
 // connection, and an error of the exporter's own with a size in it, whose
 // recognised text stays the one it had.
 func TestAFetchFailureWithNothingOfOneConnectionIsHandedOnAsItIs(t *testing.T) {
-	if sameFetchFailure(nil) != nil {
+	if SameFetchFailure(nil) != nil {
 		t.Error("nil is no longer nil")
 	}
 	size := model.Errorf("response size %d exceeds limit %d", model.Size(4711), 1000)
@@ -225,7 +225,7 @@ func TestAFetchFailureWithNothingOfOneConnectionIsHandedOnAsItIs(t *testing.T) {
 		fmt.Errorf("file /srv/a: %w", size),
 	} {
 		was := model.SameFailureText(err)
-		got := sameFetchFailure(err)
+		got := SameFetchFailure(err)
 		if got != err { //nolint:errorlint // the error itself: it is handed on, not wrapped
 			t.Errorf("%v (%T) is handed on as %T", err, err, got)
 		}
@@ -234,7 +234,7 @@ func TestAFetchFailureWithNothingOfOneConnectionIsHandedOnAsItIs(t *testing.T) {
 		}
 	}
 	// One of the exporter's own that wraps a connection's error keeps both.
-	both := sameFetchFailure(model.Errorf("after %d bytes: %w", model.Size(4711), resetFrom(53412)))
+	both := SameFetchFailure(model.Errorf("after %d bytes: %w", model.Size(4711), resetFrom(53412)))
 	if want := "after # bytes: read tcp #->10.0.0.2:80: read: connection reset by peer"; model.SameFailureText(both) != want {
 		t.Errorf("%v is recognised by %q, want %q", both, model.SameFailureText(both), want)
 	}
@@ -346,7 +346,7 @@ func TestAResolversExchangeErrorIsRecognisedWhateverPortItAskedFrom(t *testing.T
 		if !errors.As(err, &dns) || !strings.Contains(dns.Err, "->"+server+": ") {
 			t.Skipf("the resolver failed otherwise than in an exchange with its name server: %v", err)
 		}
-		return sameFetchFailure(err)
+		return SameFetchFailure(err)
 	}
 	a, b := lookup(), lookup()
 	if a.Error() == b.Error() {

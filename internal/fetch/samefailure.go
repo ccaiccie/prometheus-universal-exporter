@@ -67,10 +67,11 @@ import (
 // full, is. A server that sends those very words, with the value after
 // them, has that value left out as the client's would be; that is accepted.
 
-// sameFetchFailure gives a failed fetch's error the text it is recognised
+// SameFetchFailure gives a failed fetch's error the text it is recognised
 // by: err itself when nothing in it belongs to one connection or attempt,
-// and nil for nil. Only a failure pays for it.
-func sameFetchFailure(err error) error {
+// and nil for nil. Only a failure pays for it. Discovery gives a failed
+// lookup's error the same (discovery.RefreshDNSSD).
+func SameFetchFailure(err error) error {
 	if err == nil {
 		return nil
 	}

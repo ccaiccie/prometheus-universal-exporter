@@ -3,11 +3,15 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -229,6 +233,60 @@ func TestTheManagerPutsTheDiscoveredTargetsInForce(t *testing.T) {
 	if got := targetNames(p.manager.StaticTargetFile()); len(got) != 3 || got[0] != "tb http://a.invalid" {
 		t.Errorf("after a reload that keeps the sources: %q", got)
 	}
+}
+
+// A source whose name server refuses every question fails with another
+// port in its error each time, and is logged once while it fails the same
+// way; the status shows its last error.
+func TestASourceFailingTheSameWayIsLoggedOnce(t *testing.T) {
+	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := listener.LocalAddr().String()
+	_ = listener.Close()
+	p := newPair(t, oneCollector, discoveringTargets(server))
+	var logs bytes.Buffer
+	var mu sync.Mutex
+	p.manager.logger = slog.New(slog.NewJSONHandler(&lockedWriter{w: &logs, mu: &mu}, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	deadline := time.Now().Add(15 * time.Second)
+	for !strings.Contains(metricsText(p.manager.DiscoveryMetrics()), `http_exporter_discovery_refreshes_total{entry="node",result="failure",source="legacy"} 3`) {
+		if time.Now().After(deadline) {
+			t.Fatalf("not three failures: %s", metricsText(p.manager.DiscoveryMetrics()))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	text := logs.String()
+	mu.Unlock()
+	if !strings.Contains(text, "->"+server+": read: connection refused") {
+		t.Skipf("the lookups failed otherwise than in a refused exchange:\n%s", text)
+	}
+	if n := strings.Count(text, `"source":"legacy"`); n != 1 {
+		t.Errorf("the source legacy was logged %d times, want once:\n%s", n, text)
+	}
+	sources, _ := p.manager.DiscoveryStatus()
+	for _, s := range sources {
+		if s.Name == "legacy" && (s.Result != "failing" || !strings.Contains(s.Error, "->"+server)) {
+			t.Errorf("the status shows %s, %q", s.Result, s.Error)
+		}
+	}
+}
+
+// lockedWriter writes to w under mu.
+type lockedWriter struct {
+	w  *bytes.Buffer
+	mu *sync.Mutex
+}
+
+func (l *lockedWriter) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
 }
 
 // metricsText is metrics one a line, name{labels} value, labels sorted.
