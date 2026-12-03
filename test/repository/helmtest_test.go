@@ -539,7 +539,7 @@ func makeDefinitions(makefile string) map[string]string {
 
 // chartStepCondition is the `if` of the chart steps of ci.yml: they run
 // whenever the chart, or a file its checks render, changed.
-const chartStepCondition = "steps.changes.outputs.chart == 'true'"
+const chartStepCondition = "steps.filter.outputs.chart == 'true'"
 
 // ciChartBlocks returns the shell of every step of the workflow that runs
 // helm, a block for each step. GitHub runs a step that names no shell, or
@@ -584,19 +584,12 @@ func ciChartBlocks(t *testing.T, workflow string) []helmBlock {
 	var blocks []helmBlock
 	// chartChanges says whether a step read so far, with the id the chart
 	// steps' condition names, gives the output it asks for whenever a file
-	// of the chart changed: the step that passes on the outputs of a
-	// changed-path filter before it, whose chart list holds charts/**, and
-	// names chart among them. chartFilters are those filters, by their id.
+	// of the chart changed: a changed-path filter whose chart list holds
+	// charts/**.
 	chartChanges := false
-	chartFilters := map[string]bool{}
 	for _, step := range job.Steps {
-		if strings.HasPrefix(step.Uses, "dorny/paths-filter@") && step.ID != "" {
-			filters := filtersOf(t, step.With.Filters)
-			chartFilters[step.ID] = slices.Contains(filters["chart"], "charts/**")
-		}
-		if step.ID == "changes" {
-			from := regexp.MustCompile(`^\$\{\{ steps\.([A-Za-z0-9_-]+)\.outputs\.changes \}\}$`).FindStringSubmatch(step.Env["CHANGED"])
-			chartChanges = from != nil && chartFilters[from[1]] && slices.Contains(strings.Fields(step.Env["OUTPUTS"]), "chart")
+		if strings.HasPrefix(step.Uses, "dorny/paths-filter@") && step.ID == "filter" {
+			chartChanges = slices.Contains(filtersOf(t, step.With.Filters)["chart"], "charts/**")
 		}
 		if !regexp.MustCompile(`(?m)(^|[\s(])helm (lint|template|package|install)\b`).MatchString(step.Run.Value) {
 			continue
@@ -632,7 +625,7 @@ func ciChartBlocks(t *testing.T, workflow string) []helmBlock {
 			block.lost = append(block.lost, helmFinding(file, node.Line, block.where, "the step does not run whenever the chart changed, as the chart steps do with `if: "+chartStepCondition+"`", "if: "+node.Value))
 		}
 		if node := step.If; node.Value == chartStepCondition && !chartChanges {
-			block.lost = append(block.lost, helmFinding(file, node.Line, block.where, "the step runs when steps.changes.outputs.chart is true, and no step before it with the id `changes` sets that for a change under charts/**: that step has to name chart in its OUTPUTS and read its CHANGED from a changed-path filter before it, whose `filters` need a `chart` list that holds 'charts/**'", "if: "+node.Value))
+			block.lost = append(block.lost, helmFinding(file, node.Line, block.where, "the step runs when steps.filter.outputs.chart is true, and no changed-path filter before it with the id `filter` sets that for a change under charts/**: its `filters` need a `chart` list that holds 'charts/**'", "if: "+node.Value))
 		}
 		if node := job.If; node.Kind != 0 {
 			block.lost = append(block.lost, helmFinding(file, node.Line, "the job test", "the job has an `if`, so the chart steps do not run whenever the chart changed; the one condition they have is each step's `if: "+chartStepCondition+"`, which a job cannot have", "if: "+node.Value))

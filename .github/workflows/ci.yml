@@ -1,15 +1,13 @@
 name: ci
-# A push to main and a push of any tag run CI; a pull request runs it on the
-# pull request. A push to a pull request's branch is left to the
-# pull_request run, so a pull request's checks run once, not twice. A tag
-# push still runs CI on the commit it names, every step of it, which the
-# release workflows wait for (tools/ci-passed.py counts push runs alone).
+# A push to main runs CI, and a pull request runs it on the pull request. A
+# push to a pull request's branch is left to the pull_request run, so a pull
+# request's checks run once, not twice. A tag push runs nothing: a release
+# tag names a commit on main, whose push run is the one the release
+# workflows wait for (tools/ci-passed.py).
 on:
   push:
     branches:
       - main
-    tags:
-      - '**'
   pull_request:
 # Read-only: CI reads the repository and publishes nothing. paths-filter
 # lists a pull request's changed files through the API.
@@ -17,16 +15,16 @@ permissions:
   contents: read
   pull-requests: read
 # A push to a pull request's branch ends the run of the push before it, whose
-# answer nobody waits for any more. A run a push to main or of a tag started
-# is a group of its own and is never ended: the release workflows read those
-# runs (tools/ci-passed.py), and one pushed over is still that commit's.
+# answer nobody waits for any more. A run a push to main started is a group
+# of its own and is never ended: the release workflows read those runs
+# (tools/ci-passed.py), and one pushed over is still that commit's.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   # How many times the race jobs run each test: once on a pull request, where
-  # they were the longest jobs, and twice on a push to main or of a tag,
-  # which is what catches a test that passes only the first time.
+  # they were the longest jobs, and twice on a push to main, which is what
+  # catches a test that passes only the first time.
   RACE_COUNT: ${{ github.event_name == 'pull_request' && '1' || '2' }}
 jobs:
   test:
@@ -41,29 +39,22 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The helm the Makefile pins (HELM_VERSION); a test keeps them equal.
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.0
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       # The Python tests run against the Python the image ships, the
       # Dockerfile's PYTHON_VERSION, not whichever one the runner happens to
       # have: the sandbox depends on what the standard library imports, which
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -73,14 +64,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -94,10 +85,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -119,34 +110,34 @@ jobs:
       # ran the suite at all, so the name is kept as that script writes it.
       - name: Run the repository's checks
         run: go test -skip '^TestANewRequestTypeIsWiredByTheScaffold$' ./test/repository/
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       - name: Test the exporter
         run: |
           packages="$(sh tools/ci-packages.sh exporter)"
           go test $packages
-        if: steps.changes.outputs.exporter == 'true'
+        if: steps.filter.outputs.exporter == 'true'
       - run: helm lint charts/prometheus-universal-exporter
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set-json 'monitors=[{"name":"service-targets","enabled":true,"type":"service","collector":"example","interval":"30s","scrapeTimeout":"10s"}]'
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set-json 'monitors=[{"name":"pod-targets","enabled":true,"type":"pod","collector":"example","interval":"30s","scrapeTimeout":"10s"}]'
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set server.listenAddress=0.0.0.0:9115 --set server.pythonPath=/usr/bin/python3.11
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set server.expandEnv=true --set-json 'env=[{"name":"DEMO_TARGET","value":"http://api.internal:8080"}]' --set-json 'envFrom=[{"secretRef":{"name":"exporter-secrets"}}]'
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set staticTargets.enabled=true --set-file staticTargets.data=configs/static-targets.example.yaml --set-file 'config.data.config\.yaml=configs/config.otlp.example.yaml'
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - run: helm template test charts/prometheus-universal-exporter --set server.logLevel=debug --set server.probeTimeoutOffset=1s --set server.probeDefaultTimeout=45s
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Render the health probes as the exporter's own health check
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           helm template test charts/prometheus-universal-exporter --set healthProbes.mode=exec | grep -q -- '--healthcheck=ready'
       - name: Render the shutdown delay and timeout, their grace period and the exporter credential Secret
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           out="$(helm template test charts/prometheus-universal-exporter --set server.shutdownTimeout=1m)"
@@ -192,15 +183,15 @@ jobs:
               sys.exit(f"the probe monitor does not present the webAuth Secret: {auth}")
           '
       - run: helm template test charts/prometheus-universal-exporter --set-json 'extraArgs=["--some.new-flag=value"]' --set-json 'extraVolumes=[{"name":"extra-collectors","configMap":{"name":"my-collectors"}}]' --set-json 'extraVolumeMounts=[{"name":"extra-collectors","mountPath":"/etc/collectors","readOnly":true}]'
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Check that every rendered manifest is its own document
         run: |
           helm template test charts/prometheus-universal-exporter \
             --set-json 'monitors=[{"name":"a","enabled":true,"type":"service","collector":"example","interval":"30s","scrapeTimeout":"10s"},{"name":"b","enabled":true,"type":"pod","collector":"example","interval":"30s","scrapeTimeout":"10s"}]' \
             | python3 tools/check-manifests.py
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Render static targets without OTLP, and the monitor of their endpoint
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           out="$(helm template test charts/prometheus-universal-exporter --set staticTargets.enabled=true --set-file staticTargets.data=testdata/chart/static-targets-endpoint-only.yaml)"
@@ -222,7 +213,7 @@ jobs:
             exit 1
           fi
       - name: Render the Recreate strategy without a rollingUpdate
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # Kubernetes refuses a rollingUpdate beside type Recreate, so
@@ -234,7 +225,7 @@ jobs:
             exit 1
           fi
       - name: Render the garbage collector's target
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # goGC.percent renders GOGC on the exporter container, which the Go
@@ -248,7 +239,7 @@ jobs:
             exit 1
           fi
       - name: Render whole numbers as the whole numbers they are
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # --set-json hands the templates a floating-point number, as a
@@ -268,7 +259,7 @@ jobs:
             exit 1
           fi
       - name: Render a monitor's port and namespaces
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           out="$(helm template test charts/prometheus-universal-exporter --set-json 'monitors=[{"name":"t","enabled":true,"type":"service","collector":"example","interval":"30s","scrapeTimeout":"10s","port":"grpc","namespaceSelector":{"matchNames":["a"]}}]')"
@@ -281,7 +272,7 @@ jobs:
           echo "$out" | grep -q 'namespaceSelector:'
           echo "$out" | grep -q '^    - a$'
       - name: Render Prometheus Operator Probes, and reject targetLabels beside an ingress
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # One of static targets, with their labels, and one of the
@@ -313,7 +304,7 @@ jobs:
             exit 1
           fi
       - name: Render the target allocator, and reject what the allocator cannot run with
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # The allocator's Deployment and the exporter in allocator mode, with
@@ -343,7 +334,7 @@ jobs:
             exit 1
           fi
       - name: Render autoscaling on the exporter's own metrics
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # The exporter's own load and, with the allocator, the static
@@ -359,7 +350,7 @@ jobs:
             exit 1
           fi
       - name: Render a configuration file whose first line is indented
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # A block scalar takes its indentation from its first line unless it
@@ -369,7 +360,7 @@ jobs:
           echo "$out" | grep -q '^      # A file whose first line is indented'
           echo "$out" | python3 tools/check-manifests.py
       - name: Render the chart as a dependency of a parent chart
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
         run: |
           set -eu
           # helm dependency build writes the dependency and a Chart.lock into
@@ -392,7 +383,7 @@ jobs:
             echo "helm template accepted a static target with export_via_otlp while OTLP export is disabled" >&2
             exit 1
           fi
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Reject extraArgs and mount paths that collide with the chart
         run: |
           # Go keeps the last occurrence of a repeated flag, and a mount over the
@@ -439,7 +430,7 @@ jobs:
             echo "helm template accepted a webAuth.mountPath at the configuration directory with a trailing slash" >&2
             exit 1
           fi
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Reject monitor auth without a type, a monitor's port given as a number, a scrape timeout longer than its interval and an Ingress without the Service
         run: |
           # Each renders manifests that are refused or lead nowhere once they
@@ -462,7 +453,7 @@ jobs:
             echo "helm template accepted an Ingress without the Service it routes to" >&2
             exit 1
           fi
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Reject an exporter exposed outside the cluster without authentication
         run: |
           # /probe sends requests on its caller's behalf, so an exporter an Ingress
@@ -500,7 +491,7 @@ jobs:
           fi
           helm template test charts/prometheus-universal-exporter --set service.type=NodePort --set exposure.allowWithoutWebAuth=true >/dev/null
           helm template test charts/prometheus-universal-exporter --set service.type=NodePort --set webAuth.enabled=true --set webAuth.secretName=s --set-file 'config.data.config\.yaml=testdata/chart/web-auth.yaml' >/dev/null
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Reject a garbage collector target that collects nothing, is 0 or has two sources
         run: |
           # off needs a Go memory limit in force, or the heap grows without
@@ -518,7 +509,7 @@ jobs:
             echo "helm template accepted goGC.percent beside a GOGC entry in env" >&2
             exit 1
           fi
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Reject values the schema does not allow
         run: |
           # values.schema.json is what turns a typo into a failed render instead
@@ -535,7 +526,7 @@ jobs:
             echo "helm template accepted an unknown top-level value" >&2
             exit 1
           fi
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Package the chart
         run: |
           # The same packaging the chart release performs, so a chart that
@@ -546,7 +537,7 @@ jobs:
           package=$(ls dist/prometheus-universal-exporter-*.tgz)
           helm template test "$package" >/dev/null
           helm install test "$package" --dry-run=client >/dev/null
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
       - name: Reject an invalid server.listenAddress
         run: |
           # A bare port renders as valid YAML and then makes the container exit
@@ -558,7 +549,7 @@ jobs:
               exit 1
             fi
           done
-        if: steps.changes.outputs.chart == 'true'
+        if: steps.filter.outputs.chart == 'true'
   # Formatting, the linters and gopls, in a job of their own beside test:
   # none of them needs the others' results, and together they take minutes.
   lint:
@@ -571,15 +562,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -588,7 +572,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -598,14 +582,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -619,10 +603,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -643,7 +627,7 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # golangci-lint type-checks with the golang.org/x/tools it was released
       # with, which reads only the export data formats known when it was made:
       # v2.13.2 cannot read Go 1.27.2's ("export data version 5 is greater than
@@ -654,7 +638,7 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.14.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # The sql request type's four opt-in drivers are compiled by no lint run
       # above, and a build with more packages can give the linters' analyses
       # more to see: lint the build with all of them too, as make
@@ -664,7 +648,7 @@ jobs:
         with:
           version: v2.14.0
           args: --build-tags sql_driver_oracle,sql_driver_clickhouse,sql_driver_snowflake,minicore_disabled,sql_driver_vertica
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # Nor are the opt-in request types beside the default build's: lint
       # the build with all of them, as make lint-opt-in-types does, with the
       # golangci-lint the steps above installed. With none in the tree, as
@@ -673,13 +657,13 @@ jobs:
       - name: Lint with every opt-in request type
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$tags"
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # Nor is the wiring of the discovery rules, built under its tag alone:
       # lint the build with them, as make lint-discovery-rules does.
       - name: Lint with the discovery rules
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && golangci-lint run --build-tags "$tags"
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # What an editor shows comes from gopls, some of whose analyzers
       # golangci-lint does not have. The Makefile pins its version. The
       # install downloads gopls and what it is built from, which
@@ -694,7 +678,7 @@ jobs:
             sleep $((attempt * 10))
           done
           make gopls-check
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
   # The builds: vet, the default build, macOS, the image, and the builds with
   # the opt-in sql drivers and request types (whose tests run here too), in a
   # job of their own beside test. Each request type's own vet and build run
@@ -709,15 +693,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -726,7 +703,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -736,14 +713,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -757,10 +734,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -774,9 +751,9 @@ jobs:
           done
           exit 1
       - run: go vet ./...
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       - run: go build ./...
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # The release builds archives for darwin too, from the same code: a
       # file that compiles on Linux alone would otherwise first fail there,
       # at release time. The two commands are linked as the release links
@@ -789,7 +766,7 @@ jobs:
             CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -o /dev/null .
             CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -o /dev/null ./cmd/pue-allocator
           done
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # The sql request type's four opt-in drivers are compiled by no build
       # above: vet, build and test a build with all of them, whose tests of
       # each driver's connection settings are in files built only with it.
@@ -797,7 +774,7 @@ jobs:
         run: |
           tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
           tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$tags" ./internal/fetch/sql/
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # The opt-in request types are compiled beside the default build's by
       # no build above, as a build with OPT_IN_REQUEST_TYPES has them: vet,
       # build and test that build too, the repository's checks among the
@@ -808,7 +785,7 @@ jobs:
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
           tags="$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka)" && { [ -n "$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$tags" ./test/repository/ ./internal/fetch/...
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
   # The build with the discovery rules, beside build rather than in it, where
   # it was the longest step: vet and build every package with the tag, which
   # no other build compiles, and test the packages whose tests link the
@@ -827,15 +804,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -844,7 +814,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -854,14 +824,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -875,10 +845,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -893,17 +863,17 @@ jobs:
           exit 1
       - name: Build with the discovery rules
         run: tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       - name: Test with the discovery rules
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$tags" $(sh tools/ci-packages.sh discovery-rules "$tags")
           tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && go test -count=1 -tags "$tags" -run '^TestTheDiscoveryRules' ./test/repository/
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
   # The image the release publishes, built from the Dockerfile and pushed
   # nowhere, so a change that breaks its build fails here rather than in the
   # release. It needs neither Go nor Python, the Dockerfile's build stage
-  # brings its own, so the job starts with test's checkout, filter and
-  # changes step alone (a test keeps them identical) and runs beside build,
+  # brings its own, so the job starts with test's checkout and filter alone
+  # (a test keeps them identical) and runs beside build,
   # which it made the longest job. Its layers are kept in the Actions cache
   # between runs, so a change to the sources alone downloads no module and
   # installs nothing in the runtime stage again: it compiles and copies the
@@ -916,18 +886,11 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           context: .
           push: false
@@ -942,7 +905,7 @@ jobs:
         env:
           REVISION: ${{ github.sha }}
         run: docker run --rm prometheus-universal-exporter:ci --version | grep -F "$REVISION"
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
   # The race run, the tests of each request type built on its own and the
   # allocator's tests are most of CI's time, so they run in jobs of their
   # own, beside test, and CI takes about as long as its longest job. Each
@@ -960,15 +923,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -977,7 +933,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -987,14 +943,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -1008,10 +964,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -1037,7 +993,7 @@ jobs:
         run: |
           packages="$(sh tools/ci-packages.sh exporter-core)"
           go test -race -count="$RACE_COUNT" -shuffle=on -timeout 20m $packages
-        if: steps.changes.outputs.exporter == 'true'
+        if: steps.filter.outputs.exporter == 'true'
   # The race run of the exporter's other packages, beside race's of
   # internal/exporter: the two lists make up the exporter's side, which a
   # test keeps so.
@@ -1051,15 +1007,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -1068,7 +1017,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -1078,14 +1027,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -1099,10 +1048,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -1119,7 +1068,7 @@ jobs:
         run: |
           packages="$(sh tools/ci-packages.sh exporter-rest)"
           go test -race -count="$RACE_COUNT" -shuffle=on -timeout 20m $packages
-        if: steps.changes.outputs.exporter == 'true'
+        if: steps.filter.outputs.exporter == 'true'
   # The scaffold test (TestANewRequestTypeIsWiredByTheScaffold) builds a
   # copy of the tree with two new request types, minutes of work that
   # made the job test, which ran it with the repository's checks, one of
@@ -1136,15 +1085,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -1153,7 +1095,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -1163,14 +1105,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -1184,10 +1126,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -1202,7 +1144,7 @@ jobs:
           exit 1
       - name: Run the request type scaffold on a copy of the tree
         run: go test -run '^TestANewRequestTypeIsWiredByTheScaffold$' ./test/repository/
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
   # And test the exporter with each request type built on its own: a build
   # with one type is one the exporter ships, so its tests have to pass too. A test that needs a
   # type says so with a build constraint, so each run is of the tests that
@@ -1254,15 +1196,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -1271,7 +1206,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -1281,14 +1216,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -1302,10 +1237,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -1328,7 +1263,7 @@ jobs:
           tags="$(sh tools/request-type-tags.sh "$type")"
           go vet -tags "$tags" ./...
           go build -tags "$tags" ./...
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       # And lint it: a helper the type's build leaves unused, such as one in
       # an untagged file only another type's tests call, is reported by no
       # lint run of the job lint, whose builds carry every type, and twice
@@ -1343,12 +1278,12 @@ jobs:
         run: |
           tags="$(sh tools/request-type-tags.sh "$type")"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.14.0
           args: --enable-only unused --build-tags ${{ steps.tags.outputs.tags }}
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
       - name: Test with the request type on its own
         env:
           type: ${{ matrix.type }}
@@ -1356,7 +1291,7 @@ jobs:
           tags="$(sh tools/request-type-tags.sh "$type")"
           packages="$(sh tools/ci-packages.sh exporter "$tags")"
           go test -count=1 -tags "$tags" $packages
-        if: steps.changes.outputs.exporter == 'true'
+        if: steps.filter.outputs.exporter == 'true'
   # The target allocator's tests, when the allocator filter names a change:
   # once, then twice and shuffled under the race detector, as the exporter's
   # run in test and race. Not with each request type on its own: those of its
@@ -1373,15 +1308,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      - name: Run every step on a tag push
-        id: changes
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          CHANGED: ${{ steps.filter.outputs.changes }}
-          OUTPUTS: go chart exporter allocator
-        run: sh tools/ci-changes.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           go-version: 'stable'
       # The Python tests run against the Python the image ships, the
@@ -1390,7 +1318,7 @@ jobs:
       # changes between releases (zoneinfo needs threading from 3.12 on).
       - name: Read the Python version the image ships
         id: python
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
@@ -1400,14 +1328,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         with:
           python-version: ${{ steps.python.outputs.version }}
       # That Python comes bare, without the runner's system packages. Install
       # the libraries the image ships, at its versions: the Python tests use
       # them as the image does, and tools/check-manifests.py reads YAML.
       - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: |
           set -eu
           arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
@@ -1421,10 +1349,10 @@ jobs:
       # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
       # module be missing, where they would otherwise be skipped.
       - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Download the modules, retried
-        if: steps.changes.outputs.go == 'true'
+        if: steps.filter.outputs.go == 'true'
         # proxy.golang.org now and then breaks off a download ("stream error:
         # INTERNAL_ERROR"), which fails the job for nothing the change did;
         # three tries, 10 s and 20 s apart, ride that out.
@@ -1441,12 +1369,12 @@ jobs:
         run: |
           packages="$(sh tools/ci-packages.sh allocator)"
           go test $packages
-        if: steps.changes.outputs.allocator == 'true'
+        if: steps.filter.outputs.allocator == 'true'
       - name: Test the target allocator under the race detector
         run: |
           packages="$(sh tools/ci-packages.sh allocator)"
           go test -race -count="$RACE_COUNT" -shuffle=on -timeout 20m $packages
-        if: steps.changes.outputs.allocator == 'true'
+        if: steps.filter.outputs.allocator == 'true'
   # The sql-live job is turned off for now: it would run the live tests
   # against PostgreSQL, MySQL and SQL Server service containers on every
   # push and pull request. `make test-sql-live` runs them locally

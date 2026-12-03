@@ -1087,11 +1087,9 @@ CI SHOULD use changed-path detection to avoid running unrelated suites:
 - A change to none of these MAY complete without running either suite.
 
 The path filter MUST evaluate the correct comparison base for both push and
-pull-request workflows. A tag push MUST run every step, whatever changed:
-paths-filter compares a tag with its merge base on the default branch, which
-for a tag on that branch's newest commit is the commit itself, so the steps
-MUST run under outputs that are all true on a tag push and the filter's own
-otherwise, and a test MUST run the step that sets them.
+pull-request workflows. CI MUST run on a push to the default branch and on a
+pull request alone, not on a tag's push: a release waits for the run of its
+commit's push to the default branch (SPECIFICATION-EXPORTER-RELEASES.md).
 
 CI MAY run its checks in parallel jobs, and SHOULD run its slowest — the race
 suite and the tests of each single-type selection — beside the rest rather
