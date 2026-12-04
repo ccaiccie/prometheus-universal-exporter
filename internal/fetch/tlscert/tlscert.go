@@ -227,7 +227,13 @@ type tlsCertDocument struct {
 	StartTLS   string `json:"starttls"`
 	TLSVersion string `json:"tls_version"`
 	Cipher     string `json:"cipher_suite"`
-	Verified   bool   `json:"verified"`
+	// KeyExchange is the group the key exchange used, by the IANA
+	// registry's name, such as X25519MLKEM768 or X25519; "" for a TLS 1.2
+	// handshake without an elliptic curve. PostQuantum says it is a hybrid
+	// of ML-KEM (tlsCertPostQuantum).
+	KeyExchange string `json:"key_exchange"`
+	PostQuantum bool   `json:"key_exchange_post_quantum"`
+	Verified    bool   `json:"verified"`
 	// VerifyError is why the chain does not verify, "" when it does.
 	VerifyError     string  `json:"verify_error"`
 	DurationSeconds float64 `json:"duration_seconds"`
@@ -455,6 +461,7 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	doc := tlsCertDocument{
 		Host: address.host, Port: address.port, ServerName: serverName, StartTLS: c.Request.StartTLS,
 		TLSVersion: tls.VersionName(state.Version), Cipher: tls.CipherSuiteName(state.CipherSuite),
+		KeyExchange: tlsCertGroup(state.CurveID), PostQuantum: tlsCertPostQuantum(state.CurveID),
 		Certificates: make([]tlsCertificate, 0, len(state.PeerCertificates)),
 	}
 	verifiedChains, err := verifyTLSCertChain(state.PeerCertificates, roots, serverName, now)
@@ -631,6 +638,27 @@ func tlsCertSchemaRule() map[string]any {
 	return map[string]any{"properties": map[string]any{"tls": map[string]any{"properties": map[string]any{"insecure_skip_verify": map[string]any{"not": map[string]any{"const": true}}}}}}
 }
 
+// tlsCertGroup is the name of the group a key exchange used, as the IANA
+// registry gives it, "" for none: a TLS 1.2 handshake without an elliptic
+// curve, such as RSA's key exchange.
+func tlsCertGroup(id tls.CurveID) string {
+	if id == 0 {
+		return ""
+	}
+	return id.String()
+}
+
+// tlsCertPostQuantum says a key exchange's group is a post-quantum hybrid:
+// ML-KEM with X25519 or a NIST curve, the groups Go offers ahead of the
+// others, so that a server that has one negotiates it.
+func tlsCertPostQuantum(id tls.CurveID) bool {
+	switch id {
+	case tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024:
+		return true
+	}
+	return false
+}
+
 // tlsCertFacts are what a handshake's span reports (TracedRequest.Facts).
 // By OpenTelemetry's conventions: the protocol version and the cipher, by
 // the names Go and the IANA registry give them, and when the first
@@ -644,6 +672,8 @@ func tlsCertFacts(doc *tlsCertDocument, state tls.ConnectionState) []fetch.Trace
 		fetch.NameFact("tls.protocol.name", "tls"),
 		fetch.NameFact("tls.protocol.version", strings.TrimPrefix(doc.TLSVersion, "TLS ")),
 		fetch.NameFact("tls.cipher", tls.CipherSuiteName(state.CipherSuite)),
+		fetch.NameFact("tlscert.key_exchange", doc.KeyExchange),
+		fetch.BoolFact("tlscert.key_exchange.post_quantum", doc.PostQuantum),
 		fetch.IntFact("tlscert.certificates", len(doc.Certificates)),
 		fetch.BoolFact("tlscert.verified", doc.Verified),
 		fetch.BoolFact("tlscert.ocsp.stapled", doc.OCSP.Stapled),

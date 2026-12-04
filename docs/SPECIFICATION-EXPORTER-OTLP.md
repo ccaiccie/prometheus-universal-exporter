@@ -660,6 +660,7 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   `ntp.delay_seconds`; for ldap `ldap.result_code` of each operation the
   server answered and `ldap.search.entries` of each `SEARCH` page; for
   tlscert `tls.protocol.name`, `tls.protocol.version`, `tls.cipher`,
+  `tlscert.key_exchange`, `tlscert.key_exchange.post_quantum`,
   `tls.server.not_after`, `tlscert.certificates`, `tlscert.verified`,
   `tlscert.ocsp.stapled`, `tlscert.ocsp.status` when a staple gives one,
   and `tlscert.leaf.days_until_expiry`; for redis `redis.reply.type` and a

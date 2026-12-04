@@ -122,8 +122,9 @@ func tlsServer(t *testing.T, chain []*testCert, clientCAs *x509.CertPool, handsh
 }
 
 // tlsServerStapling is tlsServer stapling staple, an OCSP response, to its
-// handshakes; none when it is nil.
-func tlsServerStapling(t *testing.T, chain []*testCert, clientCAs *x509.CertPool, handshake bool, staple []byte) (string, <-chan string) {
+// handshakes; none when it is nil. Each edit changes the server's
+// configuration, as one that takes only some groups.
+func tlsServerStapling(t *testing.T, chain []*testCert, clientCAs *x509.CertPool, handshake bool, staple []byte, edits ...func(*tls.Config)) (string, <-chan string) {
 	t.Helper()
 	cert := tls.Certificate{PrivateKey: chain[0].key, Leaf: chain[0].cert, OCSPStaple: staple}
 	for _, c := range chain {
@@ -132,6 +133,9 @@ func tlsServerStapling(t *testing.T, chain []*testCert, clientCAs *x509.CertPool
 	config := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	if clientCAs != nil {
 		config.ClientCAs, config.ClientAuth = clientCAs, tls.RequireAndVerifyClientCert
+	}
+	for _, edit := range edits {
+		edit(config)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -254,6 +258,36 @@ func TestATLSCertCollectorAnswersTheChainAsADocument(t *testing.T) {
 	}
 	if doc.SecondsUntilExpiry != first.SecondsUntilExpiry || doc.NotAfter != first.NotAfter || doc.Chain == nil || doc.Chain.Length != 2 || doc.Chain.SecondsUntilEarliestExpiry != first.SecondsUntilExpiry {
 		t.Errorf("document %+v, chain %+v", doc, doc.Chain)
+	}
+}
+
+// The document says which group the key exchange used and whether it is a
+// post-quantum hybrid. The collector offers Go's groups, the ML-KEM hybrids
+// first, so a server that takes X25519MLKEM768 negotiates it; one that
+// takes only X25519, or another hybrid, says so; and a TLS 1.2 handshake
+// says its curve.
+func TestATLSCertCollectorSaysItsKeyExchange(t *testing.T) {
+	pki := newTestPKI(t)
+	leaf := makeCert(t, certSpec{cn: "www.example.test", dns: []string{"www.example.test"}, ips: []string{"127.0.0.1"}, notBefore: pki.now.Add(-time.Hour), notAfter: pki.now.Add(10 * 24 * time.Hour), serial: 1}, pki.intermediate)
+	for _, c := range []struct {
+		name        string
+		edit        func(*tls.Config)
+		keyExchange string
+		postQuantum bool
+	}{
+		{"the server's own preferences", func(*tls.Config) {}, "X25519MLKEM768", true},
+		{"X25519 alone", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, "X25519", false},
+		{"P-256 with ML-KEM alone", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.SecP256r1MLKEM768} }, "SecP256r1MLKEM768", true},
+		{"TLS 1.2", func(c *tls.Config) { c.MaxVersion = tls.VersionTLS12 }, "X25519", false},
+	} {
+		addr, _ := tlsServerStapling(t, []*testCert{leaf, pki.intermediate}, nil, true, nil, c.edit)
+		doc, err := handshakeDoc(t, tlsCertCollector(t, model.TLSConfig{CAFile: pki.rootFile, ServerName: "www.example.test"}), addr)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if doc.KeyExchange != c.keyExchange || doc.PostQuantum != c.postQuantum {
+			t.Errorf("%s: key exchange %q, post-quantum %v; want %q, %v", c.name, doc.KeyExchange, doc.PostQuantum, c.keyExchange, c.postQuantum)
+		}
 	}
 }
 
@@ -567,8 +601,9 @@ func certPoolOf(certs ...*x509.Certificate) *x509.CertPool {
 }
 
 // A handshake's span tells, by OpenTelemetry's conventions, the protocol,
-// its version and the cipher, and when the leaf expires, and how many
-// certificates were presented, whether the chain verified, that no OCSP
+// its version and the cipher, and when the leaf expires, and the key
+// exchange's group and whether it is post-quantum, how many certificates
+// were presented, whether the chain verified, that no OCSP
 // response was stapled, and the days the leaf has left; never a subject, an issuer or why a chain did not verify.
 func TestATLSCertHandshakesSpanTellsItsFacts(t *testing.T) {
 	pki := newTestPKI(t)
@@ -590,6 +625,7 @@ func TestATLSCertHandshakesSpanTellsItsFacts(t *testing.T) {
 		delete(facts, "tlscert.leaf.days_until_expiry")
 		fetchtest.RequireFacts(t, "the handshake", facts, map[string]string{
 			"tls.protocol.name": "tls", "tls.protocol.version": "1.3", "tls.cipher": "TLS_AES_128_GCM_SHA256",
+			"tlscert.key_exchange": "X25519MLKEM768", "tlscert.key_exchange.post_quantum": "true",
 			"tls.server.not_after": leaf.cert.NotAfter.UTC().Format(time.RFC3339),
 			"tlscert.certificates": "2", "tlscert.verified": tc.verified, "tlscert.ocsp.stapled": "false",
 		})

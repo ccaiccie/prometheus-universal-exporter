@@ -24,6 +24,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   and an alert on their rate fires for as long as it fails. A failure is
   still logged once.
 
+### New
+
+- `tlscert`: the document says the group the key exchange used,
+  `key_exchange`, such as `X25519MLKEM768`, and whether it is a
+  post-quantum hybrid of ML-KEM, `key_exchange_post_quantum`, so a series
+  a target can say whether a server negotiates post-quantum key exchange
+  ([The document](docs/TLSCERT.md#the-document)).
+
 ### Fixed
 
 - A failure that keeps happening the same way is logged once, where one
