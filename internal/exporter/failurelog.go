@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -145,6 +146,9 @@ const (
 	// traceExportSubject is the export of the exporter's traces over OTLP
 	// (otlpTracesKey), which has no parts either.
 	traceExportSubject = 't'
+	// metricExportSubject is the OTLP export of the metrics
+	// (otlpMetricsKey), which has no parts either.
+	metricExportSubject = 'm'
 )
 
 // failureAspect is what of a subject a failure is, when it is not the
@@ -462,7 +466,11 @@ func (f *failureLog) failedOf(ctx context.Context, read configRead, logger *slog
 		// whoever reports the failure. A trip's error is bounded already
 		// (boundedTripFailure), and its recognised text is then the one this
 		// makes, so the cut costs such an error nothing.
-		errText = model.CutTo(model.SameFailureText(err), model.MaxFailureBytes, true)
+		// A failure that did not come of a trip, such as an OTLP export's,
+		// is read for what belongs to its one connection here, as a trip's
+		// was already (fetch.SameFetchFailure), so that a reset naming
+		// another local port each time is a repeat.
+		errText = model.CutTo(model.SameFailureText(fetch.SameFetchFailure(err)), model.MaxFailureBytes, true)
 		attrs = append(attrs, "error", err)
 	}
 	now := f.now()

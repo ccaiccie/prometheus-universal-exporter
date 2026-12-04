@@ -20,6 +20,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- In allocator mode (`--allocator.url`), a sync with the target allocator
+  that keeps failing the same way is logged once, where a lookup of the
+  allocator's name that timed out, or a connection reset, was logged at
+  every try: the error names the local port, another every time.
+- An OTLP export of the metrics that keeps failing is logged as a
+  [repeated failure](docs/LOGGING.md#repeated-failures), once and then every
+  five minutes, with `OTLP export recovered` when one gets through, where
+  it was logged at every `otlp.interval`; the log and trace exports were
+  already. A failure of any of them that names the local port, such as a
+  connection reset, is a repeat, where each was a new failure.
 - The target allocator warns once of a `--peers` name whose lookups keep
   failing the same way, where a timeout or a failure of the name server was
   warned of at each `--peers.check-interval`: the error names the port each
