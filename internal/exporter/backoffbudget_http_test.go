@@ -3,7 +3,6 @@
 package exporter
 
 import (
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -131,12 +130,7 @@ func TestATimeoutOfTheMinimumBudgetCounts(t *testing.T) {
 // A failure that is not the deadline's counts whatever the budget: a refused
 // connection within a budget below min_budget backs the target off.
 func TestARefusedConnectionCountsWithASmallBudget(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := "http://" + listener.Addr().String()
-	_ = listener.Close()
+	address := "http://" + testutil.FreeTCPAddress(t)
 	server := modeServer(t, backoffCollector("closed", 1, time.Minute, 10*time.Minute))
 	server.logger = testutil.QuietLogger(t)
 	newBackoffClock(server)

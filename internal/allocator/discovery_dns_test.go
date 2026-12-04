@@ -5,7 +5,6 @@ import (
 	"context"
 	"log/slog"
 	"maps"
-	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -173,12 +172,7 @@ func TestDNSSDKeepsItsLastGoodAnswerWhenALookupFails(t *testing.T) {
 // failure is counted, it is logged once, and the status shows its error as
 // it is, the port it asked from in it, not the text it is recognised by.
 func TestADNSSDSourceFailingTheSameWayIsCountedEachTimeAndLoggedOnce(t *testing.T) {
-	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := listener.LocalAddr().String()
-	_ = listener.Close()
+	server := testutil.ClosedUDPPort(t)
 	a, s := testSource(t, DiscoveryConfig{DNSSD: &DNSSDConfig{Names: []string{"nodes.test"}, Type: "A", Port: 9100, Server: server}}, 10)
 	a.sources = map[string]*sourceState{s.spec.key: s}
 	var logs bytes.Buffer

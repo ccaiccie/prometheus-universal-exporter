@@ -134,12 +134,7 @@ func stopAmongPeers(t *testing.T, args ...string) (time.Duration, string) {
       - name: demo_value
         expression: 'value=(\d+)'
 `)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := ln.Addr().String()
-	_ = ln.Close()
+	address := testutil.FreeTCPAddress(t)
 	done := make(chan int, 1)
 	var stdout, stderr bytes.Buffer
 	go func() {

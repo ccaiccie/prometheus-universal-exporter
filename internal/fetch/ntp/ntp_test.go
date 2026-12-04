@@ -16,6 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
@@ -355,12 +356,7 @@ func TestAnNTPServerThatDoesNotAnswerFailsAtTheDeadline(t *testing.T) {
 		!strings.Contains(err.Error(), "no reply from "+s.addr+" before the scrape was cancelled") || waited > 3*time.Second {
 		t.Errorf("cancelled: after %s: %v", waited, err)
 	}
-	closed, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := closed.LocalAddr().String()
-	_ = closed.Close()
+	addr := testutil.ClosedUDPPort(t)
 	start = time.Now()
 	_, err = ntpDoc(t, ntpCollector(t), addr, 5*time.Second)
 	if waited := time.Since(start); err == nil || !strings.Contains(err.Error(), "reading the reply from "+addr) || waited > 3*time.Second {

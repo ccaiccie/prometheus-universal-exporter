@@ -104,6 +104,13 @@ first success after a failure is logged at info level with how long it failed
 and how many times. The repeats in between are still written at debug level,
 marked `"repeat":true`, so `--log.level=debug` shows every one.
 
+An OTLP export of the metrics that fails is one too: an endpoint that is
+down fails every `otlp.interval`, and `OTLP export failed; its data points
+are kept for the next export` is logged once and then every five minutes,
+and `OTLP export recovered` when an export gets through again
+([OTLP](OTLP.md#delivery)). The self-metrics and the status page count
+every failed export.
+
 A `web.basic_auth` file of the exporter's own that can no longer be read is
 one such failure. Every request is refused with `500`, but it is logged once
 as an error, `the exporter's Basic Auth credential cannot be read; refusing

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"sync"
 	"time"
@@ -196,6 +197,9 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 	}
 	s.otlp.record(cfg.Endpoint, export, failure)
 	if err == nil {
+		if ok {
+			s.failures.recovered(s.logger, otlpMetricsKey, "OTLP export recovered", "endpoint", redactedOTLPEndpoint(cfg.Endpoint))
+		}
 		return
 	}
 	if last {
@@ -205,8 +209,15 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 		return
 	}
 	s.requeueOTLP(pending)
-	s.logger.Warn("OTLP export failed; its data points are kept for the next export", "error", err, "retries", retries)
+	// An endpoint that is down fails every export the same way: the first
+	// is logged in full, the repeats as the failure log says, and the
+	// export that gets through as recovered.
+	s.failures.failed(s.logger, slog.LevelWarn, otlpMetricsKey, "OTLP export failed; its data points are kept for the next export", "export", err, "retries", retries)
 }
+
+// otlpMetricsKey is the key the metrics export's failures are remembered
+// under in the failure log: there is one metrics export.
+var otlpMetricsKey = subjectKey{bytes: subjectBytes(metricExportSubject, "")}
 
 // otlpAccepted notes a request the endpoint took. Where it took the
 // request but not all of it, the rejected points would be rejected again,

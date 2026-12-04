@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // The stages a sync with the allocator can fail at, the stage label of
@@ -261,10 +262,13 @@ type Client struct {
 	lastSync     time.Time
 	syncErrors   map[string]uint64
 	refusedTotal uint64
-	// lastLogged is the last error logged for each stage and allocator
+	// lastLogged is the failure in force at each stage and allocator
 	// address, so an error repeated at every try is logged once, until it
-	// changes or ends: with several addresses failing, each has its own.
-	lastLogged map[logKey]string
+	// changes or ends: with several addresses failing, each has its own. A
+	// repeat is told by the text it is recognised by (fetch.FailureOnce), so
+	// one naming another local port at each try, as a lookup that times out
+	// or a connection reset does, is a repeat too.
+	lastLogged map[logKey]*fetch.FailureOnce
 	// sameNameAt is when a heartbeat's answer last said another process
 	// heartbeats under this replica's name (allocapi.HeartbeatReply).
 	sameNameAt time.Time
@@ -334,7 +338,7 @@ func New(o Options) (*Client, error) {
 		inForce: o.Generation, seen: o.Generation, interval: o.HeartbeatInterval, intervalChanged: make(chan struct{}),
 		says: map[string]*said{}, sending: map[string]chan struct{}{},
 		syncErrors: map[string]uint64{StageHeartbeat: 0, StageFetch: 0, StageWrite: 0},
-		lastLogged: map[logKey]string{},
+		lastLogged: map[logKey]*fetch.FailureOnce{},
 	}
 	if o.Generation != "" {
 		c.inForceAt = c.now()
@@ -411,8 +415,12 @@ func (c *Client) failed(stage, address string, err error) {
 	key := logKey{stage, address}
 	c.mu.Lock()
 	c.syncErrors[stage]++
-	repeated := c.lastLogged[key] == err.Error()
-	c.lastLogged[key] = err.Error()
+	failure := c.lastLogged[key]
+	if failure == nil {
+		failure = &fetch.FailureOnce{}
+		c.lastLogged[key] = failure
+	}
+	repeated := !failure.New(err)
 	c.mu.Unlock()
 	if !repeated {
 		c.o.Logger.Warn("sync with the target allocator failed; trying again", c.logAttrs(key, "error", err.Error())...)
@@ -424,10 +432,10 @@ func (c *Client) failed(stage, address string, err error) {
 func (c *Client) recovered(stage, address string) {
 	key := logKey{stage, address}
 	c.mu.Lock()
-	was := c.lastLogged[key]
+	_, was := c.lastLogged[key]
 	delete(c.lastLogged, key)
 	c.mu.Unlock()
-	if was != "" {
+	if was {
 		c.o.Logger.Info("sync with the target allocator works again", c.logAttrs(key)...)
 	}
 }

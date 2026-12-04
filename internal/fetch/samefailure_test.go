@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // fakeStreamError and fakeGoAwayError have the shape of the HTTP/2 client's
@@ -329,12 +330,7 @@ func TestOnlyALibrarysOwnFormIsReadForWhatMoves(t *testing.T) {
 // two errors of one kind are recognised by one text.
 func TestAResolversExchangeErrorIsRecognisedWhateverPortItAskedFrom(t *testing.T) {
 	// A port nothing listens on: the question is refused at once.
-	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := listener.LocalAddr().String()
-	_ = listener.Close()
+	server := testutil.ClosedUDPPort(t)
 	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "udp", server)
 	}}

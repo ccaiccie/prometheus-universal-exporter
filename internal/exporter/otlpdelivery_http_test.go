@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -658,5 +659,53 @@ func TestPendingOTLPPointsAreCapped(t *testing.T) {
 	server.drainOTLP()
 	if server.otlpPoints != 0 {
 		t.Fatal("draining did not reset the count")
+	}
+}
+
+// An endpoint that is down fails every export the same way: the failure is
+// logged in full once, its repeats as the failure log has them, below warn,
+// and the first export that gets through again is logged as recovered,
+// once. Each failure is still counted.
+func TestAnOTLPEndpointThatStaysDownIsWarnedOfOnce(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	// Down, it reads the whole export and resets the connection, so that
+	// each export fails the one way, naming the port it was sent from.
+	endpoint := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			_, _ = io.Copy(io.Discard, r.Body)
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if tcp, ok := conn.(*net.TCPConn); ok {
+				_ = tcp.SetLinger(0)
+			}
+			_ = conn.Close()
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	otlp := otlpConfig(endpoint.URL + "/v1/metrics")
+	server := newStaticServer(t, &model.Config{Collectors: []model.Collector{testutil.Collector("text", "text")}, OTLP: otlp}, nil)
+	var logs bytes.Buffer
+	server.logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	for range 3 {
+		queueProbeMetric(server, "probe_value", 1)
+		server.exportOTLP(context.Background(), 200*time.Millisecond)
+	}
+	if n := strings.Count(logs.String(), "OTLP export failed"); n != 1 {
+		t.Errorf("warned of the failure %d times, want once:\n%s", n, logs.String())
+	}
+	if got := seriesValue(t, selfMetrics(t, server), `http_exporter_otlp_exports_total{result="failure"}`); got != 3 {
+		t.Errorf("counted %v failed exports, want 3", got)
+	}
+	server.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	down.Store(false)
+	server.exportOTLP(context.Background(), 5*time.Second)
+	server.exportOTLP(context.Background(), 5*time.Second)
+	if n := strings.Count(logs.String(), "OTLP export recovered"); n != 1 {
+		t.Errorf("logged the recovery %d times, want once:\n%s", n, logs.String())
 	}
 }

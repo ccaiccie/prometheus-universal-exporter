@@ -24,6 +24,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // testCert is a certificate made for a test, with its key.
@@ -336,12 +337,7 @@ func TestATLSCertCollectorPresentsItsClientCertificate(t *testing.T) {
 // A handshake that does not happen fails the scrape: nothing listening, a
 // server that never answers within the deadline, and one that speaks no TLS.
 func TestATLSCertHandshakeThatFailsFailsTheScrape(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := ln.Addr().String()
-	_ = ln.Close()
+	closed := testutil.FreeTCPAddress(t)
 	c := tlsCertCollector(t, model.TLSConfig{})
 	if _, err := handshakeDoc(t, c, closed); err == nil || !strings.Contains(err.Error(), "connecting to "+closed) {
 		t.Errorf("nothing listening: %v", err)

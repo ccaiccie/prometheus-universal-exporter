@@ -127,12 +127,7 @@ func TestPeersAreResolvedEveryRound(t *testing.T) {
 // though the resolver's error names another port it asked from at each
 // round, and its resolving again is logged once.
 func TestAPeersNameFailingTheSameWayIsLoggedOnce(t *testing.T) {
-	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := listener.LocalAddr().String()
-	_ = listener.Close()
+	server := testutil.ClosedUDPPort(t)
 	refused := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "udp", server)
 	}}

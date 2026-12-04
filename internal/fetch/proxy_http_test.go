@@ -543,18 +543,13 @@ func TestAProxysUnreadableCredentialsAreNotRetried(t *testing.T) {
 func TestASOCKSProxysFailureIsWithheldFromTheCaller(t *testing.T) {
 	proxyEnvironment(t)
 	socks, _ := socks5Proxy(t)
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := closed.Addr().(*net.TCPAddr).Port
-	_ = closed.Close()
+	_, port, _ := net.SplitHostPort(testutil.FreeTCPAddress(t))
 	c := proxiedCollector(t, "api", "socks5://"+socks)
 	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
 	if err := ValidateRequest(c); err != nil {
 		t.Fatal(err)
 	}
-	_, err = FetchCollector(context.Background(), "http://localhost:"+strconv.Itoa(port)+"/status", c, RequestOverrides{}, nil)
+	_, err := FetchCollector(context.Background(), "http://localhost:"+port+"/status", c, RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "socks connect tcp "+socks+"->localhost:") {
 		t.Fatalf("err = %v, want the SOCKS proxy's failure", err)
 	}

@@ -2,10 +2,14 @@ package testutil
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -200,4 +204,53 @@ func TestAnOwnServerTakesItsOwnTestsRequestsAlone(t *testing.T) {
 	if !slices.Equal(paths, []string{"", "/a/b"}) {
 		t.Errorf("the handler was sent %q, want the own test's two requests with the own path taken off", paths)
 	}
+}
+
+// ClosedUDPPort is a port of 127.0.0.1 below the range the system gives a
+// socket bound to port 0, with nothing on it: a datagram sent there is
+// refused.
+func TestAClosedUDPPortIsBelowTheEphemeralRangeAndRefuses(t *testing.T) {
+	addr := ClosedUDPPort(t)
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := strconv.Atoi(port); n < 20000 || n >= 32000 {
+		t.Errorf("port %d, want one from 20000 to 32000", n)
+	}
+	conn, err := net.Dial("udp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	_, _ = conn.Write([]byte("x"))
+	if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Errorf("a datagram to %s: %v, want refused", addr, err)
+	}
+}
+
+// FreeTCPAddress is a port of 127.0.0.1 below the range the system gives a
+// socket bound to port 0, with nothing on it: a connection there is
+// refused, and the test may listen on it.
+func TestAFreeTCPAddressIsBelowTheEphemeralRangeAndFree(t *testing.T) {
+	addr := FreeTCPAddress(t)
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := strconv.Atoi(port); n < 20000 || n >= 32000 {
+		t.Errorf("port %d, want one from 20000 to 32000", n)
+	}
+	if conn, err := net.DialTimeout("tcp", addr, 2*time.Second); !errors.Is(err, syscall.ECONNREFUSED) {
+		if conn != nil {
+			_ = conn.Close()
+		}
+		t.Errorf("a connection to %s: %v, want refused", addr, err)
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatalf("listening on %s: %v", addr, err)
+	}
+	_ = listener.Close()
 }

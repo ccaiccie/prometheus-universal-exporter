@@ -328,6 +328,12 @@ again. The waits are 1 second, then 2, 4, and so on up to 16, or the
 attempt can still start within `otlp.interval`, so an export never runs into
 the next one.
 
+An export whose requests fail so keeps its data points for the next export.
+Its failure is a [repeated failure](LOGGING.md#repeated-failures): an
+endpoint that is down is warned of once and then every five minutes, not at
+every export, and the export that gets through again is logged as
+recovered.
+
 **Waiting points.** When the retries run out, the data points of that
 request, and of the requests of the export not sent yet, are kept. They are
 sent with the next export, unless a newer value of the same series has

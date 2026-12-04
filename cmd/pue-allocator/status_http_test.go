@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -24,12 +23,7 @@ import (
 // free address, until the test ends, and returns the address.
 func startRun(t *testing.T, args ...string) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := ln.Addr().String()
-	_ = ln.Close()
+	address := testutil.FreeTCPAddress(t)
 	startRunAt(t, address, args...)
 	return address
 }
@@ -101,12 +95,7 @@ func TestTheStatusNamesTheInstanceByItsAddressAndBuild(t *testing.T) {
 // the whole of /metrics and of the status; the flag reaches the allocator.
 func TestTheLeaderOnlyFlagReachesTheAllocator(t *testing.T) {
 	tier.Slow(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := ln.Addr().String()
-	_ = ln.Close()
+	address := testutil.FreeTCPAddress(t)
 	startRunAt(t, address, "--peers="+address, "--peers.leader-only")
 	var s allocator.Status
 	testutil.WaitFor(t, "the instance to lead", func() bool {
@@ -123,12 +112,7 @@ func TestTheLeaderOnlyFlagReachesTheAllocator(t *testing.T) {
 // peers' part of its status.
 func TestThePeerTimingFlagsReachTheAllocator(t *testing.T) {
 	tier.Slow(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := ln.Addr().String()
-	_ = ln.Close()
+	address := testutil.FreeTCPAddress(t)
 	startRunAt(t, address, "--peers="+address, "--peers.check-interval=750ms", "--peers.check-timeout=250ms", "--peers.failure-threshold=5", "--peers.snapshot-timeout=45s")
 	p := fetchStatus(t, address).Peers
 	if p == nil || p.CheckIntervalSeconds != 0.75 || p.CheckTimeoutSeconds != 0.25 || p.FailureThreshold != 5 || p.SnapshotTimeoutSeconds != 45 {

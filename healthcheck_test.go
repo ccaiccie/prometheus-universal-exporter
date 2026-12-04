@@ -71,12 +71,7 @@ func TestTheHealthcheckFailsAnExporterThatIsNotReady(t *testing.T) {
 
 // No exporter listening fails the check, saying why.
 func TestTheHealthcheckFailsWithoutAnExporter(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
+	address := testutil.FreeTCPAddress(t)
 	out := runCLI(t, "--healthcheck", "--web.listen-address="+address)
 	if out.code != 1 || len(out.logs) != 1 || out.logs[0]["msg"] != "healthcheck failed" || !strings.Contains(out.logs[0]["error"].(string), "refused") {
 		t.Fatalf("exit %d, stderr %q", out.code, out.stderr)

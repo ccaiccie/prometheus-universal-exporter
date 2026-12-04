@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -239,12 +238,7 @@ func TestTheManagerPutsTheDiscoveredTargetsInForce(t *testing.T) {
 // port in its error each time, and is logged once while it fails the same
 // way; the status shows its last error.
 func TestASourceFailingTheSameWayIsLoggedOnce(t *testing.T) {
-	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := listener.LocalAddr().String()
-	_ = listener.Close()
+	server := testutil.ClosedUDPPort(t)
 	p := newPair(t, oneCollector, discoveringTargets(server))
 	var logs bytes.Buffer
 	var mu sync.Mutex
