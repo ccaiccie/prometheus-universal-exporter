@@ -111,6 +111,10 @@ type Cluster struct {
 	// Answer, when it returns bytes, is sent in place of a broker's answer
 	// to an API, framed as an answer with the request's correlation ID.
 	Answer func(broker int32, api int16) []byte
+	// Wait, when set, is called before a broker answers each request,
+	// outside the cluster's lock, so that a test can hold an answer back
+	// while the cluster answers others.
+	Wait func(broker int32, api int16)
 
 	asked  []Asked
 	conns  []net.Conn
@@ -341,6 +345,12 @@ func (c *Cluster) serve(id int32, conn net.Conn) {
 		r.str() // client_id
 		if api == ConsumerGroupDescribe {
 			r.tags() // the flexible header's
+		}
+		c.mu.Lock()
+		wait := c.Wait
+		c.mu.Unlock()
+		if wait != nil {
+			wait(id, api)
 		}
 		c.mu.Lock()
 		c.asked = append(c.asked, Asked{Broker: id, API: api})
@@ -835,16 +845,18 @@ func (c *Cluster) group(name string) *Group {
 
 // fetch writes the answer to Fetch v4: the record batches of each partition
 // asked for, from the one that holds the offset asked on, up to the bytes
-// asked for, the first batch whole whatever its size, as Kafka answers;
+// asked for of the partition and of the request, the first batch of the
+// first partition with one whole whatever its size, as Kafka answers;
 // NOT_LEADER for a partition broker id does not lead and
 // OFFSET_OUT_OF_RANGE for an offset before Oldest or past Newest.
 func (c *Cluster) fetch(w *writer, id int32, r *reader) {
-	r.i32() // replica_id
-	r.i32() // max_wait_ms
-	r.i32() // min_bytes
-	r.i32() // max_bytes
+	r.i32()              // replica_id
+	r.i32()              // max_wait_ms
+	r.i32()              // min_bytes
+	left := int(r.i32()) // max_bytes
 	r.take(1)
 	w.i32(0)
+	sent := false
 	n := r.i32()
 	w.i32(n)
 	for range n {
@@ -874,17 +886,29 @@ func (c *Cluster) fetch(w *writer, id int32, r *reader) {
 				w.i64(p.Newest)
 			}
 			w.i32(-1) // aborted_transactions: null
+			// As a broker reads its log: the batches from the one holding
+			// from on, cut where the partition's bound or what is left of
+			// the request's ends, but for the first batch of the first
+			// partition that has one, answered whole.
 			var records []byte
 			if code == 0 {
+				first := 0
 				for _, b := range p.Batches {
 					if b.Last < from {
 						continue
 					}
-					if len(records) > 0 && len(records)+len(b.Raw) > most {
-						break
+					if first == 0 {
+						first = len(b.Raw)
 					}
 					records = append(records, b.Raw...)
 				}
+				bound := max(min(most, left), 0)
+				if !sent {
+					bound = max(bound, first)
+				}
+				records = records[:min(bound, len(records))]
+				sent = sent || len(records) > 0
+				left -= len(records)
 			}
 			w.bytes(records)
 		}

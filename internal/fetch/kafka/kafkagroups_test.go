@@ -26,7 +26,8 @@ func kafkaGroup(t *testing.T, doc kafkaDocument, name string) kafkaGroupDoc {
 // the partitions of each topic they are assigned, its current assignment,
 // not its target, with its lag as any group's. A classic group keeps DescribeGroups' answer, a
 // dead one too, which ConsumerGroupDescribe does not find. A group that
-// ConsumerGroupDescribe refuses has its error; one it cannot answer fails
+// ConsumerGroupDescribe refuses has its error, and neither state, members
+// nor assignments; one it cannot answer fails
 // only the groups it was asked about. A coordinator that does not speak it
 // is not sent it, and its groups are the classic protocol's.
 func TestAKafkaScrapeDescribesKafka4sConsumerGroups(t *testing.T) {
@@ -51,7 +52,7 @@ func TestAKafkaScrapeDescribesKafka4sConsumerGroups(t *testing.T) {
 	if got := kafkaJSON(t, streams.Assignments); got != `[{"topic":"orders","members":3,"partitions":3}]` {
 		t.Errorf("streams' assignments %s", got)
 	}
-	if hidden := kafkaGroup(t, doc, "hidden"); hidden.GroupProtocol != "consumer" || hidden.State != nil || hidden.Error != `describing group "hidden": GROUP_AUTHORIZATION_FAILED` || !slices.Contains(doc.Errors, hidden.Error) {
+	if hidden := kafkaGroup(t, doc, "hidden"); hidden.GroupProtocol != "consumer" || hidden.State != nil || hidden.Assignments != nil || hidden.Error != `describing group "hidden": GROUP_AUTHORIZATION_FAILED` || !slices.Contains(doc.Errors, hidden.Error) {
 		t.Errorf("hidden %s, errors %q", kafkaJSON(t, hidden), doc.Errors)
 	}
 	if gone := kafkaGroup(t, doc, "gone"); gone.GroupProtocol != "classic" || *gone.State != "Dead" || gone.Error != "" {

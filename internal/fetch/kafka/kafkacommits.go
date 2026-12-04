@@ -29,22 +29,29 @@ import (
 // is (kafkalag.go), so the counts are counters: the first scrape of a
 // cluster starts each partition at its newest offset and counts from there,
 // and an exporter that starts again starts again from 0. A scrape reads at
-// most kafkaCommitsBytes of the topic, and a later one goes on from where it
-// stopped.
+// most kafkaCommitsBytes of a leader's partitions of the topic, and a later
+// one goes on from where it stopped, asking first for the partitions that
+// waited longest to be read on. Scrapes of the same cluster read the topic
+// one at a time, as two reading the same records at once would each count
+// them.
 
 // The topic Kafka keeps the groups' offsets in.
 const kafkaOffsetsTopic = "__consumer_offsets"
 
 var kafkaFetch = kafkaAPI{1, "Fetch", 4, false}
 
+// kafkaCommitsBytes bounds what one scrape reads of a leader's partitions of
+// the topic, every partition together, and kafkaCommitsPartitionBytes of one
+// partition (Fetch's max_bytes and partition_max_bytes). A broker fills the
+// bounds in the order the partitions are asked in, answers the first batch
+// of the first partition that has one whole however large, and cuts the
+// others where the bounds end. So the partitions are asked in the order they
+// were last read on (kafkaCommitState.moved): one left behind, or whose
+// batch was cut short, is asked first at the next scrape, and none waits for
+// ever behind partitions that always have more. The tests set smaller ones.
+var kafkaCommitsBytes, kafkaCommitsPartitionBytes int32 = 4 << 20, 1 << 20
+
 const (
-	// kafkaCommitsBytes bounds what one scrape reads of the topic, every
-	// partition together, and kafkaCommitsPartitionBytes of one partition
-	// (Fetch's max_bytes and partition_max_bytes). A record batch larger
-	// than the bound is answered whole, as Fetch answers the first batch of
-	// a partition always.
-	kafkaCommitsBytes          = 4 << 20
-	kafkaCommitsPartitionBytes = 1 << 20
 	// kafkaMaxCommitCounts bounds the group and topic pairs counted of a
 	// cluster; a pair past it is not counted, and the scrape says so.
 	kafkaMaxCommitCounts = 100_000
@@ -61,11 +68,16 @@ type kafkaCommitKey struct {
 
 // kafkaCommitState is what is kept of a cluster's offsets topic: where each
 // partition was read to, the commits counted by group and topic, and when it
-// was last read.
+// was last read. moved is the scrape, by its number in scrapes, at which each
+// partition was last read on or found read to its end. reading is held by
+// the scrape that reads the topic, one at a time.
 type kafkaCommitState struct {
-	next   map[int32]int64
-	counts map[kafkaCommitKey]int64
-	used   time.Time
+	next    map[int32]int64
+	counts  map[kafkaCommitKey]int64
+	used    time.Time
+	moved   map[int32]int64
+	scrapes int64
+	reading chan struct{}
 }
 
 // kafkaCommitStates are the clusters' states, by collector, target and
@@ -96,7 +108,7 @@ func kafkaCommitsOf(cluster string, at time.Time) *kafkaCommitState {
 			}
 			delete(kafkaCommitStates.clusters, oldest)
 		}
-		s = &kafkaCommitState{next: map[int32]int64{}, counts: map[kafkaCommitKey]int64{}}
+		s = &kafkaCommitState{next: map[int32]int64{}, counts: map[kafkaCommitKey]int64{}, moved: map[int32]int64{}, reading: make(chan struct{}, 1)}
 		kafkaCommitStates.clusters[cluster] = s
 	}
 	s.used = at
@@ -138,23 +150,36 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 	}
 	kafkaCommitStates.Lock()
 	state := kafkaCommitsOf(cluster, kafkaNow())
-	next := maps.Clone(state.next)
+	kafkaCommitStates.Unlock()
+	select {
+	case state.reading <- struct{}{}:
+		defer func() { <-state.reading }()
+	case <-k.ctx.Done():
+		return k.ctx.Err()
+	}
+	kafkaCommitStates.Lock()
+	next, moved := maps.Clone(state.next), maps.Clone(state.moved)
+	state.scrapes++
+	scrape := state.scrapes
 	kafkaCommitStates.Unlock()
 
 	var mu sync.Mutex
 	found := map[kafkaCommitKey]int64{}
-	moved := map[int32]int64{}
+	read := map[int32]int64{}
 	var restart []int32
 	var notes []string
 	for broker, err := range k.each(slices.Sorted(maps.Keys(byLeader)), func(broker int32, conn *kafkaConn) error {
-		var start, read []int32
+		var start, ask []int32
 		for _, p := range byLeader[broker] {
 			if _, known := next[p]; known {
-				read = append(read, p)
+				ask = append(ask, p)
 			} else {
 				start = append(start, p)
 			}
 		}
+		// The partition that waited longest to be read on first: the
+		// broker fills the bounds in this order.
+		slices.SortStableFunc(ask, func(a, b int32) int { return cmp.Compare(moved[a], moved[b]) })
 		if len(start) > 0 {
 			keys := make([]kafkaPartitionKey, len(start))
 			for i, p := range start {
@@ -167,17 +192,17 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 			mu.Lock()
 			for _, p := range start {
 				if o := newest[kafkaPartitionKey{kafkaOffsetsTopic, p}]; o.err == "" {
-					moved[p] = o.offset
+					read[p] = o.offset
 				} else {
 					notes = append(notes, fmt.Sprintf("reading %s partition %d of broker %d: %s", kafkaOffsetsTopic, p, broker, o.err))
 				}
 			}
 			mu.Unlock()
 		}
-		if len(read) == 0 {
+		if len(ask) == 0 {
 			return nil
 		}
-		got, err := fetchCommits(conn, read, next)
+		got, err := fetchCommits(conn, ask, next)
 		if err != nil {
 			return err
 		}
@@ -188,7 +213,7 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 				notes = append(notes, fmt.Sprintf("reading %s partition %d of broker %d: %s", kafkaOffsetsTopic, p, broker, part.err))
 			}
 			if part.next >= 0 {
-				moved[p] = part.next
+				read[p] = part.next
 			}
 			if part.restart {
 				restart = append(restart, p)
@@ -211,22 +236,26 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 			return k.ctx.Err()
 		}
 	}
-	if state.add(moved, restart, found) {
+	if state.add(read, restart, found, scrape) {
 		failed(fmt.Errorf("the offset commits of more than %d groups and topics are counted; narrow request.include_groups or request.include_topics", kafkaMaxCommitCounts))
 	}
 	doc.OffsetCommits = state.of(counted)
 	return nil
 }
 
-// add moves each partition's cursor to where it was read to, drops those
-// to start again, and adds the commits found to the counts. It says whether
-// a group and topic was not counted for the cap.
-func (s *kafkaCommitState) add(moved map[int32]int64, restart []int32, found map[kafkaCommitKey]int64) bool {
+// add moves each partition's cursor to where it was read to, at scrape,
+// drops those to start again, and adds the commits found to the counts. It
+// says whether a group and topic was not counted for the cap.
+func (s *kafkaCommitState) add(read map[int32]int64, restart []int32, found map[kafkaCommitKey]int64, scrape int64) bool {
 	kafkaCommitStates.Lock()
 	defer kafkaCommitStates.Unlock()
-	maps.Copy(s.next, moved)
+	for p, offset := range read {
+		s.next[p] = offset
+		s.moved[p] = scrape
+	}
 	for _, p := range restart {
 		delete(s.next, p)
+		delete(s.moved, p)
 	}
 	full := false
 	for c, n := range found {
@@ -295,8 +324,8 @@ func fetchCommits(conn *kafkaConn, partitions []int32, from map[int32]int64) (ma
 		for m := r.array(30); m > 0; m-- {
 			p := r.int32()
 			code := r.int16()
-			r.int64() // high_watermark
-			r.int64() // last_stable_offset
+			end := r.int64() // high_watermark
+			r.int64()        // last_stable_offset
 			for a := r.array(16); a > 0; a-- {
 				r.int64() // producer_id
 				r.int64() // first_offset
@@ -309,6 +338,9 @@ func fetchCommits(conn *kafkaConn, partitions []int32, from map[int32]int64) (ma
 			switch code {
 			case 0:
 				part = readCommits(records, from[p])
+				if part.next < 0 && part.err == "" && from[p] >= end {
+					part.next = from[p] // read to its end: it waits for nothing
+				}
 			case 1: // OFFSET_OUT_OF_RANGE: the log was cut past it; start again at its end
 				part.err = "OFFSET_OUT_OF_RANGE: the log no longer holds the offset read to; counting starts again at its newest offset"
 				part.restart = true
@@ -382,7 +414,7 @@ func readCommitBatch(batch []byte, base, from int64, counts map[kafkaCommitKey]i
 		if err != nil {
 			return last, fmt.Errorf("a record batch of offset %d: gzip: %w", base, err)
 		}
-		records, err = io.ReadAll(io.LimitReader(z, 16*kafkaCommitsPartitionBytes))
+		records, err = io.ReadAll(io.LimitReader(z, 16<<20))
 		if err != nil {
 			return last, fmt.Errorf("a record batch of offset %d: gzip: %w", base, err)
 		}
