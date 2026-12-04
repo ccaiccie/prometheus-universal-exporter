@@ -45,6 +45,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- `grpc`: probes of a collector that start at the same moment, before any
+  of its probes has run, share one connection and one reflection question,
+  as later probes do, where each could open a connection of its own and ask
+  the reflection service again.
 - A failure that keeps happening the same way is logged once, where one
   whose error names the local port a question or a connection was made
   from, another every time, was logged again at every try: a `dns_sd`
