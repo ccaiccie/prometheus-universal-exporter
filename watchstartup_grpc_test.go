@@ -196,9 +196,7 @@ func TestADescriptorFileEditedDuringStartupIsReloadedByTheFirstTickOnce(t *testi
 	case <-time.After(30 * time.Second):
 		t.Fatalf("timed out waiting for the startup to reach the Python check\n%s", e.logs())
 	}
-	if err := os.WriteFile(imported, []byte(types+"message Other { string name = 1; }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	replaceFile(t, imported, types+"message Other { string name = 1; }\n")
 	if err := os.WriteFile(released, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -213,9 +211,7 @@ func TestADescriptorFileEditedDuringStartupIsReloadedByTheFirstTickOnce(t *testi
 		t.Fatalf("the two ticks after the first reloaded %d times with nothing changed:\n%s", reloads, e.logs())
 	}
 
-	if err := os.WriteFile(service, []byte(serviceSource+"// a comment\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	replaceFile(t, service, serviceSource+"// a comment\n")
 	for reloaded := false; !reloaded; {
 		reloaded = strings.Contains(e.next("the reload for the file the collector names"), reloadedByTheWatch)
 	}
@@ -236,5 +232,19 @@ func TestADescriptorFileEditedDuringStartupIsReloadedByTheFirstTickOnce(t *testi
 	}
 	if n := strings.Count(e.logs(), reloadedByTheWatch); n != 2 || strings.Contains(e.logs(), "reload rejected") {
 		t.Fatalf("two edits reloaded %d times, or a reload was rejected:\n%s", n, e.logs())
+	}
+}
+
+// replaceFile gives path body at once, as an editor that saves by renaming
+// does: written in place, the file is empty or half written for a moment, a
+// watch tick that reads it then refuses the configuration, and the next
+// tick reloads it, two outcomes where the test counts one.
+func replaceFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path+".new", []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
 	}
 }
