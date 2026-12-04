@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -190,13 +189,7 @@ func TestTheNextDNSServerIsAskedAndAnAnswerIsKeptOverAFailure(t *testing.T) {
 // closedTCPPort is an address of 127.0.0.1 nothing listens on, over TCP.
 func closedTCPPort(t *testing.T) string {
 	t.Helper()
-	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	return addr
+	return testutil.FreeTCPAddress(t)
 }
 
 // An RRSIG question sets the DO bit and is answered with each signature of

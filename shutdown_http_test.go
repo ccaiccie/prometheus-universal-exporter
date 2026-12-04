@@ -452,12 +452,7 @@ func TestASIGHUPDuringStartupReloadsOnceStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf := testutil.WriteIn(t, dir, "config.yaml", "collectors:\n  - name: scripted\n    request:\n      type: http\n    transform:\n      type: python\n      script: |\n        metric(\"x\", 1)\n")
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
+	address := testutil.FreeTCPAddress(t)
 	logs := &syncBuffer{}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRunHelperProcess$")
 	cmd.Env = append(os.Environ(), helperArgsEnv+"="+strings.Join([]string{"--config.file=" + conf, "--web.listen-address=" + address, "--python.path=" + python}, "\x1f"))

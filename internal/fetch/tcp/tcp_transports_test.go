@@ -84,12 +84,7 @@ func TestATCPCollectorSpeaksUDP(t *testing.T) {
 	if body, err := tcpScrape(t, exact, big, nil); err != nil || len(body) != 101 {
 		t.Errorf("a datagram of 101 bytes within a limit of 101: %d bytes, %v", len(body), err)
 	}
-	closed, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	nobody := closed.LocalAddr().String()
-	_ = closed.Close()
+	nobody := testutil.ClosedUDPPort(t)
 	began := time.Now()
 	if _, err := tcpScrape(t, c, nobody, nil); err == nil || !errors.Is(err, syscall.ECONNREFUSED) || time.Since(began) > 3*time.Second {
 		t.Errorf("a port nobody listens on: %v after %v", err, time.Since(began))

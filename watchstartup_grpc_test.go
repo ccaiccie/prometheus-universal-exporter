@@ -4,7 +4,6 @@ package main
 
 import (
 	"bufio"
-	"net"
 	"os"
 	"os/exec"
 	"runtime"
@@ -135,12 +134,7 @@ func TestADescriptorFileEditedDuringStartupIsReloadedByTheFirstTickOnce(t *testi
 	imported := testutil.WriteIn(t, dir, "protos/types.proto", types)
 	conf := testutil.WriteIn(t, dir, "config.yaml", "collectors:\n  - name: scripted\n    request:\n      type: grpc\n      rpc: w.S/Get\n      message: '{\"queue\": \"orders\"}'\n"+
 		"      descriptors: proto\n      proto_files: ["+service+"]\n    transform:\n      type: python\n      script: |\n        metric(\"x\", 1)\n")
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
+	address := testutil.FreeTCPAddress(t)
 
 	stderr, written, err := os.Pipe()
 	if err != nil {

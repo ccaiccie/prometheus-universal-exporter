@@ -2,24 +2,19 @@ package discovery
 
 import (
 	"context"
-	"net"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 // A lookup whose name server refuses the question fails with the port it
 // was asked from, another at each ask, and is recognised without it, so
 // that a source failing the same way is logged once.
 func TestALookupsFailureIsRecognisedWithoutThePortItAskedFrom(t *testing.T) {
-	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := listener.LocalAddr().String()
-	_ = listener.Close()
+	server := testutil.ClosedUDPPort(t)
 	n := &DNSSDConfig{Names: []string{"nodes.test"}, Type: "A", Port: 9100, Server: server}
 	ask := func() error {
 		_, err := RefreshDNSSD(context.Background(), n, nil, 10, 5*time.Second)

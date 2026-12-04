@@ -1,6 +1,9 @@
 package testutil
 
 import (
+	"context"
+	mathrand "math/rand/v2"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -247,3 +250,50 @@ func HoldFirst(request int64) bool { return request == 1 }
 // HoldAfter makes a HeldTarget answer its first n requests at once and hold
 // every later one.
 func HoldAfter(n int64) func(int64) bool { return func(request int64) bool { return request > n } }
+
+// FreeTCPAddress is an address of 127.0.0.1 nothing listens on over TCP, for
+// a process the test starts to listen on, or for a connection to be refused
+// at. Its port is below the range the system gives a socket bound to port
+// 0, as ClosedUDPPort's is, so that no other test's socket, of this package
+// or of another run beside it, takes it before the process listens or the
+// connection is refused.
+func FreeTCPAddress(t testing.TB) string {
+	t.Helper()
+	for range 100 {
+		port := 20000 + mathrand.IntN(12000) //nolint:gosec // G404: a port to try, no secret
+		listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			// Taken; try another.
+			continue
+		}
+		addr := listener.Addr().String()
+		_ = listener.Close()
+		return addr
+	}
+	t.Fatal("no TCP port from 20000 to 32000 is free on 127.0.0.1")
+	return ""
+}
+
+// ClosedUDPPort is an address of 127.0.0.1 nothing listens on over UDP, so
+// that a datagram sent to it is refused at once. Its port is below the
+// range the system gives a socket bound to port 0 (from 32768 on Linux,
+// from 49152 on macOS). A datagram socket can be given the very port it
+// sends to, as one was in CI: it then reads its own question, and times out
+// where a refusal was meant. And no other test's socket, bound to port 0,
+// takes the port in the meantime.
+func ClosedUDPPort(t testing.TB) string {
+	t.Helper()
+	for range 100 {
+		port := 20000 + mathrand.IntN(12000) //nolint:gosec // G404: a port to try, no secret
+		conn, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			// Taken; try another.
+			continue
+		}
+		addr := conn.LocalAddr().String()
+		_ = conn.Close()
+		return addr
+	}
+	t.Fatal("no UDP port from 20000 to 32000 is free on 127.0.0.1")
+	return ""
+}

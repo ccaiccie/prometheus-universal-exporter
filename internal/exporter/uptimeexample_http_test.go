@@ -3,7 +3,6 @@
 package exporter
 
 import (
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -41,12 +40,7 @@ func TestTheUptimeExampleAnswersTheDocumentedSeries(t *testing.T) {
 	defer plain.Close()
 	secure := httptest.NewTLSServer(site)
 	defer secure.Close()
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closedURL := "http://" + closed.Addr().String()
-	_ = closed.Close()
+	closedURL := "http://" + testutil.FreeTCPAddress(t)
 
 	server := flightServer(t, cfg.Collectors...)
 	expiry := strconv.FormatFloat(float64(secure.Certificate().NotAfter.Unix()), 'g', -1, 64)

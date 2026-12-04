@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -525,12 +524,7 @@ func TestARedisScrapeIsTracedWithoutItsPassword(t *testing.T) {
 
 // A connection refused fails the scrape and names the address.
 func TestARedisConnectionRefusedFailsTheScrape(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
+	addr := testutil.FreeTCPAddress(t)
 	if _, err := redisScrape(t, redisCollector(t), addr, nil); err == nil || !strings.Contains(err.Error(), "connecting to "+addr) {
 		t.Errorf("err %v", err)
 	}

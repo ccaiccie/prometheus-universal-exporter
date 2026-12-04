@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -841,12 +840,7 @@ func TestAnLDAPServerThatNeverAnswersFailsAtTheDeadline(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "BIND anonymous") || time.Since(start) > 3*time.Second {
 		t.Errorf("err %v after %s", err, time.Since(start))
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
+	addr := testutil.FreeTCPAddress(t)
 	if _, err := ldapScrape(t, ldapCollector(t), addr, nil); err == nil || !strings.Contains(err.Error(), "connecting to "+addr) {
 		t.Errorf("err %v", err)
 	}
