@@ -29,8 +29,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `tlscert`: the document says the group the key exchange used,
   `key_exchange`, such as `X25519MLKEM768`, and whether it is a
   post-quantum hybrid of ML-KEM, `key_exchange_post_quantum`, so a series
-  a target can say whether a server negotiates post-quantum key exchange
+  per target can say whether a server negotiates post-quantum key exchange
   ([The document](docs/TLSCERT.md#the-document)).
+- `kafka`: the document says the Kafka release of the cluster, as far as
+  the requests its broker speaks tell, `kafka_version_at_least`, such as
+  `"3.9"` ([The document](docs/KAFKA.md#the-document)).
+- `kafka`: each consumer group says the chosen topics its members are
+  assigned partitions of, with how many members and partitions, in
+  `assignments`.
+- `kafka`: with `request.offset_commits`, a scrape reads Kafka's
+  `__consumer_offsets` topic and counts each group's offset commits by
+  topic in `offset_commits`, a counter whose rate says whether a group
+  still commits ([Offset commits](docs/KAFKA.md#offset-commits)). The
+  login needs the `READ` permission on that topic.
 
 ### Fixed
 

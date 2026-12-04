@@ -6103,6 +6103,10 @@
                 "description": "http and graphite: send every request — each attempt, and each redirect followed — on a new connection, closed after its answer, rather than on one kept from an earlier request, so each probe looks the name up, connects and makes the TLS handshake again, and sees the certificate the site serves now. For uptime checks. Defaults to false. See docs/REQUESTS-CONNECTIONS.md#connections.",
                 "type": "boolean"
               },
+              "offset_commits": {
+                "description": "kafka: read the consumer groups' offset commits in __consumer_offsets, Kafka's own topic, each scrape what it gained since the scrape before (Fetch), and count them by group and topic in offset_commits, from the first scrape of the cluster on. Needs the READ permission on the topic. false when left out.",
+                "type": "boolean"
+              },
               "options": {
                 "additionalProperties": {
                   "type": [

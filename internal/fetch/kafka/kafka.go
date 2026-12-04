@@ -87,6 +87,9 @@ type KafkaConfig struct {
 	// (kafkadisk.go).
 	LogDirs      bool     `yaml:"log_dirs"`
 	TopicConfigs []string `yaml:"topic_configs"`
+	// OffsetCommits reads the groups' offset commits in __consumer_offsets
+	// (kafkacommits.go).
+	OffsetCommits bool `yaml:"offset_commits"`
 }
 
 // kafkaRequest is a kafka collector's own keys.
@@ -284,6 +287,7 @@ func kafkaKeyRules() map[string]map[string]any {
 		"log_dirs":         {"description": "kafka: ask every broker the disk its log directories and its replicas take (DescribeLogDirs), for each broker's log_dirs and disk_bytes, each topic's disk_bytes and each partition's size_bytes. Needs the DESCRIBE permission on the cluster. false when left out."},
 		"topic_configs":    {"maxItems": kafkaMaxConfigs, "uniqueItems": true, "description": "kafka: the settings of each chosen topic to report in its configs, such as retention.ms, retention.bytes and cleanup.policy, at most 100 (DescribeConfigs); none when left out. Needs the DESCRIBE_CONFIGS permission on the topics."},
 		"topic_configs[]":  {"pattern": `^[a-z0-9][a-z0-9._-]{0,99}$`},
+		"offset_commits":   {"description": "kafka: read the consumer groups' offset commits in __consumer_offsets, Kafka's own topic, each scrape what it gained since the scrape before (Fetch), and count them by group and topic in offset_commits, from the first scrape of the cluster on. Needs the READ permission on the topic. false when left out."},
 	}
 }
 
@@ -333,13 +337,21 @@ type (
 	kafkaDocument struct {
 		// Address is the address the first connection was made to, and TLS
 		// whether the connections speak TLS.
-		Address    string           `json:"address"`
-		TLS        bool             `json:"tls"`
-		ClusterID  *string          `json:"cluster_id"`
-		Controller int32            `json:"controller"`
-		Brokers    []kafkaBrokerDoc `json:"brokers"`
-		Topics     []kafkaTopicDoc  `json:"topics"`
-		Groups     []kafkaGroupDoc  `json:"groups"`
+		Address   string  `json:"address"`
+		TLS       bool    `json:"tls"`
+		ClusterID *string `json:"cluster_id"`
+		// VersionAtLeast is the newest Kafka release the first broker
+		// asked speaks every request of, at its version, as far as the
+		// release raised them (kafkaversion.go).
+		VersionAtLeast string           `json:"kafka_version_at_least"`
+		Controller     int32            `json:"controller"`
+		Brokers        []kafkaBrokerDoc `json:"brokers"`
+		Topics         []kafkaTopicDoc  `json:"topics"`
+		Groups         []kafkaGroupDoc  `json:"groups"`
+		// OffsetCommits are the commits counted of each chosen group and
+		// topic with request.offset_commits, null without it
+		// (kafkacommits.go).
+		OffsetCommits []kafkaCommitDoc `json:"offset_commits"`
 		// Errors are what went wrong after the metadata was read, each a
 		// sentence naming the broker, the topic or the group.
 		Errors          []string `json:"errors"`
@@ -418,8 +430,18 @@ type (
 		Members       *int    `json:"members"`
 		Coordinator   int32   `json:"coordinator"`
 		Error         string  `json:"error"`
+		// Assignments are the chosen topics the group's members are given
+		// partitions of, by topic: how many members, and how many partitions
+		// in all. Null when the group was not described, or is not of
+		// consumers, whose assignment is the consumer protocol's.
+		Assignments []kafkaAssignmentDoc `json:"assignments"`
 		// Topics are the chosen topics the group has committed offsets of.
 		Topics []kafkaGroupTopicDoc `json:"topics"`
+	}
+	kafkaAssignmentDoc struct {
+		Topic      string `json:"topic"`
+		Members    int    `json:"members"`
+		Partitions int    `json:"partitions"`
 	}
 	kafkaGroupTopicDoc struct {
 		Group string `json:"group"`
@@ -508,6 +530,9 @@ type kafkaCluster struct {
 	mu    sync.Mutex
 	nodes map[int32]*kafkaNode
 	boot  *kafkaConn
+	// offsetsTopic are the partitions of __consumer_offsets, chosen or not,
+	// whose commits request.offset_commits reads (kafkacommits.go).
+	offsetsTopic []kafkaPartitionDoc
 }
 
 // kafkaNode is a broker of the cluster and its connection, made the first
@@ -624,6 +649,9 @@ func (k *kafkaCluster) greet(conn *kafkaConn) error {
 	if len(own.TopicConfigs) > 0 {
 		needed = append(needed, kafkaDescribeConfigs)
 	}
+	if own.OffsetCommits {
+		needed = append(needed, kafkaFetch)
+	}
 	if k.login.mechanism != "" {
 		needed = append(needed, kafkaSaslHandshake, kafkaSaslAuthenticate)
 	}
@@ -733,7 +761,7 @@ func (k *kafkaCluster) scrape(address fetch.NetAddress) (*kafkaDocument, error) 
 	k.mu.Lock()
 	k.boot = boot
 	k.mu.Unlock()
-	doc := &kafkaDocument{Address: boot.RemoteAddr().String(), TLS: k.tls != nil, Brokers: []kafkaBrokerDoc{}, Topics: []kafkaTopicDoc{}, Groups: []kafkaGroupDoc{}, Errors: []string{}}
+	doc := &kafkaDocument{Address: boot.RemoteAddr().String(), TLS: k.tls != nil, VersionAtLeast: kafkaVersionAtLeast(boot.spoken), Brokers: []kafkaBrokerDoc{}, Topics: []kafkaTopicDoc{}, Groups: []kafkaGroupDoc{}, Errors: []string{}}
 	if err := k.metadata(boot, doc); err != nil {
 		return nil, err
 	}
@@ -754,6 +782,9 @@ func (k *kafkaCluster) scrape(address fetch.NetAddress) (*kafkaDocument, error) 
 		return nil, err
 	}
 	if err := k.configs(boot, doc, failed); err != nil {
+		return nil, err
+	}
+	if err := k.commits(doc, failed); err != nil {
 		return nil, err
 	}
 	if err := k.ctx.Err(); err != nil {
@@ -818,6 +849,9 @@ func (k *kafkaCluster) metadata(boot *kafkaConn, doc *kafkaDocument) error {
 				}
 			}
 			t.Partitions = append(t.Partitions, p)
+		}
+		if t.Name == kafkaOffsetsTopic {
+			k.offsetsTopic = t.Partitions
 		}
 		if (t.Internal && !own.InternalTopics) || !kafkaChosen(t.Name, include, exclude) {
 			continue
@@ -971,12 +1005,13 @@ func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes
 		r.string() // protocol_type, which ListGroups gave
 		r.string() // protocol_data
 		members := r.array(14)
+		assigned := kafkaAssigned{}
 		for range members {
 			r.string() // member_id
 			r.string() // client_id
 			r.string() // client_host
 			r.bytes()  // member_metadata
-			r.bytes()  // member_assignment
+			assigned.classic(r.bytes())
 		}
 		i, ok := at[name]
 		if !ok || r.err != nil {
@@ -993,6 +1028,9 @@ func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes
 			continue
 		}
 		groups[i].GroupProtocol, groups[i].State, groups[i].Members = "classic", &state, &members
+		if groups[i].ProtocolType == "consumer" {
+			groups[i].Assignments = assigned.of(chosen)
+		}
 	}
 	if err := conn.decoded(kafkaDescribeGroups, r); err != nil {
 		return err
@@ -1002,7 +1040,7 @@ func (k *kafkaCluster) describe(conn *kafkaConn, groups []kafkaGroupDoc, indexes
 	// Its failure is the failure of those groups alone, so that the others
 	// keep their offsets and lag.
 	if len(other) > 0 && conn.speaks(kafkaConsumerGroupDescribe) {
-		if err := consumerGroups(conn, groups, other); err != nil {
+		if err := consumerGroups(conn, groups, other, chosen); err != nil {
 			if k.ctx.Err() != nil || errors.Is(err, model.ErrLimitExceeded) {
 				return err
 			}
