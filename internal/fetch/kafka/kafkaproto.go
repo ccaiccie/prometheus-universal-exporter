@@ -214,6 +214,31 @@ func (r *kafkaReader) uvarint() uint64 {
 	return v
 }
 
+// varint reads a record's signed varint, zig-zag encoded, as a record
+// batch writes its lengths and deltas.
+func (r *kafkaReader) varint() int64 {
+	if r.err != nil {
+		return 0
+	}
+	v, n := binary.Varint(r.b)
+	if n <= 0 {
+		r.err = fmt.Errorf("a varint does not read, which is %w", errKafkaProtocol)
+		return 0
+	}
+	r.b = r.b[n:]
+	return v
+}
+
+// varBytes reads a record's key or value, its length a varint first, -1
+// for null, which it returns as nil.
+func (r *kafkaReader) varBytes() []byte {
+	n := r.varint()
+	if n < 0 {
+		return nil
+	}
+	return r.take(int(n))
+}
+
 // compactNullableString reads a flexible version's string, its length plus
 // one first, 0 for null, which it returns as "" and false.
 func (r *kafkaReader) compactNullableString() (string, bool) {

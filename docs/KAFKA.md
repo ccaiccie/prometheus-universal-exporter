@@ -5,15 +5,19 @@ how it stands:
 
 - its brokers;
 - its topics, with each partition's leader, replicas and offsets;
-- its consumer groups, with their state, members and lag, in messages and
-  in seconds;
-- when asked, the disk each broker and each topic takes, and the topics'
-  settings, such as their retention.
+- the Kafka release its brokers are, as far as the requests they speak
+  tell;
+- its consumer groups, with their state, members, the partitions their
+  members are assigned, and lag, in messages and in seconds;
+- when asked, the disk each broker and each topic takes, the topics'
+  settings, such as their retention, and how often each group commits its
+  offsets, read in Kafka's own topic of them.
 
 It hands the answer to the transforms as one JSON document.
 
-It reads no message and writes nothing. Every request it sends is an admin
-request that a monitoring tool sends, and `examples/kafka` writes the series
+It writes nothing, and reads no message but, with `offset_commits`, the
+records of Kafka's own `__consumer_offsets`. Every other request it sends is
+an admin request that a monitoring tool sends, and `examples/kafka` writes the series
 of [kafka_exporter](https://github.com/danielqsj/kafka_exporter) from it.
 
 The type is opt-in: the default build and the published image leave it out
@@ -89,6 +93,7 @@ collectors:
 | `include_groups`, `exclude_groups` | every group | The same, for consumer groups. |
 | `log_dirs` | `false` | Ask every broker for its log directories and the size of each replica in them (`DescribeLogDirs`): each broker's `log_dirs` and `disk_bytes`, each topic's `disk_bytes` and each partition's `size_bytes`. The login needs the `DESCRIBE` permission on the cluster. |
 | `topic_configs` | — | The names of the settings of each chosen topic to report in its `configs`, such as `retention.ms`, `retention.bytes` and `cleanup.policy`, at most 100 (`DescribeConfigs`). The login needs the `DESCRIBE_CONFIGS` permission on the topics. |
+| `offset_commits` | `false` | Read the groups' offset commits in Kafka's own topic, `__consumer_offsets`, and count them by group and topic in `offset_commits` ([Offset commits](#offset-commits)). The login needs the `READ` permission on that topic. |
 | `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the target says `tls://`. |
 | `max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
@@ -151,6 +156,10 @@ from the exporter, as from any Kafka client.
    replicas' sizes (`DescribeLogDirs`).
 6. With `topic_configs`, it asks the target's broker for the settings of
    the chosen topics (`DescribeConfigs`).
+7. With `offset_commits`, it asks each leader of a partition of
+   `__consumer_offsets` for what the partition gained since the scrape
+   before (`Fetch`), and counts the commits in it
+   ([Offset commits](#offset-commits)).
 
 Each broker is reached on its own connection, logged in like the first.
 The brokers are asked at once, and every connection is closed when the
@@ -158,8 +167,9 @@ scrape ends.
 
 Each request is sent at the version a Kafka 2.1 client sends: Metadata v7,
 ListOffsets v4, OffsetFetch v5, DescribeGroups v2, ListGroups v2,
-ApiVersions v2, DescribeConfigs v2 and DescribeLogDirs v1. A broker is
-asked to speak the last two only when the collector sends them.
+ApiVersions v2, DescribeConfigs v2, DescribeLogDirs v1 and Fetch v4. A
+broker is asked to speak the last three only when the collector sends
+them.
 ConsumerGroupDescribe v0 is sent only to a coordinator that says it speaks
 it, Kafka 3.7 and later. Kafka 4
 keeps those versions and removed
@@ -173,6 +183,7 @@ Redpanda and the cloud services that speak Kafka's protocol too.
   "address": "192.0.2.10:9092",
   "tls": false,
   "cluster_id": "MkU3OEVBNTcwNTJENDM2Qg",
+  "kafka_version_at_least": "3.9",
   "controller": 1,
   "brokers": [
     {"id": 1, "host": "kafka1.example.com", "port": 9092, "rack": "eu-1a", "controller": true, "leader_of": 41, "replicas": 120,
@@ -190,15 +201,27 @@ Redpanda and the cloud services that speak Kafka's protocol too.
   ],
   "groups": [
     {"group": "billing", "protocol_type": "consumer", "group_protocol": "classic", "state": "Stable", "members": 2, "coordinator": 2, "error": "",
+     "assignments": [{"topic": "orders", "members": 2, "partitions": 3}],
      "topics": [
        {"group": "billing", "topic": "orders", "committed_sum": 145, "lag": 10, "lag_seconds": 42.5,
         "partitions": [{"partition": 0, "committed": 90, "lag": 10, "lag_seconds": 42.5, "error": ""}]}
      ]}
   ],
+  "offset_commits": [{"group": "billing", "topic": "orders", "commits": 1250}],
   "errors": [],
   "duration_seconds": 0.021
 }
 ```
+
+**The cluster.** `kafka_version_at_least` is the newest Kafka release whose
+requests, at their versions, the target's broker speaks, as its answer to
+`ApiVersions` lists them: each release raises the versions of some requests
+or adds some, and a broker speaks those of its own release and of every one
+before. It is `"2.1"` for a broker that speaks none of 2.2's. 3.4 raised no
+request a client sends, and 4.1's share groups are a preview a cluster turns
+on, so a broker of 3.4 reads as `"3.3"` and one of 4.1 as `"4.0"`. A broker
+that is not Apache Kafka's, such as Redpanda's or a cloud service's, reads
+as the release whose requests it speaks.
 
 **Brokers.**
 
@@ -271,6 +294,14 @@ theirs that is chosen.
   read was written. A topic's is its slowest partition's. See
   [Lag in seconds](#lag-in-seconds).
 - `coordinator` is the ID of the broker that listed the group.
+- `assignments` are the chosen topics the group's members are given
+  partitions of: for each, how many members, and how many partitions in
+  all. A `classic` group's are read in each member's assignment, as the
+  consumer protocol writes it; one an assignor writes otherwise is passed
+  over. A `consumer` group's are its members' current assignment, not
+  the one they are moving to. `assignments` is `[]` for a group whose
+  members are given nothing, such as an empty one, and `null` for a group
+  that was not described, or whose `protocol_type` is not `consumer`.
 - A group whose coordinator could not be asked, or that it refused to
   describe, such as one the account may not describe, has its `error`, and
   `state` and `members` are `null`. Its committed offsets and lag are kept
@@ -285,6 +316,58 @@ the group or the topic and the request. A partition whose offsets are missing sa
 its own `error`. The groups that a missing
 broker coordinates are missing too, since only it lists them. A rule such
 as `.errors | length` tells a partial answer apart.
+
+## Offset commits
+
+A group's committed offsets say where it stands; how often it commits says
+that it is alive. Kafka keeps every commit as a record of its own topic,
+`__consumer_offsets`, whose key is the group, the topic and the partition.
+With `offset_commits`, each scrape reads what each partition of that topic
+gained since the scrape before (`Fetch`), and counts the commits by group
+and topic:
+
+```json
+  "offset_commits": [{"group": "billing", "topic": "orders", "commits": 1250}],
+```
+
+- The counts are counters. The first scrape of a cluster starts each
+  partition at its newest offset and counts nothing; each later one adds
+  what was committed since. They are kept in memory by collector, target and
+  cluster ID, as the offsets of [Lag in seconds](#lag-in-seconds) are, and
+  an exporter that starts again starts them again from 0, as Prometheus's
+  `rate()` expects of a counter.
+- Only the chosen groups and topics are counted
+  (`include_groups`, `exclude_groups`, `include_topics`, `exclude_topics`).
+  A deletion of a commit, a group's own metadata and a transaction's marker
+  are not commits.
+- A scrape reads at most 4 MiB of the topic, and 1 MiB of a partition; one
+  that stops short leaves the rest for the next scrape, which goes on from
+  there.
+- A record batch compressed with gzip is read, and one compressed
+  otherwise (snappy, lz4, zstd) is passed over, naming its compression
+  among `errors`: Kafka writes the topic uncompressed unless
+  `offsets.topic.compression.codec` says otherwise. A batch that does not
+  match its CRC is passed over too.
+- A partition whose log no longer holds the offset read to, as after the
+  topic was cut while the exporter was not reading, says so among `errors`,
+  and is read again from its newest offset.
+- A leader that could not be asked is among `errors`, and its partitions
+  are read on from where they stopped at the next scrape.
+
+```yaml
+      - name: kafka_consumergroup_offset_commits_total
+        type: counter
+        items: .offset_commits[]
+        expression: .commits
+        labels:
+          - name: consumergroup
+            expression: .group
+          - name: topic
+            expression: .topic
+```
+
+`rate(kafka_consumergroup_offset_commits_total[5m]) == 0` finds a group that
+stopped committing while it lags.
 
 ## Lag in seconds
 
@@ -542,7 +625,8 @@ committed offsets, and hands the answer to the transforms as a JSON
 document. It MUST need nothing outside Go's standard library and, for the
 `AWS_MSK_IAM` login only, the AWS SDK that the `s3file` type links, and MUST be
 opt-in, built only under the tag `request_type_kafka`. It MUST read no
-message and send no request that changes the cluster.
+message but, with `offset_commits`, the records of `__consumer_offsets`, and
+MUST send no request that changes the cluster.
 
 | Key | Default | Rule |
 | --- | --- | --- |
@@ -553,6 +637,7 @@ message and send no request that changes the cluster.
 | `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2). A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
 | `internal_topics` | `false` | Choose the topics the metadata marks internal too. |
 | `log_dirs` | `false` | Ask every broker for its log directories (DescribeLogDirs). |
+| `offset_commits` | `false` | Read the records of `__consumer_offsets` (Fetch) and count the offset commits in them. |
 | `topic_configs` | — | At most 100 distinct names of topics' settings, each 1 to 100 bytes of `a-z`, `0-9`, `.`, `_` and `-`, beginning with a letter or a digit, to ask of the chosen topics (DescribeConfigs). |
 | `tls` | — | As for `http` (§ 42.14), used when the target's scheme is `tls`, on every connection; `cert_file` and `key_file` together. |
 | `max_response_bytes` | § 20 | The most bytes the answers of one scrape come to, together. |
@@ -567,15 +652,15 @@ message and send no request that changes the cluster.
   static target's at load.
 - Every request MUST be sent at one version: Metadata 7, ListOffsets 4,
   OffsetFetch 5, DescribeGroups 2, ListGroups 2, ConsumerGroupDescribe 0, DescribeConfigs 2,
-  DescribeLogDirs 1, ApiVersions 2, SaslHandshake 1, and SaslAuthenticate 1 where the broker
+  DescribeLogDirs 1, Fetch 4, ApiVersions 2, SaslHandshake 1, and SaslAuthenticate 1 where the broker
   speaks it, 0 otherwise. Each request MUST carry the client ID
   `prometheus-universal-exporter`, and each answer's correlation ID MUST be
   the request's.
 - Every connection MUST first send ApiVersions. A broker that refuses it,
   or that does not speak each version above that the scrape sends, MUST
   fail what was to be asked of it, the refusal naming the request, the
-  versions the broker speaks and Kafka 2.1. DescribeLogDirs and
-  DescribeConfigs MUST be required only of a collector that sends them. A first answer whose size is
+  versions the broker speaks and Kafka 2.1. DescribeLogDirs,
+  DescribeConfigs and Fetch MUST be required only of a collector that sends them. A first answer whose size is
   over 64 KiB MUST be read as no Kafka broker. A connection closed in place
   of that answer MUST fail saying that a TLS listener is written
   `tls://host:port`.
@@ -617,7 +702,11 @@ message and send no request that changes the cluster.
   `log_dirs` it MUST then ask every broker DescribeLogDirs for every topic,
   and with `topic_configs` it MUST then ask the target's broker
   DescribeConfigs of every chosen topic for the names given, without
-  synonyms. Each
+  synonyms. With `offset_commits` it MUST then ask each leader of a
+  partition of `__consumer_offsets`, whether or not that topic is chosen:
+  for a partition it has no offset of, the newest (ListOffsets -1), and for
+  the others the records from that offset (Fetch, uncommitted records
+  read, at most 4 MiB in all and 1 MiB a partition). Each
   broker MUST be asked on a connection of its own, at the address the
   metadata gives it; a broker whose address no connection can use MUST
   fail what is asked of it, as a broker that cannot be reached does. The
@@ -675,6 +764,22 @@ message and send no request that changes the cluster.
     `null` while a partition with a lag has none), and `partitions`: each
     `partition`, `committed` (-1 for none), `lag`, `lag_seconds` and
     `error`;
+  - `kafka_version_at_least`, the newest release of `2.2` to `4.2` whose
+    requests, at the versions it raised them to or added them at, the
+    target's broker lists in its answer to ApiVersions, with every release
+    before it; `"2.1"` when there is none. 3.4 and 4.1 MUST NOT be
+    answered: they read as 3.3 and 4.0;
+  - in each group, before `topics`, `assignments`: the chosen topics its
+    members are assigned partitions of, each `topic`, `members` (those
+    assigned one or more) and `partitions` (summed over them), `[]` when
+    there are none, `null` for a group not described or whose
+    `protocol_type` is not `consumer`. A `classic` group's MUST be read in
+    each member's assignment as the consumer protocol writes it (a
+    version, the topics with their partitions, user data), a member whose
+    assignment does not read so MUST be left out; a `consumer` group's MUST
+    be its members' current assignment, not their target;
+  - `offset_commits`, with `offset_commits` and `null` without: each
+    `group`, `topic` and `commits`, chosen ones only;
   - `errors` and `duration_seconds`.
 - A partition's `lag` MUST be its newest offset minus the committed one,
   and 0 when that is negative. It MUST be `null` with no committed offset or
@@ -692,6 +797,22 @@ message and send no request that changes the cluster.
   be dropped, and past 100 clusters or 50,000 partitions over them the
   least recently read but the one being read. Offsets read before the
   last point kept MUST be ignored.
+- `offset_commits` MUST count the records of `__consumer_offsets` whose key
+  is of version 0 or 1, an offset commit, and whose value is not null; a
+  group's metadata (key version 2), a deletion and a control batch MUST
+  NOT be counted. A record batch MUST be of message format v2 and match
+  its CRC-32C, and MUST be uncompressed or gzip; another batch MUST be
+  passed over, its offset and why among `errors`, and the partition read
+  on past it. A batch cut short at the end of the answer MUST be left for
+  the next scrape. The offset read to of each partition, and the counts,
+  MUST be kept in memory by collector, target and cluster ID, dropped as
+  the newest offsets of `lag_seconds` are; the first scrape MUST start
+  each partition at its newest offset and count nothing. A partition that
+  answers OFFSET_OUT_OF_RANGE MUST be among `errors` and started again at
+  its newest offset by the next scrape. A leader that fails MUST be among
+  `errors` and its partitions read on from where they stopped. Past
+  100,000 groups and topics counted a cluster, a new one MUST NOT be
+  counted and `errors` MUST say to narrow the patterns.
 - The decoder MUST be `json`, as for `grpc`; another decoder, and a
   transform other than `jq`, `yq` and `python`, MUST be refused at load.
 - A failure MUST be reported in the `kafka` stage. The scrape MUST be one

@@ -58,7 +58,9 @@ answer that differs from the source's last MUST put the file's targets in
 force again with those the entries make of every source's last answer, as
 a reload of the file does, under the lock every reload takes, without
 counting a reload or changing the last reload's summary. A failure MUST keep
-the source's last answer, and be logged once while its text stays the same;
+the source's last answer, and be logged once while the text it is
+recognised by (`model.SameFailureText`, without the port it asked from)
+stays the same;
 a source that has not answered MUST give no targets; a reload that keeps an
 entry's name and a source's settings MUST keep what the source found, and
 put its targets in force with the file. A discovered target that the checks
@@ -760,8 +762,8 @@ again every `--config.watch-interval` (`0` reads them once; from `0` to
 `24h`, else exit 2); a change MUST be
 put in force only when all are accepted, the last good inputs staying in
 force otherwise, and one refusal MUST be logged and counted
-(`pue_allocator_reloads_total{result="failure"}`) once while its text
-(`model.SameFailureText`) stays the same. What is served MUST be the text
+(`pue_allocator_reloads_total{result="failure"}`) once while the text it
+is recognised by (`model.SameFailureText`) stays the same. What is served MUST be the text
 that was checked: files that change while they are checked MUST be read
 again at the next check.
 
@@ -842,7 +844,8 @@ answer larger than 16 MiB (for `kubernetes`, a page of one slice), with
 more targets than its bound or that cannot be read MUST be a failure; a failing source MUST keep the targets of its last
 good answer, one that never answered MUST add none, and each failure MUST be
 counted (`pue_allocator_discovery_refreshes_total{result="failure"}`) and
-logged once while its text (`model.SameFailureText`) stays the same; the
+logged once while the text it is recognised by (`model.SameFailureText`)
+stays the same; the
 status MUST show the failure's own text. A probe job's discovered target MUST be
 its `target_template` (which MUST hold `{{address}}`, and MUST NOT be set
 without `discovery`) with the address in place of `{{address}}`, or the
@@ -884,7 +887,9 @@ host and a decimal port from 1 to 65535 (anything else MUST exit 2), an
 instance MUST, at its start and then every check interval, `--peers.check-interval`, resolve each
 entry to every address its host has (an IP address taken as it is, an
 IPv4-mapped IPv6 address as IPv4; a lookup that fails keeping the addresses
-of the last, logged once while its text stays the same) and ask every
+of the last, logged once while the text it is recognised by
+(`model.SameFailureText`, without the port it asked from) stays the same)
+and ask every
 address but its own at `GET /v1/peer` with the API's bearer token within
 the check timeout, `--peers.check-timeout`, each lookup bounded by it too,
 without a proxy. The peers' timings MUST be flags: `--peers.check-interval`
@@ -945,9 +950,10 @@ that source's answer would be, so the instances' bundle generations and
 service discovery answers are equal, after the same checks (no empty target,
 no label of no label name) and the same bound, its own `max_targets` of the
 source or `--discovery.max-targets`: a source's targets refused MUST be the
-source's failure, logged and counted in
-`pue_allocator_discovery_refreshes_total{result="failure"}` once while its
-text stays the same, the source keeping what the follower holds, and MUST
+source's failure, counted in
+`pue_allocator_discovery_refreshes_total{result="failure"}` each time and
+logged once while the text it is recognised by (`model.SameFailureText`)
+stays the same, the source keeping what the follower holds, and MUST
 keep what it holds of a source that has not answered on the leader. The
 snapshot MUST list, as `draining`, the static targets the instance drains
 because a change of the discovered targets moved them, each with its member
@@ -1484,7 +1490,9 @@ back by then the heartbeat with `shutting_down` MUST follow as soon as it
 is. With `--allocator.token-file`, every request
 MUST carry `Authorization: Bearer <token>`, the file read again for each.
 A failure repeated at every try MUST be logged once, for each stage and,
-for a heartbeat, for each address, until it changes or ends.
+for a heartbeat, for each address, until the text it is recognised by
+(`model.SameFailureText`, without the local port a lookup or a connection
+was made from) changes or the failure ends; each failure MUST be counted.
 
 The heartbeat interval MUST be `allocapi.DefaultHeartbeatInterval`, 10
 seconds, at the start, and the exporter MUST NOT have a setting of it. Of

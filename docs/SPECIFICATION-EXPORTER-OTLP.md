@@ -385,8 +385,12 @@ and only those, MUST be dropped rather than kept, since the endpoint would
 refuse them again; the export MUST go on with its next request. Each refused
 request MUST be logged as a warning with the number of data points dropped
 and the start of the response body, where the endpoint says why. Every
-failed export MUST be logged as a warning with the retries made, and counted
-(§ 22.0c).
+failed export MUST be counted (§ 22.0c), and logged as a warning with the
+retries made as a repeated failure: in full the first time, and while it
+fails the same way, the text it is recognised by (`model.SameFailureText`,
+without the local port a connection was made from) unchanged, again only
+every five minutes, the repeats in between at debug level; the first
+export that gets through after it MUST be logged as recovered.
 
 A 2xx JSON response MAY carry a `partialSuccess` with `rejectedDataPoints`,
 written as a string or a number, and an `errorMessage`, for the request it
@@ -656,6 +660,7 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   `ntp.delay_seconds`; for ldap `ldap.result_code` of each operation the
   server answered and `ldap.search.entries` of each `SEARCH` page; for
   tlscert `tls.protocol.name`, `tls.protocol.version`, `tls.cipher`,
+  `tlscert.key_exchange`, `tlscert.key_exchange.post_quantum`,
   `tls.server.not_after`, `tlscert.certificates`, `tlscert.verified`,
   `tlscert.ocsp.stapled`, `tlscert.ocsp.status` when a staple gives one,
   and `tlscert.leaf.days_until_expiry`; for redis `redis.reply.type` and a

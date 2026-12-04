@@ -146,7 +146,10 @@ var targetPolicies sync.Map // "allowed\x00denied" -> *TargetPolicy
 
 // PolicyOf is the collector's compiled policy: every collector has one,
 // since the cloud metadata addresses are refused by default. The lists were
-// checked at load, so an error here cannot happen.
+// checked at load, so an error here cannot happen. The same lists always give
+// the same policy, even to probes that compile it at once: the policy is part
+// of the key a connection is shared under, so a second one would make a
+// second connection, and a gRPC server a second reflection question.
 func PolicyOf(c *model.Collector) *TargetPolicy {
 	key := strings.Join(c.Request.AllowedTargets, "\x01") + "\x00" + strings.Join(c.Request.DeniedTargets, "\x01")
 	if p, ok := targetPolicies.Load(key); ok {
@@ -156,8 +159,8 @@ func PolicyOf(c *model.Collector) *TargetPolicy {
 	if err != nil {
 		return nil
 	}
-	targetPolicies.Store(key, p)
-	return p
+	kept, _ := targetPolicies.LoadOrStore(key, p)
+	return kept.(*TargetPolicy)
 }
 
 // validateTargetPolicy checks a collector's lists at load.

@@ -227,6 +227,8 @@ an alert-ready flag for a certificate that expires within 14 days:
   "starttls": "",
   "tls_version": "TLS 1.3",
   "cipher_suite": "TLS_AES_128_GCM_SHA256",
+  "key_exchange": "X25519MLKEM768",
+  "key_exchange_post_quantum": true,
   "verified": true,
   "verify_error": "",
   "duration_seconds": 0.031,
@@ -314,6 +316,13 @@ an alert-ready flag for a certificate that expires within 14 days:
   and asks no third party about the target. A staple, whatever it says,
   does not fail the scrape.
 - `tls_version` and `cipher_suite` are what the handshake settled on.
+- `key_exchange` is the group the key exchange used, by its IANA name:
+  `X25519MLKEM768`, `X25519`, `CurveP256` and so on, and `""` for a TLS 1.2
+  handshake without an elliptic curve. `key_exchange_post_quantum` is true
+  for a post-quantum hybrid of ML-KEM: `X25519MLKEM768`,
+  `SecP256r1MLKEM768` or `SecP384r1MLKEM1024`. The collector offers the
+  groups Go offers, these hybrids first, so a server that takes one of them
+  negotiates it, as a browser would.
 - `starttls` is the protocol whose request began TLS, `smtp`, `imap`,
   `pop3` or `ftp`, and `""` without [`starttls`](#starttls). Nothing the
   server said before TLS is in the document.
@@ -363,6 +372,17 @@ the staple is stale or missing, for a server that should staple one:
         expression: if .ocsp.status == "revoked" then 1 else 0 end
       - name: tls_ocsp_seconds_until_next_update
         expression: .ocsp | select(.next_update > 0) | .seconds_until_next_update
+```
+
+Whether the server negotiates a post-quantum key exchange, with the group
+it chose, a series a target:
+
+```yaml
+      - name: tls_post_quantum_key_exchange
+        expression: if .key_exchange_post_quantum then 1 else 0 end
+        labels:
+          - name: key_exchange
+            expression: .key_exchange
 ```
 
 ## Static targets
@@ -458,6 +478,8 @@ handshake. Its keys are `tls`, `starttls` and `allowed_targets` /
   stage, naming `host:port`.
 - The answer MUST be a JSON document of `host`, `port`, `server_name`,
   `starttls` (the protocol, `""` without it), `tls_version` and `cipher_suite` as the handshake settled them,
+  `key_exchange`, the group of the key exchange by its IANA name (`""`
+  for none), and `key_exchange_post_quantum`, true for an ML-KEM hybrid,
   `verified`, `verify_error`, `duration_seconds`, the first certificate's
   `not_after` and `seconds_until_expiry`, `chain` (`length`,
   `earliest_not_after`, `seconds_until_earliest_expiry`, `earliest_from`)

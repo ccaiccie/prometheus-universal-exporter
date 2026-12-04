@@ -16,7 +16,9 @@
 //   - ListOffsets, of the partitions each broker leads, NOT_LEADER for the
 //     rest;
 //   - DescribeLogDirs, of each broker's one log directory and the replicas
-//     it holds, and DescribeConfigs, of the topics' settings.
+//     it holds, and DescribeConfigs, of the topics' settings;
+//   - Fetch v4, of the record batches a test gave a partition its broker
+//     leads (Batch, CommitBatch).
 //
 // A test may answer a request itself, with any bytes, to play a broken or
 // hostile broker, and stop a broker to play one that is down. It records
@@ -27,6 +29,7 @@ package kafkatest
 import (
 	"bytes"
 	"cmp"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
@@ -37,6 +40,7 @@ import (
 	"encoding/binary"
 	"encoding/pem"
 	"hash"
+	"hash/crc32"
 	"io"
 	"net"
 	"net/http/httptest"
@@ -51,6 +55,7 @@ import (
 
 // The API keys the stand-in answers.
 const (
+	Fetch            int16 = 1
 	ListOffsets      int16 = 2
 	Metadata         int16 = 3
 	OffsetFetch      int16 = 9
@@ -157,6 +162,9 @@ type Partition struct {
 	Newest, Oldest         int64
 	Error                  int16
 	Sizes, Future          map[int32]int64
+	// Batches are its record batches, in order of offset, which Fetch
+	// answers from; its offsets from Oldest to Newest are theirs.
+	Batches []Batch
 }
 
 // Group is a consumer group, coordinated by Coordinator, which lists it,
@@ -168,6 +176,11 @@ type Group struct {
 	Coordinator           int32
 	Offsets               map[string]map[int32]int64
 	DescribeError         int16
+	// Assigned are what DescribeGroups gives each member of a group of the
+	// classic protocol, in order, its partitions by topic, written as the
+	// consumer protocol writes them; a member past them is given bytes that
+	// are no assignment.
+	Assigned []map[string][]int32
 	// Consumer makes it a group of Kafka 4's consumer protocol (KIP-848),
 	// which ConsumerGroupDescribe describes, failing with ConsumerError.
 	Consumer      bool
@@ -375,6 +388,8 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 		c.offsetFetch(w, r)
 	case ListOffsets:
 		c.listOffsets(w, id, r)
+	case Fetch:
+		c.fetch(w, id, r)
 	case DescribeLogDirs:
 		c.describeLogDirs(w, id)
 	case DescribeConfigs:
@@ -390,7 +405,7 @@ func (c *Cluster) answer(id int32, api, version int16, r *reader, s *session) []
 // apiVersions writes the answer to APIVersions: the APIs and versions the
 // cluster speaks, with Versions over the defaults.
 func (c *Cluster) apiVersions(w *writer) {
-	spoken := map[int16][2]int16{Metadata: {0, 12}, ListOffsets: {1, 8}, OffsetFetch: {1, 9}, DescribeGroups: {0, 5}, ListGroups: {0, 5}, SaslHandshake: {0, 1}, APIVersions: {0, 3}, DescribeConfigs: {1, 4}, DescribeLogDirs: {1, 4}, SaslAuthenticate: {0, 2}, ConsumerGroupDescribe: {0, 1}}
+	spoken := map[int16][2]int16{Fetch: {4, 12}, Metadata: {0, 12}, ListOffsets: {1, 8}, OffsetFetch: {1, 9}, DescribeGroups: {0, 5}, ListGroups: {0, 5}, SaslHandshake: {0, 1}, APIVersions: {0, 3}, DescribeConfigs: {1, 4}, DescribeLogDirs: {1, 4}, SaslAuthenticate: {0, 2}, ConsumerGroupDescribe: {0, 1}}
 	for key, versions := range c.Versions {
 		spoken[key] = versions
 		if versions == [2]int16{-1, -1} {
@@ -540,7 +555,11 @@ func (c *Cluster) describeGroups(w *writer, id int32, r *reader) {
 			w.str("client")
 			w.str("/10.0.0.1")
 			w.bytes([]byte{0, 1})
-			w.bytes([]byte{0, 1})
+			if m < len(g.Assigned) {
+				w.bytes(consumerAssignment(g.Assigned[m]))
+			} else {
+				w.bytes([]byte{0, 1})
+			}
 		}
 	}
 }
@@ -782,6 +801,29 @@ func (c *Cluster) consumerGroupDescribe(w *writer, id int32, r *reader) {
 	w.uvarint(0)
 }
 
+// consumerAssignment is an assignment as the consumer protocol writes it:
+// version 3, each topic and its partitions, in order of the topic's name,
+// and no user data.
+func consumerAssignment(topics map[string][]int32) []byte {
+	a := &writer{}
+	a.i16(3)
+	names := make([]string, 0, len(topics))
+	for topic := range topics {
+		names = append(names, topic)
+	}
+	slices.Sort(names)
+	a.count(len(names))
+	for _, topic := range names {
+		a.str(topic)
+		a.count(len(topics[topic]))
+		for _, p := range topics[topic] {
+			a.i32(p)
+		}
+	}
+	a.i32(-1) // user_data, null
+	return a.b
+}
+
 func (c *Cluster) group(name string) *Group {
 	for i := range c.Groups {
 		if c.Groups[i].Name == name {
@@ -789,6 +831,147 @@ func (c *Cluster) group(name string) *Group {
 		}
 	}
 	return nil
+}
+
+// fetch writes the answer to Fetch v4: the record batches of each partition
+// asked for, from the one that holds the offset asked on, up to the bytes
+// asked for, the first batch whole whatever its size, as Kafka answers;
+// NOT_LEADER for a partition broker id does not lead and
+// OFFSET_OUT_OF_RANGE for an offset before Oldest or past Newest.
+func (c *Cluster) fetch(w *writer, id int32, r *reader) {
+	r.i32() // replica_id
+	r.i32() // max_wait_ms
+	r.i32() // min_bytes
+	r.i32() // max_bytes
+	r.take(1)
+	w.i32(0)
+	n := r.i32()
+	w.i32(n)
+	for range n {
+		name := r.str()
+		w.str(name)
+		m := r.i32()
+		w.i32(m)
+		for range m {
+			index := r.i32()
+			from := r.i64()
+			most := int(r.i32())
+			w.i32(index)
+			p := c.partition(name, index)
+			code := int16(0)
+			switch {
+			case p == nil || p.Leader != id:
+				code = NotLeader
+			case from < p.Oldest || from > p.Newest:
+				code = 1 // OFFSET_OUT_OF_RANGE
+			}
+			w.i16(code)
+			if p == nil {
+				w.i64(-1)
+				w.i64(-1)
+			} else {
+				w.i64(p.Newest)
+				w.i64(p.Newest)
+			}
+			w.i32(-1) // aborted_transactions: null
+			var records []byte
+			if code == 0 {
+				for _, b := range p.Batches {
+					if b.Last < from {
+						continue
+					}
+					if len(records) > 0 && len(records)+len(b.Raw) > most {
+						break
+					}
+					records = append(records, b.Raw...)
+				}
+			}
+			w.bytes(records)
+		}
+	}
+}
+
+// Batch is a record batch as Kafka writes it, message format v2, and the
+// offset of its last record.
+type Batch struct {
+	Raw  []byte
+	Last int64
+}
+
+// Commit is a record of __consumer_offsets: a group's commit of an offset
+// of a topic's partition, or with Tombstone its deletion, or with Metadata
+// the group's metadata, whose key is of version 2.
+type Commit struct {
+	Group, Topic        string
+	Partition           int32
+	Tombstone, Metadata bool
+}
+
+// CommitBatch is a record batch of base offset base holding commits, one
+// record each, compressed by codec: 0 for none, 1 for gzip; any other is
+// written as its attribute over records left as they are. Control makes it
+// a control batch, a transaction's marker.
+func CommitBatch(base int64, codec int16, control bool, commits ...Commit) Batch {
+	records := &writer{}
+	for i, c := range commits {
+		key := &writer{}
+		if c.Metadata {
+			key.i16(2)
+			key.str(c.Group)
+		} else {
+			key.i16(1)
+			key.str(c.Group)
+			key.str(c.Topic)
+			key.i32(c.Partition)
+		}
+		record := &writer{}
+		record.i8(0)                     // attributes
+		record.varint(0)                 // timestamp_delta
+		record.varint(int64(i))          // offset_delta
+		record.varint(int64(len(key.b))) //nolint:gosec // short
+		record.b = append(record.b, key.b...)
+		if c.Tombstone {
+			record.varint(-1)
+		} else {
+			record.varint(8)
+			record.i64(100) // the offset committed, as a v1 value begins
+		}
+		record.varint(0) // headers
+		records.varint(int64(len(record.b)))
+		records.b = append(records.b, record.b...)
+	}
+	body := records.b
+	if codec == 1 {
+		var z bytes.Buffer
+		g := gzip.NewWriter(&z)
+		_, _ = g.Write(body)
+		_ = g.Close()
+		body = z.Bytes()
+	}
+	attributes := codec
+	if control {
+		attributes |= 0x20
+	}
+	last := int64(max(len(commits)-1, 0))
+	tail := &writer{}
+	tail.i16(attributes)
+	tail.i32(int32(last)) //nolint:gosec // short
+	tail.i64(0)           // base_timestamp
+	tail.i64(0)           // max_timestamp
+	tail.i64(-1)          // producer_id
+	tail.i16(-1)          // producer_epoch
+	tail.i32(-1)          // base_sequence
+	tail.count(len(commits))
+	tail.b = append(tail.b, body...)
+	crc := crc32.Checksum(tail.b, crc32.MakeTable(crc32.Castagnoli))
+	batch := &writer{}
+	batch.i64(base)
+	batch.count(4 + 1 + 4 + len(tail.b)) // the batch after its length
+	batch.i32(0)                         // partition_leader_epoch
+	batch.i8(2)                          // magic
+	batch.i32(int32(crc))                //nolint:gosec // the checksum's bits
+	batch.b = append(batch.b, tail.b...)
+	return Batch{Raw: batch.b, Last: base + last}
 }
 
 func (c *Cluster) partition(topic string, index int32) *Partition {
@@ -912,6 +1095,9 @@ func (w *writer) bool(v bool) {
 		w.i8(0)
 	}
 }
+
+// varint writes a record's signed varint, zig-zag encoded.
+func (w *writer) varint(v int64) { w.b = binary.AppendVarint(w.b, v) }
 
 // uvarint and cstr write a flexible version's varint and string.
 func (w *writer) uvarint(v uint64) { w.b = binary.AppendUvarint(w.b, v) }

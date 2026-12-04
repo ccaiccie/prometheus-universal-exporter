@@ -16,34 +16,53 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
-
-### Fixed
-
-- In allocator mode (`--allocator.url`), a sync with the target allocator
-  that keeps failing the same way is logged once, where a lookup of the
-  allocator's name that timed out, or a connection reset, was logged at
-  every try: the error names the local port, another every time.
-- An OTLP export of the metrics that keeps failing is logged as a
-  [repeated failure](docs/LOGGING.md#repeated-failures), once and then every
-  five minutes, with `OTLP export recovered` when one gets through, where
-  it was logged at every `otlp.interval`; the log and trace exports were
-  already. A failure of any of them that names the local port, such as a
-  connection reset, is a repeat, where each was a new failure.
-- The target allocator warns once of a `--peers` name whose lookups keep
-  failing the same way, where a timeout or a failure of the name server was
-  warned of at each `--peers.check-interval`: the error names the port each
-  question was asked from, another every time.
-- A `dns_sd` discovery source, of the exporter or the target allocator,
-  whose name server fails the same way is logged once, where it was logged
-  at each refresh: the error names the port each question was asked from,
-  another every time.
 - The target allocator counts each failure of a discovery source or an
   observer in `pue_allocator_discovery_refreshes_total{result="failure"}`
   and `pue_allocator_observer_refreshes_total{result="failure"}`, as the
-  exporter does, where a failure that stayed the same was counted once, so
-  an alert on their rate went quiet while a source kept failing. It is
+  exporter counts its own, where a failure that stayed the same was counted
+  once: while a source keeps failing the series now rise at each refresh,
+  and an alert on their rate fires for as long as it fails. A failure is
   still logged once.
+
+### New
+
+- `tlscert`: the document says the group the key exchange used,
+  `key_exchange`, such as `X25519MLKEM768`, and whether it is a
+  post-quantum hybrid of ML-KEM, `key_exchange_post_quantum`, so a series
+  per target can say whether a server negotiates post-quantum key exchange
+  ([The document](docs/TLSCERT.md#the-document)).
+- `kafka`: the document says the Kafka release of the cluster, as far as
+  the requests its broker speaks tell, `kafka_version_at_least`, such as
+  `"3.9"` ([The document](docs/KAFKA.md#the-document)).
+- `kafka`: each consumer group says the chosen topics its members are
+  assigned partitions of, with how many members and partitions, in
+  `assignments`.
+- `kafka`: with `request.offset_commits`, a scrape reads Kafka's
+  `__consumer_offsets` topic and counts each group's offset commits by
+  topic in `offset_commits`, a counter whose rate says whether a group
+  still commits ([Offset commits](docs/KAFKA.md#offset-commits)). The
+  login needs the `READ` permission on that topic.
+
+### Fixed
+
+- `grpc`: probes of a collector that start at the same moment, before any
+  of its probes has run, share one connection and one reflection question,
+  as later probes do, where each could open a connection of its own and ask
+  the reflection service again.
+- A failure that keeps happening the same way is logged once, where one
+  whose error names the local port a question or a connection was made
+  from, another every time, was logged again at every try: a `dns_sd`
+  discovery source's failing name server, of the exporter or the target
+  allocator; a `--peers` name whose lookups time out or whose name server
+  fails, at each `--peers.check-interval`; a failing sync with the target
+  allocator in allocator mode (`--allocator.url`), at each try of the
+  bundle and of each heartbeat; and a connection reset of an OTLP export
+  of the logs or traces.
+- An OTLP export of the metrics that keeps failing is logged as a
+  [repeated failure](docs/LOGGING.md#repeated-failures), once and then
+  every five minutes, with `OTLP export recovered` when one gets through,
+  as the log and trace exports were already, where it was logged at every
+  `otlp.interval`.
 - The target allocator's status page and `/v1/status` show a failing
   source's error as it is, where they showed the text it is recognised
   by, with `#` in place of the port a connection or a question was made
