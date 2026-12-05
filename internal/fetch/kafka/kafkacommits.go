@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 )
 
 // request.offset_commits: the consumer groups' offset commits, as Kafka
@@ -70,50 +69,18 @@ type kafkaCommitKey struct {
 // partition was read to, the commits counted by group and topic, and when it
 // was last read. moved is the scrape, by its number in scrapes, at which each
 // partition was last read on or found read to its end. reading is held by
-// the scrape that reads the topic, one at a time.
+// the scrape that reads the topic, one at a time, and only it reads or
+// changes the rest.
 type kafkaCommitState struct {
 	next    map[int32]int64
 	counts  map[kafkaCommitKey]int64
-	used    time.Time
 	moved   map[int32]int64
 	scrapes int64
 	reading chan struct{}
 }
 
-// kafkaCommitStates are the clusters' states, by collector, target and
-// cluster ID, as kafkaHistories are; a cluster not scraped for
-// kafkaHistoryIdle is dropped, and past kafkaMaxHistories the least
-// recently scraped are.
-var kafkaCommitStates = struct {
-	sync.Mutex
-	clusters map[string]*kafkaCommitState
-}{clusters: map[string]*kafkaCommitState{}}
-
-// kafkaCommitsOf is the state of cluster, made when it has none, the idle
-// ones dropped.
-func kafkaCommitsOf(cluster string, at time.Time) *kafkaCommitState {
-	for key, s := range kafkaCommitStates.clusters {
-		if at.Sub(s.used) > kafkaHistoryIdle {
-			delete(kafkaCommitStates.clusters, key)
-		}
-	}
-	s := kafkaCommitStates.clusters[cluster]
-	if s == nil {
-		for len(kafkaCommitStates.clusters) >= kafkaMaxHistories {
-			oldest := ""
-			for key, other := range kafkaCommitStates.clusters {
-				if oldest == "" || other.used.Before(kafkaCommitStates.clusters[oldest].used) {
-					oldest = key
-				}
-			}
-			delete(kafkaCommitStates.clusters, oldest)
-		}
-		s = &kafkaCommitState{next: map[int32]int64{}, counts: map[kafkaCommitKey]int64{}, moved: map[int32]int64{}, reading: make(chan struct{}, 1)}
-		kafkaCommitStates.clusters[cluster] = s
-	}
-	s.used = at
-	return s
-}
+// kafkaCommitStates are the clusters' states.
+var kafkaCommitStates = newKafkaClusters[*kafkaCommitState]()
 
 // kafkaCommitDoc is the commits counted of a group and a topic.
 type kafkaCommitDoc struct {
@@ -149,7 +116,10 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 		}
 	}
 	kafkaCommitStates.Lock()
-	state := kafkaCommitsOf(cluster, kafkaNow())
+	state := kafkaCommitStates.of(cluster, kafkaNow(), func() *kafkaCommitState {
+		return &kafkaCommitState{next: map[int32]int64{}, counts: map[kafkaCommitKey]int64{}, moved: map[int32]int64{}, reading: make(chan struct{}, 1)}
+	})
+	kafkaCommitStates.trim(cluster, nil)
 	kafkaCommitStates.Unlock()
 	select {
 	case state.reading <- struct{}{}:
@@ -157,11 +127,11 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 	case <-k.ctx.Done():
 		return k.ctx.Err()
 	}
-	kafkaCommitStates.Lock()
-	next, moved := maps.Clone(state.next), maps.Clone(state.moved)
+	// The brokers' reads below read next and moved at once, and change
+	// them only when all have ended (add).
+	next, moved := state.next, state.moved
 	state.scrapes++
 	scrape := state.scrapes
-	kafkaCommitStates.Unlock()
 
 	var mu sync.Mutex
 	found := map[kafkaCommitKey]int64{}
@@ -247,8 +217,6 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 // drops those to start again, and adds the commits found to the counts. It
 // says whether a group and topic was not counted for the cap.
 func (s *kafkaCommitState) add(read map[int32]int64, restart []int32, found map[kafkaCommitKey]int64, scrape int64) bool {
-	kafkaCommitStates.Lock()
-	defer kafkaCommitStates.Unlock()
 	for p, offset := range read {
 		s.next[p] = offset
 		s.moved[p] = scrape
@@ -270,8 +238,6 @@ func (s *kafkaCommitState) add(read map[int32]int64, restart []int32, found map[
 
 // of is the counts of the groups and topics counted, sorted.
 func (s *kafkaCommitState) of(counted func(kafkaCommitKey) bool) []kafkaCommitDoc {
-	kafkaCommitStates.Lock()
-	defer kafkaCommitStates.Unlock()
 	out := make([]kafkaCommitDoc, 0, len(s.counts))
 	for c, n := range s.counts {
 		if counted(c) {
@@ -365,7 +331,7 @@ func readCommits(records []byte, from int64) kafkaCommitPart {
 	for len(records) >= 12 {
 		base := int64(binary.BigEndian.Uint64(records))   //nolint:gosec // the field's bits
 		size := int(binary.BigEndian.Uint32(records[8:])) //nolint:gosec // checked against what is left
-		if size < 49 || 12+size > len(records) {
+		if 12+size > len(records) {
 			break // cut short
 		}
 		batch := records[12 : 12+size]
@@ -388,12 +354,20 @@ func readCommitBatch(batch []byte, base, from int64, counts map[kafkaCommitKey]i
 	// partition_leader_epoch int32, magic int8, crc uint32, then what the
 	// crc is of: attributes int16, last_offset_delta int32, base and max
 	// timestamps int64, producer_id int64, producer_epoch int16,
-	// base_sequence int32, records count int32, records.
-	magic := batch[4]
-	last := base + int64(int32(binary.BigEndian.Uint32(batch[11:]))) //nolint:gosec // the field's bits
-	if magic != 2 {
-		return last, fmt.Errorf("a record batch of offset %d is of message format v%d, not v2, which Kafka writes from 0.11 on", base, magic)
+	// base_sequence int32, records count int32, records. A message of
+	// format v0 or v1, as Kafka wrote before 0.11, has its magic where a
+	// batch has, and its offset, the last of those it wraps, where a batch
+	// has its base offset; it is passed over, at that offset.
+	if len(batch) < 5 {
+		return base, fmt.Errorf("a record batch of offset %d is %d bytes, shorter than its header", base, len(batch))
 	}
+	if magic := batch[4]; magic != 2 {
+		return base, fmt.Errorf("a record batch of offset %d is of message format v%d, not v2, which Kafka writes from 0.11 on", base, magic)
+	}
+	if len(batch) < 49 {
+		return base, fmt.Errorf("a record batch of offset %d is %d bytes, shorter than its header", base, len(batch))
+	}
+	last := base + int64(int32(binary.BigEndian.Uint32(batch[11:]))) //nolint:gosec // the field's bits
 	crc := binary.BigEndian.Uint32(batch[5:])
 	if crc32.Checksum(batch[9:], crc32.MakeTable(crc32.Castagnoli)) != crc {
 		return last, fmt.Errorf("a record batch of offset %d does not match its CRC", base)

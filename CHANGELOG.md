@@ -45,6 +45,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- What the target allocator, or another of its instances, answers a
+  failed request with is logged as a broker's answer is: its control
+  characters replaced and at most 200 bytes of it, where control
+  characters were logged as they came, and an instance logged up to 4 KiB
+  of a peer's answer.
 - `grpc`: probes of a collector that start at the same moment, before any
   of its probes has run, share one connection and one reflection question,
   as later probes do, where each could open a connection of its own and ask

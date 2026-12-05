@@ -487,18 +487,13 @@ func (p *peers) check(ctx context.Context, addr netip.AddrPort) (peerAnswer, err
 	case resp.StatusCode == http.StatusServiceUnavailable:
 		return peerAnswer{}, errShuttingDown
 	case resp.StatusCode != http.StatusOK:
-		return peerAnswer{}, fmt.Errorf("%s answered %s: %s", PeerPath, resp.Status, firstLine(body))
+		return peerAnswer{}, fmt.Errorf("%s answered %s: %s", PeerPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
 	}
 	var answer peerAnswer
 	if err := json.Unmarshal(body, &answer); err != nil || answer.ID == "" {
 		return peerAnswer{}, fmt.Errorf("%s answered no instance ID", PeerPath)
 	}
 	return answer, nil
-}
-
-func firstLine(b []byte) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
-	return line
 }
 
 // round resolves the peers, checks each, chooses the leader and, as a
@@ -779,7 +774,7 @@ func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort) (agreed 
 	case http.StatusOK:
 	default:
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, firstLine(body))
+		return false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
 	}
 	limit := p.a.maxSnapshotBytes()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))

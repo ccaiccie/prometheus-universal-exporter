@@ -3,7 +3,6 @@ package kafka
 import (
 	"math"
 	"slices"
-	"sync"
 	"time"
 )
 
@@ -39,7 +38,6 @@ type kafkaPartitionHistory struct {
 // kafkaClusterHistory is what is kept of a cluster, by partition.
 type kafkaClusterHistory struct {
 	partitions map[kafkaPartitionKey]*kafkaPartitionHistory
-	used       time.Time
 }
 
 const (
@@ -57,12 +55,8 @@ const (
 	kafkaMaxHistoryPartitions = 50_000
 )
 
-// kafkaHistories are the clusters' histories, by collector, target and
-// cluster ID.
-var kafkaHistories = struct {
-	sync.Mutex
-	clusters map[string]*kafkaClusterHistory
-}{clusters: map[string]*kafkaClusterHistory{}}
+// kafkaHistories are the clusters' histories.
+var kafkaHistories = newKafkaClusters[*kafkaClusterHistory]()
 
 // kafkaNow is the clock the offsets are read by; a test sets it.
 var kafkaNow = time.Now
@@ -72,17 +66,9 @@ var kafkaNow = time.Now
 func kafkaRecord(cluster string, newest map[kafkaPartitionKey]int64, at time.Time, wanted map[kafkaPartitionKey]bool) map[kafkaPartitionKey][]kafkaOffsetPoint {
 	kafkaHistories.Lock()
 	defer kafkaHistories.Unlock()
-	for key, h := range kafkaHistories.clusters {
-		if at.Sub(h.used) > kafkaHistoryIdle {
-			delete(kafkaHistories.clusters, key)
-		}
-	}
-	h := kafkaHistories.clusters[cluster]
-	if h == nil {
-		h = &kafkaClusterHistory{partitions: map[kafkaPartitionKey]*kafkaPartitionHistory{}}
-		kafkaHistories.clusters[cluster] = h
-	}
-	h.used = at
+	h := kafkaHistories.of(cluster, at, func() *kafkaClusterHistory {
+		return &kafkaClusterHistory{partitions: map[kafkaPartitionKey]*kafkaPartitionHistory{}}
+	})
 	for key, p := range h.partitions {
 		if at.Sub(p.used) > kafkaHistoryIdle {
 			delete(h.partitions, key)
@@ -100,20 +86,14 @@ func kafkaRecord(cluster string, newest map[kafkaPartitionKey]int64, at time.Tim
 			out[key] = slices.Clone(p.points)
 		}
 	}
-	for {
+	kafkaHistories.trim(cluster, func() bool {
 		partitions := 0
-		var oldest string
-		for key, other := range kafkaHistories.clusters {
+		for _, other := range kafkaHistories.clusters {
 			partitions += len(other.partitions)
-			if key != cluster && (oldest == "" || other.used.Before(kafkaHistories.clusters[oldest].used)) {
-				oldest = key
-			}
 		}
-		if oldest == "" || (len(kafkaHistories.clusters) <= kafkaMaxHistories && partitions <= kafkaMaxHistoryPartitions) {
-			return out
-		}
-		delete(kafkaHistories.clusters, oldest)
-	}
+		return partitions > kafkaMaxHistoryPartitions
+	})
+	return out
 }
 
 // add keeps the newest offset of a partition read at when.

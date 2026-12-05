@@ -1,6 +1,7 @@
 package kafka
 
 import (
+	"encoding/binary"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,13 +22,13 @@ func commitsOf(doc kafkaDocument) []string {
 	return out
 }
 
-// setOffsets gives __consumer_offsets its partitions: the batches of each,
-// its offsets from oldest to the last batch's end.
-func setOffsets(k *kafkatest.Cluster, oldest []int64, batches ...[]kafkatest.Batch) {
+// setOffsets gives __consumer_offsets its partitions, partition i led by
+// broker leaders[i] and holding batches[i] from offset 0.
+func setOffsets(k *kafkatest.Cluster, leaders []int32, batches ...[]kafkatest.Batch) {
 	k.Edit(func(c *kafkatest.Cluster) {
 		var partitions []kafkatest.Partition
 		for i, b := range batches {
-			p := kafkatest.Partition{Leader: int32(i + 1), Replicas: []int32{int32(i + 1)}, ISR: []int32{int32(i + 1)}, Batches: b, Oldest: oldest[i], Newest: oldest[i]} //nolint:gosec // a few partitions
+			p := kafkatest.Partition{Leader: leaders[i], Replicas: []int32{leaders[i]}, ISR: []int32{leaders[i]}, Batches: b}
 			if len(b) > 0 {
 				p.Newest = b[len(b)-1].Last + 1
 			}
@@ -55,7 +56,7 @@ func setOffsets(k *kafkatest.Cluster, oldest []int64, batches ...[]kafkatest.Bat
 // counts.
 func TestAKafkaScrapeCountsTheOffsetCommits(t *testing.T) {
 	k := kafkaCluster3(t, false)
-	setOffsets(k, []int64{0, 0}, nil, nil)
+	setOffsets(k, []int32{1, 2}, nil, nil)
 	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.OffsetCommits = true })
 	scrape := func(c *model.Collector) kafkaDocument {
 		t.Helper()
@@ -70,7 +71,7 @@ func TestAKafkaScrapeCountsTheOffsetCommits(t *testing.T) {
 	}
 
 	orders := kafkatest.Commit{Group: "billing", Topic: "orders"}
-	setOffsets(k, []int64{0, 0},
+	setOffsets(k, []int32{1, 2},
 		[]kafkatest.Batch{
 			kafkatest.CommitBatch(0, 0, false, orders, orders, kafkatest.Commit{Group: "audit", Topic: "payments"},
 				kafkatest.Commit{Group: "billing", Topic: "orders", Tombstone: true}, kafkatest.Commit{Group: "billing", Metadata: true}),
@@ -151,8 +152,26 @@ func TestAKafkaScrapeCountsTheOffsetCommits(t *testing.T) {
 	}
 }
 
+// legacyMessage is a message of format v1, as Kafka wrote before 0.11, at
+// offset, with a key and a value of value bytes: its offset and size, then
+// its crc, magic, attributes, timestamp, key and value.
+func legacyMessage(offset int64, value int) []byte {
+	msg := []byte{0, 0, 0, 0, 1, 0}
+	msg = binary.BigEndian.AppendUint64(msg, 1_764_000_000_000) // the timestamp
+	msg = binary.BigEndian.AppendUint32(msg, 1)
+	msg = append(msg, 'k')
+	msg = binary.BigEndian.AppendUint32(msg, uint32(value)) //nolint:gosec // a small value
+	msg = append(msg, make([]byte, value)...)
+	out := binary.BigEndian.AppendUint64(nil, uint64(offset))  //nolint:gosec // a small offset
+	out = binary.BigEndian.AppendUint32(out, uint32(len(msg))) //nolint:gosec // a small message
+	return append(out, msg...)
+}
+
 // A record batch that does not match its CRC is passed over and named, and
-// the partition read on past it.
+// the partition read on past it. So is a message of format v0 or v1, small
+// or large, at its own offset: one smaller than a batch's header was taken
+// for a batch cut short, and the partition read no further, and in a larger
+// one the batch's last offset is not one.
 func TestACorruptCommitBatchIsPassedOver(t *testing.T) {
 	good := kafkatest.CommitBatch(0, 0, false, kafkatest.Commit{Group: "g", Topic: "t"})
 	bad := kafkatest.CommitBatch(1, 0, false, kafkatest.Commit{Group: "g", Topic: "t"})
@@ -161,31 +180,18 @@ func TestACorruptCommitBatchIsPassedOver(t *testing.T) {
 	if !strings.Contains(part.err, "does not match its CRC") || part.commits[kafkaCommitKey{"g", "t"}] != 1 || part.next != 1 {
 		t.Errorf("err %q, commits %v, next %d", part.err, part.commits, part.next)
 	}
+	for _, value := range []int{1, 200} {
+		early := kafkatest.CommitBatch(4, 0, false, kafkatest.Commit{Group: "g", Topic: "t"})
+		part = readCommits(append(append([]byte{}, early.Raw...), legacyMessage(5, value)...), 4)
+		if !strings.Contains(part.err, "a record batch of offset 5 is of message format v1") || part.commits[kafkaCommitKey{"g", "t"}] != 1 || part.next != 6 {
+			t.Errorf("a v1 message of %d bytes of value: err %q, commits %v, next %d", value, part.err, part.commits, part.next)
+		}
+	}
 	// A batch cut short at the end is left for the next scrape.
 	part = readCommits(good.Raw[:len(good.Raw)-3], 0)
 	if part.next != -1 || len(part.commits) != 0 {
 		t.Errorf("a batch cut short: next %d, commits %v", part.next, part.commits)
 	}
-}
-
-// onBroker1 gives __consumer_offsets two partitions, both led by broker 1,
-// each holding its batches from offset 0.
-func onBroker1(k *kafkatest.Cluster, batches ...[]kafkatest.Batch) {
-	k.Edit(func(c *kafkatest.Cluster) {
-		var partitions []kafkatest.Partition
-		for _, b := range batches {
-			p := kafkatest.Partition{Leader: 1, Replicas: []int32{1}, ISR: []int32{1}, Batches: b}
-			if len(b) > 0 {
-				p.Newest = b[len(b)-1].Last + 1
-			}
-			partitions = append(partitions, p)
-		}
-		for i := range c.Topics {
-			if c.Topics[i].Name == kafkaOffsetsTopic {
-				c.Topics[i].Partitions = partitions
-			}
-		}
-	})
 }
 
 // A broker fills a Fetch's bounds in the order of its partitions, answers
@@ -204,7 +210,7 @@ func TestAPartitionOfTheOffsetsTopicLeftBehindIsAskedFirst(t *testing.T) {
 	t.Cleanup(func() { kafkaCommitsBytes, kafkaCommitsPartitionBytes = bytes, partitionBytes })
 
 	k := kafkaCluster3(t, false)
-	onBroker1(k, nil, nil)
+	setOffsets(k, []int32{1, 1}, nil, nil)
 	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.OffsetCommits = true })
 	scrape := func() []string {
 		t.Helper()
@@ -224,7 +230,7 @@ func TestAPartitionOfTheOffsetsTopicLeftBehindIsAskedFirst(t *testing.T) {
 		for len(busy) < i+2 {
 			busy = append(busy, kafkatest.CommitBatch(int64(len(busy)), 0, false, orders))
 		}
-		onBroker1(k, busy, []kafkatest.Batch{kafkatest.CommitBatch(0, 0, false, payments, payments)})
+		setOffsets(k, []int32{1, 1}, busy, []kafkatest.Batch{kafkatest.CommitBatch(0, 0, false, payments, payments)})
 		got = scrape()
 	}
 	if !slices.Contains(got, "audit/payments=2") || !slices.Contains(got, "billing/orders=3") {
@@ -237,12 +243,12 @@ func TestAPartitionOfTheOffsetsTopicLeftBehindIsAskedFirst(t *testing.T) {
 // partition here, so a scrape sends one Fetch.
 func TestScrapesOfAClusterReadItsOffsetCommitsOneAtATime(t *testing.T) {
 	k := kafkaCluster3(t, false)
-	onBroker1(k, nil)
+	setOffsets(k, []int32{1}, nil)
 	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.OffsetCommits = true })
 	if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
 		t.Fatal(err)
 	}
-	onBroker1(k, []kafkatest.Batch{kafkatest.CommitBatch(0, 0, false, kafkatest.Commit{Group: "billing", Topic: "orders"})})
+	setOffsets(k, []int32{1}, []kafkatest.Batch{kafkatest.CommitBatch(0, 0, false, kafkatest.Commit{Group: "billing", Topic: "orders"})})
 
 	// The first Fetch is held until the second scrape had time to send its
 	// own.
