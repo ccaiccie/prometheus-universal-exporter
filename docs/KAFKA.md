@@ -807,7 +807,8 @@ MUST send no request that changes the cluster.
   NOT be counted. A record batch MUST be of message format v2 and match
   its CRC-32C, and MUST be uncompressed or gzip; another batch MUST be
   passed over, its offset and why among `errors`, and the partition read
-  on past it. A batch cut short at the end of the answer MUST be left for
+  on past it. A message of format v0 or v1 MUST be passed over so, read on
+  from the offset after its own. A batch cut short at the end of the answer MUST be left for
   the next scrape. A leader's partitions MUST be asked in the order of the
   scrape that last read each on, or found it read to its end, the oldest
   first, as a broker answers the first batch of the first partition whole

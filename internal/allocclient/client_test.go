@@ -1,6 +1,7 @@
 package allocclient
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,8 @@ type fakeAllocator struct {
 	bundle allocapi.Bundle
 	// changed is closed and replaced when the bundle changes.
 	changed chan struct{}
+	// failText, when set, is what a failed bundle request is answered.
+	failText string
 	// failBundle, when set, is the status bundle requests are answered,
 	// with retryAfter as Retry-After when it is set.
 	failBundle int
@@ -91,14 +94,14 @@ func (a *fakeAllocator) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		for {
 			a.mu.Lock()
-			b, changed, fail, noWait, retryAfter := a.bundle, a.changed, a.failBundle, a.noWait, a.retryAfter
+			b, changed, fail, noWait, retryAfter, failText := a.bundle, a.changed, a.failBundle, a.noWait, a.retryAfter, a.failText
 			a.mu.Unlock()
 			switch {
 			case fail != 0:
 				if retryAfter != "" {
 					w.Header().Set("Retry-After", retryAfter)
 				}
-				http.Error(w, "the allocator is not ready", fail)
+				http.Error(w, cmp.Or(failText, "the allocator is not ready"), fail)
 				return
 			case b.Generation == "":
 			case r.Header.Get("If-None-Match") != `"`+b.Generation+`"`:
@@ -1827,5 +1830,22 @@ func TestHeartbeatsCarryTheCapacity(t *testing.T) {
 	plain.heartbeat(context.Background())
 	if hb := a.nextHeartbeat(t); hb.Capacity != 0 {
 		t.Errorf("a client of no capacity says %v", hb.Capacity)
+	}
+}
+
+// What an allocator that fails a bundle request says is shown as a
+// broker's is, its control characters replaced and at most 200 bytes of it,
+// as it is logged.
+func TestWhatAFailingAllocatorSaysIsCleanedForTheLog(t *testing.T) {
+	a := newFakeAllocator(t)
+	a.failBundle, a.failText = http.StatusInternalServerError, "\x1b[2Jcleared "+strings.Repeat("x", 1000)
+	c := newTestClient(t, a, t.TempDir(), nil)
+	_, err := c.fetch(context.Background())
+	if err == nil {
+		t.Fatal("no error")
+	}
+	_, said, _ := strings.Cut(err.Error(), "500 Internal Server Error: ")
+	if strings.ContainsRune(said, 0x1b) || len(said) > 200 || !strings.Contains(said, "cleared") {
+		t.Errorf("%q", err)
 	}
 }

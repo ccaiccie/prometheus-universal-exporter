@@ -839,7 +839,7 @@ func (c *Client) heartbeatTo(ctx context.Context, addr string, body []byte, time
 		return reply, fmt.Errorf("heartbeat to %s: %w", u.Host, err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return reply, fmt.Errorf("heartbeat to %s: the allocator answered %s: %s", u.Host, resp.Status, firstLine(raw))
+		return reply, fmt.Errorf("heartbeat to %s: the allocator answered %s: %s", u.Host, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(raw))))
 	}
 	if len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, &reply); err != nil {
@@ -857,15 +857,6 @@ func retryAfter(header string) time.Duration {
 		return 0
 	}
 	return time.Duration(min(seconds, 3600)) * time.Second
-}
-
-// firstLine is the first line of an error answer's body, for a log line.
-func firstLine(b []byte) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
-	if len(line) > 200 {
-		line = line[:200]
-	}
-	return line
 }
 
 // bundleLoop asks the allocator for this replica's bundle, and puts each new
@@ -1057,9 +1048,9 @@ func (c *Client) fetch(ctx context.Context) (*allocapi.Bundle, error) {
 	case resp.StatusCode == http.StatusNotModified:
 		return nil, nil
 	case resp.StatusCode == http.StatusServiceUnavailable && retryAfter(resp.Header.Get("Retry-After")) > 0:
-		return nil, &notSettledError{after: retryAfter(resp.Header.Get("Retry-After")), text: firstLine(raw)}
+		return nil, &notSettledError{after: retryAfter(resp.Header.Get("Retry-After")), text: fetch.BrokerSaid(strings.TrimSpace(string(raw)))}
 	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("bundle request: the allocator answered %s: %s", resp.Status, firstLine(raw))
+		return nil, fmt.Errorf("bundle request: the allocator answered %s: %s", resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(raw))))
 	case len(raw) > maxBundleBytes:
 		return nil, fmt.Errorf("bundle request: the bundle is larger than %d bytes", maxBundleBytes)
 	}

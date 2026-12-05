@@ -650,3 +650,22 @@ func TestAFollowerListsTheLeadersDrainOfATargetItDrainsItself(t *testing.T) {
 		t.Errorf("once the leader's drain ended the follower drains %+v (%v), want its own, until 30s, listed no more", d, ok)
 	}
 }
+
+// A peer that fails its check says why in its answer's body, which is
+// logged: what it says is shown as a broker's is, its control characters
+// replaced and at most 200 bytes of it, so it cannot write over the log.
+func TestWhatAFailingPeerSaysIsCleanedForTheLog(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "\x1b[2Jcleared "+strings.Repeat("x", 1000), http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	p := &peers{o: PeerOptions{Client: srv.Client(), CheckTimeout: 5 * time.Second}}
+	_, err := p.check(context.Background(), netip.MustParseAddrPort(srv.Listener.Addr().String()))
+	if err == nil {
+		t.Fatal("no error")
+	}
+	_, said, _ := strings.Cut(err.Error(), "500 Internal Server Error: ")
+	if strings.ContainsRune(said, 0x1b) || len(said) > 200 || !strings.Contains(said, "cleared") {
+		t.Errorf("%q", err)
+	}
+}
