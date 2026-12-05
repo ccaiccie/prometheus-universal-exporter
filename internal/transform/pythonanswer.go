@@ -99,7 +99,7 @@ func readPythonAnswer(line []byte) (*pythonOutput, bool) {
 			return nil, false
 		}
 		a.space()
-		saw := 0
+		var saw int
 		switch string(key) {
 		case "ok":
 			saw = sawOK
@@ -247,7 +247,7 @@ func (a *answerReader) metric() (model.Metric, bool) {
 			return metric, false
 		}
 		a.space()
-		saw := 0
+		var saw int
 		switch string(key) {
 		case "name":
 			saw = sawName

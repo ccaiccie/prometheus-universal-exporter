@@ -10,6 +10,7 @@ go:
   # Workflow validity is checked by a Go test, so a change to these
   # files must still run the Go suite.
   - '.github/workflows/**'
+  - '.github/actions/**'
   - '.github/ci-filters.yml'
   # So is chart manifest separation, and that guard is worth least
   # on exactly the changes that would break it.
@@ -70,6 +71,7 @@ exporter:
   - 'go.mod'
   - 'go.sum'
   - '.github/workflows/ci.yml'
+  - '.github/actions/**'
   - '.github/ci-filters.yml'
   - 'tools/ci-packages.sh'
   - 'tools/request-type-tags.sh'
@@ -111,6 +113,7 @@ allocator:
   - 'go.mod'
   - 'go.sum'
   - '.github/workflows/ci.yml'
+  - '.github/actions/**'
   - '.github/ci-filters.yml'
   - 'tools/ci-packages.sh'
   - 'cmd/pue-allocator/**'

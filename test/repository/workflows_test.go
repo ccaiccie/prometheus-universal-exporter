@@ -54,8 +54,22 @@ func workflowPaths(t *testing.T) []string {
 	return paths
 }
 
+// workflowAndActionPaths are workflowPaths and the actions of this
+// repository's own, whose steps run as steps of the jobs that use them.
+func workflowAndActionPaths(t *testing.T) []string {
+	t.Helper()
+	actions, err := filepath.Glob(".github/actions/*/action.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(actions) == 0 {
+		t.Fatal("no action of the repository's own found; this test must not silently pass if they move")
+	}
+	return append(workflowPaths(t), actions...)
+}
+
 func TestWorkflowFilesHaveNoDuplicateKeys(t *testing.T) {
-	for _, path := range workflowPaths(t) {
+	for _, path := range workflowAndActionPaths(t) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			raw, err := os.ReadFile(path)
 			if err != nil {

@@ -77,7 +77,11 @@ updates:
   # updates, so a major bump is reviewed by itself and never holds up the
   # rest.
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the actions of this repository's own, which
+    # Dependabot reads only where it is told to look.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: tuesday

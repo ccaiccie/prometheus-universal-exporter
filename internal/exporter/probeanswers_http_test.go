@@ -68,7 +68,7 @@ func TestAProbesCallerIsNotToldTheValuesOfTheAnswer(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, logs := errorLengthServer(t, tc.collector)
-			address := ""
+			var address string
 			if tc.raw {
 				address = rawTarget(t, func() string { return tc.body })
 			} else {

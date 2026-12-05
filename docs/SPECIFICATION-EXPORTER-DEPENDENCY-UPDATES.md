@@ -10,7 +10,8 @@ which lists its parts and keeps its section numbers.
 Dependency updates MUST be proposed automatically and MUST never be applied
 automatically: every update arrives as a pull request a maintainer merges.
 
-The Go modules and the GitHub Actions used by the workflows MUST be updated by
+The Go modules and the GitHub Actions used by the workflows, and by the
+repository's own actions under `.github/actions/`, MUST be updated by
 Dependabot, configured in `.github/dependabot.yml`. The minor and patch updates
 of each MUST be grouped into a single pull request, because these move together
 and reviewing one green build is better than triaging one pull request per
@@ -121,7 +122,8 @@ Every workflow step that runs `go mod download` MUST try it up to three
 times, waiting between tries: the module proxy now and then breaks off a
 download (`stream error: … INTERNAL_ERROR`), which would otherwise fail a job
 for nothing the change did. A test MUST check every such step of the
-workflows.
+workflows, a step of an action of the repository's own read as a step of
+each job that uses it.
 
 A dependency update can raise the go directive in a pull request that touches no
 workflow, which leaves every later build failing with `go.mod requires go >= X`

@@ -659,17 +659,21 @@ instead of the next red build.
 
 **Changed paths.** GitHub Actions uses changed-path detection. Every job of
 `.github/workflows/ci.yml` runs `dorny/paths-filter` with the one filter in
-`.github/ci-filters.yml`, which the repository tests read too.
+`.github/ci-filters.yml`, which the repository tests read too. Each job that
+runs Go then calls `.github/actions/go-job`, under the filter's `go` output:
+it sets up Go, the Python the image ships with its libraries, the Python
+modules only the tests use, and downloads the Go modules. The repository
+tests read its steps as each job's own.
 
 - The checks of the whole repository (formatting, lint, gopls, vet and build,
   also with each request type on its own, and the repository's own tests,
   `test/repository`) run for changes to anything that the repository tests
-  read: Go sources, `go.mod` and `go.sum`, the workflows, `charts/`,
-  `configs/`, `examples/`, `testdata/`, `docs/` and every top-level `*.md`,
-  the `Dockerfile`, `.dockerignore`, the `Makefile`, `tools/`,
-  `.golangci.yml`, `test/python/`, `.github/dependabot.yml`, `.gitignore`,
-  `.githooks/`, `LICENSE` and `.artifacthub-repo.yml` (the filter's `go`
-  output). A documentation-only change therefore runs the repository tests
+  read: Go sources, `go.mod` and `go.sum`, the workflows and
+  `.github/actions/`, `charts/`, `configs/`, `examples/`, `testdata/`,
+  `docs/` and every top-level `*.md`, the `Dockerfile`, `.dockerignore`,
+  the `Makefile`, `tools/`, `.golangci.yml`, `test/python/`,
+  `.github/dependabot.yml`, `.gitignore`, `.githooks/`, `LICENSE` and
+  `.artifacthub-repo.yml` (the filter's `go` output). A documentation-only change therefore runs the repository tests
   too, which check the docs.
 - `TestTheGoFilterMatchesEveryFileTheRepositoryTestsRead` takes every string
   literal of `test/repository`'s Go files that names an existing path of the
