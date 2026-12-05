@@ -340,9 +340,13 @@ and topic:
   (`include_groups`, `exclude_groups`, `include_topics`, `exclude_topics`).
   A deletion of a commit, a group's own metadata and a transaction's marker
   are not commits.
-- A scrape reads at most 4 MiB of the topic, and 1 MiB of a partition; one
-  that stops short leaves the rest for the next scrape, which goes on from
-  there.
+- A scrape reads at most 4 MiB of a leader's partitions of the topic, and
+  1 MiB of a partition; one that stops short leaves the rest for the next
+  scrape, which goes on from there, and asks first for the partitions that
+  waited longest, so a busy partition does not keep the others unread.
+- Scrapes of the same cluster by the same collector read the topic one at
+  a time, so that two at once, as from two Prometheus servers, do not
+  count the same commits twice.
 - A record batch compressed with gzip is read, and one compressed
   otherwise (snappy, lz4, zstd) is passed over, naming its compression
   among `errors`: Kafka writes the topic uncompressed unless
@@ -706,7 +710,7 @@ MUST send no request that changes the cluster.
   partition of `__consumer_offsets`, whether or not that topic is chosen:
   for a partition it has no offset of, the newest (ListOffsets -1), and for
   the others the records from that offset (Fetch, uncommitted records
-  read, at most 4 MiB in all and 1 MiB a partition). Each
+  read, at most 4 MiB a leader and 1 MiB a partition). Each
   broker MUST be asked on a connection of its own, at the address the
   metadata gives it; a broker whose address no connection can use MUST
   fail what is asked of it, as a broker that cannot be reached does. The
@@ -804,7 +808,12 @@ MUST send no request that changes the cluster.
   its CRC-32C, and MUST be uncompressed or gzip; another batch MUST be
   passed over, its offset and why among `errors`, and the partition read
   on past it. A batch cut short at the end of the answer MUST be left for
-  the next scrape. The offset read to of each partition, and the counts,
+  the next scrape. A leader's partitions MUST be asked in the order of the
+  scrape that last read each on, or found it read to its end, the oldest
+  first, as a broker answers the first batch of the first partition whole
+  and fills its bounds in that order. Scrapes that keep the same state MUST
+  read the topic one at a time, each from where the one before stopped. The
+  offset read to of each partition, and the counts,
   MUST be kept in memory by collector, target and cluster ID, dropped as
   the newest offsets of `lag_seconds` are; the first scrape MUST start
   each partition at its newest offset and count nothing. A partition that

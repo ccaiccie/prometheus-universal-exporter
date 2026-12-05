@@ -74,7 +74,7 @@ func consumerGroups(conn *kafkaConn, groups []kafkaGroupDoc, indexes []int, chos
 			continue
 		}
 		g := &groups[i]
-		g.GroupProtocol, g.State, g.Members, g.Error = "consumer", nil, nil, ""
+		g.GroupProtocol, g.State, g.Members, g.Assignments, g.Error = "consumer", nil, nil, nil, ""
 		if code != 0 {
 			if said == "" {
 				said = kafkaError(code)

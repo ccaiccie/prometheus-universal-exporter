@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -163,5 +165,121 @@ func TestACorruptCommitBatchIsPassedOver(t *testing.T) {
 	part = readCommits(good.Raw[:len(good.Raw)-3], 0)
 	if part.next != -1 || len(part.commits) != 0 {
 		t.Errorf("a batch cut short: next %d, commits %v", part.next, part.commits)
+	}
+}
+
+// onBroker1 gives __consumer_offsets two partitions, both led by broker 1,
+// each holding its batches from offset 0.
+func onBroker1(k *kafkatest.Cluster, batches ...[]kafkatest.Batch) {
+	k.Edit(func(c *kafkatest.Cluster) {
+		var partitions []kafkatest.Partition
+		for _, b := range batches {
+			p := kafkatest.Partition{Leader: 1, Replicas: []int32{1}, ISR: []int32{1}, Batches: b}
+			if len(b) > 0 {
+				p.Newest = b[len(b)-1].Last + 1
+			}
+			partitions = append(partitions, p)
+		}
+		for i := range c.Topics {
+			if c.Topics[i].Name == kafkaOffsetsTopic {
+				c.Topics[i].Partitions = partitions
+			}
+		}
+	})
+}
+
+// A broker fills a Fetch's bounds in the order of its partitions, answers
+// the first batch of the first partition that has one whole, and cuts the
+// others. So a partition that always has more to read would leave those
+// asked after it unread for ever, and a batch larger than the bounds would
+// be cut short at every scrape. The partition that waited longest to be
+// read on is asked first: one left behind is read at the next scrape, its
+// batch whole however large.
+func TestAPartitionOfTheOffsetsTopicLeftBehindIsAskedFirst(t *testing.T) {
+	orders := kafkatest.Commit{Group: "billing", Topic: "orders"}
+	payments := kafkatest.Commit{Group: "audit", Topic: "payments"}
+	size := int32(len(kafkatest.CommitBatch(0, 0, false, orders).Raw)) //nolint:gosec // a small batch
+	bytes, partitionBytes := kafkaCommitsBytes, kafkaCommitsPartitionBytes
+	kafkaCommitsBytes, kafkaCommitsPartitionBytes = size, size
+	t.Cleanup(func() { kafkaCommitsBytes, kafkaCommitsPartitionBytes = bytes, partitionBytes })
+
+	k := kafkaCluster3(t, false)
+	onBroker1(k, nil, nil)
+	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.OffsetCommits = true })
+	scrape := func() []string {
+		t.Helper()
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return commitsOf(doc)
+	}
+	scrape()
+	// Partition 0 gains a batch of one commit at every scrape, more than
+	// the bounds take with what it has; partition 1 one batch of two
+	// commits, larger than the bounds.
+	var busy []kafkatest.Batch
+	got := []string{}
+	for i := range 4 {
+		for len(busy) < i+2 {
+			busy = append(busy, kafkatest.CommitBatch(int64(len(busy)), 0, false, orders))
+		}
+		onBroker1(k, busy, []kafkatest.Batch{kafkatest.CommitBatch(0, 0, false, payments, payments)})
+		got = scrape()
+	}
+	if !slices.Contains(got, "audit/payments=2") || !slices.Contains(got, "billing/orders=3") {
+		t.Errorf("after 4 scrapes: %v, want audit/payments=2 and billing/orders=3", got)
+	}
+}
+
+// Scrapes of one cluster read its offsets topic one at a time: two reading
+// the same records at once would each count them. The topic has one
+// partition here, so a scrape sends one Fetch.
+func TestScrapesOfAClusterReadItsOffsetCommitsOneAtATime(t *testing.T) {
+	k := kafkaCluster3(t, false)
+	onBroker1(k, nil)
+	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.OffsetCommits = true })
+	if _, err := kafkaDoc(t, c, k.Brokers[0].Addr); err != nil {
+		t.Fatal(err)
+	}
+	onBroker1(k, []kafkatest.Batch{kafkatest.CommitBatch(0, 0, false, kafkatest.Commit{Group: "billing", Topic: "orders"})})
+
+	// The first Fetch is held until the second scrape had time to send its
+	// own.
+	var fetches atomic.Int32
+	held, release := make(chan struct{}), make(chan struct{})
+	k.Edit(func(cl *kafkatest.Cluster) {
+		cl.Wait = func(_ int32, api int16) {
+			if api == kafkatest.Fetch && fetches.Add(1) == 1 {
+				close(held)
+				<-release
+			}
+		}
+	})
+	errs := make(chan error, 2)
+	scrape := func() {
+		_, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		errs <- err
+	}
+	go scrape()
+	<-held
+	go scrape()
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for fetches.Load() == 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	during := fetches.Load()
+	close(release)
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := commitsOf(doc); during != 1 || !slices.Equal(got, []string{"billing/orders=1"}) {
+		t.Errorf("%d Fetches while the first was held; commits %v, want billing/orders=1", during, got)
 	}
 }
