@@ -640,7 +640,7 @@ func (p *promParser) add(f *promFamily, role int, value float64, timestamp int64
 // p.labels, which then are the series' own: it is not a label of the
 // series, but the number it is read as.
 func (p *promParser) takeBound(typ model.MetricType) (bound float64, hasBound bool, err error) {
-	special := ""
+	var special string
 	switch typ {
 	case model.SummaryMetricType:
 		special = "quantile"

@@ -641,7 +641,7 @@ other:
 		t.Fatalf("the table has %d whole numbers and %d other values, want %d and %d", len(rendered.Whole), len(rendered.Other), len(whole)+len(integers), len(other))
 	}
 	for i, row := range rendered.Whole {
-		want := ""
+		var want string
 		if i < len(whole) {
 			want = strconv.Itoa(whole[i])
 		} else {

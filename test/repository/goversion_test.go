@@ -86,7 +86,7 @@ func moduleGoVersion(t *testing.T) ([]int, string) {
 func TestWorkflowsInstallAGoThatSatisfiesTheModule(t *testing.T) {
 	required, declared := moduleGoVersion(t)
 	found := 0
-	for _, path := range workflowPaths(t) {
+	for _, path := range workflowAndActionPaths(t) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -188,7 +188,7 @@ func TestDockerfileGoVersionSatisfiesTheModule(t *testing.T) {
 // build from it, and the release builds its binaries with the Go the image is
 // built with, read from the Dockerfile, at its newest patch release.
 func TestReleaseBinariesBuildWithTheImagesGo(t *testing.T) {
-	for _, path := range workflowPaths(t) {
+	for _, path := range workflowAndActionPaths(t) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -306,9 +306,50 @@ func workflowSteps(t *testing.T, path string) map[string][]map[string]any {
 	}
 	steps := map[string][]map[string]any{}
 	for name, job := range document.Jobs {
-		steps[name] = job.Steps
+		steps[name] = inlineLocalActions(t, job.Steps)
 	}
 	return steps
+}
+
+// inlineLocalActions puts the steps of each action of this repository a
+// step uses (uses: ./.github/actions/...) in its place, so that what a job
+// runs is read the same whether a step of its own or an action's runs it.
+// Each takes the calling step's if, which runs or skips the action whole.
+func inlineLocalActions(t *testing.T, steps []map[string]any) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, step := range steps {
+		uses, _ := step["uses"].(string)
+		if !strings.HasPrefix(uses, "./") {
+			out = append(out, step)
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(uses, "action.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var action struct {
+			Runs struct {
+				Using string           `yaml:"using"`
+				Steps []map[string]any `yaml:"steps"`
+			} `yaml:"runs"`
+		}
+		if err := yaml.Unmarshal(raw, &action); err != nil {
+			t.Fatal(err)
+		}
+		if action.Runs.Using != "composite" || len(action.Runs.Steps) == 0 {
+			t.Fatalf("%s is no composite action with steps", uses)
+		}
+		for _, inner := range action.Runs.Steps {
+			if condition, ok := step["if"]; ok {
+				if _, own := inner["if"]; !own {
+					inner["if"] = condition
+				}
+			}
+			out = append(out, inner)
+		}
+	}
+	return out
 }
 
 // pythonTestRequirements pins the Python modules the tests use and the image
@@ -534,7 +575,7 @@ func TestTheHelmVersionIsPinnedConsistently(t *testing.T) {
 	}
 	setup := regexp.MustCompile(`azure/setup-helm@[^\s]+(?:[ \t]+#.*)?(?:\s+with:\s+version:[ \t]*(\S+))?`)
 	found := 0
-	for _, path := range workflowPaths(t) {
+	for _, path := range workflowAndActionPaths(t) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

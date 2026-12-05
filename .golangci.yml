@@ -26,6 +26,7 @@ linters:
     - revive
     - unconvert
     - usestdlibvars # http.MethodGet over "GET", and friends
+    - wastedassign # a value assigned and always overwritten before it is read
 
   settings:
     # Code written out twice is written once and called from both places.

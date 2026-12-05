@@ -39,22 +39,26 @@ var ciSides = []string{"allocator", "exporter"}
 
 // ciSideRuns are the files outside any package each side's run needs beside
 // those its packages are built from and their tests open: the module files,
-// the workflow that runs the tests, its filter, the script listing the
-// packages, and
+// the workflow that runs the tests, the action that sets its jobs up, its
+// filter, the script listing the packages, and
 // for the exporter the script of the request types' tags its matrix job runs
 // and what its Python tests run with, the Python version the Dockerfile
 // names and the modules test/python pins.
 var ciSideRuns = map[string][]string{
-	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile, "tools/ci-packages.sh"},
+	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciGoJobAction, ciFilterFile, "tools/ci-packages.sh"},
 	"exporter": {
-		"go.mod", "go.sum", ".github/workflows/ci.yml", ciFilterFile,
+		"go.mod", "go.sum", ".github/workflows/ci.yml", ciGoJobAction, ciFilterFile,
 		"tools/ci-packages.sh", "tools/request-type-tags.sh", "Dockerfile", "test/python/requirements.txt",
 	},
 }
 
 // ciFilterFile is the changed-path filter every job of ci.yml names, whose
-// outputs the job's steps run under.
-const ciFilterFile = ".github/ci-filters.yml"
+// outputs the job's steps run under, and ciGoJobAction the action that sets
+// each of its Go jobs up.
+const (
+	ciFilterFile  = ".github/ci-filters.yml"
+	ciGoJobAction = ".github/actions/go-job/action.yml"
+)
 
 // pathFilters reads the filters of a paths-filter step, each output with its
 // patterns. The step must name ciFilterFile rather than write them out, so
