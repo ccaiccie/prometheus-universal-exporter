@@ -115,6 +115,9 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 	flags := binary.LittleEndian.Uint32(rest)
 	rest = rest[4:]
 	if flags&flagChecksum != 0 {
+		if len(rest) < 4 {
+			return nil, fmt.Errorf("%s answered %s with a message too short for the checksum it says it has, which is %w", c.server, name, errMongoProtocol)
+		}
 		rest = rest[:len(rest)-4] // a CRC-32C, which TCP's own checks make moot
 	}
 	if flags&flagMoreToCome != 0 {

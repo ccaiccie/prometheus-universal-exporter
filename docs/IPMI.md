@@ -97,7 +97,9 @@ for with Set Session Privilege Level. The session is closed when the scrape
 ends.
 
 A request that gets no answer within a second is sent again, three times at
-most, within the scrape's deadline.
+most, within the scrape's deadline. Each send takes the next session
+sequence number: a BMC drops a number it has seen, as it would a request
+whose answer alone was lost.
 
 ## The sensors
 
@@ -176,8 +178,9 @@ value. A sensor of another controller than the BMC is listed with an
 ## The target
 
 A probe's target is the BMC: `host`, `host:port` or `[v6]:port`, port 623
-when left out. A scheme, a path or a user is refused with `400`, before
-anything is sent: the user is `username`. Logs and the verbose self-metrics
+when left out. A scheme, a path or a user is refused with `400` before
+anything is sent, and a static target's when it loads: the user is
+`username`. Logs and the verbose self-metrics
 show it as `ipmi://host:port`.
 
 ## Static targets
@@ -206,13 +209,16 @@ all from the BMC's own users.
 
 ## Errors and self-metrics
 
-A session that does not open, or a request the BMC stops answering, fails
-the scrape in the `ipmi` stage, which follows
+A session that does not open, a request the BMC stops answering, and a
+socket that fails each fail the scrape in the `ipmi` stage, which follows
 `error_handling.on_fetch_error`, naming the BMC:
 
 - `no answer to Open Session from 192.0.2.10:623 before the deadline, sent
   3 times`: the BMC is unreachable, UDP 623 is filtered, or IPMI over LAN is
   off;
+- `reading the answer to Open Session from 192.0.2.10:623: read udp …:
+  connection refused`: the host answers that nothing listens on UDP 623,
+  as when IPMI over LAN is off or the target is the server, not its BMC;
 - `answered RAKP 1 with a code the password of request.password_file does
   not make`: the password is not the user's;
 - `refused RAKP 1: unauthorized name`: the BMC has no such user;
@@ -308,8 +314,8 @@ the BMC.
   or `kg_file`, MUST be refused at load. A probe MUST take `timeout` and
   `param_<name>` parameters, and a static target's request block `timeout`.
 - A target MUST be `host`, `host:port` or `[v6]:port`, port 623 when left
-  out. A scheme, path, query or user, an IPv6 address without brackets and
-  a port outside 1–65535 MUST be refused, a probe's with `400` before
+  out. A scheme, a path, a query, a user and a port outside 1–65535 MUST be
+  refused, a probe's with `400` before
   anything is sent and a static target's at load.
 - The session MUST be opened as IPMI 2.0 § 13 has it: an Open Session
   request naming a random remote console session ID and the cipher suite's
@@ -337,14 +343,18 @@ the BMC.
   Level after RAKP 4; its refusal MUST fail the scrape. The session MUST be
   closed with Close Session at the end of the scrape, even after its
   deadline, waiting for the answer a second at most.
-- A request not answered within a second MUST be sent again, the same
-  datagram, three times in all at most; the last MUST wait until the
+- A request not answered within a second MUST be sent again, three times
+  in all at most, each send under the next session sequence number and the
+  same request sequence number, an answer to any of them taken; the last
+  MUST wait until the
   scrape's deadline — the probe's `timeout`, the scrape's own, 30 seconds
   when neither is set. When the deadline comes first, the scrape MUST fail
   wrapping `context.DeadlineExceeded`, saying what was not answered, how
   many times it was sent, and how many datagrams were ignored and why the
   last one was. A scrape cancelled before its deadline MUST fail wrapping
-  `context.Canceled`. An error of the socket MUST fail it at once.
+  `context.Canceled`. An error of the socket, as when the host answers that
+  nothing listens on the port, MUST fail it at once, whatever read it
+  came in.
 - A scrape MUST ask Get Device ID, then, as `reads` lists them, Get Chassis
   Status; the SDR repository and Get Sensor Reading of each sensor; Get SEL
   Info; and DCMI Get Power Reading of the system's power statistics. A

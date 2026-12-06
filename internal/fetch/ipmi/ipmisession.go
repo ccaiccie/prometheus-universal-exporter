@@ -136,6 +136,12 @@ type ipmiLogin struct {
 // errIPMINoAnswer is wrapped by the failure of a request no answer came to.
 var errIPMINoAnswer = errors.New("no answer")
 
+// ipmiSocketError is a failure of the socket itself, as when the host
+// answers that nothing listens on the port.
+type ipmiSocketError struct{ error }
+
+func (e ipmiSocketError) Unwrap() error { return e.error }
+
 // openIPMISession opens a session on conn: the Open Session request, then
 // RAKP 1 to 4, each checked as IPMI 2.0 § 13.31 asks.
 func openIPMISession(ctx context.Context, conn net.Conn, address string, login ipmiLogin) (*ipmiSession, error) {
@@ -267,7 +273,7 @@ func (s *ipmiSession) refused(what string, status byte) error {
 func (s *ipmiSession) exchangeSetup(ctx context.Context, kind, answerKind byte, payload []byte, what string) ([]byte, error) {
 	datagram := s.datagram(kind, 0, 0, payload)
 	tag := payload[0]
-	return s.exchange(ctx, datagram, what, func(b []byte) ([]byte, string) {
+	return s.exchange(ctx, func() []byte { return datagram }, what, func(b []byte) ([]byte, string) {
 		got, sessionID, body, why := parseIPMIDatagram(b)
 		switch {
 		case why != "":
@@ -283,14 +289,14 @@ func (s *ipmiSession) exchangeSetup(ctx context.Context, kind, answerKind byte, 
 	})
 }
 
-// exchange sends datagram until an answer that accept takes comes, at most
-// s.sends times, s.resend apart, within ctx's deadline.
-func (s *ipmiSession) exchange(ctx context.Context, datagram []byte, what string, accept func([]byte) ([]byte, string)) ([]byte, error) {
+// exchange sends the datagram send makes until an answer that accept takes
+// comes, at most s.sends times, s.resend apart, within ctx's deadline.
+func (s *ipmiSession) exchange(ctx context.Context, send func() []byte, what string, accept func([]byte) ([]byte, string)) ([]byte, error) {
 	deadline, _ := ctx.Deadline()
 	buffer := make([]byte, ipmiMaxDatagram)
 	for attempt := 1; ; attempt++ {
-		if _, err := s.conn.Write(datagram); err != nil {
-			return nil, fmt.Errorf("sending %s to %s: %w", what, s.address, err)
+		if _, err := s.conn.Write(send()); err != nil {
+			return nil, ipmiSocketError{fmt.Errorf("sending %s to %s: %w", what, s.address, err)}
 		}
 		until := deadline
 		if next := time.Now().Add(s.resend); attempt < s.sends && next.Before(deadline) {
@@ -322,7 +328,7 @@ func (s *ipmiSession) exchange(ctx context.Context, datagram []byte, what string
 // readFailure is the failure of a read that ended without the answer.
 func (s *ipmiSession) readFailure(ctx context.Context, what string, err error, sent int) error {
 	if ctx.Err() == nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-		return fmt.Errorf("reading the answer to %s from %s: %w", what, s.address, err)
+		return ipmiSocketError{fmt.Errorf("reading the answer to %s from %s: %w", what, s.address, err)}
 	}
 	cause, until := ctx.Err(), "the deadline"
 	if errors.Is(cause, context.Canceled) {
@@ -427,18 +433,23 @@ type ipmiAnswer struct {
 }
 
 // command sends an IPMI request of netFn and cmd to the BMC's LUN lun in
-// the session and returns its answer.
+// the session and returns its answer. Each send of it takes the next session
+// sequence number, since a BMC drops a number it has seen, as when only its
+// answer was lost; the request's own sequence number stays, so an answer to
+// any send of it is taken.
 func (s *ipmiSession) command(ctx context.Context, netFn, cmd, lun byte, data []byte, what string) (ipmiAnswer, error) {
 	s.rqSeq = (s.rqSeq + 1) & 0x3f
-	s.sequence++
 	message := []byte{ipmiBMCAddress, netFn<<2 | lun&3}
 	message = append(message, ipmiChecksum(message))
 	body := append([]byte{ipmiConsoleSoftwareID, s.rqSeq << 2, cmd}, data...)
 	message = append(message, body...)
 	message = append(message, ipmiChecksum(body))
-	datagram := s.datagram(payloadIPMI, s.managed, s.sequence, message)
+	send := func() []byte {
+		s.sequence++
+		return s.datagram(payloadIPMI, s.managed, s.sequence, message)
+	}
 	rqSeq := s.rqSeq
-	answer, err := s.exchange(ctx, datagram, what, func(b []byte) ([]byte, string) {
+	answer, err := s.exchange(ctx, send, what, func(b []byte) ([]byte, string) {
 		payload, why := s.open(b)
 		if why != "" {
 			return nil, why

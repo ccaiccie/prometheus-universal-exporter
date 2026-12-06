@@ -240,6 +240,12 @@ func TestAMongoDBScrapeFailsAsItShould(t *testing.T) {
 	if _, _, err := mongoDoc(t, mongoCollector(t, nil), answering("HTTP/1.1 400 Bad Request\r\n\r\n")); err == nil || !strings.Contains(err.Error(), "which is not MongoDB's wire protocol") {
 		t.Errorf("an HTTP server: %v", err)
 	}
+	// 21 bytes that answer request 1 with OP_MSG, saying a checksum follows
+	// and too short for one.
+	short := "\x15\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\xdd\x07\x00\x00\x01\x00\x00\x00\x00"
+	if _, _, err := mongoDoc(t, mongoCollector(t, nil), answering(short)); err == nil || !strings.Contains(err.Error(), "too short for the checksum it says it has, which is not MongoDB's wire protocol") {
+		t.Errorf("a checksum that does not fit: %v", err)
+	}
 	if _, _, err := mongoDoc(t, mongoCollector(t, nil), answering("")); err == nil || !strings.Contains(err.Error(), "a target of one is written tls://host:port") {
 		t.Errorf("a closed connection: %v", err)
 	}

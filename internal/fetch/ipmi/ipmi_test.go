@@ -323,13 +323,27 @@ func TestTheReadsOfAnIPMIScrape(t *testing.T) {
 }
 
 // A datagram that is lost is sent again, a second after, and the scrape
-// goes on; a BMC that answers nothing fails the scrape at its deadline,
-// saying what was not answered and how many times it was sent.
+// goes on; so is a request whose answer was lost, under the next session
+// sequence number, since the BMC drops one it has seen. A BMC that answers
+// nothing fails the scrape at its deadline, saying what was not answered
+// and how many times it was sent.
 func TestAnUnansweredIPMIRequestIsSentAgain(t *testing.T) {
 	bmc := serverBMC(t)
 	bmc.Edit(func(b *ipmitest.BMC) { b.Drop = 1 })
-	if _, err := ipmiDoc(t, ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{readChassis} }), bmc.Addr, 0); err != nil {
+	chassis := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{readChassis} })
+	if _, err := ipmiDoc(t, chassis, bmc.Addr, 0); err != nil {
 		t.Fatal(err)
+	}
+	bmc.Edit(func(b *ipmitest.BMC) { b.LoseAnswers = 1 })
+	if doc, err := ipmiDoc(t, chassis, bmc.Addr, 0); err != nil || doc.Device == nil || doc.Chassis == nil {
+		t.Fatalf("a lost answer: %+v, %v", doc, err)
+	}
+	// A BMC whose host answers that nothing listens any more fails the
+	// scrape at once, not each read after it.
+	closing := serverBMC(t)
+	closing.Edit(func(b *ipmitest.BMC) { b.CloseAfter = &[2]byte{ipmitest.NetFnApp, ipmitest.CmdGetDeviceID} })
+	if doc, err := ipmiDoc(t, ipmiCollector(t, "secret", nil), closing.Addr, 0); err == nil || !strings.Contains(err.Error(), "reading the answer to Get Chassis Status from "+closing.Addr+": ") {
+		t.Errorf("a closed port: %+v, %v", doc, err)
 	}
 	bmc.Edit(func(b *ipmitest.BMC) { b.Drop = 1000 })
 	_, err := ipmiDoc(t, ipmiCollector(t, "secret", nil), bmc.Addr, 1500*time.Millisecond)
@@ -367,10 +381,11 @@ func TestAnIPMICollectorIsValidated(t *testing.T) {
 		"bmc.example.com":     "ipmi://bmc.example.com:623",
 		"10.0.0.5:6230":       "ipmi://10.0.0.5:6230",
 		"[2001:db8::1]":       "ipmi://[2001:db8::1]:623",
-		"ipmi://bmc":          "has a scheme",
-		"admin@bmc":           "has a path, query or user",
+		"2001:db8::1":         "ipmi://[2001:db8::1]:623",
+		"ipmi://bmc":          "has the scheme ipmi://",
+		"admin@bmc":           "has a user in it",
+		"bmc/sensors":         "has a path or a query",
 		"bmc:0":               `has the port "0"`,
-		"2001:db8::1":         "write an IPv6 address in brackets",
 		"bmc.example.com:623": "ipmi://bmc.example.com:623",
 	} {
 		label, err := ipmiTarget{}.Label(target)

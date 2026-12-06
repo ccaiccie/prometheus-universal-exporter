@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,9 +72,8 @@ func ipmiRequest(c *model.Collector) IPMIConfig {
 }
 
 const (
-	ipmiMethod      = "RMCP+"
-	ipmiDefaultPort = "623"
-	ipmiTimeout     = 30 * time.Second
+	ipmiMethod  = "RMCP+"
+	ipmiTimeout = 30 * time.Second
 	// A request not answered within ipmiResendInterval is sent again, at
 	// most ipmiSends times in all, and Close Session is waited for
 	// ipmiCloseTimeout.
@@ -149,7 +147,7 @@ func init() {
 		TargetFields: []string{"timeout"},
 		Requester:    ipmiRequester{},
 		JSONAnswer:   true,
-		TargetHint:   func(*model.Collector) (string, string) { return "BMC", "host or host:" + ipmiDefaultPort },
+		TargetHint:   func(*model.Collector) (string, string) { return "BMC", "host or host:623" },
 		AnswerHint:   "Paste the JSON document the exporter makes of the BMC's answers, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
@@ -181,7 +179,7 @@ func (ipmiTarget) Label(target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "ipmi://" + address.hostPort, nil
+	return "ipmi://" + address.HostPort, nil
 }
 
 // Validate checks an ipmi collector's request and fills in its defaults:
@@ -244,46 +242,13 @@ func (ipmiRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 // Method is the http_method label of an ipmi request: the protocol spoken.
 func (ipmiRequester) Method(*model.Collector, fetch.RequestOverrides) string { return ipmiMethod }
 
-// ipmiAddress is a target: the BMC's host and port.
-type ipmiAddress struct {
-	host     string
-	port     int
-	hostPort string
-}
+// ipmiPorts gives a target without a port the BMC's, UDP 623.
+var ipmiPorts = map[string]int{"": 623}
 
 // parseIPMITarget reads a target: host, host:port or [v6]:port, port 623
 // when it names none. Nothing else may come with it.
-func parseIPMITarget(raw string) (ipmiAddress, error) {
-	target := strings.TrimSpace(raw)
-	if target == "" {
-		return ipmiAddress{}, fetch.ErrMissingTarget
-	}
-	if strings.Contains(target, "://") {
-		return ipmiAddress{}, fmt.Errorf("target %q has a scheme; an ipmi target is host or host:port, such as bmc.example.com:623", raw)
-	}
-	if strings.ContainsAny(target, "/?#@ \t") {
-		return ipmiAddress{}, fmt.Errorf("target %q has a path, query or user in it; an ipmi target is only the BMC's host and its port, and the user is request.username", raw)
-	}
-	host, port := target, ipmiDefaultPort
-	if h, p, err := net.SplitHostPort(target); err == nil {
-		host, port = h, p
-	} else if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
-		host = target[1 : len(target)-1]
-	} else if strings.Contains(target, ":") {
-		return ipmiAddress{}, fmt.Errorf("target %q is not host or host:port; write an IPv6 address in brackets, as [2001:db8::1]:623", raw)
-	}
-	if host == "" {
-		return ipmiAddress{}, fmt.Errorf("target %q names no host; an ipmi target is host or host:port", raw)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return ipmiAddress{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
-	}
-	canonical, err := fetch.CanonicalHost(host)
-	if err != nil {
-		return ipmiAddress{}, err
-	}
-	return ipmiAddress{host: canonical, port: n, hostPort: net.JoinHostPort(canonical, port)}, nil
+func parseIPMITarget(target string) (fetch.NetAddress, error) {
+	return fetch.ParseNetTarget("ipmi", target, ipmiPorts, false)
 }
 
 // ipmiCredentials reads the password and the BMC key, if the collector
@@ -418,31 +383,19 @@ func fetchIPMI(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	if overrides.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
-		defer cancel()
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, ipmiTimeout)
-		defer cancel()
-	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, ipmiTimeout)
+	defer cancel()
 	// The host's name now; the address the datagrams go to when the socket
-	// is connected, as an http request's connections are checked.
-	if policy := fetch.PolicyOf(c); policy != nil {
-		guard := fetch.NewPolicyGuard(policy)
-		if err := guard.Check(ctx, &url.URL{Scheme: "ipmi", Host: address.hostPort}); err != nil {
-			return nil, err
-		}
-		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
+	// is connected.
+	if ctx, err = fetch.NetGuard(ctx, c, "ipmi", address.HostPort); err != nil {
+		return nil, err
 	}
 	password, kg, err := ipmiCredentials(c)
 	if err != nil {
 		return nil, err
 	}
 	r := ipmiRequest(c)
-	at := fetch.TraceRequestAt(ctx, ipmiMethod, "ipmi://"+address.hostPort, http.Header{"Ipmi-Reads": {strings.Join(r.Reads, ",")}}, "", false)
+	at := fetch.TraceRequestAt(ctx, ipmiMethod, "ipmi://"+address.HostPort, http.Header{"Ipmi-Reads": {strings.Join(r.Reads, ",")}}, "", false)
 	doc, err := ipmiScrape(ctx, address, c, ipmiLogin{
 		username: c.Request.Username, password: password, kg: kg,
 		privilege: ipmiPrivileges[r.Privilege], suite: ipmiSuites[r.CipherSuite],
@@ -459,12 +412,12 @@ func fetchIPMI(ctx context.Context, target string, c *model.Collector, overrides
 // ipmiScrape opens the session, makes each read and closes the session.
 // A completion code other than success is the read's error, among the
 // document's; a read that gets no answer fails the scrape.
-func ipmiScrape(ctx context.Context, address ipmiAddress, c *model.Collector, login ipmiLogin) (*ipmiDocument, error) {
+func ipmiScrape(ctx context.Context, address fetch.NetAddress, c *model.Collector, login ipmiLogin) (*ipmiDocument, error) {
 	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "udp", address.HostPort)
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
+			err = fmt.Errorf("connecting to %s: %w", address.HostPort, err)
 		}
 		return nil, err
 	}
@@ -474,13 +427,15 @@ func ipmiScrape(ctx context.Context, address ipmiAddress, c *model.Collector, lo
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
 	defer stop()
 
-	session, err := openIPMISession(ctx, conn, address.hostPort, login)
+	session, err := openIPMISession(ctx, conn, address.HostPort, login)
 	if err != nil {
 		return nil, err
 	}
 	defer session.close(ctx)
 	r := ipmiRequest(c)
-	doc := &ipmiDocument{Host: address.host, Port: address.port, Address: conn.RemoteAddr().String(), CipherSuite: login.suite.id, Privilege: r.Privilege, Errors: []string{}}
+	_, port, _ := net.SplitHostPort(address.HostPort)
+	doc := &ipmiDocument{Host: address.Host, Address: conn.RemoteAddr().String(), CipherSuite: login.suite.id, Privilege: r.Privilege, Errors: []string{}}
+	doc.Port, _ = strconv.Atoi(port)
 	// A session opens at user level; a higher one is asked for.
 	if login.privilege > ipmiPrivilegeUser {
 		answer, err := session.command(ctx, netFnApp, cmdSetSessionPrivilege, 0, []byte{login.privilege}, "Set Session Privilege Level")
@@ -491,8 +446,11 @@ func ipmiScrape(ctx context.Context, address ipmiAddress, c *model.Collector, lo
 			return nil, fmt.Errorf("%w; the user may not have request.privilege", session.failed("Set Session Privilege Level", answer, 0))
 		}
 	}
+	// A read the BMC answered otherwise than as asked is the document's
+	// error; one it did not answer, or the socket's failure, ends the scrape.
 	note := func(err error) error {
-		if errors.Is(err, errIPMINoAnswer) || ctx.Err() != nil {
+		var socket ipmiSocketError
+		if errors.Is(err, errIPMINoAnswer) || errors.As(err, &socket) || ctx.Err() != nil {
 			return err
 		}
 		doc.Errors = append(doc.Errors, err.Error())
@@ -504,7 +462,7 @@ func ipmiScrape(ctx context.Context, address ipmiAddress, c *model.Collector, lo
 	}{
 		{"", func() error { return session.device(ctx, doc) }},
 		{readChassis, func() error { return session.chassis(ctx, doc) }},
-		{readSensors, func() error { return session.sensors(ctx, doc, c.Name+"\x00"+address.hostPort) }},
+		{readSensors, func() error { return session.sensors(ctx, doc, c.Name+"\x00"+address.HostPort) }},
 		{readSEL, func() error { return session.sel(ctx, doc) }},
 		{readPower, func() error { return session.power(ctx, doc) }},
 	}

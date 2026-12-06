@@ -399,7 +399,7 @@ twelve more:
 - `nats` times a NATS server and reads its JetStream; see [NATS](NATS.md).
 - `kafka` reads a Kafka cluster's brokers, partitions and consumer groups' lag; see [Kafka](KAFKA.md).
 - `ipmi` reads a server's sensors, chassis, event log and power draw from its BMC over IPMI 2.0; see [IPMI](IPMI.md).
-- `mongodb` reads a MongoDB server's status, its replica set's and its databases' sizes; see [MongoDB](MONGODB.md).
+- `mongodb` reads a MongoDB server's status, its replica set's status, and its databases' and collections' sizes; see [MongoDB](MONGODB.md).
 
 An uptime check of HTTP and HTTPS sites, like the one blackbox_exporter's
 `http` prober performs, is an `http` collector; see

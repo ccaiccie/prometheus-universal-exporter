@@ -82,14 +82,21 @@ type BMC struct {
 	CancelReservation int
 	// Codes answer a command with a completion code, by netFn and cmd.
 	Codes map[[2]byte]byte
-	// Drop drops that many datagrams first, as a lossy network does.
-	Drop int
+	// Drop drops that many datagrams first, as a lossy network does, and
+	// LoseAnswers that many answers to the session's requests, which the
+	// BMC has then seen: as a BMC does, it drops a request whose session
+	// sequence number it has seen.
+	Drop, LoseAnswers int
+	// CloseAfter closes the BMC's socket once it has answered that command,
+	// by netFn and cmd, so that what is sent after it is refused.
+	CloseAfter *[2]byte
 
 	conn        net.PacketConn
 	asked       []Asked
 	sessions    map[uint32]*session
 	reservation uint16
 	sdrAnswers  int
+	closing     bool
 }
 
 type session struct {
@@ -102,6 +109,7 @@ type session struct {
 	sik, k1, k2      []byte
 	active           bool
 	sequence         uint32
+	seen             map[uint32]bool // the session sequence numbers received
 }
 
 // Start starts a BMC with one user, monitor, of password secret, closed
@@ -170,9 +178,14 @@ func (b *BMC) serve() {
 		} else {
 			answer = b.answer(append([]byte{}, buffer[:n]...))
 		}
+		closing := b.closing
 		b.mu.Unlock()
 		if answer != nil {
 			_, _ = b.conn.WriteTo(answer, from)
+		}
+		if closing {
+			_ = b.conn.Close()
+			return
 		}
 	}
 }
@@ -275,10 +288,20 @@ func (b *BMC) answer(d []byte) []byte {
 			return nil
 		}
 		message := plain[:len(plain)-1-pad]
-		if len(message) < 7 {
+		sequence := binary.LittleEndian.Uint32(d[10:])
+		if len(message) < 7 || s.seen[sequence] {
 			return nil
 		}
-		return datagram(s, 0x00, s.console, b.command(s, message))
+		if s.seen == nil {
+			s.seen = map[uint32]bool{}
+		}
+		s.seen[sequence] = true
+		answer := datagram(s, 0x00, s.console, b.command(s, message))
+		if b.LoseAnswers > 0 {
+			b.LoseAnswers--
+			return nil
+		}
+		return answer
 	}
 	return nil
 }
@@ -395,6 +418,7 @@ func (b *BMC) rakp3(p []byte) []byte {
 func (b *BMC) command(s *session, m []byte) []byte {
 	netFn, lun, rqSeq, cmd, data := m[1]>>2, m[1]&3, m[4]>>2, m[5], m[6:len(m)-1]
 	b.asked = append(b.asked, Asked{NetFn: netFn, Cmd: cmd, LUN: lun})
+	b.closing = b.CloseAfter != nil && *b.CloseAfter == [2]byte{netFn, cmd}
 	code, out := b.respond(s, netFn, cmd, data)
 	if forced, ok := b.Codes[[2]byte{netFn, cmd}]; ok {
 		code, out = forced, nil

@@ -104,8 +104,8 @@ db.getSiblingDB("admin").createUser({
 `clusterMonitor` lets it run `serverStatus`, `replSetGetStatus`,
 `listDatabases`, `dbStats` and `$collStats`. `collection_stats` also lists
 each database's collections, which needs `listCollections` on it: add
-`read` on the databases it reads, or `readAnyDatabase`. The user reads and
-changes nothing else.
+`read` on the databases it reads, or `readAnyDatabase`. None of these roles
+can change anything.
 
 A command the user may not run is one of the document's `errors`, and the
 rest is read ([Errors](#errors-and-self-metrics)).
@@ -288,9 +288,12 @@ a scrape is labelled `url="mongodb://db1.example.com:27017"` and
   cluster's `mongos` and shards, are targets of their own: no seed list,
   no server selection, no DNS seed list (`mongodb+srv://`).
 - **SCRAM only.** x.509, LDAP (PLAIN), Kerberos and AWS IAM logins are not
-  spoken.
-- **No compression.** The answers come uncompressed, as a driver's do
-  until it asks for compression.
+  spoken. The password is used as written, without the SASLprep
+  normalization that SCRAM-SHA-256 asks: a password of ASCII letters,
+  digits and punctuation, which SASLprep leaves as it is, logs in; one with
+  other characters may not.
+- **No compression.** Wire compression (snappy, zlib, zstd) is not asked
+  for, so the answers come uncompressed.
 - **MongoDB 3.6 and later,** which speak OP_MSG. Earlier servers, past
   their end of life since 2021, are not read.
 - **No top, index usage, profiler or current operations.**
@@ -348,18 +351,19 @@ outside Go's standard library, MUST be opt-in, built only under the tag
   `password_file`, MUST be refused at load. A probe MUST take `timeout` and
   `param_<name>` parameters, and a static target's request block `timeout`.
 - A target MUST be `host`, `host:port`, `[v6]:port`, `mongodb://host:port`
-  or `tls://host:port`, port 27017 when left out. A path, query, user,
-  other scheme, list of hosts, IPv6 address without brackets and a port
-  outside 1–65535 MUST be refused, a probe's with `400` before anything is
+  or `tls://host:port`, port 27017 when left out. A path, a query, a user,
+  another scheme, a list of hosts and a port outside 1–65535 MUST be
+  refused, a probe's with `400` before anything is
   sent and a static target's at load.
 - Every command MUST be an OP_MSG (opcode 2013) of flags 0 and one body
   section, the command's document with `$db`, the command's name its first
   element, and a request ID counted on from 1. An answer MUST be taken only
   when its length is 21 bytes to 48,000,000, its `responseTo` is the
-  request's ID and its opcode OP_MSG; a checksum MUST be passed over, and
-  the more-to-come flag, a section that does not fit the message, an
-  answer without a body section, and a document that is not BSON MUST fail
-  the scrape as not MongoDB's wire protocol.
+  request's ID and its opcode OP_MSG. A checksum MUST be passed over. A
+  checksum longer than what follows the flags, the more-to-come flag, a
+  section that does not fit the message, an answer without a body section
+  and a document that is not BSON MUST fail the scrape as not MongoDB's
+  wire protocol.
 - An answer whose `ok` is not 1 MUST be a command error of its `code`,
   `codeName` and `errmsg`. `ok`, `$clusterTime`, `operationTime`,
   `$gleStats`, `lastCommittedOpTime`, `$configServerState` and

@@ -88,8 +88,10 @@ var mongoPorts = map[string]int{"": 27017, "mongodb": 27017, "tls": 27017}
 var mongoMechanisms = []string{mechanismSHA256, mechanismSHA1}
 
 // mongoDatabaseName is a database's name as MongoDB takes one: no blank, no
-// /\."$ and at most 63 bytes.
-var mongoDatabaseName = regexp.MustCompile(`^[^/\\. "$\x00]{1,63}$`)
+// /\."$ and at most 63 bytes; the schema takes "" too, auth_source left out.
+const mongoDatabaseName = `[^/\\. "$\x00]{1,63}`
+
+var mongoDatabaseNameRE = regexp.MustCompile("^" + mongoDatabaseName + "$")
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
@@ -153,7 +155,7 @@ func (mongoRequester) Validate(c *model.Collector) error {
 	switch {
 	case (r.AuthSource != "" || r.AuthMechanism != "") && !login:
 		return fmt.Errorf("collector %q sets request.auth_source or auth_mechanism without request.username; they are of a login, so name its account", c.Name)
-	case r.AuthSource != "" && !mongoDatabaseName.MatchString(r.AuthSource):
+	case r.AuthSource != "" && !mongoDatabaseNameRE.MatchString(r.AuthSource):
 		return fmt.Errorf("collector %q request.auth_source %q is no database's name; one is 1 to 63 bytes with no blank and none of /\\.\"$", c.Name, r.AuthSource)
 	case r.AuthMechanism != "" && !slices.Contains(mongoMechanisms, r.AuthMechanism):
 		return fmt.Errorf("collector %q request.auth_mechanism is %q; want SCRAM-SHA-256 or SCRAM-SHA-1", c.Name, r.AuthMechanism)
@@ -181,7 +183,7 @@ func (mongoRequester) Validate(c *model.Collector) error {
 // collector's own keys.
 func mongoKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"auth_source":      {"pattern": `^(?:[^/\\. "$\x00]{1,63})?$`, "description": "mongodb, with username: the database the user is of, which the login is made on; admin when left out."},
+		"auth_source":      {"pattern": "^(?:" + mongoDatabaseName + ")?$", "description": "mongodb, with username: the database the user is of, which the login is made on; admin when left out."},
 		"auth_mechanism":   {"enum": fetch.SchemaOptionalEnum(mongoMechanisms), "description": "mongodb, with username: SCRAM-SHA-256, the default, or SCRAM-SHA-1, for a user made without SHA-256 credentials or a server before 4.0."},
 		"databases":        {"maxItems": mongoMaxPatterns, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 1000}, "description": "mongodb: regular expressions (RE2) a database's whole name matches to be read, dbStats and, with collection_stats, its collections; every database when left out."},
 		"collection_stats": {"description": "mongodb: also list each chosen database's collections and read their stats ($collStats): count, size, storage and indexes. false when left out. See docs/MONGODB.md#collections."},
