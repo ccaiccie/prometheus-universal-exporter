@@ -3131,6 +3131,12 @@
                 ],
                 "type": "string"
               },
+              "cipher_suite": {
+                "description": "ipmi: the cipher suite the session is opened with: 17, the default, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1, for a BMC without 17. See docs/IPMI.md#the-session.",
+                "maximum": 17,
+                "minimum": 3,
+                "type": "integer"
+              },
               "client_id": {
                 "description": "mqtt: the client identifier, at most 256 bytes. Left out, one made for each connection. A broker takes one connection of an identifier at a time, so two exporters with the same one cut each other off.",
                 "type": [
@@ -3788,6 +3794,14 @@
                 "type": [
                   "string",
                   "integer"
+                ]
+              },
+              "kg_file": {
+                "description": "ipmi: the file that holds the BMC key of a BMC set up with one (two-key login), read at each scrape, at most 20 bytes, written as they are or as 0x and hexadecimal digits. Left out, the password stands for it, as on a BMC without one.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
                 ]
               },
               "known_hosts_file": {
@@ -6345,7 +6359,7 @@
                 ]
               },
               "password_file": {
-                "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape.",
+                "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape. ipmi, required: the file of the BMC user's password, at most 20 bytes, read at every scrape and never sent: the RAKP login proves it.",
                 "not": {
                   "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                   "type": "string"
@@ -6422,6 +6436,16 @@
                   "number",
                   "boolean"
                 ]
+              },
+              "privilege": {
+                "description": "ipmi: the session's privilege level: user, the default, which every read needs at most, operator or administrator, for a BMC that asks more of its user.",
+                "enum": [
+                  "user",
+                  "operator",
+                  "administrator",
+                  ""
+                ],
+                "type": "string"
               },
               "proto_files": {
                 "description": "grpc with descriptors: proto: the .proto files that define the service, compiled when the configuration loads and again when one changes.",
@@ -6642,6 +6666,20 @@
                   "string",
                   "integer"
                 ]
+              },
+              "reads": {
+                "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power; all of them when left out. Get Device ID is always asked.",
+                "items": {
+                  "enum": [
+                    "sensors",
+                    "chassis",
+                    "sel",
+                    "power"
+                  ]
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
               },
               "record_type": {
                 "description": "dns: the record type asked for, in any case and with blanks around it or not: A, the default, AAAA, CNAME, MX, NS, TXT, SRV, SOA, CAA, DNSKEY, RRSIG, the name's DNSSEC signatures and when they expire, or PTR, whose target is an IP address. See docs/DNS.md.",
@@ -7809,7 +7847,7 @@
                 "type": "string"
               },
               "username": {
-                "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. Not blanks alone.",
+                "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. ipmi, required: the BMC's user the session is opened as, at most 16 bytes. Not blanks alone.",
                 "not": {
                   "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                   "type": "string"

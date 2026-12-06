@@ -172,9 +172,9 @@ var internalLayers = []string{"allocapi", "model", "kubeapi", "expr", "fetch", "
 // sqltest, the sql request type's stand-in database, and kubetest, the
 // stand-in Kubernetes API server of the kubernetes request type and of
 // internal/kubeapi, redistest, the redis request type's stand-in server,
-// ldaptest, the ldap request type's, and kafkatest, the kafka request
-// type's stand-in cluster.
-var testOnly = map[string]bool{"testutil": true, "grpctest": true, "sshtest": true, "sqltest": true, "kubetest": true, "redistest": true, "ldaptest": true, "kafkatest": true}
+// ldaptest, the ldap request type's, kafkatest, the kafka request type's
+// stand-in cluster, and ipmitest, the ipmi request type's stand-in BMC.
+var testOnly = map[string]bool{"testutil": true, "grpctest": true, "sshtest": true, "sqltest": true, "kubetest": true, "redistest": true, "ldaptest": true, "kafkatest": true, "ipmitest": true}
 
 // testOnlyWithin are the packages within another that only tests import:
 // fetchtest, what the tests of the request types that are packages of their

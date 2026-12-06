@@ -47,6 +47,7 @@ var readmeSourceNames = map[string]string{
 	"amqp":       "AMQP queues",
 	"nats":       "NATS with JetStream",
 	"kafka":      "Kafka consumer lag",
+	"ipmi":       "Server hardware sensors (IPMI)",
 }
 
 // readmeOpening returns the README's opening: what stands between the badges

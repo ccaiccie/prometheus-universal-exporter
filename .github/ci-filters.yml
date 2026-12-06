@@ -88,6 +88,7 @@ exporter:
   - 'internal/grpctest/**'
   - 'internal/kubeapi/**'
   - 'internal/kafkatest/**'
+  - 'internal/ipmitest/**'
   - 'internal/kubetest/**'
   - 'internal/ldaptest/**'
   - 'internal/model/**'

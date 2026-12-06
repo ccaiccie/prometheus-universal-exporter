@@ -1,0 +1,118 @@
+# A server's BMC read with the ipmi request type (docs/IPMI.md), written as
+# ipmi_exporter (github.com/prometheus-community/ipmi_exporter) writes its
+# series from IPMI over the LAN: the same names and labels, so its
+# dashboards and alerts read these as they read its own. The type is
+# opt-in; make run builds it in:
+#
+#   make run EXAMPLE=ipmi
+#
+# A probe's target is the BMC, host:port, port 623 when left out:
+#
+#   curl 'http://localhost:8080/probe?collector=ipmi&target=bmc.example.com'
+#
+# The user needs no more than the User privilege level, which every read
+# asks at most. The id label is the sensor's number, where ipmi_exporter's
+# is its record's ID.
+collectors:
+  - name: ipmi
+    request:
+      type: ipmi
+      username: monitor
+      password_file: /etc/exporter/ipmi-password
+    transform:
+      type: jq
+    metrics:
+      - name: ipmi_temperature_celsius
+        description: Temperature reading in degree Celsius.
+        items: '.sensors[] | select(.type == "temperature" and .value != null)'
+        expression: .value
+        labels: &sensor
+          - name: id
+            expression: .number | tostring
+          - name: name
+            expression: .name
+      - name: ipmi_temperature_state
+        description: Reported state of a temperature sensor (0=nominal, 1=warning, 2=critical).
+        items: '.sensors[] | select(.type == "temperature" and .state != null)'
+        expression: .state
+        value_map: &state {nominal: 0, warning: 1, critical: 2}
+        labels: *sensor
+
+      - name: ipmi_fan_speed_rpm
+        description: Fan speed in rotations per minute.
+        items: '.sensors[] | select(.type == "fan" and .value != null)'
+        expression: .value
+        labels: *sensor
+      - name: ipmi_fan_speed_state
+        description: Reported state of a fan speed sensor (0=nominal, 1=warning, 2=critical).
+        items: '.sensors[] | select(.type == "fan" and .state != null)'
+        expression: .state
+        value_map: *state
+        labels: *sensor
+
+      - name: ipmi_voltage_volts
+        description: Voltage reading in Volts.
+        items: '.sensors[] | select(.type == "voltage" and .value != null)'
+        expression: .value
+        labels: *sensor
+      - name: ipmi_voltage_state
+        description: Reported state of a voltage sensor (0=nominal, 1=warning, 2=critical).
+        items: '.sensors[] | select(.type == "voltage" and .state != null)'
+        expression: .state
+        value_map: *state
+        labels: *sensor
+
+      - name: ipmi_current_amperes
+        description: Current reading in Amperes.
+        items: '.sensors[] | select(.type == "current" and .value != null)'
+        expression: .value
+        labels: *sensor
+
+      # The threshold sensors of every other type, by their unit.
+      - name: ipmi_sensor_value
+        description: Generic data read from an IPMI sensor of unknown type, relying on labels for context.
+        items: '.sensors[] | select((.type | IN("temperature", "fan", "voltage", "current") | not) and .value != null)'
+        expression: .value
+        labels: &generic
+          - name: id
+            expression: .number | tostring
+          - name: name
+            expression: .name
+          - name: type
+            expression: .type
+      - name: ipmi_sensor_state
+        description: Indicates the severity of the state reported by an IPMI sensor (0=nominal, 1=warning, 2=critical).
+        items: '.sensors[] | select((.type | IN("temperature", "fan", "voltage", "current") | not) and .state != null)'
+        expression: .state
+        value_map: *state
+        labels: *generic
+
+      - name: ipmi_dcmi_power_consumption_watts
+        description: Current power consumption in Watts.
+        expression: .power.current_watts
+
+      - name: ipmi_chassis_power_state
+        description: Current power state (1=on, 0=off).
+        expression: .chassis.power_on
+      - name: ipmi_chassis_drive_fault_state
+        description: Current drive fault state (1=false, 0=true).
+        expression: .chassis.drive_fault | not
+      - name: ipmi_chassis_cooling_fault_state
+        description: Current cooling fault state (1=false, 0=true).
+        expression: .chassis.cooling_fault | not
+
+      - name: ipmi_bmc_info
+        description: Constant metric with value '1' providing details about the BMC.
+        expression: 1
+        labels:
+          - name: firmware_revision
+            expression: .device.firmware_revision
+          - name: manufacturer_id
+            expression: .device.manufacturer_id | tostring
+
+      - name: ipmi_sel_logs_count
+        description: Current number of log entries in the SEL.
+        expression: .sel.entries
+      - name: ipmi_sel_free_space_bytes
+        description: Current free space remaining for new SEL entries.
+        expression: .sel.free_bytes

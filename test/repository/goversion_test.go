@@ -682,6 +682,7 @@ func TestTheVulnerabilityCheckScansWhatShips(t *testing.T) {
 	// What only tests use, each with why it is no part of what ships.
 	leftOut := map[string]string{
 		module + "/internal/grpctest":           "the stand-in gRPC server of the grpc tests",
+		module + "/internal/ipmitest":           "the stand-in BMC of the ipmi tests",
 		module + "/internal/kafkatest":          "the stand-in Kafka cluster of the kafka tests",
 		module + "/internal/kubetest":           "the stand-in Kubernetes API server of the kubernetes and kubeapi tests",
 		module + "/internal/ldaptest":           "the stand-in LDAP server of the ldap tests",

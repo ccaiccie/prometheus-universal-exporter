@@ -245,6 +245,7 @@ var chartSourceNames = map[string]struct{ readme, description string }{
 	"amqp":       {"the queues of an AMQP broker", ""},
 	"nats":       {"a NATS server and its JetStream", ""},
 	"kafka":      {"a Kafka cluster and its consumer groups' lag", ""},
+	"ipmi":       {"the sensors of a server's BMC", ""},
 }
 
 func TestTheChartDescribesEverySource(t *testing.T) {
