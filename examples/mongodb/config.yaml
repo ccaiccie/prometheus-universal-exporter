@@ -1,0 +1,121 @@
+# A MongoDB server read with the mongodb request type (docs/MONGODB.md),
+# its series named as mongodb_exporter (github.com/percona/mongodb_exporter)
+# names them, with the labels that tell them apart. The type is opt-in;
+# make run builds it in:
+#
+#   make run EXAMPLE=mongodb
+#
+# A probe's target is one server, host:port, port 27017 when left out, or
+# tls://host:port; each member of a replica set is a target of its own:
+#
+#   curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
+#
+# The user needs the clusterMonitor role on admin, and read on local for the
+# replica set's oplog, as mongodb_exporter's does.
+collectors:
+  - name: mongodb
+    request:
+      type: mongodb
+      username: monitor
+      password_file: /etc/exporter/mongodb-password
+      # collection_stats: true writes the mongodb_collstats_ series below.
+    transform:
+      type: jq
+    metrics:
+      - name: mongodb_version_info
+        description: The server's version.
+        expression: 1
+        labels:
+          - name: mongodb
+            expression: .version
+      - name: mongodb_ss_uptime
+        description: serverStatus.uptime, seconds since the server started.
+        expression: .server_status.uptime
+      - name: mongodb_ss_connections
+        description: serverStatus.connections, by kind.
+        items: '.server_status.connections // {} | to_entries[] | select(.value | type == "number")'
+        expression: .value
+        labels:
+          - name: conn_type
+            expression: .key
+      - name: mongodb_ss_opcounters
+        description: serverStatus.opcounters, operations since the server started, by kind.
+        items: '.server_status.opcounters // {} | to_entries[] | select(.value | type == "number")'
+        expression: .value
+        labels:
+          - name: legacy_op_type
+            expression: .key
+      - name: mongodb_ss_mem_resident
+        description: serverStatus.mem.resident, the server's resident memory in MiB.
+        expression: .server_status.mem.resident
+
+      - name: mongodb_rs_myState
+        description: replSetGetStatus.myState, the server's state in its replica set (1 primary, 2 secondary).
+        expression: .repl_set_status.myState
+      - name: mongodb_rs_members_health
+        description: replSetGetStatus.members[].health, 1 for a member the server reaches.
+        items: '.repl_set_status.members[]?'
+        expression: .health
+        labels: &member
+          - name: member_idx
+            expression: .name
+          - name: member_state
+            expression: .stateStr
+      - name: mongodb_rs_members_optimeDate
+        description: replSetGetStatus.members[].optimeDate, the Unix time of the member's last applied operation.
+        items: '.repl_set_status.members[]? | select(.optimeDate != null)'
+        expression: .optimeDate
+        labels: *member
+
+      - name: mongodb_dbstats_dataSize
+        description: dbStats.dataSize, the bytes of the database's documents.
+        items: '.databases[] | select(.stats != null)'
+        expression: .stats.dataSize
+        labels: &database
+          - name: database
+            expression: .name
+      - name: mongodb_dbstats_storageSize
+        description: dbStats.storageSize, the bytes allocated to the database's collections.
+        items: '.databases[] | select(.stats != null)'
+        expression: .stats.storageSize
+        labels: *database
+      - name: mongodb_dbstats_indexSize
+        description: dbStats.indexSize, the bytes of the database's indexes.
+        items: '.databases[] | select(.stats != null)'
+        expression: .stats.indexSize
+        labels: *database
+      - name: mongodb_dbstats_collections
+        description: dbStats.collections, the database's collections.
+        items: '.databases[] | select(.stats != null)'
+        expression: .stats.collections
+        labels: *database
+      - name: mongodb_dbstats_objects
+        description: dbStats.objects, the database's documents.
+        items: '.databases[] | select(.stats != null)'
+        expression: .stats.objects
+        labels: *database
+
+      - name: mongodb_collstats_storageStats_count
+        description: $collStats storageStats.count, the collection's documents.
+        items: '.collections[]?'
+        expression: .count
+        labels: &collection
+          - name: database
+            expression: .database
+          - name: collection
+            expression: .name
+      - name: mongodb_collstats_storageStats_size
+        description: $collStats storageStats.size, the bytes of the collection's documents.
+        items: '.collections[]?'
+        expression: .size
+        labels: *collection
+      - name: mongodb_collstats_storageStats_storageSize
+        description: $collStats storageStats.storageSize, the bytes allocated to the collection.
+        items: '.collections[]?'
+        expression: .storage_size
+        labels: *collection
+      - name: mongodb_collstats_storageStats_totalIndexSize
+        description: $collStats storageStats.totalIndexSize, the bytes of the collection's indexes.
+        items: '.collections[]?'
+        expression: .total_index_size
+        labels: *collection

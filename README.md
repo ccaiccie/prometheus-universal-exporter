@@ -22,7 +22,7 @@ code, no rebuild and no redeploy.
 | --- | --- | --- |
 | **Web and APIs** | HTTP APIs answering JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf or Prometheus exposition; gRPC services; Graphite servers; Kubernetes objects of any kind | WebSocket endpoints |
 | **Files** | Local files, such as the `.prom` files of batch jobs; files on another host over SSH; objects in Amazon S3 or an S3-compatible store | Files on an FTP server |
-| **Data stores** | SQL databases such as MySQL, PostgreSQL and SQL Server; Redis and Valkey; LDAP directories such as OpenLDAP and Active Directory | |
+| **Data stores** | SQL databases such as MySQL, PostgreSQL and SQL Server; Redis and Valkey; LDAP directories such as OpenLDAP and Active Directory | MongoDB |
 | **Network checks** | Services that answer a line over TCP or UDP, such as memcached, ZooKeeper and HAProxy; open ports; ping (ICMP); DNS records; TLS certificates and their expiry; NTP clocks; SNMP agents (v1, v2c, v3) | Mail servers (SMTP), mailboxes (IMAP, POP3), RADIUS logins, domain registrations (WHOIS), SIP servers |
 | **Hosts** | Commands run on another host over SSH | Server hardware sensors (IPMI) |
 | **Messaging and devices** | | MQTT topics, AMQP queues, NATS with JetStream, Kafka consumer lag, Modbus TCP devices |
@@ -160,7 +160,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Commands over SSH](docs/SSHEXEC.md) — the `sshexec` request type: one fixed command, such as `df`, run on another host, with its output passed to any transform.
 - [Objects in S3](docs/S3FILE.md) — the `s3file` request type: objects in Amazon S3, MinIO, Ceph, R2 or GCS read as files, one object or every match under a prefix.
 - [Databases over SQL](docs/SQL.md) — the `sql` request type: read-only statements on PostgreSQL, MySQL, SQL Server and, in builds that ask for them, Oracle, ClickHouse, Snowflake or Vertica.
-- [Redis and Valkey](docs/REDIS.md) — the `redis` request type: a server's INFO and the replies of read-only commands, over plaintext or TLS, directly or through Sentinel.
+- [Redis and Valkey](docs/REDIS.md) and [MongoDB](docs/MONGODB.md) — the `redis` request type: a server's INFO and the replies of read-only commands, over plaintext or TLS, directly or through Sentinel; and the `mongodb` one, in a build that asks for it: a server's serverStatus, its replica set's status, each database's dbStats and each collection's storage stats, as mongodb_exporter reports them.
 - [Text protocols over TCP](docs/TCP.md) — the `tcp` request type: a line, a conversation or binary bytes sent over TCP, TLS, a Unix socket or UDP, with the answer passed to any transform; or a check of whether ports accept a connection.
 - [LDAP directories](docs/LDAP.md) — the `ldap` request type: searches of a directory such as OpenLDAP or Active Directory, returning entries or their count, over plaintext, StartTLS or LDAPS.
 - [DNS](docs/DNS.md) — the `dns` request type: the records of a name with their TTLs and the response code, from the system's resolvers or a named server, over UDP, TCP or TLS.

@@ -48,6 +48,7 @@ var readmeSourceNames = map[string]string{
 	"nats":       "NATS with JetStream",
 	"kafka":      "Kafka consumer lag",
 	"ipmi":       "Server hardware sensors (IPMI)",
+	"mongodb":    "MongoDB",
 }
 
 // readmeOpening returns the README's opening: what stands between the badges

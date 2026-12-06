@@ -146,6 +146,7 @@ func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 		{"docs/NATS.md", "internal/fetch/nats/nats.go"},
 		{"docs/KAFKA.md", "internal/fetch/kafka/kafka.go"},
 		{"docs/IPMI.md", "internal/fetch/ipmi/ipmi.go"},
+		{"docs/MONGODB.md", "internal/fetch/mongodb/mongodb.go"},
 	} {
 		text := read(t, page.doc)
 		_, section, ok := strings.Cut(text, "\n## Static targets\n")
