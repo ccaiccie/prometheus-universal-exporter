@@ -398,6 +398,8 @@ twelve more:
 - `amqp` asks an AMQP broker how deep its queues are; see [AMQP](AMQP.md).
 - `nats` times a NATS server and reads its JetStream; see [NATS](NATS.md).
 - `kafka` reads a Kafka cluster's brokers, partitions and consumer groups' lag; see [Kafka](KAFKA.md).
+- `ipmi` reads a server's sensors, chassis, event log and power draw from its BMC over IPMI 2.0; see [IPMI](IPMI.md).
+- `mongodb` reads a MongoDB server's status, its replica set's status, and its databases' and collections' sizes; see [MongoDB](MONGODB.md).
 
 An uptime check of HTTP and HTTPS sites, like the one blackbox_exporter's
 `http` prober performs, is an `http` collector; see
@@ -703,6 +705,25 @@ choose what it reports. `log_dirs` adds the disk the brokers, the topics and
 the partitions take, and `topic_configs` the topics' settings it names. `tls` is for a target written `tls://`, and
 `max_response_bytes`, `allowed_targets` and `denied_targets` apply too. The
 decoder is `json`. Its table is in [Kafka](KAFKA.md#a-collector).
+
+For `ipmi`, an opt-in type, `username` and `password_file` are required:
+the BMC's user the session is opened as, over IPMI 2.0 on the LAN. The
+exporter reads the server's sensors, its chassis status, its event log's
+fill and DCMI's power reading; `reads` narrows that list. `cipher_suite`
+chooses 17, the default, or 3, `privilege` the session's level, `user` by
+default, and `kg_file` the BMC key of a BMC that has one. `allowed_targets`
+and `denied_targets` apply too. The decoder is `json`. Its table is in
+[IPMI](IPMI.md#a-collector).
+
+For `mongodb`, an opt-in type, the probe's target is one MongoDB server.
+With `username` and `password_file` the exporter logs in with
+`auth_mechanism`, SCRAM-SHA-256 by default, on `auth_source`, `admin` by
+default. It reads the server's hello, serverStatus and replica set status
+and each database's dbStats; `databases` narrows the databases, and
+`collection_stats` adds each collection's storage stats. `tls` is for a
+target written `tls://`, and `max_response_bytes`, `allowed_targets` and
+`denied_targets` apply too. The decoder is `json`. Its table is in
+[MongoDB](MONGODB.md#a-collector).
 <!-- /request-types -->
 
 When a request block sets several keys that it may not set (a key of
@@ -825,6 +846,13 @@ requires a `target`, the NATS server, `host`, `host:port` or `tls://host`.
 `kafka`, an opt-in type, accepts `timeout` and `param_<name>`, and
 requires a `target`, a broker of the cluster, `host`, `host:port` or
 `tls://host:port`.
+
+`ipmi`, an opt-in type, accepts `timeout` and `param_<name>`, and
+requires a `target`, the BMC, `host` or `host:port`.
+
+`mongodb`, an opt-in type, accepts `timeout` and `param_<name>`, and
+requires a `target`, the MongoDB server, `host`, `host:port` or
+`tls://host:port`.
 <!-- /request-types -->
 
 `target`, `collector` and each of these parameters may be given once.
@@ -931,8 +959,8 @@ new-request-type OPT_IN=1` ([Adding a request type](DEVELOPMENT.md#adding-a-requ
 for a type that few deployments want in the binary. The opt-in types are
 [`smtp`](SMTP.md), [`modbus`](MODBUS.md), [`mqtt`](MQTT.md),
 [`websocket`](WEBSOCKET.md), [`ftp`](FTP.md), [`imap`](IMAP.md),
-[`pop3`](POP3.md), [`radius`](RADIUS.md), [`whois`](WHOIS.md), [`sip`](SIP.md), [`amqp`](AMQP.md), [`nats`](NATS.md) and [`kafka`](KAFKA.md), each written with the standard library alone: about
-0.1 MB of a stripped binary each, `kafka` about 0.3 MB, and about 1 MB for the thirteen. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
+[`pop3`](POP3.md), [`radius`](RADIUS.md), [`whois`](WHOIS.md), [`sip`](SIP.md), [`amqp`](AMQP.md), [`nats`](NATS.md), [`kafka`](KAFKA.md), [`ipmi`](IPMI.md) and [`mongodb`](MONGODB.md), each written with the standard library alone: about
+0.1 MB of a stripped binary each, `kafka` about 0.3 MB, and about 1.4 MB for the fifteen. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
 Dockerfile's build argument, adds such types, comma-separated, to the types
 a build carries, whatever `REQUEST_TYPES` says. The tag alone,
 `request_type_<name>`, adds one to a default build. A build without an

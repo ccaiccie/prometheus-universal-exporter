@@ -36,7 +36,7 @@ var testSeams = map[string]string{
 
 // testSupportPackages are the packages that exist for tests: everything they
 // declare is for tests.
-var testSupportPackages = []string{"internal/testutil", "internal/fetch/fetchtest", "internal/kafkatest", "internal/ldaptest", "internal/kubetest", "internal/grpctest", "internal/redistest", "internal/sqltest", "internal/sshtest", "test", "tools", "third_party"}
+var testSupportPackages = []string{"internal/testutil", "internal/fetch/fetchtest", "internal/kafkatest", "internal/ipmitest", "internal/mongotest", "internal/ldaptest", "internal/kubetest", "internal/grpctest", "internal/redistest", "internal/sqltest", "internal/sshtest", "test", "tools", "third_party"}
 
 // No function of the code is called by tests alone, but for the seams the
 // tests of other packages need (testSeams): a function a package's own

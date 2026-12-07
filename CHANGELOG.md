@@ -26,6 +26,21 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- An opt-in `ipmi` request type reads a server's BMC over IPMI 2.0 on the
+  LAN (RMCP+, cipher suites 17 and 3): every sensor with its value, unit
+  and state, the chassis's power and faults, the BMC's firmware, the event
+  log's fill and DCMI's power draw, what ipmi_exporter reports, with
+  nothing to install and only the standard library. The sensors' records
+  are kept while the BMC's repository is unchanged, so a scrape asks for
+  the readings alone ([IPMI](docs/IPMI.md)), and
+  [examples/ipmi](examples/ipmi/config.yaml) writes ipmi_exporter's series.
+- An opt-in `mongodb` request type reads a MongoDB server over its own wire
+  protocol, with a SCRAM-SHA-256 or SCRAM-SHA-1 login: its hello,
+  serverStatus and replica set status, each database's dbStats and, with
+  `collection_stats`, each collection's storage stats, what
+  mongodb_exporter reports, with only the standard library and no driver
+  ([MongoDB](docs/MONGODB.md)); [examples/mongodb](examples/mongodb/config.yaml)
+  writes mongodb_exporter's series.
 - `tlscert`: the document says the group the key exchange used,
   `key_exchange`, such as `X25519MLKEM768`, and whether it is a
   post-quantum hybrid of ML-KEM, `key_exchange_post_quantum`, so a series

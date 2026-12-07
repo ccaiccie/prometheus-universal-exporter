@@ -46,6 +46,8 @@ var unusedRefusals = map[string]string{
 	RequestTypeAMQP:       `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeNATS:       `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeKafka:      `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
+	RequestTypeIPMI:       `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
+	RequestTypeMongoDB:    `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 }
 
 // ownPlaceholders are, by request type, keys of the type's own with a

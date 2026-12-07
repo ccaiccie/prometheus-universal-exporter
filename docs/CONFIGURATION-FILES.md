@@ -644,6 +644,8 @@ changes nothing there.
 - [AMQP.md](AMQP.md) — the opt-in `amqp` request type.
 - [NATS.md](NATS.md) — the opt-in `nats` request type.
 - [KAFKA.md](KAFKA.md) — the opt-in `kafka` request type.
+- [IPMI.md](IPMI.md) — the opt-in `ipmi` request type.
+- [MONGODB.md](MONGODB.md) — the opt-in `mongodb` request type.
 - [AUTHENTICATION.md](AUTHENTICATION.md) — credentials for the target, logging in to it, and credentials for the exporter itself.
 - [ENDPOINTS.md](ENDPOINTS.md) — what each endpoint takes and answers.
 - [FLAGS.md](FLAGS.md) — every command-line flag.
