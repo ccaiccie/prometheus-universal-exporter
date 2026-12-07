@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -423,15 +424,31 @@ func ipmiScrape(ctx context.Context, address fetch.NetAddress, c *model.Collecto
 	}
 	defer func() { _ = conn.Close() }()
 	// A scrape cancelled before its deadline, as when every probe waiting
-	// for it went away, ends the read too.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	// for it went away, ends the read too; but not once the session is
+	// being closed, which a scrape that ended at its deadline or was
+	// cancelled does too: the hook runs on a goroutine of its own, which can
+	// come after Close Session set the socket's deadline anew.
+	var hook sync.Mutex
+	closing := false
+	stop := context.AfterFunc(ctx, func() {
+		hook.Lock()
+		defer hook.Unlock()
+		if !closing {
+			_ = conn.SetDeadline(time.Unix(1, 0))
+		}
+	})
 	defer stop()
 
 	session, err := openIPMISession(ctx, conn, address.HostPort, login)
 	if err != nil {
 		return nil, err
 	}
-	defer session.close(ctx)
+	defer func() {
+		hook.Lock()
+		closing = true
+		hook.Unlock()
+		session.close(ctx)
+	}()
 	r := ipmiRequest(c)
 	_, port, _ := net.SplitHostPort(address.HostPort)
 	doc := &ipmiDocument{Host: address.Host, Address: conn.RemoteAddr().String(), CipherSuite: login.suite.id, Privilege: r.Privilege, Errors: []string{}}

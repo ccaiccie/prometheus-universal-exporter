@@ -295,17 +295,22 @@ func (s *ipmiSession) exchange(ctx context.Context, send func() []byte, what str
 	deadline, _ := ctx.Deadline()
 	buffer := make([]byte, ipmiMaxDatagram)
 	for attempt := 1; ; attempt++ {
-		if _, err := s.conn.Write(send()); err != nil {
-			return nil, ipmiSocketError{fmt.Errorf("sending %s to %s: %w", what, s.address, err)}
-		}
 		until := deadline
 		if next := time.Now().Add(s.resend); attempt < s.sends && next.Before(deadline) {
 			until = next
 		}
+		// The deadline is the socket's whole, so that a write after a
+		// cancelled scrape's, as Close Session's, is not refused.
 		if ctx.Err() == nil {
-			if err := s.conn.SetReadDeadline(until); err != nil {
+			if err := s.conn.SetDeadline(until); err != nil {
 				return nil, err
 			}
+		}
+		if _, err := s.conn.Write(send()); err != nil {
+			if ctx.Err() != nil {
+				return nil, s.readFailure(ctx, what, err, attempt-1)
+			}
+			return nil, ipmiSocketError{fmt.Errorf("sending %s to %s: %w", what, s.address, err)}
 		}
 		for {
 			n, err := s.conn.Read(buffer)

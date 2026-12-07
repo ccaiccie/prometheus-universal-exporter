@@ -326,7 +326,7 @@ func TestTheReadsOfAnIPMIScrape(t *testing.T) {
 // goes on; so is a request whose answer was lost, under the next session
 // sequence number, since the BMC drops one it has seen. A BMC that answers
 // nothing fails the scrape at its deadline, saying what was not answered
-// and how many times it was sent.
+// and how many times it was sent, and the session is closed even then.
 func TestAnUnansweredIPMIRequestIsSentAgain(t *testing.T) {
 	bmc := serverBMC(t)
 	bmc.Edit(func(b *ipmitest.BMC) { b.Drop = 1 })
@@ -344,6 +344,38 @@ func TestAnUnansweredIPMIRequestIsSentAgain(t *testing.T) {
 	closing.Edit(func(b *ipmitest.BMC) { b.CloseAfter = &[2]byte{ipmitest.NetFnApp, ipmitest.CmdGetDeviceID} })
 	if doc, err := ipmiDoc(t, ipmiCollector(t, "secret", nil), closing.Addr, 0); err == nil || !strings.Contains(err.Error(), "reading the answer to Get Chassis Status from "+closing.Addr+": ") {
 		t.Errorf("a closed port: %+v, %v", doc, err)
+	}
+	// A scrape that ends at its deadline still closes its session, which
+	// the BMC would otherwise keep until it timed out.
+	hanging := serverBMC(t)
+	hanging.Edit(func(b *ipmitest.BMC) {
+		b.Ignore = map[[2]byte]bool{{ipmitest.NetFnChassis, ipmitest.CmdGetChassisStatus}: true}
+	})
+	if _, err := ipmiDoc(t, chassis, hanging.Addr, 1500*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a command never answered: %v", err)
+	}
+	if n := hanging.Sessions(); n != 0 {
+		t.Errorf("%d sessions left open after the deadline", n)
+	}
+	// So does one cancelled while it waits, as when every probe waiting for
+	// it went away.
+	cancelled := serverBMC(t)
+	cancelled.Edit(func(b *ipmitest.BMC) { b.Ignore = hanging.Ignore })
+	ctx, cancel := context.WithCancel(context.Background())
+	failed := make(chan error, 1)
+	go func() {
+		_, err := fetch.FetchCollector(ctx, cancelled.Addr, chassis, fetch.RequestOverrides{}, nil)
+		failed <- err
+	}()
+	for !slices.Contains(cancelled.Asked(), ipmitest.Asked{NetFn: ipmitest.NetFnChassis, Cmd: ipmitest.CmdGetChassisStatus}) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-failed; !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled scrape: %v", err)
+	}
+	if n := cancelled.Sessions(); n != 0 {
+		t.Errorf("%d sessions left open after the scrape was cancelled", n)
 	}
 	bmc.Edit(func(b *ipmitest.BMC) { b.Drop = 1000 })
 	_, err := ipmiDoc(t, ipmiCollector(t, "secret", nil), bmc.Addr, 1500*time.Millisecond)
