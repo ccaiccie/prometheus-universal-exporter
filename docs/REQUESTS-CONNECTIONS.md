@@ -271,7 +271,7 @@ request:
     - "::1"
 ```
 
-Every `http`, `graphite`, `grpc`, `sshfile`, `sql`, `tlscert`, `ntp`, `icmp`, `redis`, `tcp`, `ldap`, `sshexec`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi` and `mongodb` collector, and a
+Every `http`, `graphite`, `grpc`, `sshfile`, `sql`, `tlscert`, `ntp`, `icmp`, `redis`, `tcp`, `ldap`, `sshexec`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx` collector, and a
 `dns` collector [asking for PTR records](DNS.md#target-lists) of an address,
 refuses the cloud metadata service even with neither list set. That is
 `169.254.169.254`, where AWS, GCP, Azure and most others answer, and AWS's
@@ -572,7 +572,7 @@ if it came from the target.
 
 ### A collector's own proxy
 
-An `http` or `graphite` collector can name the proxy that its requests go
+An `http`, `graphite` or `jmx` collector can name the proxy that its requests go
 through, instead of the environment's. For example, a partner API may be
 reached through a proxy in its own network while everything else goes direct
 or through the usual proxy. A collector can also go direct although the
@@ -632,7 +632,7 @@ collectors:
 - **No [`ip_family`](#address-families)** beside a `proxy_url` other than
   `direct`: the proxy chooses the family over which it connects to the
   target.
-- **`--dry-run`** lists, for each `http` and `graphite` collector, the proxy
+- **`--dry-run`** lists, for each `http`, `graphite` and `jmx` collector, the proxy
   in force under `request_policies` as `proxy`: its `proxy_url` (its own or
   from its file's `defaults`), `direct`, or `environment` when it names none
   and follows `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. It shows the files
@@ -642,7 +642,7 @@ collectors:
   does a static target: a target behind another proxy needs its own
   collector. A file's
   [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file) may
-  give its `http` and `graphite` collectors their proxy and the files of its
+  give its `http`, `graphite` and `jmx` collectors their proxy and the files of its
   credentials.
   - The credentials of a `defaults` block that names the proxy are for that
     proxy only. A collector that writes its own `proxy_url` (another proxy,

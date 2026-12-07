@@ -987,7 +987,7 @@ or a static target's own, made, and those of them that failed (§ 42.6a). The
 counts MUST start at 0 at the exporter's shutdown and be forgotten with a
 collector a reload removes. `http_exporter_rate_limit_waits_total` and
 `http_exporter_rate_limit_refused_total`, counters, MUST exist only for
-`http` and `graphite` collectors, `0` for one without `request.rate_limit`,
+`http`, `graphite` and `jmx` collectors, `0` for one without `request.rate_limit`,
 per collector and with no per-request series, never labelled by target or
 origin: the requests the collector's rate limit, or a static target's own,
 made wait for their turn, and those it refused for a turn past their

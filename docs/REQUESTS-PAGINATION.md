@@ -444,7 +444,7 @@ request:
     burst: 1                 # requests sent at once after a pause; 1 when left out
 ```
 
-`request.rate_limit` belongs to `http` and `graphite` collectors. A
+`request.rate_limit` belongs to `http`, `graphite` and `jmx` collectors. A
 collector of any other type that sets it is refused when the configuration
 loads, like any key that its type does not take. `requests_per_second` is
 required and is a number greater than 0. `burst`, when set, is at least 1.
@@ -517,7 +517,7 @@ rate_limits:
       burst: 10
 ```
 
-Every `http` and `graphite` request to one of an entry's hosts takes a turn
+Every `http`, `graphite` and `jmx` request to one of an entry's hosts takes a turn
 from the entry's bucket, whichever collector, probe or static target sends
 it. There is one bucket for the entry, whichever of its hosts a request goes
 to. Requests are counted as for `request.rate_limit`: each attempt of a
@@ -599,7 +599,7 @@ on one replica, and a [probe job](ALLOCATOR.md#probe-targets) with
 A probe that Prometheus sends to another replica, which any replica answers,
 takes its turn there.
 
-Only `http` and `graphite` requests are limited, as with
+Only `http`, `graphite` and `jmx` requests are limited, as with
 `request.rate_limit`. The requests of a `grpc`, `sql`, `redis` or other
 collector take no turn, whatever host they go to. No probe parameter sets or
 changes an entry.
@@ -667,7 +667,7 @@ Other request types take the same block:
   after StartTLS with `start_tls`.
 
 A [static target](STATIC-TARGETS.md#credentials-and-tls-of-a-target) of an
-`http` or `graphite` collector may name its own `tls` block, which replaces
+`http`, `graphite` or `jmx` collector may name its own `tls` block, which replaces
 the collector's block as a whole for every request of that target: its
 pages, its redirects and its login. `tls: {}` there verifies with the system
 roots only. The URL's scheme, not the block, decides whether TLS is used. No

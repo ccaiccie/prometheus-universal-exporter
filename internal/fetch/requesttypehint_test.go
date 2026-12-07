@@ -32,7 +32,7 @@ func TestEveryBuiltRequestTypeSaysWhatItsTargetAndItsAnswerAre(t *testing.T) {
 			t.Errorf("%s says no target: %+v", name, prompt)
 		}
 		urls := strings.Contains(prompt.Hint, "http://") || strings.Contains(prompt.Hint, "https://")
-		if urls != (name == RequestTypeHTTP || name == RequestTypeGraphite) {
+		if urls != (name == RequestTypeHTTP || name == RequestTypeGraphite || name == RequestTypeJMX) {
 			t.Errorf("%s hints the target %q", name, prompt.Hint)
 		}
 	}

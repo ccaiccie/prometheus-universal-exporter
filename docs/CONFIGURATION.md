@@ -400,6 +400,7 @@ twelve more:
 - `kafka` reads a Kafka cluster's brokers, partitions and consumer groups' lag; see [Kafka](KAFKA.md).
 - `ipmi` reads a server's sensors, chassis, event log and power draw from its BMC over IPMI 2.0; see [IPMI](IPMI.md).
 - `mongodb` reads a MongoDB server's status, its replica set's status, and its databases' and collections' sizes; see [MongoDB](MONGODB.md).
+- `jmx` reads a JVM's MBeans through its Jolokia agent, as a document or in jmx_exporter's names; see [JMX](JMX.md).
 
 An uptime check of HTTP and HTTPS sites, like the one blackbox_exporter's
 `http` prober performs, is an `http` collector; see
@@ -724,6 +725,18 @@ and each database's dbStats; `databases` narrows the databases, and
 target written `tls://`, and `max_response_bytes`, `allowed_targets` and
 `denied_targets` apply too. The decoder is `json`. Its table is in
 [MongoDB](MONGODB.md#a-collector).
+
+For `jmx`, an opt-in type, the probe's target is the base URL of a JVM's
+Jolokia agent, and `path`, `/jolokia/` by default, is added to it. The
+exporter POSTs one bulk request: the agent's version, and a read of each
+entry of `mbeans`, an ObjectName or a pattern, with the `attributes` it
+lists, every MBean when `mbeans` is left out. `format` is `document`, a
+JSON document of the MBeans and a sample of each number among their
+attributes, or `jmx_exporter`, those samples as Prometheus text in
+jmx_exporter's names, for the `prometheus` decoder and transform. The
+connection's keys are `http`'s: `headers`, the account keys, `tls`, `retry`,
+`max_response_bytes`, the proxy keys, `rate_limit`, `allowed_targets` and
+`denied_targets`. Its table is in [JMX](JMX.md#a-collector).
 <!-- /request-types -->
 
 When a request block sets several keys that it may not set (a key of
@@ -853,6 +866,11 @@ requires a `target`, the BMC, `host` or `host:port`.
 `mongodb`, an opt-in type, accepts `timeout` and `param_<name>`, and
 requires a `target`, the MongoDB server, `host`, `host:port` or
 `tls://host:port`.
+
+`jmx`, an opt-in type, accepts `path`, `timeout`, `insecure_skip_verify`,
+`follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
+`retry_attempts`, `retry_backoff`, `header_<name>` and `param_<name>`, and
+requires a `target`, the agent's base URL, such as `http://host:8778`.
 <!-- /request-types -->
 
 `target`, `collector` and each of these parameters may be given once.
@@ -871,7 +889,7 @@ requires a `target`, the MongoDB server, `host`, `host:port` or
   refuses to send. It gets a `400` that names the parameter before the
   target is contacted, instead of a `502` that is retried and logged as the
   target's failure.
-- So does an `http` or `graphite` target that holds a control character,
+- So does an `http`, `graphite` or `jmx` target that holds a control character,
   which no URL holds. Blanks around a target are trimmed, so a line feed at
   its end is not one.
 - A parameter that no request type knows is not read at all, whatever its
@@ -959,8 +977,8 @@ new-request-type OPT_IN=1` ([Adding a request type](DEVELOPMENT.md#adding-a-requ
 for a type that few deployments want in the binary. The opt-in types are
 [`smtp`](SMTP.md), [`modbus`](MODBUS.md), [`mqtt`](MQTT.md),
 [`websocket`](WEBSOCKET.md), [`ftp`](FTP.md), [`imap`](IMAP.md),
-[`pop3`](POP3.md), [`radius`](RADIUS.md), [`whois`](WHOIS.md), [`sip`](SIP.md), [`amqp`](AMQP.md), [`nats`](NATS.md), [`kafka`](KAFKA.md), [`ipmi`](IPMI.md) and [`mongodb`](MONGODB.md), each written with the standard library alone: about
-0.1 MB of a stripped binary each, `kafka` about 0.3 MB, and about 1.4 MB for the fifteen. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
+[`pop3`](POP3.md), [`radius`](RADIUS.md), [`whois`](WHOIS.md), [`sip`](SIP.md), [`amqp`](AMQP.md), [`nats`](NATS.md), [`kafka`](KAFKA.md), [`ipmi`](IPMI.md), [`mongodb`](MONGODB.md) and [`jmx`](JMX.md), each written with the standard library alone: about
+0.1 MB of a stripped binary each, `kafka` about 0.3 MB, and about 1.4 MB for the sixteen. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
 Dockerfile's build argument, adds such types, comma-separated, to the types
 a build carries, whatever `REQUEST_TYPES` says. The tag alone,
 `request_type_<name>`, adds one to a default build. A build without an

@@ -1,0 +1,91 @@
+# A JVM read with the jmx request type (docs/JMX.md) through its Jolokia
+# agent, started with the JVM:
+#
+#   java -javaagent:jolokia-agent-jvm-javaagent.jar=host=0.0.0.0,port=8778 -jar app.jar
+#
+# The type is opt-in; make run builds it in:
+#
+#   make run EXAMPLE=jmx
+#
+# A probe's target is the agent's base URL; /jolokia/ is added to it:
+#
+#   curl 'http://localhost:8080/probe?collector=jvm&target=http://app:8778'
+#   curl 'http://localhost:8080/probe?collector=jmx_exporter&target=http://app:8778'
+collectors:
+  # The JVM's memory, threads, classes and garbage collectors, by jq rules
+  # over the document of the MBeans read.
+  - name: jvm
+    request:
+      type: jmx
+      mbeans:
+        - mbean: java.lang:type=Memory
+          attributes: [HeapMemoryUsage, NonHeapMemoryUsage]
+        - mbean: java.lang:type=Threading
+          attributes: [ThreadCount, DaemonThreadCount, PeakThreadCount]
+        - mbean: java.lang:type=ClassLoading
+          attributes: [LoadedClassCount]
+        - mbean: java.lang:type=GarbageCollector,*
+          attributes: [CollectionCount, CollectionTime]
+    transform:
+      type: jq
+    metrics:
+      - name: jvm_memory_used_bytes
+        description: Used bytes of a memory area.
+        items: '.samples[] | select(.attribute | endswith("MemoryUsage")) | select(.path == ["used"])'
+        expression: .value
+        labels: &area
+          - name: area
+            expression: 'if .attribute == "HeapMemoryUsage" then "heap" else "nonheap" end'
+      - name: jvm_memory_committed_bytes
+        description: Committed bytes of a memory area.
+        items: '.samples[] | select(.attribute | endswith("MemoryUsage")) | select(.path == ["committed"])'
+        expression: .value
+        labels: *area
+      - name: jvm_memory_max_bytes
+        description: Max bytes of a memory area, -1 when it has none.
+        items: '.samples[] | select(.attribute | endswith("MemoryUsage")) | select(.path == ["max"])'
+        expression: .value
+        labels: *area
+      - name: jvm_threads_current
+        description: Current thread count of the JVM.
+        items: '.samples[] | select(.attribute == "ThreadCount")'
+        expression: .value
+      - name: jvm_threads_daemon
+        description: Daemon thread count of the JVM.
+        items: '.samples[] | select(.attribute == "DaemonThreadCount")'
+        expression: .value
+      - name: jvm_threads_peak
+        description: Peak thread count of the JVM.
+        items: '.samples[] | select(.attribute == "PeakThreadCount")'
+        expression: .value
+      - name: jvm_classes_currently_loaded
+        description: The number of classes that are currently loaded in the JVM.
+        items: '.samples[] | select(.attribute == "LoadedClassCount")'
+        expression: .value
+      - name: jvm_gc_collection_count_total
+        description: Collections a garbage collector has made.
+        type: counter
+        items: '.samples[] | select(.attribute == "CollectionCount")'
+        expression: .value
+        labels: &gc
+          - name: gc
+            expression: .properties.name
+      - name: jvm_gc_collection_seconds_total
+        description: Time a garbage collector has spent collecting.
+        type: counter
+        items: '.samples[] | select(.attribute == "CollectionTime")'
+        expression: .value
+        scale: 0.001
+        labels: *gc
+
+  # Every MBean, in jmx_exporter's names as it writes them without rules:
+  # java_lang_Memory_HeapMemoryUsage_used,
+  # kafka_server_BrokerTopicMetrics_Count{name="MessagesInPerSec"}.
+  # include, exclude and rename choose and rename them.
+  - name: jmx_exporter
+    request:
+      type: jmx
+      format: jmx_exporter
+    transform:
+      type: prometheus
+      exclude: ['_LastGcInfo_']
