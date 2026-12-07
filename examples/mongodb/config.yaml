@@ -10,8 +10,9 @@
 #
 #   curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
 #
-# The user needs the clusterMonitor role on admin, and read on local for the
-# replica set's oplog, as mongodb_exporter's does.
+# The user needs the clusterMonitor role on admin; with collection_stats,
+# read on the databases whose collections it lists, local's oplog among
+# them (docs/MONGODB.md, The user).
 collectors:
   - name: mongodb
     request:
