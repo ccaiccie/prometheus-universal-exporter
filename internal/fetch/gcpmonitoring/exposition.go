@@ -29,8 +29,9 @@ import (
 // mean times the count. A family's help is its type's description, the
 // first a scrape met for its name, so one name never has two. A comment
 // line before it names the Cloud Monitoring type and resource type it is
-// of, which the decoders pass over and the debug page's Response shows:
-// the map from stackdriver_exporter's names back to Google's.
+// of, and for a histogram the names its samples are written in, which the
+// decoders pass over and the debug page's Response shows: the map from
+// stackdriver_exporter's names back to Google's.
 
 // normalize is a name as stackdriver_exporter normalizes it.
 func normalize(name string) string {
@@ -90,7 +91,11 @@ func exposition(all []series, deltaCounters, timestamps bool) []byte {
 		if help == "" {
 			help = "Cloud Monitoring's " + f.series[0].Type + "."
 		}
-		fmt.Fprintf(&b, "# Cloud Monitoring's %s\n# HELP %s %s\n# TYPE %s %s\n", strings.Join(model.SortedKeys(f.of), ", "), name, escapeHelp(help), name, f.typ)
+		of := strings.Join(model.SortedKeys(f.of), ", ")
+		if f.typ == "histogram" {
+			of += ", written " + name + "_bucket, " + name + "_sum and " + name + "_count"
+		}
+		fmt.Fprintf(&b, "# Cloud Monitoring's %s\n# HELP %s %s\n# TYPE %s %s\n", of, name, escapeHelp(help), name, f.typ)
 		written := map[string]bool{}
 		for _, s := range f.series {
 			labels := labelsOf(s)

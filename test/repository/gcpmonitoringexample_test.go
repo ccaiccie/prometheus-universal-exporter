@@ -24,7 +24,7 @@ import (
 // response class. Its static targets load against its collectors.
 func TestTheGCPMonitoringExampleReadsARegion(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
-	end := time.Now().Add(-5 * time.Minute).UTC().Format(time.RFC3339)
+	end := time.Now().Add(-2 * time.Minute).UTC().Format(time.RFC3339) // within the 5m read
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Scopes["eu-monitoring"] = []string{"prod-a", "prod-b"}
 		a.Descriptors["prod-a"] = []gcpmonitoringtest.Descriptor{

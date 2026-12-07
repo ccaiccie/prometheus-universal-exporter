@@ -616,3 +616,13 @@ func TestTheStatusPageShowsTheSharedRates(t *testing.T) {
 		}
 	}
 }
+
+// A shared rate is written as a plain number, however large, to three
+// decimal places at most.
+func TestARateIsWrittenAsAPlainNumber(t *testing.T) {
+	for v, want := range map[float64]string{1500: "1500", 2.5: "2.5", 1.0 / 3: "0.333", 125000: "125000"} {
+		if got := rateText(v); got != want {
+			t.Errorf("%v is %q, want %q", v, got, want)
+		}
+	}
+}

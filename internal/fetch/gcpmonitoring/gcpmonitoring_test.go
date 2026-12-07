@@ -340,7 +340,8 @@ func TestARefusedTypeIsAnErrorAndA429FailsTheScrape(t *testing.T) {
 	}
 }
 
-// A 429 stops the reads still to come, which would be refused as it was.
+// A 429 stops the reads still to come, which would be refused as it was,
+// and the status page's row of the target says so.
 func TestA429StopsTheReadsToCome(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
@@ -350,6 +351,12 @@ func TestA429StopsTheReadsToCome(t *testing.T) {
 	})
 	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "answered 429") {
 		t.Fatalf("err=%v, want the 429 to fail the scrape", err)
+	}
+	status.mu.Lock()
+	row := status.targets[[2]string{"gcp", "projects/prod-a"}]
+	status.mu.Unlock()
+	if row == nil || len(row.errors) != 1 || !strings.Contains(row.errors[0], "answered 429") {
+		t.Errorf("status row %+v, want the scrape's 429", row)
 	}
 	for _, call := range api.Calls() {
 		if strings.HasSuffix(call.Path, "/timeSeries") && strings.Contains(call.Query.Get("filter"), "read_ops_count") {
@@ -554,6 +561,7 @@ stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instanc
 		t.Fatal(err)
 	}
 	for _, line := range []string{
+		"# Cloud Monitoring's loadbalancing.googleapis.com/https/total_latencies of https_lb_rule, written stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_bucket, stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_sum and stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_count",
 		"# TYPE stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies histogram",
 		`stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_bucket{project_id="prod-a",unit="ms",le="10"} 3`,
 		`stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_bucket{project_id="prod-a",unit="ms",le="+Inf"} 10`,
@@ -863,6 +871,15 @@ func TestAFolderListsItsTypesInUserProject(t *testing.T) {
 	for _, call := range api.Calls() {
 		if strings.HasSuffix(call.Path, "/metricDescriptors") && call.Path != "/v3/projects/central/metricDescriptors" {
 			t.Errorf("listed in %s, want central", call.Path)
+		}
+	}
+}
+
+// A rate on the status page is a plain number, however large.
+func TestARateOnTheStatusPageIsAPlainNumber(t *testing.T) {
+	for v, want := range map[float64]string{12500: "12500", 0.5: "0.5", 2.0 / 3: "0.667"} {
+		if got := rateText(v); got != want {
+			t.Errorf("%v is %q, want %q", v, got, want)
 		}
 	}
 }

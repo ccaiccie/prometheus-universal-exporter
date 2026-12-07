@@ -245,15 +245,19 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: v.Name, Note: strings.Join(v.Hosts, ", ")},
-			{Text: strconv.FormatFloat(v.RequestsPerSecond, 'g', -1, 64)},
+			{Text: rateText(v.RequestsPerSecond)},
 			share,
-			{Text: strconv.FormatFloat(v.Rate, 'g', 4, 64), Note: fmt.Sprintf("burst %d", v.Burst)},
+			{Text: rateText(v.Rate), Note: fmt.Sprintf("burst %d", v.Burst)},
 			{Text: strconv.FormatFloat(math.Floor(max(v.Turns, 0)), 'f', 0, 64)},
 			{Text: fmt.Sprintf("%d, %d", v.Waited, v.Refused), Bad: v.Refused > 0},
 		})
 	}
 	return t
 }
+
+// rateText is a rate a second, to three decimal places at most, never in
+// exponent form.
+func rateText(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) }
 
 // targetsTable is a row for each target of the collectors in force that
 // was scraped.

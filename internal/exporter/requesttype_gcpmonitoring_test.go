@@ -22,7 +22,7 @@ func TestAGCPMonitoringCollectorProbe(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Descriptors["prod-a"] = []gcpmonitoringtest.Descriptor{{Type: "compute.googleapis.com/instance/cpu/utilization", Kind: "GAUGE", ValueType: "DOUBLE", Unit: "10^2.%", Description: "CPU utilization.", Active: true}}
-		a.Series = []gcpmonitoringtest.Series{gcpmonitoringtest.Gauge("prod-a", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", map[string]string{"instance_name": "web-1"}, 0.25, time.Now().Add(-5*time.Minute).UTC().Format(time.RFC3339))}
+		a.Series = []gcpmonitoringtest.Series{gcpmonitoringtest.Gauge("prod-a", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", map[string]string{"instance_name": "web-1"}, 0.25, time.Now().Add(-2*time.Minute).UTC().Format(time.RFC3339))}
 	})
 	server := labelServer(t, `web:
   self_metrics:
@@ -92,7 +92,7 @@ func TestTheStatusPageHasACloudMonitoringSection(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Descriptors["prod-a"] = []gcpmonitoringtest.Descriptor{{Type: "compute.googleapis.com/instance/cpu/utilization", Kind: "GAUGE", ValueType: "DOUBLE", Active: true}}
-		a.Series = []gcpmonitoringtest.Series{gcpmonitoringtest.Gauge("prod-a", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", nil, 0.25, time.Now().Add(-5*time.Minute).UTC().Format(time.RFC3339))}
+		a.Series = []gcpmonitoringtest.Series{gcpmonitoringtest.Gauge("prod-a", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", nil, 0.25, time.Now().Add(-2*time.Minute).UTC().Format(time.RFC3339))}
 	})
 	server := labelServer(t, `collectors:
   - name: status_gcp

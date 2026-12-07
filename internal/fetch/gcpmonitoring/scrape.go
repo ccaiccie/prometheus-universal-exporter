@@ -155,10 +155,12 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	sc.doc = &document{Target: name, Read: sc.read, Series: []series{}, Types: []typeRead{}, Errors: []string{}}
 	plan, err := sc.plan(ctx, rendered)
 	if err != nil {
+		sc.failed(c.Name, err)
 		return nil, err
 	}
 	kept, err := sc.readAll(ctx, plan)
 	if err != nil {
+		sc.failed(c.Name, err)
 		return nil, err
 	}
 	doc := sc.doc
@@ -193,6 +195,15 @@ type scrapeRun struct {
 	via   bool
 	k     *caller
 	doc   *document
+}
+
+// failed keeps on the status page a scrape that failed as a whole, with
+// its error, so a target whose scrapes fail, as on a 429, shows why rather
+// than its last scrape that did not.
+func (sc *scrapeRun) failed(collector string, err error) {
+	sc.doc.Calls = sc.k.calls.Load()
+	sc.doc.Errors = []string{err.Error()}
+	recordTarget(collector, sc.doc, sc.k.charged, sc.read)
 }
 
 // planned is a type to read, with the entry it comes of.

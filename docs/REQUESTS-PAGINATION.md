@@ -515,6 +515,7 @@ rate_limits:
     rate_limit:
       requests_per_second: 5          # as request.rate_limit writes it
       burst: 10
+    share: instance                   # the default; cluster splits the rate between instances (Replicas below)
 ```
 
 Every `http`, `graphite`, `jmx` and `gcpmonitoring` request to one of an entry's hosts takes a turn

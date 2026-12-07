@@ -461,11 +461,13 @@ The cost is an estimate of this instance's reads at the list price the
 page names, not a bill. A [debug run](DEBUGGING.md#the-debug-page) of a
 collector shows each call it made, its listings' and its reads', and with
 `format: stackdriver_exporter` its Response names the Cloud Monitoring type
-of each family in a comment line before it:
+of each family in a comment line before it, with a histogram's sample
+names:
 
 ```text
 # Cloud Monitoring's compute.googleapis.com/instance/cpu/utilization of gce_instance
 # HELP stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization CPU utilization.
+# Cloud Monitoring's loadbalancing.googleapis.com/https/total_latencies of https_lb_rule, written stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_bucket, stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_sum and stackdriver_https_lb_rule_loadbalancing_googleapis_com_https_total_latencies_count
 ```
 
 ## Limits
@@ -612,10 +614,10 @@ packages, MUST be opt-in, built only under the tag
   MUST be kept for `descriptor_ttl` by the project listed, the prefix,
   `active_only`, `credentials_file` and `api_url`, and MUST be shared by
   every collector and target with the same; one listing MUST be made at a
-  time for each, and one read of a `type`'s descriptor. A listing that fails on any page MUST NOT be kept; the one
-  before MUST stay in force, and the scrape MUST say among its `errors`
-  that it was used and why. A type read by an entry MUST NOT be read again
-  by a later one.
+  time for each, and one read of a `type`'s descriptor. A listing that
+  fails on any page MUST NOT be kept; the one before MUST stay in force,
+  and the scrape MUST say among its `errors` that it was used and why. A
+  type read by an entry MUST NOT be read again by a later one.
 - A type's read MUST end its ingest delay before now, the descriptor's
   with `auto`, and start `lookback` before that, or the descriptor's
   sample period before it when that is longer; with an alignment period,
@@ -657,12 +659,14 @@ packages, MUST be opt-in, built only under the tag
   Its rate limits table MUST show each `rate_limits` entry the calls to
   an `api_url` in force match, with its whole rate, this instance's share
   and the rate it gives, and the turns its bucket holds now. Its targets
-  table MUST show each target's last scrape, for a day after it, and its listings table each listing kept, with the last refresh
-  that failed.
+  table MUST show each target's last scrape, for a day after it, with a
+  scrape that failed as a whole and its error, and its listings table each
+  listing kept, with the last refresh that failed.
 - The document's `types` MUST give each type read its descriptor's kind,
   value type, unit, sample period and ingest delay, and the window read.
 - With `stackdriver_exporter`, each family MUST follow a comment line
-  naming the Cloud Monitoring types and resource types it is of.
+  naming the Cloud Monitoring types and resource types it is of, and for
+  a histogram its `_bucket`, `_sum` and `_count` names.
 - The allocator's `gcp_projects` source MUST list with `projects.search`,
   its query the parents ORed, `state:ACTIVE` and its `query`, every page
   followed, and MUST make each active project a target
