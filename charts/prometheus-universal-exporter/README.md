@@ -872,6 +872,80 @@ kubernetesAccess:
 
 With `serviceAccount.create: false`, the bindings name the account the pods run as, `serviceAccount.name` ([Service account](#service-account)). While `kubernetesAccess` is enabled, no `extraVolumeMounts` entry may be at or below the token's directory, `/var/run/secrets/kubernetes.io/serviceaccount`. With `networkPolicy.egress` rules, add one for the API server: the address and port of the `kubernetes` Service's endpoints, 443 or 6443 on most clusters. The request's keys are described in [Kubernetes objects](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/KUBERNETES.md).
 
+## Opt-in collectors
+
+The published image leaves out the opt-in request types: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx`. Build an image with those a deployment needs, push it, and point the chart at it:
+
+```sh
+docker build --build-arg OPT_IN_REQUEST_TYPES=ipmi,mongodb,jmx -t registry.example.com/prometheus-universal-exporter:optin .
+```
+
+```yaml
+image:
+  repository: registry.example.com/prometheus-universal-exporter
+  tag: optin
+```
+
+Build it from the checkout of the release the chart's `appVersion` names, so that the configuration the chart renders is one the exporter reads. The chart needs nothing else of its own for these types: their passwords and keys are files mounted from a Secret, as a [Redis collector's](#redis-collectors) password is, and with `networkPolicy.egress` rules each needs a rule for its targets' port. A configuration with a type the image does not have is refused at startup, and the error names the build argument that adds it.
+
+### IPMI collectors
+
+An `ipmi` collector reads a server's BMC over UDP port 623. Mount the BMC user's password, and the BMC key when the BMC has one, from a Secret:
+
+```yaml
+extraVolumes:
+  - name: ipmi-exporter
+    secret:
+      secretName: ipmi-exporter
+      defaultMode: 0400
+extraVolumeMounts:
+  - name: ipmi-exporter
+    mountPath: /var/run/prometheus-universal-exporter/ipmi
+    readOnly: true
+```
+
+Then name `password_file: /var/run/prometheus-universal-exporter/ipmi/password`, and `kg_file: /var/run/prometheus-universal-exporter/ipmi/kg` for a BMC key, in the collector. Probe it with the BMC as the target: `/probe?collector=ipmi&target=bmc-r1-s3.example.com`. BMCs are often on a management network of their own: the pods must be able to reach it. With `networkPolicy.egress` rules, add one for UDP 623:
+
+```yaml
+networkPolicy:
+  enabled: true
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/16
+      ports:
+        - port: 623
+          protocol: UDP
+```
+
+Each pod keeps the sensor records it read of each BMC, so with several replicas each reads a BMC's records once itself. The request's keys are described in [IPMI](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/IPMI.md).
+
+### MongoDB collectors
+
+A `mongodb` collector reads one MongoDB server over port 27017. Mount the user's password from a Secret as for an [IPMI collector](#ipmi-collectors), and name it in `password_file` beside `username`. Each member of a replica set is a target of its own: `/probe?collector=mongodb&target=mongo-0.mongo.db:27017`, or `tls://` for a server that takes TLS, with its CA mounted as [TLS files](#tls-files) shows. A [static target](#static-targets) for each member keeps them listed in one place. With `networkPolicy.egress` rules, add one for the servers' port. The request's keys are described in [MongoDB](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/MONGODB.md).
+
+### JMX collectors
+
+A `jmx` collector reads a JVM's MBeans through its Jolokia agent, over HTTP on port 8778 by default. Mount the agent's account from a Secret as for an [IPMI collector](#ipmi-collectors), and name its files in `basic_auth_file`:
+
+```yaml
+config:
+  data:
+    config.yaml: |
+      collectors:
+        - name: jvm
+          request:
+            type: jmx
+            format: jmx_exporter
+            basic_auth_file:
+              username: /var/run/prometheus-universal-exporter/jolokia/username
+              password: /var/run/prometheus-universal-exporter/jolokia/password
+          transform:
+            type: prometheus
+```
+
+`format: jmx_exporter` answers in jmx_exporter's names, which the `prometheus` transform passes on. Probe it with the agent's URL as the target: `/probe?collector=jvm&target=http://kafka-0.kafka.data:8778`. With `networkPolicy.egress` rules, add one for the agent's port. The request's keys are described in [JMX](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/JMX.md).
+
 ## Common configuration
 
 ### Exporter flags
