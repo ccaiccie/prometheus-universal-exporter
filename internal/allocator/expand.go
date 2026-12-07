@@ -39,8 +39,23 @@ type discoveredEntry struct {
 }
 
 // sampleAddress stands for a discovered address when an entry is checked
-// at load: an address of TEST-NET-1 (RFC 5737), which reaches nothing.
-const sampleAddress = "192.0.2.1:9100"
+// at load: an address of TEST-NET-1 (RFC 5737), which reaches nothing; and
+// sampleProject for that of an entry whose sources are all gcp_projects,
+// which find projects.
+const (
+	sampleAddress = "192.0.2.1:9100"
+	sampleProject = "projects/sample-project"
+)
+
+// sampleOf is what stands for a discovered address of sources.
+func sampleOf(sources []DiscoveryConfig) string {
+	for i := range sources {
+		if sources[i].GCPProjects == nil {
+			return sampleAddress
+		}
+	}
+	return sampleProject
+}
 
 // targetName is a static target's name (config's targetNameRE).
 var targetName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
@@ -133,12 +148,13 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, conf *model.Config,
 	default:
 		return nil, fmt.Errorf("entry %q shard_key %q is not %s; leave it out to allocate each target by its name", e.name, shardKey, ShardKeyAddress)
 	}
-	t, err := checkStaticTarget(head, e.node(e.name, discovery.FromTemplate(e.template, sampleAddress), nil))
+	sample := sampleOf(e.discovery)
+	t, err := checkStaticTarget(head, e.node(e.name, discovery.FromTemplate(e.template, sample), nil))
 	if err == nil {
 		err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{*t}}, conf)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("entry %q, checked with the address %s in place of a discovered one: %w", e.name, sampleAddress, err)
+		return nil, fmt.Errorf("entry %q, checked with the address %s in place of a discovered one: %w", e.name, sample, err)
 	}
 	e.labels = t.Labels
 	return e, nil

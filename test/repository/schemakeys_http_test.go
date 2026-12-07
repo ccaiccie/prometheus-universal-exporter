@@ -212,6 +212,8 @@ func httpSchemaKeys() []schemaKey {
 		// An entry of rate_limits needs a name, which labels its
 		// self-metrics, and each of its hosts something to match.
 		{key: "rate_limits[].name", document: jqCollector + hostRateLimit, at: "    # entry\n", setting: "    name: %s\n", valid: "api", invalid: "bad-name"},
+		// share is the cluster's or each instance's rate.
+		{key: "rate_limits[].share", document: jqCollector + strings.Replace(hostRateLimit, "  - rate_limit:", "  - name: api\n    rate_limit:", 1), at: "    # entry\n", setting: "    share: %s\n", valid: "cluster", invalid: "everyone", absent: true, empty: true},
 		// An entry of secret_stores needs a name a reference can write, a
 		// type, and for vault a way to log in; its durations bound
 		// something, zero the default or, of cache_ttl and max_stale, off.

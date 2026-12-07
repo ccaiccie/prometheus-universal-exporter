@@ -2820,6 +2820,10 @@
                   "boolean"
                 ]
               },
+              "active_only": {
+                "description": "gcpmonitoring: list only the types with data in about the last 25 hours (activeOnly), so a prefix's unused types cost no call; true unless set false.",
+                "type": "boolean"
+              },
               "all_addresses": {
                 "description": "icmp: ping every address of the target's name, of the families ip_family takes, at most 16, at once, each in the document's addresses and the top of the document of all of them; the first alone when false, the default. See docs/ICMP.md#every-address.",
                 "type": "boolean"
@@ -2867,6 +2871,14 @@
                 "description": "kubernetes: the URL of an API server other than the one of the cluster the exporter runs in, https, with a path when it is behind one; reached with tls.ca_file and bearer_token_file, or tls.cert_file and tls.key_file, each read at every scrape. Left out, the exporter's own cluster's, with its pod's service account. See docs/KUBERNETES.md#outside-the-cluster.",
                 "pattern": "^$|^https://[^/?#@]+(/[^?#]*)?$",
                 "type": "string"
+              },
+              "api_url": {
+                "description": "gcpmonitoring: the URL of Cloud Monitoring's API, https://monitoring.googleapis.com unless set, such as a private endpoint.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
               },
               "arg_types": {
                 "description": "sql: the type each of args is bound as, one for each, in their order: text (as written), int (a whole number of 64 bits), float (a finite number) or bool (true or false, in any case). Left out, every arg is text. A value that is not of its type fails: when the configuration loads for an arg with no placeholder, or whose placeholders all have defaults; and a probe's parameter answered 400, a static target's params refused when its file loads. See docs/SQL.md#typed-args.",
@@ -3184,6 +3196,12 @@
                   "boolean"
                 ]
               },
+              "concurrency": {
+                "description": "gcpmonitoring: how many types a scrape reads at once, 4 unless set.",
+                "maximum": 32,
+                "minimum": 0,
+                "type": "integer"
+              },
               "connect_only": {
                 "description": "tcp: true makes the scrape a check that the port takes a connection: it dials the target, makes the TLS handshake when a tls block is set, and closes, writing and reading nothing. The answer is a JSON document: open, true or false, and when false the reason (refused, timeout, unreachable, reset, tls or error) and error; when the connection was made, address, the address reached, connect_seconds, and with tls tls_seconds and tls_version; and duration_seconds. A port that is not open is an answer, not a failed scrape. Not with send, send_hex, steps, greeting, terminator, answer_bytes, starttls, udp or unix_socket. See docs/TCP.md#checking-that-a-port-is-open.",
                 "type": "boolean"
@@ -3338,6 +3356,14 @@
                 "maxItems": 20,
                 "type": "array"
               },
+              "credentials_file": {
+                "description": "gcpmonitoring: a service account's key file, used in place of the metadata server's token (Workload Identity, the VM's account); the GOOGLE_APPLICATION_CREDENTIALS environment variable names one when left out. The account needs roles/monitoring.viewer.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
               "database": {
                 "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only.",
                 "not": {
@@ -3365,6 +3391,25 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "delta_ttl": {
+                "description": "gcpmonitoring: how long a DELTA counter is kept unseen before it is dropped, 30m unless set.",
+                "maximum": 0,
+                "minimum": 0,
+                "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
+              "deltas": {
+                "description": "gcpmonitoring: counter, the default, sums a DELTA type's points into a counter across scrapes; gauge gives each point as it comes.",
+                "enum": [
+                  "counter",
+                  "gauge",
+                  ""
+                ],
+                "type": "string"
+              },
               "denied_targets": {
                 "description": "Hosts, globs, IP addresses and CIDR networks the collector's requests may not reach: a target matching by name, or resolving to any address in a denied network, is refused with 403. Wins over allowed_targets. Written in ASCII, as allowed_targets is.",
                 "items": {
@@ -3380,6 +3425,16 @@
                   ]
                 },
                 "type": "array"
+              },
+              "descriptor_ttl": {
+                "description": "gcpmonitoring: how long a listing of a prefix's types is kept, 1h unless set, shared by every collector and target that lists the same prefix of the same project.",
+                "maximum": 0,
+                "minimum": 0,
+                "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                "type": [
+                  "string",
+                  "integer"
+                ]
               },
               "descriptors": {
                 "description": "grpc, required but for grpc.health.v1.Health: where the message types come from. reflection asks the server's reflection service; protoset reads protoset_file; proto compiles proto_files.",
@@ -3583,10 +3638,11 @@
                 "type": "boolean"
               },
               "format": {
-                "description": "jmx: document, the default, a JSON document of the MBeans and their samples, or jmx_exporter, the samples as Prometheus text named as jmx_exporter names them without rules, for the prometheus decoder and transform. See docs/JMX.md#jmx_exporters-names.",
+                "description": "jmx and gcpmonitoring: what the answer is. document, the default, a JSON document the exporter makes of what it read. jmx: jmx_exporter, the samples as Prometheus text named as jmx_exporter names them without rules; see docs/JMX.md#jmx_exporters-names. gcpmonitoring: stackdriver_exporter, the series as Prometheus text in stackdriver_exporter's names; see docs/GCPMONITORING.md#stackdriver_exporters-names. Either for the prometheus decoder and transform.",
                 "enum": [
                   "document",
                   "jmx_exporter",
+                  "stackdriver_exporter",
                   ""
                 ],
                 "type": "string"
@@ -3730,6 +3786,14 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "ingest_delay": {
+                "description": "gcpmonitoring: auto, the default, ends each type's window its descriptor's ingest delay ago; a duration ends every type's that long ago.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
               },
               "internal_topics": {
                 "description": "kafka: report Kafka's own topics too, such as __consumer_offsets; false when left out.",
@@ -5955,6 +6019,16 @@
                 },
                 "type": "object"
               },
+              "lookback": {
+                "description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept.",
+                "maximum": 0,
+                "minimum": 0,
+                "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
               "mail_from": {
                 "description": "smtp: the sender MAIL FROM names, an address or \u003c\u003e for the null sender; may contain {{param_name}} placeholders. Left out, the session ends after EHLO, or AUTH. Nothing is sent: no DATA follows.",
                 "type": [
@@ -6100,6 +6174,16 @@
                 },
                 "type": "object"
               },
+              "metadata_labels": {
+                "description": "gcpmonitoring: labels from each series' metadata, system.\u003cname\u003e or user.\u003cname\u003e, such as system.machine_type, written metadata_system_\u003cname\u003e and metadata_user_\u003cname\u003e.",
+                "items": {
+                  "pattern": "^(system|user)\\.[A-Za-z0-9_.-]{1,100}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array",
+                "uniqueItems": true
+              },
               "metadata_only": {
                 "description": "kubernetes: list the objects' metadata alone, their names, namespaces, labels, annotations and times, as a PartialObjectMetadataList, without kubectl's last-applied-configuration annotation: smaller pages, and the one way to list the core group's secrets. Not with kubelet. Defaults to false. See docs/KUBERNETES.md#metadata-alone.",
                 "type": "boolean"
@@ -6122,6 +6206,115 @@
                   ""
                 ],
                 "type": "string"
+              },
+              "metrics": {
+                "description": "gcpmonitoring, required: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aggregation": {
+                      "additionalProperties": false,
+                      "description": "The read's aggregation, as the API names its parts: alignment_period, aligner (ALIGN_...), reducer (REDUCE_...) and group_by. A reducer returns one series per group, the lever on what a read costs.",
+                      "properties": {
+                        "aligner": {
+                          "description": "The per-series aligner.",
+                          "enum": [
+                            "ALIGN_NONE",
+                            "ALIGN_DELTA",
+                            "ALIGN_RATE",
+                            "ALIGN_INTERPOLATE",
+                            "ALIGN_NEXT_OLDER",
+                            "ALIGN_MIN",
+                            "ALIGN_MAX",
+                            "ALIGN_MEAN",
+                            "ALIGN_COUNT",
+                            "ALIGN_SUM",
+                            "ALIGN_STDDEV",
+                            "ALIGN_COUNT_TRUE",
+                            "ALIGN_COUNT_FALSE",
+                            "ALIGN_FRACTION_TRUE",
+                            "ALIGN_PERCENTILE_99",
+                            "ALIGN_PERCENTILE_95",
+                            "ALIGN_PERCENTILE_50",
+                            "ALIGN_PERCENTILE_05",
+                            "ALIGN_PERCENT_CHANGE"
+                          ],
+                          "type": "string"
+                        },
+                        "alignment_period": {
+                          "description": "A duration such as 500ms, 30s or 5m. Zero may be written 0, the one number that needs no unit.",
+                          "maximum": 0,
+                          "minimum": 0,
+                          "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                          "type": [
+                            "string",
+                            "integer"
+                          ]
+                        },
+                        "group_by": {
+                          "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone.",
+                          "items": {
+                            "pattern": "^(resource\\.labels|metric\\.labels|metadata\\.system_labels|metadata\\.user_labels)\\.[A-Za-z0-9_.-]+$|^(resource\\.type|metric\\.type|project)$",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "reducer": {
+                          "description": "The cross-series reducer; it needs an aligner.",
+                          "enum": [
+                            "REDUCE_NONE",
+                            "REDUCE_MEAN",
+                            "REDUCE_MIN",
+                            "REDUCE_MAX",
+                            "REDUCE_SUM",
+                            "REDUCE_STDDEV",
+                            "REDUCE_COUNT",
+                            "REDUCE_COUNT_TRUE",
+                            "REDUCE_COUNT_FALSE",
+                            "REDUCE_FRACTION_TRUE",
+                            "REDUCE_PERCENTILE_99",
+                            "REDUCE_PERCENTILE_95",
+                            "REDUCE_PERCENTILE_50",
+                            "REDUCE_PERCENTILE_05",
+                            ""
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "filter": {
+                      "description": "A Cloud Monitoring filter ANDed with the entry's type, such as resource.labels.zone = starts_with(\"europe-\"). May hold {{param_\u003cname\u003e}} placeholders, whose values may not change the filter.",
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "prefix": {
+                      "description": "Every metric type that starts with it, as metricDescriptors.list lists them, such as compute.googleapis.com/instance/cpu/. May hold {{param_\u003cname\u003e}} placeholders.",
+                      "minLength": 1,
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "type": {
+                      "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_\u003cname\u003e}} placeholders.",
+                      "minLength": 1,
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
               },
               "mode": {
                 "description": "radius: how the request authenticates: pap, the default, which sends the password hidden with the shared secret; chap, which sends a digest of it; or status-server, which asks whether the server is alive and sends no account. See docs/RADIUS.md#the-mode.",
@@ -6166,6 +6359,12 @@
                 },
                 "description": "sql: the driver's settings, from a short list for each: postgres sslmode and application_name; mysql tls; sqlserver encrypt; oracle ssl; clickhouse protocol, compress and secure; snowflake warehouse, role and schema; vertica tlsmode. See docs/SQL.md#drivers.",
                 "type": "object"
+              },
+              "page_size": {
+                "description": "gcpmonitoring: the points a page of a read holds at most, 10000 unless set.",
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
               },
               "pagination": {
                 "additionalProperties": false,
@@ -6912,6 +7111,15 @@
                   "SCRAM-SHA-512",
                   "OAUTHBEARER",
                   "AWS_MSK_IAM",
+                  ""
+                ],
+                "type": "string"
+              },
+              "scope": {
+                "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects.",
+                "enum": [
+                  "own",
+                  "scope",
                   ""
                 ],
                 "type": "string"
@@ -7758,6 +7966,10 @@
                 "minItems": 1,
                 "type": "array"
               },
+              "timestamps": {
+                "description": "gcpmonitoring, with format stackdriver_exporter: each sample carries its point's end time, so Prometheus stores when Google measured it.",
+                "type": "boolean"
+              },
               "tls": {
                 "additionalProperties": false,
                 "properties": {
@@ -7881,6 +8093,14 @@
                 "pattern": "^[^\\x00-\\x1f\\x7f]*$",
                 "type": "string"
               },
+              "user_project": {
+                "description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. May hold {{param_\u003cname\u003e}} placeholders.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
               "username": {
                 "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. ipmi, required: the BMC's user the session is opened as, at most 16 bytes. mongodb, optional, with password_file: the user of a SCRAM login, of auth_source. Not blanks alone.",
                 "not": {
@@ -7904,6 +8124,14 @@
                 "maxLength": 255,
                 "pattern": "^[^\\x00-\\x1f\\x7f]*$",
                 "type": "string"
+              },
+              "via": {
+                "description": "gcpmonitoring, with scope own: the scoping project a call names in place of the target, so a project is read through its scope, with roles/monitoring.viewer on the scoping project alone. May hold {{param_\u003cname\u003e}} placeholders.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
               },
               "walk": {
                 "additionalProperties": {

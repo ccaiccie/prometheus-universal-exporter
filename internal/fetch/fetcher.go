@@ -221,8 +221,24 @@ type RequestOverrides struct {
 	RateLimit *model.RateLimitConfig
 	// pageURL is the URL of a page after the first that request.pagination
 	// asks for, sent instead of the one the target and the request make
-	// (pagination.go). Only the pagination sets it.
+	// (pagination.go), or of a call of a type whose scrape makes several
+	// (AtURL). Only the pagination and AtURL set it.
 	pageURL *url.URL
+	// Authorization and TypeHeaders are what a type's own fetch sends with
+	// each request it makes over HTTP: a token it got itself, in place of
+	// the collector's credential, and headers of its own, such as
+	// gcpmonitoring's bearer token and X-Goog-User-Project. No probe
+	// parameter sets them.
+	Authorization string
+	TypeHeaders   map[string]string
+}
+
+// AtURL is overrides with the request sent to u instead of the URL the
+// target and the request make, for a type whose one scrape makes several
+// requests of its own (gcpmonitoring).
+func (o RequestOverrides) AtURL(u *url.URL) RequestOverrides {
+	o.pageURL = u
+	return o
 }
 
 // parseBoolOverride reads an optional boolean probe parameter. An absent
@@ -825,7 +841,9 @@ func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overr
 	if t.login, err = startLogin(ctx, target, c, overrides, forwarded, hostOverride(t.headers, forwarded...)); err != nil {
 		return nil, err
 	}
-	if !t.login.sends("Authorization") {
+	if overrides.Authorization != "" {
+		t.authorization = overrides.Authorization
+	} else if !t.login.sends("Authorization") {
 		// A static target's login sent in Authorization replaces the
 		// collector's credential, as the target's own credential does.
 		if t.authorization, err = CollectorAuthorization(c, forwarded...); err != nil {
@@ -1094,6 +1112,9 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	}
 	for k, v := range t.headers {
 		setRequestHeader(req, k, v)
+	}
+	for k, v := range t.overrides.TypeHeaders {
+		req.Header.Set(k, v)
 	}
 	if t.authorization != "" {
 		req.Header.Set("Authorization", t.authorization)

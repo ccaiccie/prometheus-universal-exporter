@@ -1,0 +1,58 @@
+//go:build !select_request_types || request_type_gcpmonitoring
+
+package repository
+
+// gcpmonitoringCollector is a configuration of one gcpmonitoring collector,
+// with a comment where a row writes a key of its request, and
+// gcpmonitoringNoMetrics one without request.metrics, for the rows that
+// write it.
+const (
+	gcpmonitoringCollector = `collectors:
+  - name: demo
+    request:
+      type: gcpmonitoring
+      metrics: [{prefix: compute.googleapis.com/}]
+      # request
+    transform:
+      type: jq
+    metrics:
+      - name: v
+        items: .series[]
+        expression: .value
+`
+	gcpmonitoringNoMetrics = `collectors:
+  - name: demo
+    request:
+      type: gcpmonitoring
+      # request
+    transform:
+      type: jq
+    metrics:
+      - name: v
+        items: .series[]
+        expression: .value
+`
+)
+
+// gcpmonitoringSchemaKeys are the keys of a gcpmonitoring collector that a
+// schema holds to a rule: scope and deltas, of two values each; the
+// durations; metadata_labels, system.<name> or user.<name>; and an entry's
+// prefix and type, not empty, and its aggregation's aligner, reducer,
+// group_by and alignment_period.
+func gcpmonitoringSchemaKeys() []schemaKey {
+	request := "      # request\n"
+	return []schemaKey{
+		{key: "collectors[].request.scope", document: gcpmonitoringCollector, at: request, setting: "      scope: %s\n", valid: "scope", invalid: "all", absent: true, empty: true, built: true},
+		{key: "collectors[].request.deltas", document: gcpmonitoringCollector, at: request, setting: "      deltas: %s\n", valid: "gauge", invalid: "sum", absent: true, empty: true, built: true},
+		{key: "collectors[].request.lookback", document: gcpmonitoringCollector, at: request, setting: "      lookback: %s\n", valid: "10m", invalid: "long", absent: true, duration: true, built: true},
+		{key: "collectors[].request.delta_ttl", document: gcpmonitoringCollector, at: request, setting: "      delta_ttl: %s\n", valid: "1h", invalid: "long", absent: true, duration: true, built: true},
+		{key: "collectors[].request.descriptor_ttl", document: gcpmonitoringCollector, at: request, setting: "      descriptor_ttl: %s\n", valid: "2h", invalid: "long", absent: true, duration: true, built: true},
+		{key: "collectors[].request.metadata_labels[]", document: gcpmonitoringCollector, at: request, setting: "      metadata_labels: [%s]\n", valid: "system.machine_type", invalid: "machine_type", absent: true, built: true},
+		{key: "collectors[].request.metrics[].prefix", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: %s}]\n", valid: "compute.googleapis.com/", invalid: `""`, built: true},
+		{key: "collectors[].request.metrics[].type", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{type: %s}]\n", valid: "compute.googleapis.com/instance/uptime", invalid: `""`, built: true, booleanAlone: "is no metric type", numberAlone: "is no metric type"},
+		{key: "collectors[].request.metrics[].aggregation.aligner", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {alignment_period: 60s, aligner: %s}}]\n", valid: "ALIGN_MEAN", invalid: "MEAN", built: true},
+		{key: "collectors[].request.metrics[].aggregation.reducer", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {alignment_period: 60s, aligner: ALIGN_MEAN, reducer: %s}}]\n", valid: "REDUCE_SUM", invalid: "SUM", empty: true, built: true},
+		{key: "collectors[].request.metrics[].aggregation.group_by[]", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {alignment_period: 60s, aligner: ALIGN_MEAN, reducer: REDUCE_SUM, group_by: [%s]}}]\n", valid: "resource.labels.zone", invalid: "zone", built: true},
+		{key: "collectors[].request.metrics[].aggregation.alignment_period", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {aligner: ALIGN_MEAN, alignment_period: %s}}]\n", valid: "2m", invalid: "often", duration: true, built: true},
+	}
+}

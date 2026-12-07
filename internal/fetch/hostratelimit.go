@@ -3,6 +3,7 @@ package fetch
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -44,6 +45,9 @@ type hostRateLimitRule struct {
 	// key is the entry's bucket: its name, its hosts as written in
 	// canonical form, and its limit.
 	key rateLimitKey
+	// cluster scales the limit by this instance's share of the cluster
+	// (SetRateShare).
+	cluster bool
 	// exact are the host names and addresses, suffixes the ".example.com"
 	// of each "*.example.com".
 	exact    map[string]bool
@@ -193,6 +197,7 @@ func compileHostRateLimit(entry *model.HostRateLimit) (*hostRateLimitRule, error
 		}
 	}
 	rule.key = rateLimitKey{collector: entry.Name, origin: strings.Join(canonical, ","), perSecond: entry.RateLimit.RequestsPerSecond, burst: RateLimitBurst(&entry.RateLimit)}
+	rule.cluster = entry.Share == RateLimitShareCluster
 	return rule, nil
 }
 
@@ -273,8 +278,48 @@ func ValidateHostRateLimits(entries []model.HostRateLimit) error {
 			burst := 1
 			entry.RateLimit.Burst = &burst
 		}
+		if entry.Share != "" && entry.Share != RateLimitShareInstance && entry.Share != RateLimitShareCluster {
+			errs = append(errs, fmt.Errorf("%s share is %q; want cluster, the rate shared by the instances an allocator places targets on, or instance, each instance's own", at, entry.Share))
+		}
 	}
 	return model.JoinProblems(errs...)
+}
+
+// The values of a rate_limits entry's share.
+const (
+	RateLimitShareInstance = "instance"
+	RateLimitShareCluster  = "cluster"
+)
+
+// rateShare is this instance's share of a rate_limits entry's rate with
+// share: cluster, as bits of a float64: 1, the whole rate, until an
+// allocator says another (SetRateShare).
+var rateShare atomic.Uint64
+
+func init() { rateShare.Store(math.Float64bits(1)) }
+
+// SetRateShare sets this instance's share of the rate of each rate_limits
+// entry with share: cluster: its capacity over the total of the members
+// an allocator places targets on, which the allocator hands it. A share
+// outside (0, 1] is taken for 1.
+func SetRateShare(share float64) {
+	if !(share > 0 && share <= 1) {
+		share = 1
+	}
+	rateShare.Store(math.Float64bits(share))
+}
+
+// RateShare is this instance's share of a cluster's rates (SetRateShare).
+func RateShare() float64 { return math.Float64frombits(rateShare.Load()) }
+
+// turnKey is the bucket of a request under rule: the rule's, at this
+// instance's share of the rate with share: cluster (rateLimitKey.rate).
+func (r *hostRateLimitRule) turnKey() rateLimitKey {
+	key := r.key
+	if r.cluster {
+		key.share = RateShare()
+	}
+	return key
 }
 
 // collectorNamePattern is the name a collector, and an entry of
@@ -322,7 +367,7 @@ func FollowHostRateLimits(entries []model.HostRateLimit) {
 	hostRateLimitSince.followed = true
 	hostRateLimitRules.Store(&rules)
 	hostRateLimitSince.mu.Unlock()
-	hostRateLimits.keep(func(key rateLimitKey) bool { return keys[key] }, names)
+	hostRateLimits.keep(func(key rateLimitKey) bool { return keys[key.entry()] }, names)
 }
 
 // resetHostRateLimits forgets the buckets and counts of rate_limits, at the

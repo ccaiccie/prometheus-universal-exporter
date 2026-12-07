@@ -96,6 +96,11 @@ refused. Its sections are:
   saying none are configured;
 - with collectors of `request.then`, each one's last trip, step by step
   ([Chained requests](REQUESTS-PAGINATION.md#chained-requests));
+- with `gcpmonitoring` collectors, a Cloud Monitoring section: each
+  project billed's calls and series over the last minute and hour, with
+  what a month of them costs at the list price, each target's last scrape,
+  and the listings of prefixes kept
+  ([The status page](GCPMONITORING.md#the-status-page));
 - with `discovered_targets` entries or observers, the discovery sources,
   what discovery left out, and the
   [discovery rules](DISCOVERY-RULES.md#status-and-explanations) with a form

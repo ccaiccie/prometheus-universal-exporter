@@ -552,3 +552,67 @@ func TestACollectorFileCannotBeTheAllocationFile(t *testing.T) {
 		}
 	}
 }
+
+// With a rate_limits entry of share: cluster, each member's bundle has its
+// share of the cluster's rates, its capacity over the members' total, and
+// a new one when the capacities change; without one, and for a joining
+// member, the bundle has none.
+func TestABundleHasItsMembersShareOfTheClustersRates(t *testing.T) {
+	shared := testConfig + `rate_limits:
+  - name: monitoring
+    hosts: [monitoring.googleapis.com]
+    share: cluster
+    rate_limit: {requests_per_second: 50}
+`
+	p := writeInputs(t, shared, staticTargets(4), "")
+	clock := newFakeClock()
+	a := New(mustLoad(t, p), Options{Settle: 15 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t)})
+	t.Cleanup(a.BeginShutdown)
+	for step := 0; step < 4; step++ {
+		beatWith(t, a, "r1", 1)
+		beatWith(t, a, "r2", 3)
+		clock.Advance(6 * time.Second)
+	}
+	for member, want := range map[string]string{"r1": "share: 0.25\n", "r2": "share: 0.75\n"} {
+		if text := a.Bundle(member).Files[allocapi.RateShareFile]; !strings.HasSuffix(text, want) {
+			t.Errorf("%s's %s is %q, want %q", member, allocapi.RateShareFile, text, want)
+		}
+	}
+	loadBundle(t, a.Bundle("r1"))
+	if a.Bundle("r3").Files[allocapi.RateShareFile] != "" {
+		t.Errorf("a joining member's bundle has a share")
+	}
+	plain, _ := settledAllocator(t, mustLoad(t, writeInputs(t, testConfig, staticTargets(4), "")), "r1")
+	if text, ok := plain.Bundle("r1").Files[allocapi.RateShareFile]; ok {
+		t.Errorf("without share: cluster the bundle has %q", text)
+	}
+}
+
+// The status page and its JSON show each rate_limits entry with share:
+// cluster: its whole rate, and each member's part of it.
+func TestTheStatusPageShowsTheSharedRates(t *testing.T) {
+	shared := testConfig + `rate_limits:
+  - name: monitoring
+    hosts: [monitoring.googleapis.com]
+    share: cluster
+    rate_limit: {requests_per_second: 40}
+`
+	clock := newFakeClock()
+	a := New(mustLoad(t, writeInputs(t, shared, staticTargets(4), "")), Options{Settle: 15 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t)})
+	t.Cleanup(a.BeginShutdown)
+	for step := 0; step < 4; step++ {
+		beatWith(t, a, "r1", 1)
+		beatWith(t, a, "r2", 3)
+		clock.Advance(6 * time.Second)
+	}
+	rates := a.Status().SharedRates
+	if len(rates) != 1 || len(rates[0].Members) != 2 || rates[0].Members[0].RequestsPerSecond != 10 || rates[0].Members[1].RequestsPerSecond != 30 {
+		t.Fatalf("shared rates %+v", rates)
+	}
+	page := ask(a.Handler(""), "/", "").Body.String()
+	for _, want := range []string{`<h2 id="shared-rates">Shared rate limits</h2>`, `<table id="shared-rate-monitoring">`, `<td class="num">25.0%</td><td class="num">10</td>`, `<td class="num">75.0%</td><td class="num">30</td>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in the page", want)
+		}
+	}
+}

@@ -2,13 +2,14 @@ package fetch
 
 import "github.com/eenchev/prometheus-universal-exporter/internal/model"
 
-// HTTPParts are the parts of the http request type that graphite and jmx,
-// types of their own packages (internal/fetch/graphite, internal/fetch/jmx)
-// whose requests are HTTP requests, build on: the checks of an HTTP
-// request, its target and a static target's files, the ip_family
-// parameter, and the logins of request.login. They are set in a build with
-// http, graphite or jmx (httprequest.go), the build whose files they are
-// in, and are nil in any other, which has no type to read them.
+// HTTPParts are the parts of the http request type that graphite, jmx and
+// gcpmonitoring, types of their own packages (internal/fetch/graphite,
+// internal/fetch/jmx, internal/fetch/gcpmonitoring) whose requests are HTTP
+// requests, build on: the checks of an HTTP request, its target and a
+// static target's files, the ip_family parameter, and the logins of
+// request.login. They are set in a build with http, graphite, jmx or
+// gcpmonitoring (httprequest.go), the build whose files they are in, and
+// are nil in any other, which has no type to read them.
 type HTTPParts struct {
 	// ValidateRequest checks an HTTP request when the configuration loads.
 	ValidateRequest func(x *model.Collector) error

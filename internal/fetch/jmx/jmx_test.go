@@ -167,7 +167,7 @@ func TestAJMXScrapeReadsTheMBeans(t *testing.T) {
 // together.
 func TestAJMXScrapeWritesJMXExportersNames(t *testing.T) {
 	agent := jvmAgent(t)
-	c := jmxCollector(t, func(_ *model.Collector, own *JMXConfig) { own.Format = formatJMXExporter })
+	c := jmxCollector(t, func(c *model.Collector, _ *JMXConfig) { c.Request.Format = formatJMXExporter })
 	resp, err := jmxFetch(t, c, agent.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestAJMXScrapeFailsAsItShould(t *testing.T) {
 // as JSON.
 func TestAJMXCollectorIsValidated(t *testing.T) {
 	c := jmxCollector(t, nil)
-	if own := jmxRequest(c); !reflect.DeepEqual(own.MBeans, []JMXMBean{{MBean: "*:*"}}) || own.Format != formatDocument || c.Request.Path != "/jolokia/" {
+	if own := jmxRequest(c); !reflect.DeepEqual(own.MBeans, []JMXMBean{{MBean: "*:*"}}) || c.Request.Format != formatDocument || c.Request.Path != "/jolokia/" {
 		t.Errorf("defaults %+v, path %q", own, c.Request.Path)
 	}
 	for _, x := range []struct {
@@ -272,8 +272,8 @@ func TestAJMXCollectorIsValidated(t *testing.T) {
 		{func(_ *model.Collector, own *JMXConfig) {
 			own.MBeans = []JMXMBean{{MBean: "a:b=c", Attributes: []string{"X", "X"}}}
 		}, "request.mbeans[0].attributes lists X twice"},
-		{func(_ *model.Collector, own *JMXConfig) { own.Format = "prometheus" }, `request.format is "prometheus"`},
-		{func(c *model.Collector, own *JMXConfig) { own.Format, c.Decoder.Type = formatJMXExporter, "json" }, "request.format jmx_exporter answers Prometheus text"},
+		{func(c *model.Collector, _ *JMXConfig) { c.Request.Format = "prometheus" }, `request.format is "prometheus"`},
+		{func(c *model.Collector, _ *JMXConfig) { c.Request.Format, c.Decoder.Type = formatJMXExporter, "json" }, "request.format jmx_exporter answers Prometheus text"},
 	} {
 		col, own := &model.Collector{Name: "jvm", Request: model.RequestConfig{Type: fetch.RequestTypeJMX}}, JMXConfig{}
 		x.edit(col, &own)

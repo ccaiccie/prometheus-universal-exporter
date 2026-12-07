@@ -153,14 +153,14 @@ func TestRequestOrigin(t *testing.T) {
 	}
 }
 
-// request.rate_limit is http's, graphite's and jmx's: every other type
-// refuses it at load, as any key it does not take; for those three its
-// values are checked and its burst filled in.
+// request.rate_limit is http's, graphite's, jmx's and gcpmonitoring's:
+// every other type refuses it at load, as any key it does not take; for
+// those four its values are checked and its burst filled in.
 func TestRateLimitIsCheckedWhenItLoads(t *testing.T) {
 	for _, name := range BuiltRequestTypes() {
 		c := model.Collector{Name: "c", Request: model.RequestConfig{Type: name, RateLimit: rateLimitOf(1, 1)}}
 		err := ValidateRequest(&c)
-		if name == RequestTypeHTTP || name == RequestTypeGraphite || name == RequestTypeJMX {
+		if name == RequestTypeHTTP || name == RequestTypeGraphite || name == RequestTypeJMX || name == RequestTypeGCPMonitoring {
 			if err != nil && strings.Contains(err.Error(), "rate_limit") {
 				t.Errorf("%s: %v", name, err)
 			}

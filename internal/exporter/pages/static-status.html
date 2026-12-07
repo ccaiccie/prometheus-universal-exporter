@@ -301,6 +301,28 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- end}}
 {{- end}}
 
+{{- range $section := .TypeSections}}
+<h2 id="{{$section.ID}}">{{$section.Title}}</h2>
+<p>{{$section.About}}</p>
+{{- range $section.Tables}}
+<p class="muted">{{.Caption}}</p>
+{{- if .Rows}}
+<div class="scroll">
+<table id="{{$section.ID}}-{{.Name}}">
+<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+<tbody>
+{{- range .Rows}}
+<tr>{{range .}}<td{{if .Long}} class="err"{{end}}>{{if and .Long .Text}}{{if .Bad}}<span class="bad">failing</span><br>{{end}}{{template "long" (long "error" .Text)}}{{else if .Bad}}<span class="bad">{{.Text}}</span>{{else if .Text}}{{.Text}}{{else}}<span class="muted">—</span>{{end}}{{if .Note}}<br><span class="muted">{{.Note}}</span>{{end}}</td>{{end}}</tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- else}}
+<p class="muted">{{.Empty}}</p>
+{{- end}}
+{{- end}}
+{{- end}}
+
 {{- if or .DiscoverySources .DiscoveryLeftOut .Rules}}
 <h2 id="discovery">Discovery</h2>
 <p>The <code>dns_sd</code> sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>

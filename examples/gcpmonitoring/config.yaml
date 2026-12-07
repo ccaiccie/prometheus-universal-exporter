@@ -1,0 +1,57 @@
+# Google Cloud Monitoring read with the gcpmonitoring request type
+# (docs/GCPMONITORING.md), as stackdriver_exporter reads it, through three
+# regional scoping projects: one target is one region and one prefix, so a
+# call per metric type reads every project of the region.
+#
+# The type is opt-in; make run builds it in:
+#
+#   make run EXAMPLE=gcpmonitoring
+#
+# The token comes from the metadata server on Google Cloud, or from the key
+# GOOGLE_APPLICATION_CREDENTIALS names; the account needs
+# roles/monitoring.viewer on the scoping projects.
+#
+#   curl 'http://localhost:8080/probe?collector=gcp_regional&target=projects/eu-monitoring&param_prefix=compute.googleapis.com/instance/cpu/'
+#   curl http://localhost:8080/static-targets
+collectors:
+  # Every type under the prefix the target names, of every project the
+  # region's scoping project monitors, in stackdriver_exporter's names.
+  - name: gcp_regional
+    request:
+      type: gcpmonitoring
+      metrics:
+        - prefix: "{{param_prefix}}"
+      scope: scope
+      format: stackdriver_exporter
+    transform:
+      type: prometheus
+
+  # HTTPS load balancers' requests, summed by project, rule and response
+  # class in Cloud Monitoring, so a read returns a series for each and not
+  # one for each backend: what is billed is the series returned.
+  - name: gcp_lb_requests
+    request:
+      type: gcpmonitoring
+      metrics:
+        - type: loadbalancing.googleapis.com/https/request_count
+          aggregation:
+            alignment_period: 60s
+            aligner: ALIGN_DELTA
+            reducer: REDUCE_SUM
+            group_by: [resource.labels.project_id, resource.labels.forwarding_rule_name, metric.labels.response_code_class]
+      scope: scope
+    transform:
+      type: jq
+    metrics:
+      - name: gcp_https_lb_requests_total
+        type: counter
+        description: HTTPS load balancer requests, by project, forwarding rule and response class.
+        items: .series[]
+        expression: .value
+        labels:
+          - name: project
+            expression: .project_id
+          - name: forwarding_rule
+            expression: .resource_labels.forwarding_rule_name
+          - name: code_class
+            expression: .metric_labels.response_code_class

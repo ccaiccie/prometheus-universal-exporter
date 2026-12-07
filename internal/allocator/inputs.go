@@ -285,7 +285,7 @@ func takeSnapshot(p Paths) (*snapshot, error) {
 				return nil, fmt.Errorf("collector file %s is outside the configuration's directory %s; the bundle carries a collector file at its path relative to it, so keep the file inside it", match, base)
 			}
 			name := filepath.ToSlash(rel)
-			if name == allocapi.ConfigFile || name == allocapi.StaticTargetsFile || name == allocapi.AllocationFile {
+			if name == allocapi.ConfigFile || name == allocapi.StaticTargetsFile || name == allocapi.AllocationFile || name == allocapi.RateShareFile {
 				return nil, fmt.Errorf("collector file %s would be %s in the bundle, which is the bundle's own file of that name; rename the collector file", match, name)
 			}
 			if top, _, _ := strings.Cut(name, "/"); strings.HasPrefix(top, "..") {
@@ -344,6 +344,9 @@ func checkCollectorEntries(entries []string) error {
 		}
 		if matched, err := path.Match(clean, allocapi.AllocationFile); err == nil && matched {
 			return fmt.Errorf("collector_files entry %q would also match %s, the settings the allocator placed the targets by, which lies beside the configuration in the bundle; narrow the entry, for example to a directory of collector files", entry, allocapi.AllocationFile)
+		}
+		if matched, err := path.Match(clean, allocapi.RateShareFile); err == nil && matched {
+			return fmt.Errorf("collector_files entry %q would also match %s, the member's share of the cluster's rate limits, which lies beside the configuration in the bundle; narrow the entry, for example to a directory of collector files", entry, allocapi.RateShareFile)
 		}
 		if top, rest, nested := strings.Cut(clean, "/"); nested && rest != "" && mayMatchDotDot(top) {
 			return fmt.Errorf("collector_files entry %q begins with %q, which on the replicas could also match the cache directory's own names beginning with \"..\"; begin the entry with a directory's name, such as collectors/*.yaml", entry, top)

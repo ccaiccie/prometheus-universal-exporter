@@ -327,6 +327,9 @@ type staticStatusPage struct {
 	Probes        []probeStatusRow `json:"probes"`
 	// Chains are the chained collectors' last trips (chainStatusRows).
 	Chains []chainStatusRow `json:"chains,omitempty"`
+	// TypeSections are the request types' own sections, such as
+	// gcpmonitoring's Cloud Monitoring (fetch.RequestType.Status).
+	TypeSections []fetch.StatusSection `json:"type_sections,omitempty"`
 	// DiscoverySources are the dns_sd sources of the static target file,
 	// its discovered_targets entries' and its observers, and Rules its
 	// discovery rules, in a build that has them (docs/DISCOVERY-RULES.md).
@@ -454,6 +457,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		page.Bundle = allocatorBundleFor(s.allocatorStatus(), s.manager.Generation(), now)
 	}
 	page.Chains = s.chainStatusRows(cfg, now)
+	page.TypeSections = fetch.StatusSections(cfg.Collectors, now)
 	origins := config.TargetOrigins(s.manager.StaticTargetFile())
 	s.discoveryStatus(&page, origins, now)
 	page.Probes = s.probeRowsAt(now)

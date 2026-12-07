@@ -43,11 +43,11 @@ import (
 // samples as Prometheus text, named as jmx_exporter names them without
 // rules (exposition.go), for the prometheus decoder and transform.
 
-// JMXConfig is a jmx collector's own request keys: the MBeans read, and
-// what the answer is.
+// JMXConfig is a jmx collector's own request keys: the MBeans read. What
+// the answer is, request.format, is a key of the common part, which
+// gcpmonitoring takes too.
 type JMXConfig struct {
 	MBeans []JMXMBean `yaml:"mbeans"`
-	Format string     `yaml:"format"`
 }
 
 // JMXMBean is an entry of request.mbeans: an ObjectName or a pattern of
@@ -172,7 +172,7 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name: fetch.RequestTypeJMX,
 		Fields: []string{
-			"path", "headers",
+			"path", "headers", "format",
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
 			"tls", "retry", "max_response_bytes",
 			"follow_redirects", "enable_http2", "new_connection", "ip_family",
@@ -198,7 +198,7 @@ func init() {
 			return http.MethodPost, jmxBody(jmxRequest(c))
 		},
 		JSONDocument: func(c *model.Collector) string {
-			if jmxRequest(c).Format == formatJMXExporter {
+			if c.Request.Format == formatJMXExporter {
 				return ""
 			}
 			return "the JSON document a jmx collector makes of the MBeans it reads"
@@ -226,17 +226,17 @@ func (jmxRequester) Validate(c *model.Collector) error {
 	if r.MBeans == nil {
 		r.MBeans = jmxDefaultMBeans
 	}
-	if r.Format == "" {
-		r.Format = formatDocument
+	if c.Request.Format == "" {
+		c.Request.Format = formatDocument
 	}
 	switch {
 	case len(r.MBeans) == 0:
 		return fmt.Errorf("collector %q request.mbeans is empty; list the MBeans to read, such as - mbean: java.lang:type=*, or leave it out for every MBean", c.Name)
 	case len(r.MBeans) > jmxMaxEntries:
 		return fmt.Errorf("collector %q request.mbeans has %d entries, more than %d", c.Name, len(r.MBeans), jmxMaxEntries)
-	case !slices.Contains(jmxFormats, r.Format):
-		return fmt.Errorf("collector %q request.format is %q; want document or jmx_exporter", c.Name, r.Format)
-	case r.Format == formatJMXExporter && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
+	case !slices.Contains(jmxFormats, c.Request.Format):
+		return fmt.Errorf("collector %q request.format is %q; want document or jmx_exporter", c.Name, c.Request.Format)
+	case c.Request.Format == formatJMXExporter && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
 		return fmt.Errorf("collector %q decodes with %s, but request.format jmx_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Name, c.Decoder.Type)
 	}
 	for i, entry := range r.MBeans {
@@ -279,7 +279,6 @@ func jmxKeyRules() map[string]map[string]any {
 		"mbeans":              {"minItems": 1, "maxItems": jmxMaxEntries, "description": "jmx: the MBeans read, each an ObjectName or a pattern of them, such as java.lang:type=* or kafka.server:*, with the attributes read of each, all when left out; every MBean (*:*) when the key is left out. See docs/JMX.md#a-collector."},
 		"mbeans[].mbean":      {"pattern": jmxObjectName.String(), "description": "An ObjectName, domain:key=value,..., or a pattern of them, with * and ? in the domain, a property list ending in ,* or * in a value."},
 		"mbeans[].attributes": {"minItems": 1, "maxItems": jmxMaxAttributes, "uniqueItems": true, "items": map[string]any{"type": "string", "minLength": 1}, "description": "The attributes read of each MBean the entry matches; every attribute when left out."},
-		"format":              {"enum": fetch.SchemaOptionalEnum(jmxFormats), "description": "jmx: document, the default, a JSON document of the MBeans and their samples, or jmx_exporter, the samples as Prometheus text named as jmx_exporter names them without rules, for the prometheus decoder and transform. See docs/JMX.md#jmx_exporters-names."},
 	}
 }
 
@@ -328,7 +327,7 @@ func (jmxRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, fmt.Errorf("%s: %w", jmxRequester{}.Display(target), err)
 	}
 	doc.DurationSeconds = time.Since(start).Seconds()
-	if r.Format == formatJMXExporter {
+	if c.Request.Format == formatJMXExporter {
 		resp.Body = jmxExposition(doc)
 		resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
 		return resp, nil

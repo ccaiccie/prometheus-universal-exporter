@@ -292,6 +292,10 @@ type RequestConfig struct {
 	EnableHTTP2          bool              `yaml:"enable_http2"`
 	NewConnection        bool              `yaml:"new_connection"`
 	AllowedSchemes       []string          `yaml:"allowed_schemes"`
+	// Format is what the answer of a type that makes its own is: jmx's
+	// document or jmx_exporter, gcpmonitoring's document or
+	// stackdriver_exporter. Each type holds it to its own values.
+	Format string `yaml:"format"`
 	// IPFamily is the address family the requests connect over: ip4 or
 	// ip6 alone, prefer_ip4 or prefer_ip6 first, and "" for Go's own
 	// choice, both families raced (fetch/ipfamily.go).
@@ -429,6 +433,10 @@ type HostRateLimit struct {
 	Name      string          `yaml:"name"`
 	Hosts     []string        `yaml:"hosts"`
 	RateLimit RateLimitConfig `yaml:"rate_limit"`
+	// Share is cluster when the rate is the whole cluster's, which an
+	// exporter in allocator mode takes its share of; "" or instance when
+	// it is each instance's.
+	Share string `yaml:"share"`
 }
 
 // SecretStore is an entry of secret_stores: a store that the exporter reads

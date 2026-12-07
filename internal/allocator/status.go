@@ -45,6 +45,53 @@ type Status struct {
 	// LeftOut is what the inputs in force left out of what the sources
 	// found, a sentence each, with what reads as a credential masked.
 	LeftOut []string `json:"left_out,omitempty"`
+	// SharedRates are the rate_limits entries with share: cluster, each
+	// with its whole rate and the share each member takes of it.
+	SharedRates []SharedRate `json:"shared_rates,omitempty"`
+}
+
+// SharedRate is a rate_limits entry with share: cluster: its whole rate,
+// and each member's part of it, its capacity over the members' total.
+type SharedRate struct {
+	Name              string             `json:"name"`
+	Hosts             []string           `json:"hosts"`
+	RequestsPerSecond float64            `json:"requests_per_second"`
+	Members           []SharedRateMember `json:"members"`
+}
+
+// SharedRateMember is a member's part of a SharedRate.
+type SharedRateMember struct {
+	Member            string  `json:"member"`
+	Share             float64 `json:"share"`
+	RequestsPerSecond float64 `json:"requests_per_second"`
+}
+
+// sharedRatesLocked are the entries of the configuration in force with
+// share: cluster, as the members in effect share them.
+func (a *Allocator) sharedRatesLocked() []SharedRate {
+	if a.inputs == nil || a.inputs.Config == nil {
+		return nil
+	}
+	var capacity int64
+	for _, c := range a.effectiveCaps {
+		capacity += c
+	}
+	var out []SharedRate
+	for _, e := range a.inputs.Config.RateLimits {
+		if e.Share != fetch.RateLimitShareCluster {
+			continue
+		}
+		r := SharedRate{Name: e.Name, Hosts: e.Hosts, RequestsPerSecond: e.RateLimit.RequestsPerSecond, Members: []SharedRateMember{}}
+		for i, m := range a.effective {
+			if capacity == 0 || i >= len(a.effectiveCaps) {
+				break
+			}
+			share := float64(a.effectiveCaps[i]) / float64(capacity)
+			r.Members = append(r.Members, SharedRateMember{Member: m, Share: share, RequestsPerSecond: share * e.RateLimit.RequestsPerSecond})
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // InstanceStatus is the instance answering.
@@ -391,8 +438,8 @@ const (
 type SourceStatus struct {
 	Name string `json:"name"`
 	// Kind is probe or static, Owner the probe job or discovered_targets
-	// entry, and Type the source's kind, file_sd, http_sd, kubernetes or
-	// dns_sd.
+	// entry, and Type the source's kind, file_sd, http_sd, kubernetes,
+	// dns_sd or gcp_projects.
 	Kind  string `json:"kind"`
 	Owner string `json:"owner"`
 	Type  string `json:"type"`
@@ -444,6 +491,7 @@ func (a *Allocator) Status() Status {
 	if !s.Partial {
 		s.Members = a.membersStatusLocked(now)
 		s.Spread = a.spreadLocked()
+		s.SharedRates = a.sharedRatesLocked()
 		if a.inputs != nil {
 			for _, text := range a.inputs.leftOut {
 				s.LeftOut = append(s.LeftOut, fetch.RedactText(text))

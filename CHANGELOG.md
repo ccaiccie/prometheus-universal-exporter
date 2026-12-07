@@ -48,6 +48,31 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   their attributes, or, with `format: jmx_exporter`, those samples as
   Prometheus text named as jmx_exporter names them without rules
   ([JMX](docs/JMX.md)); [examples/jmx](examples/jmx/config.yaml) has both.
+- An opt-in `gcpmonitoring` request type reads Google Cloud Monitoring's
+  metrics, as stackdriver_exporter does, with a project, a folder or an
+  organization as a probe's target, so the Target Allocator spreads
+  projects over instances and each static target is read at its own point
+  in its interval. A collector names every type under a `prefix`, or one
+  `type`, with a filter and a server-side `aggregation`; `scope: scope`
+  reads every project a scoping project monitors with one call per type;
+  listings of a prefix are kept and shared, only types with recent data are
+  read, DELTA points are summed into counters and distributions are
+  histograms. The answer is a JSON document, or Prometheus text in
+  stackdriver_exporter's names with `format: stackdriver_exporter`. The
+  status page shows each project billed's calls and series, with what a
+  month of them costs at the list price
+  ([Google Cloud Monitoring](docs/GCPMONITORING.md));
+  [examples/gcpmonitoring](examples/gcpmonitoring/config.yaml) reads three
+  regional scoping projects.
+- The Target Allocator's `gcp_projects` discovery source lists the active
+  Google Cloud projects under folders or organizations with Resource
+  Manager's `projects.search`, each a target `projects/<ID>` with its
+  labels, for `gcpmonitoring` collectors
+  ([Sources](docs/ALLOCATOR.md#sources)).
+- A `rate_limits` entry with `share: cluster` sets the whole cluster's rate:
+  each exporter in allocator mode takes its capacity's part of it, which
+  the Target Allocator hands it in its bundle and its status page shows
+  ([Rate limits per host](docs/REQUESTS-PAGINATION.md#rate-limits-per-host)).
 - `tlscert`: the document says the group the key exchange used,
   `key_exchange`, such as `X25519MLKEM768`, and whether it is a
   post-quantum hybrid of ML-KEM, `key_exchange_post_quantum`, so a series
