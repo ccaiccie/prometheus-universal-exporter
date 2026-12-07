@@ -166,7 +166,7 @@ func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[s
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("projects.search answered %s: %s", resp.Status, googleMessage(raw))
+			return nil, fmt.Errorf("projects.search answered %s: %s", resp.Status, fetch.GoogleSaid(raw))
 		}
 		var page struct {
 			Projects      []gcpProject `json:"projects"`
@@ -199,22 +199,4 @@ func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[s
 		}
 		pageToken, retried = page.NextPageToken, false
 	}
-}
-
-// googleMessage is what a Google API's error says, on one line.
-func googleMessage(raw []byte) string {
-	var answer struct {
-		Error struct {
-			Status  string `json:"status"`
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(raw, &answer) == nil && answer.Error.Message != "" {
-		return fetch.BrokerSaid(strings.TrimSpace(answer.Error.Status + " " + answer.Error.Message))
-	}
-	text := strings.Join(strings.Fields(string(raw)), " ")
-	if len(text) > 200 {
-		text = text[:200] + "…"
-	}
-	return fetch.BrokerSaid(text)
 }

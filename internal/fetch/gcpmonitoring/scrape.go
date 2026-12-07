@@ -260,7 +260,6 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	kept := map[string]*series{}
 	var duplicates, dropped atomic.Int64
 	var stopped error // the first fatal failure, which cancel follows
-	skipped := false  // a read was not started, the scrape's end come
 	reads := make([]typeRead, len(plan))
 	failures := make([]error, len(plan))
 	slots := make(chan struct{}, r.Concurrency)
@@ -272,7 +271,6 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 		case <-ctx.Done():
 		}
 		if ctx.Err() != nil {
-			skipped = true
 			break
 		}
 		wg.Add(1)
@@ -320,15 +318,12 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	if stopped != nil {
 		return nil, stopped
 	}
-	if skipped {
-		return nil, fmt.Errorf("%s: %w", sc.name, ctx.Err())
+	if err := ctx.Err(); err != nil { // the scrape's end came before a read
+		return nil, fmt.Errorf("%s: %w", sc.name, err)
 	}
 	for i, err := range failures {
 		if err == nil {
 			continue
-		}
-		if fatal(err) {
-			return nil, fmt.Errorf("%s: reading %s: %w", sc.name, plan[i].d.Type, err)
 		}
 		sc.doc.Errors = append(sc.doc.Errors, fmt.Sprintf("reading %s: %v", plan[i].d.Type, err))
 	}
@@ -505,40 +500,46 @@ func seriesOf(ts *timeSeries, d *descriptor, metadata []string) (*series, bool) 
 		}
 	}
 	// The newest point is the first; a DELTA's are all kept, newest first.
-	p := ts.Points[0]
-	end, err := time.Parse(time.RFC3339Nano, p.Interval.EndTime)
-	if err != nil {
+	end, value, h, ok := ts.Points[0].read()
+	if !ok {
 		return nil, false
 	}
-	s.EndTime = end
-	v := p.Value
-	switch {
-	case v.DoubleValue != nil:
-		s.Value = *v.DoubleValue
-	case v.Int64Value != nil:
-		n, err := strconv.ParseInt(*v.Int64Value, 10, 64)
-		if err != nil {
-			return nil, false
-		}
-		s.Value = float64(n)
-	case v.BoolValue != nil:
-		if *v.BoolValue {
-			s.Value = 1
-		}
-	case v.DistributionValue != nil:
-		h, ok := histogramOf(v.DistributionValue)
-		if !ok {
-			return nil, false
-		}
-		s.Distribution, s.Value = h, h.Count
-	default: // STRING, MONEY
-		return nil, false
-	}
+	s.EndTime, s.Value, s.Distribution = end, value, h
 	if strings.HasPrefix(kind, "DELTA") {
 		s.deltas = deltaPoints(ts.Points)
 	}
 	s.key = seriesKey(s)
 	return s, true
+}
+
+// read is a point's end and value, a distribution's being its count and
+// its histogram, and false for a point of a STRING or MONEY value, or one
+// whose end or value cannot be read.
+func (p *point) read() (end time.Time, value float64, h *histogram, ok bool) {
+	end, err := time.Parse(time.RFC3339Nano, p.Interval.EndTime)
+	if err != nil {
+		return end, 0, nil, false
+	}
+	v := p.Value
+	switch {
+	case v.DoubleValue != nil:
+		return end, *v.DoubleValue, nil, true
+	case v.Int64Value != nil:
+		n, err := strconv.ParseInt(*v.Int64Value, 10, 64)
+		return end, float64(n), nil, err == nil
+	case v.BoolValue != nil:
+		if *v.BoolValue {
+			return end, 1, nil, true
+		}
+		return end, 0, nil, true
+	case v.DistributionValue != nil:
+		h, ok := histogramOf(v.DistributionValue)
+		if !ok {
+			return end, 0, nil, false
+		}
+		return end, h.Count, h, true
+	}
+	return end, 0, nil, false // STRING, MONEY
 }
 
 // metadataText is a system label's value as text: a string as it is, a

@@ -398,14 +398,7 @@ func jobMatch(j JobSpread) string {
 
 var statusFuncs = template.FuncMap{"count": count, "weight": weight, "average": average, "imbalance": imbalance, "age": age, "interval": interval, "duration": pagekit.DurationText, "gen": shortGeneration,
 	"listNote": listNote, "match": matchText, "jobMatch": jobMatch, "sourceNames": sourceNames, "plus": plus, "andList": andList,
-	"exporterStatus": exporterStatus, "exporterSeries": exporterSeries, "rate": rateText, "percent": percentText}
-
-// rateText is a rate of requests a second, to three decimal places at
-// most, never in exponent form.
-func rateText(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) }
-
-// percentText is a share as a percentage, to one decimal place.
-func percentText(v float64) string { return strconv.FormatFloat(v*100, 'f', 1, 64) + "%" }
+	"exporterStatus": exporterStatus, "exporterSeries": exporterSeries, "rate": pagekit.Rate, "percent": pagekit.Percent}
 
 // plus is a + b, for a total of two counts.
 func plus(a, b int) int { return a + b }

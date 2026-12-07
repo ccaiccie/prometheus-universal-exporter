@@ -2,7 +2,6 @@ package gcpmonitoring
 
 import (
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 )
@@ -23,35 +22,13 @@ type deltaPoint struct {
 }
 
 // deltaPoints are a series' points, oldest first; the API gives them
-// newest first.
+// newest first. A point that cannot be read is passed over.
 func deltaPoints(points []point) []deltaPoint {
 	out := make([]deltaPoint, 0, len(points))
-	for _, p := range slices.Backward(points) {
-		end, err := time.Parse(time.RFC3339Nano, p.Interval.EndTime)
-		if err != nil {
-			continue
+	for i := range slices.Backward(points) {
+		if end, value, h, ok := points[i].read(); ok {
+			out = append(out, deltaPoint{end: end, value: value, hist: h})
 		}
-		dp := deltaPoint{end: end}
-		v := p.Value
-		switch {
-		case v.DoubleValue != nil:
-			dp.value = *v.DoubleValue
-		case v.Int64Value != nil:
-			n, err := strconv.ParseInt(*v.Int64Value, 10, 64)
-			if err != nil {
-				continue
-			}
-			dp.value = float64(n)
-		case v.DistributionValue != nil:
-			h, ok := histogramOf(v.DistributionValue)
-			if !ok {
-				continue
-			}
-			dp.hist, dp.value = h, h.Count
-		default:
-			continue
-		}
-		out = append(out, dp)
 	}
 	return out
 }
@@ -134,9 +111,7 @@ func (d *deltaStore) add(s *series) {
 	st.seen = scrapeNow()
 	s.Value, s.EndTime = st.value, st.last
 	if s.Distribution != nil && st.hist != nil {
-		h := *st.hist
-		h.Buckets = slices.Clone(st.hist.Buckets)
-		s.Distribution = &h
+		s.Distribution = st.hist.clone()
 	}
 }
 
@@ -158,21 +133,21 @@ func addHistogram(sum, h *histogram) *histogram {
 	if h == nil {
 		return sum
 	}
-	if sum == nil || len(sum.Buckets) != len(h.Buckets) {
-		out := *h
-		out.Buckets = slices.Clone(h.Buckets)
-		return &out
+	if sum == nil || !slices.EqualFunc(sum.Buckets, h.Buckets, func(a, b bucket) bool { return a.LE == b.LE }) {
+		return h.clone()
 	}
-	for i := range sum.Buckets {
-		if sum.Buckets[i].LE != h.Buckets[i].LE {
-			out := *h
-			out.Buckets = slices.Clone(h.Buckets)
-			return &out
-		}
-	}
-	out := &histogram{Count: sum.Count + h.Count, Sum: sum.Sum + h.Sum, Buckets: slices.Clone(sum.Buckets)}
+	out := sum.clone()
+	out.Count += h.Count
+	out.Sum += h.Sum
 	for i := range out.Buckets {
 		out.Buckets[i].Count += h.Buckets[i].Count
 	}
 	return out
+}
+
+// clone is a copy of h whose buckets are its own.
+func (h *histogram) clone() *histogram {
+	out := *h
+	out.Buckets = slices.Clone(h.Buckets)
+	return &out
 }

@@ -209,3 +209,19 @@ func gcpKeyRequest(ctx context.Context, file, scope string) (*http.Request, erro
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return req, nil
 }
+
+// GoogleSaid is what a Google API's error answer says, its status and
+// message, or an answer that is no such error, on one line and cut as
+// BrokerSaid cuts it.
+func GoogleSaid(body []byte) string {
+	var answer struct {
+		Error struct {
+			Message string `json:"message"`
+			Status  string `json:"status"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &answer) == nil && answer.Error.Message != "" {
+		return BrokerSaid(strings.TrimSpace(answer.Error.Status + " " + answer.Error.Message))
+	}
+	return BrokerSaid(strings.Join(strings.Fields(string(body)), " "))
+}

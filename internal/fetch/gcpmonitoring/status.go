@@ -16,8 +16,8 @@ import (
 
 // What the status page's Cloud Monitoring section shows: the calls and
 // series of each project charged, over the last minute and hour, which
-// say what the reads cost; each target's last scrape; and the listings
-// kept.
+// say what the reads cost; the rate limits the calls are held to; each
+// target's last scrape; and the listings kept.
 
 // pricePerMillion is the list price of a million series returned, since
 // October 2, 2025, which the page names with the estimate it makes. A read
@@ -90,16 +90,29 @@ var status = struct {
 // statusNow is the clock of the counts; a test sets it.
 var statusNow = time.Now
 
-// countCall counts a call billed to project, as it is made.
+// countCall counts a call billed to project, as it is made. A project
+// billed for the first time drops those no call has been for in an hour.
 func countCall(project string) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
+	now := statusNow()
 	c := status.charged[project]
 	if c == nil {
+		dropUncharged(now)
 		c = &chargedCounts{}
 		status.charged[project] = c
 	}
-	c.at(statusNow()).calls++
+	c.at(now).calls++
+}
+
+// dropUncharged drops the projects no call has been for in an hour, under
+// status.mu.
+func dropUncharged(now time.Time) {
+	for project, c := range status.charged {
+		if _, hour := c.sums(now); hour.calls == 0 {
+			delete(status.charged, project)
+		}
+	}
 }
 
 // countTooMany counts a call billed to project answered 429.
@@ -159,12 +172,7 @@ func keepStatus(keep func(collector string) bool) {
 			delete(status.targets, key)
 		}
 	}
-	now := statusNow()
-	for project, c := range status.charged {
-		if _, hour := c.sums(now); hour.calls == 0 {
-			delete(status.charged, project)
-		}
-	}
+	dropUncharged(statusNow())
 }
 
 // statusSection is the type's section of the status page, nil without a
@@ -241,7 +249,7 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 		seen[v.Name] = true
 		share := fetch.StatusCell{Text: "the whole rate", Note: "share: instance"}
 		if v.Cluster {
-			share = fetch.StatusCell{Text: strconv.FormatFloat(v.Share*100, 'f', 1, 64) + "%", Note: "share: cluster"}
+			share = fetch.StatusCell{Text: percentText(v.Share), Note: "share: cluster"}
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: v.Name, Note: strings.Join(v.Hosts, ", ")},
@@ -254,10 +262,6 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 	}
 	return t
 }
-
-// rateText is a rate a second, to three decimal places at most, never in
-// exponent form.
-func rateText(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) }
 
 // targetsTable is a row for each target of the collectors in force that
 // was scraped.
@@ -290,7 +294,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0, Long: true}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key[0]}, target,
-			{Text: s.at.UTC().Format(time.RFC3339), Note: shortAge(now.Sub(s.at)) + " ago"},
+			{Text: s.at.UTC().Format(time.RFC3339), Note: ageText(now.Sub(s.at)) + " ago"},
 			{Text: fmt.Sprintf("%d of %d", s.typesRead, s.typesListed)},
 			{Text: strconv.FormatInt(s.calls, 10), Note: "billed to " + s.charged},
 			{Text: strconv.FormatInt(s.series, 10)},
@@ -326,7 +330,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		} else if key.activeOnly {
 			what.Note = "active only"
 		}
-		expires := fetch.StatusCell{Text: "in " + shortAge(l.expires.Sub(now))}
+		expires := fetch.StatusCell{Text: "in " + ageText(l.expires.Sub(now))}
 		if !now.Before(l.expires) {
 			expires = fetch.StatusCell{Text: "expired", Note: "listed again at the next scrape"}
 		}
@@ -336,21 +340,30 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key.name}, what, {Text: strconv.Itoa(len(l.types))},
-			{Text: l.listed.UTC().Format(time.RFC3339), Note: shortAge(now.Sub(l.listed)) + " ago"},
+			{Text: l.listed.UTC().Format(time.RFC3339), Note: ageText(now.Sub(l.listed)) + " ago"},
 			expires, failure,
 		})
 	}
 	return t
 }
 
-// shortAge is a duration as the status page writes one, to the second.
-func shortAge(d time.Duration) string {
+// rateText, percentText and ageText are a rate, a share and an age as the
+// status page writes them (pagekit's, which a request type may not
+// import): a plain number to three decimal places at most, a percentage
+// to one, and a duration to the second without its zero units.
+func rateText(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) }
+
+func percentText(share float64) string { return strconv.FormatFloat(share*100, 'f', 1, 64) + "%" }
+
+func ageText(d time.Duration) string {
 	d = max(d, 0).Round(time.Second)
 	s := d.String()
-	for _, zero := range []string{"0s", "0m"} {
-		if strings.HasSuffix(s, zero) && len(s) > len(zero) {
-			s = strings.TrimSuffix(s, zero)
+	if d >= time.Minute { // as pagekit.Duration writes it
+		s = strings.TrimSuffix(s, "m0s")
+		if !strings.HasSuffix(s, "s") {
+			s += "m"
 		}
+		s = strings.Replace(s, "h0m", "h", 1)
 	}
 	return s
 }

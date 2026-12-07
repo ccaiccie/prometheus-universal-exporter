@@ -693,7 +693,7 @@ func TestATargetIsAProjectFolderOrOrganization(t *testing.T) {
 
 // A failed call is an apiError naming the status and what Google said.
 func TestGoogleSaid(t *testing.T) {
-	err := error(&apiError{status: 403, said: googleSaid([]byte(`{"error":{"status":"PERMISSION_DENIED","message":"no\naccess"}}`))})
+	err := error(&apiError{status: 403, said: fetch.GoogleSaid([]byte(`{"error":{"status":"PERMISSION_DENIED","message":"no\naccess"}}`))})
 	if !errors.As(err, new(*apiError)) || err.Error() != "Cloud Monitoring answered 403: PERMISSION_DENIED no?access" {
 		t.Errorf("%v", err)
 	}
@@ -875,11 +875,34 @@ func TestAFolderListsItsTypesInUserProject(t *testing.T) {
 	}
 }
 
-// A rate on the status page is a plain number, however large.
-func TestARateOnTheStatusPageIsAPlainNumber(t *testing.T) {
+// A project no call has been billed to for an hour goes when another is
+// billed for the first time, so projects that come and go keep nothing.
+func TestAProjectNoLongerBilledGoes(t *testing.T) {
+	freshState(t)
+	statusNow = func() time.Time { return now }
+	t.Cleanup(func() { statusNow = time.Now })
+	countCall("projects/gone")
+	statusNow = func() time.Time { return now.Add(2 * time.Hour) }
+	countCall("projects/here")
+	status.mu.Lock()
+	_, kept := status.charged["projects/gone"]
+	status.mu.Unlock()
+	if kept {
+		t.Error("a project unbilled for an hour is kept")
+	}
+}
+
+// The status page writes a rate as a plain number, however large, and an
+// age to the second without its zero units.
+func TestTheStatusPageWritesNumbersPlainly(t *testing.T) {
 	for v, want := range map[float64]string{12500: "12500", 0.5: "0.5", 2.0 / 3: "0.667"} {
 		if got := rateText(v); got != want {
-			t.Errorf("%v is %q, want %q", v, got, want)
+			t.Errorf("rate %v is %q, want %q", v, got, want)
+		}
+	}
+	for d, want := range map[time.Duration]string{90*time.Second + 400*time.Millisecond: "1m30s", -time.Second: "0s", 2 * time.Hour: "2h", time.Hour + 5*time.Minute: "1h5m", 3 * time.Minute: "3m", 42 * time.Second: "42s"} {
+		if got := ageText(d); got != want {
+			t.Errorf("age %v is %q, want %q", d, got, want)
 		}
 	}
 }

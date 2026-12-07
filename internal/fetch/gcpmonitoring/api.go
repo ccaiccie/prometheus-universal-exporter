@@ -95,32 +95,13 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
-			return &apiError{status: resp.StatusCode, said: googleSaid(resp.Body)}
+			return &apiError{status: resp.StatusCode, said: fetch.GoogleSaid(resp.Body)}
 		}
 		if err := json.Unmarshal(resp.Body, into); err != nil {
 			return fmt.Errorf("the answer to %s is not Cloud Monitoring's JSON: %w", path, err)
 		}
 		return nil
 	}
-}
-
-// googleSaid is the message of a Google API error, or the start of the
-// answer, on one line.
-func googleSaid(body []byte) string {
-	var answer struct {
-		Error struct {
-			Message string `json:"message"`
-			Status  string `json:"status"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(body, &answer) == nil && answer.Error.Message != "" {
-		return fetch.BrokerSaid(strings.TrimSpace(answer.Error.Status + " " + answer.Error.Message))
-	}
-	text := string(body)
-	if len(text) > 200 {
-		text = text[:200] + "…"
-	}
-	return fetch.BrokerSaid(strings.Join(strings.Fields(text), " "))
 }
 
 // descriptor is what a scrape keeps of a metric type's descriptor.
