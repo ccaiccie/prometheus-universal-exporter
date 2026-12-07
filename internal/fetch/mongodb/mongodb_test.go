@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net"
 	"slices"
@@ -76,8 +77,9 @@ func replicaServer(t *testing.T) *mongotest.Server {
 		s.Databases = []mongotest.Database{
 			{Name: "admin", SizeOnDisk: 40960, Stats: map[string]any{"collections": int32(1), "dataSize": 1024.0}},
 			{Name: "shop", SizeOnDisk: 1 << 20, Stats: map[string]any{"collections": int32(2), "objects": int64(1500), "storageSize": 819200.0}, Collections: map[string]map[string]any{
-				"orders":    {"count": int32(1000), "size": 512000, "storageSize": 409600, "nindexes": int32(1), "totalIndexSize": 36864, "indexSizes": map[string]any{"_id_": 36864}},
-				"customers": {"count": int32(500), "size": 128000, "storageSize": 102400, "nindexes": int32(2), "totalIndexSize": 40960, "indexSizes": map[string]any{"_id_": 20480, "email_1": 20480}},
+				"orders":         {"count": int32(1000), "size": 512000, "storageSize": 409600, "nindexes": int32(1), "totalIndexSize": 36864, "indexSizes": map[string]any{"_id_": 36864}},
+				"system.profile": {"count": int32(3), "size": 300},
+				"customers":      {"count": int32(500), "size": 128000, "storageSize": 102400, "nindexes": int32(2), "totalIndexSize": 40960, "indexSizes": map[string]any{"_id_": 20480, "email_1": 20480}},
 			}, Views: []string{"recent_orders"}},
 		}
 		s.Batch, s.Checksum = 1, true
@@ -248,6 +250,11 @@ func TestAMongoDBScrapeFailsAsItShould(t *testing.T) {
 	}
 	if _, _, err := mongoDoc(t, mongoCollector(t, nil), answering("")); err == nil || !strings.Contains(err.Error(), "a target of one is written tls://host:port") {
 		t.Errorf("a closed connection: %v", err)
+	}
+	// Over TLS, the server already has what it asks, and the error says
+	// nothing of it.
+	if err := (&mongoConn{server: "db1:27017", tls: true}).fail("hello", "reading the answer to", io.EOF); err.Error() != "db1:27017 closed the connection while reading the answer to hello" {
+		t.Errorf("over TLS: %v", err)
 	}
 }
 

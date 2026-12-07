@@ -80,8 +80,10 @@ type BMC struct {
 	// answers, once.
 	PartialSDR        bool
 	CancelReservation int
-	// Codes answer a command with a completion code, by netFn and cmd.
-	Codes map[[2]byte]byte
+	// Codes answer a command with a completion code, by netFn and cmd, and
+	// Ignore leaves it unanswered, as a BMC that hangs on it does.
+	Codes  map[[2]byte]byte
+	Ignore map[[2]byte]bool
 	// Drop drops that many datagrams first, as a lossy network does, and
 	// LoseAnswers that many answers to the session's requests, which the
 	// BMC has then seen: as a BMC does, it drops a request whose session
@@ -296,6 +298,10 @@ func (b *BMC) answer(d []byte) []byte {
 			s.seen = map[uint32]bool{}
 		}
 		s.seen[sequence] = true
+		if b.Ignore[[2]byte{message[1] >> 2, message[5]}] {
+			b.asked = append(b.asked, Asked{NetFn: message[1] >> 2, Cmd: message[5], LUN: message[1] & 3})
+			return nil
+		}
 		answer := datagram(s, 0x00, s.console, b.command(s, message))
 		if b.LoseAnswers > 0 {
 			b.LoseAnswers--

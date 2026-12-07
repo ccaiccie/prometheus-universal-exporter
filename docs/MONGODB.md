@@ -135,8 +135,8 @@ target too; it has no replica set status.
 4. It asks `listDatabases`, and `dbStats` of each database that
    `databases` chooses.
 5. With `collection_stats`, it asks `listCollections` of each chosen
-   database, views left out, and an `aggregate` of `$collStats` with
-   `storageStats` of each collection.
+   database, and an `aggregate` of `$collStats` with `storageStats` of
+   each collection but views and system collections.
 
 Every command goes on the one connection, which is closed when the scrape
 ends.
@@ -191,8 +191,7 @@ ends.
 ## Collections
 
 With `collection_stats`, `collections` lists each collection of each
-chosen database, views left out, with what `$collStats` says of its
-storage:
+chosen database, with what `$collStats` says of its storage:
 
 - `count` is its documents, `size` their bytes, and `storage_size` the
   bytes allocated to it on disk;
@@ -200,6 +199,10 @@ storage:
   `index_sizes` each one's by name.
 
 Through a `mongos`, a sharded collection's are summed over its shards.
+
+Views have no storage, and system collections, such as `system.users` or a
+database's `system.profile`, are the server's own, whose stats
+`clusterMonitor` may not read: both are left out.
 
 A database of many collections makes many commands: one a collection. A
 scrape reads at most 1,000 collections; `databases` chooses the ones worth
@@ -384,7 +387,8 @@ outside Go's standard library, MUST be opt-in, built only under the tag
   `listDatabases`'s order. With `collection_stats`, it MUST ask
   `listCollections` with `nameOnly` and a filter of `type: "collection"`,
   and an `aggregate` of `$collStats` with `storageStats` of each
-  collection, following each cursor with `getMore` until its ID is 0.
+  collection whose name does not begin `system.`, following each cursor
+  with `getMore` until its ID is 0.
   `replSetGetStatus` answered with code 76 or 59 MUST leave
   `repl_set_status` `null` and be no error.
 - A command error after the login MUST NOT fail the scrape: it MUST be

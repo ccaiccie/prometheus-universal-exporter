@@ -94,7 +94,8 @@ make the session's keys, from the password or, with `kg_file`, from the BMC
 key. Every message after them is signed and encrypted with those keys.
 The session opens at the `user` level, and a `privilege` above it is asked
 for with Set Session Privilege Level. The session is closed when the scrape
-ends.
+ends, even one that ended at its deadline or was cancelled: a BMC keeps a
+session that is not closed until it times out, and many keep few.
 
 A request that gets no answer within a second is sent again, three times at
 most, within the scrape's deadline. Each send takes the next session
@@ -342,7 +343,7 @@ the BMC.
 - A privilege above `user` MUST be asked for with Set Session Privilege
   Level after RAKP 4; its refusal MUST fail the scrape. The session MUST be
   closed with Close Session at the end of the scrape, even after its
-  deadline, waiting for the answer a second at most.
+  deadline or its cancellation, waiting for the answer a second at most.
 - A request not answered within a second MUST be sent again, three times
   in all at most, each send under the next session sequence number and the
   same request sequence number, an answer to any of them taken; the last

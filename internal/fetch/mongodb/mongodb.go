@@ -297,7 +297,7 @@ func mongoScrape(ctx context.Context, c *model.Collector, address fetch.NetAddre
 	}
 	defer plain.End()
 	limit := fetch.ResponseLimit(c)
-	conn := &mongoConn{NetConn: plain, ctx: ctx, server: address.HostPort, user: c.Request.Username, limit: limit, left: limit}
+	conn := &mongoConn{NetConn: plain, ctx: ctx, server: address.HostPort, user: c.Request.Username, tls: cfg != nil, limit: limit, left: limit}
 	doc := &mongoDocument{Address: plain.RemoteAddr().String(), TLS: cfg != nil, Errors: []string{}}
 	// hello needs no login, and says whether the server is one.
 	if doc.Hello, err = conn.command("admin", bsonDoc{{"hello", 1}}); codeOf(err) == codeCommandNotFound {
@@ -407,8 +407,11 @@ func (c *mongoConn) collections(doc *mongoDocument, database string) error {
 		return err
 	}
 	for _, item := range names {
+		// A system collection, such as admin's system.users or a
+		// database's system.profile, is the server's own: clusterMonitor
+		// may not read its stats, and mongodb_exporter reads none.
 		name, _ := item["name"].(string)
-		if name == "" {
+		if name == "" || strings.HasPrefix(name, "system.") {
 			continue
 		}
 		if len(doc.Collections) == mongoMaxCollections {

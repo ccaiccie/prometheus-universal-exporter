@@ -47,6 +47,7 @@ type mongoConn struct {
 	ctx       context.Context
 	server    string
 	user      string // the collector's username, "" without a login
+	tls       bool   // the connection speaks TLS
 	requestID int32
 	limit     int64
 	left      int64
@@ -158,10 +159,16 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 	return answer, nil
 }
 
-// fail is the failure of a read or a write of a command.
+// fail is the failure of a read or a write of a command. A connection the
+// server closes is, without TLS, most often one to a server that takes TLS
+// alone, which the error says.
 func (c *mongoConn) fail(command, doing string, err error) error {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
-		return fmt.Errorf("%s closed the connection while %s %s; a server that takes TLS alone closes a plaintext connection so, and a target of one is written tls://host:port", c.server, doing, command)
+		hint := ""
+		if !c.tls {
+			hint = "; a server that takes TLS alone closes a plaintext connection so, and a target of one is written tls://host:port"
+		}
+		return fmt.Errorf("%s closed the connection while %s %s%s", c.server, doing, command, hint)
 	}
 	return fetch.NetFailure(c.ctx, fmt.Errorf("%s %s to %s: %w", doing, command, c.server, err))
 }
