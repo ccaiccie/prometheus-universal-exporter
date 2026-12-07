@@ -245,9 +245,7 @@ func TestTheCallerIsNotToldOfTheCollectorsProxy(t *testing.T) {
 	unresolvable(t, nil)
 	refusing := newTestProxy(t)
 	refusing.refusal = "403 Blocked by rule 12 at proxy-7.corp"
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closedURL := closed.URL
-	closed.Close()
+	closedURL := "http://" + testutil.RefusingAddress(t)
 	for name, c := range map[string]struct{ proxyURL, kept string }{
 		"a refused tunnel":   {refusing.URL, "proxy-7.corp"},
 		"an unreachable one": {closedURL, strings.TrimPrefix(closedURL, "http://")},

@@ -39,8 +39,7 @@ func TestReportFailuresAnswersAFailedProbeWithSeries(t *testing.T) {
 	logs := testutil.CaptureLogs(t)
 	up := testutil.Serving(t, "text/plain", "value=42\n")
 	unavailable := testutil.Failing(t, http.StatusServiceUnavailable, "secret-body")
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
+	goneURL := "http://" + testutil.RefusingAddress(t)
 	broken := testutil.Serving(t, "application/json", `{"secret-value": [`)
 
 	reporting := reportingCollector("uptime")
@@ -61,7 +60,7 @@ func TestReportFailuresAnswersAFailedProbeWithSeries(t *testing.T) {
 	for _, failure := range []struct {
 		collector, target, stage string
 	}{
-		{"uptime", gone.URL, "http"},
+		{"uptime", goneURL, "http"},
 		{"uptime", unavailable.URL, "http_status"},
 		{"decoding", broken.URL, "decode"},
 		{"strict", testutil.Serving(t, "text/plain", "no value here\n").URL, "metric"},
@@ -88,7 +87,7 @@ func TestReportFailuresAnswersAFailedProbeWithSeries(t *testing.T) {
 			}
 		}
 	}
-	for _, target := range []string{gone.URL, unavailable.URL} {
+	for _, target := range []string{goneURL, unavailable.URL} {
 		if got := probeOnce(t, server, probeOf("plain", target), nil); got.Code != http.StatusBadGateway {
 			t.Errorf("without report_failures, %s: %d %s", target, got.Code, got.Body)
 		}
@@ -147,8 +146,7 @@ func TestReportFailuresLeavesARefusedOrRejectedProbeAsItWas(t *testing.T) {
 // its probe duration histogram observes.
 func TestReportFailuresWithCarryingOnCachingAndStaleResults(t *testing.T) {
 	testutil.CaptureLogs(t)
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
+	goneURL := "http://" + testutil.RefusingAddress(t)
 	carrying := reportingCollector("carrying")
 	carrying.ErrorHandling.OnFetchError = model.ErrorPolicyLog
 	cached := reportingCollector("cached")
@@ -157,7 +155,7 @@ func TestReportFailuresWithCarryingOnCachingAndStaleResults(t *testing.T) {
 	flaky.ReportFailures = true
 	server := modeServer(t, carrying, cached, flaky)
 
-	got := probeOnce(t, server, probeOf("carrying", gone.URL), nil)
+	got := probeOnce(t, server, probeOf("carrying", goneURL), nil)
 	if body := got.Body.String(); got.Code != http.StatusOK || !strings.Contains(body, "http_exporter_probe_success 0\n") || !strings.Contains(body, `http_exporter_probe_failed_stage{stage="http"} 1`) {
 		t.Errorf("carried on: %d %s", got.Code, body)
 	}
@@ -199,15 +197,14 @@ func TestReportFailuresWithCarryingOnCachingAndStaleResults(t *testing.T) {
 // its # EOF among them, and a HEAD probe is answered 200, as a GET.
 func TestReportFailuresAnswersEveryFormat(t *testing.T) {
 	testutil.CaptureLogs(t)
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
+	goneURL := "http://" + testutil.RefusingAddress(t)
 	server := modeServer(t, reportingCollector("uptime"))
-	got := probeOnce(t, server, probeOf("uptime", gone.URL), http.Header{"Accept": {"application/openmetrics-text;version=1.0.0"}})
+	got := probeOnce(t, server, probeOf("uptime", goneURL), http.Header{"Accept": {"application/openmetrics-text;version=1.0.0"}})
 	if body := got.Body.String(); got.Code != http.StatusOK || !strings.HasPrefix(got.Header().Get("Content-Type"), "application/openmetrics-text") || !strings.Contains(body, `http_exporter_probe_failed_stage{stage="http"} 1`) || !strings.HasSuffix(body, "# EOF\n") {
 		t.Errorf("OpenMetrics: %d %q %s", got.Code, got.Header().Get("Content-Type"), body)
 	}
 	head := httptest.NewRecorder()
-	server.Handler().ServeHTTP(head, httptest.NewRequest(http.MethodHead, probeOf("uptime", gone.URL), nil))
+	server.Handler().ServeHTTP(head, httptest.NewRequest(http.MethodHead, probeOf("uptime", goneURL), nil))
 	if head.Code != http.StatusOK || !strings.HasPrefix(head.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("HEAD: %d %q", head.Code, head.Header())
 	}
@@ -238,16 +235,15 @@ func TestReportedAnswersLeaveTheSharedResultAsItWas(t *testing.T) {
 // and shows the series.
 func TestReportFailuresOnTheStatusPageAndInADebugProbe(t *testing.T) {
 	testutil.CaptureLogs(t)
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
+	goneURL := "http://" + testutil.RefusingAddress(t)
 	server := modeServer(t, reportingCollector("uptime"))
 	server.SetDebug(DebugFull)
-	probeOnce(t, server, probeOf("uptime", gone.URL), nil)
-	row, ok := probeRows(t, server)["uptime "+gone.URL]
+	probeOnce(t, server, probeOf("uptime", goneURL), nil)
+	row, ok := probeRows(t, server)["uptime "+goneURL]
 	if !ok || row.Result != probeFailed || row.Status != http.StatusOK || row.Series != 3 || row.LastError == "" {
 		t.Errorf("the status page's row: %+v", row)
 	}
-	report := probeOnce(t, server, probeOf("uptime", gone.URL)+"&debug=true", nil).Body.String()
+	report := probeOnce(t, server, probeOf("uptime", goneURL)+"&debug=true", nil).Body.String()
 	for _, want := range []string{"A probe would have answered 200 with http_exporter_probe_success 0 and the http stage failed (report_failures), in place of 502: collector uptime http failed", `http_exporter_probe_failed_stage{stage="http"} 1`} {
 		if !strings.Contains(report, want) {
 			t.Errorf("the debug report lacks %q:\n%s", want, report)
@@ -282,10 +278,9 @@ func TestAProbeSeriesNameMadeOnTheScrapeFailsValidation(t *testing.T) {
 func TestReportFailuresLeavesTheOTLPExportAndStaticTargetsAsTheyWere(t *testing.T) {
 	testutil.CaptureLogs(t)
 	up := testutil.Serving(t, "text/plain", "value=5\n")
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
+	goneURL := "http://" + testutil.RefusingAddress(t)
 	cfg := &model.Config{Collectors: []model.Collector{reportingCollector("uptime")}, OTLP: otlpConfig("http://collector.invalid/v1/metrics")}
-	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "down", Collector: "uptime", Target: gone.URL}}}
+	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "down", Collector: "uptime", Target: goneURL}}}
 	server := newStaticServer(t, cfg, file)
 	if got := probeOnce(t, server, probeOf("uptime", up.URL), nil); !strings.Contains(got.Body.String(), "http_exporter_probe_success 1\n") {
 		t.Fatalf("the probe: %d %s", got.Code, got.Body)
@@ -294,14 +289,14 @@ func TestReportFailuresLeavesTheOTLPExportAndStaticTargetsAsTheyWere(t *testing.
 	if len(queued) != 1 || metricByName(queued[0].Set, "demo_value") == nil || len(queued[0].Set.Metrics) != 1 {
 		t.Errorf("a success queued %+v for OTLP, want demo_value alone", queued)
 	}
-	if got := probeOnce(t, server, probeOf("uptime", gone.URL), nil); !strings.Contains(got.Body.String(), "http_exporter_probe_success 0\n") {
+	if got := probeOnce(t, server, probeOf("uptime", goneURL), nil); !strings.Contains(got.Body.String(), "http_exporter_probe_success 0\n") {
 		t.Fatalf("the failed probe: %d %s", got.Code, got.Body)
 	}
 	if queued := server.drainOTLP(); len(queued) != 0 {
 		t.Errorf("a failure queued %+v for OTLP", queued)
 	}
 	server.scrapeStaticTargets(t.Context(), 0)
-	if body := getStaticTargets(t, server, "/static-targets"); !strings.Contains(body, `http_exporter_target_up{collector="uptime",static_target="down",target="`+gone.URL+`"} 0`) || strings.Contains(body, "http_exporter_probe_") {
+	if body := getStaticTargets(t, server, "/static-targets"); !strings.Contains(body, `http_exporter_target_up{collector="uptime",static_target="down",target="`+goneURL+`"} 0`) || strings.Contains(body, "http_exporter_probe_") {
 		t.Errorf("the static target: %s", body)
 	}
 }

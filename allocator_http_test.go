@@ -257,9 +257,8 @@ func installBundle(t *testing.T, dir string, files map[string]string) string {
 func TestAllocatorModeResumesFromTheCacheDirectoryWithoutTheAllocator(t *testing.T) {
 	dir := t.TempDir()
 	installBundle(t, dir, map[string]string{"config.yaml": allocatorTestConfig})
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
-	p := startAllocatorExporter(t, "--allocator.url="+gone.URL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080")
+	goneURL := "http://" + testutil.RefusingAddress(t)
+	p := startAllocatorExporter(t, "--allocator.url="+goneURL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080")
 	if code, body := p.get(t, "/ready"); code != http.StatusOK {
 		t.Fatalf("/ready: %d %q\n%s", code, body, p.logs.String())
 	}
@@ -273,9 +272,8 @@ func TestAllocatorModeResumesFromTheCacheDirectoryWithoutTheAllocator(t *testing
 func TestAllocatorModeAwaitsTheAllocatorWhenTheCachedBundleDoesNotLoad(t *testing.T) {
 	dir := t.TempDir()
 	installBundle(t, dir, map[string]string{"config.yaml": "collectors: []\n"})
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
-	p := startAllocatorExporter(t, "--allocator.url="+gone.URL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080")
+	goneURL := "http://" + testutil.RefusingAddress(t)
+	p := startAllocatorExporter(t, "--allocator.url="+goneURL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080")
 	if code, _ := p.get(t, "/ready"); code != http.StatusServiceUnavailable {
 		t.Fatalf("/ready: %d", code)
 	}
@@ -303,9 +301,8 @@ func TestDryRunInAllocatorModePassesACachedBundle(t *testing.T) {
 func TestAllocatorModeIgnoresAConfigurationItDidNotInstall(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteIn(t, dir, "config.yaml", allocatorTestConfig)
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
-	p := startAllocatorExporter(t, "--allocator.url="+gone.URL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080", "--config.watch")
+	goneURL := "http://" + testutil.RefusingAddress(t)
+	p := startAllocatorExporter(t, "--allocator.url="+goneURL, "--allocator.cache-dir="+dir, "--allocator.member=pod-0", "--allocator.advertise=10.0.0.7:8080", "--config.watch")
 	if code, body := p.get(t, "/ready"); code != http.StatusServiceUnavailable {
 		t.Fatalf("/ready: %d %q\n%s", code, body, p.logs.String())
 	}

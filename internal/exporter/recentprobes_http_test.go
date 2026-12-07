@@ -263,9 +263,7 @@ func TestTheRecentProbesWithholdCredentialsAndAreEscaped(t *testing.T) {
 	strict.Metrics[0].ErrorMode = "fail"
 	strict.Metrics[0].Expression = `value=(.+)`
 	strict.Request.Path = "/{{param_tenant}}/{{param_token}}"
-	refused := httptest.NewServer(http.NotFoundHandler())
-	secretURL := strings.Replace(refused.URL, "http://", "http://reader:hunter2@", 1) + "/?token=hunter3"
-	refused.Close()
+	secretURL := "http://reader:hunter2@" + testutil.RefusingAddress(t) + "/?token=hunter3"
 	server := modeServer(t, strict, testutil.Collector("text", "text"))
 	server.logger = testutil.QuietLogger(t)
 	long := strings.Repeat("x", 300)

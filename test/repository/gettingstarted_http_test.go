@@ -67,10 +67,9 @@ func TestTheGettingStartedPageWorksAsWritten(t *testing.T) {
 	if body := recorder.Body.String(); recorder.Code != http.StatusOK || strings.Contains(body, "weather_temperature_celsius") || !strings.Contains(body, "weather_wind_speed_meters_per_second 3.1\n") {
 		t.Errorf("an answer without the temperature is answered %d\n%s", recorder.Code, body)
 	}
-	gone := httptest.NewServer(http.NotFoundHandler())
-	gone.Close()
+	goneURL := "http://" + testutil.RefusingAddress(t)
 	recorder = httptest.NewRecorder()
-	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector=weather&target="+url.QueryEscape(gone.URL), nil))
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector=weather&target="+url.QueryEscape(goneURL), nil))
 	if recorder.Code < 500 || !strings.Contains(recorder.Body.String(), "failed") {
 		t.Errorf("a target that cannot be reached is answered %d\n%s", recorder.Code, recorder.Body)
 	}

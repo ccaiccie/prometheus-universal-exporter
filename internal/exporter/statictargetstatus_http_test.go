@@ -40,9 +40,7 @@ func statusTargets(t *testing.T) *Server {
 		staleCollector(time.Millisecond, time.Hour),
 	}}
 	// A refused port: the trip fails at once, its error quoting the URL.
-	refused := httptest.NewServer(http.NotFoundHandler())
-	refusedURL := strings.Replace(refused.URL, "http://", "http://reader:hunter2@", 1) + "/?token=hunter3"
-	refused.Close()
+	refusedURL := "http://reader:hunter2@" + testutil.RefusingAddress(t) + "/?token=hunter3"
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{
 		{Name: "ok", Collector: "text", Target: up.URL, Labels: map[string]string{"team": `<b onmouseover="x">`}},
 		{Name: "broken", Collector: "text", Target: down.URL},
