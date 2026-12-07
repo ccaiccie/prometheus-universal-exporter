@@ -7,7 +7,7 @@ import (
 
 // collectorCounts are a collector's counts, for its self-metrics.
 type collectorCounts struct {
-	calls, series, duplicates, dropped atomic.Int64
+	calls, refused, series, duplicates, dropped atomic.Int64
 }
 
 var counts = struct {
@@ -50,6 +50,8 @@ func collectorCount(collector, family string) float64 {
 	switch family {
 	case "http_exporter_gcpmonitoring_calls_total":
 		return float64(c.calls.Load())
+	case "http_exporter_gcpmonitoring_refused_calls_total":
+		return float64(c.refused.Load())
 	case "http_exporter_gcpmonitoring_series_returned_total":
 		return float64(c.series.Load())
 	case "http_exporter_gcpmonitoring_duplicate_series_total":

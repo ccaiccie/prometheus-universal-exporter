@@ -100,12 +100,22 @@ func (b *bucket) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// typeRead is how one type's read went.
+// typeRead is how one type's read went, with what its descriptor says of
+// it and the window read.
 type typeRead struct {
-	Type    string  `json:"type"`
-	Series  int     `json:"series"`
-	Seconds float64 `json:"seconds"`
-	Error   string  `json:"error,omitempty"`
+	Type      string `json:"type"`
+	Kind      string `json:"kind"`
+	ValueType string `json:"value_type"`
+	Unit      string `json:"unit"`
+	// SamplePeriod and IngestDelay are the descriptor's, as Google writes
+	// a duration, such as "60s"; empty when it gives none.
+	SamplePeriod string    `json:"sample_period,omitempty"`
+	IngestDelay  string    `json:"ingest_delay,omitempty"`
+	Start        time.Time `json:"start"`
+	End          time.Time `json:"end"`
+	Series       int       `json:"series"`
+	Seconds      float64   `json:"seconds"`
+	Error        string    `json:"error,omitempty"`
 }
 
 // Fetch performs one scrape of a gcpmonitoring collector: the types to
@@ -132,6 +142,15 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	sc.k = &caller{c: c, overrides: overrides, endpoint: r.APIURL, tokens: tokens, user: strings.TrimPrefix(user, "projects/"), charged: sc.read, counts: countsOf(c.Name)}
 	if sc.k.user != "" {
 		sc.k.charged = "projects/" + sc.k.user
+	}
+	// Cloud Monitoring lists and describes a project's types alone, so a
+	// folder's or an organization's are user_project's.
+	sc.types = sc.read
+	if !strings.HasPrefix(sc.read, "projects/") {
+		if sc.k.user == "" {
+			return nil, fmt.Errorf("%s: a folder or an organization needs request.user_project, the project its metric types are listed in, which Cloud Monitoring lists for a project alone", name)
+		}
+		sc.types = sc.k.charged
 	}
 	sc.doc = &document{Target: name, Read: sc.read, Series: []series{}, Types: []typeRead{}, Errors: []string{}}
 	plan, err := sc.plan(ctx, rendered)
@@ -168,9 +187,12 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 type scrapeRun struct {
 	r                   GCPMonitoringConfig
 	name, read, project string
-	via                 bool
-	k                   *caller
-	doc                 *document
+	// types is the project whose metric types are listed: read, or
+	// user_project's for a folder or an organization.
+	types string
+	via   bool
+	k     *caller
+	doc   *document
 }
 
 // planned is a type to read, with the entry it comes of.
@@ -189,9 +211,9 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 		var l *listing
 		var err error
 		if m.Prefix != "" {
-			l, err = sc.k.listPrefix(ctx, sc.read, m.Prefix, *sc.r.ActiveOnly, ttl)
+			l, err = sc.k.listPrefix(ctx, sc.types, m.Prefix, *sc.r.ActiveOnly, ttl)
 		} else {
-			l, err = sc.k.describe(ctx, sc.read, m.Type, ttl)
+			l, err = sc.k.describe(ctx, sc.types, m.Type, ttl)
 		}
 		if err != nil {
 			if fatal(err) {
@@ -264,7 +286,11 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 				}
 				kept[s.key] = s
 			})
-			reads[i] = typeRead{Type: p.d.Type, Series: n, Seconds: time.Since(began).Seconds()}
+			reads[i] = typeRead{
+				Type: p.d.Type, Kind: p.d.MetricKind, ValueType: p.d.ValueType, Unit: p.d.Unit,
+				SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
+				Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
+			}
 			if err != nil {
 				reads[i].Error = err.Error()
 				failures[i] = err
@@ -386,15 +412,19 @@ func filterOf(metricType, filter, scope string, via bool, name, project string) 
 }
 
 // windowOf is a type's read window: ending its ingest delay before now,
-// window long, aligned to the alignment period when there is one, so two
-// instances, or two scrapes, ask the same window.
+// lookback long, or the type's sample period when that is longer, aligned
+// to the alignment period when there is one, so two instances, or two
+// scrapes, ask the same window.
 func windowOf(now time.Time, r GCPMonitoringConfig, d descriptor, a *Aggregation) (start, end time.Time) {
 	delay := d.ingestDelay()
 	if r.IngestDelay != ingestDelayAuto {
 		delay, _ = time.ParseDuration(r.IngestDelay)
 	}
 	end = now.Add(-delay)
-	start = end.Add(-time.Duration(r.Lookback))
+	// A type sampled less often than lookback would often have no point in
+	// it: its window is a sample period long.
+	period, _ := parseGoogleDuration(d.Metadata.SamplePeriod)
+	start = end.Add(-max(time.Duration(r.Lookback), period))
 	if a != nil && a.AlignmentPeriod > 0 {
 		period := time.Duration(a.AlignmentPeriod)
 		end = end.Truncate(period)

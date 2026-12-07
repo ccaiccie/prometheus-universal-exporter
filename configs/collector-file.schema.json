@@ -8094,7 +8094,7 @@
                 "type": "string"
               },
               "user_project": {
-                "description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. May hold {{param_\u003cname\u003e}} placeholders.",
+                "description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. Required for a folder or an organization target, whose metric types are listed in it. May hold {{param_\u003cname\u003e}} placeholders.",
                 "type": [
                   "string",
                   "number",

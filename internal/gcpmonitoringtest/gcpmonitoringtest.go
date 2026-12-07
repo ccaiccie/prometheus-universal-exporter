@@ -57,7 +57,8 @@ type API struct {
 	// Series are the series of every project.
 	Series []Series
 	// Scopes are the projects each scoping project's metrics scope
-	// monitors, beyond itself.
+	// monitors, beyond itself, and those under each folder or
+	// organization, keyed folders/<number> or organizations/<number>.
 	Scopes map[string][]string
 	// PageSize is how many descriptors a page of a listing holds; 2 unless
 	// set, so a test sees pages.
@@ -164,6 +165,21 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		a.search(w, r)
 		return
 	}
+	// A folder or an organization is read as the projects Scopes gives it,
+	// "folders/<number>" its key; its types are listed in no call, as
+	// Google lists a project's alone.
+	for _, parent := range []string{"folders", "organizations"} {
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/v3/"+parent+"/"); ok {
+			id, rest, _ := strings.Cut(rest, "/")
+			if rest != "timeSeries" {
+				w.WriteHeader(http.StatusNotFound)
+				writeJSON(w, googleError(http.StatusNotFound, "NOT_FOUND", "the stand-in serves a "+parent+"'s timeSeries alone, as Google lists a project's types alone"))
+				return
+			}
+			a.read(w, r, parent+"/"+id)
+			return
+		}
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/v3/projects/")
 	if !ok {
 		http.NotFound(w, r)
@@ -185,6 +201,9 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 // scope is the projects a project's reads see: itself and those it
 // monitors.
 func (a *API) scope(project string) []string {
+	if strings.Contains(project, "/") { // a folder or an organization
+		return a.Scopes[project]
+	}
 	return append([]string{project}, a.Scopes[project]...)
 }
 
@@ -263,7 +282,9 @@ func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
 		if metric["type"] != m[1] || !slices.Contains(scope, s.Project) || (only != "" && s.Project != only) {
 			continue
 		}
-		found = append(found, withProject(s))
+		if series := inWindow(withProject(s), q.Get("interval.startTime"), q.Get("interval.endTime")); series != nil {
+			found = append(found, series)
+		}
 	}
 	size, _ := strconv.Atoi(q.Get("pageSize"))
 	if size <= 0 {
@@ -317,6 +338,29 @@ func (a *API) search(w http.ResponseWriter, r *http.Request) {
 
 // withProject is a series' JSON with its project's project_id among its
 // resource's labels.
+// inWindow is series with the points that end within [start, end] alone,
+// as the API reads a window, nil when none does. A point the stand-in
+// cannot read the end of is kept.
+func inWindow(series map[string]any, start, end string) map[string]any {
+	from, errFrom := time.Parse(time.RFC3339Nano, start)
+	to, errTo := time.Parse(time.RFC3339Nano, end)
+	points, _ := series["points"].([]any)
+	var kept []any
+	for _, p := range points {
+		interval, _ := p.(map[string]any)["interval"].(map[string]any)
+		text, _ := interval["endTime"].(string)
+		at, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil || errFrom != nil || errTo != nil || !at.Before(from) && !at.After(to) {
+			kept = append(kept, p)
+		}
+	}
+	if len(points) > 0 && len(kept) == 0 {
+		return nil
+	}
+	series["points"] = kept
+	return series
+}
+
 func withProject(s Series) map[string]any {
 	b, _ := json.Marshal(s.JSON)
 	var out map[string]any

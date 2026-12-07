@@ -409,3 +409,48 @@ func HostRateLimitCounts() []HostRateLimitCount {
 	}
 	return out
 }
+
+// HostRateLimitView is what an entry of rate_limits allows this instance
+// now: its whole rate, this instance's share of it (1 without share:
+// cluster) and the rate and burst that share gives, the turns its bucket
+// holds now, and its counts.
+type HostRateLimitView struct {
+	Name              string
+	Hosts             []string
+	RequestsPerSecond float64
+	Cluster           bool
+	Share             float64
+	Rate              float64
+	Burst             int
+	// Turns are the requests the bucket lets through at once now, the
+	// burst for a bucket no request has used.
+	Turns           float64
+	Waited, Refused uint64
+}
+
+// HostRateLimitOf is the entry of rate_limits in force that the host of u
+// matches, as HostRateLimitView says it, and false when none does.
+func HostRateLimitOf(u *url.URL) (HostRateLimitView, bool) {
+	rule, _ := matchHostRateLimit(u)
+	if rule == nil {
+		return HostRateLimitView{}, false
+	}
+	key := rule.turnKey()
+	v := HostRateLimitView{
+		Name: rule.key.collector, Hosts: strings.Split(rule.key.origin, ","), RequestsPerSecond: rule.key.perSecond,
+		Cluster: rule.cluster, Share: 1, Rate: key.rate(), Burst: key.size(),
+	}
+	if rule.cluster {
+		v.Share = key.share
+	}
+	now := rateLimitNow()
+	hostRateLimits.mu.Lock()
+	defer hostRateLimits.mu.Unlock()
+	v.Turns = float64(v.Burst)
+	if element, ok := hostRateLimits.buckets[key]; ok {
+		b := element.Value.(*rateBucket)
+		v.Turns = math.Min(float64(v.Burst), b.tokens+max(now.Sub(b.last), 0).Seconds()*key.rate())
+	}
+	v.Waited, v.Refused = hostRateLimits.waited[v.Name], hostRateLimits.refused[v.Name]
+	return v, true
+}

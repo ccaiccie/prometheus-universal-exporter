@@ -158,7 +158,7 @@ func init() {
 		TargetFields: []string{"timeout", "insecure_skip_verify", "retry", "rate_limit", "tls", "ip_family"},
 		Requester:    gcpRequester{},
 		Families: []string{
-			"http_exporter_gcpmonitoring_calls_total", "http_exporter_gcpmonitoring_series_returned_total",
+			"http_exporter_gcpmonitoring_calls_total", "http_exporter_gcpmonitoring_refused_calls_total", "http_exporter_gcpmonitoring_series_returned_total",
 			"http_exporter_gcpmonitoring_duplicate_series_total", "http_exporter_gcpmonitoring_dropped_series_total",
 		},
 		Counts: collectorCount,
@@ -361,14 +361,21 @@ func isMetricType(text string) bool {
 var groupByPattern = regexp.MustCompile(`^(resource\.labels|metric\.labels|metadata\.system_labels|metadata\.user_labels)\.[A-Za-z0-9_.-]+$|^(resource\.type|metric\.type|project)$`)
 
 // CheckTarget checks a target: projects/<id>, a bare project ID,
-// folders/<number> or organizations/<number>.
+// folders/<number> or organizations/<number>, the last two with scope scope
+// and user_project.
 func (gcpRequester) CheckTarget(c *model.Collector, target string, _ bool) error {
 	_, err := resourceName(target)
 	if err != nil {
 		return err
 	}
-	if gcpRequest(c).Scope == scopeOwn && !strings.HasPrefix(target, "projects/") && strings.Contains(target, "/") {
-		return fmt.Errorf("names %s, but scope own reads one project's series; read a folder or an organization with scope scope", target)
+	r := gcpRequest(c)
+	if !strings.HasPrefix(target, "projects/") && strings.Contains(target, "/") {
+		if r.Scope == scopeOwn {
+			return fmt.Errorf("names %s, but scope own reads one project's series; read a folder or an organization with scope scope", target)
+		}
+		if r.UserProject == "" {
+			return fmt.Errorf("names %s, but a folder or an organization needs request.user_project, the project its metric types are listed in, which Cloud Monitoring lists for a project alone", target)
+		}
 	}
 	return nil
 }
@@ -457,7 +464,7 @@ func gcpKeyRules() map[string]map[string]any {
 		"metrics[].aggregation.group_by": {"items": map[string]any{"type": "string", "pattern": groupByPattern.String()}, "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone."},
 		"scope":                          {"enum": fetch.SchemaOptionalEnum(scopes), "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects."},
 		"via":                            {"description": "gcpmonitoring, with scope own: the scoping project a call names in place of the target, so a project is read through its scope, with roles/monitoring.viewer on the scoping project alone. May hold {{param_<name>}} placeholders."},
-		"user_project":                   {"description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. May hold {{param_<name>}} placeholders."},
+		"user_project":                   {"description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. Required for a folder or an organization target, whose metric types are listed in it. May hold {{param_<name>}} placeholders."},
 		"active_only":                    {"description": "gcpmonitoring: list only the types with data in about the last 25 hours (activeOnly), so a prefix's unused types cost no call; true unless set false."},
 		"metadata_labels":                {"maxItems": maxMetadataLabels, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": metadataLabelPattern.String()}, "description": "gcpmonitoring: labels from each series' metadata, system.<name> or user.<name>, such as system.machine_type, written metadata_system_<name> and metadata_user_<name>."},
 		"lookback":                       {"description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept."},

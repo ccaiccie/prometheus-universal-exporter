@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +35,9 @@ func freshState(t *testing.T) {
 		keepDeltas(func(string) bool { return false })
 		keepCounts(func(string) bool { return false })
 		fetch.ForgetSharedGCPTokens(func(string) bool { return false })
-		keepStatus(func(string) bool { return false })
+		status.mu.Lock()
+		status.charged, status.targets = map[string]*chargedCounts{}, map[[2]string]*targetStatus{}
+		status.mu.Unlock()
 	}
 	reset()
 	scrapeNow, listingsNow = func() time.Time { return now }, func() time.Time { return now }
@@ -320,6 +323,9 @@ func TestARefusedTypeIsAnErrorAndA429FailsTheScrape(t *testing.T) {
 	if len(doc.Series) != 1 || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "answered 403: REFUSED refused by the test") {
 		t.Fatalf("series %d, errors %v", len(doc.Series), doc.Errors)
 	}
+	if n := collectorCount("gcp", "http_exporter_gcpmonitoring_refused_calls_total"); n != 1 {
+		t.Errorf("%v refused calls counted, want 1", n)
+	}
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.RefuseRead["compute.googleapis.com/instance/cpu/utilization"] = http.StatusTooManyRequests
 	})
@@ -452,7 +458,7 @@ func TestDeltaPointsAreSummedIntoACounter(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
 	api.Edit(func(a *gcpmonitoringtest.API) {
-		a.Series = []gcpmonitoringtest.Series{deltaSeries([]int{3, 2}, []string{at(5 * time.Minute), at(6 * time.Minute)})}
+		a.Series = []gcpmonitoringtest.Series{deltaSeries([]int{3, 2}, []string{at(2 * time.Minute), at(3 * time.Minute)})}
 	})
 	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
 		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/disk/read_ops_count"}}
@@ -461,10 +467,10 @@ func TestDeltaPointsAreSummedIntoACounter(t *testing.T) {
 		t.Fatalf("series %+v, want 5", doc.Series)
 	}
 	api.Edit(func(a *gcpmonitoringtest.API) {
-		a.Series = []gcpmonitoringtest.Series{deltaSeries([]int{4, 3}, []string{at(4 * time.Minute), at(5 * time.Minute)})}
+		a.Series = []gcpmonitoringtest.Series{deltaSeries([]int{4, 3}, []string{at(1 * time.Minute), at(2 * time.Minute)})}
 	})
 	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Series) != 1 || doc.Series[0].Value != 9 {
-		t.Fatalf("series %+v, want 9: the point at 5m is added once", doc.Series)
+		t.Fatalf("series %+v, want 9: the point at 2m is added once", doc.Series)
 	}
 	gauge := gcpCollector(t, api, func(c *model.Collector, r *GCPMonitoringConfig) {
 		c.Name, r.Deltas = "gauge", deltasGauge
@@ -657,10 +663,14 @@ func TestARequestIsCheckedWhenItLoads(t *testing.T) {
 }
 
 // A target is a project, by its name or its ID alone, a folder or an
-// organization; scope own reads a project alone.
+// organization; scope own reads a project alone, and a folder or an
+// organization needs user_project, whose types are listed.
 func TestATargetIsAProjectFolderOrOrganization(t *testing.T) {
 	own := &model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeOwn}}}
-	scope := &model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeScope}}}
+	scope := &model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeScope, UserProject: "central"}}}
+	if err := (gcpRequester{}).CheckTarget(&model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeScope}}}, "folders/123", true); err == nil || !strings.Contains(err.Error(), "user_project") {
+		t.Errorf("a folder without user_project: %v", err)
+	}
 	for target, ok := range map[string]bool{"projects/prod-a": true, "prod-a": true, "123456789": true, "example.com:legacy-1": true, "folders/123": false, "Prod": false, "projects/a b": false} {
 		if err := (gcpRequester{}).CheckTarget(own, target, true); (err == nil) != ok {
 			t.Errorf("%s: %v", target, err)
@@ -684,7 +694,8 @@ func TestGoogleSaid(t *testing.T) {
 // The status page's section is there only with a gcpmonitoring collector in
 // force. It counts each project billed's calls, 429s and series over
 // the last minute and hour, with the series billed and their cost of a
-// month at the last hour's rate at the list price; each target's last scrape; and each
+// month at the last hour's rate at the list price; the rate limits the
+// calls are held to, with this instance's share; each target's last scrape; and each
 // listing kept, with a refresh that failed.
 func TestTheStatusSection(t *testing.T) {
 	freshState(t)
@@ -701,8 +712,13 @@ func TestTheStatusSection(t *testing.T) {
 	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Errors) != 1 {
 		t.Fatalf("errors %v, want the listing kept in force", doc.Errors)
 	}
+	host := strings.TrimPrefix(api.URL, "http://")
+	host = host[:strings.LastIndex(host, ":")]
+	fetch.FollowHostRateLimits([]model.HostRateLimit{{Name: "cloud_monitoring", Hosts: []string{host}, Share: fetch.RateLimitShareCluster, RateLimit: model.RateLimitConfig{RequestsPerSecond: 10, Burst: intPointer(10)}}})
+	fetch.SetRateShare(0.5)
+	t.Cleanup(func() { fetch.FollowHostRateLimits(nil); fetch.SetRateShare(1) })
 	section := statusSection([]model.Collector{*c}, now)
-	if section == nil || len(section.Tables) != 3 {
+	if section == nil || len(section.Tables) != 4 {
 		t.Fatalf("section %+v", section)
 	}
 	text := func(rows [][]fetch.StatusCell) [][]string {
@@ -723,11 +739,16 @@ func TestTheStatusSection(t *testing.T) {
 	if want := [][]string{{"projects/central", "6", "6", "1", "2", "2880", "$0.00"}}; !slices.EqualFunc(projects, want, slices.Equal) {
 		t.Errorf("projects %v, want %v", projects, want)
 	}
-	targets := text(section.Tables[1].Rows)
+	// The entry's whole rate, the half this instance takes, and the five
+	// calls at once that gives, none used since the entry came in force.
+	if limits := text(section.Tables[1].Rows); !slices.EqualFunc(limits, [][]string{{"cloud_monitoring", "10", "50.0%", "5", "5", "0, 0"}}, slices.Equal) {
+		t.Errorf("rate limits %v", limits)
+	}
+	targets := text(section.Tables[2].Rows)
 	if len(targets) != 1 || targets[0][0] != "gcp" || targets[0][1] != "projects/prod-a" || targets[0][3] != "2 of 2" || targets[0][4] != "3" {
 		t.Errorf("targets %v", targets)
 	}
-	listing := section.Tables[2].Rows
+	listing := section.Tables[3].Rows
 	if len(listing) != 1 || listing[0][1].Text != "compute.googleapis.com/" || listing[0][2].Text != "2" || !listing[0][5].Bad || !strings.Contains(listing[0][5].Text, "429") {
 		t.Errorf("listings %+v", listing)
 	}
@@ -772,5 +793,76 @@ func TestAGoneTargetKeepsNothing(t *testing.T) {
 	status.mu.Unlock()
 	if kept {
 		t.Error("the row of a target unscraped for a day is kept")
+	}
+}
+
+func intPointer(n int) *int { return &n }
+
+// A call is counted on the status page where the self-metrics count it,
+// as it is made, so a call that gets no answer is counted by both.
+func TestTheStatusPageCountsTheCallsTheSelfMetricsCount(t *testing.T) {
+	freshState(t)
+	statusNow = func() time.Time { return now }
+	t.Cleanup(func() { statusNow = time.Now })
+	api := computeAPI(t)
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.APIURL = gone.URL })
+	if _, err := scrape(t, c, "prod-a", nil); err == nil {
+		t.Fatal("a scrape of an API that does not answer succeeded")
+	}
+	calls := collectorCount("gcp", "http_exporter_gcpmonitoring_calls_total")
+	rows := projectsTable(now).Rows
+	if calls == 0 || len(rows) != 1 || rows[0][2].Text != strconv.FormatFloat(calls, 'f', 0, 64) {
+		t.Errorf("self-metrics count %v calls, the status page %v", calls, rows)
+	}
+}
+
+// A type sampled less often than lookback is read over a sample period, so
+// its point is in the window; and the document says each type's kind,
+// unit, sample period, ingest delay and window.
+func TestASlowTypeIsReadOverItsSamplePeriod(t *testing.T) {
+	freshState(t)
+	api := gcpmonitoringtest.Start(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Descriptors["prod-a"] = []gcpmonitoringtest.Descriptor{
+			{Type: "storage.googleapis.com/storage/total_bytes", Kind: "GAUGE", ValueType: "DOUBLE", Unit: "By", SamplePeriod: "300s", IngestDelay: "600s", Active: true},
+		}
+		a.Series = []gcpmonitoringtest.Series{
+			gcpmonitoringtest.Gauge("prod-a", "storage.googleapis.com/storage/total_bytes", "gcs_bucket", nil, 42, at(14*time.Minute)),
+		}
+	})
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics, r.Lookback = []Metric{{Prefix: "storage.googleapis.com/"}}, model.Duration(time.Minute)
+	})
+	doc := scrapeDoc(t, c, "prod-a", nil)
+	if len(doc.Series) != 1 {
+		t.Errorf("series %+v, want the point 14m ago in a window of 5m ending 10m ago", doc.Series)
+	}
+	r := doc.Types[0]
+	if r.Kind != "GAUGE" || r.Unit != "By" || r.SamplePeriod != "300s" || r.IngestDelay != "600s" || !r.End.Equal(now.Add(-10*time.Minute)) || !r.Start.Equal(now.Add(-15*time.Minute)) {
+		t.Errorf("type %+v", r)
+	}
+}
+
+// A folder is read with one call per type for every project under it, its
+// types listed in user_project, since Cloud Monitoring lists a project's
+// types alone.
+func TestAFolderListsItsTypesInUserProject(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Descriptors["central"] = a.Descriptors["prod-a"]
+		a.Scopes["folders/123"] = []string{"prod-a"}
+	})
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope, r.UserProject = scopeScope, "central" })
+	doc := scrapeDoc(t, c, "folders/123", nil)
+	if len(doc.Errors) > 0 || len(doc.Series) != 1 || doc.Series[0].ProjectID != "prod-a" {
+		t.Fatalf("series %+v, errors %v", doc.Series, doc.Errors)
+	}
+	for _, call := range api.Calls() {
+		if strings.HasSuffix(call.Path, "/metricDescriptors") && call.Path != "/v3/projects/central/metricDescriptors" {
+			t.Errorf("listed in %s, want central", call.Path)
+		}
 	}
 }

@@ -95,6 +95,7 @@ collectors:
             reducer: REDUCE_SUM
             group_by: [resource.labels.project_id, resource.labels.forwarding_rule_name]
       format: stackdriver_exporter
+      retry: {attempts: 2, backoff: 2s, retry_after: true}
     transform:
       type: prometheus
 ```
@@ -110,7 +111,7 @@ collectors:
 | `metrics[].aggregation` | raw points | `aligner` (`ALIGN_...`), required, `alignment_period`, 60s unless set, `reducer` (`REDUCE_...`) and `group_by`, as the API names them. A reducer needs an aligner other than `ALIGN_NONE`, and `group_by` a reducer. A reducer returns one series per group, not one per resource: the lever on what a read costs. |
 | `scope` | `own` | `own` reads the target project's series alone. `scope` reads every project the target's metrics scope monitors, one call per type; each series keeps its own `project_id`. |
 | `via` | — | With `scope: own`, the scoping project a call names in place of the target, so a project is read through its scope. May hold placeholders. |
-| `user_project` | the project a call names | The project a call is billed to, sent as `X-Goog-User-Project`, such as a central monitoring project. May hold placeholders. |
+| `user_project` | the project a call names | The project a call is billed to, sent as `X-Goog-User-Project`, such as a central monitoring project. Required for a folder or an organization target, whose metric types are listed in it. May hold placeholders. |
 | `active_only` | `true` | Lists only the types with data in about the last 25 hours, so a prefix's unused types cost no call. |
 | `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. |
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
@@ -128,7 +129,11 @@ collectors:
 The connection's keys are `http`'s: `tls`, `retry`, `max_response_bytes`,
 `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
 `proxy_basic_auth_file`. They apply to every call, and `max_response_bytes`
-to each page.
+to each page. Like `http`'s, `retry` is off until set: with
+`retry: {attempts: 2, backoff: 2s, retry_after: true}`, a call answered
+`429` or `503` is sent again, after what Google's `Retry-After` asks, within
+the scrape's deadline, and only a `429` left after the retries fails the
+scrape.
 
 ## What a scrape reads
 
@@ -143,7 +148,9 @@ to each page.
    the scrape says so among its `errors`. The targets that read one
    `type` of a project at once wait for one read of its descriptor too.
 2. **Window.** Each type's read ends its ingest delay before now and starts
-   `lookback` before that. With an aggregation, both ends are rounded down
+   `lookback` before that, or the type's sample period before it when that
+   is longer, so a type sampled every 5 minutes is read over 5 minutes
+   with a `lookback` of 1. With an aggregation, both ends are rounded down
    to the alignment period, so two instances, or two scrapes, ask the same
    window.
 3. **Read.** `timeSeries.list` for each type, with `view=FULL` and
@@ -184,7 +191,20 @@ scoping project's read would otherwise go beyond it.
       "end_time": "2026-12-07T11:55:00Z"
     }
   ],
-  "types": [{"type": "compute.googleapis.com/instance/cpu/utilization", "series": 1, "seconds": 0.12}],
+  "types": [
+    {
+      "type": "compute.googleapis.com/instance/cpu/utilization",
+      "kind": "GAUGE",
+      "value_type": "DOUBLE",
+      "unit": "10^2.%",
+      "sample_period": "60s",
+      "ingest_delay": "240s",
+      "start": "2026-12-07T11:51:00Z",
+      "end": "2026-12-07T11:56:00Z",
+      "series": 1,
+      "seconds": 0.12
+    }
+  ],
   "errors": [],
   "calls": 2,
   "series_returned": 1,
@@ -193,6 +213,14 @@ scoping project's read would otherwise go beyond it.
   "duration_seconds": 0.31
 }
 ```
+
+Each of `types` is a type read: what its descriptor says of it (`kind`,
+`value_type`, `unit`, `sample_period` and `ingest_delay`, the last two as
+Google writes a duration), the window read, `start` to `end`, the series
+the read returned, how long it took, and its `error` when it failed. A
+[debug run](DEBUGGING.md#the-debug-page) shows them in its Response, so a
+type that returns nothing can be told from one whose point falls outside
+its window.
 
 A DISTRIBUTION's series has `distribution`: its `count`, its `sum` (the
 mean times the count) and its `buckets`, each an upper bound `le`, written
@@ -322,7 +350,13 @@ A target is `projects/<id>` (or the project's ID alone, read as
 project's ID is 6 to 30 lowercase letters, digits and hyphens, starting
 with a letter, with the domain some older ones have before it
 (`example.com:my-project`), or the project's number. With `scope: own`, a
-folder or an organization is refused: it is read with `scope: scope`. A
+folder or an organization is refused: it is read with `scope: scope`, one
+call per type for every project under it, and needs `user_project`, the
+project its metric types are listed in, since Cloud Monitoring lists and
+describes a project's types alone. A custom type that only a project under
+the folder defines is then not listed: name it with `type`, whose read
+needs its descriptor in `user_project` too, or read that project as a
+target of its own. A
 target that is none of these is refused, a probe's with `400` and a static
 target's when it loads. Logs and the verbose self-metrics show the
 target's name and `http_method="READ"`.
@@ -419,6 +453,7 @@ alone make hard to read:
 | Table | A row for each | Columns |
 | --- | --- | --- |
 | Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, and what they cost at the list price, the billing account's free first million not taken off |
+| Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
 | Targets | Target scraped, by collector | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned; duplicates and series left out; its slowest type; what it could not read |
 | Listings | Listing kept: a project and a prefix, or a type read alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
@@ -474,6 +509,7 @@ The type's self-metrics, by collector:
 | Family | What it counts |
 | --- | --- |
 | `http_exporter_gcpmonitoring_calls_total` | Calls to the API, each page of a listing or a read counted. |
+| `http_exporter_gcpmonitoring_refused_calls_total` | Calls the API answered with another status than `200`, such as `403` or `429`. |
 | `http_exporter_gcpmonitoring_series_returned_total` | Series the reads returned, the unit a read is billed by. |
 | `http_exporter_gcpmonitoring_duplicate_series_total` | Series returned twice in one read, of which the newest point was kept. |
 | `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point. |
@@ -557,8 +593,10 @@ packages, MUST be opt-in, built only under the tag
   written one is, and refused otherwise, before any call.
 - A target MUST be `projects/<id>`, a project's ID alone, read as
   `projects/<id>`, `folders/<number>` or `organizations/<number>`. With
-  `scope: own`, a folder or an organization MUST be refused. A refused
-  target MUST be refused before any call.
+  `scope: own`, a folder or an organization MUST be refused, and without
+  `user_project` too. A refused target MUST be refused before any call.
+  A folder's or an organization's types MUST be listed and described in
+  `user_project`.
 - Every call MUST be an HTTP GET made as an `http` request is made, with
   `Authorization: Bearer <token>`, and with `X-Goog-User-Project` when
   `user_project` is set. A token MUST come from `credentials_file`,
@@ -579,7 +617,8 @@ packages, MUST be opt-in, built only under the tag
   that it was used and why. A type read by an entry MUST NOT be read again
   by a later one.
 - A type's read MUST end its ingest delay before now, the descriptor's
-  with `auto`, and start `lookback` before that; with an alignment period,
+  with `auto`, and start `lookback` before that, or the descriptor's
+  sample period before it when that is longer; with an alignment period,
   both MUST be rounded down to it. It MUST ask `view=FULL` and `page_size`,
   and follow every `nextPageToken`. A scrape MUST read at most
   `concurrency` types at once, and the process at most 32 calls at once.
@@ -604,8 +643,10 @@ packages, MUST be opt-in, built only under the tag
   other failure of a listing or a read MUST be among `errors`, naming the
   type or prefix, the status and what Google said, and the other reads
   MUST be kept.
-- The four `http_exporter_gcpmonitoring_*` families MUST count calls,
-  series returned, duplicates and series left out, by collector.
+- The five `http_exporter_gcpmonitoring_*` families MUST count calls,
+  calls answered other than `200`, series returned, duplicates and series
+  left out, by collector. The status page's counts of calls MUST be made
+  where these are, so the two agree.
 - With a `gcpmonitoring` collector in force, the status page MUST have a
   Cloud Monitoring section, with none it MUST NOT, in its HTML, its JSON
   and its fragment alike. Its projects table MUST count each project billed's
@@ -613,9 +654,13 @@ packages, MUST be opt-in, built only under the tag
   and hour, from the calls themselves, and MUST give the series billed in
   a month at the last hour's rate, a read that returns none counted as one,
   and their cost, naming the price and the date it is the list price since.
-  Its targets table MUST show each target's last scrape, for a day after
-  it, and its listings table each listing kept, with the last refresh
+  Its rate limits table MUST show each `rate_limits` entry the calls to
+  an `api_url` in force match, with its whole rate, this instance's share
+  and the rate it gives, and the turns its bucket holds now. Its targets
+  table MUST show each target's last scrape, for a day after it, and its listings table each listing kept, with the last refresh
   that failed.
+- The document's `types` MUST give each type read its descriptor's kind,
+  value type, unit, sample period and ingest delay, and the window read.
 - With `stackdriver_exporter`, each family MUST follow a comment line
   naming the Cloud Monitoring types and resource types it is of.
 - The allocator's `gcp_projects` source MUST list with `projects.search`,

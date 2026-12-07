@@ -75,13 +75,21 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 		if k.user != "" {
 			overrides.TypeHeaders = map[string]string{"X-Goog-User-Project": k.user}
 		}
+		// The self-metrics and the status page count a call where it is
+		// made, so they agree, and a refusal where it is answered.
 		k.calls.Add(1)
 		k.counts.calls.Add(1)
+		countCall(k.charged)
 		resp, err := fetch.FetchOverHTTP(ctx, k.endpoint, k.c, overrides)
 		if err != nil {
 			return err
 		}
-		countCall(k.charged, resp.StatusCode == http.StatusTooManyRequests)
+		if resp.StatusCode != http.StatusOK {
+			k.counts.refused.Add(1)
+			if resp.StatusCode == http.StatusTooManyRequests {
+				countTooMany(k.charged)
+			}
+		}
 		if resp.StatusCode == http.StatusUnauthorized && kept && attempt == 0 {
 			k.tokens.Forget()
 			continue

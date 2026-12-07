@@ -348,6 +348,33 @@ func TestAnEntryOfTheClusterTakesThisInstancesShare(t *testing.T) {
 	}
 }
 
+// HostRateLimitOf says what the entry a URL's host matches allows this
+// instance now: its whole rate, the share and the rate it gives, and the
+// turns its bucket holds.
+func TestHostRateLimitOfSaysWhatAnEntryAllowsNow(t *testing.T) {
+	freshRateLimits(t)
+	t.Cleanup(func() { SetRateShare(1) })
+	entry := hostEntry("monitoring", 8, 4, "monitoring.googleapis.com")
+	entry.Share = RateLimitShareCluster
+	FollowHostRateLimits([]model.HostRateLimit{entry})
+	SetRateShare(0.5)
+	u := mustParseURL(t, "https://monitoring.googleapis.com/v3/projects/p/timeSeries")
+	v, ok := HostRateLimitOf(u)
+	if !ok || v.Name != "monitoring" || v.RequestsPerSecond != 8 || !v.Cluster || v.Share != 0.5 || v.Rate != 4 || v.Burst != 2 || v.Turns != 2 {
+		t.Fatalf("%+v, %v", v, ok)
+	}
+	ctx := context.WithValue(context.Background(), rateLimitContextKey{}, &rateLimitSetting{collector: "gcp"})
+	if _, err := waitRateLimit(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := HostRateLimitOf(u); v.Turns != 1 {
+		t.Errorf("turns %v after one call, want 1", v.Turns)
+	}
+	if _, ok := HostRateLimitOf(mustParseURL(t, "https://example.com/")); ok {
+		t.Error("an entry for a host none matches")
+	}
+}
+
 // share is checked when the configuration loads.
 func TestShareIsChecked(t *testing.T) {
 	entry := hostEntry("monitoring", 1, 1, "monitoring.googleapis.com")

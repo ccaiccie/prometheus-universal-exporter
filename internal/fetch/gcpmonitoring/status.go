@@ -2,6 +2,8 @@ package gcpmonitoring
 
 import (
 	"fmt"
+	"math"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,9 +90,8 @@ var status = struct {
 // statusNow is the clock of the counts; a test sets it.
 var statusNow = time.Now
 
-// countCall counts a call to host billed to project, and whether it was
-// answered 429.
-func countCall(project string, refused bool) {
+// countCall counts a call billed to project, as it is made.
+func countCall(project string) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
 	c := status.charged[project]
@@ -98,10 +99,15 @@ func countCall(project string, refused bool) {
 		c = &chargedCounts{}
 		status.charged[project] = c
 	}
-	m := c.at(statusNow())
-	m.calls++
-	if refused {
-		m.refusals++
+	c.at(statusNow()).calls++
+}
+
+// countTooMany counts a call billed to project answered 429.
+func countTooMany(project string) {
+	status.mu.Lock()
+	defer status.mu.Unlock()
+	if c := status.charged[project]; c != nil {
+		c.at(statusNow()).refusals++
 	}
 }
 
@@ -165,9 +171,13 @@ func keepStatus(keep func(collector string) bool) {
 // gcpmonitoring collector in force.
 func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSection {
 	names := map[string]bool{}
+	var apis []string
 	for i := range collectors {
 		if collectors[i].Request.Type == fetch.RequestTypeGCPMonitoring {
 			names[collectors[i].Name] = true
+			if api := gcpRequest(&collectors[i]).APIURL; !slices.Contains(apis, api) {
+				apis = append(apis, api)
+			}
 		}
 	}
 	if len(names) == 0 {
@@ -177,9 +187,9 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 		Type:  fetch.RequestTypeGCPMonitoring,
 		ID:    "gcpmonitoring",
 		Title: "Cloud Monitoring",
-		About: "What this instance's gcpmonitoring collectors read of Cloud Monitoring: the calls and series of each project billed, which say what the reads cost; each target's last scrape; and the listings of prefixes kept.",
+		About: "What this instance's gcpmonitoring collectors read of Cloud Monitoring: the calls and series of each project billed, which say what the reads cost; the rate limits their calls are held to; each target's last scrape; and the listings of prefixes kept.",
 	}
-	section.Tables = append(section.Tables, projectsTable(now), targetsTable(names, now), listingsTable(now))
+	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now))
 	return section
 }
 
@@ -203,6 +213,43 @@ func projectsTable(now time.Time) fetch.StatusTable {
 			{Text: project}, {Text: strconv.FormatInt(minute.calls, 10)}, {Text: strconv.FormatInt(hour.calls, 10)},
 			{Text: strconv.FormatInt(hour.refusals, 10), Bad: hour.refusals > 0}, {Text: strconv.FormatInt(hour.series, 10)},
 			{Text: strconv.FormatInt(month, 10)}, {Text: fmt.Sprintf("$%.2f", float64(month)/1e6*pricePerMillion)},
+		})
+	}
+	return t
+}
+
+// rateLimitsTable is a row for each entry of rate_limits that the calls to
+// one of apis are held to: its whole rate, this instance's share and the
+// rate it gives, the turns left now, and the calls it held back.
+func rateLimitsTable(apis []string) fetch.StatusTable {
+	t := fetch.StatusTable{
+		Name:    "rate_limits",
+		Caption: "Each rate_limits entry the calls to Cloud Monitoring are held to: its whole rate, this instance's share of it with share: cluster, as the Target Allocator hands it, and the rate that gives; the calls it lets through at once now; and the calls that waited for their turn or were refused.",
+		Columns: []string{"Entry", "Rate a second", "This instance's share", "Its rate a second", "Calls at once now", "Waited, refused"},
+		Empty:   "No rate_limits entry holds the calls to Cloud Monitoring.",
+	}
+	seen := map[string]bool{}
+	for _, api := range apis {
+		u, err := url.Parse(api)
+		if err != nil {
+			continue
+		}
+		v, ok := fetch.HostRateLimitOf(u)
+		if !ok || seen[v.Name] {
+			continue
+		}
+		seen[v.Name] = true
+		share := fetch.StatusCell{Text: "the whole rate", Note: "share: instance"}
+		if v.Cluster {
+			share = fetch.StatusCell{Text: strconv.FormatFloat(v.Share*100, 'f', 1, 64) + "%", Note: "share: cluster"}
+		}
+		t.Rows = append(t.Rows, []fetch.StatusCell{
+			{Text: v.Name, Note: strings.Join(v.Hosts, ", ")},
+			{Text: strconv.FormatFloat(v.RequestsPerSecond, 'g', -1, 64)},
+			share,
+			{Text: strconv.FormatFloat(v.Rate, 'g', 4, 64), Note: fmt.Sprintf("burst %d", v.Burst)},
+			{Text: strconv.FormatFloat(math.Floor(max(v.Turns, 0)), 'f', 0, 64)},
+			{Text: fmt.Sprintf("%d, %d", v.Waited, v.Refused), Bad: v.Refused > 0},
 		})
 	}
 	return t

@@ -64,6 +64,9 @@ func TestTheGCPMonitoringExampleReadsARegion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := config.ValidateStaticTargets(targets); err != nil {
+		t.Fatal(err)
+	}
 	if err := config.ValidateStaticTargetsAgainst(targets, cfg); err != nil {
 		t.Fatal(err)
 	}

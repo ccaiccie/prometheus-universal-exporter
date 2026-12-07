@@ -23,6 +23,9 @@ collectors:
         - prefix: "{{param_prefix}}"
       scope: scope
       format: stackdriver_exporter
+      # A call answered 429 or 503 is sent again after what Google's
+      # Retry-After asks, within the scrape's deadline.
+      retry: {attempts: 2, backoff: 2s, retry_after: true}
     transform:
       type: prometheus
 
@@ -40,6 +43,7 @@ collectors:
             reducer: REDUCE_SUM
             group_by: [resource.labels.project_id, resource.labels.forwarding_rule_name, metric.labels.response_code_class]
       scope: scope
+      retry: {attempts: 2, backoff: 2s, retry_after: true}
     transform:
       type: jq
     metrics:
