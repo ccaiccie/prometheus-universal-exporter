@@ -50,7 +50,7 @@ The exporter MUST:
 
 - Discover targets through Prometheus Operator `ServiceMonitor` / `PodMonitor` rather than hardcoding target URLs in the exporter configuration.
 - Select a configured `collector` through a Prometheus scrape parameter, e.g. `/probe?target=<TARGET>&collector=<COLLECTOR>`.
-- Reach its sources itself, each through a request type (§ 5.1): HTTP/HTTPS endpoints, including authentication, custom headers, TLS configuration, timeouts, and HTTP methods (`http`); gRPC methods (`grpc`); Graphite's render API (`graphite`); files on the exporter's host (`localfile`) or on another over SSH (`sshfile`); a command's output on another host over SSH (`sshexec`); SQL databases (`sql`); DNS lookups (`dns`); TLS handshakes (`tlscert`); NTP servers' time (`ntp`); Kubernetes API listings (`kubernetes`); objects in S3 (`s3file`); the INFO and read-only commands of Redis and Valkey servers (`redis`); the answers of text-protocol services to a line sent over TCP, over UDP or a Unix socket, and whether a port takes a connection (`tcp`); searches of LDAP directories (`ldap`); the echo replies of hosts pinged over ICMP (`icmp`); the objects and tables of SNMP agents, v1, v2c and v3 (`snmp`); and, in a build that asks for them, mail servers' sessions (`smtp`), Modbus TCP devices' registers (`modbus`), MQTT brokers' topics (`mqtt`), WebSocket endpoints' messages (`websocket`), files on FTP servers (`ftp`), the mailboxes of a mail account over IMAP (`imap`) and a mailbox over POP3 (`pop3`), a login against a RADIUS server (`radius`), the registration of a domain (`whois`), a SIP server that answers (`sip`), the queues of an AMQP broker (`amqp`), a NATS server and its JetStream (`nats`), a Kafka cluster and its consumer groups' lag (`kafka`), the sensors, chassis, event log and power draw of a server's BMC over IPMI 2.0 (`ipmi`), and a MongoDB server's status, replica set and databases (`mongodb`).
+- Reach its sources itself, each through a request type (§ 5.1): HTTP/HTTPS endpoints, including authentication, custom headers, TLS configuration, timeouts, and HTTP methods (`http`); gRPC methods (`grpc`); Graphite's render API (`graphite`); files on the exporter's host (`localfile`) or on another over SSH (`sshfile`); a command's output on another host over SSH (`sshexec`); SQL databases (`sql`); DNS lookups (`dns`); TLS handshakes (`tlscert`); NTP servers' time (`ntp`); Kubernetes API listings (`kubernetes`); objects in S3 (`s3file`); the INFO and read-only commands of Redis and Valkey servers (`redis`); the answers of text-protocol services to a line sent over TCP, over UDP or a Unix socket, and whether a port takes a connection (`tcp`); searches of LDAP directories (`ldap`); the echo replies of hosts pinged over ICMP (`icmp`); the objects and tables of SNMP agents, v1, v2c and v3 (`snmp`); and, in a build that asks for them, mail servers' sessions (`smtp`), Modbus TCP devices' registers (`modbus`), MQTT brokers' topics (`mqtt`), WebSocket endpoints' messages (`websocket`), files on FTP servers (`ftp`), the mailboxes of a mail account over IMAP (`imap`) and a mailbox over POP3 (`pop3`), a login against a RADIUS server (`radius`), the registration of a domain (`whois`), a SIP server that answers (`sip`), the queues of an AMQP broker (`amqp`), a NATS server and its JetStream (`nats`), a Kafka cluster and its consumer groups' lag (`kafka`), the sensors, chassis, event log and power draw of a server's BMC over IPMI 2.0 (`ipmi`), a MongoDB server's status, replica set and databases (`mongodb`), and a JVM's MBeans through its Jolokia agent (`jmx`).
 - Support multiple response decoders as first-class peers.
 - Support JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, Prometheus exposition format, plain text, Graphite, InfluxDB line protocol, binary layouts, protobuf messages, and Python.
 - Support jq transformations for JSON.
@@ -208,7 +208,7 @@ header the collector forwards (§ 42.4) that holds a control character other
 than tab MUST be answered `400` naming the parameter, before the target is
 contacted or the probe counted, as a configured header value with one is
 refused at load; it MUST NOT be sent, retried or logged as the target's
-failure. So MUST an `http` or `graphite` target that holds a control
+failure. So MUST an `http`, `graphite` or `jmx` target that holds a control
 character within the blanks around it, which no URL holds. A parameter no
 request type accepts MUST stay
 ignored, repeated or long as it may be.
@@ -267,7 +267,7 @@ request:
 retry transport failures and the HTTP statuses `retry.statuses` lists, which
 are, when it is left out, the transient statuses `408`, `425`, `429`, and
 `500` through `599`. Other HTTP statuses MUST be returned without retrying.
-`retry.statuses`, for `http` and `graphite`, MUST be written and checked as
+`retry.statuses`, for `http`, `graphite` and `jmx`, MUST be written and checked as
 `accept_status` is (§ 5.1, `http`), statuses from 100 to 599 and classes such as
 `5xx`, refused in the same words, and MUST NOT take `any`; a list MUST replace the default set, not add
 to it, and an empty list MUST retry no status while a transport failure is
@@ -280,9 +280,9 @@ are accepted MUST be taken, and an accepted status MUST NOT be retried.
 `retry.statuses` MUST be refused for `grpc`, in a collector and a static
 target, as `retry.codes` is for every other type; a static target's MUST
 replace its collector's whole, and no probe parameter sets it. A debug report
-of an `http` or `graphite` request with retries MUST say, after its requests,
+of an `http`, `graphite` or `jmx` request with retries MUST say, after its requests,
 how often, how far apart and on which statuses it is retried.
-`retry.retry_after`, for `http` and `graphite`, MUST default to off, and off,
+`retry.retry_after`, for `http`, `graphite` and `jmx`, MUST default to off, and off,
 a `Retry-After` header MUST NOT change any wait. On, the wait before retrying
 an answer of a retried status — one `retry.statuses` lists, that is not
 accepted, with an attempt left — MUST be what its `Retry-After` asks for in
@@ -736,7 +736,7 @@ Every collector MUST declare `request.type`, which selects how it reaches its
 data. `http`, `localfile`, `graphite`, `grpc`, `sshfile`, `sql`, `dns`,
 `tlscert`, `ntp`, `s3file`, `kubernetes`, `redis`, `tcp`, `ldap`, `sshexec`,
 `icmp` and `snmp` are implemented, and so are the opt-in `smtp`,
-`modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi` and `mongodb`. The
+`modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx`. The
 type MUST be required rather than defaulted, so that no configuration means
 `http` by accident. A missing type
 MUST be rejected at startup and on reload with a message naming the collector,
@@ -798,7 +798,7 @@ Which request types a binary carries MUST be decided at build time, so a build
 can leave out types it does not need together with the code and libraries only
 they use. A default build — no tags, and the published image — MUST carry every
 type but the opt-in ones. An opt-in type is one few deployments would want
-in the binary, for the libraries it links or for what it speaks: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi` and `mongodb`. No build
+in the binary, for the libraries it links or for what it speaks: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx`. No build
 MAY carry an opt-in type unless asked for it by its tag, and the source MUST
 list the opt-in types.
 
@@ -854,8 +854,10 @@ list the opt-in types.
   types import, such as what `smtp`, `imap` and `pop3` share of a login
   (`internal/fetch/mailauth`), or, in `internal/fetch`, behind a constraint
   naming each type that uses it, such as the rules and the logins of a
-  request made over HTTP, which `http` and `graphite` share and `graphite`
-  reaches through `fetch.HTTPParts`, set only in a build with either.
+  request made over HTTP, which `http`, `graphite` and `jmx` share and
+  `graphite` and `jmx` reach through `fetch.HTTPParts`, set only in a build
+  with one of them; a build with `jmx` and neither of the others has no
+  logins, which `jmx` does not take, and links nothing they need.
 - A library only one type uses MUST be imported only by its package, or by
   files behind that type's constraint, so a build without the type does not
   link it; a test
@@ -876,7 +878,7 @@ list the opt-in types.
   three default drivers and none of the opt-in ones in a build with it, the
   default build included, and an opt-in driver's modules — Snowflake's AWS
   and Azure SDKs and Apache Arrow among them — only in a build that asks for
-  that driver. `dns`, `tlscert`, `ntp`, `kubernetes`, `redis`, `tcp`, `ldap`, `icmp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi` and `mongodb` MUST
+  that driver. `dns`, `tlscert`, `ntp`, `kubernetes`, `redis`, `tcp`, `ldap`, `icmp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx` MUST
   import nothing outside the standard library and the module's own packages
   — no Kubernetes, Redis or LDAP client library, the stand-in servers of
   `redis`'s and `ldap`'s tests (`internal/redistest`, `internal/ldaptest`)
@@ -1257,7 +1259,7 @@ made it, with its target as the log shows it.
 ##### Rate limiting
 
 `request.rate_limit` MUST bound how fast the collector asks one origin of its
-targets. It is the `http` and `graphite` types' alone; a collector of any
+targets. It is the `http`, `graphite` and `jmx` types' alone; a collector of any
 other type that sets it MUST be refused at load as setting a key that does
 not apply to its type. Its keys:
 
@@ -1333,7 +1335,7 @@ The top-level `rate_limits` list MUST bound how fast the `http` and
 - An entry MUST match a request by the host of its URL alone, on every port
   and scheme. The first entry, in the list's order, whose hosts match MUST
   apply; a request MUST take a turn under at most one entry.
-- Every `http` and `graphite` request that `request.rate_limit` counts — each
+- Every `http`, `graphite` and `jmx` request that `request.rate_limit` counts — each
   attempt, page, followed redirect hop, against the host it goes to, and
   login request — MUST take a turn from the bucket of the entry its host
   matches, one bucket for each entry whichever of its hosts a request goes
@@ -1381,6 +1383,7 @@ every type shares, as it is to the rest of this specification:
 - [`icmp`](ICMP.md#specification)
 - [`imap`](IMAP.md#specification)
 - [`ipmi`](IPMI.md#specification)
+- [`jmx`](JMX.md#specification)
 - [`kafka`](KAFKA.md#specification)
 - [`kubernetes`](KUBERNETES.md#specification)
 - [`ldap`](LDAP.md#specification)

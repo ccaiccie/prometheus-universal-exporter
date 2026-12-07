@@ -39,13 +39,13 @@ at the end is usually one the Secret or the variable ended with and that the
 key's `_file` form trims it. A credential file is read at the request and
 trimmed (§ 42.6).
 
-A `request.path` of an `http` or `graphite` collector MUST NOT hold `?` or `#`:
+A `request.path` of an `http`, `graphite` or `jmx` collector MUST NOT hold `?` or `#`:
 it is joined onto the target as a path, so they would be sent escaped. It
 MUST be refused at load naming `request.query`, and so must a static target's
 `request.path`; a `path` probe parameter holding either MUST be answered `400`.
 A `localfile` path names a file and MAY hold both. A static `http` target
 whose scheme `allowed_schemes` does not allow MUST be refused at load, and so
-MUST a static `http` or `graphite` target whose URL's port is 0 or past
+MUST a static `http`, `graphite` or `jmx` target whose URL's port is 0 or past
 65535, naming the port and not the URL, which may carry credentials, as a
 `grpc` or `sshfile` target's port out of that range is.
 

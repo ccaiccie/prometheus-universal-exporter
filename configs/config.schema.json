@@ -3612,6 +3612,15 @@
                 "description": "http and graphite: follow redirect statuses instead of answering with the redirect itself. A redirect that leaves the origin the request was made to — its scheme, host and port — is sent only Accept, Accept-Language and User-Agent, with the values the first request had, so a token must never be put in those three, and never the request body, and is refused over https when the collector has a tls.cert_file, unless its host is in redirect_trusted_hosts. Defaults to false. See docs/REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries.",
                 "type": "boolean"
               },
+              "format": {
+                "description": "jmx: document, the default, a JSON document of the MBeans and their samples, or jmx_exporter, the samples as Prometheus text named as jmx_exporter names them without rules, for the prometheus decoder and transform. See docs/JMX.md#jmx_exporters-names.",
+                "enum": [
+                  "document",
+                  "jmx_exporter",
+                  ""
+                ],
+                "type": "string"
+              },
               "forward_authorization": {
                 "type": "boolean"
               },
@@ -6070,6 +6079,34 @@
                   "integer",
                   "string"
                 ]
+              },
+              "mbeans": {
+                "description": "jmx: the MBeans read, each an ObjectName or a pattern of them, such as java.lang:type=* or kafka.server:*, with the attributes read of each, all when left out; every MBean (*:*) when the key is left out. See docs/JMX.md#a-collector.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "attributes": {
+                      "description": "The attributes read of each MBean the entry matches; every attribute when left out.",
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 1000,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "mbean": {
+                      "description": "An ObjectName, domain:key=value,..., or a pattern of them, with * and ? in the domain, a property list ending in ,* or * in a value.",
+                      "pattern": "^[^:\\x00-\\x1f]*:[^\\x00-\\x1f]+$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
               },
               "message": {
                 "description": "grpc: the request message in the protobuf JSON mapping. Defaults to {}. May contain {{param_name}} placeholders, written as |json for a string, |number for a number, or |raw. The message probe parameter replaces it.",

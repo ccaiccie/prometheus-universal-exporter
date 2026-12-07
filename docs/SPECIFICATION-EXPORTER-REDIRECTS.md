@@ -56,7 +56,7 @@ Unix socket (`request.unix_socket`, below), shared by every collector and scrape
 than a pool per request, which would reuse no connection, pay a TLS handshake
 on every HTTPS scrape, and leave each idle connection open until the other end
 closed it. A scrape overriding `insecure_skip_verify` or `enable_http2` MUST
-use the pool of its own settings. An `http` or `graphite` collector with
+use the pool of its own settings. An `http`, `graphite` or `jmx` collector with
 `request.new_connection: true` MUST instead send every request — each
 attempt, each request a followed redirect makes, each page — on a
 connection made for it, which no other request uses and which is closed once
@@ -70,7 +70,7 @@ parameter, accepting exactly `true` or `false` as `follow_redirects` is
 of either type in its `request` block. A login's request MAY use a kept
 connection.
 
-`request.ip_family` of an `http` or `graphite` collector MUST choose the
+`request.ip_family` of an `http`, `graphite` or `jmx` collector MUST choose the
 address family every request of the collector's trip — each attempt, each
 redirect followed, each page — connects to the target over: `ip4` and `ip6`
 MUST dial that family alone (Go's `tcp4` and `tcp6`), and a target with no
@@ -121,7 +121,7 @@ lower-case spellings, as Go's `golang.org/x/net/http/httpproxy` interprets
 them; requests to localhost and loopback addresses MUST go direct. This MUST
 apply to target requests and OTLP exports alike. The environment MUST be read
 when a transport is built rather than once per process, so a test can set it.
-An `http` or `graphite` collector MAY name its own proxy, `request.proxy_url`,
+An `http`, `graphite` or `jmx` collector MAY name its own proxy, `request.proxy_url`,
 which MUST then carry every request of the collector — its retries, pages,
 followed redirects and login included, `localhost` too — in place of the
 environment's; `direct` MUST send them to their targets without a proxy,
@@ -216,7 +216,7 @@ changing how a collector follows redirects.
 
 A target that redirects chooses where the next request goes, so the exporter,
 not the HTTP client's defaults, MUST decide what that request carries. The
-rules apply to every followed redirect of an `http` or `graphite` collector's
+rules apply to every followed redirect of an `http`, `graphite` or `jmx` collector's
 request, whether `follow_redirects` is the collector's or was switched on by a
 probe or a static target.
 
@@ -328,7 +328,7 @@ probe or a static target.
    refuse the same, but for an address-like entry that is no address. The
    documentation MUST say that `*` matches dots, with `*example.com` and
    `api.example.*` as what not to write. The
-   key MUST be accepted for `http` and `graphite` collectors, with or
+   key MUST be accepted for `http`, `graphite` and `jmx` collectors, with or
    without `follow_redirects`, and refused for the other request types as
    any key of another type is. It MUST be the collector's alone: no `/probe`
    parameter MUST set or extend it — a probe naming `redirect_trusted_hosts`

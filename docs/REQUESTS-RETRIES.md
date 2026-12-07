@@ -73,7 +73,7 @@ connection error, with a note that the wait before the retry was cut short.
 A status that the collector [accepts](#accepting-other-statuses) is its
 answer and is not retried, even a `503`.
 
-`retry.statuses`, for `http` and `graphite` collectors, sets which statuses
+`retry.statuses`, for `http`, `graphite` and `jmx` collectors, sets which statuses
 are retried. It is written like
 [`accept_status`](#accepting-other-statuses): statuses from 100 to 599 and
 classes such as `5xx`. An entry that is neither is refused with the same

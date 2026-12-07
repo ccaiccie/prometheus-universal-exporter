@@ -54,7 +54,7 @@ targets:
 `interval` and `targets` are required, and the file refuses unknown keys.
 
 A target's `target` is checked when the file loads, as its collector's type
-reads it. An `http` or `graphite` target is an absolute URL. A target whose
+reads it. An `http`, `graphite` or `jmx` target is an absolute URL. A target whose
 port is 0 or above 65535, which no connection can use, is refused with an error that names the port; this applies to a `grpc`, `sshfile`, `sshexec`, `sql`, `redis`, `tcp`, `ldap`, `tlscert`, `ntp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `sip`, `amqp`, `nats`, `kafka`, `ipmi` or `mongodb` target too.
 
 Each target names a collector from the exporter configuration and takes
@@ -103,9 +103,10 @@ soon as the file is read, before its collector is looked up.)
 | [`kafka`](KAFKA.md#static-targets), opt-in | a broker of the cluster, required | `timeout` |
 | [`ipmi`](IPMI.md#static-targets), opt-in | the BMC, required | `timeout` |
 | [`mongodb`](MONGODB.md#static-targets), opt-in | the MongoDB server, required | `timeout` |
+| [`jmx`](JMX.md#static-targets), opt-in | the Jolokia agent's base URL, required | `path`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, its own account and `tls` block, and `rate_limit` |
 
-**Credentials.** An `http` or `graphite` target also takes static `headers`,
-and an `http`, `graphite` or `grpc` target its own target credentials, inline
+**Credentials.** An `http`, `graphite` or `jmx` target also takes static
+`headers`, and an `http`, `graphite`, `jmx` or `grpc` target its own target credentials, inline
 or file-backed, as basic authentication or a bearer token.
 
 - A basic username holds no colon. One written in the target is refused at
@@ -125,7 +126,7 @@ sends its token in makes no login. A target's `login` is part of the key
 that its answers are cached under, so targets that log in differently share
 no answer.
 
-**Rate limit.** An `http` or `graphite` target may set its own
+**Rate limit.** An `http`, `graphite` or `jmx` target may set its own
 [`rate_limit`](REQUESTS-PAGINATION.md#rate-limiting), checked like a collector's, which
 replaces the collector's for that target's requests (both keys together).
 Those requests have their own limit for each origin that they go to,
@@ -140,7 +141,7 @@ key.
 its collector's proxy, and a target behind another proxy needs its own
 collector.
 
-**Statuses.** An `http` or `graphite` target may set its own
+**Statuses.** An `http`, `graphite` or `jmx` target may set its own
 [`accept_status`](REQUESTS-RETRIES.md#accepting-other-statuses), and a `grpc` target
 its own [`accept_codes`](GRPC.md#errors-and-retries), which replace the
 collector's for that target; no probe parameter can do this. A health
@@ -489,6 +490,7 @@ password or client certificate: a target names its own account, or its own
 | Type | A target's own account | A target's own `tls` |
 | --- | --- | --- |
 | `http`, `graphite` | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file`, `login`, each replacing the collector's as above | yes, or `insecure_skip_verify` alone |
+| `jmx` | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file`, each replacing the collector's as above | yes, or `insecure_skip_verify` alone |
 | `grpc` | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` | yes |
 | `sshfile`, `sshexec` | `username`, and `private_key_file`, `passphrase_file` and `password_file`, any of the three replacing all three of the collector's | no; the host is verified with the collector's `known_hosts_file` |
 | `sql` | `username`, and `password_file` or, for `snowflake`, `private_key_file`, either replacing the collector's credential file | yes |
@@ -523,7 +525,7 @@ certificate also names the CA that it verifies the server with.
   collector's `start_tls`, `grpc://`) is refused, as is one for which the
   `sql` driver's options switch TLS off.
 
-For `http` and `graphite`, the scheme of the target URL decides whether TLS
+For `http`, `graphite` and `jmx`, the scheme of the target URL decides whether TLS
 is used. `tls: {}` therefore verifies an `https://` target with the system
 roots only, and a block on an `http://` target is used, like the
 collector's, for the `https` requests that its trips make.
@@ -689,7 +691,7 @@ that a target's own `request.retry` sets replaces the collector's, as the
 target that sets only `attempts: 3` keeps the collector's `backoff` and
 `non_idempotent`.
 
-- An `http` or `graphite` target's `retry.statuses` replaces the
+- An `http`, `graphite` or `jmx` target's `retry.statuses` replaces the
   collector's list, or the default set, as a whole, as the collector's own
   replaces the default ([Retries](REQUESTS-RETRIES.md#retries)). An entry that the
   `accept_status` in force for the target (its own, or else the

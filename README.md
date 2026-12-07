@@ -20,7 +20,7 @@ code, no rebuild and no redeploy.
 
 | | Default build | Opt-in build |
 | --- | --- | --- |
-| **Web and APIs** | HTTP APIs answering JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf or Prometheus exposition; gRPC services; Graphite servers; Kubernetes objects of any kind | WebSocket endpoints |
+| **Web and APIs** | HTTP APIs answering JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf or Prometheus exposition; gRPC services; Graphite servers; Kubernetes objects of any kind | WebSocket endpoints; JVM MBeans (JMX, through Jolokia) |
 | **Files** | Local files, such as the `.prom` files of batch jobs; files on another host over SSH; objects in Amazon S3 or an S3-compatible store | Files on an FTP server |
 | **Data stores** | SQL databases such as MySQL, PostgreSQL and SQL Server; Redis and Valkey; LDAP directories such as OpenLDAP and Active Directory | MongoDB |
 | **Network checks** | Services that answer a line over TCP or UDP, such as memcached, ZooKeeper and HAProxy; open ports; ping (ICMP); DNS records; TLS certificates and their expiry; NTP clocks; SNMP agents (v1, v2c, v3) | Mail servers (SMTP), mailboxes (IMAP, POP3), RADIUS logins, domain registrations (WHOIS), SIP servers |
@@ -173,7 +173,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [IMAP](docs/IMAP.md) — the `imap` request type, in a build that asks for it: message counts, unread counts, sizes and quota of a mail account's mailboxes, and search matches, with no message fetched.
 - [POP3](docs/POP3.md) — the `pop3` request type, in a build that asks for it: the number and size of the messages in a mailbox, with no message fetched.
 - [Modbus](docs/MODBUS.md) — the `modbus` request type, in a build that asks for it: registers, coils and discrete inputs of a PLC, an inverter or a meter over Modbus TCP.
-- [IPMI](docs/IPMI.md) — the `ipmi` request type, in a build that asks for it: a server's BMC over IPMI 2.0 on the LAN, its sensors with their values and states, chassis power and faults, event log fill and DCMI power draw, as ipmi_exporter reports them.
+- [IPMI](docs/IPMI.md) and [JMX](docs/JMX.md) — the `ipmi` and `jmx` request types, in a build that asks for them: a server's BMC over IPMI 2.0 on the LAN, its sensors with their values and states, chassis power and faults, event log fill and DCMI power draw, as ipmi_exporter reports them; and a JVM's MBeans through its Jolokia agent, as a document of their attributes or in jmx_exporter's names.
 - [MQTT](docs/MQTT.md) — the `mqtt` request type, in a build that asks for it: the retained messages of subscribed topics, and messages published within a window.
 - [WebSocket](docs/WEBSOCKET.md) — the `websocket` request type, in a build that asks for it: an optional message sent to an endpoint, with the answer passed to any transform.
 - [Files over FTP](docs/FTP.md) — the `ftp` request type, in a build that asks for it: one file from an FTP server, over plaintext, explicit TLS or FTPS.

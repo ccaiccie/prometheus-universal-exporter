@@ -41,6 +41,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   mongodb_exporter reports, with only the standard library and no driver
   ([MongoDB](docs/MONGODB.md)); [examples/mongodb](examples/mongodb/config.yaml)
   writes mongodb_exporter's series.
+- An opt-in `jmx` request type reads a JVM's MBeans through its Jolokia
+  agent, in one bulk request: every MBean or those `mbeans` lists, by
+  ObjectName or pattern, with all their attributes or those listed. Its
+  answer is a document of the MBeans and a sample of each number among
+  their attributes, or, with `format: jmx_exporter`, those samples as
+  Prometheus text named as jmx_exporter names them without rules
+  ([JMX](docs/JMX.md)); [examples/jmx](examples/jmx/config.yaml) has both.
 - `tlscert`: the document says the group the key exchange used,
   `key_exchange`, such as `X25519MLKEM768`, and whether it is a
   post-quantum hybrid of ML-KEM, `key_exchange_post_quantum`, so a series

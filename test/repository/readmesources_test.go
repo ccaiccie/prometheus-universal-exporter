@@ -49,6 +49,7 @@ var readmeSourceNames = map[string]string{
 	"kafka":      "Kafka consumer lag",
 	"ipmi":       "Server hardware sensors (IPMI)",
 	"mongodb":    "MongoDB",
+	"jmx":        "JVM MBeans (JMX, through Jolokia)",
 }
 
 // readmeOpening returns the README's opening: what stands between the badges

@@ -90,18 +90,18 @@ Within what its type accepts, a target MUST accept every per-scrape parameter
 the `/probe` endpoint accepts — for `http`, `method`, `path`, `body`,
 `timeout`, `insecure_skip_verify`, `retry.attempts`, and `retry.backoff` — with
 the same semantics, overriding the collector's own request settings for that
-target only. An `http` or `graphite` target MUST also accept static request
-`headers`, and an `http`, `graphite` or `grpc` target its own target
+target only. An `http`, `graphite` or `jmx` target MUST also accept static
+request `headers`, and an `http`, `graphite`, `jmx` or `grpc` target its own target
 credentials, as inline or file-backed basic authentication or a bearer
 token; an `sshfile` or `sql` target MAY instead name its own user and key
 or password files, a `redis` target its own `username` and `password_file`
 and an `ldap` target its own `bind_dn` and `password_file`, as § 5.1 says
-for each. A `redis`, `ldap`, `tcp`, `sql`, `grpc`, `http` or `graphite`
-target MAY name its own `tls` block, which MUST replace the collector's whole
+for each. A `redis`, `ldap`, `tcp`, `sql`, `grpc`, `http`, `graphite` or
+`jmx` target MAY name its own `tls` block, which MUST replace the collector's whole
 block for that target, no key of the collector's being taken for a key it
 leaves out; written, even as `tls: {}`, it MUST ask for TLS, so a target MAY
 ask for TLS its collector does not but MUST NOT leave out TLS its collector
-asks for. For `http` and `graphite`, whose URL's scheme decides whether TLS
+asks for. For `http`, `graphite` and `jmx`, whose URL's scheme decides whether TLS
 is spoken, `tls: {}` MUST verify with the system roots alone, a block on an
 `http://` target MUST be taken as the collector's is, and the target's block
 MUST be the one every request of the target's trips is made with: its
@@ -117,7 +117,7 @@ any probe parameter. They MUST be part of every key that tells the target's
 requests apart: its cache key, the key of the trip it shares with identical
 requests, `failure_backoff`'s key, and the key of every connection kept for
 it, a `sql` pool, a `grpc` connection, an `sshfile` connection or an `http`
-connection pool (§ 42.15b), and, for `http` and `graphite`, the key of the
+connection pool (§ 42.15b), and, for `http`, `graphite` and `jmx`, the key of the
 login token kept for it, so two targets that differ in them never share an
 answer, a trip, a backoff, a connection or a token. Their files MUST be read when the scrape needs them, as the
 collector's are, and by `--dry-run`, which MUST warn under the target's name
