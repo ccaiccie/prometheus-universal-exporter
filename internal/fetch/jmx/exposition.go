@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // jmx_exporter's names: without rules, jmx_exporter names a sample by its
@@ -35,20 +37,23 @@ func jmxExposition(doc *jmxDocument) []byte {
 	seen := map[string]bool{}
 	for _, s := range doc.Samples {
 		series := jmxSeriesOf(s)
-		key := series.name + "\x00" + fmt.Sprint(series.labels)
+		var k strings.Builder
+		k.WriteString(series.name)
+		for _, label := range series.labels {
+			for _, part := range label {
+				k.WriteByte(0)
+				k.WriteString(part)
+			}
+		}
+		key := k.String()
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
 		families[series.name] = append(families[series.name], series)
 	}
-	names := make([]string, 0, len(families))
-	for name := range families {
-		names = append(names, name)
-	}
-	slices.Sort(names)
 	var b bytes.Buffer
-	for _, name := range names {
+	for _, name := range model.SortedKeys(families) {
 		family := families[name]
 		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s untyped\n", name, escapeHelp(family[0].help), name)
 		for _, series := range family {

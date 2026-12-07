@@ -35,7 +35,8 @@ The build tag is `request_type_jmx`. A build without the type refuses a
 configuration with a `jmx` collector at startup, on a reload and with
 `--dry-run`, and the error says how to build one that has it. The type uses
 only the standard library and adds no dependency. Its requests are `http`'s,
-so a build of it alone carries what `http` needs to send them.
+so a build of it alone carries what `http` needs to send them, but for
+`request.login`, which it does not take.
 
 ## The agent
 
@@ -109,10 +110,17 @@ left out picks.
 
 A scrape is one POST of a bulk request to the target and `path`: Jolokia's
 `version`, then a `read` of each entry of `mbeans`, with the attributes it
-lists. Every read asks that an attribute that fails is left out rather than
-failing the read, that names keep their properties in the order the MBean
-was registered with, which jmx_exporter's names follow, that no stack trace
-comes back, and that an array or a map gives at most 1,000 entries.
+lists. Every read asks that an attribute that fails is answered with its
+error rather than failing the read, that names keep their properties in
+the order the MBean was registered with, which jmx_exporter's names
+follow, that no stack trace comes back, and that an array or a map gives
+at most 1,000 entries.
+
+Jolokia refuses the whole bulk request for one name it cannot read, so
+each `mbean` is checked when the configuration loads, as JMX reads an
+ObjectName: a domain, a colon, and `*` or `key=value` properties
+separated by commas, the last of which may be `*`; each key once and
+without any of `,=:*?`; a value quoted, or without any of `,=:"`.
 
 ## The document
 
@@ -270,8 +278,18 @@ the agent answered the read of app:type=Cache with status 404: javax.management.
 ```
 
 A pattern that matches no MBean reads none, and is no error: the MBeans of
-a component that has not started yet are not missing. An attribute that
-fails is left out of its MBean's.
+a component that has not started yet are not missing.
+
+An attribute that could not be read is left out of its MBean's. When the
+entry named it in `attributes`, it is one of the `errors` too:
+
+```text
+the agent could not read Nope of java.lang:type=Threading: No such attribute: Nope (class javax.management.AttributeNotFoundException)
+```
+
+An entry that reads every attribute says nothing of one that fails: many
+MBeans have an attribute a JVM does not support, such as `java.lang:type=Runtime`'s
+`BootClassPath`.
 
 A [debug probe](DEBUGGING.md#debug-probes) shows the request as an `http`
 request's, a POST to the target and `path`.
@@ -319,7 +337,7 @@ MUST ask for nothing but `version` and `read`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `mbeans` | `[{mbean: "*:*"}]` | 1 to 100 entries. Each `mbean` MUST be a domain, `:` and a property list, without a control character or a placeholder. `attributes`, when set, MUST be 1 to 1,000 names, none empty and none twice. |
+| `mbeans` | `[{mbean: "*:*"}]` | 1 to 100 entries. Each `mbean` MUST be an ObjectName or a pattern as `javax.management.ObjectName` reads one, without a control character or a placeholder. `attributes`, when set, MUST be 1 to 1,000 names, none empty and none twice. |
 | `format` | `document` | `document` or `jmx_exporter`. With `jmx_exporter`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load. |
 | `path` | `/jolokia/` | As for `http`. |
 
@@ -338,8 +356,8 @@ MUST ask for nothing but `version` and `read`.
   `config` asking `ignoreErrors`, `canonicalNaming: false`,
   `includeStackTrace: false`, `serializeException: false` and
   `maxCollectionSize: 1000`.
-- An answer whose status `accept_status` does not accept MUST be left to
-  fail as an `http` answer does. An answer that is not a JSON array of one
+- An answer whose status is not 2xx MUST be left to fail as an `http`
+  answer does. An answer that is not a JSON array of one
   response for each request MUST fail the scrape; one that is a single
   response with a status MUST fail it naming the status and the error.
 - A response's status other than 200 MUST be among `errors`, naming the
@@ -348,6 +366,10 @@ MUST ask for nothing but `version` and `read`.
   error. A pattern's value MUST be read as attributes by MBean name, and a
   name's as that MBean's attributes; a value of another shape MUST fail the
   scrape. An MBean read by an entry MUST NOT be read again by a later one.
+  An attribute whose value is a string beginning `ERROR: `, which
+  `ignoreErrors` answers for one that failed, MUST be left out, and MUST
+  be among `errors`, naming the attribute, the MBean and the message, when
+  the entry lists it.
   More than 10,000 MBeans MUST fail the scrape.
 - The document MUST be `agent` (the version response's value without
   `config`, `null` when it failed, which `errors` names), `mbeans` sorted by

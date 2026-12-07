@@ -6068,7 +6068,7 @@
                     },
                     "mbean": {
                       "description": "An ObjectName, domain:key=value,..., or a pattern of them, with * and ? in the domain, a property list ending in ,* or * in a value.",
-                      "pattern": "^[^:\\x00-\\x1f]*:[^\\x00-\\x1f]+$",
+                      "pattern": "^[^:\\x00-\\x1f]*:[^\\x00-\\x1f]*[=*][^\\x00-\\x1f]*$",
                       "type": "string"
                     }
                   },

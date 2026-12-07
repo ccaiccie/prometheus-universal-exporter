@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -17,8 +16,8 @@ import (
 
 // The jmx request type reads a JVM's MBeans through Jolokia, the agent
 // that serves JMX over HTTP as JSON: what jmx_exporter reads, from a JVM
-// that runs the Jolokia agent (or an application server that embeds it,
-// such as ActiveMQ, Hawtio or Spring Boot's actuator), with nothing to run
+// that runs the Jolokia agent (or an application that embeds it, such as
+// ActiveMQ), with nothing to run
 // beside the JVM and nothing but the standard library. JMX's own remote
 // connector, RMI, carries Java serialization, which the exporter does not
 // speak.
@@ -87,9 +86,87 @@ var jmxFormats = []string{formatDocument, formatJMXExporter}
 // MBean, as jmx_exporter does without includeObjectNames.
 var jmxDefaultMBeans = []JMXMBean{{MBean: "*:*"}}
 
-// jmxObjectName is an ObjectName or a pattern as JMX takes one: a domain,
-// a colon, and key=value properties, or a pattern's *.
-var jmxObjectName = regexp.MustCompile(`^[^:\x00-\x1f]*:[^\x00-\x1f]+$`)
+// jmxObjectName is what the schema holds an ObjectName to: a domain, a
+// colon, and a property list with a key=value or a pattern's *.
+// checkObjectName holds it to JMX's grammar.
+var jmxObjectName = regexp.MustCompile(`^[^:\x00-\x1f]*:[^\x00-\x1f]*[=*][^\x00-\x1f]*$`)
+
+// checkObjectName says why name is no ObjectName or pattern as JMX reads
+// one (javax.management.ObjectName), "" when it is one: no control
+// character; a domain without a colon; then a property list, *, or
+// key=value properties separated by commas, the last of which may be *; a
+// key not empty and without any of ,=:*?, each key once; a value quoted,
+// a backslash escaping the character after it, or unquoted, without any
+// of ,=:", and with * and ? a pattern. Jolokia refuses a whole bulk
+// request for one name it cannot read, so each is checked at load.
+func checkObjectName(name string) string {
+	_, list, found := strings.Cut(name, ":")
+	switch {
+	case strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+		return "it has a control character"
+	case !found:
+		return "it has no colon between its domain and its properties"
+	case list == "":
+		return "it has no properties"
+	case list == "*":
+		return ""
+	}
+	keys := map[string]bool{}
+	for list != "" {
+		if list == "*" {
+			return ""
+		}
+		key, rest, found := strings.Cut(list, "=")
+		switch {
+		case !found:
+			return fmt.Sprintf("its property %q has no =", list)
+		case key == "" || strings.ContainsAny(key, ",=:*?"):
+			return fmt.Sprintf("its property key %q is empty or has one of ,=:*?", key)
+		case keys[key]:
+			return fmt.Sprintf("it has the key %s twice", key)
+		}
+		keys[key] = true
+		end := strings.IndexByte(rest, ',')
+		if strings.HasPrefix(rest, `"`) {
+			end = quotedEnd(rest)
+			if end < 0 {
+				return fmt.Sprintf("the value of %s is a quote that is never closed", key)
+			}
+			if end < len(rest) && rest[end] != ',' {
+				return fmt.Sprintf("the value of %s has text after its closing quote", key)
+			}
+		} else if end < 0 {
+			end = len(rest)
+		}
+		value := rest[:end]
+		if !strings.HasPrefix(value, `"`) && strings.ContainsAny(value, `=:"`) {
+			return fmt.Sprintf("the value of %s has one of =:\"; quote it", key)
+		}
+		if end == len(rest) {
+			return ""
+		}
+		list = rest[end+1:]
+		if list == "" {
+			return "it ends with a comma"
+		}
+	}
+	return ""
+}
+
+// quotedEnd is where the quoted value that begins value ends, after its
+// closing quote, or -1 when it does not close; a backslash escapes the
+// character after it.
+func quotedEnd(value string) int {
+	for i := 1; i < len(value); i++ {
+		switch value[i] {
+		case '\\':
+			i++
+		case '"':
+			return i + 1
+		}
+	}
+	return -1
+}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
@@ -164,9 +241,10 @@ func (jmxRequester) Validate(c *model.Collector) error {
 	}
 	for i, entry := range r.MBeans {
 		where := fmt.Sprintf("collector %q request.mbeans[%d]", c.Name, i)
+		if why := checkObjectName(entry.MBean); why != "" {
+			return fmt.Errorf("%s.mbean %q is no ObjectName: %s; write domain:key=value, or a pattern such as java.lang:type=* or kafka.server:*", where, entry.MBean, why)
+		}
 		switch {
-		case !jmxObjectName.MatchString(entry.MBean):
-			return fmt.Errorf("%s.mbean %q is no ObjectName; write domain:key=value, or a pattern such as java.lang:type=* or kafka.server:*", where, entry.MBean)
 		case fetch.HasPathParams(entry.MBean):
 			return fmt.Errorf("%s.mbean has a placeholder; the MBeans are read as written", where)
 		case len(entry.Attributes) > jmxMaxAttributes:
@@ -305,6 +383,10 @@ type jmxSample struct {
 	ordered []jmxProperty
 }
 
+// jolokiaFailed begins the value ignoreErrors gives an attribute that
+// could not be read: ERROR: and the exception's message.
+const jolokiaFailed = "ERROR: "
+
 // jolokiaResponse is one response of a bulk answer.
 type jolokiaResponse struct {
 	Request   map[string]any  `json:"request"`
@@ -327,7 +409,7 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 		return nil, fmt.Errorf("the answer is not Jolokia's: %w", err)
 	}
 	if len(responses) != len(r.MBeans)+1 {
-		return nil, fmt.Errorf("the agent answered %d requests of %d, which is not Jolokia's protocol", len(responses), len(r.MBeans)+1)
+		return nil, fmt.Errorf("the agent answered %d of the %d requests sent, which is not Jolokia's protocol", len(responses), len(r.MBeans)+1)
 	}
 	doc := &jmxDocument{MBeans: []jmxMBeanDoc{}, Samples: []jmxSample{}, Errors: []string{}}
 	if version := responses[0]; version.Status == 200 {
@@ -369,11 +451,22 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 			if len(doc.MBeans) == jmxMaxMBeans {
 				return nil, fmt.Errorf("the agent answered more than %d MBeans; narrow request.mbeans", jmxMaxMBeans)
 			}
+			// An attribute that failed is its error's text, which
+			// ignoreErrors puts in its place: it is left out, and is an
+			// error of the document when the entry named the attribute.
+			for _, attribute := range model.SortedKeys(attributes) {
+				if said, failed := attributes[attribute].(string); failed && strings.HasPrefix(said, jolokiaFailed) {
+					delete(attributes, attribute)
+					if entry.Attributes != nil {
+						doc.Errors = append(doc.Errors, fmt.Sprintf("the agent could not read %s of %s: %s", attribute, name, fetch.BrokerSaid(strings.TrimPrefix(said, jolokiaFailed))))
+					}
+				}
+			}
 			domain, properties := parseObjectName(name)
 			doc.MBeans = append(doc.MBeans, jmxMBeanDoc{Name: name, Domain: domain, Properties: properties, Attributes: attributes})
 		}
 	}
-	sort.Slice(doc.MBeans, func(i, j int) bool { return doc.MBeans[i].Name < doc.MBeans[j].Name })
+	slices.SortFunc(doc.MBeans, func(a, b jmxMBeanDoc) int { return strings.Compare(a.Name, b.Name) })
 	for _, mbean := range doc.MBeans {
 		labels := make(map[string]string, len(mbean.Properties))
 		for _, p := range mbean.Properties {
@@ -392,21 +485,15 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 // keys when it is an object; anything else, as a string, an array or null,
 // has none, as jmx_exporter exports none of it.
 func appendSamples(samples []jmxSample, sample jmxSample, value any, path []string, depth int) []jmxSample {
+	if v, ok := value.(bool); ok {
+		value = 0.0
+		if v {
+			value = 1.0
+		}
+	}
 	switch v := value.(type) {
 	case float64:
-		sample.Path, sample.Value = slices.Clone(path), v
-		if sample.Path == nil {
-			sample.Path = []string{}
-		}
-		return append(samples, sample)
-	case bool:
-		sample.Path = slices.Clone(path)
-		if sample.Path == nil {
-			sample.Path = []string{}
-		}
-		if v {
-			sample.Value = 1
-		}
+		sample.Path, sample.Value = append([]string{}, path...), v
 		return append(samples, sample)
 	case map[string]any:
 		if depth == jmxMaxDepth {
@@ -432,12 +519,9 @@ func parseObjectName(name string) (string, []jmxProperty) {
 		}
 		end := 0
 		if strings.HasPrefix(rest, `"`) {
-			for end = 1; end < len(rest) && rest[end] != '"'; end++ {
-				if rest[end] == '\\' {
-					end++
-				}
+			if end = quotedEnd(rest); end < 0 {
+				end = len(rest)
 			}
-			end = min(end+1, len(rest))
 		}
 		if comma := strings.IndexByte(rest[end:], ','); comma >= 0 {
 			end += comma

@@ -67,6 +67,7 @@ func jvmAgent(t *testing.T) *jolokiatest.Agent {
 				"Verbose":         false,
 				"ObjectName":      map[string]any{"objectName": "java.lang:type=Memory"},
 			},
+			"java.lang:type=Runtime":                                     {"Uptime": 5000, "BootClassPath": "ERROR: java.lang.UnsupportedOperationException : boot class path mechanism is not supported (class java.lang.UnsupportedOperationException)"},
 			"java.lang:name=G1 Young Generation,type=GarbageCollector":   {"CollectionCount": 12, "CollectionTime": 40, "Valid": true, "MemoryPoolNames": []any{"G1 Eden Space"}},
 			"java.lang:name=G1 Old Generation,type=GarbageCollector":     {"CollectionCount": 0, "CollectionTime": 0, "Valid": true},
 			"kafka.server:type=BrokerTopicMetrics,name=MessagesInPerSec": {"Count": 1500, "OneMinuteRate": 2.5},
@@ -119,7 +120,7 @@ func TestAJMXScrapeReadsTheMBeans(t *testing.T) {
 	if want := []string{
 		`com.example:type=Demo,name="a,b",zone=eu`,
 		"java.lang:name=G1 Old Generation,type=GarbageCollector", "java.lang:name=G1 Young Generation,type=GarbageCollector",
-		"java.lang:type=Memory", "java.lang:type=Threading",
+		"java.lang:type=Memory", "java.lang:type=Runtime", "java.lang:type=Threading",
 		"kafka.server:type=BrokerTopicMetrics,name=MessagesInPerSec",
 	}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("mbeans %q", names)
@@ -194,15 +195,19 @@ func TestAJMXScrapeWritesJMXExportersNames(t *testing.T) {
 }
 
 // A read the agent refuses, or of an MBean that is not registered, is
-// among the document's errors and the other reads are kept; a pattern that
-// matches no MBean reads none, and is no error. A wrong account is
+// among the document's errors and the other reads are kept, and so is an
+// attribute an entry names that could not be read; a pattern that matches
+// no MBean reads none, and is no error. A wrong account is
 // answered with the agent's status, which fails the scrape as an http
 // request's does; an answer that is not Jolokia's fails it.
 func TestAJMXScrapeFailsAsItShould(t *testing.T) {
 	agent := jvmAgent(t)
 	agent.Edit(func(a *jolokiatest.Agent) { a.Refuse["java.lang:type=Threading"] = 403 })
 	c := jmxCollector(t, func(_ *model.Collector, own *JMXConfig) {
-		own.MBeans = []JMXMBean{{MBean: "java.lang:type=Threading"}, {MBean: "java.lang:type=Memory"}, {MBean: "nope:*"}, {MBean: "nope:type=X"}}
+		own.MBeans = []JMXMBean{
+			{MBean: "java.lang:type=Threading"}, {MBean: "java.lang:type=Memory", Attributes: []string{"Verbose", "Nope"}},
+			{MBean: "java.lang:type=Runtime"}, {MBean: "nope:*"}, {MBean: "nope:type=X"},
+		}
 	})
 	doc, err := jmxDoc(t, c, agent.URL)
 	if err != nil {
@@ -210,9 +215,15 @@ func TestAJMXScrapeFailsAsItShould(t *testing.T) {
 	}
 	if want := []string{
 		"the agent answered the read of java.lang:type=Threading with status 403: java.lang.SecurityException : Reading attribute is forbidden for MBean java.lang:type=Threading",
+		"the agent could not read Nope of java.lang:type=Memory: No such attribute: Nope (class javax.management.AttributeNotFoundException)",
 		"the agent answered the read of nope:type=X with status 404: javax.management.InstanceNotFoundException : nope:type=X",
-	}; !reflect.DeepEqual(doc.Errors, want) || len(doc.MBeans) != 1 {
-		t.Errorf("errors %q, mbeans %+v", doc.Errors, doc.MBeans)
+	}; !reflect.DeepEqual(doc.Errors, want) || len(doc.MBeans) != 2 {
+		t.Fatalf("errors %q, mbeans %+v", doc.Errors, doc.MBeans)
+	}
+	// An attribute that fails is left out, of an entry that named it or
+	// not; the entry that read every attribute says nothing of it.
+	if memory, runtime := doc.MBeans[0].Attributes, doc.MBeans[1].Attributes; len(memory) != 1 || len(runtime) != 1 || runtime["Uptime"] != 5000.0 {
+		t.Errorf("attributes %v and %v", memory, runtime)
 	}
 
 	agent.Edit(func(a *jolokiatest.Agent) { a.Username, a.Password = "monitor", "s3cret" })
@@ -222,14 +233,14 @@ func TestAJMXScrapeFailsAsItShould(t *testing.T) {
 	withAccount := jmxCollector(t, func(c *model.Collector, _ *JMXConfig) {
 		c.Request.BasicAuthFile = &model.BasicAuthFile{Username: testutil.WriteFile(t, "username", "monitor\n"), Password: testutil.WriteFile(t, "password", "s3cret\n")}
 	})
-	if doc, err := jmxDoc(t, withAccount, agent.URL); err != nil || len(doc.MBeans) != 7 {
+	if doc, err := jmxDoc(t, withAccount, agent.URL); err != nil || len(doc.MBeans) != 8 {
 		t.Errorf("with the account: %+v, %v", doc, err)
 	}
 
 	for answer, want := range map[string]string{
 		"<html>not here</html>": "the answer is not Jolokia's",
 		`{"status":400,"error_type":"java.lang.IllegalArgumentException","error":"Invalid JSON request"}`: "the agent refused the request with status 400: Invalid JSON request",
-		`[{"status":200,"value":{}}]`: "the agent answered 1 requests of 2, which is not Jolokia's protocol",
+		`[{"status":200,"value":{}}]`: "the agent answered 1 of the 2 requests sent, which is not Jolokia's protocol",
 	} {
 		other := jolokiatest.Start(t)
 		other.Edit(func(a *jolokiatest.Agent) { a.Answer = answer })
@@ -253,7 +264,7 @@ func TestAJMXCollectorIsValidated(t *testing.T) {
 		want string
 	}{
 		{func(_ *model.Collector, own *JMXConfig) { own.MBeans = []JMXMBean{} }, "request.mbeans is empty"},
-		{func(_ *model.Collector, own *JMXConfig) { own.MBeans = []JMXMBean{{MBean: "java.lang"}} }, `request.mbeans[0].mbean "java.lang" is no ObjectName`},
+		{func(_ *model.Collector, own *JMXConfig) { own.MBeans = []JMXMBean{{MBean: "java.lang"}} }, `request.mbeans[0].mbean "java.lang" is no ObjectName: it has no colon`},
 		{func(_ *model.Collector, own *JMXConfig) { own.MBeans = []JMXMBean{{MBean: "app:name={{param_app}}"}} }, "request.mbeans[0].mbean has a placeholder"},
 		{func(_ *model.Collector, own *JMXConfig) {
 			own.MBeans = []JMXMBean{{MBean: "a:b=c", Attributes: []string{}}}
@@ -282,8 +293,26 @@ func TestAJMXCollectorIsValidated(t *testing.T) {
 }
 
 // An ObjectName reads into its domain and its properties in its own order,
-// a quoted value whole; a name is made safe as jmx_exporter makes it.
+// a quoted value whole; one Jolokia could not read is refused at load,
+// since it would fail the whole bulk request; a name is made safe as
+// jmx_exporter makes it.
 func TestObjectNamesAndSafeNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"*:*": "", "java.lang:type=*": "", "kafka.server:type=BrokerTopicMetrics,*": "", `app:name="a,\"b\"",zone=eu`: "", "a:b=": "",
+		"a:":          "it has no properties",
+		"a:b":         `its property "b" has no =`,
+		"a:b=1,b=2":   "it has the key b twice",
+		`a:name="x`:   "the value of name is a quote that is never closed",
+		`a:name="x"y`: "the value of name has text after its closing quote",
+		"a:b=x:y":     `the value of b has one of =:"; quote it`,
+		"a:b=c,":      "it ends with a comma",
+		"a:*=c":       `its property key "*" is empty or has one of ,=:*?`,
+		"a:b=c\nd":    "it has a control character",
+	} {
+		if got := checkObjectName(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
 	domain, properties := parseObjectName(`kafka.server:type=BrokerTopicMetrics,name="a,\"b\"",topic=orders`)
 	if domain != "kafka.server" || !reflect.DeepEqual(properties, []jmxProperty{{"type", "BrokerTopicMetrics"}, {"name", `"a,\"b\""`}, {"topic", "orders"}}) {
 		t.Errorf("%q %q", domain, properties)
@@ -296,6 +325,25 @@ func TestObjectNamesAndSafeNames(t *testing.T) {
 	} {
 		if got := safeName(in); got != want {
 			t.Errorf("safeName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Two series of the same name are told apart by their labels whatever
+// their values hold, as a value that reads like the labels of the other:
+// app:type=T,a=x] [b y and app:type=T,a=x,b=y are two series. A series
+// named and labelled as one before it is left out.
+func TestJMXExporterSeriesAreKeptApartByTheirLabels(t *testing.T) {
+	sample := func(name string) jmxSample {
+		domain, properties := parseObjectName(name)
+		return jmxSample{MBean: name, Domain: domain, Attribute: "Count", Path: []string{}, Value: 1, ordered: properties}
+	}
+	body := string(jmxExposition(&jmxDocument{Samples: []jmxSample{
+		sample("app:type=T,a=x] [b y"), sample("app:type=T,a=x,b=y"), sample("app:type=T,a-b=1"), sample("app:type=T,a_b=1"),
+	}}))
+	for _, want := range []string{`app_T_Count{a="x] [b y"} 1`, `app_T_Count{a="x",b="y"} 1`, `app_T_Count{a_b="1"} 1`} {
+		if strings.Count(body, want+"\n") != 1 {
+			t.Errorf("not once %q in\n%s", want, body)
 		}
 	}
 }

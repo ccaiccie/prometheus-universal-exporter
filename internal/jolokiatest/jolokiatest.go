@@ -115,6 +115,8 @@ func (a *Agent) answer(request map[string]any) map[string]any {
 			}
 		}
 	}
+	// An attribute the MBean does not have is its error's text, as
+	// ignoreErrors has Jolokia answer one.
 	pick := func(attributes map[string]any) map[string]any {
 		if only == nil {
 			return attributes
@@ -123,6 +125,8 @@ func (a *Agent) answer(request map[string]any) map[string]any {
 		for _, attribute := range only {
 			if v, ok := attributes[attribute]; ok {
 				picked[attribute] = v
+			} else {
+				picked[attribute] = "ERROR: No such attribute: " + attribute + " (class javax.management.AttributeNotFoundException)"
 			}
 		}
 		return picked
