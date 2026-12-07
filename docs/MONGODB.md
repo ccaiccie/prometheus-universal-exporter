@@ -102,10 +102,11 @@ db.getSiblingDB("admin").createUser({
 ```
 
 `clusterMonitor` lets it run `serverStatus`, `replSetGetStatus`,
-`listDatabases`, `dbStats` and `$collStats`. `collection_stats` also lists
-each database's collections, which needs `listCollections` on it: add
-`read` on the databases it reads, or `readAnyDatabase`. None of these roles
-can change anything.
+`listDatabases`, `dbStats` and `$collStats`, which is all a scrape without
+`collection_stats` asks. `collection_stats` also lists each database's
+collections, which needs `listCollections` on it: `read` on `local` lists
+the oplog's, and `read` on the other databases it reads, or
+`readAnyDatabase`, lists theirs. None of these roles can change anything.
 
 A command the user may not run is one of the document's `errors`, and the
 rest is read ([Errors](#errors-and-self-metrics)).

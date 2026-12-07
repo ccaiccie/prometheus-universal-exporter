@@ -39,6 +39,10 @@ that covers it, usually with an example to copy. New here? Start with
 | Watch a Kafka cluster and its consumer groups' lag, as kafka_exporter does | [Kafka](KAFKA.md), in a build with the opt-in type |
 | Alert on how many seconds a Kafka consumer group is behind | [Kafka: lag in seconds](KAFKA.md#lag-in-seconds) |
 | Read an Amazon MSK cluster that takes IAM logins | [Kafka: Amazon MSK with IAM](KAFKA.md#amazon-msk-with-iam) |
+| Read a server's hardware sensors, power draw and event log from its BMC, as ipmi_exporter does | [IPMI](IPMI.md), in a build with the opt-in type |
+| Watch a MongoDB server, its replica set and its databases' sizes, as mongodb_exporter does | [MongoDB](MONGODB.md), in a build with the opt-in type |
+| Read a JVM's MBeans, such as Kafka's or Tomcat's, as jmx_exporter does | [JMX](JMX.md), through Jolokia, in a build with the opt-in type |
+| Deploy an opt-in type with the Helm chart | [Opt-in collectors](../charts/prometheus-universal-exporter/README.md#opt-in-collectors) |
 | Remember something from one scrape to the next in a script | [State between runs](PYTHON.md#state-between-runs) |
 | Read series from Graphite | [Graphite](GRAPHITE.md) |
 | Read Kubernetes objects | [Kubernetes objects](KUBERNETES.md) |

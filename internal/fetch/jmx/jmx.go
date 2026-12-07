@@ -207,7 +207,7 @@ func init() {
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.HTTP.CheckTargetTLS(t) },
 		CheckFiles:         fetch.HTTP.CheckFiles,
 		TargetHint:         func(*model.Collector) (string, string) { return "Jolokia URL", "http://host:8778" },
-		AnswerHint:         "Paste the JSON document the exporter makes of the agent's answer, as the Response of a run shows it",
+		AnswerHint:         "Paste what the exporter makes of the agent's answer, as the Response of a run shows it: the JSON document, or, with format jmx_exporter, the Prometheus text",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, fmt.Sprintf("its request.path (%q), its header values or its label values", c.Request.Path))
 		},
