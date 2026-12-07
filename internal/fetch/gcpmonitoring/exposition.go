@@ -59,7 +59,10 @@ func promType(s *series, deltaCounters bool) string {
 
 // exposition is the series as Prometheus text, a family at a time, in
 // name order. A series whose family has another type, which two metric
-// types normalized to one name can give, is left out.
+// types normalized to one name can give, is left out, and so is one whose
+// labels, normalized, are those of a series written before, which a
+// resource label left out for a metric label's name can give: Prometheus
+// would take the two for one series, and the scrape's check refuses it.
 func exposition(all []series, deltaCounters, timestamps bool) []byte {
 	type family struct {
 		typ, help string
@@ -88,8 +91,14 @@ func exposition(all []series, deltaCounters, timestamps bool) []byte {
 			help = "Cloud Monitoring's " + f.series[0].Type + "."
 		}
 		fmt.Fprintf(&b, "# Cloud Monitoring's %s\n# HELP %s %s\n# TYPE %s %s\n", strings.Join(model.SortedKeys(f.of), ", "), name, escapeHelp(help), name, f.typ)
+		written := map[string]bool{}
 		for _, s := range f.series {
 			labels := labelsOf(s)
+			sig := signature(labels)
+			if written[sig] {
+				continue
+			}
+			written[sig] = true
 			stamp := ""
 			if timestamps && !s.EndTime.IsZero() {
 				stamp = " " + strconv.FormatInt(s.EndTime.UnixMilli(), 10)
@@ -106,6 +115,21 @@ func exposition(all []series, deltaCounters, timestamps bool) []byte {
 		}
 	}
 	return b.Bytes()
+}
+
+// signature is a series' labels as Prometheus tells series apart: those
+// of a value, an empty label being none.
+func signature(labels []labelPair) string {
+	var b strings.Builder
+	for _, l := range labels {
+		if l.value != "" {
+			b.WriteString(l.name)
+			b.WriteByte(0xff)
+			b.WriteString(l.value)
+			b.WriteByte(0xfe)
+		}
+	}
+	return b.String()
 }
 
 // labelPair is a label as written.

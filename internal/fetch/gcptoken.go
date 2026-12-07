@@ -85,8 +85,8 @@ func SharedGCPTokens(credentialsFile, scope string) (*GCPTokens, error) {
 	return tokens, nil
 }
 
-// ForgetSharedGCPTokens drops the shared token sources whose key file no
-// collector in force names, of those keep does not keep.
+// ForgetSharedGCPTokens drops the shared token sources of the key files
+// keep does not keep, the files no collector in force names.
 func ForgetSharedGCPTokens(keep func(credentialsFile string) bool) {
 	sharedGCPTokens.mu.Lock()
 	defer sharedGCPTokens.mu.Unlock()

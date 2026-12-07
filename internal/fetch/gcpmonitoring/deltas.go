@@ -69,6 +69,9 @@ type deltaStore struct {
 	mu     sync.Mutex
 	ttl    time.Duration
 	states map[string]*deltaState
+	// used is when a scrape of the target last took the store, under
+	// deltaStores.mu.
+	used time.Time
 }
 
 // deltaStores are the stores by collector and target.
@@ -77,16 +80,25 @@ var deltaStores = struct {
 	stores map[[2]string]*deltaStore
 }{stores: map[[2]string]*deltaStore{}}
 
+// deltaStoreOf is the store of a collector's target. The stores of the
+// targets no scrape has taken for their delta_ttl go, as their counters
+// would: a target that discovery no longer finds keeps none.
 func deltaStoreOf(collector, target string, ttl time.Duration) *deltaStore {
 	deltaStores.mu.Lock()
 	defer deltaStores.mu.Unlock()
+	now := scrapeNow()
+	for key, store := range deltaStores.stores {
+		if store.used.Before(now.Add(-store.ttl)) {
+			delete(deltaStores.stores, key)
+		}
+	}
 	key := [2]string{collector, target}
 	store := deltaStores.stores[key]
 	if store == nil {
 		store = &deltaStore{states: map[string]*deltaState{}}
 		deltaStores.stores[key] = store
 	}
-	store.ttl = ttl
+	store.ttl, store.used = ttl, now
 	return store
 }
 

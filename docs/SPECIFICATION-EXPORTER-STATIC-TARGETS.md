@@ -1131,7 +1131,9 @@ of `share: cluster`, a member's bundle MUST carry `rate-share.yaml`
 (`allocapi.RateShareFile`), `share:` its capacity over the members' total,
 and a joining member's MUST NOT; the exporter MUST take that part of each
 such entry's rate and burst, the burst never under 1, and the whole rate
-without the file or outside allocator mode. The same refusal holds for a
+without the file or outside allocator mode. An exporter that restarts with
+a bundle in its cache directory MUST take that bundle's part at the start,
+since the allocator does not send the same generation again. The same refusal holds for a
 collector file at `rate-share.yaml`.
 
 **Weights.** A static target's `weight`, the static target file's and the

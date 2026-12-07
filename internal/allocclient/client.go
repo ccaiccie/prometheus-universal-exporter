@@ -117,9 +117,9 @@ type Options struct {
 	// found in the cache directory (CachedGeneration), empty for none.
 	Generation string
 	// RateShare, when set, is given this member's share of the cluster's
-	// rate limits each time a bundle is put in force: its
-	// allocapi.RateShareFile's, or 1, the whole rate, for a bundle without
-	// one (fetch.SetRateShare).
+	// rate limits each time a bundle is put in force, and at the start for
+	// the bundle of Generation: its allocapi.RateShareFile's, or 1, the
+	// whole rate, for a bundle without one (fetch.SetRateShare).
 	RateShare func(share float64)
 
 	// The rest are for tests; left zero they are the defaults.
@@ -348,6 +348,7 @@ func New(o Options) (*Client, error) {
 	if o.Generation != "" {
 		c.inForceAt = c.now()
 	}
+	c.takeCachedRateShare()
 	return c, nil
 }
 

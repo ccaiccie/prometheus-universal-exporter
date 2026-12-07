@@ -563,7 +563,8 @@ probe_jobs:
 - each active project whose parent is one of `parents`, `folders/<number>`
   or `organizations/<number>`, or every active project the account may see
   without any, narrowed by `query`, more of `projects.search`'s query, such
-  as `labels.env:prod`;
+  as `labels.env:prod`; a parent's direct children only, so a project in a
+  folder under it is listed when that folder is a parent too;
 - each is a target `projects/<project ID>`, with `__meta_gcp_project_id`,
   `__meta_gcp_project_number`, `__meta_gcp_project_parent`,
   `__meta_gcp_project_display_name` and `__meta_gcp_project_label_<name>`
@@ -571,7 +572,9 @@ probe_jobs:
 - the token comes from `credentials_file`, `GOOGLE_APPLICATION_CREDENTIALS`
   or the metadata server, and the account needs
   `resourcemanager.projects.get` on the projects, as the Browser role
-  grants; `timeout`, as `http_sd`'s, bounds the listing, every page of it.
+  grants; `timeout`, as `http_sd`'s, bounds the listing, every page of it;
+  `api_url` is the API's URL, `https://cloudresourcemanager.googleapis.com`
+  unless set.
 
 It is no observer's source.
 

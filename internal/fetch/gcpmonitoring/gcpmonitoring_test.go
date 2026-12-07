@@ -233,6 +233,31 @@ func TestPlaceholdersChooseWhatIsRead(t *testing.T) {
 	}
 }
 
+// A filled placeholder is held to what a written value is, so a parameter
+// cannot make a call name another path of the API.
+func TestFilledPlaceholdersAreHeldToWrittenValues(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Type: "{{param_type}}"}}
+		r.UserProject = "{{param_user}}"
+	})
+	for _, params := range []map[string]string{
+		{"param_type": "../../../v1/projects/x/secrets", "param_user": "billing-1"},
+		{"param_type": "compute.googleapis.com/instance/cpu/utilization", "param_user": "../billing"},
+		{"param_type": "compute.googleapis.com/instance/%2e%2e", "param_user": "billing-1"},
+	} {
+		if _, err := scrape(t, c, "prod-a", params); err == nil || !strings.Contains(err.Error(), "once its placeholders are filled") && !strings.Contains(err.Error(), "placeholders filled") {
+			t.Errorf("%v: err=%v, want the value refused", params, err)
+		}
+	}
+	for _, call := range api.Calls() {
+		if strings.Contains(call.Path, "..") || strings.Contains(call.Path, "secrets") {
+			t.Errorf("called %s", call.Path)
+		}
+	}
+}
+
 // A listing is kept for descriptor_ttl and shared by the collectors and
 // targets that list the same prefix of the same project; once expired it
 // is made again, and a refresh that fails keeps the listing before in
@@ -306,6 +331,49 @@ func TestARefusedTypeIsAnErrorAndA429FailsTheScrape(t *testing.T) {
 	})
 	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "every read failed") {
 		t.Errorf("err=%v, want every read refused to fail the scrape", err)
+	}
+}
+
+// A 429 stops the reads still to come, which would be refused as it was.
+func TestA429StopsTheReadsToCome(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Concurrency = 1 })
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.RefuseRead["compute.googleapis.com/instance/cpu/utilization"] = http.StatusTooManyRequests
+	})
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "answered 429") {
+		t.Fatalf("err=%v, want the 429 to fail the scrape", err)
+	}
+	for _, call := range api.Calls() {
+		if strings.HasSuffix(call.Path, "/timeSeries") && strings.Contains(call.Query.Get("filter"), "read_ops_count") {
+			t.Errorf("read %s after the 429", call.Query.Get("filter"))
+		}
+	}
+}
+
+// The targets that read one type of one project at once wait for one read
+// of its descriptor, as those of one prefix wait for one listing.
+func TestADescriptorIsReadOnceForTargetsAtOnce(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 50 * time.Millisecond })
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/cpu/utilization"}}
+	})
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() { scrapeDoc(t, c, "prod-a", nil) })
+	}
+	wg.Wait()
+	described := 0
+	for _, call := range api.Calls() {
+		if strings.Contains(call.Path, "/metricDescriptors/") {
+			described++
+		}
+	}
+	if described != 1 {
+		t.Errorf("%d reads of the descriptor, want one", described)
 	}
 }
 
@@ -551,6 +619,10 @@ func TestARequestIsCheckedWhenItLoads(t *testing.T) {
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = nil }, "metrics is required"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{}} }, "needs one of prefix"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{Type: "nope"}} }, "is no metric type"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics = []Metric{{Type: "compute.googleapis.com/../x"}}
+		}, "is no metric type"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{Prefix: "../"}} }, "no start of a metric type"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope = "all" }, "scope is \"all\""},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope, r.Via = scopeScope, "x-monitoring" }, "via names the scoping project"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Via = "Not A Project" }, "is no project"},
@@ -611,8 +683,8 @@ func TestGoogleSaid(t *testing.T) {
 
 // The status page's section is there only with a gcpmonitoring collector in
 // force. It counts each project billed's calls, 429s and series over
-// the last minute and hour, with the series and cost of a month at the
-// last hour's rate at the list price; each target's last scrape; and each
+// the last minute and hour, with the series billed and their cost of a
+// month at the last hour's rate at the list price; each target's last scrape; and each
 // listing kept, with a refresh that failed.
 func TestTheStatusSection(t *testing.T) {
 	freshState(t)
@@ -646,8 +718,9 @@ func TestTheStatusSection(t *testing.T) {
 	}
 	projects := text(section.Tables[0].Rows)
 	// Three calls of each scrape, a listing of the second refused; two
-	// series an hour are 1,440 a month.
-	if want := [][]string{{"projects/central", "6", "6", "1", "2", "1440", "$0.00"}}; !slices.EqualFunc(projects, want, slices.Equal) {
+	// series returned, but four reads billed, one of each returning none:
+	// four series an hour are 2,880 a month.
+	if want := [][]string{{"projects/central", "6", "6", "1", "2", "2880", "$0.00"}}; !slices.EqualFunc(projects, want, slices.Equal) {
 		t.Errorf("projects %v, want %v", projects, want)
 	}
 	targets := text(section.Tables[1].Rows)
@@ -657,5 +730,47 @@ func TestTheStatusSection(t *testing.T) {
 	listing := section.Tables[2].Rows
 	if len(listing) != 1 || listing[0][1].Text != "compute.googleapis.com/" || listing[0][2].Text != "2" || !listing[0][5].Bad || !strings.Contains(listing[0][5].Text, "429") {
 		t.Errorf("listings %+v", listing)
+	}
+}
+
+// Two series whose labels, normalized, are one series' to Prometheus, as a
+// resource label left out for a metric label's name gives, are written
+// once, so the scrape's check does not refuse the whole answer.
+func TestSeriesOneToPrometheusAreWrittenOnce(t *testing.T) {
+	two := []series{
+		{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", MetricLabels: map[string]string{"zone": "a"}, ResourceLabels: map[string]string{"zone": "b"}, Value: 1},
+		{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", MetricLabels: map[string]string{"zone": "a"}, ResourceLabels: map[string]string{"zone": "c"}, Value: 2},
+		{Type: "x.googleapis.com/a", Kind: "GAUGE", ResourceType: "r", MetricLabels: map[string]string{"zone": "a", "empty": ""}, Value: 3},
+	}
+	text := string(exposition(two, true, false))
+	if n := strings.Count(text, "stackdriver_r_x_googleapis_com_a{"); n != 1 {
+		t.Errorf("%d samples, want one:\n%s", n, text)
+	}
+}
+
+// The counters of a target no scrape has taken for delta_ttl go, and so
+// does its row of the status page after a day, so a target that discovery
+// no longer finds keeps nothing.
+func TestAGoneTargetKeepsNothing(t *testing.T) {
+	freshState(t)
+	deltaStoreOf("gcp", "projects/gone", time.Minute)
+	scrapeNow = func() time.Time { return now.Add(2 * time.Minute) }
+	deltaStoreOf("gcp", "projects/here", time.Minute)
+	deltaStores.mu.Lock()
+	_, kept := deltaStores.stores[[2]string{"gcp", "projects/gone"}]
+	deltaStores.mu.Unlock()
+	if kept {
+		t.Error("the counters of a target unscraped past delta_ttl are kept")
+	}
+	statusNow = func() time.Time { return now }
+	t.Cleanup(func() { statusNow = time.Now })
+	recordTarget("gcp", &document{Target: "projects/gone"}, "projects/gone", "projects/gone")
+	statusNow = func() time.Time { return now.Add(25 * time.Hour) }
+	recordTarget("gcp", &document{Target: "projects/here"}, "projects/here", "projects/here")
+	status.mu.Lock()
+	_, kept = status.targets[[2]string{"gcp", "projects/gone"}]
+	status.mu.Unlock()
+	if kept {
+		t.Error("the row of a target unscraped for a day is kept")
 	}
 }

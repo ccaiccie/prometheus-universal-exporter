@@ -140,7 +140,8 @@ to each page.
    every collector and target with the same four shares it: the targets of
    a prefix wait for one listing rather than each make one. A listing that
    fails on any page is dropped whole; the one before stays in force, and
-   the scrape says so among its `errors`.
+   the scrape says so among its `errors`. The targets that read one
+   `type` of a project at once wait for one read of its descriptor too.
 2. **Window.** Each type's read ends its ingest delay before now and starts
    `lookback` before that. With an aggregation, both ends are rounded down
    to the alignment period, so two instances, or two scrapes, ask the same
@@ -148,7 +149,8 @@ to each page.
 3. **Read.** `timeSeries.list` for each type, with `view=FULL` and
    `pageSize`, following `nextPageToken`. A scrape reads `concurrency`
    types at once, and the process at most 32 calls at once across every
-   scrape. Each page is folded into the answer as it comes.
+   scrape. Each page is folded into the answer as it comes. A failure of
+   the whole scrape, such as a `429`, stops the reads still to come.
 4. **Points.** A series is its type and every label: its metric's, its
    resource's and the metadata labels asked for. A series the API returns
    twice keeps its newest point and is counted; two series that differ in
@@ -222,6 +224,7 @@ names stackdriver_exporter gives, for the `prometheus` decoder and
 transform:
 
 ```text
+# Cloud Monitoring's compute.googleapis.com/instance/cpu/utilization of gce_instance
 # HELP stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization CPU utilization.
 # TYPE stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization gauge
 stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instance_name="web-1",instance_id="123",project_id="prod-a",zone="europe-west1-b",unit="10^2.%"} 0.25
@@ -239,6 +242,10 @@ stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instanc
   with `deltas: counter` and a gauge with `gauge`, DISTRIBUTION a
   histogram with `_bucket`, `_sum` and `_count`.
 - **The help** is the type's description, one for each name.
+- **One series once.** A series whose labels, normalized, are those of a
+  series written before, as a resource label left out for a metric label's
+  name can make them, is left out: Prometheus would take the two for one,
+  and the scrape's check would refuse the whole answer.
 
 With `timestamps: true`, each sample carries its point's end time in
 milliseconds.
@@ -270,19 +277,23 @@ collectors:
 # Static targets: one for each region and prefix.
 interval: 5m
 targets:
-  - collector: gcp_regional
+  - name: apac_compute
+    collector: gcp_regional
     target: projects/apac-monitoring
     params: {param_prefix: compute.googleapis.com/}
     labels: {region: apac}
-  - collector: gcp_regional
+  - name: eu_compute
+    collector: gcp_regional
     target: projects/eu-monitoring
     params: {param_prefix: compute.googleapis.com/}
     labels: {region: eu}
-  - collector: gcp_regional
+  - name: us_compute
+    collector: gcp_regional
     target: projects/us-monitoring
     params: {param_prefix: compute.googleapis.com/}
     labels: {region: us}
-  - collector: gcp_regional
+  - name: eu_storage
+    collector: gcp_regional
     target: projects/eu-monitoring
     interval: 1h
     params: {param_prefix: storage.googleapis.com/}
@@ -306,8 +317,8 @@ targets:
 
 ## The target
 
-A target is `projects/<id>`, a project's ID alone, which is
-`projects/<id>`, `folders/<number>` or `organizations/<number>`. A
+A target is `projects/<id>` (or the project's ID alone, read as
+`projects/<id>`), `folders/<number>` or `organizations/<number>`. A
 project's ID is 6 to 30 lowercase letters, digits and hyphens, starting
 with a letter, with the domain some older ones have before it
 (`example.com:my-project`), or the project's number. With `scope: own`, a
@@ -386,8 +397,10 @@ than one counting as one, and the first million of a billing account free
 ([pricing](https://cloud.google.com/products/observability/pricing)).
 10,000 series read every minute are about 432 million a month, about $216.
 
-- Calls do not change the bill; series do. Reading a region in one call per
-  type or one call per project and type returns the same series.
+- Calls barely change the bill; series do. A read that returns no series
+  is billed as one, and listing a prefix's types is not billed. Reading a
+  region in one call per type or one call per project and type returns the
+  same series.
 - An aggregation with a reducer returns one series per group.
 - `active_only` reads no type without data.
 - A longer interval reads less often: a target's `interval`, or a probe
@@ -405,7 +418,7 @@ alone make hard to read:
 
 | Table | A row for each | Columns |
 | --- | --- | --- |
-| Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series of a month at that rate, and what they cost at the list price, the free first million left out |
+| Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, and what they cost at the list price, the billing account's free first million not taken off |
 | Targets | Target scraped, by collector | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned; duplicates and series left out; its slowest type; what it could not read |
 | Listings | Listing kept: a project and a prefix, or a type read alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
@@ -474,7 +487,8 @@ The type's self-metrics, by collector:
   the window misses it: raise `ingest_delay` for such a type.
 - **A DELTA counter lives in one instance.** A target that moves to another
   starts its counters from zero there, a reset Prometheus's `rate()`
-  handles.
+  handles. The counters of a target no scrape has read for `delta_ttl` are
+  dropped, and its row of the status page after a day.
 - **No MONEY or STRING values,** which are no samples.
 
 ## Troubleshooting
@@ -512,7 +526,7 @@ packages, MUST be opt-in, built only under the tag
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `metrics` | — | Required, 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one. Either MAY hold placeholders, which MUST be filled before a call. |
+| `metrics` | — | Required, 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. Either MAY hold placeholders, which MUST be filled before a call. |
 | `metrics[].aggregation` | — | `aligner` MUST be set, and it and `reducer` MUST be the API's. A reducer other than `REDUCE_NONE` MUST need an aligner other than `ALIGN_NONE`; `group_by` MUST need such a reducer. `alignment_period` MUST be whole seconds and no longer than `lookback`; left out with an aligner other than `ALIGN_NONE`, it MUST be 60s. |
 | `scope` | `own` | `own` or `scope`. |
 | `via` | — | Only with `scope: own`. A project's ID or `projects/<id>`, or a placeholder. |
@@ -538,7 +552,9 @@ packages, MUST be opt-in, built only under the tag
   probe MUST take `timeout`, `insecure_skip_verify`, `retry_attempts`,
   `retry_backoff`, `ip_family` and `param_<name>`.
 - A placeholder's value MUST hold only letters, digits and
-  `_ - . / : @ % + ~`, and MUST be refused otherwise, before any call.
+  `_ - . / : @ % + ~`, and MUST be refused otherwise, before any call. A
+  filled `prefix`, `type`, `via` and `user_project` MUST be held to what a
+  written one is, and refused otherwise, before any call.
 - A target MUST be `projects/<id>`, a project's ID alone, read as
   `projects/<id>`, `folders/<number>` or `organizations/<number>`. With
   `scope: own`, a folder or an organization MUST be refused. A refused
@@ -558,7 +574,7 @@ packages, MUST be opt-in, built only under the tag
   MUST be kept for `descriptor_ttl` by the project listed, the prefix,
   `active_only`, `credentials_file` and `api_url`, and MUST be shared by
   every collector and target with the same; one listing MUST be made at a
-  time for each. A listing that fails on any page MUST NOT be kept; the one
+  time for each, and one read of a `type`'s descriptor. A listing that fails on any page MUST NOT be kept; the one
   before MUST stay in force, and the scrape MUST say among its `errors`
   that it was used and why. A type read by an entry MUST NOT be read again
   by a later one.
@@ -567,6 +583,7 @@ packages, MUST be opt-in, built only under the tag
   both MUST be rounded down to it. It MUST ask `view=FULL` and `page_size`,
   and follow every `nextPageToken`. A scrape MUST read at most
   `concurrency` types at once, and the process at most 32 calls at once.
+  A failure that fails the scrape MUST stop the reads not yet started.
 - A series MUST be keyed by its type, resource type and every metric,
   resource and metadata label, each name and value apart, so that no
   label value can make two series one. A series returned twice MUST keep
@@ -574,12 +591,14 @@ packages, MUST be opt-in, built only under the tag
   or MONEY value, MUST be left out and counted.
 - With `deltas: counter`, a DELTA series' points MUST each be added once,
   by their end time, to a counter kept by collector, target and series,
-  dropped after `delta_ttl` unseen. A DISTRIBUTION MUST be a histogram of
+  dropped after `delta_ttl` unseen; a target's counters MUST go when no
+  scrape has read it for `delta_ttl`. A DISTRIBUTION MUST be a histogram of
   cumulative buckets, `+Inf` its count, its sum the mean times the count.
 - With `stackdriver_exporter`, names, labels, types and help MUST be as
   [stackdriver_exporter's names](#stackdriver_exporters-names) says; one
   name MUST have one type and one help, a series of another type for it
-  being left out.
+  being left out, and a series whose non-empty labels, normalized, are
+  those of one written before MUST be left out.
 - A `401` after the retry, a `429`, the deadline, every read failing, or
   nothing to read because every listing failed MUST fail the scrape. Any
   other failure of a listing or a read MUST be among `errors`, naming the
@@ -591,10 +610,11 @@ packages, MUST be opt-in, built only under the tag
   Cloud Monitoring section, with none it MUST NOT, in its HTML, its JSON
   and its fragment alike. Its projects table MUST count each project billed's
   calls, calls answered `429` and series returned, over the last minute
-  and hour, from the calls themselves, and MUST give the series of a month
-  at the last hour's rate and their cost, naming the price and the date it
-  is the list price since. Its targets table MUST show each target's last
-  scrape, and its listings table each listing kept, with the last refresh
+  and hour, from the calls themselves, and MUST give the series billed in
+  a month at the last hour's rate, a read that returns none counted as one,
+  and their cost, naming the price and the date it is the list price since.
+  Its targets table MUST show each target's last scrape, for a day after
+  it, and its listings table each listing kept, with the last refresh
   that failed.
 - With `stackdriver_exporter`, each family MUST follow a comment line
   naming the Cloud Monitoring types and resource types it is of.

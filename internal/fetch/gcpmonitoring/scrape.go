@@ -217,20 +217,32 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 }
 
 // readAll reads each type of plan, concurrency of them at once, and keeps
-// the newest point of each series.
+// the newest point of each series. A failure of the whole scrape (fatal)
+// stops the reads still to come, whose calls would fail as it did.
 func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*series, error) {
 	r := sc.r
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var mu sync.Mutex
 	kept := map[string]*series{}
 	var duplicates, dropped atomic.Int64
+	var stopped error // the first fatal failure, which cancel follows
+	skipped := false  // a read was not started, the scrape's end come
 	reads := make([]typeRead, len(plan))
 	failures := make([]error, len(plan))
 	slots := make(chan struct{}, r.Concurrency)
 	var wg sync.WaitGroup
 	now := scrapeNow()
 	for i, p := range plan {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			skipped = true
+			break
+		}
 		wg.Add(1)
-		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
 			began := time.Now()
@@ -256,10 +268,24 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 			if err != nil {
 				reads[i].Error = err.Error()
 				failures[i] = err
+				if fatal(err) {
+					mu.Lock()
+					if stopped == nil {
+						stopped = fmt.Errorf("%s: reading %s: %w", sc.name, p.d.Type, err)
+					}
+					mu.Unlock()
+					cancel()
+				}
 			}
 		}()
 	}
 	wg.Wait()
+	if stopped != nil {
+		return nil, stopped
+	}
+	if skipped {
+		return nil, fmt.Errorf("%s: %w", sc.name, ctx.Err())
+	}
 	for i, err := range failures {
 		if err == nil {
 			continue
@@ -327,9 +353,19 @@ func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, 
 	if err != nil {
 		return nil, "", "", err
 	}
+	// A filled value is held to what a written one is, so a parameter
+	// cannot make a call name another path of the API.
 	for i, m := range metrics {
 		if m.Prefix == "" && m.Type == "" {
 			return nil, "", "", fmt.Errorf("request.metrics[%d] is empty once its placeholders are filled; give the parameter a value", i)
+		}
+		if err := checkMetric(fmt.Sprintf("request.metrics[%d], its placeholders filled,", i), m, time.Duration(r.Lookback)); err != nil {
+			return nil, "", "", err
+		}
+	}
+	for _, key := range []struct{ name, value string }{{"via", via}, {"user_project", user}} {
+		if key.value != "" && !projectPattern.MatchString(strings.TrimPrefix(key.value, "projects/")) {
+			return nil, "", "", fmt.Errorf("request.%s is %q once its placeholders are filled, which is no project", key.name, key.value)
 		}
 	}
 	return metrics, via, user, nil

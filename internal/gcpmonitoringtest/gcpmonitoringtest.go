@@ -71,8 +71,8 @@ type API struct {
 	RefuseListFrom int
 	// RejectToken is a token answered 401, as one Google revoked.
 	RejectToken string
-	// Delay is how long a read takes, and MaxInFlight the most reads it
-	// answered at once.
+	// Delay is how long a call of the API takes, and MaxInFlight the most
+	// reads it answered at once.
 	Delay       time.Duration
 	MaxInFlight int
 	// Projects are what projects.search finds, each as Resource Manager
@@ -140,7 +140,7 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		defer func() { a.mu.Lock(); a.inFlight--; a.mu.Unlock() }()
 	}
 	a.mu.Unlock()
-	if delay > 0 && strings.HasSuffix(r.URL.Path, "/timeSeries") {
+	if delay > 0 && strings.HasPrefix(r.URL.Path, "/v3/") {
 		time.Sleep(delay)
 	}
 	a.mu.Lock()

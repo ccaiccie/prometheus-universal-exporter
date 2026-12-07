@@ -182,11 +182,18 @@ const maxListings = 10_000
 var listingsNow = time.Now
 
 // listPrefix is the types under prefix that name lists, from the kept
-// listing while it lasts. A listing is made again when it expires; one
-// that fails on any page is dropped whole, and the one before kept in force,
-// with its failure, so a partial listing is never kept.
+// listing while it lasts.
 func (k *caller) listPrefix(ctx context.Context, name, prefix string, activeOnly bool, ttl time.Duration) (*listing, error) {
 	key := listingKey{gcpRequest(k.c).CredentialsFile, k.endpoint, name, prefix, activeOnly}
+	return keptListing(key, ttl, func() ([]descriptor, error) { return k.listTypes(ctx, name, prefix, activeOnly) })
+}
+
+// keptListing is the listing kept by key while it lasts, or the one list
+// makes. A listing is made again when it expires; one that fails on any
+// page is dropped whole, and the one before kept in force, with its
+// failure, so a partial listing is never kept. The callers of one key
+// wait for one listing rather than each make it.
+func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, error)) (*listing, error) {
 	listings.mu.Lock()
 	lock := listings.locks[key]
 	if lock == nil {
@@ -203,7 +210,7 @@ func (k *caller) listPrefix(ctx context.Context, name, prefix string, activeOnly
 	if kept != nil && now.Before(kept.expires) {
 		return kept, nil
 	}
-	types, err := k.listTypes(ctx, name, prefix, activeOnly)
+	types, err := list()
 	listings.mu.Lock()
 	defer listings.mu.Unlock()
 	if err != nil {
@@ -260,29 +267,13 @@ func (k *caller) listTypes(ctx context.Context, name, prefix string, activeOnly 
 // describe is the descriptor of one type, kept as a listing of it is.
 func (k *caller) describe(ctx context.Context, name, metricType string, ttl time.Duration) (*listing, error) {
 	key := listingKey{gcpRequest(k.c).CredentialsFile, k.endpoint, name, "=" + metricType, false}
-	listings.mu.Lock()
-	kept := listings.kept[key]
-	listings.mu.Unlock()
-	now := listingsNow()
-	if kept != nil && now.Before(kept.expires) {
-		return kept, nil
-	}
-	var d descriptor
-	err := k.get(ctx, name+"/metricDescriptors/"+metricType, nil, &d)
-	listings.mu.Lock()
-	defer listings.mu.Unlock()
-	if err != nil {
-		if kept == nil {
+	return keptListing(key, ttl, func() ([]descriptor, error) {
+		var d descriptor
+		if err := k.get(ctx, name+"/metricDescriptors/"+metricType, nil, &d); err != nil {
 			return nil, fmt.Errorf("reading the descriptor of %s: %w", metricType, err)
 		}
-		failed := *kept
-		failed.failed, failed.err = now, err.Error()
-		listings.kept[key] = &failed
-		return &failed, nil
-	}
-	fresh := &listing{types: []descriptor{d}, listed: now, expires: now.Add(ttl)}
-	listings.kept[key] = fresh
-	return fresh, nil
+		return []descriptor{d}, nil
+	})
 }
 
 // timeSeries is a series of timeSeries.list's answer with view FULL.

@@ -14,11 +14,13 @@ import (
 
 // What the status page's Cloud Monitoring section shows: the calls and
 // series of each project charged, over the last minute and hour, which
-// say what the reads cost; each target's
-// last scrape; and the listings kept.
+// say what the reads cost; each target's last scrape; and the listings
+// kept.
 
 // pricePerMillion is the list price of a million series returned, since
-// October 2, 2025, which the page names with the estimate it makes.
+// October 2, 2025, which the page names with the estimate it makes. A read
+// that returns no series is billed as one; a listing of types is not
+// billed.
 const (
 	pricePerMillion = 0.50
 	priceSince      = "October 2, 2025"
@@ -28,6 +30,9 @@ const (
 type minuteCounts struct {
 	minute                  int64 // Unix minutes
 	calls, series, refusals int64
+	// billed are the series the reads are billed for: each call's series,
+	// or one for a call that returned none.
+	billed int64
 }
 
 // chargedCounts are the counts of a project charged, a minute each, the
@@ -54,6 +59,7 @@ func (c *chargedCounts) sums(now time.Time) (minute, hour minuteCounts) {
 		}
 		hour.calls += m.calls
 		hour.series += m.series
+		hour.billed += m.billed
 		hour.refusals += m.refusals
 		if m.minute == current {
 			minute = m
@@ -99,16 +105,20 @@ func countCall(project string, refused bool) {
 	}
 }
 
-// countSeries counts the series a read billed to project returned.
+// countSeries counts the series a read's call billed to project returned,
+// and those it is billed for, one at least.
 func countSeries(project string, n int64) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
 	if c := status.charged[project]; c != nil {
-		c.at(statusNow()).series += n
+		m := c.at(statusNow())
+		m.series += n
+		m.billed += max(n, 1)
 	}
 }
 
-// recordTarget keeps how a target's last scrape went.
+// recordTarget keeps how a target's last scrape went, and drops the
+// targets not scraped for targetStatusTTL.
 func recordTarget(collector string, doc *document, charged, read string) {
 	t := &targetStatus{at: statusNow(), read: read, charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
@@ -121,8 +131,17 @@ func recordTarget(collector string, doc *document, charged, read string) {
 	}
 	status.mu.Lock()
 	defer status.mu.Unlock()
+	for key, other := range status.targets {
+		if other.at.Before(t.at.Add(-targetStatusTTL)) {
+			delete(status.targets, key)
+		}
+	}
 	status.targets[[2]string{collector, doc.Target}] = t
 }
+
+// targetStatusTTL is how long a target's last scrape is shown: a target
+// that discovery no longer finds goes from the page after it.
+const targetStatusTTL = 24 * time.Hour
 
 // keepStatus drops the targets of the collectors keep does not keep, and
 // the projects charged that no call has been for in an hour.
@@ -168,8 +187,8 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 func projectsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "projects",
-		Caption: fmt.Sprintf("Each project billed: its calls and the series they returned, over the last minute and hour, and the cost of a month at the last hour's rate, at the list price of $%.2f for a million series since %s, the free first million left out. An estimate of this instance's reads, not a bill.", pricePerMillion, priceSince),
-		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series a month at that rate", "Cost a month"},
+		Caption: fmt.Sprintf("Each project billed: its calls and the series they returned, over the last minute and hour, and the series billed in a month at the last hour's rate, a read that returns none billed as one, with their cost at the list price of $%.2f for a million series since %s, the billing account's free first million not taken off. An estimate of this instance's reads, not a bill.", pricePerMillion, priceSince),
+		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month at that rate", "Cost a month"},
 		Empty:   "No call yet.",
 	}
 	status.mu.Lock()
@@ -179,7 +198,7 @@ func projectsTable(now time.Time) fetch.StatusTable {
 		if hour.calls == 0 {
 			continue
 		}
-		month := hour.series * 24 * 30
+		month := hour.billed * 24 * 30
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: project}, {Text: strconv.FormatInt(minute.calls, 10)}, {Text: strconv.FormatInt(hour.calls, 10)},
 			{Text: strconv.FormatInt(hour.refusals, 10), Bad: hour.refusals > 0}, {Text: strconv.FormatInt(hour.series, 10)},

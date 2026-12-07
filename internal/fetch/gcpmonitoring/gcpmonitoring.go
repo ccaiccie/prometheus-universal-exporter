@@ -128,8 +128,9 @@ var (
 	aligners = []string{"ALIGN_NONE", "ALIGN_DELTA", "ALIGN_RATE", "ALIGN_INTERPOLATE", "ALIGN_NEXT_OLDER", "ALIGN_MIN", "ALIGN_MAX", "ALIGN_MEAN", "ALIGN_COUNT", "ALIGN_SUM", "ALIGN_STDDEV", "ALIGN_COUNT_TRUE", "ALIGN_COUNT_FALSE", "ALIGN_FRACTION_TRUE", "ALIGN_PERCENTILE_99", "ALIGN_PERCENTILE_95", "ALIGN_PERCENTILE_50", "ALIGN_PERCENTILE_05", "ALIGN_PERCENT_CHANGE"}
 	reducers = []string{"REDUCE_NONE", "REDUCE_MEAN", "REDUCE_MIN", "REDUCE_MAX", "REDUCE_SUM", "REDUCE_STDDEV", "REDUCE_COUNT", "REDUCE_COUNT_TRUE", "REDUCE_COUNT_FALSE", "REDUCE_FRACTION_TRUE", "REDUCE_PERCENTILE_99", "REDUCE_PERCENTILE_95", "REDUCE_PERCENTILE_50", "REDUCE_PERCENTILE_05"}
 	// metricTypePattern is a metric type, or the start of one for a prefix:
-	// a service's domain, a slash, and the type's path.
-	metricTypePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_./-]*)?$`)
+	// a service's domain, a slash, and the type's path, none of whose parts
+	// is . or .., which a call's path would take for a step up.
+	metricTypePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_./-]*)?$`)
 	// metadataLabelPattern is an entry of metadata_labels.
 	metadataLabelPattern = regexp.MustCompile(`^(system|user)\.[A-Za-z0-9_.-]{1,100}$`)
 	// projectPattern is a project's ID, with the domain some older ones
@@ -314,9 +315,9 @@ func checkMetric(at string, m Metric, window time.Duration) error {
 	switch {
 	case (m.Prefix == "") == (m.Type == ""):
 		return fmt.Errorf("%s needs one of prefix, every type under it, and type, one type", at)
-	case m.Prefix != "" && !fetch.HasPathParams(m.Prefix) && !metricTypePattern.MatchString(m.Prefix):
+	case m.Prefix != "" && !fetch.HasPathParams(m.Prefix) && !isMetricType(m.Prefix):
 		return fmt.Errorf("%s.prefix %q is no start of a metric type, such as compute.googleapis.com/instance/", at, m.Prefix)
-	case m.Type != "" && !fetch.HasPathParams(m.Type) && (!metricTypePattern.MatchString(m.Type) || !strings.Contains(m.Type, "/") || strings.HasSuffix(m.Type, "/")):
+	case m.Type != "" && !fetch.HasPathParams(m.Type) && (!isMetricType(m.Type) || !strings.Contains(m.Type, "/") || strings.HasSuffix(m.Type, "/")):
 		return fmt.Errorf("%s.type %q is no metric type, such as compute.googleapis.com/instance/cpu/utilization", at, m.Type)
 	case strings.ContainsFunc(m.Filter, func(r rune) bool { return r < 0x20 }):
 		return fmt.Errorf("%s.filter has a control character", at)
@@ -348,6 +349,12 @@ func checkMetric(at string, m Metric, window time.Duration) error {
 		}
 	}
 	return nil
+}
+
+// isMetricType says text is a metric type, or the start of one, with no
+// part . or ..
+func isMetricType(text string) bool {
+	return metricTypePattern.MatchString(text) && !slices.ContainsFunc(strings.Split(text, "/"), func(part string) bool { return part == "." || part == ".." })
 }
 
 // groupByPattern is a field a reducer groups by.
