@@ -695,7 +695,9 @@ until those are written (step 4 below).
   type of the default build read with "an" and an opt-in one read with "a".
 - It needs a few minutes with a cold build cache, so it runs only in the
   default build, and not under `-short` or the race detector. CI runs it in
-  its own job, `scaffold`, and `make test-scaffold` runs it alone.
+  its own job, `scaffold`, only when a file the scaffold reads or writes,
+  or its code is built against, changed (the `scaffold` filter of
+  `.github/ci-filters.yml`), and `make test-scaffold` runs it alone.
 - Every place left to a person says `TODO(<name>)`, and the type's file
   fails its scrapes with `the <name> request type is not implemented yet`.
   `TestNoScaffoldPlaceholderIsLeftInTheTree` (`test/repository`) fails while
@@ -710,7 +712,7 @@ generated tests and to the tests that compare the lists of the types. It
 needs a few minutes of a
 cold build cache, so it runs in the default build only, and not under
 `-short` or the race detector; CI runs it in a job of its own, `scaffold`,
-and `make test-scaffold` runs it alone. It holds the article and the
+when a file the scaffold touches changed, and `make test-scaffold` runs it alone. It holds the article and the
 places of the type in the lists too, scaffolding a type of the default
 build read with "an" and an opt-in one read with "a". Every place left to
 a person says `TODO(<name>)`, and the type's file fails its scrapes with

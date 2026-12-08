@@ -139,3 +139,39 @@ allocator:
   - 'internal/pagekit/**'
   - 'internal/testutil/**'
   - 'internal/transform/**'
+# The request type scaffold's test (the job scaffold), minutes of work
+# that a change elsewhere cannot break: it runs make new-request-type on a
+# copy of the tree and builds and tests the copy. So it runs when what the
+# script reads or writes changed, what the code it writes is built
+# against, the lists of the types the copy's tests compare, and what CI runs
+# it with. test/repository/workflows_test.go fails for a file the script
+# names, a page with a list it adds the type to or a file defining a
+# helper its tests call that this list leaves out.
+scaffold:
+  - 'go.mod'
+  - 'go.sum'
+  - '.github/workflows/ci.yml'
+  - '.github/actions/**'
+  - '.github/ci-filters.yml'
+  - 'Makefile'
+  - 'tools/**'
+  - 'README.md'
+  - 'charts/*/README.md'
+  - 'docs/CONFIGURATION.md'
+  - 'docs/CONFIGURATION-FILES.md'
+  - 'docs/DEVELOPMENT.md'
+  - 'docs/REQUESTS-PATH-PARAMETERS.md'
+  - 'docs/SELF-METRICS.md'
+  - 'docs/SPECIFICATION-EXPORTER.md'
+  - 'docs/SPECIFICATION-EXPORTER-PROJECT.md'
+  - 'docs/STATIC-TARGETS.md'
+  - 'configs/**'
+  - 'internal/config/**'
+  - 'internal/model/**'
+  - 'internal/fetch/*.go'
+  - 'internal/fetch/fetchtest/**'
+  - 'internal/requesttypes/**'
+  - 'internal/exporter/cache_test.go'
+  - 'internal/exporter/helpers_test.go'
+  - 'internal/exporter/labelparams_test.go'
+  - 'test/repository/**'
