@@ -125,7 +125,7 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, err
 	}
-	sc := &scrapeRun{r: r, name: name, project: strings.TrimPrefix(name, "projects/"), lookback: lookback}
+	sc := &scrapeRun{r: r, name: name, lookback: lookback}
 	reads := make([]string, len(rendered))
 	for i, m := range rendered {
 		reads[i] = m.Prefix + m.Type
@@ -176,9 +176,9 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 
 // scrapeRun is one scrape's settings and what it has found so far.
 type scrapeRun struct {
-	r             GCPMonitoringConfig
-	name, project string
-	lookback      time.Duration // as a placeholder filled it
+	r        GCPMonitoringConfig
+	name     string
+	lookback time.Duration // as a placeholder filled it
 	// types is the project whose metric types are listed: the target, or
 	// user_project's for a folder or an organization.
 	types string
@@ -280,7 +280,7 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 		go func() {
 			defer func() { <-slots; wg.Done() }()
 			began := time.Now()
-			req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, sc.project), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
+			req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
 			req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
 			n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
 				s, ok := seriesOf(ts, &p.d, r.MetadataLabels)

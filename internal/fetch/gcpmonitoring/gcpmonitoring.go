@@ -102,7 +102,7 @@ const (
 	formatDocument       = "document"
 	formatStackdriver    = "stackdriver_exporter"
 	ingestDelayAuto      = "auto"
-	defaultLookback      = 5 * time.Minute
+	defaultLookback      = "5m"
 	defaultDescriptorTTL = time.Hour
 	defaultConcurrency   = 4
 	maxConcurrency       = 32
@@ -298,7 +298,7 @@ func defaults(r *GCPMonitoringConfig) {
 		r.ActiveOnly = &yes
 	}
 	if r.Lookback == "" {
-		r.Lookback = defaultLookback.String()
+		r.Lookback = defaultLookback
 	}
 	if r.IngestDelay == "" {
 		r.IngestDelay = ingestDelayAuto

@@ -113,7 +113,7 @@ func exposition(all []series, timestamps bool) []byte {
 				continue
 			}
 			for _, bk := range s.Distribution.Buckets {
-				writeSample(&b, name+"_bucket", labels, "le", formatLE(bk.LE), bk.Count, stamp)
+				writeSample(&b, name+"_bucket", labels, "le", formatValue(bk.LE), bk.Count, stamp)
 			}
 			writeSample(&b, name+"_sum", labels, "", "", s.Distribution.Sum, stamp)
 			writeSample(&b, name+"_count", labels, "", "", s.Distribution.Count, stamp)
@@ -207,8 +207,6 @@ func formatValue(v float64) string {
 	}
 	return strconv.FormatFloat(v, 'g', -1, 64)
 }
-
-func formatLE(le float64) string { return formatValue(le) }
 
 var helpEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`)
 
