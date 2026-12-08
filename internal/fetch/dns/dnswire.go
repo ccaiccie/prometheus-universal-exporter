@@ -286,8 +286,7 @@ func exchangeDNSUDP(ctx context.Context, server string, query []byte) ([]byte, e
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
-	defer stop()
+	defer fetch.EndOnDone(ctx, conn.SetDeadline)()
 	buf := make([]byte, 65535)
 	for {
 		if _, err := conn.Write(query); err != nil {
@@ -350,13 +349,7 @@ func exchangeDNSStream(ctx context.Context, server string, query []byte, cfg *tl
 		}
 		conn = tlsConn
 	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
-	defer stop()
-	if deadline, ok := ctx.Deadline(); ok {
-		if err := conn.SetDeadline(deadline); err != nil {
-			return nil, err
-		}
-	}
+	defer fetch.BindDeadline(ctx, conn)()
 	if _, err := conn.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(query))), query...)); err != nil { //nolint:gosec // G115: one question of a name of at most 253 characters
 		return nil, err
 	}

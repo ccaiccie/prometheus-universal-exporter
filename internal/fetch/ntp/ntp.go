@@ -518,14 +518,7 @@ func ntpExchange(ctx context.Context, address ntpAddress) (ntpDocument, error) {
 		return ntpDocument{}, err
 	}
 	defer func() { _ = conn.Close() }()
-	deadline, _ := ctx.Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return ntpDocument{}, err
-	}
-	// A scrape cancelled before its deadline, as when every probe waiting
-	// for it went away, ends the read too.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.BindDeadline(ctx, conn)()
 
 	request := make([]byte, ntpPacketSize)
 	request[0] = ntpVersion<<3 | ntpModeClient

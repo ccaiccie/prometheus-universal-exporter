@@ -506,8 +506,7 @@ func icmpPing(ctx context.Context, conn net.Conn, address netip.Addr, r ICMPConf
 	}
 	replies := make(chan result, r.Count*2)
 	readErr := make(chan error, 1)
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.EndOnDone(ctx, conn.SetReadDeadline)()
 	var panicked fetch.GoroutinePanics
 	go func() {
 		// A panic of the reader ends the scrape as a read error does, and

@@ -866,14 +866,11 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	defer func() { _ = conn.Close() }()
 	// The write and every read end at the scrape's deadline, or as soon as
 	// it is cancelled.
-	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
 	// The connection dialed, not conn, which becomes the TLS connection
 	// below while the deadline's func may be running: setting the dialed
 	// connection's deadline ends the TLS connection's reads and writes too.
 	raw := conn
-	stop := context.AfterFunc(ctx, func() { _ = raw.SetDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.BindDeadline(ctx, raw)()
 	handshake := func() error {
 		began := time.Now()
 		tlsConn := tls.Client(raw, cfg)

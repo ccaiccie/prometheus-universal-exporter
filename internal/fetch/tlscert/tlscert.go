@@ -522,9 +522,7 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 // context alone, as one without STARTTLS is.
 func tlsCertStartTLS(ctx context.Context, conn net.Conn, address tlsCertAddress, c *model.Collector) (string, error) {
 	protocol := c.Request.StartTLS
-	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	stop := fetch.BindDeadline(ctx, conn)
 	defer stop()
 	// The reader is dropped before the handshake: StartTLS fails a server
 	// that wrote anything after its yes, so it holds nothing the handshake

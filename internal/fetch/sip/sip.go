@@ -444,8 +444,7 @@ func sipConnect(ctx context.Context, address fetch.NetAddress, transport string,
 		}
 		return nil, err
 	}
-	// A scrape cancelled before its deadline ends the read too.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	stop := fetch.EndOnDone(ctx, conn.SetDeadline)
 	return &sipLink{conn: conn, datagram: true, limit: limit, close: func() {
 		stop()
 		_ = conn.Close()

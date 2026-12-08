@@ -182,11 +182,7 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 		}
 		return nil, err
 	}
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-	}
-	c := &NetConn{Conn: conn, Reader: bufio.NewReader(conn)}
-	c.Stop = context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	c := &NetConn{Conn: conn, Reader: bufio.NewReader(conn), Stop: BindDeadline(ctx, conn)}
 	if cfg != nil {
 		if err := c.Secure(ctx, cfg, address.Host, address.HostPort); err != nil {
 			c.End()
@@ -194,6 +190,23 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 		}
 	}
 	return c, nil
+}
+
+// BindDeadline ends conn's reads and writes at ctx's deadline, or as soon as
+// ctx is cancelled (EndOnDone). stop stops the latter, as context.AfterFunc's
+// does.
+func BindDeadline(ctx context.Context, conn net.Conn) (stop func() bool) {
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetDeadline(deadline)
+	return EndOnDone(ctx, conn.SetDeadline)
+}
+
+// EndOnDone sets a deadline long past with set, a connection's SetDeadline
+// or SetReadDeadline, once ctx ends, so a read or write waiting ends with it:
+// a scrape cancelled before its deadline, as when every probe waiting for it
+// went away, ends it too. stop stops that, as context.AfterFunc's does.
+func EndOnDone(ctx context.Context, set func(time.Time) error) (stop func() bool) {
+	return context.AfterFunc(ctx, func() { _ = set(time.Unix(1, 0)) })
 }
 
 // NetFailure returns the failure of a connection, a handshake, a read or a

@@ -305,13 +305,7 @@ func whoisExchange(ctx context.Context, guard *fetch.PolicyGuard, server, questi
 		return "", err
 	}
 	defer func() { _ = conn.Close() }()
-	deadline, _ := ctx.Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return "", err
-	}
-	// A scrape cancelled before its deadline ends the read too.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.BindDeadline(ctx, conn)()
 	if _, err := io.WriteString(conn, question+"\r\n"); err != nil {
 		return "", fmt.Errorf("sending the question to %s: %w", server, err)
 	}
