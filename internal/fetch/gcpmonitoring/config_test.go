@@ -1,0 +1,96 @@
+package gcpmonitoring
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+)
+
+// A collector's keys are checked when it loads, each mistake named.
+func TestARequestIsCheckedWhenItLoads(t *testing.T) {
+	for _, tc := range []struct {
+		edit func(*model.Collector, *GCPMonitoringConfig)
+		want string
+	}{
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = nil }, "metrics is required"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{}} }, "needs one of prefix"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{Type: "nope"}} }, "is no metric type"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics = []Metric{{Type: "compute.googleapis.com/../x"}}
+		}, "is no metric type"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{Prefix: "../"}} }, "no start of a metric type"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope = "all" }, "scope is \"all\""},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.UserProject = "Not A Project" }, "is no project"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Lookback = "-1s" }, "want a duration above zero"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.IngestDelay = "soon" }, "ingest_delay is \"soon\""},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.MetadataLabels = []string{"zone"} }, "is no label of a series' metadata"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Timestamps = true }, "timestamps is for format stackdriver_exporter"},
+		{func(c *model.Collector, r *GCPMonitoringConfig) {
+			c.Request.Format, c.Decoder.Type = formatStackdriver, "json"
+		}, "answers Prometheus text"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics[0].Aggregation = &Aggregation{Reducer: "REDUCE_SUM"}
+		}, "aggregation needs an aligner"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics[0].Aggregation = &Aggregation{Aligner: "ALIGN_NONE", Reducer: "REDUCE_SUM"}
+		}, "needs an aligner other than ALIGN_NONE"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics[0].Aggregation = &Aggregation{Aligner: "ALIGN_MEAN", AlignmentPeriod: model.Duration(10 * time.Minute)}
+		}, "longer than request.lookback"},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) {
+			r.Metrics[0].Aggregation = &Aggregation{Aligner: "ALIGN_MEAN", AlignmentPeriod: model.Duration(time.Minute), GroupBy: []string{"zone"}}
+		}, "group_by needs a reducer"},
+	} {
+		c := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring}}
+		own := GCPMonitoringConfig{Metrics: []Metric{{Prefix: "compute.googleapis.com/"}}}
+		tc.edit(c, &own)
+		c.Request.Own = own
+		if err := fetch.ValidateRequest(c); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("err=%v, want %q", err, tc.want)
+		}
+	}
+}
+
+// A target is a project, by its name or its ID alone, a folder or an
+// organization; scope own reads a project alone, and a folder or an
+// organization needs user_project, whose types are listed.
+func TestATargetIsAProjectFolderOrOrganization(t *testing.T) {
+	own := &model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeOwn}}}
+	scope := &model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeScope, UserProject: "central"}}}
+	if err := (gcpRequester{}).CheckTarget(&model.Collector{Request: model.RequestConfig{Own: GCPMonitoringConfig{Scope: scopeScope}}}, "folders/123", true); err == nil || !strings.Contains(err.Error(), "user_project") {
+		t.Errorf("a folder without user_project: %v", err)
+	}
+	for target, ok := range map[string]bool{"projects/prod-a": true, "prod-a": true, "123456789": true, "example.com:legacy-1": true, "folders/123": false, "Prod": false, "projects/a b": false} {
+		if err := (gcpRequester{}).CheckTarget(own, target, true); (err == nil) != ok {
+			t.Errorf("%s: %v", target, err)
+		}
+	}
+	for _, target := range []string{"folders/123", "organizations/456"} {
+		if err := (gcpRequester{}).CheckTarget(scope, target, true); err != nil {
+			t.Errorf("%s: %v", target, err)
+		}
+	}
+}
+
+// A collector whose retry sets no key sends a call answered 429 or 503
+// again, twice, after what Retry-After asks; one that sets its own keeps it.
+func TestAGCPMonitoringCollectorRetriesUnlessItSaysOtherwise(t *testing.T) {
+	c := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring, Own: GCPMonitoringConfig{Metrics: []Metric{{Prefix: "compute.googleapis.com/"}}}}}
+	if err := fetch.ValidateRequest(c); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(c.Request.Retry, defaultRetry) {
+		t.Errorf("retry %+v, want %+v", c.Request.Retry, defaultRetry)
+	}
+	own := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring, Retry: model.RetryConfig{Attempts: 1}, Own: GCPMonitoringConfig{Metrics: []Metric{{Prefix: "compute.googleapis.com/"}}}}}
+	if err := fetch.ValidateRequest(own); err != nil {
+		t.Fatal(err)
+	}
+	if own.Request.Retry.Attempts != 1 || own.Request.Retry.RetryAfter {
+		t.Errorf("retry %+v, want the collector's own", own.Request.Retry)
+	}
+}

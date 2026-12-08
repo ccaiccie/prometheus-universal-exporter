@@ -22,19 +22,16 @@ collectors:
       metrics:
         - prefix: "{{param_prefix}}"
       scope: scope
+      # How far back a read looks: 5m, or a target's own param_lookback.
+      lookback: "{{param_lookback:5m}}"
       format: stackdriver_exporter
-      # A DELTA type's counter is kept between scrapes for delta_ttl: longer
-      # than the longest interval of a target, an hour for storage.
-      delta_ttl: 3h
-      # A call answered 429 or 503 is sent again after what Google's
-      # Retry-After asks, within the scrape's deadline.
-      retry: {attempts: 2, backoff: 2s, retry_after: true}
     transform:
       type: prometheus
 
-  # HTTPS load balancers' requests, summed by project, rule and response
-  # class in Cloud Monitoring, so a read returns a series for each and not
-  # one for each backend: what is billed is the series returned.
+  # HTTPS load balancers' requests a second, summed by project, rule and
+  # response class in Cloud Monitoring, so a read returns a series for each
+  # and not one for each backend: what is billed is the series returned.
+  # ALIGN_RATE makes the DELTA type a rate, which needs no state here.
   - name: gcp_lb_requests
     request:
       type: gcpmonitoring
@@ -42,17 +39,16 @@ collectors:
         - type: loadbalancing.googleapis.com/https/request_count
           aggregation:
             alignment_period: 60s
-            aligner: ALIGN_DELTA
+            aligner: ALIGN_RATE
             reducer: REDUCE_SUM
             group_by: [resource.labels.project_id, resource.labels.forwarding_rule_name, metric.labels.response_code_class]
       scope: scope
-      retry: {attempts: 2, backoff: 2s, retry_after: true}
     transform:
       type: jq
     metrics:
-      - name: gcp_https_lb_requests_total
-        type: counter
-        description: HTTPS load balancer requests, by project, forwarding rule and response class.
+      - name: gcp_https_lb_requests_per_second
+        type: gauge
+        description: HTTPS load balancer requests a second over the last minute, by project, forwarding rule and response class.
         items: .series[]
         expression: .value
         labels:

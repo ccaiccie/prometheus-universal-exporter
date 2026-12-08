@@ -23,10 +23,8 @@ var scrapeNow = time.Now
 
 // document is what a scrape found, as the transforms read it.
 type document struct {
-	// Target is the target's name, and Read the name the calls named: the
-	// target's, or via's.
+	// Target is the target's name, which the calls name.
 	Target string   `json:"target"`
-	Read   string   `json:"read"`
 	Series []series `json:"series"`
 	// Types are the types read, each with how its read went.
 	Types           []typeRead `json:"types"`
@@ -38,8 +36,7 @@ type document struct {
 	DurationSeconds float64    `json:"duration_seconds"`
 }
 
-// series is a time series as the answer keeps it: its newest point, or
-// the sum of a DELTA's points.
+// series is a time series as the answer keeps it: its newest point.
 type series struct {
 	Type           string            `json:"type"`
 	Kind           string            `json:"kind"`
@@ -56,9 +53,6 @@ type series struct {
 	Distribution *histogram `json:"distribution,omitempty"`
 	key          string     // seriesKey
 	help         string     // the descriptor's description
-	// deltas are a DELTA series' points, oldest first, which deltas
-	// counter sums.
-	deltas []deltaPoint
 }
 
 // histogram is a distribution as Prometheus counts it: buckets by their
@@ -127,38 +121,34 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, fmt.Errorf("%s %w", target, err)
 	}
-	rendered, via, user, err := render(r, overrides.Params)
+	rendered, user, lookback, err := render(r, overrides.Params)
 	if err != nil {
 		return nil, err
 	}
-	sc := &scrapeRun{r: r, name: name, read: name, project: strings.TrimPrefix(name, "projects/"), via: via != ""}
+	sc := &scrapeRun{r: r, name: name, lookback: lookback}
+	reads := make([]string, len(rendered))
 	for i, m := range rendered {
-		if i > 0 {
-			sc.reads += ", "
-		}
-		sc.reads += m.Prefix + m.Type
+		reads[i] = m.Prefix + m.Type
 	}
-	if via != "" {
-		sc.read = "projects/" + strings.TrimPrefix(via, "projects/")
-	}
+	sc.reads = strings.Join(reads, ", ")
 	tokens, err := fetch.SharedGCPTokens(r.CredentialsFile, fetch.GCPMonitoringReadScope)
 	if err != nil {
 		return nil, err
 	}
-	sc.k = &caller{c: c, overrides: overrides, endpoint: r.APIURL, tokens: tokens, user: strings.TrimPrefix(user, "projects/"), charged: sc.read, counts: countsOf(c.Name)}
+	sc.k = &caller{c: c, overrides: overrides, endpoint: r.APIURL, tokens: tokens, user: strings.TrimPrefix(user, "projects/"), charged: name, account: accountOf(c.Name)}
 	if sc.k.user != "" {
 		sc.k.charged = "projects/" + sc.k.user
 	}
-	// Cloud Monitoring lists and describes a project's types alone, so a
-	// folder's or an organization's are user_project's.
-	sc.types = sc.read
-	if !strings.HasPrefix(sc.read, "projects/") {
+	// Cloud Monitoring lists a project's types alone, so a folder's or an
+	// organization's are listed in user_project.
+	sc.types = name
+	if !strings.HasPrefix(name, "projects/") {
 		if sc.k.user == "" {
 			return nil, fmt.Errorf("%s: a folder or an organization needs request.user_project, the project its metric types are listed in, which Cloud Monitoring lists for a project alone", name)
 		}
 		sc.types = sc.k.charged
 	}
-	sc.doc = &document{Target: name, Read: sc.read, Series: []series{}, Types: []typeRead{}, Errors: []string{}}
+	sc.doc = &document{Target: name, Series: []series{}, Types: []typeRead{}, Errors: []string{}}
 	plan, err := sc.plan(ctx, rendered)
 	if err != nil {
 		sc.failed(c.Name, err)
@@ -170,38 +160,31 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, err
 	}
 	doc := sc.doc
-	store := deltaStoreOf(c.Name, name, time.Duration(r.DeltaTTL))
 	for _, key := range model.SortedKeys(kept) {
-		s := kept[key]
-		if strings.HasPrefix(s.Kind, "DELTA") && r.Deltas == deltasCounter {
-			store.add(s)
-		}
-		doc.Series = append(doc.Series, *s)
+		doc.Series = append(doc.Series, *kept[key])
 	}
-	store.prune()
 	doc.Calls = sc.k.calls.Load()
 	for _, t := range doc.Types {
 		doc.SeriesReturned += int64(t.Series)
 	}
-	counts := countsOf(c.Name)
-	counts.duplicates.Add(doc.Duplicates)
-	counts.dropped.Add(doc.Dropped)
+	sc.k.account.duplicates.Add(doc.Duplicates)
+	sc.k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	recordTarget(sc.key(c.Name), doc, sc.k.charged, sc.read)
+	recordTarget(sc.key(c.Name), doc, sc.k.charged)
 	return answer(doc, c.Request.Format, r)
 }
 
 // scrapeRun is one scrape's settings and what it has found so far.
 type scrapeRun struct {
-	r                   GCPMonitoringConfig
-	name, read, project string
-	// types is the project whose metric types are listed: read, or
+	r        GCPMonitoringConfig
+	name     string
+	lookback time.Duration // as a placeholder filled it
+	// types is the project whose metric types are listed: the target, or
 	// user_project's for a folder or an organization.
 	types string
 	// reads are the entries' prefixes and types, filled, as the status
 	// page names what a target reads.
 	reads string
-	via   bool
 	k     *caller
 	doc   *document
 }
@@ -212,7 +195,7 @@ type scrapeRun struct {
 func (sc *scrapeRun) failed(collector string, err error) {
 	sc.doc.Calls = sc.k.calls.Load()
 	sc.doc.Errors = []string{err.Error()}
-	recordTarget(sc.key(collector), sc.doc, sc.k.charged, sc.read)
+	recordTarget(sc.key(collector), sc.doc, sc.k.charged)
 }
 
 // key is the scrape's row of the status page's targets table: the
@@ -236,10 +219,15 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 	for _, m := range rendered {
 		var l *listing
 		var err error
+		// One type is listed as a prefix of its own name, with every type
+		// whether it has data or not, and taken alone from the listing.
 		if m.Prefix != "" {
 			l, err = sc.k.listPrefix(ctx, sc.types, m.Prefix, *sc.r.ActiveOnly, ttl)
-		} else {
-			l, err = sc.k.describe(ctx, sc.types, m.Type, ttl)
+		} else if l, err = sc.k.listPrefix(ctx, sc.types, m.Type, false, ttl); err == nil {
+			l = l.only(m.Type)
+			if len(l.types) == 0 {
+				err = fmt.Errorf("%s has no metric type %s", sc.types, m.Type)
+			}
 		}
 		if err != nil {
 			if fatal(err) {
@@ -292,8 +280,8 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 		go func() {
 			defer func() { <-slots; wg.Done() }()
 			began := time.Now()
-			req := readRequest{name: sc.read, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, sc.via, sc.name, sc.project), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
-			req.start, req.end = windowOf(now, r, p.d, p.metric.Aggregation)
+			req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
+			req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
 			n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
 				s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
 				if !ok {
@@ -355,7 +343,7 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 func answer(doc *document, format string, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
 	resp := &fetch.HTTPResponse{StatusCode: http.StatusOK}
 	if format == formatStackdriver {
-		resp.Body = exposition(doc.Series, r.Deltas == deltasCounter, r.Timestamps)
+		resp.Body = exposition(doc.Series, r.Timestamps)
 		resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
 		return resp, nil
 	}
@@ -379,7 +367,7 @@ func isDeadline(err error) bool {
 }
 
 // render fills the placeholders of the request's templated keys.
-func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, via, user string, err error) {
+func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, user string, lookback time.Duration, err error) {
 	fill := func(where, text string) string {
 		if err != nil || !fetch.HasPathParams(text) {
 			return text
@@ -395,38 +383,39 @@ func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, 
 		m.Filter = fill(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
 		metrics[i] = m
 	}
-	via = fill("request.via", r.Via)
 	user = fill("request.user_project", r.UserProject)
+	text := fill("request.lookback", r.Lookback)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", 0, err
+	}
+	if lookback, err = parseLookback(text); err != nil {
+		return nil, "", 0, fmt.Errorf("request.lookback, its placeholders filled, %w", err)
 	}
 	// A filled value is held to what a written one is, so a parameter
 	// cannot make a call name another path of the API.
 	for i, m := range metrics {
 		if m.Prefix == "" && m.Type == "" {
-			return nil, "", "", fmt.Errorf("request.metrics[%d] is empty once its placeholders are filled; give the parameter a value", i)
+			return nil, "", 0, fmt.Errorf("request.metrics[%d] is empty once its placeholders are filled; give the parameter a value", i)
 		}
-		if err := checkMetric(fmt.Sprintf("request.metrics[%d], its placeholders filled,", i), m, time.Duration(r.Lookback)); err != nil {
-			return nil, "", "", err
-		}
-	}
-	for _, key := range []struct{ name, value string }{{"via", via}, {"user_project", user}} {
-		if key.value != "" && !projectPattern.MatchString(strings.TrimPrefix(key.value, "projects/")) {
-			return nil, "", "", fmt.Errorf("request.%s is %q once its placeholders are filled, which is no project", key.name, key.value)
+		if err := checkMetric(fmt.Sprintf("request.metrics[%d], its placeholders filled,", i), m, lookback); err != nil {
+			return nil, "", 0, err
 		}
 	}
-	return metrics, via, user, nil
+	if user != "" && !projectPattern.MatchString(strings.TrimPrefix(user, "projects/")) {
+		return nil, "", 0, fmt.Errorf("request.user_project is %q once its placeholders are filled, which is no project", user)
+	}
+	return metrics, user, lookback, nil
 }
 
 // filterOf is the filter of a type's read: its type, the entry's filter,
 // and, with scope own, the target project, which a scoping project's read
 // would otherwise go beyond.
-func filterOf(metricType, filter, scope string, via bool, name, project string) string {
+func filterOf(metricType, filter, scope, project string) string {
 	parts := []string{fmt.Sprintf("metric.type = %q", metricType)}
 	if filter != "" {
 		parts = append(parts, "("+filter+")")
 	}
-	if scope == scopeOwn && (via || strings.HasPrefix(name, "projects/")) {
+	if scope == scopeOwn {
 		parts = append(parts, fmt.Sprintf("project = %q", project))
 	}
 	return strings.Join(parts, " AND ")
@@ -436,16 +425,15 @@ func filterOf(metricType, filter, scope string, via bool, name, project string) 
 // lookback long, or the type's sample period when that is longer, aligned
 // to the alignment period when there is one, so two instances, or two
 // scrapes, ask the same window.
-func windowOf(now time.Time, r GCPMonitoringConfig, d descriptor, a *Aggregation) (start, end time.Time) {
-	delay := d.ingestDelay()
-	if r.IngestDelay != ingestDelayAuto {
-		delay, _ = time.ParseDuration(r.IngestDelay)
+func windowOf(now time.Time, lookback time.Duration, ingestDelay string, d descriptor, a *Aggregation) (start, end time.Time) {
+	delay := googleDuration(d.Metadata.IngestDelay)
+	if ingestDelay != ingestDelayAuto {
+		delay, _ = time.ParseDuration(ingestDelay)
 	}
 	end = now.Add(-delay)
 	// A type sampled less often than lookback would often have no point in
 	// it: its window is a sample period long.
-	period, _ := parseGoogleDuration(d.Metadata.SamplePeriod)
-	start = end.Add(-max(time.Duration(r.Lookback), period))
+	start = end.Add(-max(lookback, googleDuration(d.Metadata.SamplePeriod)))
 	if a != nil && a.AlignmentPeriod > 0 {
 		period := time.Duration(a.AlignmentPeriod)
 		end = end.Truncate(period)
@@ -514,15 +502,12 @@ func seriesOf(ts *timeSeries, d *descriptor, metadata []string) (*series, bool) 
 			}
 		}
 	}
-	// The newest point is the first; a DELTA's are all kept, newest first.
+	// The newest point is the first.
 	end, value, h, ok := ts.Points[0].read()
 	if !ok {
 		return nil, false
 	}
 	s.EndTime, s.Value, s.Distribution = end, value, h
-	if strings.HasPrefix(kind, "DELTA") {
-		s.deltas = deltaPoints(ts.Points)
-	}
 	s.key = seriesKey(s)
 	return s, true
 }

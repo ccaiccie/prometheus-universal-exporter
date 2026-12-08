@@ -1,7 +1,7 @@
 // Package gcpmonitoringtest is a stand-in Cloud Monitoring API for the
 // gcpmonitoring request type's tests. It answers metricDescriptors.list
-// (with starts_with filters, activeOnly and pages), metricDescriptors.get
-// and timeSeries.list (by metric.type and project, with pages) from what a
+// (with starts_with filters, activeOnly and pages) and timeSeries.list (by
+// metric.type and project, within the window asked, with pages) from what a
 // test sets, as the v3 REST API answers; Resource Manager's
 // projects.search (by parent and state, with pages), for the allocator's
 // gcp_projects source; and the metadata server's token endpoint. A request
@@ -186,12 +186,10 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, rest, _ := strings.Cut(rest, "/")
-	switch {
-	case rest == "metricDescriptors":
+	switch rest {
+	case "metricDescriptors":
 		a.list(w, r, project)
-	case strings.HasPrefix(rest, "metricDescriptors/"):
-		a.describe(w, project, strings.TrimPrefix(rest, "metricDescriptors/"))
-	case rest == "timeSeries":
+	case "timeSeries":
 		a.read(w, r, project)
 	default:
 		http.NotFound(w, r)
@@ -243,19 +241,6 @@ func (a *API) list(w http.ResponseWriter, r *http.Request, project string) {
 		page["nextPageToken"] = strconv.Itoa(to)
 	}
 	writeJSON(w, page)
-}
-
-func (a *API) describe(w http.ResponseWriter, project, metricType string) {
-	for _, p := range a.scope(project) {
-		for _, d := range a.Descriptors[p] {
-			if d.Type == metricType {
-				writeJSON(w, descriptorJSON(d))
-				return
-			}
-		}
-	}
-	w.WriteHeader(http.StatusNotFound)
-	writeJSON(w, googleError(http.StatusNotFound, "NOT_FOUND", "no such metric descriptor "+metricType))
 }
 
 func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
