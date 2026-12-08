@@ -74,9 +74,8 @@ func fakeResolve(host string) ([]netip.Addr, error) {
 
 // Which hosts and addresses a policy lets through.
 func TestTargetPolicyDecisions(t *testing.T) {
-	restore := ResolveHost
-	t.Cleanup(func() { ResolveHost = restore })
-	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) { return fakeResolve(host) }
+	t.Cleanup(SetResolveHost(nil))
+	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) { return fakeResolve(host) })
 	for name, tc := range map[string]struct {
 		allowed, denied []string
 		host            string
@@ -168,12 +167,12 @@ func TestARedirectIsCheckedToo(t *testing.T) {
 
 // Behind a proxy the connection is the proxy's, so the check at dial time
 // cannot catch a redirect: the redirect's host is refused by the redirect
-// check itself, before anything is sent to it. ProxyOverride stands in for
+// check itself, before anything is sent to it. SetProxyOverride stands in for
 // the proxy, which the environment's proxy settings would never use for
 // the loopback addresses a test can serve on.
 func TestARedirectBehindAProxyIsChecked(t *testing.T) {
-	t.Cleanup(func() { ProxyOverride = nil })
-	ProxyOverride = func(*url.URL) bool { return true }
+	t.Cleanup(SetProxyOverride(nil))
+	SetProxyOverride(func(*url.URL) bool { return true })
 	var reached atomic.Bool
 	forbidden := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached.Store(true)
@@ -279,12 +278,12 @@ func TestAcceptStatus(t *testing.T) {
 // connection is not retried.
 func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	var lookups atomic.Int64
-	restoreResolve := ResolveHost
-	t.Cleanup(func() { ResolveHost, ProxyOverride = restoreResolve, nil })
-	ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(SetResolveHost(nil))
+	t.Cleanup(SetProxyOverride(nil))
+	SetResolveHost(func(ctx context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
-		return restoreResolve(ctx, host)
-	}
+		return SystemResolveHost(ctx, host)
+	})
 	// The connections closed without a request: the refused one is closed
 	// as soon as its address is checked, before anything is written. A
 	// connection that sends a request is another's: the port the server
@@ -335,7 +334,7 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 	if n := connections.Load(); n != 1 {
 		t.Fatalf("%d connections for a refused target, want the one refused, not retried", n)
 	}
-	ProxyOverride = func(*url.URL) bool { return true }
+	SetProxyOverride(func(*url.URL) bool { return true })
 	if err := fetchRefused(t, byName, c); !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("err=%v", err)
 	}
@@ -351,14 +350,13 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 // or resolved from a name, unless its allowed_targets lists them by address
 // or network; an address target is refused before anything is sent.
 func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
-	restore := ResolveHost
-	t.Cleanup(func() { ResolveHost = restore })
-	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(SetResolveHost(nil))
+	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) {
 		if host == "metadata.google.internal" {
 			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
 		}
 		return fakeResolve(host)
-	}
+	})
 	for name, tc := range map[string]struct {
 		allowed, denied []string
 		host            string

@@ -134,15 +134,16 @@ func behindProxy(t *testing.T, proxy string) {
 		t.Setenv(name, "")
 	}
 	// Transports read the environment when they are built.
-	previous, restore := transports, ResolveHost
+	previous := transports
 	transports = newTransportCache()
-	t.Cleanup(func() { transports, ResolveHost = previous, restore })
-	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(func() { transports = previous })
+	t.Cleanup(SetResolveHost(nil))
+	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) {
 		if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 			return []netip.Addr{addr}, nil
 		}
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	}
+	})
 }
 
 // A '%' in a target's host is how a URL carries one: "intern%2561l.example"

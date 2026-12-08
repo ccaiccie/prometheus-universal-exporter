@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -373,12 +374,45 @@ func LiteralAddr(host string) (netip.Addr, bool) {
 	return netip.AddrFrom4([4]byte{byte(value >> 24), byte(value >> 16), byte(value >> 8), byte(value)}), true
 }
 
+// HostResolver gives a host's addresses.
+type HostResolver func(ctx context.Context, host string) ([]netip.Addr, error)
+
+// resolveHost is the HostResolver a test set in place of the system's
+// (SetResolveHost). It is atomic because a check runs in work that outlives
+// a test, such as net/http's background dials.
+var resolveHost atomic.Pointer[HostResolver]
+
 // ResolveHost is host's addresses: the address itself for an IP literal.
-var ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+func ResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
+	if f := resolveHost.Load(); f != nil {
+		return (*f)(ctx, host)
+	}
+	return SystemResolveHost(ctx, host)
+}
+
+// SystemResolveHost is ResolveHost with the system's resolver, whatever a
+// test set.
+func SystemResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 		return []netip.Addr{addr}, nil
 	}
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
+// SetResolveHost makes f ResolveHost's resolver, nil for the system's, for
+// tests, and returns what puts the one before back.
+func SetResolveHost(f HostResolver) (restore func()) {
+	if f == nil {
+		return swapPointer(&resolveHost, nil)
+	}
+	return swapPointer(&resolveHost, &f)
+}
+
+// swapPointer stores value in p and returns what stores the value before
+// back.
+func swapPointer[T any](p *atomic.Pointer[T], value *T) (restore func()) {
+	previous := p.Swap(value)
+	return func() { p.Store(previous) }
 }
 
 // PolicyGuard carries a request's policy to the connections it makes: the
@@ -592,8 +626,8 @@ func checkRedirect(ctx context.Context, u *url.URL) error {
 // ViaProxy says whether proxy, a transport's proxy function, sends a
 // request to u through a proxy.
 func ViaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
-	if ProxyOverride != nil {
-		return ProxyOverride(u)
+	if override := proxyOverride.Load(); override != nil {
+		return (*override)(u)
 	}
 	if proxy == nil {
 		return false
@@ -602,9 +636,19 @@ func ViaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
 	return err == nil && through != nil
 }
 
-// ProxyOverride is set by tests to decide what goes through a proxy
-// instead.
-var ProxyOverride func(*url.URL) bool
+// proxyOverride is set by tests (SetProxyOverride) to decide what goes
+// through a proxy instead.
+var proxyOverride atomic.Pointer[func(*url.URL) bool]
+
+// SetProxyOverride makes f decide what goes through a proxy, nil for the
+// transport's proxy function, for tests, and returns what puts the one
+// before back.
+func SetProxyOverride(f func(*url.URL) bool) (restore func()) {
+	if f == nil {
+		return swapPointer(&proxyOverride, nil)
+	}
+	return swapPointer(&proxyOverride, &f)
+}
 
 // CheckConnection applies a request's policy to the address that a
 // connection to dialed, host:port, was made to. A dial to a host the request
