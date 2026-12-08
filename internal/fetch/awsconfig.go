@@ -11,6 +11,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // The AWS SDK's configuration, as request.aws_sigv4 (httpsigv4.go) and a
@@ -41,7 +43,7 @@ func ForgetSigV4Configs() {
 }
 
 // SigV4Now is the clock requests are signed by; a test sets it.
-var SigV4Now = time.Now
+var SigV4Now = hook.New(time.Now)
 
 // sigV4Configuration is the SDK's configuration for region, "" for the one
 // the SDK's own configuration says.

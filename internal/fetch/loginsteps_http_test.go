@@ -25,6 +25,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -303,7 +304,7 @@ func TestAKeepFileOutlivesARestart(t *testing.T) {
 		key = k
 	}
 	stepsStates.mu.Unlock()
-	keepFiles.write(l.KeepFile, key, keptLogin{Token: "bearer-other", Expires: loginNow().Add(2 * time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "t1"}, "oauth_token_secret": {Text: "ts1"}}})
+	keepFiles.write(l.KeepFile, key, keptLogin{Token: "bearer-other", Expires: loginNow.Get()().Add(2 * time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "t1"}, "oauth_token_secret": {Text: "ts1"}}})
 	server.mu.Lock()
 	server.bearer = "bearer-other"
 	server.mu.Unlock()
@@ -314,9 +315,9 @@ func TestAKeepFileOutlivesARestart(t *testing.T) {
 	}
 	// A keep file that cannot be written leaves the login made, and says so.
 	var warned atomic.Bool
-	previous := keepFileWarning
-	keepFileWarning = func(string, error) { warned.Store(true) }
-	t.Cleanup(func() { keepFileWarning = previous })
+	previous := keepFileWarning.Get()
+	keepFileWarning = hook.New(func(string, error) { warned.Store(true) })
+	t.Cleanup(func() { keepFileWarning.Set(previous) })
 	l.KeepFile = filepath.Join(t.TempDir(), "missing", "garmin.json")
 	unwritable := loginCollector(t, l)
 	if response, err := FetchCollector(context.Background(), server.URL+"/data", unwritable, RequestOverrides{}, nil); err != nil || response.StatusCode != http.StatusOK || !warned.Load() {
@@ -554,7 +555,7 @@ func TestAFormFieldIsReadBesideAPairThatIsNoForms(t *testing.T) {
 func TestAKeepFileForgetsWhatExpired(t *testing.T) {
 	freshLogins(t)
 	path := filepath.Join(t.TempDir(), "keep.json")
-	now := loginNow()
+	now := loginNow.Get()()
 	keepFiles.write(path, "spent", keptLogin{Token: "a", Expires: now.Add(-time.Minute), Kept: map[string]loginValue{"r": {Text: "r", Expires: now.Add(-time.Second)}}})
 	keepFiles.write(path, "refreshable", keptLogin{Token: "b", Expires: now.Add(-time.Minute), Kept: map[string]loginValue{"r": {Text: "r", Expires: now.Add(time.Hour)}}})
 	keepFiles.write(path, "unbounded", keptLogin{Token: "c"})
@@ -594,7 +595,7 @@ func TestTheValuesKeptAreThisExportersAfterAFailedWrite(t *testing.T) {
 	stepsStates.mu.Unlock()
 	// The file as an earlier write left it: this exporter's token, values
 	// kept that the target no longer takes.
-	keepFiles.write(l.KeepFile, key, keptLogin{Token: "bearer-1", Expires: loginNow().Add(time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "stale"}, "oauth_token_secret": {Text: "stale"}}})
+	keepFiles.write(l.KeepFile, key, keptLogin{Token: "bearer-1", Expires: loginNow.Get()().Add(time.Hour), Kept: map[string]loginValue{"oauth_token": {Text: "stale"}, "oauth_token_secret": {Text: "stale"}}})
 	advance(55 * time.Minute)
 	fetch()
 	if server.hit("/refresh") != 1 || server.hit("/exchange") != 1 {

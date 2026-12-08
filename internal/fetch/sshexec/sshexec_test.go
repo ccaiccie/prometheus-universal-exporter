@@ -11,12 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sshtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
-	"golang.org/x/crypto/ssh"
 )
 
 // execFixture is an SSH server that runs commands with exec, and the
@@ -387,9 +388,9 @@ func TestAnSSHExecStalledSessionRetiresItsConnection(t *testing.T) {
 	}})
 	sshExecCloseUnanswered.Store(true)
 	t.Cleanup(func() { sshExecCloseUnanswered.Store(false) })
-	saved := sshclient.AbandonGrace
-	sshclient.AbandonGrace = 50 * time.Millisecond
-	t.Cleanup(func() { sshclient.AbandonGrace = saved })
+	saved := sshclient.AbandonGrace.Get()
+	sshclient.AbandonGrace.Set(50 * time.Millisecond)
+	t.Cleanup(func() { sshclient.AbandonGrace.Set(saved) })
 
 	slowDone := make(chan error, 1)
 	go func() {
@@ -410,7 +411,7 @@ func TestAnSSHExecStalledSessionRetiresItsConnection(t *testing.T) {
 		execs := f.server.Execs()
 		return len(execs) == 2 && slices.Equal(execs[1].Signals, []string{"KILL"})
 	})
-	time.Sleep(4 * sshclient.AbandonGrace)
+	time.Sleep(4 * sshclient.AbandonGrace.Get())
 	if resp, err := f.fetch(f.collector(t, "later", []string{"uptime"}), fetch.RequestOverrides{}); err != nil || string(resp.Body) != "done\n" {
 		t.Fatalf("a later scrape: %v", err)
 	}
@@ -441,9 +442,9 @@ func TestAnSSHExecCommandPastTheLimitThatDoesNotEndRetiresItsConnection(t *testi
 	}})
 	sshExecCloseUnanswered.Store(true)
 	t.Cleanup(func() { sshExecCloseUnanswered.Store(false) })
-	saved := sshclient.AbandonGrace
-	sshclient.AbandonGrace = 50 * time.Millisecond
-	t.Cleanup(func() { sshclient.AbandonGrace = saved })
+	saved := sshclient.AbandonGrace.Get()
+	sshclient.AbandonGrace.Set(50 * time.Millisecond)
+	t.Cleanup(func() { sshclient.AbandonGrace.Set(saved) })
 
 	c := f.collector(t, "c", []string{"yes"}, func(r *model.RequestConfig) { r.MaxResponseBytes = 4096 })
 	if _, err := f.fetch(c, fetch.RequestOverrides{}); !errors.Is(err, model.ErrLimitExceeded) {

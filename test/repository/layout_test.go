@@ -141,12 +141,12 @@ func TestOnlyTestsHoldTheShutdownDelay(t *testing.T) {
 			switch {
 			case !strings.Contains(line, name), strings.HasPrefix(line, "//"):
 			case strings.HasSuffix(path, "_test.go"):
-				if strings.HasPrefix(line, name+" = ") {
+				if strings.Contains(line, name+".Set(") {
 					set++
 				}
-			case line == "var "+name+" = time.Sleep":
+			case line == "var "+name+" = hook.New(time.Sleep)":
 				declared++
-			case strings.HasPrefix(line, name+"("):
+			case strings.HasPrefix(line, name+".Get()("):
 				called++
 			default:
 				t.Errorf("%s: %q: only a test may give the wait for --web.shutdown-delay another meaning than time.Sleep", path, line)
@@ -164,7 +164,7 @@ func TestOnlyTestsHoldTheShutdownDelay(t *testing.T) {
 
 // internalLayers is the order of the internal packages: each may import only
 // the ones before it (docs/SPECIFICATION-EXPORTER-DECODERS.md, section 7.1).
-var internalLayers = []string{"allocapi", "model", "pagekit", "kubeapi", "expr", "fetch", "requesttypes", "discovery", "decode", "transform", "config", "allocclient", "exporter", "allocator"}
+var internalLayers = []string{"hook", "allocapi", "model", "pagekit", "kubeapi", "expr", "fetch", "requesttypes", "discovery", "decode", "transform", "config", "allocclient", "exporter", "allocator"}
 
 // testOnly are the internal packages only tests import: testutil, with the
 // package within it, alloctest, that measures allocations, grpctest, the

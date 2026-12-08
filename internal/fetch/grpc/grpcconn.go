@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
@@ -409,7 +410,7 @@ func grpcPolicyDialer(policy *fetch.TargetPolicy, hostPort string, refused *atom
 // probe could matter. A probe that finds the connection waiting also ends
 // the wait, and so does each of its retries (reconnectNow). It is a variable
 // for the tests of what ends that wait, which make it an hour.
-var grpcBackoff = backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 5 * time.Second}
+var grpcBackoff = hook.New(backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 5 * time.Second})
 
 // grpcConnectTimeout is how long an attempt to connect to a target may
 // take: the TCP connection, the TLS handshake and the server's answer to the
@@ -429,5 +430,5 @@ func grpcConnectParams() grpc.ConnectParams {
 	if limit := time.Duration(fetch.GRPCConnectLimit.Load()); limit > 0 {
 		timeout = limit
 	}
-	return grpc.ConnectParams{Backoff: grpcBackoff, MinConnectTimeout: timeout}
+	return grpc.ConnectParams{Backoff: grpcBackoff.Get(), MinConnectTimeout: timeout}
 }

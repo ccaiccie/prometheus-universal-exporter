@@ -17,6 +17,7 @@ import (
 
 	"github.com/bufbuild/protocompile"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -204,7 +205,7 @@ var descriptorFiles = &fileSets{slots: map[string]*fileSetSlot{}}
 // descriptorFileRead, set by tests, is called with the path of a descriptor
 // file that has just been read, or opened to be, so a test can change the
 // file at that moment.
-var descriptorFileRead func(path string)
+var descriptorFileRead = hook.New[func(path string)](nil)
 
 // protoCompiles counts the compiles of .proto files, for tests.
 var protoCompiles atomic.Int64
@@ -337,7 +338,7 @@ func (s *fileSets) protoset(path string) (*protoregistry.Files, error) {
 		paths := []string{path}
 		stamp := filesStamp(paths)
 		raw, err := os.ReadFile(path)
-		if hook := descriptorFileRead; hook != nil {
+		if hook := descriptorFileRead.Get(); hook != nil {
 			hook(path)
 		}
 		if err != nil {
@@ -428,7 +429,7 @@ func compileProto(paths, importPaths []string) (*protoregistry.Files, []string, 
 			Accessor: func(path string) (io.ReadCloser, error) {
 				tried, was = append(tried, path), append(was, pathStamp(path))
 				f, err := os.Open(path)
-				if hook := descriptorFileRead; hook != nil && err == nil {
+				if hook := descriptorFileRead.Get(); hook != nil && err == nil {
 					hook(path)
 				}
 				return f, err

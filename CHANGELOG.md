@@ -23,6 +23,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   once: while a source keeps failing the series now rise at each refresh,
   and an alert on their rate fires for as long as it fails. A failure is
   still logged once.
+- A `retry: {}` block with no key is now taken as written: a request type
+  that has no retry, such as `dns`, refuses it at load, as it refuses any
+  other retry key, where it was let through.
 
 ### New
 
@@ -71,8 +74,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   labels, for `gcpmonitoring` collectors
   ([Sources](docs/ALLOCATOR.md#sources)).
 - A `rate_limits` entry with `share: cluster` sets the whole cluster's rate:
-  each exporter in allocator mode takes its capacity's part of it, which
-  the Target Allocator hands it in its bundle and its status page shows
+  each exporter in allocator mode takes the part of it that the weight
+  placed on it is of the whole, which the Target Allocator hands it in its
+  bundle and its status page shows
   ([Rate limits per host](docs/REQUESTS-PAGINATION.md#rate-limits-per-host)).
 - `tlscert`: the document says the group the key exchange used,
   `key_exchange`, such as `X25519MLKEM768`, and whether it is a

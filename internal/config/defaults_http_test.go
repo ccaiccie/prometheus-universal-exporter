@@ -575,3 +575,20 @@ func TestADefaultTLSBlockAppliesToADNSCollectorOverTLSAlone(t *testing.T) {
 		t.Errorf("dot %+v, names %+v", collectorNamed(t, c, "dot").Request.TLS, collectorNamed(t, c, "names").Request.TLS)
 	}
 }
+
+// A defaults block's retry: {}, with no key, is a retry written, as a
+// collector's is: the http collectors take it, and a file of dns collectors
+// alone refuses it.
+func TestADefaultsEmptyRetryIsARetryWritten(t *testing.T) {
+	c, err := Load(testutil.WriteFile(t, "config.yaml", "defaults:\n  request: {retry: {}}\ncollectors:\n"+defaultsCollector("web", "http")+defaultsCollector("names", "dns")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web, names := collectorNamed(t, c, "web"), collectorNamed(t, c, "names"); !web.Request.Retry.Set || names.Request.Retry.Set {
+		t.Errorf("retry written: web %v, names %v; want web's alone", web.Request.Retry.Set, names.Request.Retry.Set)
+	}
+	_, err = Load(testutil.WriteFile(t, "config.yaml", "defaults:\n  request: {retry: {}}\ncollectors:\n"+defaultsCollector("names", "dns")))
+	if want := `defaults.request.retry applies to no collector of the file: request.retry does not apply to request.type "dns"`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}

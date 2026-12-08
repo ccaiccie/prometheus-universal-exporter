@@ -17,6 +17,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -325,8 +326,8 @@ const kubeProbes = `probe_jobs:
 func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	s := kubetest.New(t)
 	s.InCluster(t)
-	serviceAccountDir = s.Dir
-	t.Cleanup(func() { serviceAccountDir = "/var/run/secrets/kubernetes.io/serviceaccount" })
+	serviceAccountDir = hook.New(s.Dir)
+	t.Cleanup(func() { serviceAccountDir.Set("/var/run/secrets/kubernetes.io/serviceaccount") })
 	ready := []any{map[string]any{"type": "Ready", "status": "True"}}
 	pod := func(name, ip string, annotations map[string]any) map[string]any {
 		return map[string]any{"metadata": map[string]any{"name": name, "namespace": "monitoring", "uid": name + "-uid", "annotations": annotations},

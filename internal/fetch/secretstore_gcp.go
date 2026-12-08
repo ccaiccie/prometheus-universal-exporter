@@ -25,7 +25,8 @@ import (
 // service account's key file is used in its place: credentials_file, or the
 // one the GOOGLE_APPLICATION_CREDENTIALS environment variable names. A JWT
 // signed with the key is exchanged for a token (RFC 7523). A token is kept
-// in memory until a minute before it expires (GCPTokens, gcptoken.go).
+// in memory until a minute before it expires, shared with every reader of
+// the same key file and scope (SharedGCPTokens, gcptoken.go).
 
 const gcpSecretsEndpoint = "https://secretmanager.googleapis.com" //nolint:gosec // G101: the API's address, not a credential
 
@@ -70,7 +71,14 @@ func newGCPBackend(e model.SecretStore, timeout time.Duration) (SecretBackend, e
 	if err != nil {
 		return nil, err
 	}
-	b := &gcpBackend{endpoint: strings.TrimRight(e.Endpoint, "/"), project: e.Project, client: client, tokens: newGCPTokens(e.CredentialsFile, GCPCloudPlatformScope, client)}
+	// The store's token is the one every reader of its key file and scope
+	// shares (SharedGCPTokens), as the gcp discovery's and gcpmonitoring's
+	// are, so a reload, which makes the store anew, asks for none.
+	tokens, err := SharedGCPTokens(e.CredentialsFile, GCPCloudPlatformScope)
+	if err != nil {
+		return nil, err
+	}
+	b := &gcpBackend{endpoint: strings.TrimRight(e.Endpoint, "/"), project: e.Project, client: client, tokens: tokens}
 	if b.endpoint == "" {
 		b.endpoint = gcpSecretsEndpoint
 	}

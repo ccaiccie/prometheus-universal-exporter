@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -322,7 +323,7 @@ type secretKept struct {
 var secretStoresInForce atomic.Pointer[map[string]*secretStore]
 
 // secretNow is the clock of the stores' caches; a test sets it.
-var secretNow = time.Now
+var secretNow = hook.New(time.Now)
 
 // readSecret is the credential a reference names, read from its store or
 // from what the store answered within cache_ttl.
@@ -378,7 +379,7 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 
 	kept.mu.Lock()
 	defer kept.mu.Unlock()
-	now := secretNow()
+	now := secretNow.Get()()
 	have := !kept.read.IsZero()
 	if have && now.Sub(kept.read) < s.cacheTTL {
 		return kept.document, nil
@@ -399,12 +400,12 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 		if kept.err != nil {
 			slog.Default().Info("a secret store answers again", "store", s.entry.Name, "secret", secretShown(ref))
 		}
-		kept.document, kept.read, kept.err = document, secretNow(), nil
+		kept.document, kept.read, kept.err = document, secretNow.Get()(), nil
 		return document, nil
 	}
 	s.failures.Add(1)
 	first := kept.err == nil
-	kept.err, kept.failed = err, secretNow()
+	kept.err, kept.failed = err, secretNow.Get()()
 	if !usable {
 		return SecretDocument{}, err
 	}
@@ -418,7 +419,7 @@ func (s *secretStore) document(ref SecretReference) (SecretDocument, error) {
 // secrets is how many secrets the store keeps that a read would use: read,
 // and within cache_ttl and max_stale of it.
 func (s *secretStore) secrets() int {
-	now := secretNow()
+	now := secretNow.Get()()
 	s.mu.Lock()
 	kept := make([]*secretKept, 0, len(s.kept))
 	for _, k := range s.kept {
@@ -568,6 +569,15 @@ func FollowSecretStores(entries []model.SecretStore) {
 		stores[e.Name] = s
 	}
 	secretStoresInForce.Store(&stores)
+	// The gcp stores' tokens are shared (SharedGCPTokens) while a store
+	// names their key file.
+	files := map[string]bool{}
+	for _, e := range entries {
+		if e.Type == "gcp" {
+			files[e.CredentialsFile] = true
+		}
+	}
+	ForgetSharedGCPTokens(GCPCloudPlatformScope, func(file string) bool { return files[file] })
 }
 
 // failedBackend is the backend of a store that could not be made.

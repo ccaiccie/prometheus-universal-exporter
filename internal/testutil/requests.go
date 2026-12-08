@@ -25,14 +25,6 @@ import (
 // the checks of a static target's request. What needs internal/fetch itself
 // is in internal/fetch/fetchtest, which calls these.
 
-// Swap sets *p to v for the rest of the test.
-func Swap[T any](t *testing.T, p *T, v T) {
-	t.Helper()
-	previous := *p
-	*p = v
-	t.Cleanup(func() { *p = previous })
-}
-
 // Caught is what fn panicked with, nil when it did not.
 func Caught(fn func()) (recovered any) {
 	defer func() { recovered = recover() }()

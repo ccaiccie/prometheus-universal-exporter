@@ -657,9 +657,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	// Every read and write ends at the scrape's deadline, or as soon as it
 	// is cancelled.
 	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.BindDeadline(ctx, conn)()
 	if security == ldapImplicitTLS {
 		tlsConn := tls.Client(conn, cfg)
 		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {

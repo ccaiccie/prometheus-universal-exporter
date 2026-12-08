@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -118,10 +119,10 @@ Expiry Date: 1999-01-01
 func rootFor(t *testing.T, registry string) *whoisStandIn {
 	t.Helper()
 	root := startWhois(t, nil, "% IANA WHOIS server\n\nrefer:        "+registry+"\n\ndomain:       TEST\n")
-	old := whoisRootServer
-	whoisRootServer = root.addr
+	old := whoisRootServer.Get()
+	whoisRootServer = hook.New(root.addr)
 	whoisReferrals = &whoisReferralCache{}
-	t.Cleanup(func() { whoisRootServer, whoisReferrals = old, &whoisReferralCache{} })
+	t.Cleanup(func() { whoisRootServer.Set(old); whoisReferrals = &whoisReferralCache{} })
 	return root
 }
 
@@ -281,7 +282,8 @@ func TestAWhoisScrapeIsHeldToThePolicyAndTheLimit(t *testing.T) {
 		t.Errorf("err=%v", err)
 	}
 	startedRoot := startWhois(t, nil, "% This query returned 0 objects.\n")
-	whoisRootServer, whoisReferrals = startedRoot.addr, &whoisReferralCache{}
+	whoisRootServer.Set(startedRoot.addr)
+	whoisReferrals = &whoisReferralCache{}
 	if _, err := whoisDoc(t, whoisCollector(t, WhoisConfig{}, nil), "example.nowhere"); err == nil || !strings.Contains(err.Error(), "names no WHOIS server for .nowhere; set request.whois_server") {
 		t.Errorf("err=%v", err)
 	}

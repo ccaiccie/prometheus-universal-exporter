@@ -202,11 +202,10 @@ func TestAGivenUpVerticaConnectionRefusesEveryCall(t *testing.T) {
 // name up itself and connect to what that gives, which nothing has held to
 // the policy.
 func TestAVerticaTargetThatCouldNotBeLookedUpFails(t *testing.T) {
-	restore := fetch.ResolveHost
-	t.Cleanup(func() { fetch.ResolveHost = restore })
-	fetch.ResolveHost = func(context.Context, string) ([]netip.Addr, error) {
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
+	fetch.HostLookup.Set(func(context.Context, string) ([]netip.Addr, error) {
 		return nil, errors.New("lookup timed out")
-	}
+	})
 	f := newSQLFixture(t)
 	c := f.collector(t, "db", fetch.SQLDriverVertica, "SELECT 1 AS one")
 	_, err := fetch.FetchCollector(context.Background(), "db.example.com", c, fetch.RequestOverrides{}, nil)

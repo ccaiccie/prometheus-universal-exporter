@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -761,7 +762,7 @@ type reconnecting interface {
 // connection's own wait again (reconnectNow). They are variables for the
 // tests, which cannot know how long a connection takes on a busy machine.
 var (
-	reconnectWait  = time.Second
+	reconnectWait  = hook.New(time.Second)
 	reconnectAgain = 250 * time.Millisecond
 )
 
@@ -785,7 +786,7 @@ func reconnectNow(ctx context.Context, conn reconnecting) {
 	if conn.GetState() != connectivity.TransientFailure {
 		return
 	}
-	end := time.Now().Add(reconnectWait)
+	end := time.Now().Add(reconnectWait.Get())
 	for {
 		conn.ResetConnectBackoff()
 		next := time.Now().Add(reconnectAgain)

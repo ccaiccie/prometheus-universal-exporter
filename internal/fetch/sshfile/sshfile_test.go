@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
@@ -20,8 +23,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/sshtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 // sshFixture is an SSH server serving a temporary directory, root, and the
@@ -554,9 +555,9 @@ func TestSSHFileReturnsAtTheDeadlineWhenTheHostStalls(t *testing.T) {
 	if _, err := f.fetch(c, fetch.RequestOverrides{}); err != nil {
 		t.Fatal(err)
 	}
-	saved := sshclient.AbandonGrace
-	sshclient.AbandonGrace = 0
-	t.Cleanup(func() { sshclient.AbandonGrace = saved })
+	saved := sshclient.AbandonGrace.Get()
+	sshclient.AbandonGrace.Set(0)
+	t.Cleanup(func() { sshclient.AbandonGrace.Set(saved) })
 	f.server.Freeze()
 	t.Cleanup(f.server.Thaw)
 	started := make(chan struct{}, 1)

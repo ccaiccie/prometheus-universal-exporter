@@ -57,10 +57,10 @@ func TestRunHelperProcess(_ *testing.T) {
 		return
 	}
 	if os.Getenv(helperHoldsDelayEnv) != "" {
-		waitOutShutdownDelay = func(delay time.Duration) {
+		waitOutShutdownDelay.Set(func(delay time.Duration) {
 			time.Sleep(delay)
 			_, _ = io.Copy(io.Discard, os.Stdin)
-		}
+		})
 	}
 	if os.Getenv(helperSaysTicksEnv) != "" {
 		config.SetWatchTicked(func() { _, _ = os.Stderr.WriteString(watchTickedLine + "\n") })

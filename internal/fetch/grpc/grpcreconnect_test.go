@@ -14,6 +14,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"google.golang.org/grpc"
@@ -70,9 +71,9 @@ var (
 // ended the wait, or not at all.
 func connectionsWaitAnHour(t *testing.T) {
 	t.Helper()
-	previous := grpcBackoff
-	t.Cleanup(func() { grpcBackoff = previous })
-	grpcBackoff = anHoursWait
+	previous := grpcBackoff.Get()
+	t.Cleanup(func() { grpcBackoff.Set(previous) })
+	grpcBackoff = hook.New(anHoursWait)
 }
 
 // callsWaitForAConnection gives a call a minute to wait for a connection
@@ -82,9 +83,9 @@ func connectionsWaitAnHour(t *testing.T) {
 // within one. The minute bounds a connection that is never made.
 func callsWaitForAConnection(t *testing.T) {
 	t.Helper()
-	previous := reconnectWait
-	t.Cleanup(func() { reconnectWait = previous })
-	reconnectWait = time.Minute
+	previous := reconnectWait.Get()
+	t.Cleanup(func() { reconnectWait.Set(previous) })
+	reconnectWait = hook.New(time.Minute)
 }
 
 // keptConnectionState is the state of the connection the exporter keeps for
@@ -393,9 +394,9 @@ func TestGRPCEachRetryOfACallWithoutAConnectionDialsAgain(t *testing.T) {
 		if n := len(trace.Requests()); n != 3 {
 			t.Fatalf("%d attempts, want the call and its 2 retries", n)
 		}
-		resets := int(reconnectWait / reconnectAgain)
-		if n, want := int(dials.Load()), 1+2*resets; n != want || took != 2*(10*time.Millisecond+reconnectWait) {
-			t.Fatalf("the target was dialed %d times in %s by a call and its 2 retries, want %d: once, and %d times in each retry's wait of %s", n, took, want, resets, reconnectWait)
+		resets := int(reconnectWait.Get() / reconnectAgain)
+		if n, want := int(dials.Load()), 1+2*resets; n != want || took != 2*(10*time.Millisecond+reconnectWait.Get()) {
+			t.Fatalf("the target was dialed %d times in %s by a call and its 2 retries, want %d: once, and %d times in each retry's wait of %s", n, took, want, resets, reconnectWait.Get())
 		}
 	})
 }

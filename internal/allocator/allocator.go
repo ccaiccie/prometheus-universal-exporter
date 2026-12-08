@@ -765,8 +765,8 @@ func (a *Allocator) rebuild() {
 // bundleOf is the bundle of the configuration and the static targets at
 // share: without static-targets.yaml when share is empty, since a static
 // target file must hold a target. rate is the member's share of the rate
-// of each rate_limits entry with share: cluster, its capacity over the
-// total; 0 for a joining member, whose bundle has none.
+// of each rate_limits entry with share: cluster (rateSharesLocked); 0 for
+// a joining member, whose bundle has none.
 func (a *Allocator) bundleOf(share []int, rate float64) *allocapi.Bundle {
 	in := a.inputs
 	files := make(map[string]string, len(in.configFiles)+1)
@@ -796,14 +796,28 @@ func (a *Allocator) bundleOf(share []int, rate float64) *allocapi.Bundle {
 }
 
 // rateSharesLocked are the members' shares of the cluster's rate limits,
-// in a.effective's order: each one's capacity over the members' total, 0
-// for every one when there is none.
+// in a.effective's order: each one's weight as placed, static and probe,
+// over the weight of every member, so a member's share follows the targets
+// it scrapes. A member counts for a weight of at least 1, so one that holds
+// none still has a share in its bundle, and does not take the whole rate. Before any target is placed, the shares are the members'
+// capacities over the total; 0 for every one when there is none.
 func (a *Allocator) rateSharesLocked() []float64 {
+	rates := make([]float64, len(a.effective))
+	plan := a.currentPlan()
+	if plan.total > 0 {
+		var total int64
+		for _, name := range a.effective {
+			total += max(plan.load[name], milli)
+		}
+		for i, name := range a.effective {
+			rates[i] = float64(max(plan.load[name], milli)) / float64(total)
+		}
+		return rates
+	}
 	var capacity int64
 	for _, c := range a.effectiveCaps {
 		capacity += c
 	}
-	rates := make([]float64, len(a.effective))
 	for i := range rates {
 		if capacity > 0 && i < len(a.effectiveCaps) {
 			rates[i] = float64(a.effectiveCaps[i]) / float64(capacity)

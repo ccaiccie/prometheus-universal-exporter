@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -63,14 +64,14 @@ func newUnreadableWorld(t *testing.T) *unreadableWorld {
 	// A file whose permissions let nobody read it is refused as it is to a
 	// user without privileges, so the tests hold whoever runs them, root
 	// included, who reads it whatever its mode.
-	readFile = func(path string) ([]byte, error) {
+	readFile = hook.New(func(path string) ([]byte, error) {
 		w.reads[path]++
 		if st, err := os.Stat(path); err == nil && (st.Mode().Perm()&0o444 == 0 || w.refused[path]) {
 			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrPermission}
 		}
 		return os.ReadFile(path)
-	}
-	t.Cleanup(func() { readFile = os.ReadFile })
+	})
+	t.Cleanup(func() { readFile.Set(os.ReadFile) })
 	stamp := TakeStamp(w.config, true)
 	cfg, err := LoadStamped(w.config, &stamp)
 	if err != nil {

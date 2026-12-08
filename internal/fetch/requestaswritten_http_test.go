@@ -134,11 +134,10 @@ func TestAnASCIIHostIsCheckedAsItIsWritten(t *testing.T) {
 // octal — is checked as that address before anything is sent, with or without
 // a lookup: it is not a name that happens to resolve nowhere here.
 func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
-	restore := ResolveHost
-	t.Cleanup(func() { ResolveHost = restore })
-	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, errors.New("no such host: " + host)
-	}
+	})
 	loopback, err := CompileTargetPolicy(nil, []string{"127.0.0.0/8"})
 	if err != nil {
 		t.Fatal(err)
@@ -179,16 +178,15 @@ func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
 // the name rules still hold; only a collector whose own lists name addresses
 // or networks fails, since it could not be held to them.
 func TestBehindAProxyANameTheExporterCannotResolveIsTheProxys(t *testing.T) {
-	restore := ResolveHost
-	t.Cleanup(func() { ResolveHost = restore })
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	var lookups atomic.Int64
-	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
 		if host == "metadata.partner.example" {
 			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
 		}
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	}
+	})
 	for name, tc := range map[string]struct {
 		allowed, denied []string
 		host            string
@@ -248,12 +246,13 @@ func TestATargetOnlyTheProxyResolvesIsRequestedThroughIt(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	// Transports read the environment when they are built.
-	previous, restore := transports, ResolveHost
+	previous := transports
 	transports = newTransportCache()
-	t.Cleanup(func() { transports, ResolveHost = previous, restore })
-	ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(func() { transports = previous })
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	}
+	})
 	// A minute for the test's requests together, which bounds one that
 	// hangs and no request of a busy machine.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

@@ -115,17 +115,16 @@ func proxyEnvironment(t *testing.T) *testProxy {
 // those addresses.
 func unresolvable(t *testing.T, addrs map[string]string) {
 	t.Helper()
-	restore := ResolveHost
-	t.Cleanup(func() { ResolveHost = restore })
-	ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(ctx context.Context, host string) ([]netip.Addr, error) {
 		if addr, ok := addrs[host]; ok {
 			return []netip.Addr{netip.MustParseAddr(addr)}, nil
 		}
 		if host == "localhost" || strings.HasPrefix(host, "127.") {
-			return restore(ctx, host)
+			return SystemResolveHost(ctx, host)
 		}
 		return nil, &net.DNSError{Name: host, Err: "no such host", IsNotFound: true}
-	}
+	})
 }
 
 // proxyCredentials writes a username and a password to files and returns

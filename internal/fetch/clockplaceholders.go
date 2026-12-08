@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -88,7 +89,7 @@ func clockFormatNames() []string {
 }
 
 // ClockNow is the clock a placeholder reads, set by tests.
-var ClockNow = time.Now
+var ClockNow = hook.New(time.Now)
 
 // clockSample is the moment a clock placeholder stands for when the
 // configuration is checked (clockPlaceholder.sample). It gives a value of
@@ -106,7 +107,7 @@ type ScrapeClock struct {
 // NewScrapeClock is a trip's clock, read now, with since the last success
 // known, zero for none.
 func NewScrapeClock(since time.Time) ScrapeClock {
-	return ScrapeClock{Now: ClockNow(), Since: since}
+	return ScrapeClock{Now: ClockNow.Get()(), Since: since}
 }
 
 type scrapeClockKey struct{}
@@ -167,7 +168,7 @@ func scrapeClockOf(params map[string]string) ScrapeClock {
 	}
 	clock := ScrapeClock{Now: read(clockNowParam), Since: read(clockSinceParam)}
 	if clock.Now.IsZero() {
-		clock.Now = ClockNow()
+		clock.Now = ClockNow.Get()()
 	}
 	return clock
 }

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -202,7 +203,7 @@ func (c *netTokenCache) Forget(collector string, o *model.XOAuth2Config) {
 }
 
 // OAuthClient makes the token request; tests replace it.
-var OAuthClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var OAuthClient = hook.New(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
 
 // AccessToken is the access token an XOAUTH2 or OAUTHBEARER login
 // sends: what token_file holds, read at every scrape, or what the grant
@@ -260,7 +261,7 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	fetch.TraceRequest(ctx, http.MethodPost, shown, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, "", false)
-	resp, err := OAuthClient.Do(req) // #nosec G704 -- the configuration's token endpoint
+	resp, err := OAuthClient.Get().Do(req) // #nosec G704 -- the configuration's token endpoint
 	if err != nil {
 		err = fmt.Errorf("asking %s for an access token: %w", shown, fetch.NetFailure(ctx, fetch.RedactURLErrors(err)))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())

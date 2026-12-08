@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
 
@@ -33,8 +34,8 @@ func columnIsEmpty(rows [][]string, i int, trim bool) bool {
 func countFilledColumnsLooked(t *testing.T) (cells, calls *int) {
 	t.Helper()
 	cells, calls = new(int), new(int)
-	filledColumnsLooked = func(n int) { *cells += n; *calls++ }
-	t.Cleanup(func() { filledColumnsLooked = nil })
+	filledColumnsLooked = hook.New(func(n int) { *cells += n; *calls++ })
+	t.Cleanup(func() { filledColumnsLooked.Set(nil) })
 	return cells, calls
 }
 

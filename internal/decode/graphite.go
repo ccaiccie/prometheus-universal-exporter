@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -55,7 +56,7 @@ import (
 
 // graphiteNow is the clock max_age and a carbon line without a timestamp
 // are measured against; a test sets it.
-var graphiteNow = time.Now
+var graphiteNow = hook.New(time.Now)
 
 // GraphiteReport is what the graphite decoder left out of its document.
 type GraphiteReport struct {
@@ -103,7 +104,7 @@ func decodeGraphite(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error)
 	if how := settings.Value; how != "" && !slices.Contains(model.GraphiteValues, how) {
 		return nil, fmt.Errorf("unknown response.graphite.value %q; want one of %s", how, strings.Join(model.GraphiteValues, ", "))
 	}
-	now := graphiteNow()
+	now := graphiteNow.Get()()
 	report := &GraphiteReport{}
 	var series []*graphiteSeries
 	var err error

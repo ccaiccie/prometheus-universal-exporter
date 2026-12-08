@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"golang.org/x/net/http/httpguts"
 )
@@ -662,7 +663,7 @@ func runLoginStep(ctx context.Context, client *http.Client, c *model.Collector, 
 			consumerKey: fillLoginValues(o.ConsumerKey, values), consumerSecret: fillLoginValues(o.ConsumerSecret, values),
 			token: fillLoginValues(o.Token, values), tokenSecret: fillLoginValues(o.TokenSecret, values),
 		}
-		req.Header.Set("Authorization", signed.authorization(method, u, form, oauth1Nonce(), loginNow().Unix()))
+		req.Header.Set("Authorization", signed.authorization(method, u, form, oauth1Nonce(), loginNow.Get()().Unix()))
 	}
 	resp, err := client.Do(req) // #nosec G704 -- the configured login URL, checked against the target policy
 	if err != nil {
@@ -1059,9 +1060,9 @@ func readKeepFile(path string) (keepFile, error) {
 
 // keepFileWarning is told of a keep file that could not be written: the
 // login succeeded, and the next restart makes it again.
-var keepFileWarning = func(path string, err error) {
+var keepFileWarning = hook.New(func(path string, err error) {
 	slog.Default().Warn("a login's keep_file could not be written; the login succeeded, and the exporter's next start makes it again", "keep_file", path, "error", err)
-}
+})
 
 // write stores the login key's state in path and replaces the whole file:
 // it writes a separate file beside it, readable only by the exporter's
@@ -1075,7 +1076,7 @@ func (k *keepFileStore) write(path, key string, saved keptLogin) {
 	if err != nil || file.Logins == nil {
 		file = keepFile{Logins: map[string]keptLogin{}}
 	}
-	now := loginNow()
+	now := loginNow.Get()()
 	for digest, other := range file.Logins {
 		if keptExpired(other, now) {
 			delete(file.Logins, digest)
@@ -1090,7 +1091,7 @@ func (k *keepFileStore) write(path, key string, saved keptLogin) {
 		err = writeFileAtomically(path, raw)
 	}
 	if err != nil {
-		keepFileWarning(path, err)
+		keepFileWarning.Get()(path, err)
 	}
 }
 

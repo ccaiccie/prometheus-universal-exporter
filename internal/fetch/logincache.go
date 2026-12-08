@@ -1,0 +1,289 @@
+//go:build !select_request_types || request_type_http || request_type_graphite
+
+package fetch
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+)
+
+// maxLoginEntries bounds the tokens kept, across collectors: a collector
+// whose login.url is relative logs in to each target it is asked about, and
+// a probe chooses the target.
+const maxLoginEntries = 1000
+
+// loginTimeout bounds a login. A login is shared by every request that needs
+// its token while it runs, so it has its own bound instead of the deadline of
+// the request that started it. Otherwise a probe with a short timeout, or a
+// debug probe, would cut it short for every waiting request. Each of those
+// still returns at its own deadline.
+var loginTimeout = hook.New(30 * time.Second)
+
+// loginNow is the clock a token's lifetime is read by; a test sets it.
+var loginNow = hook.New(time.Now)
+
+// loginRefreshMargin is the least of a token's life kept back for its
+// refresh, unless that is more than half of it (loginRefreshAt).
+const loginRefreshMargin = 30 * time.Second
+
+// loginCache holds the tokens logins gave, and how many logins each
+// collector made and how many failed, for its self-metrics.
+type loginCache struct {
+	mu      sync.Mutex
+	entries map[string]*loginEntry
+	made    map[string]uint64
+	failed  map[string]uint64
+	// refreshed counts the logins of each collector that a steps login's
+	// refresh_steps made (loginsteps.go).
+	refreshed map[string]uint64
+}
+
+// loginEntry is one token kept, or being fetched.
+type loginEntry struct {
+	collector   string
+	fingerprint string
+	// value is the header value the token makes, "" while there is none;
+	// expires and refresh are when it expires and when it is fetched
+	// again, zero when its life is not known.
+	value            string
+	expires, refresh time.Time
+	// call is the login in progress, nil when none is.
+	call *loginCall
+	used time.Time
+}
+
+// loginCall is one login, which every request needing its token waits for.
+type loginCall struct {
+	done  chan struct{}
+	value string
+	err   error
+	// counted says the login is counted in the collector's self-metrics:
+	// made for a request that is no debug run's, or waited for by one.
+	counted bool
+}
+
+var logins = &loginCache{entries: map[string]*loginEntry{}, made: map[string]uint64{}, failed: map[string]uint64{}, refreshed: map[string]uint64{}}
+
+// loginRefreshAt is when a token obtained at start that expires at expires
+// is fetched again: when a tenth of its life is left, or 30 seconds,
+// whichever is more, but never before half its life has passed.
+func loginRefreshAt(start, expires time.Time) time.Time {
+	life := expires.Sub(start)
+	margin := min(max(life/10, loginRefreshMargin), life/2)
+	return expires.Add(-margin)
+}
+
+// get returns the token kept under key while it is fresh. Otherwise it makes
+// the login, once for all requests that ask while it runs. The login runs
+// apart from the request that started it, within loginTimeout, so a probe
+// that goes away, or whose deadline is near, leaves it to the others still
+// waiting. Each waits within its own deadline. If a login fails while the
+// kept token has not expired, that token stays in use, and the failure is
+// counted as a failed login.
+func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string, login func(context.Context) (loginToken, error)) (string, error) {
+	c.mu.Lock()
+	now := loginNow.Get()()
+	e := c.entries[key]
+	if e == nil {
+		c.evictLocked()
+		e = &loginEntry{collector: collector, fingerprint: fingerprint}
+		c.entries[key] = e
+	}
+	e.used = now
+	if e.value != "" && (e.refresh.IsZero() || now.Before(e.refresh)) {
+		value := e.value
+		c.mu.Unlock()
+		return value, nil
+	}
+	call := e.call
+	counted := !debugRun(ctx)
+	if call == nil {
+		call = &loginCall{done: make(chan struct{})}
+		e.call = call
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), loginTimeout.Get())
+		// The login may outlive the request that began it, so its clock
+		// is taken here, not read by the goroutine once a test has set
+		// another.
+		clock := loginNow.Get()
+		go func() {
+			defer cancel()
+			start := clock()
+			var token loginToken
+			err := PanicToError(func() (err error) {
+				token, err = login(detached)
+				return err
+			})
+			c.finish(e, call, start, clock(), token, err)
+		}()
+	}
+	// A debug run uses and fills the token kept, which is the collector's,
+	// but its login is not counted (§ 42.17), unless a request that is no
+	// debug run's waits for it too.
+	if counted && !call.counted {
+		call.counted = true
+		c.made[collector]++
+	}
+	c.mu.Unlock()
+	select {
+	case <-call.done:
+		return call.value, call.err
+	case <-ctx.Done():
+		return "", context.Cause(ctx)
+	}
+}
+
+// finish records what a login begun at start gave, ending at end, and
+// hands it to those waiting.
+func (c *loginCache) finish(e *loginEntry, call *loginCall, start, end time.Time, token loginToken, err error) {
+	c.mu.Lock()
+	if err != nil {
+		// A collector a reload removed meanwhile has no counts left to
+		// raise (follow).
+		if _, followed := c.made[e.collector]; followed && call.counted {
+			c.failed[e.collector]++
+		}
+		if e.value != "" && (e.expires.IsZero() || end.Before(e.expires)) {
+			call.value = e.value
+		} else {
+			call.err = err
+		}
+	} else {
+		// A token read from a keep file is no login made.
+		if token.kept && call.counted && c.made[e.collector] > 0 {
+			c.made[e.collector]--
+		}
+		e.value, e.expires, e.refresh = token.value, token.expires, time.Time{}
+		if !token.expires.IsZero() {
+			e.refresh = loginRefreshAt(start, token.expires)
+		}
+		call.value = token.value
+	}
+	e.call = nil
+	c.mu.Unlock()
+	close(call.done)
+}
+
+// invalidate drops the token kept under key when it is used, the one a
+// target refused; a newer one another request fetched meanwhile stays.
+func (c *loginCache) invalidate(key, used string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.entries[key]; e != nil && e.value == used {
+		e.value, e.expires, e.refresh = "", time.Time{}, time.Time{}
+	}
+}
+
+// evictLocked makes room for one more entry when the cache is full, by
+// dropping the one used longest ago that no login is being made for.
+func (c *loginCache) evictLocked() {
+	if len(c.entries) < maxLoginEntries {
+		return
+	}
+	oldest := ""
+	var at time.Time
+	for key, e := range c.entries {
+		if e.call != nil {
+			continue
+		}
+		if oldest == "" || e.used.Before(at) {
+			oldest, at = key, e.used
+		}
+	}
+	if oldest != "" {
+		delete(c.entries, oldest)
+	}
+}
+
+// follow drops the tokens of logins the configuration in force no longer
+// has — a collector removed, or its login, or a static target's, or the tls
+// block one is made with, changed — and the counts of the collectors it no longer has.
+func (c *loginCache) follow(collectors []model.Collector, targets []model.StaticTarget) {
+	wanted := map[string]map[string]bool{}
+	names := map[string]bool{}
+	byName := map[string]*model.Collector{}
+	for i := range collectors {
+		col := &collectors[i]
+		names[col.Name] = true
+		byName[col.Name] = col
+		wanted[col.Name] = map[string]bool{}
+		if col.Request.Login != nil {
+			wanted[col.Name][loginTokenFingerprint(col, col.Request.Login)] = true
+		}
+	}
+	// A static target logs in with its own login or the collector's, and
+	// with its own tls block or the collector's.
+	for i := range targets {
+		col := byName[targets[i].Collector]
+		if col == nil {
+			continue
+		}
+		overrides := RequestOverrides{Login: targets[i].Request.Login, TLS: targets[i].Request.TLS}
+		if l := loginOf(col, overrides); l != nil {
+			wanted[col.Name][loginTokenFingerprint(withTargetTLS(col, overrides), l)] = true
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	kept := map[string]bool{}
+	for key, e := range c.entries {
+		if !wanted[e.collector][e.fingerprint] {
+			delete(c.entries, key)
+			continue
+		}
+		kept[key] = true
+	}
+	// A steps login keeps its values as long as its token is kept.
+	stepsStates.keepOnly(kept)
+	for _, counts := range []map[string]uint64{c.made, c.failed, c.refreshed} {
+		for name := range counts {
+			if !names[name] {
+				delete(counts, name)
+			}
+		}
+	}
+}
+
+// reset forgets every token and count, for the exporter's shutdown: the
+// counts are of the exporter's life, as every other self-metric's.
+func (c *loginCache) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = map[string]*loginEntry{}
+	c.made, c.failed, c.refreshed = map[string]uint64{}, map[string]uint64{}, map[string]uint64{}
+	stepsStates.reset()
+	oauth2Rotated.Lock()
+	clear(oauth2Rotated.byLogin)
+	oauth2Rotated.Unlock()
+}
+
+// refreshes reports how many logins of a collector refresh_steps made.
+func (c *loginCache) refreshes(collector string) uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.refreshed[collector]
+}
+
+// noteRefresh counts a login refresh_steps made for collector, when it is
+// counted as the login is (get): not a debug run's alone.
+func (c *loginCache) noteRefresh(ctx context.Context, collector string) {
+	if debugRun(ctx) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// A collector a reload removed meanwhile has no counts left to raise.
+	if _, followed := c.made[collector]; followed {
+		c.refreshed[collector]++
+	}
+}
+
+// counts reports how many logins a collector made and how many failed.
+func (c *loginCache) counts(collector string) (made, failed uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.made[collector], c.failed[collector]
+}

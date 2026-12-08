@@ -304,9 +304,9 @@ func TestAnSMTPScrapeTradesARefreshTokenForItsAccessToken(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"access_token":"ya29.token","expires_in":3599,"token_type":"Bearer"}`)
 	}))
 	defer endpoint.Close()
-	saved := mailauth.OAuthClient
-	mailauth.OAuthClient = endpoint.Client()
-	t.Cleanup(func() { mailauth.OAuthClient = saved })
+	saved := mailauth.OAuthClient.Get()
+	mailauth.OAuthClient.Set(endpoint.Client())
+	t.Cleanup(func() { mailauth.OAuthClient.Set(saved) })
 	grant := &model.XOAuth2Config{TokenURL: endpoint.URL + "/token", ClientID: "client", ClientSecretFile: testutil.WriteFile(t, "secret", "secret\n"), RefreshTokenFile: testutil.WriteFile(t, "refresh", "1//refresh\n"), Scopes: []string{"https://mail.google.com/"}}
 	c := smtpCollector(t, s, SMTPConfig{}, testutil.WithLogin("", grant, testutil.WithAccount("me@example.com", "")))
 	t.Cleanup(func() { mailauth.Tokens.Forget(c.Name, grant) })

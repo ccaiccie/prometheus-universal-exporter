@@ -95,6 +95,24 @@ the collector exists
   `python3` that passes the load-time check and fails every worker's start,
   which is counted like any other.
 
+**Package variables a test sets** are shared too. A clock, a file system
+call or a time to wait that a test sets in place of the real one is read by
+work that can outlive the test: a login that goes on after its request, a
+dial net/http makes in the background, a client's or a discovery's loop.
+Another test that sets the variable meanwhile races with that read.
+
+- Such a variable is a `hook.Var` (`internal/hook`): `hook.New(time.Now)`,
+  read with `Get` and set with `Set`, atomically, whose return puts the
+  value before back, for `t.Cleanup(x.Set(...))`. `fetch.SetResolveHost`,
+  `fetch.SetProxyOverride` and the proxy's TLS roots do the same for theirs.
+- Better still is a value the work is handed: a goroutine that outlives its
+  caller takes what it needs from the caller when it starts, as a login
+  takes its clock, so a test's later setting cannot reach it.
+- A plain package variable a test sets is left for a cache a test replaces
+  with an empty one (`transports`, `rateLimits`, `grpcConns`), whose
+  replacement is the state the test starts from, and a version the build
+  sets with `-ldflags`.
+
 **Allocations** are shared in the same way. `testing.AllocsPerRun` and
 `runtime.MemStats` count the allocations of every goroutine, not only those
 of the function that a test measures. A test server still closing its

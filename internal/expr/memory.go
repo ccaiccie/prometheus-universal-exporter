@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/itchyny/gojq"
 )
@@ -56,11 +57,11 @@ func WatchMemory(ctx context.Context, limit model.ByteSize) (context.Context, fu
 	measure, _ := ctx.Value(memoryMeasureKey{}).(*MemoryMeasure)
 	var before uint64
 	if measure != nil {
-		before = heapHeld().live
+		before = heapHeld.Get()().live
 	}
 	if limit <= 0 {
 		return ctx, func() *MemoryExceeded {
-			measure.grew(heapHeld, before)
+			measure.grew(heapHeld.Get(), before)
 			return nil
 		}
 	}
@@ -72,12 +73,12 @@ func WatchMemory(ctx context.Context, limit model.ByteSize) (context.Context, fu
 	// The watch may still be looking when the program has ended, so it is
 	// handed the heap's readers now rather than read them as a test sets
 	// others.
-	heap := heapReaders{objects: heapObjects, held: heapHeld}
+	heap := heapReaders{objects: heapObjects.Get(), held: heapHeld.Get()}
 	timer := time.AfterFunc(memoryLook, func() { watchMemory(ended, limit, cancel, measure, before, heap) })
 	return ctx, sync.OnceValue(func() *MemoryExceeded {
 		timer.Stop()
 		close(ended)
-		measure.grew(heapHeld, before)
+		measure.grew(heapHeld.Get(), before)
 		var exceeded *MemoryExceeded
 		errors.As(context.Cause(ctx), &exceeded)
 		cancel(nil)
@@ -229,8 +230,8 @@ func watchMemory(ended <-chan struct{}, bound model.ByteSize, cancel context.Can
 // included, and heapHeld runs a collection and says what it found. They
 // are variables so that a test can say what a watch reads.
 var (
-	heapObjects = func() uint64 { return readHeap("/memory/classes/heap/objects:bytes") }
-	heapHeld    = collectHeap
+	heapObjects = hook.New(func() uint64 { return readHeap("/memory/classes/heap/objects:bytes") })
+	heapHeld    = hook.New(collectHeap)
 )
 
 // heapReaders are heapObjects and heapHeld as a watch took them.

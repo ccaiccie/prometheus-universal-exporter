@@ -158,9 +158,7 @@ func TestTheTLSConnectionIsTheTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	roots.AppendCertsFromPEM(proxyPEM)
-	previous := proxyTLSRoots
-	proxyTLSRoots = roots
-	t.Cleanup(func() { proxyTLSRoots = previous })
+	t.Cleanup(proxyTLSRoots.Set(roots))
 	proxied := proxiedCollector(t, "api", strings.Replace(proxy.URL, "127.0.0.1", "localhost", 1))
 	response, err := FetchCollector(context.Background(), "http://metrics.example:8080/status", proxied, RequestOverrides{}, nil)
 	if err != nil || !strings.Contains(string(response.Body), "url=http://metrics.example:8080/status") {

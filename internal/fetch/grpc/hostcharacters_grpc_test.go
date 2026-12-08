@@ -22,12 +22,12 @@ import (
 // no address rule and a proxy in between, such a host was left to the proxy
 // to resolve.
 func TestGRPCAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
-	restoreProxy, restoreResolve := fetch.ProxyOverride, fetch.ResolveHost
-	t.Cleanup(func() { fetch.ProxyOverride, fetch.ResolveHost = restoreProxy, restoreResolve })
-	fetch.ProxyOverride = func(*url.URL) bool { return true }
-	fetch.ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(fetch.ProxyOverride.Set(nil))
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
+	fetch.ProxyOverride.Set(func(*url.URL) bool { return true })
+	fetch.HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	}
+	})
 	none := grpcCollector()
 	names := grpcCollector()
 	names.Request.AllowedTargets = []string{"*.example"}
@@ -68,11 +68,11 @@ func TestGRPCAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 // its xn-- form is judged as it is written, and refused by a list that
 // names it.
 func TestGRPCAHostOutsideASCIIIsRefused(t *testing.T) {
-	restoreProxy, restoreResolve := fetch.ProxyOverride, fetch.ResolveHost
-	t.Cleanup(func() { fetch.ProxyOverride, fetch.ResolveHost = restoreProxy, restoreResolve })
-	fetch.ResolveHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(fetch.ProxyOverride.Set(nil))
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
+	fetch.HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	}
+	})
 	none := grpcCollector()
 	names := grpcCollector()
 	names.Request.AllowedTargets = []string{"origin.test", "*.example", "127.0.0.1"}
@@ -80,7 +80,7 @@ func TestGRPCAHostOutsideASCIIIsRefused(t *testing.T) {
 	denied.Request.DeniedTargets = []string{"xn--rigin-qr33a.test", "xn--bcher-kva.example"}
 	connections := grpcConns.size()
 	for _, proxied := range []bool{true, false} {
-		fetch.ProxyOverride = func(*url.URL) bool { return proxied }
+		fetch.ProxyOverride.Set(func(*url.URL) bool { return proxied })
 		for name, c := range map[string]*model.Collector{"no lists": validGRPC(t, none), "the mapped names allowed": validGRPC(t, names), "the unmapped names denied": validGRPC(t, denied)} {
 			for _, target := range []string{
 				"ｏrigin.test:443",
@@ -105,7 +105,7 @@ func TestGRPCAHostOutsideASCIIIsRefused(t *testing.T) {
 	if got := grpcConns.size(); got != connections {
 		t.Errorf("%d connections were set up for the refused targets", got-connections)
 	}
-	fetch.ProxyOverride = func(*url.URL) bool { return true }
+	fetch.ProxyOverride.Set(func(*url.URL) bool { return true })
 	_, err := fetch.FetchCollector(context.Background(), "grpcs://XN--bcher-kva.example:443", validGRPC(t, denied), fetch.RequestOverrides{}, nil)
 	if want := `target xn--bcher-kva.example refused: it matches "xn--bcher-kva.example" in request.denied_targets`; err == nil || err.Error() != want {
 		t.Errorf("the xn-- form of a denied name: err=%v, want %q", err, want)

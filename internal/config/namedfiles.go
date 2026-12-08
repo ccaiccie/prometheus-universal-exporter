@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -71,7 +72,7 @@ func namedFiles(configs ...*model.Config) []string {
 }
 
 // readFiles is fetch.ReadFiles; a test counts its calls.
-var readFiles = fetch.ReadFiles
+var readFiles = hook.New(fetch.ReadFiles)
 
 // importedFiles are the paths that reading the descriptor files of the
 // configurations' collectors looked at, other than those in named. These are
@@ -96,7 +97,7 @@ func importedFiles(named []string, configs ...*model.Config) (files []string, st
 				continue
 			}
 			for i := range c.Collectors {
-				paths, read := readFiles(&c.Collectors[i])
+				paths, read := readFiles.Get()(&c.Collectors[i])
 				reads = append(reads, read)
 				for _, path := range paths {
 					if !slices.Contains(named, path) && !slices.Contains(files, path) {

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -116,7 +117,7 @@ const (
 )
 
 // icmpLookup looks a name's addresses up. Tests answer of their own.
-var icmpLookup = net.DefaultResolver.LookupNetIP
+var icmpLookup = hook.New(net.DefaultResolver.LookupNetIP)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
@@ -391,7 +392,7 @@ func icmpAddresses(ctx context.Context, host, family string) ([]netip.Addr, erro
 	if a, err := netip.ParseAddr(host); err == nil {
 		addrs = append(addrs, a.Unmap())
 	} else {
-		found, err := icmpLookup(ctx, "ip", host)
+		found, err := icmpLookup.Get()(ctx, "ip", host)
 		if err != nil {
 			return nil, fmt.Errorf("looking up %s: %w", host, err)
 		}
@@ -506,8 +507,7 @@ func icmpPing(ctx context.Context, conn net.Conn, address netip.Addr, r ICMPConf
 	}
 	replies := make(chan result, r.Count*2)
 	readErr := make(chan error, 1)
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.EndOnDone(ctx, conn.SetReadDeadline)()
 	var panicked fetch.GoroutinePanics
 	go func() {
 		// A panic of the reader ends the scrape as a read error does, and

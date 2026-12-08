@@ -369,7 +369,7 @@ func abandonRead(c *sshclient.ConnCache, entry *sshclient.Conn, src *sftpSource,
 	src.abandon()
 	// The grace is started here, by the scrape, not by the goroutine that
 	// outlives it, which would read AbandonGrace while a test sets it.
-	grace := time.NewTimer(sshclient.AbandonGrace)
+	grace := time.NewTimer(sshclient.AbandonGrace.Get())
 	go func() {
 		defer grace.Stop()
 		select {

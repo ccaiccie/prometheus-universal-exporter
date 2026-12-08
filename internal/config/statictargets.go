@@ -11,9 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"gopkg.in/yaml.v3"
 )
 
 var targetNameRE = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
@@ -48,7 +49,7 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 	if err = refuseAllocatorKeys(b); err != nil {
 		return nil, err
 	}
-	if err = refuseNotScalarKeys(b); err != nil {
+	if err = refuseNotScalarKeys.Get()(b); err != nil {
 		return nil, err
 	}
 	// The file is decoded as written, discovered_targets apart, so that a

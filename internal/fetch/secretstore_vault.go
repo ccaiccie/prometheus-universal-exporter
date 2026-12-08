@@ -278,7 +278,7 @@ func (b *vaultBackend) login(ctx context.Context) (token string, kept bool, err 
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.token != "" && (b.expires.IsZero() || secretNow().Before(b.expires)) {
+	if b.token != "" && (b.expires.IsZero() || secretNow.Get()().Before(b.expires)) {
 		return b.token, true, nil
 	}
 	var login map[string]string
@@ -330,7 +330,7 @@ func (b *vaultBackend) login(ctx context.Context) (token string, kept bool, err 
 	}
 	b.token, b.expires = answer.Auth.ClientToken, time.Time{}
 	if answer.Auth.LeaseDuration > 0 {
-		b.expires = secretNow().Add(time.Duration(answer.Auth.LeaseDuration) * time.Second * 9 / 10)
+		b.expires = secretNow.Get()().Add(time.Duration(answer.Auth.LeaseDuration) * time.Second * 9 / 10)
 	}
 	return b.token, false, nil
 }

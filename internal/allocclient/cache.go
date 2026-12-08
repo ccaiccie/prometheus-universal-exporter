@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // The cache directory holds the bundle in force the way Kubernetes holds a
@@ -383,7 +384,7 @@ func writeTree(dir string, files map[string]string) error {
 		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
 	})
 	for _, d := range order {
-		if err := syncDir(d); err != nil {
+		if err := syncDir.Get()(d); err != nil {
 			return err
 		}
 	}
@@ -392,13 +393,13 @@ func writeTree(dir string, files map[string]string) error {
 
 // syncDir has the entries of the directory at path on disk; a test
 // replaces it to see which directories are synced, and when.
-var syncDir = func(path string) error {
+var syncDir = hook.New(func(path string) error {
 	f, err := os.Open(path) // #nosec G304 -- a directory under the cache directory
 	if err != nil {
 		return err
 	}
 	return errors.Join(f.Sync(), f.Close())
-}
+})
 
 // writeFile writes content into a new file at path, and has it on disk
 // before it returns, so syncing its directory then makes the whole file
@@ -489,7 +490,7 @@ func (c *Client) relink(generation string, names []string) error {
 			}
 		}
 	}
-	if err := syncDir(c.o.CacheDir); err != nil {
+	if err := syncDir.Get()(c.o.CacheDir); err != nil {
 		return err
 	}
 	if generation == "" {
@@ -508,7 +509,7 @@ func (c *Client) relink(generation string, names []string) error {
 			c.step("unlinked " + name)
 		}
 	}
-	return syncDir(c.o.CacheDir)
+	return syncDir.Get()(c.o.CacheDir)
 }
 
 // swap puts the generation written into its directory in force in the cache

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -373,8 +374,22 @@ func LiteralAddr(host string) (netip.Addr, bool) {
 	return netip.AddrFrom4([4]byte{byte(value >> 24), byte(value >> 16), byte(value >> 8), byte(value)}), true
 }
 
+// HostResolver gives a host's addresses.
+type HostResolver func(ctx context.Context, host string) ([]netip.Addr, error)
+
+// HostLookup is ResolveHost's resolver, the system's (SystemResolveHost)
+// unless a test sets another. It is a hook.Var because a check runs in work
+// that outlives a test, such as net/http's background dials.
+var HostLookup = hook.New[HostResolver](SystemResolveHost)
+
 // ResolveHost is host's addresses: the address itself for an IP literal.
-var ResolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+func ResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
+	return HostLookup.Get()(ctx, host)
+}
+
+// SystemResolveHost is ResolveHost with the system's resolver, whatever a
+// test set.
+func SystemResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 		return []netip.Addr{addr}, nil
 	}
@@ -592,8 +607,8 @@ func checkRedirect(ctx context.Context, u *url.URL) error {
 // ViaProxy says whether proxy, a transport's proxy function, sends a
 // request to u through a proxy.
 func ViaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
-	if ProxyOverride != nil {
-		return ProxyOverride(u)
+	if override := ProxyOverride.Get(); override != nil {
+		return override(u)
 	}
 	if proxy == nil {
 		return false
@@ -603,8 +618,8 @@ func ViaProxy(proxy func(*http.Request) (*url.URL, error), u *url.URL) bool {
 }
 
 // ProxyOverride is set by tests to decide what goes through a proxy
-// instead.
-var ProxyOverride func(*url.URL) bool
+// instead; nil leaves it to the transport's proxy function.
+var ProxyOverride = hook.New[func(*url.URL) bool](nil)
 
 // CheckConnection applies a request's policy to the address that a
 // connection to dialed, host:port, was made to. A dial to a host the request

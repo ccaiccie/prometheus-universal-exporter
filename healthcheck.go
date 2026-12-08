@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // --healthcheck asks a running exporter whether it is ready, or alive, and
@@ -27,7 +29,7 @@ import (
 // an exporter that takes longer is not healthy. A container runtime or the
 // kubelet bounds the command too, and kills it at its own timeout. It is a
 // variable only for the tests, which wait a fraction of it.
-var healthcheckTimeout = 5 * time.Second
+var healthcheckTimeout = hook.New(5 * time.Second)
 
 // healthcheckBodyLimit is how much of a failed check's answer is read for
 // its reasons: /ready's are a few short lines.
@@ -106,7 +108,7 @@ func runHealthcheck(listenAddress, endpoint string, stderr io.Writer) int {
 		// Neither endpoint redirects; an answer that does is not theirs.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), healthcheckTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), healthcheckTimeout.Get())
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -116,7 +118,7 @@ func runHealthcheck(listenAddress, endpoint string, stderr io.Writer) int {
 	if err != nil {
 		var timeout interface{ Timeout() bool }
 		if errors.As(err, &timeout) && timeout.Timeout() {
-			return fail("error", fmt.Sprintf("no answer within %s", healthcheckTimeout))
+			return fail("error", fmt.Sprintf("no answer within %s", healthcheckTimeout.Get()))
 		}
 		return fail("error", err.Error())
 	}

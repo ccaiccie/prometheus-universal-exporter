@@ -28,24 +28,26 @@ func freshState(t *testing.T) {
 		listings.kept, listings.locks = map[listingKey]*listing{}, map[listingKey]*sync.Mutex{}
 		listings.mu.Unlock()
 		keepAccounts(func(string) bool { return false })
-		fetch.ForgetSharedGCPTokens(func(string) bool { return false })
+		fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(string) bool { return false })
 		status.mu.Lock()
 		status.targets = map[targetKey]*targetStatus{}
 		status.mu.Unlock()
 	}
 	reset()
-	scrapeNow, listingsNow = func() time.Time { return now }, func() time.Time { return now }
+	scrapeNow.Set(func() time.Time { return now })
+	listingsNow.Set(func() time.Time { return now })
 	t.Cleanup(func() {
 		reset()
-		scrapeNow, listingsNow = time.Now, time.Now
+		scrapeNow.Set(time.Now)
+		listingsNow.Set(time.Now)
 	})
 }
 
 // gcpCollector is a validated collector reading api, edited by edit first.
 func gcpCollector(t *testing.T, api *gcpmonitoringtest.API, edit func(*model.Collector, *GCPMonitoringConfig)) *model.Collector {
 	t.Helper()
-	// With retry: {statuses: []}, so a refused call is not sent again.
-	c := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring, Retry: model.RetryConfig{Statuses: []string{}}}}
+	// With retry: {}, so a refused call is not sent again.
+	c := &model.Collector{Name: "gcp", Request: model.RequestConfig{Type: fetch.RequestTypeGCPMonitoring, Retry: model.RetryConfig{Set: true}}}
 	own := GCPMonitoringConfig{APIURL: api.URL, Metrics: []Metric{{Prefix: "compute.googleapis.com/"}}}
 	if edit != nil {
 		edit(c, &own)

@@ -16,6 +16,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -520,15 +521,15 @@ func filledColumns(rows [][]string, n int, trim bool) []bool {
 			filled[i] = v != ""
 		}
 	}
-	if filledColumnsLooked != nil {
-		filledColumnsLooked(looked)
+	if filledColumnsLooked.Get() != nil {
+		filledColumnsLooked.Get()(looked)
 	}
 	return filled
 }
 
 // filledColumnsLooked, when a test sets it, is told how many cells each call
 // of filledColumns looked at.
-var filledColumnsLooked func(cells int)
+var filledColumnsLooked = hook.New[func(cells int)](nil)
 
 func decodePrometheus(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	options := promOptions{openMetrics: isOpenMetrics(r)}

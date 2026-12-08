@@ -80,7 +80,7 @@ func signWithSigV4(ctx context.Context, s *SigV4Config, req *http.Request, body 
 	req.Header.Del("Authorization")
 	req.Header.Del("X-Amz-Date")
 	req.Header.Del("X-Amz-Security-Token")
-	if err := v4.NewSigner().SignHTTP(ctx, credentials, req, hex.EncodeToString(hash[:]), s.Service, region, SigV4Now()); err != nil {
+	if err := v4.NewSigner().SignHTTP(ctx, credentials, req, hex.EncodeToString(hash[:]), s.Service, region, SigV4Now.Get()()); err != nil {
 		return fmt.Errorf("signing the request: %w", err)
 	}
 	return nil

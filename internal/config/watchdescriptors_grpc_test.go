@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"google.golang.org/protobuf/proto"
@@ -403,16 +404,16 @@ func TestADescriptorFileEditedDuringTheReloadIsReadAtTheNextTick(t *testing.T) {
 			writeService(t, dir)
 			p, logs, looks := importingPair(t, dir, dir)
 			p.write(t, p.configPath, importingDocument("v2", plainMessage, dir, dir))
-			counting := readFiles
+			counting := readFiles.Get()
 			calls := 0
-			readFiles = func(c *model.Collector) ([]string, string) {
+			readFiles.Set(func(c *model.Collector) ([]string, string) {
 				if calls++; calls == test.look {
 					writeProto(t, dir, test.file, map[string]string{importedBase: baseWithRegion, importingService: serviceSource + "// a comment\n"}[test.file])
 				}
 				return counting(c)
-			}
+			})
 			p.manager.reloadChanged()
-			readFiles = counting
+			readFiles.Set(counting)
 			if line := theLine(t, logs); line["msg"] != "configuration reloaded" || versionInForce(p) != "v2" || calls != 2 {
 				t.Fatalf("the reload of the configuration: logged %v after %d looks, want the two that stamp the files", line, calls)
 			}
@@ -850,15 +851,15 @@ func TestAnImportMendedBetweenTheValidationAndTheRefusalIsTriedAgain(t *testing.
 	// before it is validated; the validation compiles the files and
 	// refuses; the third look is the refusal's first, at the collectors in
 	// force.
-	inner := readFiles
+	inner := readFiles.Get()
 	looks := 0
-	readFiles = func(c *model.Collector) ([]string, string) {
+	readFiles = hook.New(func(c *model.Collector) ([]string, string) {
 		if looks++; looks == 3 {
 			writeProto(t, dir, importedBase, baseSource)
 		}
 		return inner(c)
-	}
-	t.Cleanup(func() { readFiles = inner })
+	})
+	t.Cleanup(func() { readFiles.Set(inner) })
 	p.manager.reloadChanged()
 	line := theLine(t, logs)
 	if line["msg"] != "configuration reload rejected" || !strings.Contains(line["error"].(string), "base.proto:3:") || looks != 3 {
@@ -890,15 +891,15 @@ func TestAnImportMendedWhileTheTargetFileIsReloadedIsNotLost(t *testing.T) {
 	writeService(t, dir)
 	p, logs, _ := importingPair(t, dir, dir)
 	p.write(t, p.targetsAt, importingTargets(regionMessage))
-	inner := readFiles
+	inner := readFiles.Get()
 	looks := 0
-	readFiles = func(c *model.Collector) ([]string, string) {
+	readFiles.Set(func(c *model.Collector) ([]string, string) {
 		if looks++; looks == 1 {
 			writeProto(t, dir, importedBase, baseWithRegion)
 		}
 		return inner(c)
-	}
-	t.Cleanup(func() { readFiles = inner })
+	})
+	t.Cleanup(func() { readFiles.Set(inner) })
 	for range 2 {
 		p.manager.reloadChanged()
 	}
@@ -945,10 +946,10 @@ func lookCounts(t *testing.T, watch bool) (startup, accepted, quiet, refused int
 	dir := t.TempDir()
 	writeService(t, dir)
 	p := &pair{configPath: testutil.WriteIn(t, t.TempDir(), "config.yaml", importingDocument("v1", plainMessage, dir, dir))}
-	inner := readFiles
+	inner := readFiles.Get()
 	looks := 0
-	readFiles = func(c *model.Collector) ([]string, string) { looks++; return inner(c) }
-	t.Cleanup(func() { readFiles = inner })
+	readFiles.Set(func(c *model.Collector) ([]string, string) { looks++; return inner(c) })
+	t.Cleanup(func() { readFiles.Set(inner) })
 	since := func() int {
 		n := looks
 		looks = 0

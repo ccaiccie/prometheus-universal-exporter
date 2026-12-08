@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -207,7 +208,7 @@ const sshConnectTimeout = 30 * time.Second
 
 // AbandonGrace is how long a read whose scrape's deadline came is given to
 // return before its connection is dropped. It is a variable for the tests.
-var AbandonGrace = 2 * time.Second
+var AbandonGrace = hook.New(2 * time.Second)
 
 // ConnEvent is set by tests to be told what happens to connections, each
 // event with the connection's address: "made", "keepalive" (a keepalive
@@ -840,9 +841,7 @@ func dialSSHTimed(ctx context.Context, key ConnKey, stage *atomic.Int32, attach 
 	}
 	// The handshake and the start of the session take no context: the
 	// socket's deadline bounds them, and is brought forward when ctx ends.
-	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	stop := fetch.BindDeadline(ctx, conn)
 	defer stop()
 	stage.Store(StageHandshake)
 	var clientConn ssh.Conn

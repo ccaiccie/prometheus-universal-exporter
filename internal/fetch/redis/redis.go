@@ -766,9 +766,7 @@ func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.
 		}
 		return nil, nil, err
 	}
-	deadline, _ := ctx.Deadline()
-	_ = conn.SetDeadline(deadline)
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	stop := fetch.BindDeadline(ctx, conn)
 	if secure {
 		own := cfg.Clone()
 		if own.ServerName == "" {

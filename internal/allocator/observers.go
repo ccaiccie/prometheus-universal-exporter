@@ -13,11 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"gopkg.in/yaml.v3"
 )
 
 // The discovery rules of the allocator's input files, in a build that has
@@ -123,7 +124,7 @@ func observe(ctx context.Context, d *DiscoveryConfig, limit int, logger *slog.Lo
 		endpoints, err = discovery.Rules.ListKubernetes(ctx, discovery.KubernetesQuery{
 			Observer: d.Name, Role: d.role, Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces,
 			LabelSelector: k.LabelSelector, IncludeNotReady: k.IncludeNotReady, AddressType: addressType,
-			Timeout: d.timeout(), Limit: limit, ServiceAccountDir: serviceAccountDir,
+			Timeout: d.timeout(), Limit: limit, ServiceAccountDir: serviceAccountDir.Get(),
 			PageSize: kubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
 			Smaller: func(path string, size int) {
 				logger.Debug("a page of a kubernetes observer's listing was larger than a discovery answer may be; the listing asked for smaller pages", "observer", d.Name, "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", size)

@@ -1132,7 +1132,7 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 			newest[key] = kafkaOffset{err: err.Error()}
 		}
 	}
-	read := kafkaNow()
+	read := kafkaNow.Get()()
 	latest := map[kafkaPartitionKey]int64{}
 	for i := range doc.Topics {
 		t := &doc.Topics[i]

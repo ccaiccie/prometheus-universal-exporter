@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -158,7 +159,7 @@ const (
 )
 
 // listingsNow is the clock of the listings; a test sets it.
-var listingsNow = time.Now
+var listingsNow = hook.New(time.Now)
 
 // listPrefix is the types under prefix that name lists, from the kept
 // listing while it lasts.
@@ -185,7 +186,7 @@ func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, e
 	listings.mu.Lock()
 	kept := listings.kept[key]
 	listings.mu.Unlock()
-	now := listingsNow()
+	now := listingsNow.Get()()
 	if kept != nil && now.Before(kept.expires) {
 		return kept, nil
 	}

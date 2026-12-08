@@ -54,7 +54,7 @@ func KafkaMSKToken(ctx context.Context, region, userAgent string) (string, error
 		return "", fmt.Errorf("the AWS_MSK_IAM login's region %q: %w", cfg.Region, err)
 	}
 	empty := sha256.Sum256(nil)
-	signed, _, err := v4.NewSigner().PresignHTTP(ctx, credentials, req, hex.EncodeToString(empty[:]), "kafka-cluster", cfg.Region, SigV4Now().UTC())
+	signed, _, err := v4.NewSigner().PresignHTTP(ctx, credentials, req, hex.EncodeToString(empty[:]), "kafka-cluster", cfg.Region, SigV4Now.Get()().UTC())
 	if err != nil {
 		return "", fmt.Errorf("signing the AWS_MSK_IAM login's token: %w", err)
 	}

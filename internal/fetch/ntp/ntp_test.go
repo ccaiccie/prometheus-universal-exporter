@@ -15,6 +15,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
@@ -257,8 +258,8 @@ func TestNTPTimestampsAreReadAcrossTheEndOfAnEra(t *testing.T) {
 	if got := ntpTime(ntpTimestamp(exporter.Add(-time.Hour)), end.Add(time.Hour)); !got.Equal(exporter.Add(-time.Hour)) {
 		t.Errorf("an hour before the end of era 0 read from era 1 as %s", got)
 	}
-	defer func(saved func() time.Time) { ntpNow = saved }(ntpNow)
-	ntpNow = func() time.Time { return exporter }
+	defer func(saved func() time.Time) { ntpNow.Set(saved) }(ntpNow.Get())
+	ntpNow = hook.New(func() time.Time { return exporter })
 	// The stub answers from a clock of its own, which reads 10 seconds
 	// ahead of the exporter's as the request comes; it reads nothing the
 	// test restores afterwards.

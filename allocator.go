@@ -20,6 +20,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -141,7 +142,7 @@ func bracketedAdvertise(advertise string) string {
 }
 
 // interfaceAddrs lists the host's addresses; a variable for the tests.
-var interfaceAddrs = net.InterfaceAddrs
+var interfaceAddrs = hook.New(net.InterfaceAddrs)
 
 // defaultAdvertise is --allocator.advertise left out: the listen address's
 // host when it is one address that is not a loopback one, or else the
@@ -154,7 +155,7 @@ func defaultAdvertise(listenAddress string) (string, error) {
 	if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
 		return net.JoinHostPort(host, port), nil
 	}
-	addrs, err := interfaceAddrs()
+	addrs, err := interfaceAddrs.Get()()
 	if err != nil {
 		return "", fmt.Errorf("listing the host's addresses for --allocator.advertise: %w", err)
 	}

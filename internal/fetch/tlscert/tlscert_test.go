@@ -23,6 +23,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -231,9 +232,9 @@ func TestATLSCertCollectorAnswersTheChainAsADocument(t *testing.T) {
 	pki := newTestPKI(t)
 	leaf := makeCert(t, certSpec{cn: "www.example.test", dns: []string{"www.example.test", "example.test"}, ips: []string{"127.0.0.1"}, notBefore: pki.now.Add(-time.Hour), notAfter: pki.now.Add(10 * 24 * time.Hour), serial: 0xbeef}, pki.intermediate)
 	addr, _ := tlsServer(t, []*testCert{leaf, pki.intermediate}, nil, true)
-	saved := tlsCertNow
-	tlsCertNow = func() time.Time { return pki.now }
-	t.Cleanup(func() { tlsCertNow = saved })
+	saved := tlsCertNow.Get()
+	tlsCertNow = hook.New(func() time.Time { return pki.now })
+	t.Cleanup(func() { tlsCertNow.Set(saved) })
 
 	doc, err := handshakeDoc(t, tlsCertCollector(t, model.TLSConfig{CAFile: pki.rootFile, ServerName: "www.example.test"}), addr)
 	if err != nil {
@@ -327,10 +328,10 @@ func TestATLSCertChainThatDoesNotVerifyIsReportedNotRefused(t *testing.T) {
 			}
 		}
 		addr, _ := tlsServer(t, chain, nil, true)
-		saved := tlsCertNow
-		tlsCertNow = func() time.Time { return pki.now }
+		saved := tlsCertNow.Get()
+		tlsCertNow.Set(func() time.Time { return pki.now })
 		doc, err := handshakeDoc(t, tlsCertCollector(t, tc.settings), addr)
-		tlsCertNow = saved
+		tlsCertNow.Set(saved)
 		if err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
@@ -533,9 +534,9 @@ func TestATLSCertChainsEarliestExpiryIsOfTheVerifiedChain(t *testing.T) {
 	intermediate := makeCert(t, certSpec{cn: "Test Intermediate", notBefore: now.Add(-day), notAfter: now.Add(365 * day), ca: true, serial: 4}, root)
 	leaf := makeCert(t, certSpec{cn: "www", dns: []string{"www.example.test"}, notBefore: now.Add(-day), notAfter: now.Add(90 * day), serial: 5}, intermediate)
 	addr, _ := tlsServer(t, []*testCert{leaf, intermediate, crossSign}, nil, true)
-	saved := tlsCertNow
-	tlsCertNow = func() time.Time { return now }
-	t.Cleanup(func() { tlsCertNow = saved })
+	saved := tlsCertNow.Get()
+	tlsCertNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { tlsCertNow.Set(saved) })
 
 	for _, tc := range []struct {
 		name     string
@@ -573,9 +574,9 @@ func TestATLSCertChainVerifiedByTwoChainsEndsWithTheLaterOne(t *testing.T) {
 	bySecond := makeCert(t, certSpec{cn: "Test Intermediate", notBefore: now.Add(-day), notAfter: now.Add(60 * day), ca: true, serial: 4, key: byFirst.key}, second)
 	leaf := makeCert(t, certSpec{cn: "www", dns: []string{"www.example.test"}, notBefore: now.Add(-day), notAfter: now.Add(90 * day), serial: 5}, byFirst)
 	addr, _ := tlsServer(t, []*testCert{leaf, byFirst, bySecond}, nil, true)
-	saved := tlsCertNow
-	tlsCertNow = func() time.Time { return now }
-	t.Cleanup(func() { tlsCertNow = saved })
+	saved := tlsCertNow.Get()
+	tlsCertNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { tlsCertNow.Set(saved) })
 
 	doc, err := handshakeDoc(t, tlsCertCollector(t, model.TLSConfig{CAFile: writeRoots(t, first, second), ServerName: "www.example.test"}), addr)
 	if err != nil {

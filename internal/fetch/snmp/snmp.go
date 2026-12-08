@@ -566,8 +566,7 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.EndOnDone(ctx, conn.SetReadDeadline)()
 	s.conn = conn
 	label := "snmp://" + address.hostPort
 	doc := snmpDocument{Version: snmpVersionName(s.version), Address: conn.RemoteAddr().String()}

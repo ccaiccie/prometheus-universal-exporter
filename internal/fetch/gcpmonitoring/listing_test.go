@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -103,7 +104,7 @@ func TestAListingIsKeptSharedAndRefreshed(t *testing.T) {
 	if listed() != 1 {
 		t.Fatalf("%d listings, want one shared", listed())
 	}
-	listingsNow = func() time.Time { return now.Add(2 * time.Hour) }
+	listingsNow = hook.New(func() time.Time { return now.Add(2 * time.Hour) })
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.RefuseList["compute.googleapis.com/"] = http.StatusServiceUnavailable
 	})
@@ -117,7 +118,7 @@ func TestAListingIsKeptSharedAndRefreshed(t *testing.T) {
 	if listed() != 2 {
 		t.Errorf("%d listings, want the failed one kept in force for a minute", listed())
 	}
-	listingsNow = func() time.Time { return now.Add(2*time.Hour + 2*time.Minute) }
+	listingsNow.Set(func() time.Time { return now.Add(2*time.Hour + 2*time.Minute) })
 	scrapeDoc(t, other, "prod-a", nil)
 	if listed() != 3 {
 		t.Errorf("%d listings, want it tried again after a minute", listed())

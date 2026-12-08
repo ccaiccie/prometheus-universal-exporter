@@ -542,10 +542,7 @@ func radiusExchange(ctx context.Context, address radiusAddress, username, passwo
 		return radiusDocument{}, err
 	}
 	defer func() { _ = conn.Close() }()
-	// A scrape cancelled before its deadline, as when every probe waiting
-	// for it went away, ends the read too.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
-	defer stop()
+	defer fetch.EndOnDone(ctx, conn.SetDeadline)()
 
 	var nonce [17]byte
 	_, _ = rand.Read(nonce[:])

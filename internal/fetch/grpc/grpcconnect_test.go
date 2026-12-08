@@ -9,6 +9,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
@@ -60,9 +61,9 @@ func TestAnAttemptToConnectHasTwentySecondsInTheExporterAndHalfAMinuteInTheTests
 func TestAGRPCTargetThatNeverAnswersThePrefaceIsGivenUpAtTheConnectLimit(t *testing.T) {
 	const limit = 200 * time.Millisecond
 	attemptsToConnectHave(t, limit)
-	previous := grpcBackoff
-	t.Cleanup(func() { grpcBackoff = previous })
-	grpcBackoff = backoff.Config{BaseDelay: time.Millisecond, Multiplier: 1, MaxDelay: time.Millisecond}
+	previous := grpcBackoff.Get()
+	t.Cleanup(func() { grpcBackoff.Set(previous) })
+	grpcBackoff = hook.New(backoff.Config{BaseDelay: time.Millisecond, Multiplier: 1, MaxDelay: time.Millisecond})
 	if got := grpcConnectParams().MinConnectTimeout; got != limit {
 		t.Fatalf("a connection made now has %s to connect in, want the %s set", got, limit)
 	}

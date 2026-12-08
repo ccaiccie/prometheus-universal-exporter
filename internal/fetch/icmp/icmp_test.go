@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -248,11 +249,11 @@ func TestICMPKeysAreChecked(t *testing.T) {
 // them, their round trips and statistics, with no address of its own;
 // without it, the first alone, with no addresses.
 func TestAnICMPCollectorPingsEveryAddressOfAName(t *testing.T) {
-	old := icmpLookup
-	icmpLookup = func(context.Context, string, string) ([]netip.Addr, error) {
+	old := icmpLookup.Get()
+	icmpLookup = hook.New(func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1"), netip.MustParseAddr("127.0.0.2")}, nil
-	}
-	t.Cleanup(func() { icmpLookup = old })
+	})
+	t.Cleanup(func() { icmpLookup.Set(old) })
 	all := func(family string) *model.Collector {
 		return icmpCollector(t, func(c *model.Collector) {
 			c.Request.IPFamily = family

@@ -595,13 +595,15 @@ var goTestSelection = regexp.MustCompile(`^go test (?:.* )?-(run|skip) '([^']+)'
 // two minutes on a warm build cache and four on a cold one, and made the
 // job test, which ran it with the repository's checks, one of CI's longest.
 // So the job test's step skips it and a job of its own, scaffold, runs it
-// alone under the same go output, and `make ci` does the same through
+// alone, under the scaffold output
+// (TestTheScaffoldRunsWhenWhatItTouchesChanges), and `make ci` does the same through
 // `make test` and `make test-scaffold`. A test skipped where the suite runs
 // is a test nobody runs unless another step runs it: every test a go
 // command of ci.yml, or of a target make ci reaches, skips with -skip is run
 // by another command there with -run, by the same pattern over the same
 // packages (or over ./..., as make runs them), under the condition of the
-// skipping step, and each pattern names a test of the tree.
+// skipping step (the scaffold test under the scaffold output), and each
+// pattern names a test of the tree.
 func TestTheScaffoldTestRunsInAJobOfItsOwn(t *testing.T) {
 	all := workflowSteps(t, ".github/workflows/ci.yml")
 	type command struct{ where, kind, pattern, packages, condition string }
@@ -643,7 +645,7 @@ func TestTheScaffoldTestRunsInAJobOfItsOwn(t *testing.T) {
 		skipped++
 		if !slices.ContainsFunc(commands, func(run command) bool {
 			return run.kind == "run" && run.pattern == skip.pattern && strings.HasPrefix(run.where, strings.Fields(skip.where)[0]) &&
-				run.condition == skip.condition && (run.packages == skip.packages || everyPackage("go test "+run.packages) == "go test "+skip.packages)
+				(run.condition == skip.condition || run.pattern == "^"+scaffoldTest+"$" && run.condition == sideCondition("scaffold")) && (run.packages == skip.packages || everyPackage("go test "+run.packages) == "go test "+skip.packages)
 		}) {
 			t.Errorf("%s skips %s over %s, which no other command of it runs with -run %s", skip.where, skip.pattern, skip.packages, skip.pattern)
 		}
@@ -662,8 +664,8 @@ func TestTheScaffoldTestRunsInAJobOfItsOwn(t *testing.T) {
 		}
 	}
 	scaffold := all["scaffold"]
-	if len(scaffold) == 0 || scaffold[len(scaffold)-1]["run"] != "go test -run "+want+" ./test/repository/" || scaffold[len(scaffold)-1]["if"] != sideCondition("go") {
-		t.Errorf("ci.yml's job scaffold does not end in a step running go test -run %s ./test/repository/ under the go output", want)
+	if len(scaffold) == 0 || scaffold[len(scaffold)-1]["run"] != "go test -run "+want+" ./test/repository/" || scaffold[len(scaffold)-1]["if"] != sideCondition("scaffold") {
+		t.Errorf("ci.yml's job scaffold does not end in a step running go test -run %s ./test/repository/ under the scaffold output", want)
 	}
 	if !reached["test-scaffold"] || strings.TrimSpace(recipes["test-scaffold"]) != "go test -run "+want+" ./test/repository/" {
 		t.Errorf("make ci does not reach a target test-scaffold running go test -run %s ./test/repository/", want)
@@ -1030,7 +1032,8 @@ func everyPackage(command string) string {
 // must be test's setup steps, the same, in their order; its env and machine
 // are test's; each of its own steps has the condition of one output of the
 // filter whose files the setup's own condition, the go output's, covers
-// (cisides_test.go keeps that so); and no job of ci.yml has a job-level
+// (cisides_test.go keeps that so, and TestTheScaffoldRunsWhenWhatItTouchesChanges
+// for the scaffold's); and no job of ci.yml has a job-level
 // `if`, which would leave a matrix job reported as skipped under a name no
 // check requires. A job that runs no Go and no Python, as the image's build
 // does, whose Dockerfile brings both, starts with the setup's steps up to
@@ -1096,8 +1099,8 @@ func goJobSetupProblems(all map[string][]map[string]any, jobs map[string]any) []
 			}
 		}
 		for _, step := range steps[len(want):] {
-			if condition := step["if"]; !slices.Contains([]any{sideCondition("go"), sideCondition("exporter"), sideCondition("allocator")}, condition) {
-				report("ci.yml's job %s runs a step under the condition %v, not that of the go, exporter or allocator filter:\n%s", name, condition, yamlText(step))
+			if condition := step["if"]; !slices.Contains([]any{sideCondition("go"), sideCondition("exporter"), sideCondition("allocator"), sideCondition("scaffold")}, condition) {
+				report("ci.yml's job %s runs a step under the condition %v, not that of the go, exporter, allocator or scaffold filter:\n%s", name, condition, yamlText(step))
 			}
 		}
 		keys := []string{"env", "runs-on"}
@@ -1322,5 +1325,74 @@ func TestEveryModuleDownloadOfTheWorkflowsIsTriedAgain(t *testing.T) {
 	}
 	if downloads < 9 {
 		t.Errorf("only %d module downloads were found in the workflows; the reader has stopped finding them", downloads)
+	}
+}
+
+// The scaffold job runs under the scaffold output, not under go, so a change
+// that cannot break the scaffold does not wait minutes for it. Its filter
+// matches the files that can: every file of the tree that
+// tools/new-request-type.sh names, every page with a list it adds a type to
+// (<!-- request-types -->), and the file defining each function of
+// internal/exporter that the test it writes there calls.
+func TestTheScaffoldRunsWhenWhatItTouchesChanges(t *testing.T) {
+	patterns, ok := ciFilters(t)["scaffold"]
+	if !ok {
+		t.Fatal("the changed-path filter has no scaffold output")
+	}
+	script := read(t, "tools/new-request-type.sh")
+	need := map[string]string{}
+	files := repositoryFiles(t)
+	for _, file := range files {
+		if strings.Contains(script, file) {
+			need[file] = "tools/new-request-type.sh names it"
+		}
+		if strings.HasSuffix(file, ".md") && strings.Contains(read(t, file), "<!-- request-types") {
+			need[file] = "it has a list of the request types the scaffold adds to"
+		}
+	}
+	start := strings.Index(script, "package exporter\n")
+	end := strings.Index(script, `>"internal/exporter/requesttype_${name}_test.go"`)
+	if start < 0 || end < start {
+		t.Fatal("the test tools/new-request-type.sh writes in internal/exporter was not found")
+	}
+	called := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\b([a-z][A-Za-z0-9]*)\(`).FindAllStringSubmatch(script[start:end], -1) {
+		called[m[1]] = true
+	}
+	defined := 0
+	for _, file := range files {
+		if !strings.HasPrefix(file, "internal/exporter/") || strings.Contains(file[len("internal/exporter/"):], "/") || !strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		for _, m := range regexp.MustCompile(`(?m)^func ([a-z][A-Za-z0-9]*)\(`).FindAllStringSubmatch(read(t, file), -1) {
+			if called[m[1]] {
+				need[file] = "it defines " + m[1] + ", which the scaffold's test calls"
+				defined++
+			}
+		}
+	}
+	if defined < 3 {
+		t.Errorf("only %d helpers the scaffold's test calls were found defined; the reader has stopped finding them", defined)
+	}
+	if len(need) < 20 {
+		t.Errorf("only %d files the scaffold touches were found; the reader has stopped finding them", len(need))
+	}
+	for file, why := range need {
+		if !matchesAny(patterns, file) {
+			t.Errorf("the scaffold filter does not match %s, though %s", file, why)
+		}
+	}
+	for _, file := range []string{".github/workflows/ci.yml", ".github/ci-filters.yml", "test/repository/newrequesttype_test.go"} {
+		if !matchesAny(patterns, file) {
+			t.Errorf("the scaffold filter does not match %s", file)
+		}
+	}
+	// The job's setup runs under the go output, so a change the scaffold
+	// output runs the test for has to run the setup too.
+	goPatterns := ciFilters(t)["go"]
+	for _, file := range files {
+		if matchesAny(patterns, file) && !matchesAny(goPatterns, file) {
+			t.Errorf("the scaffold filter matches %s and the go filter does not, so the setup the scaffold test needs would not run", file)
+		}
 	}
 }

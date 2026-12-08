@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -37,10 +38,10 @@ func freshLogins(t *testing.T) (advance func(time.Duration)) {
 	t.Helper()
 	logins.reset()
 	var offset atomic.Int64
-	loginNow = func() time.Time { return time.Now().Add(time.Duration(offset.Load())) }
+	loginNow = hook.New(func() time.Time { return time.Now().Add(time.Duration(offset.Load())) })
 	t.Cleanup(func() {
 		settleLogins(t)
-		loginNow = time.Now
+		loginNow.Set(time.Now)
 		logins.reset()
 	})
 	return func(d time.Duration) { offset.Add(int64(d)) }
@@ -62,7 +63,7 @@ func settleLogins(t *testing.T) {
 	for _, call := range calls {
 		select {
 		case <-call.done:
-		case <-time.After(loginTimeout + 5*time.Second):
+		case <-time.After(loginTimeout.Get() + 5*time.Second):
 			t.Error("a login was still being made long after its deadline")
 		}
 	}
@@ -1010,9 +1011,9 @@ func TestALoginsPolicyRefusalKeepsWhatItsCallerIsAnswered(t *testing.T) {
 // deadline, and one that gives values without end is refused at its
 // second.
 func TestALoginExpressionThatNeverEndsEndsWithTheLogin(t *testing.T) {
-	saved := loginTimeout
-	loginTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { loginTimeout = saved })
+	saved := loginTimeout.Get()
+	loginTimeout = hook.New(300 * time.Millisecond)
+	t.Cleanup(func() { loginTimeout.Set(saved) })
 	for token, want := range map[string]string{
 		`def f: f; f`:              "failed on the login's answer",
 		`.access_token, repeat(1)`: "gave more than one value",

@@ -6,6 +6,8 @@ import (
 	"net"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // Allocator mode's command line (allocator.go).
@@ -83,8 +85,8 @@ func TestDryRunInAllocatorModeChecksTheCacheDirectory(t *testing.T) {
 // one address that is not a loopback one, or else the host's first address
 // that is not, IPv4 before IPv6, with the listen port.
 func TestTheDefaultAdvertisedAddress(t *testing.T) {
-	saved := interfaceAddrs
-	t.Cleanup(func() { interfaceAddrs = saved })
+	saved := interfaceAddrs.Get()
+	t.Cleanup(func() { interfaceAddrs.Set(saved) })
 	nets := func(cidrs ...string) func() ([]net.Addr, error) {
 		return func() ([]net.Addr, error) {
 			var out []net.Addr
@@ -110,7 +112,7 @@ func TestTheDefaultAdvertisedAddress(t *testing.T) {
 		{"127.0.0.1:8080", []string{"127.0.0.1/8", "192.168.1.4/24"}, "192.168.1.4:8080"},
 		{":8080", []string{"127.0.0.1/8"}, ""},
 	} {
-		interfaceAddrs = nets(c.addrs...)
+		interfaceAddrs.Set(nets(c.addrs...))
 		got, err := defaultAdvertise(c.listen)
 		if c.want == "" {
 			if err == nil || !strings.Contains(err.Error(), "set --allocator.advertise") {
@@ -122,7 +124,7 @@ func TestTheDefaultAdvertisedAddress(t *testing.T) {
 			t.Errorf("%s %v: %q %v, want %q", c.listen, c.addrs, got, err, c.want)
 		}
 	}
-	interfaceAddrs = func() ([]net.Addr, error) { return nil, errors.New("no interfaces") }
+	interfaceAddrs = hook.New(func() ([]net.Addr, error) { return nil, errors.New("no interfaces") })
 	if _, err := defaultAdvertise(":8080"); err == nil {
 		t.Error("an error listing the addresses was not reported")
 	}

@@ -12,13 +12,14 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 )
 
 // serviceAccountDir is where Kubernetes mounts a pod's service account:
 // its token, the cluster's CA and the pod's namespace. Tests point it at a
 // directory of their own.
-var serviceAccountDir = kubeapi.ServiceAccountDir
+var serviceAccountDir = hook.New(kubeapi.ServiceAccountDir)
 
 // kubernetesPageSize is how many EndpointSlices one listing request asks for
 // at first. The rest follow with the answer's continue token. A page should
@@ -88,7 +89,7 @@ func refreshKubernetes(ctx context.Context, k *KubernetesConfig, mapping map[str
 	var out []discovered
 	seen := map[string]bool{}
 	listing := discovery.InClusterListing{
-		ServiceAccountDir: serviceAccountDir,
+		ServiceAccountDir: serviceAccountDir.Get(),
 		Group:             "/apis/discovery.k8s.io/v1", Resource: "endpointslices", What: "EndpointSlices", Namespaced: true,
 		Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces, LabelSelector: k.LabelSelector,
 		Timeout: timeout, PageSize: kubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,

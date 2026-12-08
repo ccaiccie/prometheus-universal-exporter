@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // A reload can be asked for, not only waited for: config management that has
@@ -108,7 +109,7 @@ func ValidateShutdownTimeout(timeout time.Duration) error {
 var (
 	httpReadHeaderTimeout = 10 * time.Second
 	httpReadTimeout       = 30 * time.Second
-	httpIdleTimeout       = 2 * time.Minute
+	httpIdleTimeout       = hook.New(2 * time.Minute)
 )
 
 // SetReadHeaderTimeout sets how long a client has to send a request's
@@ -150,7 +151,7 @@ func NewHTTPServer(address string, handler http.Handler) *http.Server {
 		Handler:           handler,
 		ReadHeaderTimeout: httpReadHeaderTimeout,
 		ReadTimeout:       httpReadTimeout,
-		IdleTimeout:       httpIdleTimeout,
+		IdleTimeout:       httpIdleTimeout.Get(),
 		MaxHeaderBytes:    httpMaxHeaderBytes,
 	}
 }

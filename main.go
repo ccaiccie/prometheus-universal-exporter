@@ -30,6 +30,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
@@ -576,7 +577,7 @@ func shutDown(s shutdown) {
 	}
 	if s.shutdownDelay > 0 {
 		logger.Info("shutting down: /ready answers 503 while probes are still served for --web.shutdown-delay; a second signal exits at once", "shutdown_delay", s.shutdownDelay.String())
-		waitOutShutdownDelay(s.shutdownDelay)
+		waitOutShutdownDelay.Get()(s.shutdownDelay)
 	}
 	// No static target scrape and no periodic export starts from here, and
 	// the scrapes in flight are cut short at once, without publishing
@@ -644,7 +645,7 @@ func (s shutdown) awaitProbes(ctx context.Context) error {
 // then has no bound but the test's own, whereas a delay of a few seconds can
 // be over before a busy enough machine has done it. Only a test may set it,
 // which a repository test checks (TestOnlyTestsHoldTheShutdownDelay).
-var waitOutShutdownDelay = time.Sleep
+var waitOutShutdownDelay = hook.New(time.Sleep)
 
 // parseLogLevel reads --log.level: debug, info, warn or error, in any case.
 func parseLogLevel(level string) (slog.Level, error) {

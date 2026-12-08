@@ -174,6 +174,7 @@ ones above them in this list:
 
 | Package | What it holds |
 | --- | --- |
+| `internal/hook` | `hook.Var`, a package variable that tests set in place of a clock, a file system call or a time to wait, read and set atomically, since work that outlives a test may read one while another test sets it ([Repeatable tests](DEVELOPMENT-TESTS.md#repeatable-tests)). It imports nothing of the exporter. |
 | `internal/model` | The shared data types: the configuration as written, the static target file, and `MetricSet`, what a probe produces. |
 | `internal/allocapi` | What the target allocator and an exporter in allocator mode say to each other: the heartbeat, the bundle, the API's paths and timings, the rendezvous hash (`Score`) the allocator's weighted placement ranks the members by, and the bounds of a replica's capacity. |
 | `internal/pagekit` | What the HTML pages of the exporter and of the target allocator share, so they look and behave alike: the stylesheet with its light and dark colours, the theme picker and the head script that applies the theme kept, the logo as the browser-tab icon (`logo.svg`, a copy of `docs/logo.svg`), the pages' Content-Security-Policy, the refresh controls of a page that refreshes itself, the parameters a page's form sends again to keep its other settings (`OtherParams`), and how a page writes a duration (`1m`, not `1m0s`), a rate (`1500`, not `1.5e+03`), a share (`12.5%`) and an age (`Age`). It imports no other package of the exporter, so a request type's status section uses it too. The stylesheets, scripts and theme picker are files of their own under `pages/`, which the package embeds, as the exporter's and the allocator's pages are. |
@@ -695,7 +696,9 @@ until those are written (step 4 below).
   type of the default build read with "an" and an opt-in one read with "a".
 - It needs a few minutes with a cold build cache, so it runs only in the
   default build, and not under `-short` or the race detector. CI runs it in
-  its own job, `scaffold`, and `make test-scaffold` runs it alone.
+  its own job, `scaffold`, only when a file the scaffold reads or writes,
+  or its code is built against, changed (the `scaffold` filter of
+  `.github/ci-filters.yml`), and `make test-scaffold` runs it alone.
 - Every place left to a person says `TODO(<name>)`, and the type's file
   fails its scrapes with `the <name> request type is not implemented yet`.
   `TestNoScaffoldPlaceholderIsLeftInTheTree` (`test/repository`) fails while
@@ -710,7 +713,7 @@ generated tests and to the tests that compare the lists of the types. It
 needs a few minutes of a
 cold build cache, so it runs in the default build only, and not under
 `-short` or the race detector; CI runs it in a job of its own, `scaffold`,
-and `make test-scaffold` runs it alone. It holds the article and the
+when a file the scaffold touches changed, and `make test-scaffold` runs it alone. It holds the article and the
 places of the type in the lists too, scaffolding a type of the default
 build read with "an" and an opt-in one read with "a". Every place left to
 a person says `TODO(<name>)`, and the type's file fails its scrapes with

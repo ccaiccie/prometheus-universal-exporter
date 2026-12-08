@@ -754,9 +754,11 @@ jobs:
   # The scaffold test (TestANewRequestTypeIsWiredByTheScaffold) builds a
   # copy of the tree with two new request types, minutes of work that
   # made the job test, which ran it with the repository's checks, one of
-  # CI's longest. So it runs here alone, under the go output as those
-  # checks do, and the step that runs them skips it; a test keeps every
-  # test a step of ci.yml skips run by a step of its own.
+  # CI's longest. So it runs here alone, and the step that runs them skips
+  # it; a test keeps every test a step of ci.yml skips run by a step of its
+  # own. The setup is test's, under the go output, and the test runs under
+  # the scaffold output, the files the scaffold reads and writes and what
+  # its code is built against: most changes cannot break it.
   scaffold:
     runs-on: ubuntu-latest
     env:
@@ -773,7 +775,7 @@ jobs:
         if: steps.filter.outputs.go == 'true'
       - name: Run the request type scaffold on a copy of the tree
         run: go test -run '^TestANewRequestTypeIsWiredByTheScaffold$' ./test/repository/
-        if: steps.filter.outputs.go == 'true'
+        if: steps.filter.outputs.scaffold == 'true'
   # And test the exporter with each request type built on its own: a build
   # with one type is one the exporter ships, so its tests have to pass too. A test that needs a
   # type says so with a build constraint, so each run is of the tests that

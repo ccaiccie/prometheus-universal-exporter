@@ -1,6 +1,10 @@
 package fetch
 
-import "os"
+import (
+	"os"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
+)
 
 // FileIdentity tells which file st is, where st is the stat of a path with
 // its links followed. It returns the file's device and inode, which no other
@@ -20,9 +24,9 @@ import "os"
 // compiles the files again and the next tick of the watch reloads, once for
 // each time the number changes.
 func FileIdentity(st os.FileInfo) (dev, ino uint64, ok bool) {
-	return StatIdentity(st)
+	return StatIdentity.Get()(st)
 }
 
 // StatIdentity is FileIdentity, set where the system gives the identity, and
 // by a test.
-var StatIdentity = func(os.FileInfo) (dev, ino uint64, ok bool) { return 0, 0, false }
+var StatIdentity = hook.New(func(os.FileInfo) (dev, ino uint64, ok bool) { return 0, 0, false })

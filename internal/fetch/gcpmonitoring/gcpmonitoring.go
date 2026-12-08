@@ -211,8 +211,8 @@ func (gcpRequester) Validate(c *model.Collector) error {
 	}
 	defaults(&r)
 	// A call answered 429 or 503 is sent again, after what Google's
-	// Retry-After asks, unless the collector's retry sets a key of its own;
-	// retry: {statuses: []} sends none again.
+	// Retry-After asks, unless the collector writes a retry block of its
+	// own; retry: {} sends none again.
 	if reflect.ValueOf(c.Request.Retry).IsZero() {
 		c.Request.Retry = defaultRetry
 	}
@@ -502,5 +502,5 @@ func follow(collectors []model.Collector, _ []model.StaticTarget) {
 	}
 	keepAccounts(func(collector string) bool { return names[collector] })
 	keepStatus(func(collector string) bool { return names[collector] })
-	fetch.ForgetSharedGCPTokens(func(file string) bool { return files[file] })
+	fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(file string) bool { return files[file] })
 }

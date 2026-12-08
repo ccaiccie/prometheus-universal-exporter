@@ -10,15 +10,16 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // graphiteNowIs fixes the decoder's clock for a test.
 func graphiteNowIs(t *testing.T, now time.Time) {
 	t.Helper()
-	previous := graphiteNow
-	graphiteNow = func() time.Time { return now }
-	t.Cleanup(func() { graphiteNow = previous })
+	previous := graphiteNow.Get()
+	graphiteNow = hook.New(func() time.Time { return now })
+	t.Cleanup(func() { graphiteNow.Set(previous) })
 }
 
 // decodeGraphiteBody decodes body with the graphite decoder and settings.

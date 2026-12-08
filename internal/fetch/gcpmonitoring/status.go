@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
@@ -52,12 +53,12 @@ var status = struct {
 type targetKey struct{ collector, target, reads string }
 
 // statusNow is the clock of the counts; a test sets it.
-var statusNow = time.Now
+var statusNow = hook.New(time.Now)
 
 // recordTarget keeps how a target's last scrape went, and drops the
 // targets not scraped for targetStatusTTL.
 func recordTarget(key targetKey, doc *document, charged string) {
-	t := &targetStatus{at: statusNow(), charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
+	t := &targetStatus{at: statusNow.Get()(), charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
 		if r.Error == "" {
 			t.typesRead++

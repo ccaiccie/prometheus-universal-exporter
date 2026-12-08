@@ -34,13 +34,13 @@ func TestAnIdentityThatChangesAtEveryLookCompilesAtEveryCall(t *testing.T) {
 	if _, _, ok := fetch.FileIdentity(statOf(t, dir)); !ok {
 		t.Skip("the system gives no file identity here; the links are resolved instead")
 	}
-	inner := fetch.StatIdentity
+	inner := fetch.StatIdentity.Get()
 	var next atomic.Uint64
-	fetch.StatIdentity = func(st os.FileInfo) (uint64, uint64, bool) {
+	fetch.StatIdentity.Set(func(st os.FileInfo) (uint64, uint64, bool) {
 		dev, _, ok := inner(st)
 		return dev, next.Add(1), ok
-	}
-	t.Cleanup(func() { fetch.StatIdentity = inner })
+	})
+	t.Cleanup(func() { fetch.StatIdentity.Set(inner) })
 	if n := compiles(func() {
 		for range 10 {
 			if _, err := staticMethod(c); err != nil {
