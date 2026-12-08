@@ -1351,15 +1351,19 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 		call = &loginCall{done: make(chan struct{})}
 		e.call = call
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), loginTimeout)
+		// The login may outlive the request that began it, so its clock
+		// is taken here, not read by the goroutine once a test has set
+		// another.
+		clock := loginNow
 		go func() {
 			defer cancel()
-			start := loginNow()
+			start := clock()
 			var token loginToken
 			err := PanicToError(func() (err error) {
 				token, err = login(detached)
 				return err
 			})
-			c.finish(e, call, start, token, err)
+			c.finish(e, call, start, clock(), token, err)
 		}()
 	}
 	// A debug run uses and fills the token kept, which is the collector's,
@@ -1378,8 +1382,9 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 	}
 }
 
-// finish records what a login gave and hands it to those waiting.
-func (c *loginCache) finish(e *loginEntry, call *loginCall, start time.Time, token loginToken, err error) {
+// finish records what a login begun at start gave, ending at end, and
+// hands it to those waiting.
+func (c *loginCache) finish(e *loginEntry, call *loginCall, start, end time.Time, token loginToken, err error) {
 	c.mu.Lock()
 	if err != nil {
 		// A collector a reload removed meanwhile has no counts left to
@@ -1387,7 +1392,7 @@ func (c *loginCache) finish(e *loginEntry, call *loginCall, start time.Time, tok
 		if _, followed := c.made[e.collector]; followed && call.counted {
 			c.failed[e.collector]++
 		}
-		if e.value != "" && (e.expires.IsZero() || loginNow().Before(e.expires)) {
+		if e.value != "" && (e.expires.IsZero() || end.Before(e.expires)) {
 			call.value = e.value
 		} else {
 			call.err = err

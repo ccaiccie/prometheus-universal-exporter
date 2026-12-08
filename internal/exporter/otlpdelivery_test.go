@@ -39,7 +39,7 @@ func TestOTLPRetryAfter(t *testing.T) {
 			t.Errorf("Retry-After %q = %s, want %s", value, got, want)
 		}
 	}
-	if otlpBackoff(0) != otlpRetryBackoff || otlpBackoff(1) != 2*otlpRetryBackoff || otlpBackoff(30) != otlpMaxBackoff {
+	if first := time.Duration(otlpRetryBackoff.Load()); otlpBackoff(0) != first || otlpBackoff(1) != 2*first || otlpBackoff(30) != otlpMaxBackoff {
 		t.Errorf("backoff %s %s %s", otlpBackoff(0), otlpBackoff(1), otlpBackoff(30))
 	}
 }

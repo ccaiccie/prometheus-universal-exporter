@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -260,8 +261,14 @@ func (s *Server) deliverOTLPOf(ctx context.Context, signal otlpSignal, cfg model
 }
 
 // otlpRetryBackoff is the wait before the first retry; each retry doubles it,
-// up to otlpMaxBackoff. A variable, so tests need not wait a second.
-var otlpRetryBackoff = time.Second
+// up to otlpMaxBackoff. A variable, so tests need not wait a second, and an
+// atomic one, since an export that outlives a test may read it while the
+// next test sets it.
+var otlpRetryBackoff = func() *atomic.Int64 {
+	var d atomic.Int64
+	d.Store(int64(time.Second))
+	return &d
+}()
 
 const (
 	otlpMaxBackoff = 16 * time.Second
@@ -270,7 +277,7 @@ const (
 )
 
 func otlpBackoff(retries int) time.Duration {
-	wait := otlpRetryBackoff << min(retries, 8)
+	wait := time.Duration(otlpRetryBackoff.Load()) << min(retries, 8)
 	return min(wait, otlpMaxBackoff)
 }
 

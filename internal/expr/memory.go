@@ -69,7 +69,11 @@ func WatchMemory(ctx context.Context, limit model.ByteSize) (context.Context, fu
 	// known when it is made, without a look at the heap (see below).
 	ctx = gojq.WithMaxValueBytes(ctx, int(min(limit, math.MaxInt)), func() { cancel(&MemoryExceeded{Limit: limit}) })
 	ended := make(chan struct{})
-	timer := time.AfterFunc(memoryLook, func() { watchMemory(ended, limit, cancel, measure, before) })
+	// The watch may still be looking when the program has ended, so it is
+	// handed the heap's readers now rather than read them as a test sets
+	// others.
+	heap := heapReaders{objects: heapObjects, held: heapHeld}
+	timer := time.AfterFunc(memoryLook, func() { watchMemory(ended, limit, cancel, measure, before, heap) })
 	return ctx, sync.OnceValue(func() *MemoryExceeded {
 		timer.Stop()
 		close(ended)
@@ -191,9 +195,9 @@ func WatchMemoryOf(ctx context.Context) (context.Context, func() *MemoryExceeded
 //
 // With a measure, a collection is requested at every check, and what it
 // counts as live above the starting level is recorded (MemoryMeasure).
-func watchMemory(ended <-chan struct{}, bound model.ByteSize, cancel context.CancelCauseFunc, measure *MemoryMeasure, before uint64) {
+func watchMemory(ended <-chan struct{}, bound model.ByteSize, cancel context.CancelCauseFunc, measure *MemoryMeasure, before uint64, heap heapReaders) {
 	limit := uint64(bound) // #nosec G115 -- a limit is a size, which is not negative
-	from := heapObjects()
+	from := heap.objects()
 	most := from + limit
 	collectAt, collected := most, false
 	ticker := time.NewTicker(memoryLook)
@@ -204,10 +208,10 @@ func watchMemory(ended <-chan struct{}, bound model.ByteSize, cancel context.Can
 			return
 		case <-ticker.C:
 		}
-		if measure == nil && heapObjects() <= collectAt {
+		if measure == nil && heap.objects() <= collectAt {
 			continue
 		}
-		found := heapHeld()
+		found := heap.held()
 		measure.saw(found.live, before)
 		if !collected && found.live < from {
 			from, most = found.live, found.live+limit
@@ -228,6 +232,12 @@ var (
 	heapObjects = func() uint64 { return readHeap("/memory/classes/heap/objects:bytes") }
 	heapHeld    = collectHeap
 )
+
+// heapReaders are heapObjects and heapHeld as a watch took them.
+type heapReaders struct {
+	objects func() uint64
+	held    func() collection
+}
 
 // collection is what a garbage collection asked for found: how large the
 // heap is after it, how much it counts live, and how much of that is

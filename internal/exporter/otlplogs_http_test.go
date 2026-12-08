@@ -357,9 +357,8 @@ func TestOTLPLogsDropWhatFindsTheQueueFull(t *testing.T) {
 // once, then as a repeat, not at every export. When the collector is back,
 // what it receives has none of the export's lines.
 func TestTheOTLPLogExportDoesNotExportItsOwnLines(t *testing.T) {
-	saved := otlpRetryBackoff
-	otlpRetryBackoff = time.Millisecond
-	t.Cleanup(func() { otlpRetryBackoff = saved })
+	saved := otlpRetryBackoff.Swap(int64(time.Millisecond))
+	t.Cleanup(func() { otlpRetryBackoff.Store(saved) })
 	receiver := newLogReceiver(t)
 	receiver.answer(http.StatusServiceUnavailable)
 	server, logger, stderr := logExportServer(t, receiver, func(o *model.OTLPConfig) { o.Logs.Level = "debug" })
