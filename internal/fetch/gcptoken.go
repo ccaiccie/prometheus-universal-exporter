@@ -38,8 +38,10 @@ const (
 	GCPCloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
 	// GCPMonitoringReadScope is the scope of Cloud Monitoring's reads.
 	GCPMonitoringReadScope = "https://www.googleapis.com/auth/monitoring.read"
-	// gcpTokenTimeout bounds a token request made for the shared sources,
-	// whatever the deadline of the scrape that needed it.
+	// gcpTokenTimeout bounds a token request whose caller's context has no
+	// deadline; one that has, a scrape's or a secret store's timeout, is
+	// bounded by it alone, so a store's timeout bounds its token request as
+	// it bounds its read.
 	gcpTokenTimeout = 30 * time.Second
 )
 
@@ -76,7 +78,7 @@ func SharedGCPTokens(credentialsFile, scope string) (*GCPTokens, error) {
 	if tokens := sharedGCPTokens.sources[key]; tokens != nil {
 		return tokens, nil
 	}
-	client, err := secretClient(model.TLSConfig{}, gcpTokenTimeout)
+	client, err := secretClient(model.TLSConfig{}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +115,11 @@ func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err err
 	defer g.mu.Unlock()
 	if g.token != "" && secretNow.Get()().Before(g.expires) {
 		return g.token, true, nil
+	}
+	if _, bounded := ctx.Deadline(); !bounded {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, gcpTokenTimeout)
+		defer cancel()
 	}
 	file := g.credentialsFile
 	if file == "" {
