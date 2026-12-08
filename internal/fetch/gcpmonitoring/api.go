@@ -17,13 +17,6 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// processMaxCalls bounds the calls in flight in the process, across every
-// collector and target, so many scrapes at once cannot hold more pages in
-// memory than it allows.
-const processMaxCalls = 32
-
-var processCalls = make(chan struct{}, processMaxCalls)
-
 // caller makes the calls of one scrape: each an HTTP request made as http
 // makes one, carrying the token and the user project.
 type caller struct {
@@ -35,7 +28,7 @@ type caller struct {
 	// charged is the project a call is billed to: user, or the project
 	// the calls name.
 	charged string
-	counts  *collectorCounts
+	account *account
 	calls   atomic.Int64
 }
 
@@ -54,12 +47,6 @@ func (e *apiError) Error() string {
 // into into. A token Google refused with 401 is dropped and asked again
 // once.
 func (k *caller) get(ctx context.Context, path string, query url.Values, into any) error {
-	select {
-	case processCalls <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	defer func() { <-processCalls }()
 	u, err := url.Parse(k.endpoint + "/v3/" + path)
 	if err != nil {
 		return err
@@ -78,18 +65,12 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 		// The self-metrics and the status page count a call where it is
 		// made, so they agree, and a refusal where it is answered.
 		k.calls.Add(1)
-		k.counts.calls.Add(1)
-		countCall(k.charged)
+		k.account.call(k.charged)
 		resp, err := fetch.FetchOverHTTP(ctx, k.endpoint, k.c, overrides)
 		if err != nil {
 			return err
 		}
-		if resp.StatusCode != http.StatusOK {
-			k.counts.refused.Add(1)
-			if resp.StatusCode == http.StatusTooManyRequests {
-				countTooMany(k.charged)
-			}
-		}
+		k.account.answered(k.charged, resp.StatusCode)
 		if resp.StatusCode == http.StatusUnauthorized && kept && attempt == 0 {
 			k.tokens.Forget()
 			continue
@@ -146,6 +127,18 @@ type listing struct {
 	// types listed before in force.
 	failed time.Time
 	err    string
+}
+
+// only is the listing with metricType alone of its types.
+func (l *listing) only(metricType string) *listing {
+	out := *l
+	out.types = nil
+	for _, d := range l.types {
+		if d.Type == metricType {
+			out.types = append(out.types, d)
+		}
+	}
+	return &out
 }
 
 // listingKey is what a listing is kept by: the key file the token comes
@@ -260,18 +253,6 @@ func (k *caller) listTypes(ctx context.Context, name, prefix string, activeOnly 
 	}
 }
 
-// describe is the descriptor of one type, kept as a listing of it is.
-func (k *caller) describe(ctx context.Context, name, metricType string, ttl time.Duration) (*listing, error) {
-	key := listingKey{gcpRequest(k.c).CredentialsFile, k.endpoint, name, "=" + metricType, false}
-	return keptListing(key, ttl, func() ([]descriptor, error) {
-		var d descriptor
-		if err := k.get(ctx, name+"/metricDescriptors/"+metricType, nil, &d); err != nil {
-			return nil, fmt.Errorf("reading the descriptor of %s: %w", metricType, err)
-		}
-		return []descriptor{d}, nil
-	})
-}
-
 // timeSeries is a series of timeSeries.list's answer with view FULL.
 type timeSeries struct {
 	Metric struct {
@@ -378,8 +359,7 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 			return returned, err
 		}
 		returned += len(page.TimeSeries)
-		k.counts.series.Add(int64(len(page.TimeSeries)))
-		countSeries(k.charged, int64(len(page.TimeSeries)))
+		k.account.returned(k.charged, int64(len(page.TimeSeries)))
 		for i := range page.TimeSeries {
 			keep(&page.TimeSeries[i])
 		}

@@ -110,13 +110,10 @@ collectors:
 | `metrics` | — | **Required.** 1 to 100 entries. Each has `prefix`, every type under it, or `type`, one type; an optional `filter`, ANDed with the type; and an optional `aggregation`. `prefix`, `type` and `filter` may hold `{{param_<name>}}` placeholders. |
 | `metrics[].aggregation` | raw points | `aligner` (`ALIGN_...`), required, `alignment_period`, 60s unless set, `reducer` (`REDUCE_...`) and `group_by`, as the API names them. A reducer needs an aligner other than `ALIGN_NONE`, and `group_by` a reducer. A reducer returns one series per group, not one per resource: the lever on what a read costs. |
 | `scope` | `own` | `own` reads the target project's series alone. `scope` reads every project the target's metrics scope monitors, one call per type; each series keeps its own `project_id`. |
-| `via` | — | With `scope: own`, the scoping project a call names in place of the target, so a project is read through its scope. May hold placeholders. |
 | `user_project` | the project a call names | The project a call is billed to, sent as `X-Goog-User-Project`, such as a central monitoring project. Required for a folder or an organization target, whose metric types are listed in it. May hold placeholders. |
 | `active_only` | `true` | Lists only the types with data in about the last 25 hours, so a prefix's unused types cost no call. |
-| `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. |
+| `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. May be a placeholder, such as `{{param_lookback:5m}}`, so a static target sets its own with `params`. |
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
-| `deltas` | `counter` | `counter` sums a DELTA type's points into a counter across scrapes; `gauge` gives each point as it comes. |
-| `delta_ttl` | `30m` | How long a DELTA counter is kept unseen before it is dropped. A static target read less often is refused with `deltas: counter`, since each of its scrapes would start its counters again: raise it above the longest interval. |
 | `descriptor_ttl` | `1h` | How long a listing of a prefix's types is kept. |
 | `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. |
 | `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. |
@@ -129,25 +126,27 @@ collectors:
 The connection's keys are `http`'s: `tls`, `retry`, `max_response_bytes`,
 `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
 `proxy_basic_auth_file`. They apply to every call, and `max_response_bytes`
-to each page. Like `http`'s, `retry` is off until set: with
-`retry: {attempts: 2, backoff: 2s, retry_after: true}`, a call answered
+to each page. Unlike `http`'s, `retry` is on when the collector writes
+none: `{attempts: 2, backoff: 2s, retry_after: true}`, so a call answered
 `429` or `503` is sent again, after what Google's `Retry-After` asks, within
 the scrape's deadline, and only a `429` left after the retries fails the
-scrape.
+scrape. A collector whose `retry` sets a key has its own;
+`retry: {statuses: []}` sends no call again.
 
 ## What a scrape reads
 
 1. **Types.** Each `prefix` is listed with `metricDescriptors.list`, with
    `metric.type = starts_with("<prefix>")` and, with `active_only`,
-   `activeOnly=true`, every page of it. A `type` is read with
-   `metricDescriptors.get`. A listing is kept for `descriptor_ttl` by the
+   `activeOnly=true`, every page of it. A `type` is listed as a prefix of
+   its own name, without `activeOnly`, and taken alone from the listing; a
+   project without it is one of the scrape's `errors`. A listing is kept
+   for `descriptor_ttl` by the
    project listed, the prefix, `active_only` and `credentials_file`, and
    every collector and target with the same four shares it: the targets of
    a prefix wait for one listing rather than each make one. A listing that
    fails on any page is dropped whole; the one before stays in force, and
    the scrape says so among its `errors`. It is listed again a minute later
-   (or after `descriptor_ttl`, if shorter), not by every target at once. The targets that read one
-   `type` of a project at once wait for one read of its descriptor too.
+   (or after `descriptor_ttl`, if shorter), not by every target at once.
 2. **Window.** Each type's read ends its ingest delay before now and starts
    `lookback` before that, or the type's sample period before it when that
    is longer, so a type sampled every 5 minutes is read over 5 minutes
@@ -156,15 +155,15 @@ scrape.
    window.
 3. **Read.** `timeSeries.list` for each type, with `view=FULL` and
    `pageSize`, following `nextPageToken`. A scrape reads `concurrency`
-   types at once, and the process at most 32 calls at once across every
-   scrape. Each page is folded into the answer as it comes. A failure of
+   types at once. Each page is folded into the answer as it comes. A failure of
    the whole scrape, such as a `429`, stops the reads still to come.
 4. **Points.** A series is its type and every label: its metric's, its
    resource's and the metadata labels asked for. A series the API returns
    twice keeps its newest point and is counted; two series that differ in
-   any label stay apart, whatever their values hold. GAUGE and CUMULATIVE
-   keep the newest point; DELTA, with `deltas: counter`, adds each point
-   not added before to a counter. A DISTRIBUTION is a histogram. BOOL is 1
+   any label stay apart, whatever their values hold. Every kind keeps its
+   newest point: a DELTA's is the change over that point's interval, which
+   an aggregation with `aligner: ALIGN_RATE` makes a rate a second.
+   A DISTRIBUTION is a histogram. BOOL is 1
    or 0; INT64 and DOUBLE are numbers; STRING and MONEY are left out and
    counted.
 
@@ -226,8 +225,7 @@ its window.
 A DISTRIBUTION's series has `distribution`: its `count`, its `sum` (the
 mean times the count) and its `buckets`, each an upper bound `le`, written
 as Prometheus writes it (`"10"`, `"+Inf"`), and the count at or below it.
-Its `value` is its count. A DELTA counter's `value` is the sum so far, and
-its `end_time` that of its newest point added.
+Its `value` is its count.
 
 jq rules read it as any document:
 
@@ -267,9 +265,11 @@ stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instanc
   already is left out. Then `unit`, and the metadata labels asked for. A
   label named `le`, or one whose name starts with a digit, is written with
   `label_` before it.
-- **The type:** GAUGE is a gauge, CUMULATIVE a counter, DELTA a counter
-  with `deltas: counter` and a gauge with `gauge`, DISTRIBUTION a
-  histogram with `_bucket`, `_sum` and `_count`.
+- **The type:** GAUGE and DELTA are gauges, CUMULATIVE a counter,
+  DISTRIBUTION a histogram with `_bucket`, `_sum` and `_count`.
+  stackdriver_exporter's `aggregate-deltas`, a DELTA summed into a counter
+  in memory, is not done: read a DELTA type with `aligner: ALIGN_RATE`
+  for a rate a second, which holds no state between scrapes.
 - **The help** is the type's description, one for each name.
 - **One series once.** A series whose labels, normalized, are those of a
   series written before, as a resource label left out for a metric label's
@@ -297,8 +297,8 @@ collectors:
       metrics:
         - prefix: "{{param_prefix}}"
       scope: scope
+      lookback: "{{param_lookback:5m}}"
       format: stackdriver_exporter
-      delta_ttl: 3h      # above the storage target's 1h
     transform:
       type: prometheus
 ```
@@ -326,7 +326,7 @@ targets:
     collector: gcp_regional
     target: projects/eu-monitoring
     interval: 1h
-    params: {param_prefix: storage.googleapis.com/}
+    params: {param_prefix: storage.googleapis.com/, param_lookback: 1h}
     labels: {region: eu}
 ```
 
@@ -340,10 +340,14 @@ targets:
   `descriptor_ttl`, and every target naming it shares the listing.
 - **A heavy prefix.** Split it into narrower prefixes, each its own target,
   or aggregate it by `resource.labels.project_id`.
-- **A project apart.** A project that needs its own interval is a target
-  of a collector with `scope: own` and `via: "{{param_scope}}"`, reading
-  through its region's scoping project; the regional target's `filter`
-  leaves it out: `resource.labels.project_id != "<id>"`.
+- **A longer window.** A target that is read seldom sets its own
+  `lookback` with `param_lookback`, as `eu_storage` does.
+- **A project apart.** A project that needs its own interval or weight is
+  a target of its region's scoping project with a collector of its own,
+  `scope: scope` and `filter: project = "{{param_project}}"`, so it is
+  read through the scope with the viewer role on the scoping project
+  alone; the regional entries leave it out with
+  `filter: project != "{{param_apart:none}}"`.
 
 ## The target
 
@@ -356,9 +360,8 @@ folder or an organization is refused: it is read with `scope: scope`, one
 call per type for every project under it, and needs `user_project`, the
 project its metric types are listed in, since Cloud Monitoring lists and
 describes a project's types alone. A custom type that only a project under
-the folder defines is then not listed: name it with `type`, whose read
-needs its descriptor in `user_project` too, or read that project as a
-target of its own. A
+the folder defines is then not listed: read that project as a target of
+its own. A
 target that is none of these is refused, a probe's with `400` and a static
 target's when it loads. Logs and the verbose self-metrics show the
 target's name and `http_method="READ"`.
@@ -369,7 +372,7 @@ A [static target](STATIC-TARGETS.md) of a `gcpmonitoring` collector names a
 project, a folder or an organization. It may set `timeout`,
 `insecure_skip_verify`, `retry`, `rate_limit`, `tls` and `ip_family` under
 its `request`, and its `params` fill the collector's placeholders: what it
-reads (`prefix`, `type`, `filter`), `via` and `user_project`.
+reads (`prefix`, `type`, `filter`), `user_project` and `lookback`.
 
 ## Spreading the load
 
@@ -379,9 +382,9 @@ own:
 - **Over instances.** Each target, a region and a prefix or a project, is
   placed on an instance by the [Target Allocator](ALLOCATOR.md), by its
   weight: set a target's `weight`, in the allocator's static target file,
-  to the series it returns, from
-  `http_exporter_gcpmonitoring_series_returned_total`, so heavy prefixes
-  spread.
+  to the weight the [status page](#the-status-page)'s targets table
+  suggests for it, one for each 100 series a scrape returns, so heavy
+  prefixes spread.
 - **Over time.** Each [static target](STATIC-TARGETS.md) keeps its own point
   within its interval, so 60 targets at `5m` are read about every 5
   seconds, not at once. Slow prefixes take a long `interval`.
@@ -456,8 +459,8 @@ alone make hard to read:
 | --- | --- | --- |
 | Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, and what they cost at the list price, the billing account's free first million not taken off |
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
-| Targets | Target scraped, by collector and the prefixes and types it reads, so the regional targets of one scoping project are rows of their own | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned; duplicates and series left out; its slowest type; what it could not read |
-| Listings | Listing kept: a project and a prefix, or a type read alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
+| Targets | Target scraped, by collector and the prefixes and types it reads, so the regional targets of one scoping project are rows of their own | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000; duplicates and series left out; its slowest type; what it could not read |
+| Listings | Listing kept: a project and a prefix, or a type listed alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
 The cost is an estimate of this instance's reads at the list price the
 page names, not a bill. A [debug run](DEBUGGING.md#the-debug-page) of a
@@ -481,11 +484,12 @@ A scrape is bounded by these:
 - **The response limit,** `request.max_response_bytes` or
   `limits.max_response_bytes`, on each page. `page_size` bounds a page's
   points.
-- **Calls at once:** `concurrency` types for a scrape, 32 calls for the
-  process.
+- **Calls at once:** `concurrency` types for a scrape. Across scrapes, the
+  static targets' `concurrency` and the collectors' `max_concurrent_probes`
+  bound them.
 - **Kept listings:** at most 10,000; past it, the expired ones go.
-- **Kept state of a target:** its DELTA counters for `delta_ttl` after its
-  last scrape, and its row of the status page for a day.
+- **Kept state of a target:** its row of the status page, for a day after
+  its last scrape. Nothing else is kept between scrapes but the listings.
 
 ## Errors and self-metrics
 
@@ -501,7 +505,7 @@ These fail the scrape in the `http` stage, which follows
   whole target;
 - the deadline;
 - every read refused, or nothing to read because every listing failed;
-- a placeholder that fills `prefix`, `type`, `via` or `user_project` with
+- a placeholder that fills `prefix`, `type`, `user_project` or `lookback` with
   what a written value could not be, or leaves an entry empty;
 - a folder or an organization whose `user_project` a placeholder left
   empty.
@@ -528,19 +532,17 @@ The type's self-metrics, by collector:
 
 - **Reads only,** of time series and their descriptors. No PromQL query is
   made.
-- **One point per series.** The newest point in the window is kept; a DELTA
-  counter adds every point it has not added. A point that comes later than
-  the window misses it: raise `ingest_delay` for such a type.
-- **A DELTA counter lives in one instance.** A target that moves to another
-  starts its counters from zero there, a reset Prometheus's `rate()`
-  handles. The counters of a target no scrape has read for `delta_ttl` are
-  dropped, and its row of the status page after a day.
+- **One point per series.** The newest point in the window is kept. A
+  point that comes later than the window misses it: raise `ingest_delay`
+  for such a type.
+- **No DELTA counters.** A DELTA type's point is its change over its own
+  interval, a gauge; with `aligner: ALIGN_RATE` it is a rate a second.
 - **No MONEY or STRING values,** which are no samples.
 
 ## Troubleshooting
 
 - **`403` among `errors`.** The account lacks `roles/monitoring.viewer` on
-  the project the call names: the target, or `via`.
+  the project the call names: the target.
 - **No series, no error.** `active_only` lists only types with data in about
   the last 25 hours, and `lookback` may end before a slow type's last point:
   check the descriptor's ingest delay, or set `ingest_delay`.
@@ -568,20 +570,17 @@ read, or those series as Prometheus text in stackdriver_exporter's names.
 It MUST need nothing outside Go's standard library and the module's own
 packages, MUST be opt-in, built only under the tag
 `request_type_gcpmonitoring`, and MUST call nothing but
-`metricDescriptors.list`, `metricDescriptors.get` and `timeSeries.list`.
+`metricDescriptors.list` and `timeSeries.list`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
 | `metrics` | — | Required, 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. Either MAY hold placeholders, which MUST be filled before a call. |
 | `metrics[].aggregation` | — | `aligner` MUST be set, and it and `reducer` MUST be the API's. A reducer other than `REDUCE_NONE` MUST need an aligner other than `ALIGN_NONE`; `group_by` MUST need such a reducer. `alignment_period` MUST be whole seconds and no longer than `lookback`; left out with an aligner other than `ALIGN_NONE`, it MUST be 60s. |
 | `scope` | `own` | `own` or `scope`. |
-| `via` | — | Only with `scope: own`. A project's ID or `projects/<id>`, or a placeholder. |
 | `user_project` | — | A project's ID or `projects/<id>`, or a placeholder. |
 | `active_only` | `true` | |
-| `lookback` | `5m` | Not negative; 0 is the default. |
+| `lookback` | `5m` | A duration above zero, or text with a placeholder, which MUST fill it with one before any call. |
 | `ingest_delay` | `auto` | `auto` or a duration of 0 or more. |
-| `deltas` | `counter` | `counter` or `gauge`. |
-| `delta_ttl` | `30m` | Not negative; 0 is the default. With `deltas: counter`, a static target whose interval is not shorter MUST be refused at load. |
 | `descriptor_ttl` | `1h` | Not negative; 0 is the default. |
 | `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice. |
 | `format` | `document` | `document` or `stackdriver_exporter`. With `stackdriver_exporter`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load. |
@@ -595,94 +594,93 @@ packages, MUST be opt-in, built only under the tag
   `format`, `tls`, `retry`, `max_response_bytes`, `enable_http2`,
   `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
   `proxy_basic_auth_file`. Any other request key MUST be refused at load. A
-  probe MUST take `timeout`, `insecure_skip_verify`, `retry_attempts`,
-  `retry_backoff`, `ip_family` and `param_<name>`.
-- A placeholder's value MUST hold only letters, digits and
-  `_ - . / : @ % + ~`, and MUST be refused otherwise, before any call. A
-  filled `prefix`, `type`, `via` and `user_project` MUST be held to what a
-  written one is, and refused otherwise, before any call.
+  collector whose `retry` sets no key MUST retry as `{attempts: 2, backoff:
+  2s, retry_after: true}`. A probe MUST take `timeout`, `insecure_skip_verify`,
+  `retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`.
+- A placeholder's value MUST hold only letters, digits and `_ - . / : @ % +
+  ~`, and MUST be refused otherwise, before any call. A filled `prefix`,
+  `type`, `user_project` and `lookback` MUST be held to what a written one
+  is, and refused otherwise, before any call.
 - A target MUST be `projects/<id>`, a project's ID alone, read as
   `projects/<id>`, `folders/<number>` or `organizations/<number>`. With
   `scope: own`, a folder or an organization MUST be refused, and without
-  `user_project` too. A refused target MUST be refused before any call.
-  A folder's or an organization's types MUST be listed and described in
-  `user_project`.
+  `user_project` too. A refused target MUST be refused before any call. A
+  folder's or an organization's types MUST be listed in `user_project`.
 - Every call MUST be an HTTP GET made as an `http` request is made, with
   `Authorization: Bearer <token>`, and with `X-Goog-User-Project` when
   `user_project` is set. A token MUST come from `credentials_file`,
   `GOOGLE_APPLICATION_CREDENTIALS` or the metadata server, for the scope
-  `monitoring.read`, MUST be kept until a minute before it expires, and
-  MUST be shared by the collectors with the same `credentials_file`. A
-  call answered `401` with a kept token MUST drop it and be made once more
-  with a new one.
-- A call MUST name `via` when it is set and the target otherwise. With
-  `scope: own`, a read's filter MUST hold `project = "<project>"`.
+  `monitoring.read`, MUST be kept until a minute before it expires, and MUST
+  be shared by the collectors with the same `credentials_file`. A call
+  answered `401` with a kept token MUST drop it and be made once more with a
+  new one.
+- A call MUST name the target. With `scope: own`, a read's filter MUST hold
+  `project = "<project>"`.
 - A `prefix` MUST be listed with `metric.type = starts_with("<prefix>")`,
   and `activeOnly=true` with `active_only`, every page followed. A listing
   MUST be kept for `descriptor_ttl` by the project listed, the prefix,
   `active_only`, `credentials_file` and `api_url`, and MUST be shared by
   every collector and target with the same; one listing MUST be made at a
-  time for each, and one read of a `type`'s descriptor. A listing that
-  fails on any page MUST NOT be kept; the one before MUST stay in force,
-  for a minute or `descriptor_ttl` if shorter before it is listed again,
-  and the scrape MUST say among its `errors` that it was used and why. A
-  type read by an entry MUST NOT be read again by a later one.
-- A type's read MUST end its ingest delay before now, the descriptor's
-  with `auto`, and start `lookback` before that, or the descriptor's
-  sample period before it when that is longer; with an alignment period,
-  both MUST be rounded down to it. It MUST ask `view=FULL` and `page_size`,
-  and follow every `nextPageToken`. A scrape MUST read at most
-  `concurrency` types at once, and the process at most 32 calls at once.
-  A failure that fails the scrape MUST stop the reads not yet started.
+  time for each. A `type` MUST be listed as a prefix of its own name,
+  without `activeOnly`, and taken alone; one the listing lacks MUST be among
+  `errors`. A listing that fails on any page MUST NOT be kept; the one
+  before MUST stay in force, for a minute or `descriptor_ttl` if shorter
+  before it is listed again, and the scrape MUST say among its `errors` that
+  it was used and why. A type read by an entry MUST NOT be read again by a
+  later one.
+- A type's read MUST end its ingest delay before now, the descriptor's with
+  `auto`, and start `lookback` before that, or the descriptor's sample
+  period before it when that is longer; with an alignment period, both MUST
+  be rounded down to it. It MUST ask `view=FULL` and `page_size`, and follow
+  every `nextPageToken`. A scrape MUST read at most `concurrency` types at
+  once. A failure that fails the scrape MUST stop the reads not yet started.
 - A series MUST be keyed by its type, resource type and every metric,
-  resource and metadata label, each name and value apart, so that no
-  label value can make two series one. A series returned twice MUST keep
-  its newest point and be counted. A series with no point, or of a STRING
-  or MONEY value, MUST be left out and counted.
-- With `deltas: counter`, a DELTA series' points MUST each be added once,
-  by their end time, to a counter kept by collector, target and series,
-  dropped after `delta_ttl` unseen; a target's counters MUST go when no
-  scrape has read it for `delta_ttl`. A DISTRIBUTION MUST be a histogram of
-  cumulative buckets, `+Inf` its count, its sum the mean times the count.
+  resource and metadata label, each name and value apart, so that no label
+  value can make two series one. A series returned twice MUST keep its
+  newest point and be counted. A series with no point, or of a STRING or
+  MONEY value, MUST be left out and counted.
+- Every series MUST keep its newest point, a DELTA's as a gauge; nothing of
+  a series MUST be kept between scrapes. A DISTRIBUTION MUST be a histogram
+  of cumulative buckets, `+Inf` its count, its sum the mean times the count.
 - With `stackdriver_exporter`, names, labels, types and help MUST be as
   [stackdriver_exporter's names](#stackdriver_exporters-names) says; one
   name MUST have one type and one help, a series of another type for it
-  being left out, and a series whose non-empty labels, normalized, are
-  those of one written before MUST be left out.
+  being left out, and a series whose non-empty labels, normalized, are those
+  of one written before MUST be left out.
 - A `401` after the retry, a `429`, the deadline, every read failing, or
   nothing to read because every listing failed MUST fail the scrape. Any
   other failure of a listing or a read MUST be among `errors`, naming the
-  type or prefix, the status and what Google said, and the other reads
-  MUST be kept.
-- The five `http_exporter_gcpmonitoring_*` families MUST count calls,
-  calls answered other than `200`, series returned, duplicates and series
-  left out, by collector. The status page's counts of calls MUST be made
-  where these are, so the two agree.
+  type or prefix, the status and what Google said, and the other reads MUST
+  be kept.
+- The five `http_exporter_gcpmonitoring_*` families MUST count calls, calls
+  answered other than `200`, series returned, duplicates and series left
+  out, by collector. The status page's counts MUST be the same counts, kept
+  once, so the two agree.
 - With a `gcpmonitoring` collector in force, the status page MUST have a
-  Cloud Monitoring section, with none it MUST NOT, in its HTML, its JSON
-  and its fragment alike. Its projects table MUST count each project billed's
-  calls, calls answered `429` and series returned, over the last minute
-  and hour, from the calls themselves, and MUST give the series billed in
-  a month at the last hour's rate, a read that returns none counted as one,
+  Cloud Monitoring section, with none it MUST NOT, in its HTML, its JSON and
+  its fragment alike. Its projects table MUST count each project billed's
+  calls, calls answered `429` and series returned, over the last minute and
+  hour, from the calls themselves, and MUST give the series billed in a
+  month at the last hour's rate, a read that returns none counted as one,
   and their cost, naming the price and the date it is the list price since.
-  Its rate limits table MUST show each `rate_limits` entry the calls to
-  an `api_url` in force match, with its whole rate, this instance's share
-  and the rate it gives, and the turns its bucket holds now. Its targets
-  table MUST show each target's last scrape, a row for each collector,
-  target and the prefixes and types it reads, for a day after it, with a
-  scrape that failed as a whole and its error, and its listings table each
-  listing kept, with the last refresh that failed.
+  Its rate limits table MUST show each `rate_limits` entry the calls to an
+  `api_url` in force match, with its whole rate, this instance's share and
+  the rate it gives, and the turns its bucket holds now. Its targets table
+  MUST show each target's last scrape, a row for each collector, target and
+  the prefixes and types it reads, for a day after it, with a scrape that
+  failed as a whole and its error, and the weight its series suggest, one
+  for each 100, from 1 to 1000; and its listings table each listing kept,
+  with the last refresh that failed.
 - The document's `types` MUST give each type read its descriptor's kind,
   value type, unit, sample period and ingest delay, and the window read.
-- With `stackdriver_exporter`, each family MUST follow a comment line
-  naming the Cloud Monitoring types and resource types it is of, and for
-  a histogram its `_bucket`, `_sum` and `_count` names.
+- With `stackdriver_exporter`, each family MUST follow a comment line naming
+  the Cloud Monitoring types and resource types it is of, and for a
+  histogram its `_bucket`, `_sum` and `_count` names.
 - The allocator's `gcp_projects` source MUST list with `projects.search`,
   its query the parents ORed, `state:ACTIVE` and its `query`, every page
-  followed, and MUST make each active project a target
-  `projects/<project ID>` with the meta labels
-  [Discovering the projects](#discovering-the-projects) and
-  [Sources](ALLOCATOR.md#sources) name. An answer of more projects than
-  `max_targets` MUST fail. A `discovered_targets` entry whose sources are
-  all `gcp_projects` MUST be checked with `projects/sample-project` in
-  place of a discovered address.
+  followed, and MUST make each active project a target `projects/<project
+  ID>` with the meta labels [Discovering the
+  projects](#discovering-the-projects) and [Sources](ALLOCATOR.md#sources)
+  name. An answer of more projects than `max_targets` MUST fail. A
+  `discovered_targets` entry whose sources are all `gcp_projects` MUST be
+  checked with `projects/sample-project` in place of a discovered address.

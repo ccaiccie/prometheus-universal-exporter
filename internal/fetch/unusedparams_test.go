@@ -49,7 +49,7 @@ var unusedRefusals = map[string]string{
 	RequestTypeIPMI:          `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeMongoDB:       `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeJMX:           `probe parameters param_tenat are not used by collector "places": no placeholder in its request.path ("/p/{{param_path:x}}"), its header values or its label values names them`,
-	RequestTypeGCPMonitoring: `probe parameters param_tenat are not used by collector "places": no placeholder in its request.metrics' prefix, type and filter, its via and user_project, or its label values names them`,
+	RequestTypeGCPMonitoring: `probe parameters param_tenat are not used by collector "places": no placeholder in its request.metrics' prefix, type and filter, its user_project and lookback, or its label values names them`,
 }
 
 // ownPlaceholders are, by request type, keys of the type's own with a
@@ -67,7 +67,7 @@ var ownPlaceholders = map[string]string{
 	RequestTypeMQTT:          `topics: ["sites/{{param_site:x}}/status"]`,
 	RequestTypeWebSocket:     `send_text: '{"channel":{{param_channel:x|json}}}'`,
 	RequestTypeIMAP:          `{username: me, password_file: /password, mailboxes: ["Archive/{{param_year:2026}}"]}`,
-	RequestTypeGCPMonitoring: `{metrics: [{prefix: "{{param_prefix:compute.googleapis.com/}}", filter: 'resource.labels.zone = "{{param_zone:z}}"'}], via: "{{param_via:x-monitoring}}", user_project: "{{param_user:central}}"}`,
+	RequestTypeGCPMonitoring: `{metrics: [{prefix: "{{param_prefix:compute.googleapis.com/}}", filter: 'resource.labels.zone = "{{param_zone:z}}"'}], lookback: "{{param_lookback:5m}}", user_project: "{{param_user:central}}"}`,
 }
 
 // withOwnPlaceholders gives c the keys ownPlaceholders has for its type,
@@ -112,7 +112,7 @@ var placeWords = []struct{ field, word string }{
 	// With the blank after it, which redis's request.commands has not.
 	{"request.command[", "request.command "},
 	{"request.metrics[", "request.metrics"},
-	{"request.via", "via"},
+	{"request.lookback", "lookback"},
 	{"request.user_project", "user_project"},
 	{"transform.labels.", "label values"},
 }

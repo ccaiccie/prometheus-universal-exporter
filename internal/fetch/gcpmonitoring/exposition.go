@@ -24,9 +24,9 @@ import (
 // metadata labels asked for, metadata_system_<name> and
 // metadata_user_<name>. A label's name is normalized as a name is.
 //
-// GAUGE is a gauge, CUMULATIVE a counter, and DELTA a counter with deltas
-// counter, a gauge with gauge. A DISTRIBUTION is a histogram, its sum the
-// mean times the count. A family's help is its type's description, the
+// GAUGE and DELTA are gauges, a DELTA its newest point's change, and
+// CUMULATIVE a counter. A DISTRIBUTION is a histogram, its sum the mean
+// times the count. A family's help is its type's description, the
 // first a scrape met for its name, so one name never has two. A comment
 // line before it names the Cloud Monitoring type and resource type it is
 // of, and for a histogram the names its samples are written in, which the
@@ -48,11 +48,11 @@ func familyName(s *series) string {
 }
 
 // promType is a series' Prometheus type.
-func promType(s *series, deltaCounters bool) string {
+func promType(s *series) string {
 	switch {
 	case s.Distribution != nil:
 		return "histogram"
-	case strings.HasPrefix(s.Kind, "CUMULATIVE"), strings.HasPrefix(s.Kind, "DELTA") && deltaCounters:
+	case strings.HasPrefix(s.Kind, "CUMULATIVE"):
 		return "counter"
 	}
 	return "gauge"
@@ -64,7 +64,7 @@ func promType(s *series, deltaCounters bool) string {
 // labels, normalized, are those of a series written before, which a
 // resource label left out for a metric label's name can give: Prometheus
 // would take the two for one series, and the scrape's check refuses it.
-func exposition(all []series, deltaCounters, timestamps bool) []byte {
+func exposition(all []series, timestamps bool) []byte {
 	type family struct {
 		typ, help string
 		series    []*series
@@ -73,7 +73,7 @@ func exposition(all []series, deltaCounters, timestamps bool) []byte {
 	families := map[string]*family{}
 	for i := range all {
 		s := &all[i]
-		name, typ := familyName(s), promType(s, deltaCounters)
+		name, typ := familyName(s), promType(s)
 		f := families[name]
 		if f == nil {
 			f = &family{typ: typ, help: s.help, of: map[string]bool{}}

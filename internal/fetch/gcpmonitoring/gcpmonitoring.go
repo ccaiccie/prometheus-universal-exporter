@@ -3,6 +3,7 @@ package gcpmonitoring
 import (
 	"fmt"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -54,20 +55,17 @@ type GCPMonitoringConfig struct {
 	// Scope is own, the target project's series alone, or scope, every
 	// project its metrics scope monitors.
 	Scope string `yaml:"scope"`
-	// Via is the scoping project a call names in place of the target, with
-	// scope own; UserProject the project a call is billed to.
-	Via         string `yaml:"via"`
+	// UserProject is the project a call is billed to.
 	UserProject string `yaml:"user_project"`
 	// ActiveOnly lists only the types with data in about the last 25
 	// hours; true unless set false.
 	ActiveOnly     *bool    `yaml:"active_only"`
 	MetadataLabels []string `yaml:"metadata_labels"`
-	// Lookback is how far back a read looks.
-	Lookback model.Duration `yaml:"lookback"`
+	// Lookback is how far back a read looks: a duration, or one a
+	// {{param_<name>}} placeholder fills, so a target can set its own.
+	Lookback string `yaml:"lookback"`
 	// IngestDelay is auto, each type's own, or a duration for every type.
 	IngestDelay   string         `yaml:"ingest_delay"`
-	Deltas        string         `yaml:"deltas"`
-	DeltaTTL      model.Duration `yaml:"delta_ttl"`
 	DescriptorTTL model.Duration `yaml:"descriptor_ttl"`
 	Concurrency   int            `yaml:"concurrency"`
 	PageSize      int            `yaml:"page_size"`
@@ -101,13 +99,10 @@ const (
 	defaultEndpoint      = "https://monitoring.googleapis.com"
 	scopeOwn             = "own"
 	scopeScope           = "scope"
-	deltasCounter        = "counter"
-	deltasGauge          = "gauge"
 	formatDocument       = "document"
 	formatStackdriver    = "stackdriver_exporter"
 	ingestDelayAuto      = "auto"
 	defaultLookback      = 5 * time.Minute
-	defaultDeltaTTL      = 30 * time.Minute
 	defaultDescriptorTTL = time.Hour
 	defaultConcurrency   = 4
 	maxConcurrency       = 32
@@ -122,7 +117,6 @@ const (
 
 var (
 	scopes  = []string{scopeOwn, scopeScope}
-	deltas  = []string{deltasCounter, deltasGauge}
 	formats = []string{formatDocument, formatStackdriver}
 	// aligners and reducers are the API's, as its reference lists them.
 	aligners = []string{"ALIGN_NONE", "ALIGN_DELTA", "ALIGN_RATE", "ALIGN_INTERPOLATE", "ALIGN_NEXT_OLDER", "ALIGN_MIN", "ALIGN_MAX", "ALIGN_MEAN", "ALIGN_COUNT", "ALIGN_SUM", "ALIGN_STDDEV", "ALIGN_COUNT_TRUE", "ALIGN_COUNT_FALSE", "ALIGN_FRACTION_TRUE", "ALIGN_PERCENTILE_99", "ALIGN_PERCENTILE_95", "ALIGN_PERCENTILE_50", "ALIGN_PERCENTILE_05", "ALIGN_PERCENT_CHANGE"}
@@ -131,6 +125,9 @@ var (
 	// a service's domain, a slash, and the type's path, none of whose parts
 	// is . or .., which a call's path would take for a step up.
 	metricTypePattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_./-]*)?$`)
+	// lookbackPattern is what the schema takes of lookback: a duration,
+	// text that holds a placeholder, or "", the default.
+	lookbackPattern = `^$|^([0-9]+(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+$|\{\{`
 	// metadataLabelPattern is an entry of metadata_labels.
 	metadataLabelPattern = regexp.MustCompile(`^(system|user)\.[A-Za-z0-9_.-]{1,100}$`)
 	// projectPattern is a project's ID, with the domain some older ones
@@ -170,7 +167,7 @@ func init() {
 			return "the JSON document a gcpmonitoring collector makes of the time series it reads"
 		},
 		CheckOverride:      fetch.HTTP.CheckIPFamilyOverride,
-		CheckTargetRequest: checkTargetRequest,
+		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.HTTP.CheckTargetTLS(t) },
 		CheckFiles:         checkFiles,
 		Follow:             follow,
 		Templates:          gcpTemplates,
@@ -179,7 +176,7 @@ func init() {
 		},
 		AnswerHint: "Paste what the exporter makes of Cloud Monitoring's answers, as the Response of a run shows it: the JSON document, or, with format stackdriver_exporter, the Prometheus text",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its request.metrics' prefix, type and filter, its via and user_project, or its label values")
+			return fetch.UnusedParamsIn(c, unused, "its request.metrics' prefix, type and filter, its user_project and lookback, or its label values")
 		},
 	})
 	fetch.TemplateEscapers[templateKind] = func(where, name, value string) (string, error) {
@@ -189,6 +186,10 @@ func init() {
 		return value, nil
 	}
 }
+
+// defaultRetry is a collector's retry when its own sets no key: twice, 2s
+// apart, or as long as Google's Retry-After asks.
+var defaultRetry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(2 * time.Second), RetryAfter: true}
 
 // gcpRequester is the gcpmonitoring request type's Requester.
 type gcpRequester struct{}
@@ -209,6 +210,12 @@ func (gcpRequester) Validate(c *model.Collector) error {
 		return fmt.Errorf("%s.credentials_file is a reference to a secret store; name the service account's key file", at)
 	}
 	defaults(&r)
+	// A call answered 429 or 503 is sent again, after what Google's
+	// Retry-After asks, unless the collector's retry sets a key of its own;
+	// retry: {statuses: []} sends none again.
+	if reflect.ValueOf(c.Request.Retry).IsZero() {
+		c.Request.Retry = defaultRetry
+	}
 	if c.Request.Format == "" {
 		c.Request.Format = formatDocument
 	}
@@ -220,10 +227,8 @@ func (gcpRequester) Validate(c *model.Collector) error {
 			return fmt.Errorf("%s.ingest_delay is %q; want auto, each type's own delay, or a duration such as 4m", at, r.IngestDelay)
 		}
 	}
-	for _, key := range []struct{ name, value string }{{"via", r.Via}, {"user_project", r.UserProject}} {
-		if key.value != "" && !fetch.HasPathParams(key.value) && !projectPattern.MatchString(strings.TrimPrefix(key.value, "projects/")) {
-			return fmt.Errorf("%s.%s %q is no project; write its ID, as my-project or projects/my-project", at, key.name, key.value)
-		}
+	if u := r.UserProject; u != "" && !fetch.HasPathParams(u) && !projectPattern.MatchString(strings.TrimPrefix(u, "projects/")) {
+		return fmt.Errorf("%s.user_project %q is no project; write its ID, as my-project or projects/my-project", at, u)
 	}
 	for i, label := range r.MetadataLabels {
 		if !metadataLabelPattern.MatchString(label) {
@@ -233,13 +238,22 @@ func (gcpRequester) Validate(c *model.Collector) error {
 			return fmt.Errorf("%s.metadata_labels lists %s twice", at, label)
 		}
 	}
+	// A lookback a placeholder fills is checked when it is filled, the
+	// alignment periods against it then.
+	var lookback time.Duration
+	if !fetch.HasPathParams(r.Lookback) {
+		var err error
+		if lookback, err = parseLookback(r.Lookback); err != nil {
+			return fmt.Errorf("%s.lookback %w", at, err)
+		}
+	}
 	for i, m := range r.Metrics {
 		if a := m.Aggregation; a != nil && a.AlignmentPeriod == 0 && a.Aligner != "" && a.Aligner != "ALIGN_NONE" {
 			aligned := *a
 			aligned.AlignmentPeriod = model.Duration(time.Minute)
 			r.Metrics[i].Aggregation, m.Aggregation = &aligned, &aligned
 		}
-		if err := checkMetric(fmt.Sprintf("%s.metrics[%d]", at, i), m, time.Duration(r.Lookback)); err != nil {
+		if err := checkMetric(fmt.Sprintf("%s.metrics[%d]", at, i), m, lookback); err != nil {
 			return err
 		}
 	}
@@ -256,18 +270,14 @@ func checkKeys(at string, c *model.Collector, r *GCPMonitoringConfig) error {
 		return fmt.Errorf("%s.metrics has %d entries, more than %d", at, len(r.Metrics), maxMetrics)
 	case !slices.Contains(scopes, r.Scope):
 		return fmt.Errorf("%s.scope is %q; want own or scope", at, r.Scope)
-	case r.Via != "" && r.Scope != scopeOwn:
-		return fmt.Errorf("%s.via names the scoping project a target is read through, with scope own; scope scope reads the target's own metrics scope", at)
-	case !slices.Contains(deltas, r.Deltas):
-		return fmt.Errorf("%s.deltas is %q; want counter or gauge", at, r.Deltas)
 	case !slices.Contains(formats, c.Request.Format):
 		return fmt.Errorf("%s.format is %q; want document or stackdriver_exporter", at, c.Request.Format)
 	case c.Request.Format == formatStackdriver && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
 		return fmt.Errorf("collector %q decodes with %s, but request.format stackdriver_exporter answers Prometheus text; leave decoder.type out, or set prometheus", c.Name, c.Decoder.Type)
 	case r.Timestamps && c.Request.Format != formatStackdriver:
 		return fmt.Errorf("%s.timestamps is for format stackdriver_exporter; a document carries each point's time as its end_time", at)
-	case r.Lookback < 0 || r.DeltaTTL < 0 || r.DescriptorTTL < 0:
-		return fmt.Errorf("%s has a negative lookback, delta_ttl or descriptor_ttl", at)
+	case r.DescriptorTTL < 0:
+		return fmt.Errorf("%s.descriptor_ttl is negative", at)
 	case r.Concurrency < 1 || r.Concurrency > maxConcurrency:
 		return fmt.Errorf("%s.concurrency is %d; want 1 to %d", at, r.Concurrency, maxConcurrency)
 	case r.PageSize < 1 || r.PageSize > maxPageSize:
@@ -287,17 +297,11 @@ func defaults(r *GCPMonitoringConfig) {
 		yes := true
 		r.ActiveOnly = &yes
 	}
-	if r.Lookback == 0 {
-		r.Lookback = model.Duration(defaultLookback)
+	if r.Lookback == "" {
+		r.Lookback = defaultLookback.String()
 	}
 	if r.IngestDelay == "" {
 		r.IngestDelay = ingestDelayAuto
-	}
-	if r.Deltas == "" {
-		r.Deltas = deltasCounter
-	}
-	if r.DeltaTTL == 0 {
-		r.DeltaTTL = model.Duration(defaultDeltaTTL)
 	}
 	if r.DescriptorTTL == 0 {
 		r.DescriptorTTL = model.Duration(defaultDescriptorTTL)
@@ -310,7 +314,18 @@ func defaults(r *GCPMonitoringConfig) {
 	}
 }
 
-// checkMetric checks an entry of request.metrics, where at names it.
+// parseLookback is a lookback as written, or as a placeholder filled it:
+// a duration above zero.
+func parseLookback(text string) (time.Duration, error) {
+	d, err := time.ParseDuration(text)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("is %q; want a duration above zero, such as 5m", text)
+	}
+	return d, nil
+}
+
+// checkMetric checks an entry of request.metrics, where at names it, and
+// its alignment period against window, the lookback, when it is known.
 func checkMetric(at string, m Metric, window time.Duration) error {
 	switch {
 	case (m.Prefix == "") == (m.Type == ""):
@@ -338,7 +353,7 @@ func checkMetric(at string, m Metric, window time.Duration) error {
 		return fmt.Errorf("%s.aggregation.reducer %s needs an aligner other than ALIGN_NONE, as the API requires", at, a.Reducer)
 	case len(a.GroupBy) > 0 && (a.Reducer == "" || a.Reducer == "REDUCE_NONE"):
 		return fmt.Errorf("%s.aggregation.group_by needs a reducer, which combines the series of each group", at)
-	case period > window:
+	case window > 0 && period > window:
 		return fmt.Errorf("%s.aggregation.alignment_period %s is longer than request.lookback %s, which would read no aligned point; lengthen the lookback", at, period, window)
 	case period < 0 || period%time.Second != 0:
 		return fmt.Errorf("%s.aggregation.alignment_period %s is not whole seconds", at, period)
@@ -416,19 +431,8 @@ func (gcpRequester) Display(target string) string {
 	}, target)
 }
 
-// checkTargetRequest checks a static target of a gcpmonitoring collector:
-// its tls as http's, and an interval shorter than delta_ttl when DELTA
-// types are counters, which a target read less often would lose between
-// its scrapes, starting them again from zero each time.
-func checkTargetRequest(c *model.Collector, t *model.StaticTarget) error {
-	if r := gcpRequest(c); r.Deltas == deltasCounter && t.Interval > 0 && t.Interval >= r.DeltaTTL {
-		return fmt.Errorf("target %q is read every %s, and collector %q keeps a DELTA counter unseen for delta_ttl, %s, so each of its scrapes would start the counters again; set the collector's request.delta_ttl above the interval, or deltas: gauge", t.Name, time.Duration(t.Interval), c.Name, time.Duration(r.DeltaTTL))
-	}
-	return fetch.HTTP.CheckTargetTLS(t)
-}
-
 // gcpTemplates are the type's templated keys: each entry's prefix, type
-// and filter, and via and user_project.
+// and filter, user_project and lookback.
 func gcpTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.TemplateField {
 	r := gcpRequest(c)
 	var out []fetch.TemplateField
@@ -442,8 +446,8 @@ func gcpTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.Template
 		add(fmt.Sprintf("request.metrics[%d].type", i), m.Type)
 		add(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
 	}
-	add("request.via", r.Via)
 	add("request.user_project", r.UserProject)
+	add("request.lookback", r.Lookback)
 	return out
 }
 
@@ -474,14 +478,11 @@ func gcpKeyRules() map[string]map[string]any {
 		"metrics[].aggregation.reducer":  {"enum": fetch.SchemaOptionalEnum(reducers), "description": "The cross-series reducer; it needs an aligner."},
 		"metrics[].aggregation.group_by": {"items": map[string]any{"type": "string", "pattern": groupByPattern.String()}, "description": "The labels a reducer keeps a series for each value of, such as resource.labels.zone."},
 		"scope":                          {"enum": fetch.SchemaOptionalEnum(scopes), "description": "gcpmonitoring: own, the default, reads the target project's series alone; scope reads every project the target's metrics scope monitors, one call per metric type, each series keeping its own project_id. See docs/GCPMONITORING.md#regional-scoping-projects."},
-		"via":                            {"description": "gcpmonitoring, with scope own: the scoping project a call names in place of the target, so a project is read through its scope, with roles/monitoring.viewer on the scoping project alone. May hold {{param_<name>}} placeholders."},
 		"user_project":                   {"description": "gcpmonitoring: the project a call is billed to, sent as X-Goog-User-Project; the project the call names when left out. Required for a folder or an organization target, whose metric types are listed in it. May hold {{param_<name>}} placeholders."},
 		"active_only":                    {"description": "gcpmonitoring: list only the types with data in about the last 25 hours (activeOnly), so a prefix's unused types cost no call; true unless set false."},
 		"metadata_labels":                {"maxItems": maxMetadataLabels, "uniqueItems": true, "items": map[string]any{"type": "string", "pattern": metadataLabelPattern.String()}, "description": "gcpmonitoring: labels from each series' metadata, system.<name> or user.<name>, such as system.machine_type, written metadata_system_<name> and metadata_user_<name>."},
-		"lookback":                       {"description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept."},
+		"lookback":                       {"pattern": lookbackPattern, "description": "gcpmonitoring: how far back a read looks, 5m unless set; the newest point of each series in it is kept. May be a {{param_<name>}} placeholder, so a static target sets its own, such as {{param_lookback:5m}}."},
 		"ingest_delay":                   {"description": "gcpmonitoring: auto, the default, ends each type's window its descriptor's ingest delay ago; a duration ends every type's that long ago."},
-		"deltas":                         {"enum": fetch.SchemaOptionalEnum(deltas), "description": "gcpmonitoring: counter, the default, sums a DELTA type's points into a counter across scrapes; gauge gives each point as it comes."},
-		"delta_ttl":                      {"description": "gcpmonitoring: how long a DELTA counter is kept unseen before it is dropped, 30m unless set."},
 		"descriptor_ttl":                 {"description": "gcpmonitoring: how long a listing of a prefix's types is kept, 1h unless set, shared by every collector and target that lists the same prefix of the same project."},
 		"concurrency":                    {"minimum": 0, "maximum": maxConcurrency, "description": "gcpmonitoring: how many types a scrape reads at once, 4 unless set."},
 		"page_size":                      {"minimum": 0, "maximum": maxPageSize, "description": "gcpmonitoring: the points a page of a read holds at most, 10000 unless set."},
@@ -499,8 +500,7 @@ func follow(collectors []model.Collector, _ []model.StaticTarget) {
 			files[gcpRequest(&collectors[i]).CredentialsFile] = true
 		}
 	}
-	keepDeltas(func(collector string) bool { return names[collector] })
-	keepCounts(func(collector string) bool { return names[collector] })
+	keepAccounts(func(collector string) bool { return names[collector] })
 	keepStatus(func(collector string) bool { return names[collector] })
 	fetch.ForgetSharedGCPTokens(func(file string) bool { return files[file] })
 }

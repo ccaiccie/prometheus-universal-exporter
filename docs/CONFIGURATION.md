@@ -740,12 +740,12 @@ connection's keys are `http`'s: `headers`, the account keys, `tls`, `retry`,
 
 For `gcpmonitoring`, an opt-in type, `metrics` is required: each entry
 every metric type under a `prefix`, or one `type`, with a `filter` and an
-`aggregation`. `scope`, `via` and `user_project` say whose series are read
-and which project is billed, `active_only`, `lookback`, `ingest_delay`, `deltas`,
-`delta_ttl`, `descriptor_ttl`, `metadata_labels`, `concurrency` and
-`page_size` how, `credentials_file` and `api_url` how the API is reached,
-and `format` is `document` or `stackdriver_exporter`, with `timestamps` for
-the second. The connection's keys are `http`'s: `tls`, `retry`,
+`aggregation`. `scope` and `user_project` say whose series are read and
+which project is billed, `active_only`, `lookback`, `ingest_delay`,
+`descriptor_ttl`, `metadata_labels`, `concurrency` and `page_size` how,
+`credentials_file` and `api_url` how the API is reached, and `format` is
+`document` or `stackdriver_exporter`, with `timestamps` for the second. The
+connection's keys are `http`'s: `tls`, `retry`, on unless written,
 `max_response_bytes`, `enable_http2`, `new_connection`, `ip_family`,
 `rate_limit` and the proxy keys. Its table is in
 [Google Cloud Monitoring](GCPMONITORING.md#a-collector).

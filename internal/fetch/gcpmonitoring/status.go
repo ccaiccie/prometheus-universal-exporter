@@ -29,52 +29,10 @@ const (
 	priceSince      = "October 2, 2025"
 )
 
-// minuteCounts are a project's counts in one minute.
-type minuteCounts struct {
-	minute                  int64 // Unix minutes
-	calls, series, refusals int64
-	// billed are the series the reads are billed for: each call's series,
-	// or one for a call that returned none.
-	billed int64
-}
-
-// chargedCounts are the counts of a project charged, a minute each, the
-// last hour's.
-type chargedCounts struct {
-	minutes [60]minuteCounts
-}
-
-func (c *chargedCounts) at(now time.Time) *minuteCounts {
-	minute := now.Unix() / 60
-	m := &c.minutes[minute%60]
-	if m.minute != minute {
-		*m = minuteCounts{minute: minute}
-	}
-	return m
-}
-
-// sums are the counts of the last minute, and of the last hour.
-func (c *chargedCounts) sums(now time.Time) (minute, hour minuteCounts) {
-	current := now.Unix() / 60
-	for _, m := range c.minutes {
-		if m.minute <= current-60 || m.minute > current {
-			continue
-		}
-		hour.calls += m.calls
-		hour.series += m.series
-		hour.billed += m.billed
-		hour.refusals += m.refusals
-		if m.minute == current {
-			minute = m
-		}
-	}
-	return minute, hour
-}
-
 // targetStatus is a target's last scrape.
 type targetStatus struct {
 	at                                 time.Time
-	read, charged                      string
+	charged                            string
 	typesRead, typesListed             int
 	calls, series, duplicates, dropped int64
 	slowest                            string
@@ -84,9 +42,8 @@ type targetStatus struct {
 
 var status = struct {
 	mu      sync.Mutex
-	charged map[string]*chargedCounts
 	targets map[targetKey]*targetStatus
-}{charged: map[string]*chargedCounts{}, targets: map[targetKey]*targetStatus{}}
+}{targets: map[targetKey]*targetStatus{}}
 
 // targetKey is a row of the targets table: a collector's target and what
 // it reads, its entries' prefixes and types filled, so the targets of one
@@ -96,56 +53,10 @@ type targetKey struct{ collector, target, reads string }
 // statusNow is the clock of the counts; a test sets it.
 var statusNow = time.Now
 
-// countCall counts a call billed to project, as it is made. A project
-// billed for the first time drops those no call has been for in an hour.
-func countCall(project string) {
-	status.mu.Lock()
-	defer status.mu.Unlock()
-	now := statusNow()
-	c := status.charged[project]
-	if c == nil {
-		dropUncharged(now)
-		c = &chargedCounts{}
-		status.charged[project] = c
-	}
-	c.at(now).calls++
-}
-
-// dropUncharged drops the projects no call has been for in an hour, under
-// status.mu.
-func dropUncharged(now time.Time) {
-	for project, c := range status.charged {
-		if _, hour := c.sums(now); hour.calls == 0 {
-			delete(status.charged, project)
-		}
-	}
-}
-
-// countTooMany counts a call billed to project answered 429.
-func countTooMany(project string) {
-	status.mu.Lock()
-	defer status.mu.Unlock()
-	if c := status.charged[project]; c != nil {
-		c.at(statusNow()).refusals++
-	}
-}
-
-// countSeries counts the series a read's call billed to project returned,
-// and those it is billed for, one at least.
-func countSeries(project string, n int64) {
-	status.mu.Lock()
-	defer status.mu.Unlock()
-	if c := status.charged[project]; c != nil {
-		m := c.at(statusNow())
-		m.series += n
-		m.billed += max(n, 1)
-	}
-}
-
 // recordTarget keeps how a target's last scrape went, and drops the
 // targets not scraped for targetStatusTTL.
-func recordTarget(key targetKey, doc *document, charged, read string) {
-	t := &targetStatus{at: statusNow(), read: read, charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
+func recordTarget(key targetKey, doc *document, charged string) {
+	t := &targetStatus{at: statusNow(), charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
 		if r.Error == "" {
 			t.typesRead++
@@ -168,8 +79,7 @@ func recordTarget(key targetKey, doc *document, charged, read string) {
 // that discovery no longer finds goes from the page after it.
 const targetStatusTTL = 24 * time.Hour
 
-// keepStatus drops the targets of the collectors keep does not keep, and
-// the projects charged that no call has been for in an hour.
+// keepStatus drops the targets of the collectors keep does not keep.
 func keepStatus(keep func(collector string) bool) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
@@ -178,7 +88,6 @@ func keepStatus(keep func(collector string) bool) {
 			delete(status.targets, key)
 		}
 	}
-	dropUncharged(statusNow())
 }
 
 // statusSection is the type's section of the status page, nil without a
@@ -215,10 +124,9 @@ func projectsTable(now time.Time) fetch.StatusTable {
 		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month at that rate", "Cost a month"},
 		Empty:   "No call yet.",
 	}
-	status.mu.Lock()
-	defer status.mu.Unlock()
-	for _, project := range model.SortedKeys(status.charged) {
-		minute, hour := status.charged[project].sums(now)
+	sums := chargedSums(now)
+	for _, project := range model.SortedKeys(sums) {
+		minute, hour := sums[project][0], sums[project][1]
 		if hour.calls == 0 {
 			continue
 		}
@@ -274,8 +182,8 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "targets",
-		Caption: "Each target's last scrape: the types it read of those listed, its calls and the series they returned, the duplicates and the series left out, its slowest type, and the types or prefixes it could not read.",
-		Columns: []string{"Collector", "Target", "Last scrape", "Types read", "Calls", "Series", "Duplicates, left out", "Slowest type", "Errors"},
+		Caption: "Each target's last scrape: the types it read of those listed, its calls and the series they returned, the weight those series suggest for the target in the Target Allocator's static target file, one for each 100 series, the duplicates and the series left out, its slowest type, and the types or prefixes it could not read.",
+		Columns: []string{"Collector", "Target", "Last scrape", "Types read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest type", "Errors"},
 		Empty:   "No target scraped yet.",
 	}
 	status.mu.Lock()
@@ -292,9 +200,6 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	for _, key := range keys {
 		s := status.targets[key]
 		target := fetch.StatusCell{Text: key.target, Note: key.reads}
-		if s.read != key.target {
-			target.Note += ", read through " + s.read
-		}
 		slowest := fetch.StatusCell{Text: "—"}
 		if s.slowest != "" {
 			slowest = fetch.StatusCell{Text: s.slowest, Note: strconv.FormatFloat(s.slowestSeconds, 'f', 2, 64) + "s"}
@@ -306,12 +211,18 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 			{Text: fmt.Sprintf("%d of %d", s.typesRead, s.typesListed)},
 			{Text: strconv.FormatInt(s.calls, 10), Note: "billed to " + s.charged},
 			{Text: strconv.FormatInt(s.series, 10)},
+			{Text: strconv.FormatInt(weightOf(s.series), 10), Note: "suggested"},
 			{Text: fmt.Sprintf("%d, %d", s.duplicates, s.dropped)},
 			slowest, errs,
 		})
 	}
 	return t
 }
+
+// weightOf is the weight a target's series suggest for the Target
+// Allocator: one for each 100 series a scrape, rounded up, from 1 to the
+// allocator's most, 1000.
+func weightOf(series int64) int64 { return min(max((series+99)/100, 1), 1000) }
 
 // listingsTable is a row for each listing kept.
 func listingsTable(now time.Time) fetch.StatusTable {
@@ -333,9 +244,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 	for _, key := range keys {
 		l := listings.kept[key]
 		what := fetch.StatusCell{Text: key.prefix}
-		if metricType, single := strings.CutPrefix(key.prefix, "="); single {
-			what = fetch.StatusCell{Text: metricType, Note: "one type"}
-		} else if key.activeOnly {
+		if key.activeOnly {
 			what.Note = "active only"
 		}
 		expires := fetch.StatusCell{Text: "in " + pagekit.Age(l.expires.Sub(now))}

@@ -1,0 +1,327 @@
+package gcpmonitoring
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+)
+
+// With scope scope, one read of a scoping project gives the series of
+// every project its metrics scope monitors, each with its own project_id.
+func TestScopeScopeReadsEveryMonitoredProject(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Scopes["eu-monitoring"] = []string{"prod-a", "prod-b"}
+		a.Series = append(a.Series, gcpmonitoringtest.Gauge("prod-b", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", map[string]string{"instance_name": "db-1"}, 0.5, at(5*time.Minute)))
+	})
+	doc := scrapeDoc(t, gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope = scopeScope }), "projects/eu-monitoring", nil)
+	var projects []string
+	for _, s := range doc.Series {
+		projects = append(projects, s.ProjectID)
+	}
+	slices.Sort(projects)
+	if !slices.Equal(projects, []string{"prod-a", "prod-b"}) {
+		t.Errorf("projects %v, want each series' own", projects)
+	}
+	for _, call := range api.Calls() {
+		if strings.Contains(call.Query.Get("filter"), "project =") {
+			t.Errorf("scope scope read %q", call.Query.Get("filter"))
+		}
+	}
+}
+
+// A project is read through its region's scoping project as a target of
+// the scoping project, with scope scope and a filter of the project.
+func TestAProjectIsReadThroughItsScopingProjectWithAFilter(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Descriptors["eu-monitoring"] = a.Descriptors["prod-a"]
+		a.Scopes["eu-monitoring"] = []string{"prod-a", "prod-b"}
+		a.Series = append(a.Series, gcpmonitoringtest.Gauge("prod-b", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", nil, 0.5, at(5*time.Minute)))
+	})
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Scope = scopeScope
+		r.Metrics = []Metric{{Prefix: "compute.googleapis.com/", Filter: `project = "{{param_project}}"`}}
+	})
+	doc := scrapeDoc(t, c, "projects/eu-monitoring", map[string]string{"param_project": "prod-a"})
+	if len(doc.Series) != 1 || doc.Series[0].ProjectID != "prod-a" {
+		t.Fatalf("series %+v, want prod-a's alone", doc.Series)
+	}
+	for _, call := range api.Calls() {
+		if !strings.HasPrefix(call.Path, "/v3/projects/eu-monitoring/") {
+			t.Errorf("called %s", call.Path)
+		}
+	}
+}
+
+// A prefix, a type and a filter may hold placeholders, whose values may not
+// change the filter.
+func TestPlaceholdersChooseWhatIsRead(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Prefix: "{{param_prefix}}", Filter: `resource.labels.zone = starts_with("{{param_zone}}")`}}
+	})
+	doc := scrapeDoc(t, c, "prod-a", map[string]string{"param_prefix": "compute.googleapis.com/instance/cpu/", "param_zone": "europe-"})
+	if len(doc.Types) != 1 {
+		t.Fatalf("types %+v, want the cpu type alone", doc.Types)
+	}
+	calls := api.Calls()
+	if f := calls[len(calls)-1].Query.Get("filter"); !strings.Contains(f, `(resource.labels.zone = starts_with("europe-"))`) {
+		t.Errorf("filter %q", f)
+	}
+	if _, err := scrape(t, c, "prod-a", map[string]string{"param_prefix": "compute.googleapis.com/", "param_zone": `x") OR metric.type = starts_with("`}); err == nil || !strings.Contains(err.Error(), "could change the filter") {
+		t.Errorf("err=%v, want the value refused", err)
+	}
+}
+
+// A filled placeholder is held to what a written value is, so a parameter
+// cannot make a call name another path of the API.
+func TestFilledPlaceholdersAreHeldToWrittenValues(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Type: "{{param_type}}"}}
+		r.UserProject = "{{param_user}}"
+	})
+	for _, params := range []map[string]string{
+		{"param_type": "../../../v1/projects/x/secrets", "param_user": "billing-1"},
+		{"param_type": "compute.googleapis.com/instance/cpu/utilization", "param_user": "../billing"},
+		{"param_type": "compute.googleapis.com/instance/%2e%2e", "param_user": "billing-1"},
+	} {
+		if _, err := scrape(t, c, "prod-a", params); err == nil || !strings.Contains(err.Error(), "once its placeholders are filled") && !strings.Contains(err.Error(), "placeholders filled") {
+			t.Errorf("%v: err=%v, want the value refused", params, err)
+		}
+	}
+	for _, call := range api.Calls() {
+		if strings.Contains(call.Path, "..") || strings.Contains(call.Path, "secrets") {
+			t.Errorf("called %s", call.Path)
+		}
+	}
+}
+
+// A type the API refuses is one of the document's errors, the others read;
+// a 429, or every read refused, fails the scrape.
+func TestARefusedTypeIsAnErrorAndA429FailsTheScrape(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, nil)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.RefuseRead["compute.googleapis.com/instance/disk/read_ops_count"] = http.StatusForbidden
+	})
+	doc := scrapeDoc(t, c, "prod-a", nil)
+	if len(doc.Series) != 1 || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "answered 403: REFUSED refused by the test") {
+		t.Fatalf("series %d, errors %v", len(doc.Series), doc.Errors)
+	}
+	if n := collectorCount("gcp", "http_exporter_gcpmonitoring_refused_calls_total"); n != 1 {
+		t.Errorf("%v refused calls counted, want 1", n)
+	}
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.RefuseRead["compute.googleapis.com/instance/cpu/utilization"] = http.StatusTooManyRequests
+	})
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "answered 429") {
+		t.Errorf("err=%v, want the 429 to fail the scrape", err)
+	}
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.RefuseRead["compute.googleapis.com/instance/cpu/utilization"] = http.StatusForbidden
+	})
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "every read failed") {
+		t.Errorf("err=%v, want every read refused to fail the scrape", err)
+	}
+}
+
+// A 429 stops the reads still to come, which would be refused as it was,
+// and the status page's row of the target says so.
+func TestA429StopsTheReadsToCome(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Concurrency = 1 })
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.RefuseRead["compute.googleapis.com/instance/cpu/utilization"] = http.StatusTooManyRequests
+	})
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "answered 429") {
+		t.Fatalf("err=%v, want the 429 to fail the scrape", err)
+	}
+	status.mu.Lock()
+	row := status.targets[targetKey{"gcp", "projects/prod-a", "compute.googleapis.com/"}]
+	status.mu.Unlock()
+	if row == nil || len(row.errors) != 1 || !strings.Contains(row.errors[0], "answered 429") {
+		t.Errorf("status row %+v, want the scrape's 429", row)
+	}
+	for _, call := range api.Calls() {
+		if strings.HasSuffix(call.Path, "/timeSeries") && strings.Contains(call.Query.Get("filter"), "read_ops_count") {
+			t.Errorf("read %s after the 429", call.Query.Get("filter"))
+		}
+	}
+}
+
+// A token Google refuses is dropped and another asked for, once.
+func TestARefusedTokenIsAskedAgain(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, nil)
+	scrapeDoc(t, c, "prod-a", nil)
+	api.Edit(func(a *gcpmonitoringtest.API) { a.RejectToken = "token-1" })
+	listingsNow = func() time.Time { return now.Add(2 * time.Hour) }
+	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Errors) > 0 || len(doc.Series) != 1 {
+		t.Fatalf("errors %v", doc.Errors)
+	}
+	if api.Tokens != 2 {
+		t.Errorf("%d tokens, want a second after the first was refused", api.Tokens)
+	}
+}
+
+// user_project is sent on every call as X-Goog-User-Project.
+func TestTheUserProjectIsSentOnEveryCall(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	scrapeDoc(t, gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.UserProject = "projects/central" }), "prod-a", nil)
+	for _, call := range api.Calls() {
+		if call.Header.Get("X-Goog-User-Project") != "central" {
+			t.Errorf("%s sent %q", call.Path, call.Header.Get("X-Goog-User-Project"))
+		}
+	}
+}
+
+// A series the API returns twice keeps its newest point and is counted;
+// two series apart by a label stay apart, whatever their values hold.
+func TestDuplicatesKeepTheNewestPointAndDistinctSeriesStayApart(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	cpu := "compute.googleapis.com/instance/cpu/utilization"
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Series = []gcpmonitoringtest.Series{
+			gcpmonitoringtest.Gauge("prod-a", cpu, "gce_instance", map[string]string{"a": "x"}, 1, at(6*time.Minute)),
+			gcpmonitoringtest.Gauge("prod-a", cpu, "gce_instance", map[string]string{"a": "x"}, 2, at(5*time.Minute)),
+			gcpmonitoringtest.Gauge("prod-a", cpu, "gce_instance", map[string]string{"a": "x|b:y"}, 3, at(5*time.Minute)),
+			gcpmonitoringtest.Gauge("prod-a", cpu, "gce_instance", map[string]string{"a": "x", "b": "y"}, 4, at(5*time.Minute)),
+		}
+	})
+	doc := scrapeDoc(t, gcpCollector(t, api, nil), "prod-a", nil)
+	var values []float64
+	for _, s := range doc.Series {
+		values = append(values, s.Value)
+	}
+	slices.Sort(values)
+	if !slices.Equal(values, []float64{2, 3, 4}) || doc.Duplicates != 1 {
+		t.Errorf("values %v, %d duplicates; want 2, 3 and 4, and 1", values, doc.Duplicates)
+	}
+	if got := collectorCount("gcp", "http_exporter_gcpmonitoring_duplicate_series_total"); got != 1 {
+		t.Errorf("duplicates counted %v", got)
+	}
+}
+
+// A STRING series is no sample: it is left out and counted.
+func TestAStringSeriesIsDroppedAndCounted(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Series[0].JSON["points"] = []any{map[string]any{"interval": map[string]any{"endTime": at(5 * time.Minute)}, "value": map[string]any{"stringValue": "RUNNING"}}}
+	})
+	doc := scrapeDoc(t, gcpCollector(t, api, nil), "prod-a", nil)
+	if len(doc.Series) != 0 || doc.Dropped != 1 || collectorCount("gcp", "http_exporter_gcpmonitoring_dropped_series_total") != 1 {
+		t.Errorf("series %+v, dropped %d", doc.Series, doc.Dropped)
+	}
+}
+
+// With an aggregation, a read asks it, its window aligned to the alignment
+// period.
+func TestAnAggregatedReadIsAligned(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	scrapeNow = func() time.Time { return now.Add(30 * time.Second) }
+	scrapeDoc(t, gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.IngestDelay = "0s"
+		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/cpu/utilization", Aggregation: &Aggregation{
+			AlignmentPeriod: model.Duration(time.Minute), Aligner: "ALIGN_MEAN", Reducer: "REDUCE_SUM", GroupBy: []string{"resource.labels.zone"},
+		}}}
+	}), "prod-a", nil)
+	calls := api.Calls()
+	q := calls[len(calls)-1].Query
+	if q.Get("interval.endTime") != at(0) || q.Get("interval.startTime") != at(5*time.Minute) || q.Get("aggregation.alignmentPeriod") != "60s" ||
+		q.Get("aggregation.perSeriesAligner") != "ALIGN_MEAN" || q.Get("aggregation.crossSeriesReducer") != "REDUCE_SUM" || q.Get("aggregation.groupByFields") != "resource.labels.zone" {
+		t.Errorf("query %v", q)
+	}
+}
+
+// A scrape reads concurrency types at once, no more.
+func TestAScrapeReadsConcurrencyTypesAtOnce(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 50 * time.Millisecond })
+	scrapeDoc(t, gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Concurrency = 1 }), "prod-a", nil)
+	if api.MaxInFlight != 1 {
+		t.Errorf("%d reads at once, want 1", api.MaxInFlight)
+	}
+	api.Edit(func(a *gcpmonitoringtest.API) { a.MaxInFlight = 0 })
+	scrapeDoc(t, gcpCollector(t, api, func(c *model.Collector, _ *GCPMonitoringConfig) { c.Name = "four" }), "prod-a", nil)
+	if api.MaxInFlight != 2 {
+		t.Errorf("%d reads at once, want both types", api.MaxInFlight)
+	}
+}
+
+// A type sampled less often than lookback is read over a sample period, so
+// its point is in the window; and the document says each type's kind,
+// unit, sample period, ingest delay and window.
+func TestASlowTypeIsReadOverItsSamplePeriod(t *testing.T) {
+	freshState(t)
+	api := gcpmonitoringtest.Start(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Descriptors["prod-a"] = []gcpmonitoringtest.Descriptor{
+			{Type: "storage.googleapis.com/storage/total_bytes", Kind: "GAUGE", ValueType: "DOUBLE", Unit: "By", SamplePeriod: "300s", IngestDelay: "600s", Active: true},
+		}
+		a.Series = []gcpmonitoringtest.Series{
+			gcpmonitoringtest.Gauge("prod-a", "storage.googleapis.com/storage/total_bytes", "gcs_bucket", nil, 42, at(14*time.Minute)),
+		}
+	})
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics, r.Lookback = []Metric{{Prefix: "storage.googleapis.com/"}}, "1m"
+	})
+	doc := scrapeDoc(t, c, "prod-a", nil)
+	if len(doc.Series) != 1 {
+		t.Errorf("series %+v, want the point 14m ago in a window of 5m ending 10m ago", doc.Series)
+	}
+	r := doc.Types[0]
+	if r.Kind != "GAUGE" || r.Unit != "By" || r.SamplePeriod != "300s" || r.IngestDelay != "600s" || !r.End.Equal(now.Add(-10*time.Minute)) || !r.Start.Equal(now.Add(-15*time.Minute)) {
+		t.Errorf("type %+v", r)
+	}
+}
+
+// A lookback may be a placeholder, so a static target sets its own; a
+// filled one is checked as a written one, and the alignment periods
+// against it.
+func TestALookbackPlaceholderSetsATargetsWindow(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Lookback = "{{param_lookback:5m}}"
+		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/cpu/utilization", Aggregation: &Aggregation{Aligner: "ALIGN_MEAN", AlignmentPeriod: model.Duration(10 * time.Minute)}}}
+	})
+	doc := scrapeDoc(t, c, "prod-a", map[string]string{"param_lookback": "1h"})
+	if r := doc.Types[0]; r.End.Sub(r.Start) != time.Hour {
+		t.Errorf("window %s to %s, want an hour", r.Start, r.End)
+	}
+	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "longer than request.lookback") {
+		t.Errorf("err=%v, want the default 5m refused under the 10m alignment period", err)
+	}
+	if _, err := scrape(t, c, "prod-a", map[string]string{"param_lookback": "soon"}); err == nil || !strings.Contains(err.Error(), "request.lookback, its placeholders filled") {
+		t.Errorf("err=%v, want the filled lookback refused", err)
+	}
+}
+
+// A failed call is an apiError naming the status and what Google said.
+func TestGoogleSaid(t *testing.T) {
+	err := error(&apiError{status: 403, said: fetch.GoogleSaid([]byte(`{"error":{"status":"PERMISSION_DENIED","message":"no\naccess"}}`))})
+	if !errors.As(err, new(*apiError)) || err.Error() != "Cloud Monitoring answered 403: PERMISSION_DENIED no?access" {
+		t.Errorf("%v", err)
+	}
+}

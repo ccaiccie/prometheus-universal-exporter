@@ -35,17 +35,16 @@ const (
 )
 
 // gcpmonitoringSchemaKeys are the keys of a gcpmonitoring collector that a
-// schema holds to a rule: scope and deltas, of two values each; the
-// durations; metadata_labels, system.<name> or user.<name>; and an entry's
+// schema holds to a rule: scope, of two values; lookback, a duration or a
+// placeholder; the durations; metadata_labels, system.<name> or user.<name>; and an entry's
 // prefix and type, not empty, and its aggregation's aligner, reducer,
 // group_by and alignment_period.
 func gcpmonitoringSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
 		{key: "collectors[].request.scope", document: gcpmonitoringCollector, at: request, setting: "      scope: %s\n", valid: "scope", invalid: "all", absent: true, empty: true, built: true},
-		{key: "collectors[].request.deltas", document: gcpmonitoringCollector, at: request, setting: "      deltas: %s\n", valid: "gauge", invalid: "sum", absent: true, empty: true, built: true},
-		{key: "collectors[].request.lookback", document: gcpmonitoringCollector, at: request, setting: "      lookback: %s\n", valid: "10m", invalid: "long", absent: true, duration: true, built: true},
-		{key: "collectors[].request.delta_ttl", document: gcpmonitoringCollector, at: request, setting: "      delta_ttl: %s\n", valid: "1h", invalid: "long", absent: true, duration: true, built: true},
+		{key: "collectors[].request.lookback", document: gcpmonitoringCollector, at: request, setting: "      lookback: %s\n", valid: "10m", invalid: "long", absent: true, empty: true, built: true},
+		{key: "collectors[].request.lookback", document: gcpmonitoringCollector, at: request, setting: "      lookback: %s\n", valid: `"{{param_lookback:10m}}"`, invalid: "-1s", absent: true, empty: true, built: true},
 		{key: "collectors[].request.descriptor_ttl", document: gcpmonitoringCollector, at: request, setting: "      descriptor_ttl: %s\n", valid: "2h", invalid: "long", absent: true, duration: true, built: true},
 		{key: "collectors[].request.metadata_labels[]", document: gcpmonitoringCollector, at: request, setting: "      metadata_labels: [%s]\n", valid: "system.machine_type", invalid: "machine_type", absent: true, built: true},
 		{key: "collectors[].request.metrics[].prefix", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: %s}]\n", valid: "compute.googleapis.com/", invalid: `""`, built: true},

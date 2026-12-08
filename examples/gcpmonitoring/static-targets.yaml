@@ -23,12 +23,13 @@ targets:
     target: projects/us-monitoring
     params: {param_prefix: compute.googleapis.com/instance/}
     labels: {region: us}
-  # Storage changes slowly: an hour between reads costs a twelfth.
+  # Storage changes slowly: an hour between reads costs a twelfth, and its
+  # reads look back an hour.
   - name: eu_storage
     collector: gcp_regional
     target: projects/eu-monitoring
     interval: 1h
-    params: {param_prefix: storage.googleapis.com/}
+    params: {param_prefix: storage.googleapis.com/, param_lookback: 1h}
     labels: {region: eu}
   - name: eu_lb_requests
     collector: gcp_lb_requests
