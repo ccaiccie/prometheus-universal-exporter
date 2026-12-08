@@ -763,7 +763,7 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 		if deadline, ok := ctx.Deadline(); ok && deadline.Before(wait) {
 			wait = deadline
 		}
-		_ = s.conn.SetReadDeadline(wait)
+		_ = fetch.ReadDeadline(ctx, s.conn, wait)
 		for {
 			n, err := s.conn.Read(buf)
 			if err != nil {

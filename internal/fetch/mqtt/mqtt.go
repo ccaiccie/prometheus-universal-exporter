@@ -683,7 +683,7 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 	}
 	defer link.conn.End()
 	end := time.Now().Add(mqttWindow(ctx, window))
-	_ = link.conn.SetReadDeadline(end)
+	_ = fetch.ReadDeadline(ctx, link.conn, end)
 	// A window longer than the keep alive is pinged through, or the broker
 	// would give the connection up in the middle of it.
 	if alive := time.Duration(s.own.KeepAlive); time.Until(end) > alive/2 {

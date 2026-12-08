@@ -602,10 +602,8 @@ func (l *sipLink) exchange(ctx context.Context, address fetch.NetAddress, messag
 			until = next
 		}
 		interval = min(2*interval, sipT2)
-		if ctx.Err() == nil {
-			if err := l.conn.SetReadDeadline(until); err != nil {
-				return nil, attempts, 0, err
-			}
+		if err := fetch.ReadDeadline(ctx, l.conn, until); err != nil {
+			return nil, attempts, 0, err
 		}
 		for {
 			var (

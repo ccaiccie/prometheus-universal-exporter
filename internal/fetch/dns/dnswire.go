@@ -296,7 +296,7 @@ func exchangeDNSUDP(ctx context.Context, server string, query []byte) ([]byte, e
 		if deadline, ok := ctx.Deadline(); ok && deadline.Before(resend) {
 			resend = deadline
 		}
-		if err := conn.SetReadDeadline(resend); err != nil {
+		if err := fetch.ReadDeadline(ctx, conn, resend); err != nil {
 			return nil, err
 		}
 		for {

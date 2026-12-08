@@ -209,6 +209,34 @@ func EndOnDone(ctx context.Context, set func(time.Time) error) (stop func() bool
 	return context.AfterFunc(ctx, func() { _ = set(time.Unix(1, 0)) })
 }
 
+// ReadDeadline sets conn's read deadline to t, as a resend's wait, and keeps
+// it past once ctx has ended (keptEnded).
+func ReadDeadline(ctx context.Context, conn interface{ SetReadDeadline(time.Time) error }, t time.Time) error {
+	return keptEnded(ctx, conn.SetReadDeadline, t)
+}
+
+// Deadline is ReadDeadline for the whole deadline, reads and writes.
+func Deadline(ctx context.Context, conn interface{ SetDeadline(time.Time) error }, t time.Time) error {
+	return keptEnded(ctx, conn.SetDeadline, t)
+}
+
+// keptEnded sets a deadline with set, a connection's SetDeadline or
+// SetReadDeadline, to t, and to a time long past once ctx has ended. The
+// past deadline that ended ctx set (EndOnDone, BindDeadline) would otherwise
+// be replaced by t, and a scrape whose probe went away would wait out the
+// resend or the read window. Set after t, the check of ctx sees that it
+// ended before, or the func ctx's end runs comes after and sets the past
+// deadline.
+func keptEnded(ctx context.Context, set func(time.Time) error, t time.Time) error {
+	if err := set(t); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return set(time.Unix(1, 0))
+	}
+	return nil
+}
+
 // NetFailure returns the failure of a connection, a handshake, a read or a
 // write. When the scrape's deadline or cancellation ended it, that is the
 // failure: the connection's deadline is set to make it end, and its timer

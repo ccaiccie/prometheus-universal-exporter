@@ -347,7 +347,7 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 		window = min(window, time.Until(deadline)*9/10)
 	}
 	end := time.Now().Add(window)
-	_ = conn.SetReadDeadline(end)
+	_ = fetch.ReadDeadline(ctx, conn, end)
 	fetch.TraceRequest(ctx, "READ", label, nil, "", false)
 	var messages []webSocketMessage
 	var single []byte
