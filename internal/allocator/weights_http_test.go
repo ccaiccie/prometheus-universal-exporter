@@ -554,8 +554,8 @@ func TestACollectorFileCannotBeTheAllocationFile(t *testing.T) {
 }
 
 // With a rate_limits entry of share: cluster, each member's bundle has its
-// share of the cluster's rates, its capacity over the members' total, and
-// a new one when the capacities change; without one, and for a joining
+// share of the cluster's rates, which follows the weight placed on it, here
+// as its capacity does, and a new one when the capacities change; without one, and for a joining
 // member, the bundle has none.
 func TestABundleHasItsMembersShareOfTheClustersRates(t *testing.T) {
 	shared := testConfig + `rate_limits:
@@ -613,6 +613,36 @@ func TestTheStatusPageShowsTheSharedRates(t *testing.T) {
 	for _, want := range []string{`<h2 id="shared-rates">Shared rate limits</h2>`, `<table id="shared-rate-monitoring">`, `<td class="num">25.0%</td><td class="num">10</td>`, `<td class="num">75.0%</td><td class="num">30</td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in the page", want)
+		}
+	}
+}
+
+// A member's share of the cluster's rates follows the weight placed on it,
+// not its capacity: two members of one capacity, one holding a target of
+// weight 3 and the other one of weight 1, share the rate 3 to 1.
+func TestAMembersRateShareFollowsItsPlacedWeight(t *testing.T) {
+	shared := testConfig + `rate_limits:
+  - name: monitoring
+    hosts: [monitoring.googleapis.com]
+    share: cluster
+    rate_limit: {requests_per_second: 40}
+`
+	static := "interval: 1m\ntargets:\n  - {name: heavy, collector: demo, target: http://heavy.example, weight: 3}\n  - {name: light, collector: demo, target: http://light.example, weight: 1}\n"
+	a, _ := settledAllocator(t, mustLoad(t, writeInputs(t, shared, static, "")), "r1", "r2")
+	want := map[string]float64{}
+	for _, r := range a.Status().Spread.Members {
+		want[r.Member] = r.Weight.Static / 4
+	}
+	if want["r1"] == want["r2"] {
+		t.Fatalf("the members hold the same weight, %v", want)
+	}
+	rates := a.Status().SharedRates
+	if len(rates) != 1 || len(rates[0].Members) != 2 {
+		t.Fatalf("shared rates %+v", rates)
+	}
+	for _, m := range rates[0].Members {
+		if m.Share != want[m.Member] {
+			t.Errorf("%s's share is %v, want %v, its weight over the total", m.Member, m.Share, want[m.Member])
 		}
 	}
 }

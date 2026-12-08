@@ -85,8 +85,8 @@ const (
 	StaticTargetsFile = "static-targets.yaml"
 	AllocationFile    = "allocation.yaml"
 	// RateShareFile holds the member's share of the rate of each
-	// rate_limits entry with share: cluster: its capacity over the total
-	// of the members placed on. It is left out of a configuration without
+	// rate_limits entry with share: cluster: the weight placed on it over
+	// that placed on every member. It is left out of a configuration without
 	// such an entry, and of a joining member's bundle.
 	RateShareFile = "rate-share.yaml"
 )

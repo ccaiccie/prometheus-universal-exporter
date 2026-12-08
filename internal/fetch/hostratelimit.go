@@ -299,8 +299,8 @@ var rateShare atomic.Uint64
 func init() { rateShare.Store(math.Float64bits(1)) }
 
 // SetRateShare sets this instance's share of the rate of each rate_limits
-// entry with share: cluster: its capacity over the total of the members
-// an allocator places targets on, which the allocator hands it. A share
+// entry with share: cluster: the weight of the targets an allocator placed
+// on it over that of all it placed, which the allocator hands it. A share
 // outside (0, 1] is taken for 1.
 func SetRateShare(share float64) {
 	if !(share > 0 && share <= 1) {

@@ -1128,8 +1128,10 @@ different generations; a collector file whose path relative to the
 configuration's directory is `allocation.yaml`, and a `collector_files`
 entry that matches it, MUST be refused at load. With a `rate_limits` entry
 of `share: cluster`, a member's bundle MUST carry `rate-share.yaml`
-(`allocapi.RateShareFile`), `share:` its capacity over the members' total,
-and a joining member's MUST NOT; the exporter MUST take that part of each
+(`allocapi.RateShareFile`), `share:` the static and probe weight placed on
+it over that placed on every member, each member counted for a weight of
+at least 1, or, while no weight is placed, its capacity over the members'
+total, and a joining member's MUST NOT; the exporter MUST take that part of each
 such entry's rate and burst, the burst never under 1, and the whole rate
 without the file or outside allocator mode. An exporter that restarts with
 a bundle in its cache directory MUST take that bundle's part at the start,

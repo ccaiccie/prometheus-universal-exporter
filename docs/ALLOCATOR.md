@@ -1089,10 +1089,15 @@ their generations agree. A `collector_files` entry that would match
 
 **Shared rate limits.** With a
 [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host) entry of
-`share: cluster`, each member's bundle carries `rate-share.yaml`, its
-capacity over the total capacity of the members, and the member takes that
-part of the entry's rate and burst. A member that joins or leaves, or a
-capacity that changes, gives every member a new bundle with its new part. A
+`share: cluster`, each member's bundle carries `rate-share.yaml`, the
+weight placed on it, static and probe, over the weight placed on all the
+members, and the member takes that part of the entry's rate and burst. So
+a member's part follows the targets it scrapes, not its capacity, which
+the placement may not follow: a heavy target fills the member it goes to.
+A member counts for a weight of at least 1, so one that holds none has a
+small part, not the whole rate. Before any target is placed, the parts
+follow the capacities. A placement that changes, as when a member joins or
+leaves, gives every member a new bundle with its new part. A
 joining member's bundle has none, and takes the whole rate until it has
 one. The status page has a table for each such entry: its whole rate and
 each member's part. A `collector_files` entry that would match

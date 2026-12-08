@@ -107,7 +107,7 @@
 {{- with .SharedRates}}
 
 <h2 id="shared-rates">Shared rate limits</h2>
-<p>The <code>rate_limits</code> entries with <code>share: cluster</code>: each member takes its capacity's part of the whole rate, which its bundle carries, and a new part when a member joins or leaves.</p>
+<p>The <code>rate_limits</code> entries with <code>share: cluster</code>: each member takes the part of the whole rate that the weight placed on it is of all the weight placed, which its bundle carries, and a new part when the placement changes.</p>
 {{- range .}}
 <div class="scroll">
 <table id="shared-rate-{{.Name}}">

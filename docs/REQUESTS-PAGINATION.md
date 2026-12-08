@@ -593,9 +593,9 @@ shared between processes. Several replicas, behind the
 for an entry. N replicas together may therefore ask its hosts up to N ×
 `requests_per_second`, with N × `burst` at once. With `share: cluster`, the
 rate is the whole cluster's instead: the Target Allocator hands each
-replica its part of it in its bundle, the replica's capacity over the total
-capacity of the replicas it places targets on, and a new part when one
-joins or leaves; the replica's bucket has that part of the rate and of the
+replica its part of it in its bundle, the weight of the targets placed on
+the replica over that of all of them, and a new part when the placement
+changes; the replica's bucket has that part of the rate and of the
 burst, never a burst under 1. Outside allocator mode, and until a replica's
 first bundle, the rate is the whole rate. `share: instance`, the default,
 is each replica's own rate. Without `share: cluster`, either give each
