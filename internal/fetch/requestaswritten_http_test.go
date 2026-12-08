@@ -72,9 +72,8 @@ func everyNameReaches(t *testing.T, c *model.Collector, backend string) {
 func TestAnASCIIHostIsCheckedAsItIsWritten(t *testing.T) {
 	target := newRequestRecorder(t)
 	backend := strings.TrimPrefix(target.URL, "http://")
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 
 	open := httpCollector(t, nil)
 	listed := httpCollector(t, func(c *model.Collector) {
@@ -246,9 +245,8 @@ func TestATargetOnlyTheProxyResolvesIsRequestedThroughIt(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	// Transports read the environment when they are built.
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}

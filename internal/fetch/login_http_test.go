@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -38,7 +37,7 @@ func freshLogins(t *testing.T) (advance func(time.Duration)) {
 	t.Helper()
 	logins.reset()
 	var offset atomic.Int64
-	loginNow = hook.New(func() time.Time { return time.Now().Add(time.Duration(offset.Load())) })
+	loginNow.Set(func() time.Time { return time.Now().Add(time.Duration(offset.Load())) })
 	t.Cleanup(func() {
 		settleLogins(t)
 		loginNow.Set(time.Now)
@@ -1012,7 +1011,7 @@ func TestALoginsPolicyRefusalKeepsWhatItsCallerIsAnswered(t *testing.T) {
 // second.
 func TestALoginExpressionThatNeverEndsEndsWithTheLogin(t *testing.T) {
 	saved := loginTimeout.Get()
-	loginTimeout = hook.New(300 * time.Millisecond)
+	loginTimeout.Set(300 * time.Millisecond)
 	t.Cleanup(func() { loginTimeout.Set(saved) })
 	for token, want := range map[string]string{
 		`def f: f; f`:              "failed on the login's answer",

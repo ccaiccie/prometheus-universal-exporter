@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -18,7 +17,7 @@ import (
 func graphiteNowIs(t *testing.T, now time.Time) {
 	t.Helper()
 	previous := graphiteNow.Get()
-	graphiteNow = hook.New(func() time.Time { return now })
+	graphiteNow.Set(func() time.Time { return now })
 	t.Cleanup(func() { graphiteNow.Set(previous) })
 }
 

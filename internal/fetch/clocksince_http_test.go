@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -21,7 +20,7 @@ func tickingClock(t *testing.T) {
 	var mu sync.Mutex
 	now := time.Date(2026, 11, 9, 23, 59, 58, 0, time.UTC)
 	previous := ClockNow.Get()
-	ClockNow = hook.New(func() time.Time {
+	ClockNow.Set(func() time.Time {
 		mu.Lock()
 		defer mu.Unlock()
 		now = now.Add(time.Second)

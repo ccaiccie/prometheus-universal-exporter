@@ -690,7 +690,7 @@ func (r *reflected) files(ctx context.Context, held *grpcConnEntry, key reflecte
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), reflectionQuestionTimeout)
 		// The question may outlive the probe, so the cache it holds the
 		// connection in is taken here, not read again by the goroutine.
-		conns := grpcConns
+		conns := grpcConns.Get()
 		conns.hold(held)
 		go func() {
 			defer conns.release(held)

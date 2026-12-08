@@ -24,7 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -37,7 +36,7 @@ func storesInForce(t *testing.T, entries ...model.SecretStore) *time.Time {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	secretNow = hook.New(func() time.Time { return now })
+	secretNow.Set(func() time.Time { return now })
 	FollowSecretStores(nil)
 	FollowSecretStores(entries)
 	t.Cleanup(func() {

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -106,8 +107,8 @@ const (
 // 3261 section 17.1.2.2): after T1, then twice as long each time, up to
 // T2. A test shortens them.
 var (
-	sipT1 = 500 * time.Millisecond
-	sipT2 = 4 * time.Second
+	sipT1 = hook.New(500 * time.Millisecond)
+	sipT2 = hook.New(4 * time.Second)
 )
 
 // sipTransports are the values of request.sip_transport.
@@ -589,7 +590,7 @@ func (l *sipLink) exchange(ctx context.Context, address fetch.NetAddress, messag
 	deadline, _ := ctx.Deadline()
 	first := time.Now()
 	ignored, lastIgnored := 0, ""
-	interval := sipT1
+	interval := sipT1.Get()
 	buffer := make([]byte, 65535)
 	for attempts = 1; ; attempts++ {
 		if _, err := l.conn.Write(message); err != nil {
@@ -601,7 +602,7 @@ func (l *sipLink) exchange(ctx context.Context, address fetch.NetAddress, messag
 		if next := time.Now().Add(interval); l.datagram && next.Before(deadline) {
 			until = next
 		}
-		interval = min(2*interval, sipT2)
+		interval = min(2*interval, sipT2.Get())
 		if err := fetch.ReadDeadline(ctx, l.conn, until); err != nil {
 			return nil, attempts, 0, err
 		}

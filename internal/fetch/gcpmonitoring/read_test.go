@@ -10,7 +10,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -175,7 +174,7 @@ func TestARefusedTokenIsAskedAgain(t *testing.T) {
 	c := gcpCollector(t, api, nil)
 	scrapeDoc(t, c, "prod-a", nil)
 	api.Edit(func(a *gcpmonitoringtest.API) { a.RejectToken = "token-1" })
-	listingsNow = hook.New(func() time.Time { return now.Add(2 * time.Hour) })
+	listingsNow.Set(func() time.Time { return now.Add(2 * time.Hour) })
 	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Errors) > 0 || len(doc.Series) != 1 {
 		t.Fatalf("errors %v", doc.Errors)
 	}
@@ -242,7 +241,7 @@ func TestAStringSeriesIsDroppedAndCounted(t *testing.T) {
 func TestAnAggregatedReadIsAligned(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
-	scrapeNow = hook.New(func() time.Time { return now.Add(30 * time.Second) })
+	scrapeNow.Set(func() time.Time { return now.Add(30 * time.Second) })
 	scrapeDoc(t, gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
 		r.IngestDelay = "0s"
 		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/cpu/utilization", Aggregation: &Aggregation{

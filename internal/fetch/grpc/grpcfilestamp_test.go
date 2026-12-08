@@ -13,7 +13,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 )
@@ -391,7 +390,7 @@ func TestADataSwapOfAProtosetIsReadAtTheNextCall(t *testing.T) {
 func countDescriptorReads(t *testing.T) func() int {
 	t.Helper()
 	var n atomic.Int64
-	descriptorFileRead = hook.New(func(string) { n.Add(1) })
+	descriptorFileRead.Set(func(string) { n.Add(1) })
 	t.Cleanup(func() { descriptorFileRead.Set(nil) })
 	return func() int { return int(n.Load()) }
 }

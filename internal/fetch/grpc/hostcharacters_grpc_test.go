@@ -78,7 +78,7 @@ func TestGRPCAHostOutsideASCIIIsRefused(t *testing.T) {
 	names.Request.AllowedTargets = []string{"origin.test", "*.example", "127.0.0.1"}
 	denied := grpcCollector()
 	denied.Request.DeniedTargets = []string{"xn--rigin-qr33a.test", "xn--bcher-kva.example"}
-	connections := grpcConns.size()
+	connections := grpcConns.Get().size()
 	for _, proxied := range []bool{true, false} {
 		fetch.ProxyOverride.Set(func(*url.URL) bool { return proxied })
 		for name, c := range map[string]*model.Collector{"no lists": validGRPC(t, none), "the mapped names allowed": validGRPC(t, names), "the unmapped names denied": validGRPC(t, denied)} {
@@ -102,7 +102,7 @@ func TestGRPCAHostOutsideASCIIIsRefused(t *testing.T) {
 			}
 		}
 	}
-	if got := grpcConns.size(); got != connections {
+	if got := grpcConns.Get().size(); got != connections {
 		t.Errorf("%d connections were set up for the refused targets", got-connections)
 	}
 	fetch.ProxyOverride.Set(func(*url.URL) bool { return true })

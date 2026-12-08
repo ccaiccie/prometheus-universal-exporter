@@ -294,8 +294,7 @@ func TestACutShortRetryWaitAfterANetworkErrorKeepsTheError(t *testing.T) {
 // would be kept with the clock's time on it.
 func onItsOwnClock(t *testing.T, test func(t *testing.T)) {
 	t.Helper()
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	synctest.Test(t, test)
 }

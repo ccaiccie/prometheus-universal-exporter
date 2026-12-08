@@ -728,6 +728,20 @@ func suggestedRequestType() string {
 	return built[0]
 }
 
+// unbuiltTypeError is the refusal of c's type when the build leaves it out:
+// for one of optIn, the opt-in types, how to build with it, and for any
+// other type of the tree, that the default build has it; nil for a type
+// the tree does not know.
+func unbuiltTypeError(c *model.Collector, optIn []string) error {
+	if slices.Contains(optIn, c.Request.Type) {
+		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. %s is an opt-in type, which the default build and the published image leave out: build with OPT_IN_REQUEST_TYPES=%s (make build, or the Dockerfile's build argument), which adds the tag request_type_%s", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type, c.Request.Type, c.Request.Type)
+	}
+	if slices.Contains(KnownRequestTypes, c.Request.Type) {
+		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. Use a build that includes it: the default build includes every type, and a build with -tags select_request_types needs request_type_%s in its tags too", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type)
+	}
+	return nil
+}
+
 // ValidateRequest checks a collector's request block: the type is present and
 // known, every key set belongs to that type, and the type's own rules hold.
 // The keys are checked before the type validates, so a default the type fills
@@ -741,11 +755,10 @@ func ValidateRequest(c *model.Collector) error {
 		return fmt.Errorf("collector %q has no request.type; it is required, and the supported types are: %s (add `type: %s` to its request block)", c.Name, supportedRequestTypes(), suggestedRequestType())
 	}
 	rt, ok := RequestTypes[c.Request.Type]
-	if !ok && slices.Contains(optInRequestTypes, c.Request.Type) {
-		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. %s is an opt-in type, which the default build and the published image leave out: build with OPT_IN_REQUEST_TYPES=%s (make build, or the Dockerfile's build argument), which adds the tag request_type_%s", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type, c.Request.Type, c.Request.Type)
-	}
-	if !ok && slices.Contains(KnownRequestTypes, c.Request.Type) {
-		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. Use a build that includes it: the default build includes every type, and a build with -tags select_request_types needs request_type_%s in its tags too", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type)
+	if !ok {
+		if err := unbuiltTypeError(c, optInRequestTypes); err != nil {
+			return err
+		}
 	}
 	if lower := strings.ToLower(strings.TrimSpace(c.Request.Type)); !ok && lower != c.Request.Type && (RequestTypes[lower] != nil || slices.Contains(KnownRequestTypes, lower)) {
 		return fmt.Errorf("collector %q has unsupported request.type %q; a type is written in lower case and without blanks around it: %s", c.Name, c.Request.Type, lower)

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -134,7 +133,7 @@ func TestAClientThatNeverEndsItsHeadersIsDropped(t *testing.T) {
 // An idle keep-alive connection is closed by the exporter.
 func TestIdleConnectionsAreClosed(t *testing.T) {
 	previous := httpIdleTimeout.Get()
-	httpIdleTimeout = hook.New(200 * time.Millisecond)
+	httpIdleTimeout.Set(200 * time.Millisecond)
 	t.Cleanup(func() { httpIdleTimeout.Set(previous) })
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

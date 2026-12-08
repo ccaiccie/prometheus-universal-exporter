@@ -89,7 +89,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	// Kubernetes requests name the exporter and its version (kubeapi).
-	kubeapi.UserAgent = exporter.UserAgent("prometheus-universal-exporter")
+	kubeapi.UserAgent.Set(exporter.UserAgent("prometheus-universal-exporter"))
 
 	if o.healthcheck.endpoint != "" {
 		return runHealthcheck(o.listenAddress, o.healthcheck.endpoint, stderr)

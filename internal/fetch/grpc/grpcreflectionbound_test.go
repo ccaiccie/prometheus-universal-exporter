@@ -172,7 +172,7 @@ func TestProbesShareAReflectionQuestionThatFailsAtABound(t *testing.T) {
 		go probe()
 	}
 	key := grpcConnKey{dial: addr, policy: fetch.PolicyOf(c)}
-	waitFor(t, "the other probes to join the question", func() bool { return grpcConns.holders(key) == probes+1 })
+	waitFor(t, "the other probes to join the question", func() bool { return grpcConns.Get().holders(key) == probes+1 })
 	release()
 	for range probes {
 		if err := <-errs; err == nil || !strings.Contains(err.Error(), "files for the service") {

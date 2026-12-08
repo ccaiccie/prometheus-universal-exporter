@@ -207,14 +207,12 @@ func TestTheStartReadsInputsAgainThatChangeWhileRead(t *testing.T) {
 // Once its flags are read, the allocator's listings of EndpointSlices name
 // it and its version in their User-Agent (kubeapi.UserAgent).
 func TestTheAllocatorNamesItselfToTheAPIServer(t *testing.T) {
-	old := kubeapi.UserAgent
-	t.Cleanup(func() { kubeapi.UserAgent = old })
-	kubeapi.UserAgent = ""
+	t.Cleanup(kubeapi.UserAgent.Set(""))
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"--static-targets-file-schema", "--config.file=/nonexistent/config.yaml"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exited %d: %s", code, stderr.String())
 	}
-	if want := "pue-allocator/" + exporter.BuildVersion().Version; kubeapi.UserAgent != want {
-		t.Errorf("the User-Agent is %q, want %q", kubeapi.UserAgent, want)
+	if want := "pue-allocator/" + exporter.BuildVersion().Version; kubeapi.UserAgent.Get() != want {
+		t.Errorf("the User-Agent is %q, want %q", kubeapi.UserAgent.Get(), want)
 	}
 }

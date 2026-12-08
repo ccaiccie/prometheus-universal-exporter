@@ -181,9 +181,8 @@ func sipDoc(t *testing.T, c *model.Collector, target string, timeout time.Durati
 // quickSIPTimers shortens the timers a request is sent again by.
 func quickSIPTimers(t *testing.T) {
 	t.Helper()
-	t1, t2 := sipT1, sipT2
-	sipT1, sipT2 = 20*time.Millisecond, 80*time.Millisecond
-	t.Cleanup(func() { sipT1, sipT2 = t1, t2 })
+	t.Cleanup(sipT1.Set(20 * time.Millisecond))
+	t.Cleanup(sipT2.Set(80 * time.Millisecond))
 }
 
 // A scrape sends one OPTIONS over UDP, a request a server takes, and the

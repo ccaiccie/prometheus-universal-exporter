@@ -18,9 +18,8 @@ import (
 // logged target showed the token of a=1;token=SECRET.
 func TestTheQueryShownIsTheQuerySent(t *testing.T) {
 	target := newRequestRecorder(t)
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	plain := httpCollector(t, nil)
 	keyed := httpCollector(t, func(c *model.Collector) { c.Request.Query = map[string]string{"api_key": "SECRET", "view": "full"} })
 	for _, tc := range []struct {

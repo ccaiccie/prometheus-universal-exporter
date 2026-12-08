@@ -134,9 +134,8 @@ func behindProxy(t *testing.T, proxy string) {
 		t.Setenv(name, "")
 	}
 	// Transports read the environment when they are built.
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
@@ -266,9 +265,8 @@ func TestARedirectToAHostWithAPercentIsNotFollowed(t *testing.T) {
 func TestAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 	var mu sync.Mutex
 	var dialed []string
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	c := httpCollector(t, nil)
 	tr, err := transports.get(TransportSettings{policy: PolicyOf(c)}, time.Now())
 	if err != nil {
@@ -324,9 +322,8 @@ func TestAHostWithACharacterNoNameHasIsRefused(t *testing.T) {
 func TestEveryHostANameOrAddressCanBeIsStillRequested(t *testing.T) {
 	target := newRequestRecorder(t)
 	backend := strings.TrimPrefix(target.URL, "http://")
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	c := httpCollector(t, nil)
 	everyNameReaches(t, c, backend)
 	for host, canonical := range map[string]string{

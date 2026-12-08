@@ -30,7 +30,7 @@ func TestFullWidthHostsAreCheckedAsTheyAreDialed(t *testing.T) {
 	} {
 		c := httpCollector(t, func(c *model.Collector) { c.Request.AllowedTargets = tc.allowed; c.Request.DeniedTargets = tc.denied })
 		for _, host := range []string{"127.0.0.1", "localhost", "１２７.０.０.１", "ｌｏｃａｌｈｏｓｔ"} {
-			transports = newTransportCache()
+			transports.reset()
 			if _, err := FetchCollector(context.Background(), "http://"+host+":"+port+"/", c, RequestOverrides{}, nil); !errors.Is(err, ErrTargetRefused) {
 				t.Errorf("allowed=%v denied=%v: %s was not refused: %v", tc.allowed, tc.denied, host, err)
 			}
@@ -55,8 +55,8 @@ func TestInternationalisedNamesAreCheckedAsTheyAreDialed(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, backend)
 	}
 	t.Cleanup(ProxyOverride.Set(func(*url.URL) bool { return false }))
-	transports = newTransportCache()
-	defer func() { transports = newTransportCache() }()
+	transports.reset()
+	defer transports.reset()
 	strict := httpCollector(t, func(c *model.Collector) { c.Name = "strict"; c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
 	tr, _ := transports.get(TransportSettings{policy: PolicyOf(strict)}, time.Now())
 	tr.DialContext = PolicyDialer(fakeDNS)
@@ -75,8 +75,8 @@ func TestInternationalisedNamesAreCheckedAsTheyAreDialed(t *testing.T) {
 // past its own target lists.
 func TestAPooledConnectionKeepsEachCollectorsPolicy(t *testing.T) {
 	server := testutil.Serving(t, "", "ok")
-	transports = newTransportCache()
-	defer func() { transports = newTransportCache() }()
+	transports.reset()
+	defer transports.reset()
 	target := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
 	open := httpCollector(t, func(c *model.Collector) { c.Name = "open" })
 	strict := httpCollector(t, func(c *model.Collector) {

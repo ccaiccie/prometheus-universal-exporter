@@ -49,9 +49,7 @@ func TestDryRunWarnsOfTheTokenFileOfAKubernetesCollector(t *testing.T) {
 // scrape would fail on; and, its flags read, the exporter's Kubernetes
 // requests name it and its version in their User-Agent.
 func TestDryRunWarnsOfTheKubeletCAFile(t *testing.T) {
-	old := kubeapi.UserAgent
-	t.Cleanup(func() { kubeapi.UserAgent = old })
-	kubeapi.UserAgent = ""
+	t.Cleanup(kubeapi.UserAgent.Set(""))
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "kubelet-ca.crt")
 	config := testutil.WriteIn(t, dir, "config.yaml", `collectors:
@@ -77,7 +75,7 @@ func TestDryRunWarnsOfTheKubeletCAFile(t *testing.T) {
 	if result.Status != checkOK || len(warnings) != 1 || !strings.HasPrefix(warnings[0].(string), `collector "ephemeral": request.kubelet_ca_file: `) {
 		t.Errorf("%+v", result)
 	}
-	if want := "prometheus-universal-exporter/" + exporter.BuildVersion().Version; kubeapi.UserAgent != want {
-		t.Errorf("the User-Agent is %q, want %q", kubeapi.UserAgent, want)
+	if want := "prometheus-universal-exporter/" + exporter.BuildVersion().Version; kubeapi.UserAgent.Get() != want {
+		t.Errorf("the User-Agent is %q, want %q", kubeapi.UserAgent.Get(), want)
 	}
 }

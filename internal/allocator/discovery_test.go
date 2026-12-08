@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -316,7 +315,7 @@ func newKubeAPI(t *testing.T) *kubeAPI {
 	t.Setenv("KUBERNETES_SERVICE_HOST", host)
 	t.Setenv("KUBERNETES_SERVICE_PORT", port)
 	old := serviceAccountDir.Get()
-	serviceAccountDir = hook.New(k.dir)
+	serviceAccountDir.Set(k.dir)
 	t.Cleanup(func() { serviceAccountDir.Set(old) })
 	return k
 }

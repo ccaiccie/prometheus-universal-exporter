@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"google.golang.org/protobuf/proto"
@@ -853,7 +852,7 @@ func TestAnImportMendedBetweenTheValidationAndTheRefusalIsTriedAgain(t *testing.
 	// force.
 	inner := readFiles.Get()
 	looks := 0
-	readFiles = hook.New(func(c *model.Collector) ([]string, string) {
+	readFiles.Set(func(c *model.Collector) ([]string, string) {
 		if looks++; looks == 3 {
 			writeProto(t, dir, importedBase, baseSource)
 		}

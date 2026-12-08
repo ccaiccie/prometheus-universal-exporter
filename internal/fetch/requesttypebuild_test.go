@@ -221,10 +221,7 @@ func TestAMissingRequestTypeIsToldATypeThisBuildHas(t *testing.T) {
 // type, and its tag. The tree has no opt-in type now, so one is named for
 // the test alone.
 func TestATypeLeftOutOfTheBuildIsToldHowToBuildWithIt(t *testing.T) {
-	saved := optInRequestTypes
-	t.Cleanup(func() { optInRequestTypes = saved })
-	optInRequestTypes = []string{"zzoptin"}
-	err := ValidateRequest(&model.Collector{Name: "c", Request: model.RequestConfig{Type: "zzoptin"}})
+	err := unbuiltTypeError(&model.Collector{Name: "c", Request: model.RequestConfig{Type: "zzoptin"}}, []string{"zzoptin"})
 	for _, want := range []string{`collector "c" uses request.type "zzoptin", which this build of the exporter does not include`, "zzoptin is an opt-in type, which the default build and the published image leave out", "OPT_IN_REQUEST_TYPES=zzoptin", "request_type_zzoptin"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("an opt-in type: %v, want %q", err, want)
@@ -234,7 +231,8 @@ func TestATypeLeftOutOfTheBuildIsToldHowToBuildWithIt(t *testing.T) {
 		if RequestTypes[name] != nil {
 			continue
 		}
-		err := ValidateRequest(&model.Collector{Name: "c", Request: model.RequestConfig{Type: name}})
+		// Each type left out, taken for one of the default build.
+		err := unbuiltTypeError(&model.Collector{Name: "c", Request: model.RequestConfig{Type: name}}, nil)
 		for _, want := range []string{"which this build of the exporter does not include", "the default build includes every type", "request_type_" + name} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: %v, want %q", name, err, want)

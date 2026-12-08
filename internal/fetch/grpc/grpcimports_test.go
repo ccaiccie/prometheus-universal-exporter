@@ -10,7 +10,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -233,7 +232,7 @@ func TestADescriptorFileChangedWhileItIsReadIsReadAgain(t *testing.T) {
 	base := writeProto(t, dir, importedBase, baseSource)
 	c := importingCollector(dir, dir)
 	rewritten := 0
-	descriptorFileRead = hook.New(func(path string) {
+	descriptorFileRead.Set(func(path string) {
 		if path == base && rewritten == 0 {
 			rewritten++
 			// Another file is put in its place, as a rename does: the one

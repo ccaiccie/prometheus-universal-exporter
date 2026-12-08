@@ -205,9 +205,8 @@ func TestAPartitionOfTheOffsetsTopicLeftBehindIsAskedFirst(t *testing.T) {
 	orders := kafkatest.Commit{Group: "billing", Topic: "orders"}
 	payments := kafkatest.Commit{Group: "audit", Topic: "payments"}
 	size := int32(len(kafkatest.CommitBatch(0, 0, false, orders).Raw)) //nolint:gosec // a small batch
-	bytes, partitionBytes := kafkaCommitsBytes, kafkaCommitsPartitionBytes
-	kafkaCommitsBytes, kafkaCommitsPartitionBytes = size, size
-	t.Cleanup(func() { kafkaCommitsBytes, kafkaCommitsPartitionBytes = bytes, partitionBytes })
+	t.Cleanup(kafkaCommitsBytes.Set(size))
+	t.Cleanup(kafkaCommitsPartitionBytes.Set(size))
 
 	k := kafkaCluster3(t, false)
 	setOffsets(k, []int32{1, 1}, nil, nil)

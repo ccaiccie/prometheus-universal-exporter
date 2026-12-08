@@ -25,7 +25,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -316,7 +315,7 @@ func TestAKeepFileOutlivesARestart(t *testing.T) {
 	// A keep file that cannot be written leaves the login made, and says so.
 	var warned atomic.Bool
 	previous := keepFileWarning.Get()
-	keepFileWarning = hook.New(func(string, error) { warned.Store(true) })
+	keepFileWarning.Set(func(string, error) { warned.Store(true) })
 	t.Cleanup(func() { keepFileWarning.Set(previous) })
 	l.KeepFile = filepath.Join(t.TempDir(), "missing", "garmin.json")
 	unwritable := loginCollector(t, l)

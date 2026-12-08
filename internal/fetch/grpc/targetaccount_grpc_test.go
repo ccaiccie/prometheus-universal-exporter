@@ -22,10 +22,10 @@ func TestAGRPCStaticTargetCallsWithItsOwnTLS(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{TLS: true, Reflection: "v1", Answer: statsAnswer})
 	c := validGRPC(t, grpcCollector())
 	connections := func() int {
-		grpcConns.mu.Lock()
-		defer grpcConns.mu.Unlock()
+		grpcConns.Get().mu.Lock()
+		defer grpcConns.Get().mu.Unlock()
 		n := 0
-		for key := range grpcConns.entries {
+		for key := range grpcConns.Get().entries {
 			if key.dial == server.Addr {
 				n++
 			}
