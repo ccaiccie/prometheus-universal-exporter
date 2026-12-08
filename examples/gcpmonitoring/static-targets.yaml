@@ -1,0 +1,37 @@
+# The exporter reads Cloud Monitoring itself and serves the series on
+# /static-targets. One target is one regional scoping project and one
+# prefix: each is read at its own point within its interval, so the calls
+# are spread over it, and the Target Allocator can spread the targets over
+# instances. A target's labels add the region to its series.
+#
+#   make run EXAMPLE=gcpmonitoring
+#   curl http://localhost:8080/static-targets
+interval: 5m
+targets:
+  - name: apac_compute
+    collector: gcp_regional
+    target: projects/apac-monitoring
+    params: {param_prefix: compute.googleapis.com/instance/}
+    labels: {region: apac}
+  - name: eu_compute
+    collector: gcp_regional
+    target: projects/eu-monitoring
+    params: {param_prefix: compute.googleapis.com/instance/}
+    labels: {region: eu}
+  - name: us_compute
+    collector: gcp_regional
+    target: projects/us-monitoring
+    params: {param_prefix: compute.googleapis.com/instance/}
+    labels: {region: us}
+  # Storage changes slowly: an hour between reads costs a twelfth.
+  - name: eu_storage
+    collector: gcp_regional
+    target: projects/eu-monitoring
+    interval: 1h
+    params: {param_prefix: storage.googleapis.com/}
+    labels: {region: eu}
+  - name: eu_lb_requests
+    collector: gcp_lb_requests
+    target: projects/eu-monitoring
+    interval: 1m
+    labels: {region: eu}

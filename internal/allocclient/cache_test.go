@@ -295,3 +295,27 @@ func entries(t *testing.T, dir string) []string {
 	}
 	return out
 }
+
+// A bundle put in force hands RateShare its share of the cluster's rate
+// limits: its rate-share.yaml's, the whole rate without one, and the whole
+// rate for a share it cannot read.
+func TestABundleInForceGivesItsRateShare(t *testing.T) {
+	var shares []float64
+	c := newTestClient(t, newFakeAllocator(t), t.TempDir(), func(o *Options) {
+		o.RateShare = func(share float64) { shares = append(shares, share) }
+	})
+	for _, files := range []map[string]string{
+		{"config.yaml": "c\n", allocapi.RateShareFile: allocapi.RateShareText(0.25)},
+		{"config.yaml": "d\n"},
+		{"config.yaml": "e\n", allocapi.RateShareFile: "share: 7\n"},
+	} {
+		b := &allocapi.Bundle{Files: files}
+		b.Seal()
+		if refusal, err := c.apply(b); refusal != nil || err != nil {
+			t.Fatal(refusal, err)
+		}
+	}
+	if !slices.Equal(shares, []float64{0.25, 1, 1}) {
+		t.Errorf("shares %v, want 0.25, then the whole rate twice", shares)
+	}
+}

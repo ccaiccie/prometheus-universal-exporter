@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"errors"
 	"reflect"
 	"slices"
@@ -246,11 +247,18 @@ func (r *RequestConfig) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	sortProblems(problems)
+	// The longest made first: a struct made of another holds the other's
+	// text, which, named first, would leave the outer's text unmatched.
+	made := make([]string, 0, len(layout.typeNames))
+	for text := range layout.typeNames {
+		made = append(made, text)
+	}
+	slices.SortFunc(made, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	messages := make([]string, len(problems))
 	for i, problem := range problems {
 		messages[i] = problem.message
-		for made, name := range layout.typeNames {
-			messages[i] = strings.ReplaceAll(messages[i], made, name)
+		for _, text := range made {
+			messages[i] = strings.ReplaceAll(messages[i], text, layout.typeNames[text])
 		}
 	}
 	return &yaml.TypeError{Errors: messages}

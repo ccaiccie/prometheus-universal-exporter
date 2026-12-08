@@ -970,12 +970,24 @@
     "allocatorDiscoverySource": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A discovery source of the allocator: exactly one of file_sd, http_sd, kubernetes and dns_sd (internal/allocator DiscoveryConfig).",
-      "oneOf": [{"required": ["file_sd"]}, {"required": ["http_sd"]}, {"required": ["kubernetes"]}, {"required": ["dns_sd"]}],
+      "description": "A discovery source of the allocator: exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects (internal/allocator DiscoveryConfig).",
+      "oneOf": [{"required": ["file_sd"]}, {"required": ["http_sd"]}, {"required": ["kubernetes"]}, {"required": ["dns_sd"]}, {"required": ["gcp_projects"]}],
       "properties": {
         "name": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"},
         "labels": {"$ref": "#/$defs/stringMap", "description": "Labels set from the source's own, such as namespace: __meta_kubernetes_namespace."},
         "max_targets": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "gcp_projects": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "parents": {"type": "array", "items": {"type": "string", "pattern": "^(folders|organizations)/[0-9]{1,20}$"}},
+            "query": {"type": "string"},
+            "credentials_file": {"type": "string"},
+            "api_url": {"type": "string"},
+            "refresh_interval": {"type": "string"},
+            "timeout": {"type": "string"}
+          }
+        },
         "file_sd": {
           "type": "object",
           "additionalProperties": false,

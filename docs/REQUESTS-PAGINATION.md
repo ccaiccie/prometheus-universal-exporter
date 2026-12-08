@@ -444,7 +444,7 @@ request:
     burst: 1                 # requests sent at once after a pause; 1 when left out
 ```
 
-`request.rate_limit` belongs to `http`, `graphite` and `jmx` collectors. A
+`request.rate_limit` belongs to `http`, `graphite`, `jmx` and `gcpmonitoring` collectors. A
 collector of any other type that sets it is refused when the configuration
 loads, like any key that its type does not take. `requests_per_second` is
 required and is a number greater than 0. `burst`, when set, is at least 1.
@@ -515,9 +515,10 @@ rate_limits:
     rate_limit:
       requests_per_second: 5          # as request.rate_limit writes it
       burst: 10
+    share: instance                   # the default; cluster splits the rate between instances (Replicas below)
 ```
 
-Every `http`, `graphite` and `jmx` request to one of an entry's hosts takes a turn
+Every `http`, `graphite`, `jmx` and `gcpmonitoring` request to one of an entry's hosts takes a turn
 from the entry's bucket, whichever collector, probe or static target sends
 it. There is one bucket for the entry, whichever of its hosts a request goes
 to. Requests are counted as for `request.rate_limit`: each attempt of a
@@ -590,16 +591,23 @@ out.
 shared between processes. Several replicas, behind the
 [target allocator](ALLOCATOR.md) or otherwise, each have their own bucket
 for an entry. N replicas together may therefore ask its hosts up to N ×
-`requests_per_second`, with N × `burst` at once. Either give each replica
-the host's quota divided by the number of replicas, or have the allocator
-keep the targets that ask the host on one replica:
+`requests_per_second`, with N × `burst` at once. With `share: cluster`, the
+rate is the whole cluster's instead: the Target Allocator hands each
+replica its part of it in its bundle, the replica's capacity over the total
+capacity of the replicas it places targets on, and a new part when one
+joins or leaves; the replica's bucket has that part of the rate and of the
+burst, never a burst under 1. Outside allocator mode, and until a replica's
+first bundle, the rate is the whole rate. `share: instance`, the default,
+is each replica's own rate. Without `share: cluster`, either give each
+replica the host's rate divided by the number of replicas, or have the
+allocator keep the targets that ask the host on one replica:
 [static targets](ALLOCATOR.md#static-targets) of one `shard_key` are placed
 on one replica, and a [probe job](ALLOCATOR.md#probe-targets) with
 `shard_key: address` keeps every probe of one host and port on one replica.
 A probe that Prometheus sends to another replica, which any replica answers,
 takes its turn there.
 
-Only `http`, `graphite` and `jmx` requests are limited, as with
+Only `http`, `graphite`, `jmx` and `gcpmonitoring` requests are limited, as with
 `request.rate_limit`. The requests of a `grpc`, `sql`, `redis` or other
 collector take no turn, whatever host they go to. No probe parameter sets or
 changes an entry.
@@ -613,9 +621,9 @@ that it refused in `http_exporter_host_rate_limit_refused_total`, by entry,
 with no collector label
 ([Self-metrics](SELF-METRICS.md#rate-limits-per-host)).
 
-A reload that leaves an entry unchanged keeps its bucket, with the turns
-that it has promised to waiting requests. A reload that changes it (its
-hosts or its `rate_limit`) starts it from a full bucket, as a changed
+A reload that leaves an entry unchanged keeps its buckets, with the turns
+that they have promised to waiting requests. A reload that changes it (its
+hosts or its `rate_limit`) starts it from full buckets, as a changed
 `request.rate_limit` does. An entry's counts are kept while an entry of its
 name is in force, and forgotten when a reload removes it.
 

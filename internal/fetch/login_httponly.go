@@ -1,13 +1,13 @@
-//go:build select_request_types && request_type_jmx && !request_type_http && !request_type_graphite
+//go:build select_request_types && (request_type_jmx || request_type_gcpmonitoring) && !request_type_http && !request_type_graphite
 
 package fetch
 
 import "github.com/eenchev/prometheus-universal-exporter/internal/model"
 
-// jmx's requests are HTTP requests (httprequest.go) that take no
-// request.login, so a build of jmx without http and graphite has the
-// checks of a login that is never there, and keeps none (login_none.go):
-// it links nothing login.go links for logins.
+// jmx's and gcpmonitoring's requests are HTTP requests (httprequest.go)
+// that take no request.login, so a build of either without http and
+// graphite has the checks of a login that is never there, and keeps none
+// (login_none.go): it links nothing login.go links for logins.
 
 func validateCollectorLogin(*model.Collector) error { return nil }
 

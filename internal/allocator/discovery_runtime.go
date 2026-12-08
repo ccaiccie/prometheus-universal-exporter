@@ -79,6 +79,8 @@ func (s *sourceState) fetch(ctx context.Context, logger *slog.Logger) ([]discove
 		return flatten(groups, d.Labels, s.limit)
 	case d.DNSSD != nil:
 		return discovery.RefreshDNSSD(ctx, d.DNSSD, d.Labels, s.limit, d.timeout())
+	case d.GCPProjects != nil:
+		return refreshGCPProjects(ctx, d.GCPProjects, d.Labels, s.limit, d.timeout())
 	default:
 		return refreshKubernetes(ctx, d.Kubernetes, d.Labels, s.limit, d.timeout(), logger)
 	}

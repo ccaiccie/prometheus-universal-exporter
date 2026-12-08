@@ -304,3 +304,82 @@ func TestAHostAnEarlierWildcardCoversIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// With share: cluster, an instance takes its share of the entry's rate and
+// burst, the burst never below 1; without a share, the whole rate.
+func TestAnEntryOfTheClusterTakesThisInstancesShare(t *testing.T) {
+	freshRateLimits(t)
+	t.Cleanup(func() { SetRateShare(1) })
+	entry := hostEntry("monitoring", 4, 4, "monitoring.googleapis.com")
+	entry.Share = RateLimitShareCluster
+	FollowHostRateLimits([]model.HostRateLimit{entry})
+	u := mustParseURL(t, "https://monitoring.googleapis.com/v3/projects/p/timeSeries")
+	ctx := context.WithValue(context.Background(), rateLimitContextKey{}, &rateLimitSetting{collector: "gcp"})
+	burst := func() int {
+		t.Helper()
+		n := 0
+		for {
+			w, err := waitRateLimit(ctx, u)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w.waited > 0 {
+				return n
+			}
+			n++
+		}
+	}
+	if n := burst(); n != 4 {
+		t.Errorf("without a share, %d requests went at once; want the whole burst, 4", n)
+	}
+	SetRateShare(0.25)
+	if n := burst(); n != 1 {
+		t.Errorf("with a quarter, %d requests went at once; want 1", n)
+	}
+	w, err := waitRateLimit(ctx, u)
+	if err != nil || w.waited != time.Second {
+		t.Errorf("waited %s, %v; want 1s, a quarter of 4 a second", w.waited, err)
+	}
+	for _, share := range []float64{0, -1, 2} {
+		SetRateShare(share)
+		if RateShare() != 1 {
+			t.Errorf("a share of %v is %v; want 1", share, RateShare())
+		}
+	}
+}
+
+// HostRateLimitOf says what the entry a URL's host matches allows this
+// instance now: its whole rate, the share and the rate it gives, and the
+// turns its bucket holds.
+func TestHostRateLimitOfSaysWhatAnEntryAllowsNow(t *testing.T) {
+	freshRateLimits(t)
+	t.Cleanup(func() { SetRateShare(1) })
+	entry := hostEntry("monitoring", 8, 4, "monitoring.googleapis.com")
+	entry.Share = RateLimitShareCluster
+	FollowHostRateLimits([]model.HostRateLimit{entry})
+	SetRateShare(0.5)
+	u := mustParseURL(t, "https://monitoring.googleapis.com/v3/projects/p/timeSeries")
+	v, ok := HostRateLimitOf(u)
+	if !ok || v.Name != "monitoring" || v.RequestsPerSecond != 8 || !v.Cluster || v.Share != 0.5 || v.Rate != 4 || v.Burst != 2 || v.Turns != 2 {
+		t.Fatalf("%+v, %v", v, ok)
+	}
+	ctx := context.WithValue(context.Background(), rateLimitContextKey{}, &rateLimitSetting{collector: "gcp"})
+	if _, err := waitRateLimit(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := HostRateLimitOf(u); v.Turns != 1 {
+		t.Errorf("turns %v after one call, want 1", v.Turns)
+	}
+	if _, ok := HostRateLimitOf(mustParseURL(t, "https://example.com/")); ok {
+		t.Error("an entry for a host none matches")
+	}
+}
+
+// share is checked when the configuration loads.
+func TestShareIsChecked(t *testing.T) {
+	entry := hostEntry("monitoring", 1, 1, "monitoring.googleapis.com")
+	entry.Share = "all"
+	if err := ValidateHostRateLimits([]model.HostRateLimit{entry}); err == nil || !strings.Contains(err.Error(), `share is "all"; want cluster`) {
+		t.Errorf("err=%v, want the share refused", err)
+	}
+}

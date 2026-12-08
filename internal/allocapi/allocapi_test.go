@@ -153,3 +153,18 @@ func TestCapacityMilli(t *testing.T) {
 		t.Errorf("a heartbeat of no capacity says %s", b)
 	}
 }
+
+// A share is written as a bundle's rate-share.yaml and read back; one
+// outside (0, 1], or none, is refused.
+func TestARateShareIsWrittenAndRead(t *testing.T) {
+	for _, share := range []float64{1, 0.25, 1.0 / 3} {
+		if got, err := ParseRateShare(RateShareText(share)); err != nil || got != share {
+			t.Errorf("%v: read %v, %v", share, got, err)
+		}
+	}
+	for _, text := range []string{"share: 0\n", "share: 1.5\n", "share: x\n", "# nothing\n"} {
+		if _, err := ParseRateShare(text); err == nil {
+			t.Errorf("%q was read", text)
+		}
+	}
+}

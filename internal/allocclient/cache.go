@@ -235,7 +235,43 @@ func (c *Client) apply(b *allocapi.Bundle) (refusal, err error) {
 	}
 	c.mu.Unlock()
 	c.removeOtherGenerations(b.Generation)
+	c.takeRateShare(b)
 	return nil, nil
+}
+
+// takeRateShare hands Options.RateShare the share of the bundle put in
+// force: its RateShareFile's, or 1 without one. A share the file holds
+// wrongly is logged, and the whole rate taken.
+func (c *Client) takeRateShare(b *allocapi.Bundle) {
+	text, ok := b.Files[allocapi.RateShareFile]
+	c.giveRateShare(b.Generation, text, ok)
+}
+
+// takeCachedRateShare hands Options.RateShare the share of the bundle in
+// force at the start, found in the cache directory, which no bundle request
+// puts in force again while the allocator holds the same generation.
+func (c *Client) takeCachedRateShare() {
+	if c.o.RateShare == nil || c.o.Generation == "" {
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join(c.o.CacheDir, genPrefix+c.o.Generation, allocapi.RateShareFile))
+	c.giveRateShare(c.o.Generation, string(raw), err == nil)
+}
+
+func (c *Client) giveRateShare(generation, text string, present bool) {
+	if c.o.RateShare == nil {
+		return
+	}
+	share := 1.0
+	if present {
+		parsed, err := allocapi.ParseRateShare(text)
+		if err != nil {
+			c.o.Logger.Warn("the bundle's share of the cluster's rate limits cannot be read; the whole rate is taken", "generation", generation, "error", err.Error())
+		} else {
+			share = parsed
+		}
+	}
+	c.o.RateShare(share)
 }
 
 // inUseUnchanged reports whether b is the generation that ..data names, with

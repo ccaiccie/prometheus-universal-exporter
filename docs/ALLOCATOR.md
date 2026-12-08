@@ -63,7 +63,7 @@ pue-allocator \
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
-| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
+| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
@@ -349,8 +349,10 @@ A `discovered_targets` entry is a static target without `target`, and with
 other key (`collector`, `interval`, `request`, `labels`, `params`,
 `export_via_otlp`, `otlp`) is the static target's own, written into every
 target that the entry makes. It is checked at load as such a target, with
-the address `192.0.2.1:9100` in place of a discovered one, so an `http`
-collector without a `target_template` that makes a URL is refused then.
+the address `192.0.2.1:9100` in place of a discovered one, or
+`projects/sample-project` when its sources are all `gcp_projects`, so an
+`http` collector without a `target_template` that makes a URL is refused
+then.
 
 **Names.** Each target that it makes is named `<name>_<address>`, with the
 address escaped so that no two addresses share a name:
@@ -409,8 +411,8 @@ the static target file has a view, `/?rule=<name>`, as an entry has. See
 
 ### Sources
 
-Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes` and
-`dns_sd`, and may set:
+Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes`,
+`dns_sd` and `gcp_projects`, and may set:
 
 - `name`, letters, digits, `_`, `.` and `-`, unique in its list; by default
   its kind and its place, such as `file_sd_1`. It names the source in the
@@ -553,6 +555,28 @@ probe_jobs:
           port: 9100
           refresh_interval: 1m
 ```
+
+**`gcp_projects`** lists Google Cloud projects with Resource Manager's
+`projects.search` every `refresh_interval` (`5m` by default), for the
+[`gcpmonitoring`](GCPMONITORING.md#discovering-the-projects) request type:
+
+- each active project whose parent is one of `parents`, `folders/<number>`
+  or `organizations/<number>`, or every active project the account may see
+  without any, narrowed by `query`, more of `projects.search`'s query, such
+  as `labels.env:prod`; a parent's direct children only, so a project in a
+  folder under it is listed when that folder is a parent too;
+- each is a target `projects/<project ID>`, with `__meta_gcp_project_id`,
+  `__meta_gcp_project_number`, `__meta_gcp_project_parent`,
+  `__meta_gcp_project_display_name` and `__meta_gcp_project_label_<name>`
+  for each of the project's labels;
+- the token comes from `credentials_file`, `GOOGLE_APPLICATION_CREDENTIALS`
+  or the metadata server, and the account needs
+  `resourcemanager.projects.get` on the projects, as the Browser role
+  grants; `timeout`, as `http_sd`'s, bounds the listing, every page of it;
+  `api_url` is the API's URL, `https://cloudresourcemanager.googleapis.com`
+  unless set.
+
+It is no observer's source.
 
 There is no `relabel_configs`: the `labels` mapping takes the place of the
 relabeling that would copy a meta label to a target label, and a probe
@@ -1063,6 +1087,17 @@ serve bundles of different generations, instead of shares that differ while
 their generations agree. A `collector_files` entry that would match
 `allocation.yaml` is refused, as one matching `static-targets.yaml` is.
 
+**Shared rate limits.** With a
+[`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host) entry of
+`share: cluster`, each member's bundle carries `rate-share.yaml`, its
+capacity over the total capacity of the members, and the member takes that
+part of the entry's rate and burst. A member that joins or leaves, or a
+capacity that changes, gives every member a new bundle with its new part. A
+joining member's bundle has none, and takes the whole rate until it has
+one. The status page has a table for each such entry: its whole rate and
+each member's part. A `collector_files` entry that would match
+`rate-share.yaml` is refused.
+
 **Corner cases.** With no member, nothing is placed, and with one member, it
 holds everything. With two, each may take at most 1.25 times half the
 weight, so the bounds leave little room, and a unit that does not fit the
@@ -1290,7 +1325,7 @@ Prometheus asking again. Each wait has its own setting:
 | A change of | Waits for | Set by |
 | --- | --- | --- |
 | The input files: the configuration, its collector files, the static and probe target files | the next read of them, every `1m` | `--config.watch-interval`; the chart's `allocator.configWatchInterval`. On Kubernetes the kubelet also takes up to about a minute to update a mounted ConfigMap. |
-| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
+| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | the next fetch of the leader's snapshot, every `2s` | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
 | The leader, among peers, when it stops answering | the failure threshold's failed checks, at most `3` check intervals and check timeouts, `9s` | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
 | The members: a replica joining, shutting down or gone | the settle time for a replica joining and for one shutting down cleanly, whose last heartbeat says so (on `SIGTERM`); for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |

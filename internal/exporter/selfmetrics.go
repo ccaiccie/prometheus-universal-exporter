@@ -184,6 +184,14 @@ var selfMetricDescriptors = []selfMetricDescriptor{
 	// The connections an mqtt collector with keep_connection keeps.
 	{Name: "http_exporter_mqtt_connections", Type: model.GaugeMetricType, Help: "Connections to brokers this mqtt collector keeps open now, with request.keep_connection; 0 without it.", Of: openConnections, Has: ownFamily},
 	{Name: "http_exporter_mqtt_connects_total", Type: model.CounterMetricType, Help: "Connections this mqtt collector made to keep, with request.keep_connection: the first to a broker, and each made again after one ended or was closed idle.", Of: connectionsMade, Has: ownFamily},
+	// What a gcpmonitoring collector's calls to Cloud Monitoring cost: the
+	// calls, each page counted, and the series they returned, which is what
+	// Google bills a read by.
+	{Name: "http_exporter_gcpmonitoring_calls_total", Type: model.CounterMetricType, Help: "Calls this gcpmonitoring collector made to Cloud Monitoring's API, each page of a listing of metric types or a read of time series counted, whether answered or refused.", Of: typeCount("http_exporter_gcpmonitoring_calls_total"), Has: ownFamily},
+	{Name: "http_exporter_gcpmonitoring_refused_calls_total", Type: model.CounterMetricType, Help: "Calls this gcpmonitoring collector made to Cloud Monitoring's API that it answered with another status than 200, such as 403 or 429.", Of: typeCount("http_exporter_gcpmonitoring_refused_calls_total"), Has: ownFamily},
+	{Name: "http_exporter_gcpmonitoring_series_returned_total", Type: model.CounterMetricType, Help: "Time series the reads of this gcpmonitoring collector returned, the unit Google bills a read by: $0.50 for a million at the list price since October 2, 2025.", Of: typeCount("http_exporter_gcpmonitoring_series_returned_total"), Has: ownFamily},
+	{Name: "http_exporter_gcpmonitoring_duplicate_series_total", Type: model.CounterMetricType, Help: "Time series the API returned twice in one read of this gcpmonitoring collector, of which its answer kept the newest point.", Of: typeCount("http_exporter_gcpmonitoring_duplicate_series_total"), Has: ownFamily},
+	{Name: "http_exporter_gcpmonitoring_dropped_series_total", Type: model.CounterMetricType, Help: "Time series of this gcpmonitoring collector's reads left out of its answer: of a STRING or MONEY value, which is no sample, or with no point.", Of: typeCount("http_exporter_gcpmonitoring_dropped_series_total"), Has: ownFamily},
 	// The pools of connections a sql collector keeps are the collector's,
 	// one to a target, so they have no per-request value either.
 	{Name: "http_exporter_sql_connections", Type: model.GaugeMetricType, Help: "Database connections this sql collector's pools have open now, in use or idle, across its targets.", Of: openConnections, Has: ownFamily},
@@ -525,6 +533,14 @@ func cacheEntriesOf(v collectorView, name string) float64 { return float64(v.cac
 func probesInFlight(v collectorView, name string) float64 { return float64(v.s.trips.count(name)) }
 func targetsBackingOff(v collectorView, name string) float64 {
 	return float64(v.s.backoffs.backingOff(name))
+}
+
+// typeCount is a count of a family of a collector that its type gives
+// (fetch.CollectorCount).
+func typeCount(family string) func(collectorView, string) float64 {
+	return func(v collectorView, name string) float64 {
+		return fetch.CollectorCount(v.requestTypes[name], name, family)
+	}
 }
 
 // The connections a collector keeps, and the waits and failures at its

@@ -41,7 +41,7 @@
       "description": "Static targets written once for every target their discovery finds: each entry is a static target without target, whose other keys every target it makes takes. Only the allocator reads it; the exporter refuses it. See docs/ALLOCATOR.md#discovering-targets.",
       "items": {
         "additionalProperties": false,
-        "description": "A static target written for every target its discovery finds, checked at load with the address 192.0.2.1:9100 in place of a discovered one.",
+        "description": "A static target written for every target its discovery finds, checked at load with the address 192.0.2.1:9100 in place of a discovered one, or projects/sample-project when its sources are all gcp_projects.",
         "properties": {
           "collector": {
             "description": "The collector of the configuration that scrapes this target.",
@@ -56,7 +56,7 @@
             "description": "Discovery sources, whose targets are allocated as written ones are. See docs/ALLOCATOR.md#sources.",
             "items": {
               "additionalProperties": false,
-              "description": "One source: exactly one of file_sd, http_sd, kubernetes and dns_sd.",
+              "description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects.",
               "oneOf": [
                 {
                   "required": [
@@ -76,6 +76,11 @@
                 {
                   "required": [
                     "dns_sd"
+                  ]
+                },
+                {
+                  "required": [
+                    "gcp_projects"
                   ]
                 }
               ],
@@ -212,6 +217,71 @@
                   "required": [
                     "files"
                   ],
+                  "type": "object"
+                },
+                "gcp_projects": {
+                  "additionalProperties": false,
+                  "description": "Google Cloud projects, listed with Resource Manager's projects.search: each active project a target, projects/\u003cproject ID\u003e, for a gcpmonitoring collector. See docs/GCPMONITORING.md#discovering-the-projects.",
+                  "properties": {
+                    "api_url": {
+                      "description": "Resource Manager's URL, https://cloudresourcemanager.googleapis.com unless set.",
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "credentials_file": {
+                      "description": "A service account's key file, used in place of the metadata server's token; GOOGLE_APPLICATION_CREDENTIALS names one when left out. Relative to the directory of the file that names it.",
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "parents": {
+                      "description": "The folders and organizations whose direct children are listed, each folders/\u003cnumber\u003e or organizations/\u003cnumber\u003e; none lists every project the account may see.",
+                      "items": {
+                        "pattern": "^(folders|organizations)/[0-9]{1,20}$",
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "query": {
+                      "description": "More of projects.search's query, ANDed with the parents and state:ACTIVE, such as labels.env:prod.",
+                      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                      "type": "string"
+                    },
+                    "refresh_interval": {
+                      "description": "How often the projects are listed, at least 1s. Defaults to 5m.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "not": {
+                        "not": {
+                          "pattern": "^\\+?((0*((\\.[0-9]*)?))ns|(0*((\\.(|0|00(0[0-9]*)?))?))(us|µs|μs)|(0*((\\.(|0|00|000|0000|00000(0[0-9]*)?))?))ms|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000(0[0-9]*)?))?))s|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000(0[0-9]*)?|00000000001(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000|0000|00000|000000|0000000|00000000|000000000|0000000000|00000000000|000000000000([0-1][0-9]*)?|0000000000002(7)*(([0-6][0-9]*)?)))?))h)$"
+                        },
+                        "pattern": "^\\+?((0*(([1-9][0-9]{0,8})?(\\.[0-9]*)?))ns|(0*(([1-9][0-9]{0,5})?(\\.[0-9]*)?))(us|µs|μs)|(0*(([1-9][0-9]{0,2})?(\\.[0-9]*)?))ms|(0*((\\.[0-9]*)?))s|(0*((\\.(|0(0[0-9]*)?|01(6)*(([0-5][0-9]*)?)))?))m|(0*((\\.(|0|00|000([0-1][0-9]*)?|0002(7)*(([0-6][0-9]*)?)))?))h)$",
+                        "type": "string"
+                      },
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    },
+                    "timeout": {
+                      "description": "How long a listing, every page of it, may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter.",
+                      "maximum": 0,
+                      "minimum": 0,
+                      "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
+                    }
+                  },
                   "type": "object"
                 },
                 "http_sd": {

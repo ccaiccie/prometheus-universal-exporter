@@ -1116,6 +1116,24 @@ func TestARestartResumesFromTheCacheDirectory(t *testing.T) {
 	a.bundleRequestNaming(t, generation)
 }
 
+// A restart takes the share of the cluster's rate limits of the bundle it
+// resumes from, which the allocator, holding the same generation, does not
+// send again.
+func TestARestartTakesTheRateShareOfTheCachedBundle(t *testing.T) {
+	a := newFakeAllocator(t)
+	c := startClient(t, a, nil)
+	a.serveFiles(map[string]string{"config.yaml": "c\n", allocapi.RateShareFile: allocapi.RateShareText(0.5)})
+	c.waitFor(t, EventInstalled)
+	var shares []float64
+	newTestClient(t, a, c.dir, func(o *Options) {
+		o.Generation = CachedGeneration(c.dir)
+		o.RateShare = func(share float64) { shares = append(shares, share) }
+	})
+	if !slices.Equal(shares, []float64{0.5}) {
+		t.Errorf("shares %v at the restart, want 0.5", shares)
+	}
+}
+
 // --allocator.url is an http URL with a host and nothing after its path.
 func TestTheAllocatorURLMustBeAPlainHTTPURL(t *testing.T) {
 	for _, ok := range []string{"http://pue-allocator:8080", "http://10.0.0.1:8080/prefix", "http://[fd00::1]:8080"} {

@@ -1,0 +1,397 @@
+// Package gcpmonitoringtest is a stand-in Cloud Monitoring API for the
+// gcpmonitoring request type's tests. It answers metricDescriptors.list
+// (with starts_with filters, activeOnly and pages), metricDescriptors.get
+// and timeSeries.list (by metric.type and project, with pages) from what a
+// test sets, as the v3 REST API answers; Resource Manager's
+// projects.search (by parent and state, with pages), for the allocator's
+// gcp_projects source; and the metadata server's token endpoint. A request
+// without a token it gave is answered 401.
+package gcpmonitoringtest
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// Descriptor is a metric descriptor; Active says it has recent data, which
+// activeOnly keeps.
+type Descriptor struct {
+	Type, Kind, ValueType, Unit, Description string
+	IngestDelay, SamplePeriod                string
+	Active                                   bool
+}
+
+// Series is a time series of a project, as the API writes one; its
+// resource's labels get the project's project_id.
+type Series struct {
+	Project string
+	JSON    map[string]any
+}
+
+// Call is a request the stand-in was asked.
+type Call struct {
+	Path   string
+	Query  url.Values
+	Header http.Header
+}
+
+// API is the stand-in. A test sets its fields before it is asked, or
+// within Edit.
+type API struct {
+	mu sync.Mutex
+	// URL is its address, http://127.0.0.1:port, the endpoint and the
+	// metadata host alike.
+	URL string
+	// Descriptors are the types each project has, by project ID.
+	Descriptors map[string][]Descriptor
+	// Series are the series of every project.
+	Series []Series
+	// Scopes are the projects each scoping project's metrics scope
+	// monitors, beyond itself, and those under each folder or
+	// organization, keyed folders/<number> or organizations/<number>.
+	Scopes map[string][]string
+	// PageSize is how many descriptors a page of a listing holds; 2 unless
+	// set, so a test sees pages.
+	PageSize int
+	// RefuseRead and RefuseList answer the read of a type, or a listing
+	// of a prefix, with that status.
+	RefuseRead map[string]int
+	RefuseList map[string]int
+	// RefuseListFrom answers 500 to a listing's page from that page token
+	// on, 0 for none, as a listing that fails part way.
+	RefuseListFrom int
+	// RejectToken is a token answered 401, as one Google revoked.
+	RejectToken string
+	// Delay is how long a call of the API takes, and MaxInFlight the most
+	// reads it answered at once.
+	Delay       time.Duration
+	MaxInFlight int
+	// Projects are what projects.search finds, each as Resource Manager
+	// writes a project: name, parent, projectId, state, displayName and
+	// labels.
+	Projects []map[string]any
+	// Tokens counts the tokens given.
+	Tokens int
+
+	inFlight int
+
+	calls []Call
+}
+
+// Start starts a stand-in with nothing in it, closed when the test ends.
+// GCE_METADATA_HOST names it, so the metadata server's token comes from
+// it.
+func Start(t *testing.T) *API {
+	t.Helper()
+	a := &API{Descriptors: map[string][]Descriptor{}, Scopes: map[string][]string{}, RefuseRead: map[string]int{}, RefuseList: map[string]int{}, PageSize: 2}
+	server := httptest.NewServer(http.HandlerFunc(a.serve))
+	t.Cleanup(server.Close)
+	a.URL = server.URL
+	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(server.URL, "http://"))
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+	return a
+}
+
+// Edit changes the stand-in under its lock.
+func (a *API) Edit(edit func(*API)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	edit(a)
+}
+
+// Calls are the API calls asked so far, the token requests left out.
+func (a *API) Calls() []Call {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.calls)
+}
+
+// Gauge is a GAUGE DOUBLE series of a project with one point.
+func Gauge(project, metricType, resourceType string, labels map[string]string, value float64, end string) Series {
+	return Series{Project: project, JSON: map[string]any{
+		"metric":     map[string]any{"type": metricType, "labels": labels},
+		"resource":   map[string]any{"type": resourceType, "labels": map[string]any{"zone": "europe-west1-b"}},
+		"metricKind": "GAUGE", "valueType": "DOUBLE",
+		"points": []any{map[string]any{"interval": map[string]any{"endTime": end}, "value": map[string]any{"doubleValue": value}}},
+	}}
+}
+
+var (
+	startsWith = regexp.MustCompile(`^metric\.type = starts_with\("([^"]*)"\)$`)
+	typeIs     = regexp.MustCompile(`metric\.type = "([^"]*)"`)
+	projectIs  = regexp.MustCompile(`project = "([^"]*)"`)
+)
+
+func (a *API) serve(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	delay := a.Delay
+	if strings.HasSuffix(r.URL.Path, "/timeSeries") {
+		a.inFlight++
+		a.MaxInFlight = max(a.MaxInFlight, a.inFlight)
+		defer func() { a.mu.Lock(); a.inFlight--; a.mu.Unlock() }()
+	}
+	a.mu.Unlock()
+	if delay > 0 && strings.HasPrefix(r.URL.Path, "/v3/") {
+		time.Sleep(delay)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if r.URL.Path == "/computeMetadata/v1/instance/service-accounts/default/token" {
+		if r.Header.Get("Metadata-Flavor") != "Google" {
+			http.Error(w, "missing Metadata-Flavor", http.StatusForbidden)
+			return
+		}
+		a.Tokens++
+		writeJSON(w, map[string]any{"access_token": fmt.Sprintf("token-%d", a.Tokens), "expires_in": 3600})
+		return
+	}
+	a.calls = append(a.calls, Call{Path: r.URL.Path, Query: r.URL.Query(), Header: r.Header.Clone()})
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer token-") || (a.RejectToken != "" && r.Header.Get("Authorization") == "Bearer "+a.RejectToken) {
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, googleError(http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials."))
+		return
+	}
+	if r.URL.Path == "/v3/projects:search" {
+		a.search(w, r)
+		return
+	}
+	// A folder or an organization is read as the projects Scopes gives it,
+	// "folders/<number>" its key; its types are listed in no call, as
+	// Google lists a project's alone.
+	for _, parent := range []string{"folders", "organizations"} {
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/v3/"+parent+"/"); ok {
+			id, rest, _ := strings.Cut(rest, "/")
+			if rest != "timeSeries" {
+				w.WriteHeader(http.StatusNotFound)
+				writeJSON(w, googleError(http.StatusNotFound, "NOT_FOUND", "the stand-in serves a "+parent+"'s timeSeries alone, as Google lists a project's types alone"))
+				return
+			}
+			a.read(w, r, parent+"/"+id)
+			return
+		}
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/v3/projects/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	project, rest, _ := strings.Cut(rest, "/")
+	switch {
+	case rest == "metricDescriptors":
+		a.list(w, r, project)
+	case strings.HasPrefix(rest, "metricDescriptors/"):
+		a.describe(w, project, strings.TrimPrefix(rest, "metricDescriptors/"))
+	case rest == "timeSeries":
+		a.read(w, r, project)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// scope is the projects a project's reads see: itself and those it
+// monitors.
+func (a *API) scope(project string) []string {
+	if strings.Contains(project, "/") { // a folder or an organization
+		return a.Scopes[project]
+	}
+	return append([]string{project}, a.Scopes[project]...)
+}
+
+func (a *API) list(w http.ResponseWriter, r *http.Request, project string) {
+	q := r.URL.Query()
+	m := startsWith.FindStringSubmatch(q.Get("filter"))
+	if m == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, googleError(http.StatusBadRequest, "INVALID_ARGUMENT", "the stand-in lists by metric.type = starts_with(...) alone"))
+		return
+	}
+	if status := a.RefuseList[m[1]]; status != 0 {
+		w.WriteHeader(status)
+		writeJSON(w, googleError(status, "REFUSED", "refused by the test"))
+		return
+	}
+	if from, _ := strconv.Atoi(q.Get("pageToken")); a.RefuseListFrom > 0 && from >= a.RefuseListFrom {
+		w.WriteHeader(http.StatusInternalServerError)
+		writeJSON(w, googleError(http.StatusInternalServerError, "INTERNAL", "failed part way, by the test"))
+		return
+	}
+	var found []map[string]any
+	seen := map[string]bool{}
+	for _, p := range a.scope(project) {
+		for _, d := range a.Descriptors[p] {
+			if !strings.HasPrefix(d.Type, m[1]) || seen[d.Type] || (q.Get("activeOnly") == "true" && !d.Active) {
+				continue
+			}
+			seen[d.Type] = true
+			found = append(found, descriptorJSON(d))
+		}
+	}
+	from, _ := strconv.Atoi(q.Get("pageToken"))
+	to := min(from+a.PageSize, len(found))
+	page := map[string]any{"metricDescriptors": found[min(from, len(found)):to]}
+	if to < len(found) {
+		page["nextPageToken"] = strconv.Itoa(to)
+	}
+	writeJSON(w, page)
+}
+
+func (a *API) describe(w http.ResponseWriter, project, metricType string) {
+	for _, p := range a.scope(project) {
+		for _, d := range a.Descriptors[p] {
+			if d.Type == metricType {
+				writeJSON(w, descriptorJSON(d))
+				return
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNotFound)
+	writeJSON(w, googleError(http.StatusNotFound, "NOT_FOUND", "no such metric descriptor "+metricType))
+}
+
+func (a *API) read(w http.ResponseWriter, r *http.Request, project string) {
+	q := r.URL.Query()
+	m := typeIs.FindStringSubmatch(q.Get("filter"))
+	if m == nil || q.Get("interval.endTime") == "" || q.Get("view") != "FULL" {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, googleError(http.StatusBadRequest, "INVALID_ARGUMENT", "want a metric.type filter, an interval and view FULL"))
+		return
+	}
+	if status := a.RefuseRead[m[1]]; status != 0 {
+		w.WriteHeader(status)
+		writeJSON(w, googleError(status, "REFUSED", "refused by the test"))
+		return
+	}
+	only := ""
+	if p := projectIs.FindStringSubmatch(q.Get("filter")); p != nil {
+		only = p[1]
+	}
+	scope := a.scope(project)
+	var found []any
+	for _, s := range a.Series {
+		metric, _ := s.JSON["metric"].(map[string]any)
+		if metric["type"] != m[1] || !slices.Contains(scope, s.Project) || (only != "" && s.Project != only) {
+			continue
+		}
+		if series := inWindow(withProject(s), q.Get("interval.startTime"), q.Get("interval.endTime")); series != nil {
+			found = append(found, series)
+		}
+	}
+	size, _ := strconv.Atoi(q.Get("pageSize"))
+	if size <= 0 {
+		size = 100_000
+	}
+	from, _ := strconv.Atoi(q.Get("pageToken"))
+	to := min(from+size, len(found))
+	page := map[string]any{"timeSeries": found[min(from, len(found)):to]}
+	if to < len(found) {
+		page["nextPageToken"] = strconv.Itoa(to)
+	}
+	writeJSON(w, page)
+}
+
+// parentIs is a parent term of a projects.search query.
+var parentIs = regexp.MustCompile(`parent:((folders|organizations)/[0-9]+)`)
+
+// search answers projects.search: the projects whose parent the query
+// names, or every one without, of state ACTIVE when it asks for that, a
+// page of pageSize at a time.
+func (a *API) search(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	query := q.Get("query")
+	var parents []string
+	for _, m := range parentIs.FindAllStringSubmatch(query, -1) {
+		parents = append(parents, m[1])
+	}
+	var found []map[string]any
+	for _, p := range a.Projects {
+		parent, _ := p["parent"].(string)
+		if len(parents) > 0 && !slices.Contains(parents, parent) {
+			continue
+		}
+		if strings.Contains(query, "state:ACTIVE") && p["state"] != "ACTIVE" {
+			continue
+		}
+		found = append(found, p)
+	}
+	size, _ := strconv.Atoi(q.Get("pageSize"))
+	if size <= 0 || size > a.PageSize {
+		size = a.PageSize
+	}
+	from, _ := strconv.Atoi(q.Get("pageToken"))
+	to := min(from+size, len(found))
+	page := map[string]any{"projects": found[min(from, len(found)):to]}
+	if to < len(found) {
+		page["nextPageToken"] = strconv.Itoa(to)
+	}
+	writeJSON(w, page)
+}
+
+// withProject is a series' JSON with its project's project_id among its
+// resource's labels.
+// inWindow is series with the points that end within [start, end] alone,
+// as the API reads a window, nil when none does. A point the stand-in
+// cannot read the end of is kept.
+func inWindow(series map[string]any, start, end string) map[string]any {
+	from, errFrom := time.Parse(time.RFC3339Nano, start)
+	to, errTo := time.Parse(time.RFC3339Nano, end)
+	points, _ := series["points"].([]any)
+	var kept []any
+	for _, p := range points {
+		interval, _ := p.(map[string]any)["interval"].(map[string]any)
+		text, _ := interval["endTime"].(string)
+		at, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil || errFrom != nil || errTo != nil || !at.Before(from) && !at.After(to) {
+			kept = append(kept, p)
+		}
+	}
+	if len(points) > 0 && len(kept) == 0 {
+		return nil
+	}
+	series["points"] = kept
+	return series
+}
+
+func withProject(s Series) map[string]any {
+	b, _ := json.Marshal(s.JSON)
+	var out map[string]any
+	_ = json.Unmarshal(b, &out)
+	resource, _ := out["resource"].(map[string]any)
+	if resource == nil {
+		resource = map[string]any{}
+		out["resource"] = resource
+	}
+	labels, _ := resource["labels"].(map[string]any)
+	if labels == nil {
+		labels = map[string]any{}
+		resource["labels"] = labels
+	}
+	labels["project_id"] = s.Project
+	return out
+}
+
+func descriptorJSON(d Descriptor) map[string]any {
+	out := map[string]any{"type": d.Type, "metricKind": d.Kind, "valueType": d.ValueType, "unit": d.Unit, "description": d.Description}
+	if d.IngestDelay != "" || d.SamplePeriod != "" {
+		out["metadata"] = map[string]any{"ingestDelay": d.IngestDelay, "samplePeriod": d.SamplePeriod}
+	}
+	return out
+}
+
+func googleError(code int, status, message string) map[string]any {
+	return map[string]any{"error": map[string]any{"code": code, "status": status, "message": message}}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}

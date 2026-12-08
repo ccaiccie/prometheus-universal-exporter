@@ -737,6 +737,18 @@ jmx_exporter's names, for the `prometheus` decoder and transform. The
 connection's keys are `http`'s: `headers`, the account keys, `tls`, `retry`,
 `max_response_bytes`, the proxy keys, `rate_limit`, `allowed_targets` and
 `denied_targets`. Its table is in [JMX](JMX.md#a-collector).
+
+For `gcpmonitoring`, an opt-in type, `metrics` is required: each entry
+every metric type under a `prefix`, or one `type`, with a `filter` and an
+`aggregation`. `scope`, `via` and `user_project` say whose series are read
+and which project is billed, `active_only`, `lookback`, `ingest_delay`, `deltas`,
+`delta_ttl`, `descriptor_ttl`, `metadata_labels`, `concurrency` and
+`page_size` how, `credentials_file` and `api_url` how the API is reached,
+and `format` is `document` or `stackdriver_exporter`, with `timestamps` for
+the second. The connection's keys are `http`'s: `tls`, `retry`,
+`max_response_bytes`, `enable_http2`, `new_connection`, `ip_family`,
+`rate_limit` and the proxy keys. Its table is in
+[Google Cloud Monitoring](GCPMONITORING.md#a-collector).
 <!-- /request-types -->
 
 When a request block sets several keys that it may not set (a key of
@@ -871,6 +883,11 @@ requires a `target`, the MongoDB server, `host`, `host:port` or
 `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
 `retry_attempts`, `retry_backoff`, `header_<name>` and `param_<name>`, and
 requires a `target`, the agent's base URL, such as `http://host:8778`.
+
+`gcpmonitoring`, an opt-in type, accepts `timeout`, `insecure_skip_verify`,
+`retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`, and
+requires a `target`, a project, a folder or an organization, such as
+`projects/my-project`.
 <!-- /request-types -->
 
 `target`, `collector` and each of these parameters may be given once.

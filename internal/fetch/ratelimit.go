@@ -212,7 +212,7 @@ type rateLimitTurn struct {
 // origin or the entry and the host it is for.
 func (t rateLimitTurn) limit() string {
 	if t.rule != "" {
-		return fmt.Sprintf("the rate limit of %s of rate_limits entry %q for %s", describeRateLimit(t.key.perSecond, t.key.burst), t.rule, t.host)
+		return fmt.Sprintf("the rate limit of %s of rate_limits entry %q for %s", describeRateLimit(t.key.rate(), t.key.size()), t.rule, t.host)
 	}
 	return fmt.Sprintf("the rate limit of %s for %s", describeRateLimit(t.key.perSecond, t.key.burst), t.key.origin)
 }
@@ -226,7 +226,7 @@ func rateLimitTurns(setting *rateLimitSetting, u *url.URL) []rateLimitTurn {
 		turns = append(turns, rateLimitTurn{set: rateLimits, key: rateLimitKey{collector: setting.collector, origin: requestOrigin(u), perSecond: setting.perSecond, burst: setting.burst}})
 	}
 	if rule, host := matchHostRateLimit(u); rule != nil {
-		turns = append(turns, rateLimitTurn{set: hostRateLimits, key: rule.key, rule: rule.key.collector, host: host})
+		turns = append(turns, rateLimitTurn{set: hostRateLimits, key: rule.turnKey(), rule: rule.key.collector, host: host})
 	}
 	return turns
 }
@@ -333,6 +333,33 @@ type rateLimitKey struct {
 	origin    string
 	perSecond float64
 	burst     int
+	// share is this instance's share of the rate, under an entry with
+	// share: cluster; 0 for every other bucket, which has its whole rate.
+	share float64
+}
+
+// rate and size are the bucket's rate and burst: perSecond and burst, or
+// their share of them, the burst never below 1.
+func (key rateLimitKey) rate() float64 {
+	if key.share > 0 {
+		return key.perSecond * key.share
+	}
+	return key.perSecond
+}
+
+func (key rateLimitKey) size() int {
+	if key.share > 0 {
+		return max(1, int(math.Floor(float64(key.burst)*key.share)))
+	}
+	return key.burst
+}
+
+// entry is the key of the rate_limits entry a bucket is of: its key
+// without the share. A bucket is kept across a reload while that entry is
+// in force unchanged.
+func (key rateLimitKey) entry() rateLimitKey {
+	key.share = 0
+	return key
 }
 
 // rateBucket is a token bucket: tokens, at most burst, as of last. Tokens
@@ -346,7 +373,7 @@ type rateBucket struct {
 // full says whether the bucket has filled up again by now, when it is as
 // good as a new one.
 func (b *rateBucket) full(now time.Time) bool {
-	return b.tokens+now.Sub(b.last).Seconds()*b.key.perSecond >= float64(b.key.burst)
+	return b.tokens+now.Sub(b.last).Seconds()*b.key.rate() >= float64(b.key.size())
 }
 
 // rateLimiterSet is every bucket, most recently used first, and the waits
@@ -386,11 +413,11 @@ func (s *rateLimiterSet) reserve(key rateLimitKey, now, deadline time.Time, hasD
 		b = element.Value.(*rateBucket)
 		s.order.MoveToFront(element)
 		if elapsed := now.Sub(b.last); elapsed > 0 {
-			b.tokens = math.Min(float64(key.burst), b.tokens+elapsed.Seconds()*key.perSecond)
+			b.tokens = math.Min(float64(key.size()), b.tokens+elapsed.Seconds()*key.rate())
 			b.last = now
 		}
 	} else {
-		b = &rateBucket{key: key, tokens: float64(key.burst), last: now}
+		b = &rateBucket{key: key, tokens: float64(key.size()), last: now}
 		s.buckets[key] = s.order.PushFront(b)
 		for len(s.buckets) > rateLimitMaxBuckets {
 			s.remove(s.order.Back())
@@ -400,12 +427,12 @@ func (s *rateLimiterSet) reserve(key rateLimitKey, now, deadline time.Time, hasD
 		b.tokens--
 		return 0, nil
 	}
-	wait := time.Duration(math.Ceil((1 - b.tokens) / key.perSecond * float64(time.Second)))
+	wait := time.Duration(math.Ceil((1 - b.tokens) / key.rate() * float64(time.Second)))
 	if hasDeadline && !now.Add(wait).Before(deadline) {
 		if counted {
 			s.refused[key.collector]++
 		}
-		return 0, &rateLimitError{limit: describeRateLimit(key.perSecond, key.burst), origin: key.origin, wait: wait, left: max(deadline.Sub(now), 0)}
+		return 0, &rateLimitError{limit: describeRateLimit(key.rate(), key.size()), origin: key.origin, wait: wait, left: max(deadline.Sub(now), 0)}
 	}
 	b.tokens--
 	if counted {
@@ -420,7 +447,7 @@ func (s *rateLimiterSet) giveBack(key rateLimitKey) {
 	defer s.mu.Unlock()
 	if element, ok := s.buckets[key]; ok {
 		b := element.Value.(*rateBucket)
-		b.tokens = math.Min(float64(key.burst), b.tokens+1)
+		b.tokens = math.Min(float64(key.size()), b.tokens+1)
 	}
 }
 

@@ -20,7 +20,8 @@ import (
 
 // DiscoveryConfig is one discovery source of a probe job's or a
 // discovered_targets entry's discovery list: exactly one of FileSD, HTTPSD,
-// Kubernetes and DNSSD, with what the allocator makes of its answer.
+// Kubernetes, DNSSD and GCPProjects, with what the allocator makes of its
+// answer.
 type DiscoveryConfig struct {
 	// Name tells the source apart in the metrics and logs; it defaults to
 	// the source's kind and its place in the list, such as http_sd_0.
@@ -29,6 +30,8 @@ type DiscoveryConfig struct {
 	HTTPSD     *HTTPSDConfig     `yaml:"http_sd"`
 	Kubernetes *KubernetesConfig `yaml:"kubernetes"`
 	DNSSD      *DNSSDConfig      `yaml:"dns_sd"`
+	// GCPProjects lists Google Cloud projects (discovery_gcp.go).
+	GCPProjects *GCPProjectsConfig `yaml:"gcp_projects"`
 	// Labels sets a label of each discovered target to the value of one of
 	// the source's own labels, keyed by the label set. The source label can
 	// be a meta label such as __meta_kubernetes_namespace, which would
@@ -153,7 +156,8 @@ var (
 	portName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 )
 
-// kind is the source's kind: file_sd, http_sd, kubernetes or dns_sd.
+// kind is the source's kind: file_sd, http_sd, kubernetes, dns_sd or
+// gcp_projects.
 func (d *DiscoveryConfig) kind() string {
 	switch {
 	case d.FileSD != nil:
@@ -164,6 +168,8 @@ func (d *DiscoveryConfig) kind() string {
 		return "kubernetes"
 	case d.DNSSD != nil:
 		return "dns_sd"
+	case d.GCPProjects != nil:
+		return "gcp_projects"
 	}
 	return ""
 }
@@ -195,6 +201,8 @@ func (d *DiscoveryConfig) refreshInterval() (*model.Duration, time.Duration) {
 		return &d.Kubernetes.RefreshInterval, DefaultKubernetesRefresh
 	case d.DNSSD != nil:
 		return &d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
+	case d.GCPProjects != nil:
+		return &d.GCPProjects.RefreshInterval, DefaultGCPProjectsRefresh
 	}
 	return nil, 0
 }
@@ -223,13 +231,13 @@ func checkDiscovery(list []DiscoveryConfig, base string, defaultRefresh time.Dur
 		d := &list[i]
 		d.defaultRefresh = defaultRefresh
 		kinds := 0
-		for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil} {
+		for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil, d.GCPProjects != nil} {
 			if set {
 				kinds++
 			}
 		}
 		if kinds != 1 {
-			return fmt.Errorf("discovery source %d must set exactly one of file_sd, http_sd, kubernetes and dns_sd", i)
+			return fmt.Errorf("discovery source %d must set exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects", i)
 		}
 		if d.Name == "" {
 			d.Name = d.kind() + "_" + strconv.Itoa(i)
@@ -275,6 +283,11 @@ func (d *DiscoveryConfig) check(base string) error {
 		return d.HTTPSD.check(base, d.refresh(), d.refreshText())
 	case d.DNSSD != nil:
 		return discovery.CheckDNSSD(d.DNSSD, d.refresh(), d.refreshText())
+	case d.GCPProjects != nil:
+		if d.observer {
+			return errors.New("gcp_projects is no observer's source: it finds projects, not endpoints")
+		}
+		return d.GCPProjects.check(base, d.refresh(), d.refreshText())
 	default:
 		return d.Kubernetes.check(d.refresh(), d.refreshText(), d.observer, d.role)
 	}
@@ -407,6 +420,8 @@ func (d *DiscoveryConfig) timeout() time.Duration {
 		set = d.Kubernetes.Timeout
 	case d.DNSSD != nil:
 		set = d.DNSSD.Timeout
+	case d.GCPProjects != nil:
+		set = d.GCPProjects.Timeout
 	}
 	if set != 0 {
 		return time.Duration(set)

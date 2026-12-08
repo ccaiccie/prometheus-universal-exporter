@@ -110,7 +110,7 @@ func discoveredEntrySchema(target map[string]any) map[string]any {
 		"description": "address allocates each target by its address, so the targets of several entries at one address share a replica; left out, a target is allocated by its name.",
 	}
 	entry["required"] = []string{"name", "collector", "discovery"}
-	entry["description"] = "A static target written for every target its discovery finds, checked at load with the address 192.0.2.1:9100 in place of a discovered one."
+	entry["description"] = "A static target written for every target its discovery finds, checked at load with the address 192.0.2.1:9100 in place of a discovered one, or projects/sample-project when its sources are all gcp_projects."
 	return entry
 }
 
@@ -261,8 +261,9 @@ func discoverySchemaRules() map[string]map[string]any {
 				map[string]any{"required": []string{"http_sd"}},
 				map[string]any{"required": []string{"kubernetes"}},
 				map[string]any{"required": []string{"dns_sd"}},
+				map[string]any{"required": []string{"gcp_projects"}},
 			},
-			"description": "One source: exactly one of file_sd, http_sd, kubernetes and dns_sd.",
+			"description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd and gcp_projects.",
 		},
 		"[].name": {"pattern": config.OptionalPattern(discoveryName.String()), "description": "Unique in its list, in the metrics and logs. Letters, digits, _, . and -, not starting with . or -. Defaults to the source's kind and place, such as file_sd_1."},
 		"[].labels": {
@@ -304,10 +305,18 @@ func discoverySchemaRules() map[string]map[string]any {
 			},
 			"description": "The endpoint port the targets are at: its name, as the Service names it, or its number.",
 		},
-		"[].kubernetes.include_not_ready": {"description": "Take the endpoints that are not ready too."},
-		"[].kubernetes.address_type":      {"enum": []string{"IPv4", "IPv6", "any"}, "description": "The addressType of the EndpointSlices taken: IPv4, the default, IPv6, or any, which takes FQDN slices too. A dual-stack Service has a slice of each family."},
-		"[].kubernetes.refresh_interval":  {"not": refreshLeast, "description": "How often the EndpointSlices are listed, at least 1s. Defaults to 30s."},
-		"[].kubernetes.timeout":           {"description": "How long a listing, every page of it, may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter."},
+		"[].kubernetes.include_not_ready":  {"description": "Take the endpoints that are not ready too."},
+		"[].kubernetes.address_type":       {"enum": []string{"IPv4", "IPv6", "any"}, "description": "The addressType of the EndpointSlices taken: IPv4, the default, IPv6, or any, which takes FQDN slices too. A dual-stack Service has a slice of each family."},
+		"[].kubernetes.refresh_interval":   {"not": refreshLeast, "description": "How often the EndpointSlices are listed, at least 1s. Defaults to 30s."},
+		"[].kubernetes.timeout":            {"description": "How long a listing, every page of it, may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter."},
+		"[].gcp_projects":                  {"description": "Google Cloud projects, listed with Resource Manager's projects.search: each active project a target, projects/<project ID>, for a gcpmonitoring collector. See docs/GCPMONITORING.md#discovering-the-projects."},
+		"[].gcp_projects.parents":          {"maxItems": maxGCPParents, "uniqueItems": true, "description": "The folders and organizations whose direct children are listed, each folders/<number> or organizations/<number>; none lists every project the account may see."},
+		"[].gcp_projects.parents[]":        {"pattern": gcpParent.String()},
+		"[].gcp_projects.query":            {"pattern": gcpQuery.String(), "description": "More of projects.search's query, ANDed with the parents and state:ACTIVE, such as labels.env:prod."},
+		"[].gcp_projects.credentials_file": {"description": "A service account's key file, used in place of the metadata server's token; GOOGLE_APPLICATION_CREDENTIALS names one when left out. Relative to the directory of the file that names it."},
+		"[].gcp_projects.api_url":          {"description": "Resource Manager's URL, https://cloudresourcemanager.googleapis.com unless set."},
+		"[].gcp_projects.refresh_interval": {"not": refreshLeast, "description": "How often the projects are listed, at least 1s. Defaults to 5m."},
+		"[].gcp_projects.timeout":          {"description": "How long a listing, every page of it, may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter."},
 	}
 	// A dns_sd source reads alike in the exporter's static target file.
 	maps.Copy(rules, config.DNSSDSchemaRules("[]."))

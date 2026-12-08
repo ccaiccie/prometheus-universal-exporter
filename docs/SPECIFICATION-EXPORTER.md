@@ -1378,6 +1378,7 @@ every type shares, as it is to the rest of this specification:
 - [`amqp`](AMQP.md#specification)
 - [`dns`](DNS.md#specification)
 - [`ftp`](FTP.md#specification)
+- [`gcpmonitoring`](GCPMONITORING.md#specification)
 - [`graphite`](GRAPHITE.md#specification)
 - [`grpc`](GRPC.md#specification)
 - [`icmp`](ICMP.md#specification)

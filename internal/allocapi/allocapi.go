@@ -23,6 +23,7 @@ import (
 	"math"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -83,7 +84,31 @@ const (
 	ConfigFile        = "config.yaml"
 	StaticTargetsFile = "static-targets.yaml"
 	AllocationFile    = "allocation.yaml"
+	// RateShareFile holds the member's share of the rate of each
+	// rate_limits entry with share: cluster: its capacity over the total
+	// of the members placed on. It is left out of a configuration without
+	// such an entry, and of a joining member's bundle.
+	RateShareFile = "rate-share.yaml"
 )
+
+// RateShareText is the text of a bundle's RateShareFile for share.
+func RateShareText(share float64) string {
+	return "# This member's share of the rate of each rate_limits entry with share: cluster.\nshare: " + strconv.FormatFloat(share, 'g', -1, 64) + "\n"
+}
+
+// ParseRateShare reads RateShareText's text: a share in (0, 1].
+func ParseRateShare(text string) (float64, error) {
+	for _, line := range strings.Split(text, "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "share:"); ok {
+			share, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			if err != nil || !(share > 0 && share <= 1) {
+				return 0, fmt.Errorf("%s has the share %q; want a number above 0 and at most 1", RateShareFile, strings.TrimSpace(value))
+			}
+			return share, nil
+		}
+	}
+	return 0, fmt.Errorf("%s has no share", RateShareFile)
+}
 
 // A replica's capacity (--allocator.capacity) is its share of the targets'
 // weight relative to the other members: a member of capacity 2 gets about

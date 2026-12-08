@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -64,39 +65,40 @@ import (
 
 // The request types in the source tree.
 const (
-	RequestTypeHTTP       = "http"
-	RequestTypeLocalFile  = "localfile"
-	RequestTypeGraphite   = "graphite"
-	RequestTypeGRPC       = "grpc"
-	RequestTypeSSHFile    = "sshfile"
-	RequestTypeSQL        = "sql"
-	RequestTypeDNS        = "dns"
-	RequestTypeTLSCert    = "tlscert"
-	RequestTypeS3File     = "s3file"
-	RequestTypeKubernetes = "kubernetes"
-	RequestTypeRedis      = "redis"
-	RequestTypeTCP        = "tcp"
-	RequestTypeLDAP       = "ldap"
-	RequestTypeSSHExec    = "sshexec"
-	RequestTypeNTP        = "ntp"
-	RequestTypeICMP       = "icmp"
-	RequestTypeSNMP       = "snmp"
-	RequestTypeSMTP       = "smtp"
-	RequestTypeModbus     = "modbus"
-	RequestTypeMQTT       = "mqtt"
-	RequestTypeWebSocket  = "websocket"
-	RequestTypeFTP        = "ftp"
-	RequestTypeIMAP       = "imap"
-	RequestTypePOP3       = "pop3"
-	RequestTypeRADIUS     = "radius"
-	RequestTypeWhois      = "whois"
-	RequestTypeSIP        = "sip"
-	RequestTypeAMQP       = "amqp"
-	RequestTypeNATS       = "nats"
-	RequestTypeKafka      = "kafka"
-	RequestTypeIPMI       = "ipmi"
-	RequestTypeMongoDB    = "mongodb"
-	RequestTypeJMX        = "jmx"
+	RequestTypeHTTP          = "http"
+	RequestTypeLocalFile     = "localfile"
+	RequestTypeGraphite      = "graphite"
+	RequestTypeGRPC          = "grpc"
+	RequestTypeSSHFile       = "sshfile"
+	RequestTypeSQL           = "sql"
+	RequestTypeDNS           = "dns"
+	RequestTypeTLSCert       = "tlscert"
+	RequestTypeS3File        = "s3file"
+	RequestTypeKubernetes    = "kubernetes"
+	RequestTypeRedis         = "redis"
+	RequestTypeTCP           = "tcp"
+	RequestTypeLDAP          = "ldap"
+	RequestTypeSSHExec       = "sshexec"
+	RequestTypeNTP           = "ntp"
+	RequestTypeICMP          = "icmp"
+	RequestTypeSNMP          = "snmp"
+	RequestTypeSMTP          = "smtp"
+	RequestTypeModbus        = "modbus"
+	RequestTypeMQTT          = "mqtt"
+	RequestTypeWebSocket     = "websocket"
+	RequestTypeFTP           = "ftp"
+	RequestTypeIMAP          = "imap"
+	RequestTypePOP3          = "pop3"
+	RequestTypeRADIUS        = "radius"
+	RequestTypeWhois         = "whois"
+	RequestTypeSIP           = "sip"
+	RequestTypeAMQP          = "amqp"
+	RequestTypeNATS          = "nats"
+	RequestTypeKafka         = "kafka"
+	RequestTypeIPMI          = "ipmi"
+	RequestTypeMongoDB       = "mongodb"
+	RequestTypeJMX           = "jmx"
+	RequestTypeGCPMonitoring = "gcpmonitoring"
 )
 
 // UnixSocketPattern is the pattern that request.unix_socket of an http or tcp
@@ -109,7 +111,7 @@ const UnixSocketPattern = `^$|^/`
 // this binary was built with it, so a configuration that names a type the
 // build left out is told that, rather than that the type does not exist. A
 // test keeps it in step with the requesttype_<name>.go files.
-var KnownRequestTypes = []string{RequestTypeHTTP, RequestTypeLocalFile, RequestTypeGraphite, RequestTypeGRPC, RequestTypeSSHFile, RequestTypeSQL, RequestTypeDNS, RequestTypeTLSCert, RequestTypeS3File, RequestTypeKubernetes, RequestTypeRedis, RequestTypeTCP, RequestTypeLDAP, RequestTypeSSHExec, RequestTypeNTP, RequestTypeICMP, RequestTypeSNMP, RequestTypeSMTP, RequestTypeModbus, RequestTypeMQTT, RequestTypeWebSocket, RequestTypeFTP, RequestTypeIMAP, RequestTypePOP3, RequestTypeRADIUS, RequestTypeWhois, RequestTypeSIP, RequestTypeAMQP, RequestTypeNATS, RequestTypeKafka, RequestTypeIPMI, RequestTypeMongoDB, RequestTypeJMX}
+var KnownRequestTypes = []string{RequestTypeHTTP, RequestTypeLocalFile, RequestTypeGraphite, RequestTypeGRPC, RequestTypeSSHFile, RequestTypeSQL, RequestTypeDNS, RequestTypeTLSCert, RequestTypeS3File, RequestTypeKubernetes, RequestTypeRedis, RequestTypeTCP, RequestTypeLDAP, RequestTypeSSHExec, RequestTypeNTP, RequestTypeICMP, RequestTypeSNMP, RequestTypeSMTP, RequestTypeModbus, RequestTypeMQTT, RequestTypeWebSocket, RequestTypeFTP, RequestTypeIMAP, RequestTypePOP3, RequestTypeRADIUS, RequestTypeWhois, RequestTypeSIP, RequestTypeAMQP, RequestTypeNATS, RequestTypeKafka, RequestTypeIPMI, RequestTypeMongoDB, RequestTypeJMX, RequestTypeGCPMonitoring}
 
 // optInRequestTypes are the types of KnownRequestTypes that a default build
 // leaves out, as it leaves out the sql type's opt-in drivers. A type may be
@@ -117,7 +119,7 @@ var KnownRequestTypes = []string{RequestTypeHTTP, RequestTypeLocalFile, RequestT
 // carries it only when asked, with its request_type_<name> tag, and its file
 // is built under that tag alone (make new-request-type OPT_IN=1). A test
 // keeps the list in step with the files' constraints.
-var optInRequestTypes = []string{RequestTypeSMTP, RequestTypeModbus, RequestTypeMQTT, RequestTypeWebSocket, RequestTypeFTP, RequestTypeIMAP, RequestTypePOP3, RequestTypeRADIUS, RequestTypeWhois, RequestTypeSIP, RequestTypeAMQP, RequestTypeNATS, RequestTypeKafka, RequestTypeIPMI, RequestTypeMongoDB, RequestTypeJMX}
+var optInRequestTypes = []string{RequestTypeSMTP, RequestTypeModbus, RequestTypeMQTT, RequestTypeWebSocket, RequestTypeFTP, RequestTypeIMAP, RequestTypePOP3, RequestTypeRADIUS, RequestTypeWhois, RequestTypeSIP, RequestTypeAMQP, RequestTypeNATS, RequestTypeKafka, RequestTypeIPMI, RequestTypeMongoDB, RequestTypeJMX, RequestTypeGCPMonitoring}
 
 // Requester is what every request type does: each type's registration
 // gives a small value implementing it (requesttype_<name>.go), whose
@@ -264,6 +266,14 @@ type RequestType struct {
 	// ConnectionPools reports, of a collector, what the type's pools of
 	// connections hold now (PoolStats). Unset, the type keeps no pools.
 	ConnectionPools func(collector string) PoolStats
+	// Status gives the type's own section of the status page, from the
+	// collectors in force: nil when it has nothing to show, as without a
+	// collector of the type. Unset, the type has no section.
+	Status func(collectors []model.Collector, now time.Time) *StatusSection
+	// Counts reports, of a collector, a count of a self-metric family the
+	// type lists in Families that none of the hooks above gives, such as
+	// gcpmonitoring's calls and series returned. Unset, the type has none.
+	Counts func(collector, family string) float64
 	// Policy gives what a collector's request lets through, and how it
 	// pages, that only some types have, as --dry-run shows it beside what
 	// every type's does (RequestPolicy). Unset, nothing.
@@ -510,6 +520,62 @@ func CloseConnections() {
 			rt.CloseConnections()
 		}
 	}
+}
+
+// StatusSection is a request type's own section of the status page: its
+// title, the id it is linked by, a sentence on what it shows, and its
+// tables (RequestType.Status).
+type StatusSection struct {
+	Type   string        `json:"type"`
+	ID     string        `json:"id"`
+	Title  string        `json:"title"`
+	About  string        `json:"about"`
+	Tables []StatusTable `json:"tables"`
+}
+
+// StatusTable is a table of a StatusSection: a name, which its JSON is
+// keyed by, a caption, the columns' headings, and its rows, a cell for
+// each column.
+type StatusTable struct {
+	Name    string         `json:"name"`
+	Caption string         `json:"caption"`
+	Columns []string       `json:"columns"`
+	Rows    [][]StatusCell `json:"rows"`
+	// Empty is what the page says when the table has no row.
+	Empty string `json:"-"`
+}
+
+// StatusCell is a cell: its text, and a note under it in muted text. Bad
+// shows the text as a failure, and Long as text the page may shorten with
+// Show all, such as an error.
+type StatusCell struct {
+	Text string `json:"text"`
+	Note string `json:"note,omitempty"`
+	Bad  bool   `json:"bad,omitempty"`
+	Long bool   `json:"-"`
+}
+
+// StatusSections are the sections of the built types that have one, in
+// the order of their names.
+func StatusSections(collectors []model.Collector, now time.Time) []StatusSection {
+	var out []StatusSection
+	for _, name := range BuiltRequestTypes() {
+		if rt := RequestTypes[name]; rt.Status != nil {
+			if section := rt.Status(collectors, now); section != nil {
+				out = append(out, *section)
+			}
+		}
+	}
+	return out
+}
+
+// CollectorCount reports a count of a family of a collector of requestType
+// that its type's Counts gives; 0 for a type without it.
+func CollectorCount(requestType, collector, family string) float64 {
+	if rt := RequestTypes[requestType]; rt != nil && rt.Counts != nil {
+		return rt.Counts(collector, family)
+	}
+	return 0
 }
 
 // CollectorConnections reports the connections a collector of requestType

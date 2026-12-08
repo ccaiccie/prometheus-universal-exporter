@@ -684,6 +684,7 @@ func TestTheVulnerabilityCheckScansWhatShips(t *testing.T) {
 		module + "/internal/grpctest":           "the stand-in gRPC server of the grpc tests",
 		module + "/internal/ipmitest":           "the stand-in BMC of the ipmi tests",
 		module + "/internal/jolokiatest":        "the stand-in Jolokia agent of the jmx tests",
+		module + "/internal/gcpmonitoringtest":  "the stand-in Cloud Monitoring API of the gcpmonitoring tests",
 		module + "/internal/kafkatest":          "the stand-in Kafka cluster of the kafka tests",
 		module + "/internal/kubetest":           "the stand-in Kubernetes API server of the kubernetes and kubeapi tests",
 		module + "/internal/ldaptest":           "the stand-in LDAP server of the ldap tests",

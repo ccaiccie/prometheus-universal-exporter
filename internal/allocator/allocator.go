@@ -25,6 +25,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // DefaultSettle is how long a changed member list has to hold before it
@@ -739,13 +740,14 @@ func (a *Allocator) rebuild() {
 		}
 	}
 	bundles := map[string]*allocapi.Bundle{}
-	for _, name := range a.effective {
+	rates := a.rateSharesLocked()
+	for i, name := range a.effective {
 		share := shares[name]
 		sort.Ints(share)
 		share = slices.Compact(share)
-		bundles[name] = a.bundleOf(share)
+		bundles[name] = a.bundleOf(share, rates[i])
 	}
-	joining := a.bundleOf(nil)
+	joining := a.bundleOf(nil, 0)
 	changed := a.joining == nil || a.joining.Generation != joining.Generation || len(bundles) != len(a.bundles)
 	for name, b := range bundles {
 		if old := a.bundles[name]; old == nil || old.Generation != b.Generation {
@@ -762,8 +764,10 @@ func (a *Allocator) rebuild() {
 
 // bundleOf is the bundle of the configuration and the static targets at
 // share: without static-targets.yaml when share is empty, since a static
-// target file must hold a target.
-func (a *Allocator) bundleOf(share []int) *allocapi.Bundle {
+// target file must hold a target. rate is the member's share of the rate
+// of each rate_limits entry with share: cluster, its capacity over the
+// total; 0 for a joining member, whose bundle has none.
+func (a *Allocator) bundleOf(share []int, rate float64) *allocapi.Bundle {
 	in := a.inputs
 	files := make(map[string]string, len(in.configFiles)+1)
 	for name, body := range in.configFiles {
@@ -783,9 +787,38 @@ func (a *Allocator) bundleOf(share []int) *allocapi.Bundle {
 	if a.balanceFactor != factorMilli(DefaultBalanceFactor) {
 		files[allocapi.AllocationFile] = allocationFile(a.balanceFactor)
 	}
+	if rate > 0 && sharesRates(in.Config) {
+		files[allocapi.RateShareFile] = allocapi.RateShareText(rate)
+	}
 	b := &allocapi.Bundle{Files: files}
 	b.Seal()
 	return b
+}
+
+// rateSharesLocked are the members' shares of the cluster's rate limits,
+// in a.effective's order: each one's capacity over the members' total, 0
+// for every one when there is none.
+func (a *Allocator) rateSharesLocked() []float64 {
+	var capacity int64
+	for _, c := range a.effectiveCaps {
+		capacity += c
+	}
+	rates := make([]float64, len(a.effective))
+	for i := range rates {
+		if capacity > 0 && i < len(a.effectiveCaps) {
+			rates[i] = float64(a.effectiveCaps[i]) / float64(capacity)
+		}
+	}
+	return rates
+}
+
+// sharesRates says the configuration has a rate_limits entry with share:
+// cluster, whose rate the members share.
+func sharesRates(cfg *model.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	return slices.ContainsFunc(cfg.RateLimits, func(e model.HostRateLimit) bool { return e.Share == fetch.RateLimitShareCluster })
 }
 
 // remember notes the collectors of the bundles held, and forgets the

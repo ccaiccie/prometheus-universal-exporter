@@ -20,7 +20,7 @@ code, no rebuild and no redeploy.
 
 | | Default build | Opt-in build |
 | --- | --- | --- |
-| **Web and APIs** | HTTP APIs answering JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf or Prometheus exposition; gRPC services; Graphite servers; Kubernetes objects of any kind | WebSocket endpoints; JVM MBeans (JMX, through Jolokia) |
+| **Web and APIs** | HTTP APIs answering JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf or Prometheus exposition; gRPC services; Graphite servers; Kubernetes objects of any kind | WebSocket endpoints; JVM MBeans (JMX, through Jolokia); Google Cloud Monitoring metrics |
 | **Files** | Local files, such as the `.prom` files of batch jobs; files on another host over SSH; objects in Amazon S3 or an S3-compatible store | Files on an FTP server |
 | **Data stores** | SQL databases such as MySQL, PostgreSQL and SQL Server; Redis and Valkey; LDAP directories such as OpenLDAP and Active Directory | MongoDB |
 | **Network checks** | Services that answer a line over TCP or UDP, such as memcached, ZooKeeper and HAProxy; open ports; ping (ICMP); DNS records; TLS certificates and their expiry; NTP clocks; SNMP agents (v1, v2c, v3) | Mail servers (SMTP), mailboxes (IMAP, POP3), RADIUS logins, domain registrations (WHOIS), SIP servers |
@@ -154,7 +154,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Target requests](docs/REQUESTS.md) — the request URL and `Host` header, redirects, HTTP/2, retries, accepted statuses, timings, pagination, restricting targets, TLS, proxies, per-scrape overrides, and [dates and times](docs/REQUESTS-PATH-PARAMETERS.md#dates-and-times) in a request. Its parts: [path parameters](docs/REQUESTS-PATH-PARAMETERS.md), [redirects and connections](docs/REQUESTS-CONNECTIONS.md), [retries and uptime probes](docs/REQUESTS-RETRIES.md), [pagination, chains, rate limits and TLS](docs/REQUESTS-PAGINATION.md).
 - [Uptime probes](docs/REQUESTS-RETRIES.md#uptime-probes) — availability, status, request phases, redirects and certificate expiry of HTTP and HTTPS sites from one collector, as blackbox_exporter's `http` prober reports them. See [`configs/config.uptime.example.yaml`](configs/config.uptime.example.yaml).
 - [Local files](docs/LOCALFILE.md) — the `localfile` request type: metrics and status files on disk, one file or a whole directory.
-- [Graphite](docs/GRAPHITE.md) — the `graphite` request type: series from a Graphite render API, or carbon lines from a file.
+- [Graphite](docs/GRAPHITE.md) and [Google Cloud Monitoring](docs/GCPMONITORING.md) — the `graphite` request type: series from a Graphite render API, or carbon lines from a file; and the `gcpmonitoring` one, in a build that asks for it: Cloud Monitoring's metrics by prefix, of a project or of every project a scoping project monitors, with server-side aggregation, in stackdriver_exporter's names if asked.
 - [gRPC](docs/GRPC.md) — the `grpc` request type: a unary or server-streaming method called with a JSON message, with message types from server reflection, a descriptor set or `.proto` files.
 - [Files over SSH](docs/SSHFILE.md) — the `sshfile` request type: files on another host read over SFTP, one file or a whole directory, with the host key always verified.
 - [Commands over SSH](docs/SSHEXEC.md) — the `sshexec` request type: one fixed command, such as `df`, run on another host, with its output passed to any transform.

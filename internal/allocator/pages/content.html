@@ -104,6 +104,26 @@
 </div>
 {{- end}}
 {{- end}}
+{{- with .SharedRates}}
+
+<h2 id="shared-rates">Shared rate limits</h2>
+<p>The <code>rate_limits</code> entries with <code>share: cluster</code>: each member takes its capacity's part of the whole rate, which its bundle carries, and a new part when a member joins or leaves.</p>
+{{- range .}}
+<div class="scroll">
+<table id="shared-rate-{{.Name}}">
+<caption><strong>{{.Name}}</strong>, {{range $i, $h := .Hosts}}{{if $i}}, {{end}}<code>{{$h}}</code>{{end}}: {{rate .RequestsPerSecond}} a second for the cluster</caption>
+<thead><tr><th>Member</th><th class="num">Share</th><th class="num">Requests a second</th></tr></thead>
+<tbody>
+{{- range .Members}}
+<tr><td><a href="?member={{.Member}}">{{.Member}}</a></td><td class="num">{{percent .Share}}</td><td class="num">{{rate .RequestsPerSecond}}</td></tr>
+{{- else}}
+<tr><td colspan="3" class="muted">No member yet.</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{- end}}
+{{- end}}
 {{- with .View}}{{if .Shown}}
 
 <h2>Targets</h2>

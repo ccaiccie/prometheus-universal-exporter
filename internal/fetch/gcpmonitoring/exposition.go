@@ -1,0 +1,219 @@
+package gcpmonitoring
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+)
+
+// With format stackdriver_exporter, the answer is Prometheus text in the
+// names stackdriver_exporter gives, so its dashboards and alerts read the
+// same series: stackdriver_<resource type>_<metric type>, each part
+// normalized as it normalizes one, the words of letters and digits in lower
+// case joined by underscores. So compute.googleapis.com/instance/cpu/utilization
+// of a gce_instance is stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization.
+//
+// A series' labels are its metric's labels, then its resource's, a
+// resource label of a name a metric label has already being left out, as
+// stackdriver_exporter leaves it out; then unit, the metric's unit, and the
+// metadata labels asked for, metadata_system_<name> and
+// metadata_user_<name>. A label's name is normalized as a name is.
+//
+// GAUGE is a gauge, CUMULATIVE a counter, and DELTA a counter with deltas
+// counter, a gauge with gauge. A DISTRIBUTION is a histogram, its sum the
+// mean times the count. A family's help is its type's description, the
+// first a scrape met for its name, so one name never has two. A comment
+// line before it names the Cloud Monitoring type and resource type it is
+// of, and for a histogram the names its samples are written in, which the
+// decoders pass over and the debug page's Response shows: the map from
+// stackdriver_exporter's names back to Google's.
+
+// normalize is a name as stackdriver_exporter normalizes it.
+func normalize(name string) string {
+	words := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for i, w := range words {
+		words[i] = strings.ToLower(w)
+	}
+	return strings.Join(words, "_")
+}
+
+// familyName is the name of a series' family.
+func familyName(s *series) string {
+	return "stackdriver_" + normalize(s.ResourceType) + "_" + normalize(s.Type)
+}
+
+// promType is a series' Prometheus type.
+func promType(s *series, deltaCounters bool) string {
+	switch {
+	case s.Distribution != nil:
+		return "histogram"
+	case strings.HasPrefix(s.Kind, "CUMULATIVE"), strings.HasPrefix(s.Kind, "DELTA") && deltaCounters:
+		return "counter"
+	}
+	return "gauge"
+}
+
+// exposition is the series as Prometheus text, a family at a time, in
+// name order. A series whose family has another type, which two metric
+// types normalized to one name can give, is left out, and so is one whose
+// labels, normalized, are those of a series written before, which a
+// resource label left out for a metric label's name can give: Prometheus
+// would take the two for one series, and the scrape's check refuses it.
+func exposition(all []series, deltaCounters, timestamps bool) []byte {
+	type family struct {
+		typ, help string
+		series    []*series
+		of        map[string]bool
+	}
+	families := map[string]*family{}
+	for i := range all {
+		s := &all[i]
+		name, typ := familyName(s), promType(s, deltaCounters)
+		f := families[name]
+		if f == nil {
+			f = &family{typ: typ, help: s.help, of: map[string]bool{}}
+			families[name] = f
+		}
+		if f.typ == typ {
+			f.series = append(f.series, s)
+			f.of[s.Type+" of "+s.ResourceType] = true
+		}
+	}
+	var b bytes.Buffer
+	for _, name := range model.SortedKeys(families) {
+		f := families[name]
+		help := f.help
+		if help == "" {
+			help = "Cloud Monitoring's " + f.series[0].Type + "."
+		}
+		of := strings.Join(model.SortedKeys(f.of), ", ")
+		if f.typ == "histogram" {
+			of += ", written " + name + "_bucket, " + name + "_sum and " + name + "_count"
+		}
+		fmt.Fprintf(&b, "# Cloud Monitoring's %s\n# HELP %s %s\n# TYPE %s %s\n", of, name, escapeHelp(help), name, f.typ)
+		written := map[string]bool{}
+		for _, s := range f.series {
+			labels := labelsOf(s)
+			sig := signature(labels)
+			if written[sig] {
+				continue
+			}
+			written[sig] = true
+			stamp := ""
+			if timestamps && !s.EndTime.IsZero() {
+				stamp = " " + strconv.FormatInt(s.EndTime.UnixMilli(), 10)
+			}
+			if s.Distribution == nil {
+				writeSample(&b, name, labels, "", "", s.Value, stamp)
+				continue
+			}
+			for _, bk := range s.Distribution.Buckets {
+				writeSample(&b, name+"_bucket", labels, "le", formatLE(bk.LE), bk.Count, stamp)
+			}
+			writeSample(&b, name+"_sum", labels, "", "", s.Distribution.Sum, stamp)
+			writeSample(&b, name+"_count", labels, "", "", s.Distribution.Count, stamp)
+		}
+	}
+	return b.Bytes()
+}
+
+// signature is a series' labels as Prometheus tells series apart: those
+// of a value, an empty label being none.
+func signature(labels []labelPair) string {
+	var b strings.Builder
+	for _, l := range labels {
+		if l.value != "" {
+			b.WriteString(l.name)
+			b.WriteByte(0xff)
+			b.WriteString(l.value)
+			b.WriteByte(0xfe)
+		}
+	}
+	return b.String()
+}
+
+// labelPair is a label as written.
+type labelPair struct{ name, value string }
+
+// labelsOf is a series' labels, in the order the comment above gives.
+func labelsOf(s *series) []labelPair {
+	var out []labelPair
+	seen := map[string]bool{}
+	add := func(name, value string) {
+		name = normalize(name)
+		if name == "" {
+			return
+		}
+		// le is a histogram's bucket bound, and a name may not begin with a
+		// digit.
+		if name == "le" || name[0] >= '0' && name[0] <= '9' {
+			name = "label_" + name
+		}
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		out = append(out, labelPair{name, value})
+	}
+	for _, k := range model.SortedKeys(s.MetricLabels) {
+		add(k, s.MetricLabels[k])
+	}
+	for _, k := range model.SortedKeys(s.ResourceLabels) {
+		add(k, s.ResourceLabels[k])
+	}
+	add("unit", s.Unit)
+	for _, k := range model.SortedKeys(s.MetadataLabels) {
+		add("metadata_"+k, s.MetadataLabels[k])
+	}
+	return out
+}
+
+func writeSample(b *bytes.Buffer, name string, labels []labelPair, extraName, extraValue string, value float64, stamp string) {
+	b.WriteString(name)
+	b.WriteByte('{')
+	first := true
+	for _, l := range labels {
+		if !first {
+			b.WriteByte(',')
+		}
+		first = false
+		fmt.Fprintf(b, `%s="%s"`, l.name, escapeValue(l.value))
+	}
+	if extraName != "" {
+		if !first {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(b, `%s="%s"`, extraName, extraValue)
+	}
+	b.WriteString("} ")
+	b.WriteString(formatValue(value))
+	b.WriteString(stamp)
+	b.WriteByte('\n')
+}
+
+func formatValue(v float64) string {
+	switch {
+	case math.IsInf(v, 1):
+		return "+Inf"
+	case math.IsInf(v, -1):
+		return "-Inf"
+	case math.IsNaN(v):
+		return "NaN"
+	}
+	return strconv.FormatFloat(v, 'g', -1, 64)
+}
+
+func formatLE(le float64) string { return formatValue(le) }
+
+var helpEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`)
+
+func escapeHelp(s string) string { return helpEscaper.Replace(s) }
+
+var valueEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`, `"`, `\"`)
+
+func escapeValue(s string) string { return valueEscaper.Replace(s) }

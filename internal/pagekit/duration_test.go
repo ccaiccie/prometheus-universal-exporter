@@ -46,3 +46,12 @@ func TestADurationTextIsWrittenAsADuration(t *testing.T) {
 		}
 	}
 }
+
+// An age is to the second, never negative, without its zero units.
+func TestAnAgeIsToTheSecond(t *testing.T) {
+	for d, want := range map[time.Duration]string{90*time.Second + 400*time.Millisecond: "1m30s", -time.Second: "0s", 2 * time.Hour: "2h", time.Hour + 5*time.Minute: "1h5m", 42 * time.Second: "42s"} {
+		if got := Age(d); got != want {
+			t.Errorf("age %v is %q, want %q", d, got, want)
+		}
+	}
+}

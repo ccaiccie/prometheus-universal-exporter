@@ -104,6 +104,7 @@ soon as the file is read, before its collector is looked up.)
 | [`ipmi`](IPMI.md#static-targets), opt-in | the BMC, required | `timeout` |
 | [`mongodb`](MONGODB.md#static-targets), opt-in | the MongoDB server, required | `timeout` |
 | [`jmx`](JMX.md#static-targets), opt-in | the Jolokia agent's base URL, required | `path`, `timeout`, `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `retry`, `headers`, its own account and `tls` block, and `rate_limit` |
+| [`gcpmonitoring`](GCPMONITORING.md#static-targets), opt-in | a project, a folder or an organization, required | `timeout`, `insecure_skip_verify`, `retry`, `rate_limit`, `tls` and `ip_family` |
 
 **Credentials.** An `http`, `graphite` or `jmx` target also takes static
 `headers`, and an `http`, `graphite`, `jmx` or `grpc` target its own target credentials, inline

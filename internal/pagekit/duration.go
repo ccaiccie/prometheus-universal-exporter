@@ -37,3 +37,7 @@ func DurationText(text string) string {
 	}
 	return Duration(d)
 }
+
+// Age is d as the pages write an age or a wait: to the second, never
+// negative, as Duration writes it.
+func Age(d time.Duration) string { return Duration(max(d, 0).Round(time.Second)) }
