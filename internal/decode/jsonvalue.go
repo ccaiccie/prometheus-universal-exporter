@@ -59,7 +59,7 @@ import (
 //     refuses the document at one more (enter).
 //   - YAML refuses a document whose sequences and mappings nest deeper, with
 //     an alias counted as what it stands for, before anything decodes it
-//     (yamlkeys.go, yamlTooDeep). The library's parser does not keep a
+//     (yamlrefusal.go, yamlTooDeep). The library's parser does not keep a
 //     document within the limit. It bounds nesting by indentation and
 //     nesting in brackets separately, at 10,000 levels each (scannerc.go,
 //     max_indents and max_flow_level). One level of indentation is two

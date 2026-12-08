@@ -304,7 +304,7 @@ whatever its size.
 library itself fails on fails the scrape in the `decode` stage like any other
 document that cannot be decoded (`the YAML library failed on the document:
 ...`). If the exporter's own code fails while decoding one, the error says so
-and where: `the exporter failed on the YAML document (yamlkeys.go:<line>
+and where: `the exporter failed on the YAML document (yamlwalk.go:<line>
 decode.(*yamlMap).set): ...; this is a defect of the exporter and not of the
 document, please report it`. That message is what to report.
 

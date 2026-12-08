@@ -83,7 +83,7 @@ func TestAPanicOfTheExportersOwnWhileDecodingYAMLSaysSoAndWhere(t *testing.T) {
 		"an error":                {func() { panic(errors.New("no such part")) }, here, "no such part" + report, "no such part" + report},
 		"an index out of range":   {func() { index = none[index] }, here, "runtime error: index out of range [5] with length 0" + report, "runtime error"},
 		"in the standard library": {func() { _ = strings.Repeat("x", index-10) }, here, "strings: negative Repeat count" + report, "strings: negative Repeat count" + report},
-		"a key that is no text":   {func() { (&yamlMap{text: map[string]any{}}).set(1, 2) }, `yamlkeys\.go(:\d+)? decode\.\(\*yamlMap\)\.set`, "interface conversion: interface {} is int, not string" + report, "runtime error"},
+		"a key that is no text":   {func() { (&yamlMap{text: map[string]any{}}).set(1, 2) }, `yamlwalk\.go(:\d+)? decode\.\(\*yamlMap\)\.set`, "interface conversion: interface {} is int, not string" + report, "runtime error"},
 	} {
 		v, err := yamlPanickingAt(tc.raise)
 		if err == nil {
@@ -124,7 +124,7 @@ func TestAPanicWhileDecodingYAMLIsRecognisedByItsPlace(t *testing.T) {
 	}
 	library := yamlPlace{file: "decode.go", line: 812, function: "yaml.v3.(*decoder).mapping", library: true}
 	merge := yamlPlace{file: "decode.go", line: 966, function: "yaml.v3.(*decoder).merge", library: true}
-	walk := yamlPlace{file: "yamlkeys.go", line: 547, function: "decode.(*yamlMap).set"}
+	walk := yamlPlace{file: "yamlwalk.go", line: 547, function: "decode.(*yamlMap).set"}
 	const ofLibrary, ofExporter, report = "the YAML library failed on the document: ", "the exporter failed on the YAML document (", "; this is a defect of the exporter and not of the document, please report it"
 	const index = "runtime error: index out of range [7] with length 0"
 	for name, tc := range map[string]struct {
@@ -136,9 +136,9 @@ func TestAPanicWhileDecodingYAMLIsRecognisedByItsPlace(t *testing.T) {
 		"the library, an error":         {errors.New("did not find expected key"), library, ofLibrary + "did not find expected key", ofLibrary + "did not find expected key"},
 		"the library, a runtime error":  {outOfRange, library, ofLibrary + index, ofLibrary + "runtime error (decode.go yaml.v3.(*decoder).mapping)"},
 		"the library, in a merge":       {outOfRange, merge, ofLibrary + index, ofLibrary + "runtime error (decode.go yaml.v3.(*decoder).merge)"},
-		"the exporter, a text":          {"no more parts", walk, ofExporter + "yamlkeys.go:547 decode.(*yamlMap).set): no more parts" + report, ofExporter + "yamlkeys.go decode.(*yamlMap).set): no more parts" + report},
-		"the exporter, an error":        {errors.New("no such part"), walk, ofExporter + "yamlkeys.go:547 decode.(*yamlMap).set): no such part" + report, ofExporter + "yamlkeys.go decode.(*yamlMap).set): no such part" + report},
-		"the exporter, a runtime error": {outOfRange, walk, ofExporter + "yamlkeys.go:547 decode.(*yamlMap).set): " + index + report, ofExporter + "yamlkeys.go decode.(*yamlMap).set): runtime error"},
+		"the exporter, a text":          {"no more parts", walk, ofExporter + "yamlwalk.go:547 decode.(*yamlMap).set): no more parts" + report, ofExporter + "yamlwalk.go decode.(*yamlMap).set): no more parts" + report},
+		"the exporter, an error":        {errors.New("no such part"), walk, ofExporter + "yamlwalk.go:547 decode.(*yamlMap).set): no such part" + report, ofExporter + "yamlwalk.go decode.(*yamlMap).set): no such part" + report},
+		"the exporter, a runtime error": {outOfRange, walk, ofExporter + "yamlwalk.go:547 decode.(*yamlMap).set): " + index + report, ofExporter + "yamlwalk.go decode.(*yamlMap).set): runtime error"},
 	} {
 		err := yamlPanicked(tc.failed, tc.at)
 		if err.Error() != tc.text || model.SameFailureText(err) != tc.same {
