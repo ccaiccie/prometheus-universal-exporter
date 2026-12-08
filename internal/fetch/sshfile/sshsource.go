@@ -367,8 +367,10 @@ func cacheDirectory(c *sshclient.ConnCache, ctx context.Context, key sshclient.C
 // returns.
 func abandonRead(c *sshclient.ConnCache, entry *sshclient.Conn, src *sftpSource, done <-chan error) {
 	src.abandon()
+	// The grace is started here, by the scrape, not by the goroutine that
+	// outlives it, which would read AbandonGrace while a test sets it.
+	grace := time.NewTimer(sshclient.AbandonGrace)
 	go func() {
-		grace := time.NewTimer(sshclient.AbandonGrace)
 		defer grace.Stop()
 		select {
 		case <-done:
