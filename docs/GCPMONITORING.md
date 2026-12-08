@@ -116,7 +116,7 @@ collectors:
 | `lookback` | `5m` | How far back a read looks. The newest point of each series in it is kept. |
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
 | `deltas` | `counter` | `counter` sums a DELTA type's points into a counter across scrapes; `gauge` gives each point as it comes. |
-| `delta_ttl` | `30m` | How long a DELTA counter is kept unseen before it is dropped. |
+| `delta_ttl` | `30m` | How long a DELTA counter is kept unseen before it is dropped. A static target read less often is refused with `deltas: counter`, since each of its scrapes would start its counters again: raise it above the longest interval. |
 | `descriptor_ttl` | `1h` | How long a listing of a prefix's types is kept. |
 | `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. |
 | `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. |
@@ -145,7 +145,8 @@ scrape.
    every collector and target with the same four shares it: the targets of
    a prefix wait for one listing rather than each make one. A listing that
    fails on any page is dropped whole; the one before stays in force, and
-   the scrape says so among its `errors`. The targets that read one
+   the scrape says so among its `errors`. It is listed again a minute later
+   (or after `descriptor_ttl`, if shorter), not by every target at once. The targets that read one
    `type` of a project at once wait for one read of its descriptor too.
 2. **Window.** Each type's read ends its ingest delay before now and starts
    `lookback` before that, or the type's sample period before it when that
@@ -297,6 +298,7 @@ collectors:
         - prefix: "{{param_prefix}}"
       scope: scope
       format: stackdriver_exporter
+      delta_ttl: 3h      # above the storage target's 1h
     transform:
       type: prometheus
 ```
@@ -454,7 +456,7 @@ alone make hard to read:
 | --- | --- | --- |
 | Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, and what they cost at the list price, the billing account's free first million not taken off |
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
-| Targets | Target scraped, by collector | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned; duplicates and series left out; its slowest type; what it could not read |
+| Targets | Target scraped, by collector and the prefixes and types it reads, so the regional targets of one scoping project are rows of their own | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned; duplicates and series left out; its slowest type; what it could not read |
 | Listings | Listing kept: a project and a prefix, or a type read alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
 The cost is an estimate of this instance's reads at the list price the
@@ -573,7 +575,7 @@ packages, MUST be opt-in, built only under the tag
 | `lookback` | `5m` | Not negative; 0 is the default. |
 | `ingest_delay` | `auto` | `auto` or a duration of 0 or more. |
 | `deltas` | `counter` | `counter` or `gauge`. |
-| `delta_ttl` | `30m` | Not negative; 0 is the default. |
+| `delta_ttl` | `30m` | Not negative; 0 is the default. With `deltas: counter`, a static target whose interval is not shorter MUST be refused at load. |
 | `descriptor_ttl` | `1h` | Not negative; 0 is the default. |
 | `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice. |
 | `format` | `document` | `document` or `stackdriver_exporter`. With `stackdriver_exporter`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load. |
@@ -616,6 +618,7 @@ packages, MUST be opt-in, built only under the tag
   every collector and target with the same; one listing MUST be made at a
   time for each, and one read of a `type`'s descriptor. A listing that
   fails on any page MUST NOT be kept; the one before MUST stay in force,
+  for a minute or `descriptor_ttl` if shorter before it is listed again,
   and the scrape MUST say among its `errors` that it was used and why. A
   type read by an entry MUST NOT be read again by a later one.
 - A type's read MUST end its ingest delay before now, the descriptor's
@@ -659,7 +662,8 @@ packages, MUST be opt-in, built only under the tag
   Its rate limits table MUST show each `rate_limits` entry the calls to
   an `api_url` in force match, with its whole rate, this instance's share
   and the rate it gives, and the turns its bucket holds now. Its targets
-  table MUST show each target's last scrape, for a day after it, with a
+  table MUST show each target's last scrape, a row for each collector,
+  target and the prefixes and types it reads, for a day after it, with a
   scrape that failed as a whole and its error, and its listings table each
   listing kept, with the last refresh that failed.
 - The document's `types` MUST give each type read its descriptor's kind,

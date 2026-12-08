@@ -36,7 +36,7 @@ func freshState(t *testing.T) {
 		keepCounts(func(string) bool { return false })
 		fetch.ForgetSharedGCPTokens(func(string) bool { return false })
 		status.mu.Lock()
-		status.charged, status.targets = map[string]*chargedCounts{}, map[[2]string]*targetStatus{}
+		status.charged, status.targets = map[string]*chargedCounts{}, map[targetKey]*targetStatus{}
 		status.mu.Unlock()
 	}
 	reset()
@@ -264,7 +264,7 @@ func TestFilledPlaceholdersAreHeldToWrittenValues(t *testing.T) {
 // A listing is kept for descriptor_ttl and shared by the collectors and
 // targets that list the same prefix of the same project; once expired it
 // is made again, and a refresh that fails keeps the listing before in
-// force, saying so.
+// force, saying so, for a minute before it is tried again.
 func TestAListingIsKeptSharedAndRefreshed(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
@@ -291,6 +291,17 @@ func TestAListingIsKeptSharedAndRefreshed(t *testing.T) {
 	doc := scrapeDoc(t, one, "prod-a", nil)
 	if listed() != 2 || len(doc.Types) != 2 || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "listing compute.googleapis.com/ failed, and the listing of") {
 		t.Fatalf("%d listings, types %+v, errors %v", listed(), doc.Types, doc.Errors)
+	}
+	// The failed refresh is not tried again by every target at once, but
+	// after a minute.
+	scrapeDoc(t, other, "prod-a", nil)
+	if listed() != 2 {
+		t.Errorf("%d listings, want the failed one kept in force for a minute", listed())
+	}
+	listingsNow = func() time.Time { return now.Add(2*time.Hour + 2*time.Minute) }
+	scrapeDoc(t, other, "prod-a", nil)
+	if listed() != 3 {
+		t.Errorf("%d listings, want it tried again after a minute", listed())
 	}
 }
 
@@ -353,7 +364,7 @@ func TestA429StopsTheReadsToCome(t *testing.T) {
 		t.Fatalf("err=%v, want the 429 to fail the scrape", err)
 	}
 	status.mu.Lock()
-	row := status.targets[[2]string{"gcp", "projects/prod-a"}]
+	row := status.targets[targetKey{"gcp", "projects/prod-a", "compute.googleapis.com/"}]
 	status.mu.Unlock()
 	if row == nil || len(row.errors) != 1 || !strings.Contains(row.errors[0], "answered 429") {
 		t.Errorf("status row %+v, want the scrape's 429", row)
@@ -793,11 +804,11 @@ func TestAGoneTargetKeepsNothing(t *testing.T) {
 	}
 	statusNow = func() time.Time { return now }
 	t.Cleanup(func() { statusNow = time.Now })
-	recordTarget("gcp", &document{Target: "projects/gone"}, "projects/gone", "projects/gone")
+	recordTarget(targetKey{"gcp", "projects/gone", ""}, &document{}, "projects/gone", "projects/gone")
 	statusNow = func() time.Time { return now.Add(25 * time.Hour) }
-	recordTarget("gcp", &document{Target: "projects/here"}, "projects/here", "projects/here")
+	recordTarget(targetKey{"gcp", "projects/here", ""}, &document{}, "projects/here", "projects/here")
 	status.mu.Lock()
-	_, kept = status.targets[[2]string{"gcp", "projects/gone"}]
+	_, kept = status.targets[targetKey{"gcp", "projects/gone", ""}]
 	status.mu.Unlock()
 	if kept {
 		t.Error("the row of a target unscraped for a day is kept")
@@ -892,17 +903,36 @@ func TestAProjectNoLongerBilledGoes(t *testing.T) {
 	}
 }
 
-// The status page writes a rate as a plain number, however large, and an
-// age to the second without its zero units.
-func TestTheStatusPageWritesNumbersPlainly(t *testing.T) {
-	for v, want := range map[float64]string{12500: "12500", 0.5: "0.5", 2.0 / 3: "0.667"} {
-		if got := rateText(v); got != want {
-			t.Errorf("rate %v is %q, want %q", v, got, want)
-		}
+// Two targets of one scoping project that read different prefixes, as the
+// regional layout's, are rows of their own on the status page.
+func TestTargetsOfOneProjectAndTwoPrefixesAreRowsOfTheirOwn(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Prefix: "{{param_prefix}}"}}
+	})
+	scrapeDoc(t, c, "prod-a", map[string]string{"param_prefix": "compute.googleapis.com/instance/cpu/"})
+	scrapeDoc(t, c, "prod-a", map[string]string{"param_prefix": "compute.googleapis.com/instance/disk/"})
+	rows := targetsTable(map[string]bool{"gcp": true}, now).Rows
+	if len(rows) != 2 || rows[0][1].Note != "compute.googleapis.com/instance/cpu/" || rows[1][1].Note != "compute.googleapis.com/instance/disk/" {
+		t.Errorf("rows %+v, want one for each prefix", rows)
 	}
-	for d, want := range map[time.Duration]string{90*time.Second + 400*time.Millisecond: "1m30s", -time.Second: "0s", 2 * time.Hour: "2h", time.Hour + 5*time.Minute: "1h5m", 3 * time.Minute: "3m", 42 * time.Second: "42s"} {
-		if got := ageText(d); got != want {
-			t.Errorf("age %v is %q, want %q", d, got, want)
-		}
+}
+
+// A static target read less often than its collector keeps DELTA counters
+// unseen is refused: each scrape would start them again from zero.
+func TestATargetReadLessOftenThanDeltaTTLIsRefused(t *testing.T) {
+	freshState(t)
+	c := gcpCollector(t, computeAPI(t), nil)
+	slow := &model.StaticTarget{Name: "storage", Interval: model.Duration(time.Hour)}
+	if err := checkTargetRequest(c, slow); err == nil || !strings.Contains(err.Error(), "delta_ttl") {
+		t.Errorf("err=%v, want the interval refused", err)
+	}
+	if err := checkTargetRequest(c, &model.StaticTarget{Name: "cpu", Interval: model.Duration(5 * time.Minute)}); err != nil {
+		t.Error(err)
+	}
+	gauge := gcpCollector(t, computeAPI(t), func(_ *model.Collector, r *GCPMonitoringConfig) { r.Deltas = deltasGauge })
+	if err := checkTargetRequest(gauge, slow); err != nil {
+		t.Errorf("deltas gauge keeps no counter: %v", err)
 	}
 }

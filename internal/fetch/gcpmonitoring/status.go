@@ -12,6 +12,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
 // What the status page's Cloud Monitoring section shows: the calls and
@@ -84,8 +85,13 @@ type targetStatus struct {
 var status = struct {
 	mu      sync.Mutex
 	charged map[string]*chargedCounts
-	targets map[[2]string]*targetStatus
-}{charged: map[string]*chargedCounts{}, targets: map[[2]string]*targetStatus{}}
+	targets map[targetKey]*targetStatus
+}{charged: map[string]*chargedCounts{}, targets: map[targetKey]*targetStatus{}}
+
+// targetKey is a row of the targets table: a collector's target and what
+// it reads, its entries' prefixes and types filled, so the targets of one
+// regional scoping project and different prefixes are rows of their own.
+type targetKey struct{ collector, target, reads string }
 
 // statusNow is the clock of the counts; a test sets it.
 var statusNow = time.Now
@@ -138,7 +144,7 @@ func countSeries(project string, n int64) {
 
 // recordTarget keeps how a target's last scrape went, and drops the
 // targets not scraped for targetStatusTTL.
-func recordTarget(collector string, doc *document, charged, read string) {
+func recordTarget(key targetKey, doc *document, charged, read string) {
 	t := &targetStatus{at: statusNow(), read: read, charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
 		if r.Error == "" {
@@ -155,7 +161,7 @@ func recordTarget(collector string, doc *document, charged, read string) {
 			delete(status.targets, key)
 		}
 	}
-	status.targets[[2]string{collector, doc.Target}] = t
+	status.targets[key] = t
 }
 
 // targetStatusTTL is how long a target's last scrape is shown: a target
@@ -168,7 +174,7 @@ func keepStatus(keep func(collector string) bool) {
 	status.mu.Lock()
 	defer status.mu.Unlock()
 	for key := range status.targets {
-		if !keep(key[0]) {
+		if !keep(key.collector) {
 			delete(status.targets, key)
 		}
 	}
@@ -249,13 +255,13 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 		seen[v.Name] = true
 		share := fetch.StatusCell{Text: "the whole rate", Note: "share: instance"}
 		if v.Cluster {
-			share = fetch.StatusCell{Text: percentText(v.Share), Note: "share: cluster"}
+			share = fetch.StatusCell{Text: pagekit.Percent(v.Share), Note: "share: cluster"}
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: v.Name, Note: strings.Join(v.Hosts, ", ")},
-			{Text: rateText(v.RequestsPerSecond)},
+			{Text: pagekit.Rate(v.RequestsPerSecond)},
 			share,
-			{Text: rateText(v.Rate), Note: fmt.Sprintf("burst %d", v.Burst)},
+			{Text: pagekit.Rate(v.Rate), Note: fmt.Sprintf("burst %d", v.Burst)},
 			{Text: strconv.FormatFloat(math.Floor(max(v.Turns, 0)), 'f', 0, 64)},
 			{Text: fmt.Sprintf("%d, %d", v.Waited, v.Refused), Bad: v.Refused > 0},
 		})
@@ -274,18 +280,20 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	}
 	status.mu.Lock()
 	defer status.mu.Unlock()
-	keys := make([][2]string, 0, len(status.targets))
+	keys := make([]targetKey, 0, len(status.targets))
 	for key := range status.targets {
-		if collectors[key[0]] {
+		if collectors[key.collector] {
 			keys = append(keys, key)
 		}
 	}
-	slices.SortFunc(keys, func(a, b [2]string) int { return strings.Compare(a[0]+"\x00"+a[1], b[0]+"\x00"+b[1]) })
+	slices.SortFunc(keys, func(a, b targetKey) int {
+		return strings.Compare(a.collector+"\x00"+a.target+"\x00"+a.reads, b.collector+"\x00"+b.target+"\x00"+b.reads)
+	})
 	for _, key := range keys {
 		s := status.targets[key]
-		target := fetch.StatusCell{Text: key[1]}
-		if s.read != key[1] {
-			target.Note = "read through " + s.read
+		target := fetch.StatusCell{Text: key.target, Note: key.reads}
+		if s.read != key.target {
+			target.Note += ", read through " + s.read
 		}
 		slowest := fetch.StatusCell{Text: "—"}
 		if s.slowest != "" {
@@ -293,8 +301,8 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		}
 		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0, Long: true}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
-			{Text: key[0]}, target,
-			{Text: s.at.UTC().Format(time.RFC3339), Note: ageText(now.Sub(s.at)) + " ago"},
+			{Text: key.collector}, target,
+			{Text: s.at.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(s.at)) + " ago"},
 			{Text: fmt.Sprintf("%d of %d", s.typesRead, s.typesListed)},
 			{Text: strconv.FormatInt(s.calls, 10), Note: "billed to " + s.charged},
 			{Text: strconv.FormatInt(s.series, 10)},
@@ -330,7 +338,7 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		} else if key.activeOnly {
 			what.Note = "active only"
 		}
-		expires := fetch.StatusCell{Text: "in " + ageText(l.expires.Sub(now))}
+		expires := fetch.StatusCell{Text: "in " + pagekit.Age(l.expires.Sub(now))}
 		if !now.Before(l.expires) {
 			expires = fetch.StatusCell{Text: "expired", Note: "listed again at the next scrape"}
 		}
@@ -340,30 +348,9 @@ func listingsTable(now time.Time) fetch.StatusTable {
 		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key.name}, what, {Text: strconv.Itoa(len(l.types))},
-			{Text: l.listed.UTC().Format(time.RFC3339), Note: ageText(now.Sub(l.listed)) + " ago"},
+			{Text: l.listed.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(l.listed)) + " ago"},
 			expires, failure,
 		})
 	}
 	return t
-}
-
-// rateText, percentText and ageText are a rate, a share and an age as the
-// status page writes them (pagekit's, which a request type may not
-// import): a plain number to three decimal places at most, a percentage
-// to one, and a duration to the second without its zero units.
-func rateText(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) }
-
-func percentText(share float64) string { return strconv.FormatFloat(share*100, 'f', 1, 64) + "%" }
-
-func ageText(d time.Duration) string {
-	d = max(d, 0).Round(time.Second)
-	s := d.String()
-	if d >= time.Minute { // as pagekit.Duration writes it
-		s = strings.TrimSuffix(s, "m0s")
-		if !strings.HasSuffix(s, "s") {
-			s += "m"
-		}
-		s = strings.Replace(s, "h0m", "h", 1)
-	}
-	return s
 }

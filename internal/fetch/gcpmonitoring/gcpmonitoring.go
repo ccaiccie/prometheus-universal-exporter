@@ -170,7 +170,7 @@ func init() {
 			return "the JSON document a gcpmonitoring collector makes of the time series it reads"
 		},
 		CheckOverride:      fetch.HTTP.CheckIPFamilyOverride,
-		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.HTTP.CheckTargetTLS(t) },
+		CheckTargetRequest: checkTargetRequest,
 		CheckFiles:         checkFiles,
 		Follow:             follow,
 		Templates:          gcpTemplates,
@@ -414,6 +414,17 @@ func (gcpRequester) Display(target string) string {
 		}
 		return r
 	}, target)
+}
+
+// checkTargetRequest checks a static target of a gcpmonitoring collector:
+// its tls as http's, and an interval shorter than delta_ttl when DELTA
+// types are counters, which a target read less often would lose between
+// its scrapes, starting them again from zero each time.
+func checkTargetRequest(c *model.Collector, t *model.StaticTarget) error {
+	if r := gcpRequest(c); r.Deltas == deltasCounter && t.Interval > 0 && t.Interval >= r.DeltaTTL {
+		return fmt.Errorf("target %q is read every %s, and collector %q keeps a DELTA counter unseen for delta_ttl, %s, so each of its scrapes would start the counters again; set the collector's request.delta_ttl above the interval, or deltas: gauge", t.Name, time.Duration(t.Interval), c.Name, time.Duration(r.DeltaTTL))
+	}
+	return fetch.HTTP.CheckTargetTLS(t)
 }
 
 // gcpTemplates are the type's templated keys: each entry's prefix, type

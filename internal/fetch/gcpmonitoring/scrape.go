@@ -132,6 +132,12 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, err
 	}
 	sc := &scrapeRun{r: r, name: name, read: name, project: strings.TrimPrefix(name, "projects/"), via: via != ""}
+	for i, m := range rendered {
+		if i > 0 {
+			sc.reads += ", "
+		}
+		sc.reads += m.Prefix + m.Type
+	}
 	if via != "" {
 		sc.read = "projects/" + strings.TrimPrefix(via, "projects/")
 	}
@@ -181,7 +187,7 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	counts.duplicates.Add(doc.Duplicates)
 	counts.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
-	recordTarget(c.Name, doc, sc.k.charged, sc.read)
+	recordTarget(sc.key(c.Name), doc, sc.k.charged, sc.read)
 	return answer(doc, c.Request.Format, r)
 }
 
@@ -192,6 +198,9 @@ type scrapeRun struct {
 	// types is the project whose metric types are listed: read, or
 	// user_project's for a folder or an organization.
 	types string
+	// reads are the entries' prefixes and types, filled, as the status
+	// page names what a target reads.
+	reads string
 	via   bool
 	k     *caller
 	doc   *document
@@ -203,7 +212,13 @@ type scrapeRun struct {
 func (sc *scrapeRun) failed(collector string, err error) {
 	sc.doc.Calls = sc.k.calls.Load()
 	sc.doc.Errors = []string{err.Error()}
-	recordTarget(collector, sc.doc, sc.k.charged, sc.read)
+	recordTarget(sc.key(collector), sc.doc, sc.k.charged, sc.read)
+}
+
+// key is the scrape's row of the status page's targets table: the
+// target, and the prefixes and types it reads.
+func (sc *scrapeRun) key(collector string) targetKey {
+	return targetKey{collector, sc.name, sc.reads}
 }
 
 // planned is a type to read, with the entry it comes of.

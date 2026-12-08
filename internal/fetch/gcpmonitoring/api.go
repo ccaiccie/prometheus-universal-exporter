@@ -165,7 +165,12 @@ var listings = struct {
 }{kept: map[listingKey]*listing{}, locks: map[listingKey]*sync.Mutex{}}
 
 // maxListings bounds the listings kept; past it, the expired ones go.
-const maxListings = 10_000
+// listingRetry is how long a listing whose refresh failed stays in force
+// before it is tried again.
+const (
+	maxListings  = 10_000
+	listingRetry = time.Minute
+)
 
 // listingsNow is the clock of the listings; a test sets it.
 var listingsNow = time.Now
@@ -206,10 +211,12 @@ func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, e
 		if kept == nil {
 			return nil, err
 		}
-		// The listing before stays in force; it is tried again at the next
-		// scrape.
+		// The listing before stays in force, and is tried again after
+		// listingRetry: the targets that share it meanwhile take it as it
+		// is, rather than each wait for a listing that fails in turn.
 		failed := *kept
 		failed.failed, failed.err = now, err.Error()
+		failed.expires = now.Add(min(listingRetry, ttl))
 		listings.kept[key] = &failed
 		return &failed, nil
 	}
