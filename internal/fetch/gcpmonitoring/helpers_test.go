@@ -28,7 +28,7 @@ func freshState(t *testing.T) {
 		listings.kept, listings.locks = map[listingKey]*listing{}, map[listingKey]*sync.Mutex{}
 		listings.mu.Unlock()
 		keepAccounts(func(string) bool { return false })
-		fetch.ForgetSharedGCPTokens(func(string) bool { return false })
+		fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(string) bool { return false })
 		status.mu.Lock()
 		status.targets = map[targetKey]*targetStatus{}
 		status.mu.Unlock()

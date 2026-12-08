@@ -44,7 +44,7 @@ const (
 )
 
 // GCPTokens gives the access token requests to Google carry, the one kept
-// while it lasts. A token is kept until a minute before it expires.
+// while it lasts. A token is kept until a minute before it expires (tokenKept).
 type GCPTokens struct {
 	credentialsFile, scope string
 	client                 *http.Client
@@ -85,13 +85,14 @@ func SharedGCPTokens(credentialsFile, scope string) (*GCPTokens, error) {
 	return tokens, nil
 }
 
-// ForgetSharedGCPTokens drops the shared token sources of the key files
-// keep does not keep, the files no collector in force names.
-func ForgetSharedGCPTokens(keep func(credentialsFile string) bool) {
+// ForgetSharedGCPTokens drops the shared token sources of the scope whose
+// key files keep does not keep, the files no collector in force names.
+// Those of other scopes, a secret store's, stay.
+func ForgetSharedGCPTokens(scope string, keep func(credentialsFile string) bool) {
 	sharedGCPTokens.mu.Lock()
 	defer sharedGCPTokens.mu.Unlock()
 	for key := range sharedGCPTokens.sources {
-		if !keep(key[0]) {
+		if key[1] == scope && !keep(key[0]) {
 			delete(sharedGCPTokens.sources, key)
 		}
 	}
@@ -151,8 +152,15 @@ func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err err
 		return "", false, fmt.Errorf("%s gave no access token (%d): %s", from, status, secretStoreSaid(body))
 	}
 	g.token = answer.AccessToken
-	g.expires = secretNow().Add(time.Duration(answer.ExpiresIn)*time.Second - time.Minute)
+	g.expires = secretNow().Add(tokenKept(time.Duration(answer.ExpiresIn * float64(time.Second))))
 	return g.token, false, nil
+}
+
+// tokenKept is how long a token Google gives for lifetime is used: until a
+// minute before it expires, or, for a token that lives two minutes or less,
+// half its life, so a short-lived one is still kept a while.
+func tokenKept(lifetime time.Duration) time.Duration {
+	return lifetime - min(time.Minute, lifetime/2)
 }
 
 // gcpKeyRequest is the request that exchanges a JWT signed with a service

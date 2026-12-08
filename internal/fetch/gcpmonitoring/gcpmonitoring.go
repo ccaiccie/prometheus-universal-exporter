@@ -502,5 +502,5 @@ func follow(collectors []model.Collector, _ []model.StaticTarget) {
 	}
 	keepAccounts(func(collector string) bool { return names[collector] })
 	keepStatus(func(collector string) bool { return names[collector] })
-	fetch.ForgetSharedGCPTokens(func(file string) bool { return files[file] })
+	fetch.ForgetSharedGCPTokens(fetch.GCPMonitoringReadScope, func(file string) bool { return files[file] })
 }

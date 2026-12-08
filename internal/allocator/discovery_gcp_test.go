@@ -15,7 +15,7 @@ import (
 // the labels mapped from them; a source with more than max_targets fails.
 func TestAGCPProjectsSourceListsTheProjectsUnderItsParents(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
-	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(func(string) bool { return false }) })
+	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(gcpReadOnlyScope, func(string) bool { return false }) })
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Projects = []map[string]any{
 			{"name": "projects/101", "parent": "folders/10", "projectId": "prod-a", "state": "ACTIVE", "displayName": "Prod A", "labels": map[string]any{"env": "prod", "cost-center": "eu"}},

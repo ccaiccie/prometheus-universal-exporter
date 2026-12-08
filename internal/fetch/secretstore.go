@@ -568,6 +568,15 @@ func FollowSecretStores(entries []model.SecretStore) {
 		stores[e.Name] = s
 	}
 	secretStoresInForce.Store(&stores)
+	// The gcp stores' tokens are shared (SharedGCPTokens) while a store
+	// names their key file.
+	files := map[string]bool{}
+	for _, e := range entries {
+		if e.Type == "gcp" {
+			files[e.CredentialsFile] = true
+		}
+	}
+	ForgetSharedGCPTokens(GCPCloudPlatformScope, func(file string) bool { return files[file] })
 }
 
 // failedBackend is the backend of a store that could not be made.
