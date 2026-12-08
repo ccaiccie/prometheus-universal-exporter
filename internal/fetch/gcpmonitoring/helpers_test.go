@@ -34,10 +34,12 @@ func freshState(t *testing.T) {
 		status.mu.Unlock()
 	}
 	reset()
-	scrapeNow, listingsNow = func() time.Time { return now }, func() time.Time { return now }
+	scrapeNow.Set(func() time.Time { return now })
+	listingsNow.Set(func() time.Time { return now })
 	t.Cleanup(func() {
 		reset()
-		scrapeNow, listingsNow = time.Now, time.Now
+		scrapeNow.Set(time.Now)
+		listingsNow.Set(time.Now)
 	})
 }
 

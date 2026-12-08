@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -314,9 +315,9 @@ func newKubeAPI(t *testing.T) *kubeAPI {
 	host, port, _ := net.SplitHostPort(u.Host)
 	t.Setenv("KUBERNETES_SERVICE_HOST", host)
 	t.Setenv("KUBERNETES_SERVICE_PORT", port)
-	old := serviceAccountDir
-	serviceAccountDir = k.dir
-	t.Cleanup(func() { serviceAccountDir = old })
+	old := serviceAccountDir.Get()
+	serviceAccountDir = hook.New(k.dir)
+	t.Cleanup(func() { serviceAccountDir.Set(old) })
 	return k
 }
 
@@ -586,9 +587,9 @@ func TestAKubernetesPageOfTheWorstCaseFits(t *testing.T) {
 func TestAKubernetesListingOfLargeSlicesFallsToSmallerPages(t *testing.T) {
 	s := kubetest.New(t)
 	s.InCluster(t)
-	old := serviceAccountDir
-	serviceAccountDir = s.Dir
-	t.Cleanup(func() { serviceAccountDir = old })
+	old := serviceAccountDir.Get()
+	serviceAccountDir.Set(s.Dir)
+	t.Cleanup(func() { serviceAccountDir.Set(old) })
 	items := make([]map[string]any, 60)
 	for i := range items {
 		items[i] = worstCaseSlice(i, 300)

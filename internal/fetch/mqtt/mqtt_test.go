@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -365,9 +366,9 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 // one more fails, saying so, until one of them has ended, whose place the
 // next is given; and a connection that could not be made takes no place.
 func TestTheMQTTConnectionsKeptAreBounded(t *testing.T) {
-	saved := mqttMaxKept
-	mqttMaxKept = 1
-	t.Cleanup(func() { mqttMaxKept = saved })
+	saved := mqttMaxKept.Get()
+	mqttMaxKept = hook.New(1)
+	t.Cleanup(func() { mqttMaxKept.Set(saved) })
 	b := newMQTTBroker(t, false)
 	refusing := newMQTTBroker(t, false)
 	refusing.seen(func() { refusing.refuse = 3 })

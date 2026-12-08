@@ -36,9 +36,9 @@ func kafkaAWSEnvironment(t *testing.T, region string) {
 	}
 	reset()
 	at := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	fetch.SigV4Now = func() time.Time { return at }
+	fetch.SigV4Now.Set(func() time.Time { return at })
 	t.Cleanup(func() {
-		fetch.SigV4Now = time.Now
+		fetch.SigV4Now.Set(time.Now)
 		reset()
 	})
 }

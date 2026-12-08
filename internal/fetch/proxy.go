@@ -11,9 +11,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -190,7 +190,7 @@ func shownProxyURL(raw string) string {
 // proxyTLSRoots is what an https:// proxy's certificate is verified
 // against, nil for the system's roots. Only tests set it; it is atomic
 // because net/http dials a proxy in the background.
-var proxyTLSRoots atomic.Pointer[x509.CertPool]
+var proxyTLSRoots = hook.New[*x509.CertPool](nil)
 
 // proxyTLSDialer is the DialTLSContext of a transport with an https://
 // proxy. Go's transport makes a TLS connection itself only for the first
@@ -219,7 +219,7 @@ func proxyTLSDialer(dial func(ctx context.Context, network, address string) (net
 		if err != nil {
 			host = address
 		}
-		tlsConn := tls.Client(conn, &tls.Config{ServerName: host, RootCAs: proxyTLSRoots.Load(), MinVersion: tls.VersionTLS12})
+		tlsConn := tls.Client(conn, &tls.Config{ServerName: host, RootCAs: proxyTLSRoots.Get(), MinVersion: tls.VersionTLS12})
 		handshake, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		if err := tlsConn.HandshakeContext(handshake); err != nil {

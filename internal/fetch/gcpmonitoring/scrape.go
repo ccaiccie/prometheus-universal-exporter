@@ -15,11 +15,12 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // scrapeNow is the clock of a scrape's windows; a test sets it.
-var scrapeNow = time.Now
+var scrapeNow = hook.New(time.Now)
 
 // document is what a scrape found, as the transforms read it.
 type document struct {
@@ -267,7 +268,7 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	failures := make([]error, len(plan))
 	slots := make(chan struct{}, r.Concurrency)
 	var wg sync.WaitGroup
-	now := scrapeNow()
+	now := scrapeNow.Get()()
 	for i, p := range plan {
 		select {
 		case slots <- struct{}{}:

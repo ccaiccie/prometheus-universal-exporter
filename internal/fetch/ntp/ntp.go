@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -340,7 +341,7 @@ type ntpServerResult struct {
 
 // ntpNow is the wall clock the request's time is read from; a test sets it.
 // The round trip is timed by the monotonic clock whatever it is.
-var ntpNow = time.Now
+var ntpNow = hook.New(time.Now)
 
 // fetchNTP asks a scrape's server for the time and answers its reply as
 // JSON.
@@ -527,7 +528,7 @@ func ntpExchange(ctx context.Context, address ntpAddress) (ntpDocument, error) {
 	copy(request[40:], nonce[:])
 	origin := binary.BigEndian.Uint64(nonce[:])
 
-	wall, sent := ntpNow(), time.Now()
+	wall, sent := ntpNow.Get()(), time.Now()
 	if _, err := conn.Write(request); err != nil {
 		return ntpDocument{}, fmt.Errorf("sending the request to %s: %w", address.hostPort, err)
 	}

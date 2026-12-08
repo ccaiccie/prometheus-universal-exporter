@@ -115,8 +115,8 @@ func proxyEnvironment(t *testing.T) *testProxy {
 // those addresses.
 func unresolvable(t *testing.T, addrs map[string]string) {
 	t.Helper()
-	t.Cleanup(SetResolveHost(nil))
-	SetResolveHost(func(ctx context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(ctx context.Context, host string) ([]netip.Addr, error) {
 		if addr, ok := addrs[host]; ok {
 			return []netip.Addr{netip.MustParseAddr(addr)}, nil
 		}

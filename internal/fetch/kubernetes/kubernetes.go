@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -201,7 +202,7 @@ const DefaultKubernetesMaxObjects = 10000
 
 // kubernetesServiceAccountDir is where the pod's service account is
 // mounted. Tests point it at a directory of their own.
-var kubernetesServiceAccountDir = kubeapi.ServiceAccountDir
+var kubernetesServiceAccountDir = hook.New(kubeapi.ServiceAccountDir)
 
 // kubernetesNamePattern is the format of a kubernetes collector's
 // request.resource, request.version and each of its request.namespaces: a
@@ -420,8 +421,8 @@ func kubernetesConnectionOf(c *model.Collector) (kubernetesConnection, error) {
 	}
 	return kubernetesConnection{
 		server:    server,
-		tls:       model.TLSConfig{CAFile: filepath.Join(kubernetesServiceAccountDir, kubeapi.CAFile)},
-		tokenFile: filepath.Join(kubernetesServiceAccountDir, kubeapi.TokenFile),
+		tls:       model.TLSConfig{CAFile: filepath.Join(kubernetesServiceAccountDir.Get(), kubeapi.CAFile)},
+		tokenFile: filepath.Join(kubernetesServiceAccountDir.Get(), kubeapi.TokenFile),
 	}, nil
 }
 
@@ -436,7 +437,7 @@ func kubernetesNamespaces(c *model.Collector) ([]string, error) {
 	case kubernetesRequest(c).APIServer != "":
 		return nil, fmt.Errorf("collector %q names request.api_server and no namespace; the exporter's own namespace is that of its pod, in its own cluster, so list request.namespaces, or set all_namespaces", c.Name)
 	}
-	namespace, err := kubeapi.OwnNamespace(kubernetesServiceAccountDir)
+	namespace, err := kubeapi.OwnNamespace(kubernetesServiceAccountDir.Get())
 	if err != nil {
 		return nil, fmt.Errorf("the exporter's own namespace cannot be read from its service account (%w); list request.namespaces", err)
 	}

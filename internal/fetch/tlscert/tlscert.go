@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"golang.org/x/crypto/ocsp"
 )
@@ -377,7 +378,7 @@ type tlsCertificate struct {
 
 // tlsCertNow is the time a certificate's validity is measured from; a test
 // sets it.
-var tlsCertNow = time.Now
+var tlsCertNow = hook.New(time.Now)
 
 // fetchTLSCert makes a scrape's handshake and answers the chain as JSON.
 func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, _ http.Header) (*fetch.HTTPResponse, error) {
@@ -457,7 +458,7 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 		return nil, err
 	}
 	state := tlsConn.ConnectionState()
-	now := tlsCertNow()
+	now := tlsCertNow.Get()()
 	doc := tlsCertDocument{
 		Host: address.host, Port: address.port, ServerName: serverName, StartTLS: c.Request.StartTLS,
 		TLSVersion: tls.VersionName(state.Version), Cipher: tls.CipherSuiteName(state.CipherSuite),

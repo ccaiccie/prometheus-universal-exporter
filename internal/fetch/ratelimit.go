@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -48,13 +49,13 @@ import (
 // recently used is dropped, which forgets the requests it counted. The
 // bound is on memory, and is far above the number of origins a deployment
 // asks within the time a bucket takes to fill.
-var rateLimitMaxBuckets = 10000
+var rateLimitMaxBuckets = hook.New(10000)
 
 // rateLimitNow and rateLimitSleep are the clock and the wait, which tests
 // replace to count tokens without sleeping.
 var (
-	rateLimitNow   = time.Now
-	rateLimitSleep = func(ctx context.Context, d time.Duration) error {
+	rateLimitNow   = hook.New(time.Now)
+	rateLimitSleep = hook.New(func(ctx context.Context, d time.Duration) error {
 		timer := time.NewTimer(d)
 		defer timer.Stop()
 		select {
@@ -63,7 +64,7 @@ var (
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	}
+	})
 )
 
 // errRateLimitRefused matches every rateLimitError: a request its
@@ -271,7 +272,7 @@ func waitRateLimit(ctx context.Context, u *url.URL) (rateLimitWait, error) {
 // how long it waited.
 func takeRateLimitTurn(ctx context.Context, turn rateLimitTurn, counted bool) (time.Duration, error) {
 	deadline, hasDeadline := ctx.Deadline()
-	wait, err := turn.set.reserve(turn.key, rateLimitNow(), deadline, hasDeadline, counted)
+	wait, err := turn.set.reserve(turn.key, rateLimitNow.Get()(), deadline, hasDeadline, counted)
 	if err != nil {
 		var refused *rateLimitError
 		if turn.rule != "" && errors.As(err, &refused) {
@@ -282,7 +283,7 @@ func takeRateLimitTurn(ctx context.Context, turn rateLimitTurn, counted bool) (t
 	if wait == 0 {
 		return 0, nil
 	}
-	if err := rateLimitSleep(ctx, wait); err != nil {
+	if err := rateLimitSleep.Get()(ctx, wait); err != nil {
 		// The turn not taken is given back, so a trip cut short does not
 		// slow those after it.
 		turn.set.giveBack(turn.key)
@@ -419,7 +420,7 @@ func (s *rateLimiterSet) reserve(key rateLimitKey, now, deadline time.Time, hasD
 	} else {
 		b = &rateBucket{key: key, tokens: float64(key.size()), last: now}
 		s.buckets[key] = s.order.PushFront(b)
-		for len(s.buckets) > rateLimitMaxBuckets {
+		for len(s.buckets) > rateLimitMaxBuckets.Get() {
 			s.remove(s.order.Back())
 		}
 	}

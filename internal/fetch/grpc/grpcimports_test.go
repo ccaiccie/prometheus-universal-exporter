@@ -10,6 +10,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -225,14 +226,14 @@ func TestAFileAppearingEarlierInTheImportPathsIsCompiled(t *testing.T) {
 // for the file that was read: a .proto file rewritten just after it was
 // opened, and a descriptor set rewritten just after it was read.
 func TestADescriptorFileChangedWhileItIsReadIsReadAgain(t *testing.T) {
-	t.Cleanup(func() { descriptorFileRead = nil })
+	t.Cleanup(func() { descriptorFileRead.Set(nil) })
 	dir := t.TempDir()
 	writeProto(t, dir, importingService, serviceSource)
 	writeProto(t, dir, importedTypes, typesSource)
 	base := writeProto(t, dir, importedBase, baseSource)
 	c := importingCollector(dir, dir)
 	rewritten := 0
-	descriptorFileRead = func(path string) {
+	descriptorFileRead = hook.New(func(path string) {
 		if path == base && rewritten == 0 {
 			rewritten++
 			// Another file is put in its place, as a rename does: the one
@@ -241,7 +242,7 @@ func TestADescriptorFileChangedWhileItIsReadIsReadAgain(t *testing.T) {
 				t.Error(err)
 			}
 		}
-	}
+	})
 	if err := fitsRegion(c); err == nil || rewritten != 1 {
 		t.Fatalf("the first reading: %v, the file rewritten %d times", err, rewritten)
 	}
@@ -254,12 +255,12 @@ func TestADescriptorFileChangedWhileItIsReadIsReadAgain(t *testing.T) {
 	}
 
 	set := grpctest.WriteProtoset(t, filepath.Join(t.TempDir(), "queue.pb"), false)
-	descriptorFileRead = func(path string) {
+	descriptorFileRead.Set(func(path string) {
 		if path == set && rewritten == 1 {
 			rewritten++
 			writeProto(t, filepath.Dir(set), filepath.Base(set), "no descriptor set")
 		}
-	}
+	})
 	if _, err := descriptorFiles.protoset(set); err != nil || rewritten != 2 {
 		t.Fatalf("the first reading of the set: %v, rewritten %d times", err, rewritten)
 	}

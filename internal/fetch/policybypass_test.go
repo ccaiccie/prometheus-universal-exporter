@@ -54,7 +54,7 @@ func TestInternationalisedNamesAreCheckedAsTheyAreDialed(t *testing.T) {
 		dialed = append(dialed, address)
 		return (&net.Dialer{}).DialContext(ctx, network, backend)
 	}
-	t.Cleanup(SetProxyOverride(func(*url.URL) bool { return false }))
+	t.Cleanup(ProxyOverride.Set(func(*url.URL) bool { return false }))
 	transports = newTransportCache()
 	defer func() { transports = newTransportCache() }()
 	strict := httpCollector(t, func(c *model.Collector) { c.Name = "strict"; c.Request.DeniedTargets = []string{"127.0.0.0/8"} })

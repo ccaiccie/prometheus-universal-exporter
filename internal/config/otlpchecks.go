@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -127,7 +128,7 @@ func validateOTLPBatches(o *model.OTLPConfig) error {
 }
 
 // hostname is os.Hostname; a variable for the tests.
-var hostname = os.Hostname
+var hostname = hook.New(os.Hostname)
 
 // checkExporterInstance checks otlp.exporter_instance of an enabled otlp
 // block and fills in its defaults. The attribute defaults to
@@ -176,7 +177,7 @@ func checkExporterInstance(e *model.OTLPExporterInstanceConfig, attributes map[s
 		e.Value = options.exporterInstance
 		return nil
 	}
-	host, err := hostname()
+	host, err := hostname.Get()()
 	if err == nil && host == "" {
 		err = errors.New("it is empty")
 	}

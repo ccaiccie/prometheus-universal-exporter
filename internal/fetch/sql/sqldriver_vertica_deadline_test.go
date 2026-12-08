@@ -202,8 +202,8 @@ func TestAGivenUpVerticaConnectionRefusesEveryCall(t *testing.T) {
 // name up itself and connect to what that gives, which nothing has held to
 // the policy.
 func TestAVerticaTargetThatCouldNotBeLookedUpFails(t *testing.T) {
-	t.Cleanup(fetch.SetResolveHost(nil))
-	fetch.SetResolveHost(func(context.Context, string) ([]netip.Addr, error) {
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
+	fetch.HostLookup.Set(func(context.Context, string) ([]netip.Addr, error) {
 		return nil, errors.New("lookup timed out")
 	})
 	f := newSQLFixture(t)

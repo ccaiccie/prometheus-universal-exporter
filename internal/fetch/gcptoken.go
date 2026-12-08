@@ -111,7 +111,7 @@ func (g *GCPTokens) Forget() {
 func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.token != "" && secretNow().Before(g.expires) {
+	if g.token != "" && secretNow.Get()().Before(g.expires) {
 		return g.token, true, nil
 	}
 	file := g.credentialsFile
@@ -152,7 +152,7 @@ func (g *GCPTokens) Token(ctx context.Context) (token string, kept bool, err err
 		return "", false, fmt.Errorf("%s gave no access token (%d): %s", from, status, secretStoreSaid(body))
 	}
 	g.token = answer.AccessToken
-	g.expires = secretNow().Add(tokenKept(time.Duration(answer.ExpiresIn * float64(time.Second))))
+	g.expires = secretNow.Get()().Add(tokenKept(time.Duration(answer.ExpiresIn * float64(time.Second))))
 	return g.token, false, nil
 }
 
@@ -197,7 +197,7 @@ func gcpKeyRequest(ctx context.Context, file, scope string) (*http.Request, erro
 	if !isRSA {
 		return nil, fmt.Errorf("credentials_file %s has a private_key that is not an RSA key", file)
 	}
-	now := secretNow()
+	now := secretNow.Get()()
 	encode := func(v any) string {
 		b, _ := json.Marshal(v)
 		return base64.RawURLEncoding.EncodeToString(b)

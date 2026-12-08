@@ -631,37 +631,41 @@ rest MUST live under
 `internal/`, in packages layered so that each imports only packages before it in
 this order, without cycles:
 
-1. `allocapi`: what the target allocator and an exporter in allocator mode
+1. `hook`: the package variables that tests set, a clock or a file system
+   call, read and set atomically (`hook.Var`), since work that outlives a
+   test may read one while another test sets it. It imports no other
+   package of the exporter.
+2. `allocapi`: what the target allocator and an exporter in allocator mode
    say to each other (§ 42.14d).
-2. `model`: the shared data types.
-3. `pagekit`: what the HTML pages of the exporter and of the target
+3. `model`: the shared data types.
+4. `pagekit`: what the HTML pages of the exporter and of the target
    allocator share: the stylesheet, the theme, the icon, the refresh
    controls and how a duration, a rate and a share are written. It imports
    no other package of the exporter, so the request types' own pages may use
    it.
-4. `kubeapi`: listing objects from a Kubernetes API server, which the
+5. `kubeapi`: listing objects from a Kubernetes API server, which the
    `kubernetes` request type and the target allocator share.
-5. `expr`: expression compilation and its caches.
-6. `fetch`: the registry of the request types, the `http` type, probe
+6. `expr`: expression compilation and its caches.
+7. `fetch`: the registry of the request types, the `http` type, probe
    parameters and transports, and, in packages within it, the other request
    types (`internal/fetch/<name>`, which import `fetch`) and what only some
    of them share (`mailauth`, `ber`, `filesource`, `sshclient`), and the
    FastCGI client `fetch` itself imports (`fastcgi`).
-7. `requesttypes`: the request types of a build, one file a type under its
+8. `requesttypes`: the request types of a build, one file a type under its
    build constraint, each importing the type's package (§ 5.1).
-8. `discovery`: what the target allocator and the exporter's static target
+9. `discovery`: what the target allocator and the exporter's static target
    file share of discovering targets: the `dns_sd` source, and the names,
    targets and labels a `discovered_targets` entry makes of what a source
    found; and, in `discovery/rules`, the opt-in discovery rules, which
    `config` imports under the `discovery_rules` build tag alone (§ 42.14f).
-9. `decode`: response decoding and charset conversion.
-10. `transform`: transforms, metric rules and the Python worker pool.
-11. `config`: loading, validating and reloading the configuration and target
+10. `decode`: response decoding and charset conversion.
+11. `transform`: transforms, metric rules and the Python worker pool.
+12. `config`: loading, validating and reloading the configuration and target
     files, and their schemas.
-12. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
-13. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
+13. `allocclient`: the exporter's client of the target allocator (§ 42.14e).
+14. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
     targets and OTLP export.
-14. `allocator`: the target allocator (§ 42.14d).
+15. `allocator`: the target allocator (§ 42.14d).
 
 The target allocator's command line MUST live in `cmd/pue-allocator`, and
 nothing else of it there.

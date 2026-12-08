@@ -873,8 +873,8 @@ func TestGRPCStatusOfAnAnswerIsZero(t *testing.T) {
 func TestGRPCARefusedConnectionIsARefusal(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: statsAnswer})
 	_, port, _ := net.SplitHostPort(server.Addr)
-	t.Cleanup(fetch.SetResolveHost(nil))
-	fetch.SetResolveHost(func(ctx context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
+	fetch.HostLookup.Set(func(ctx context.Context, host string) ([]netip.Addr, error) {
 		if host == "localhost" {
 			return []netip.Addr{netip.MustParseAddr("203.0.113.1")}, nil
 		}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -29,18 +30,18 @@ type rateClock struct {
 func freshRateLimits(t *testing.T) *rateClock {
 	t.Helper()
 	clock := &rateClock{now: time.Now()}
-	previous, previousNow, previousSleep := rateLimits, rateLimitNow, rateLimitSleep
+	previous, previousNow, previousSleep := rateLimits, rateLimitNow.Get(), rateLimitSleep.Get()
 	previousHosts, previousRules := hostRateLimits, hostRateLimitRules.Load()
 	rateLimits, hostRateLimits = newRateLimiterSet(), newRateLimiterSet()
 	hostRateLimitRules.Store(nil)
 	resetHostRateLimits()
 	t.Cleanup(func() { hostRateLimits = previousHosts; hostRateLimitRules.Store(previousRules) })
-	rateLimitNow = func() time.Time {
+	rateLimitNow = hook.New(func() time.Time {
 		clock.mu.Lock()
 		defer clock.mu.Unlock()
 		return clock.now
-	}
-	rateLimitSleep = func(ctx context.Context, d time.Duration) error {
+	})
+	rateLimitSleep = hook.New(func(ctx context.Context, d time.Duration) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -49,8 +50,12 @@ func freshRateLimits(t *testing.T) *rateClock {
 		clock.now = clock.now.Add(d)
 		clock.waits = append(clock.waits, d)
 		return nil
-	}
-	t.Cleanup(func() { rateLimits, rateLimitNow, rateLimitSleep = previous, previousNow, previousSleep })
+	})
+	t.Cleanup(func() {
+		rateLimits = previous
+		rateLimitNow.Set(previousNow)
+		rateLimitSleep.Set(previousSleep)
+	})
 	return clock
 }
 
@@ -63,9 +68,9 @@ func rateLimitOf(perSecond float64, burst int) *model.RateLimitConfig {
 // as another is asked for, since it holds nothing a new one would not.
 func TestRateLimitBucketsAreBounded(t *testing.T) {
 	freshRateLimits(t)
-	previous := rateLimitMaxBuckets
-	rateLimitMaxBuckets = 5
-	t.Cleanup(func() { rateLimitMaxBuckets = previous })
+	previous := rateLimitMaxBuckets.Get()
+	rateLimitMaxBuckets = hook.New(5)
+	t.Cleanup(func() { rateLimitMaxBuckets.Set(previous) })
 	now := time.Now()
 	key := func(i int) rateLimitKey {
 		return rateLimitKey{collector: "web", origin: "http://host" + string(rune('a'+i)) + ":80", perSecond: 1, burst: 1}
@@ -134,7 +139,7 @@ func TestACutShortRateLimitWaitGivesItsTurnBack(t *testing.T) {
 	}
 	// One turn is promised, the cut-short one's given back: the next
 	// request waits one second, not two.
-	if wait, _ := rateLimits.reserve(rateLimitKey{collector: "web", origin: "http://legacy.example:80", perSecond: 1, burst: 1}, rateLimitNow(), time.Time{}, false, true); wait != time.Second {
+	if wait, _ := rateLimits.reserve(rateLimitKey{collector: "web", origin: "http://legacy.example:80", perSecond: 1, burst: 1}, rateLimitNow.Get()(), time.Time{}, false, true); wait != time.Second {
 		t.Errorf("the next request waits %s; want 1s", wait)
 	}
 }

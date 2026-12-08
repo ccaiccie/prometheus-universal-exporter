@@ -16,10 +16,11 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
-	"golang.org/x/crypto/ssh"
 )
 
 // The sshexec request type runs one fixed command on a host over SSH. It
@@ -595,7 +596,7 @@ func abandonExec(c *sshclient.ConnCache, entry *sshclient.Conn, es *sshExecSessi
 	es.abandon()
 	// The grace is started here, by the scrape, not by the goroutine that
 	// outlives it, which would read AbandonGrace while a test sets it.
-	grace := time.NewTimer(sshclient.AbandonGrace)
+	grace := time.NewTimer(sshclient.AbandonGrace.Get())
 	go func() {
 		defer grace.Stop()
 		select {
@@ -732,7 +733,7 @@ func (e *sshExecSession) run(client *ssh.Client, line string, limit int64) (*ssh
 		if !sshExecCloseUnanswered.Load() {
 			_ = session.Close()
 		}
-		grace := time.NewTimer(sshclient.AbandonGrace)
+		grace := time.NewTimer(sshclient.AbandonGrace.Get())
 		defer grace.Stop()
 		select {
 		case <-stderrRead:

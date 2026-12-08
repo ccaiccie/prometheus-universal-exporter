@@ -674,8 +674,8 @@ func TestAnIMAPCollectorHoldsTheTargetPolicy(t *testing.T) {
 // count's answer, with what the server said, and fail nothing. Nothing is
 // fetched and nothing stored.
 func TestAnIMAPScrapeCountsMessagesByASearch(t *testing.T) {
-	fetch.ClockNow = func() time.Time { return time.Date(2026, 11, 9, 22, 30, 15, 0, time.UTC) }
-	t.Cleanup(func() { fetch.ClockNow = time.Now })
+	fetch.ClockNow.Set(func() time.Time { return time.Date(2026, 11, 9, 22, 30, 15, 0, time.UTC) })
+	t.Cleanup(func() { fetch.ClockNow.Set(time.Now) })
 	own := IMAPConfig{Counts: []IMAPCount{
 		{Name: "waiting", Search: "UNANSWERED BEFORE {{date_imap:-1d}}"},
 		{Name: "flagged", Search: "FLAGGED"},

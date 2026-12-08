@@ -443,7 +443,7 @@ func HostRateLimitOf(u *url.URL) (HostRateLimitView, bool) {
 	if rule.cluster {
 		v.Share = key.share
 	}
-	now := rateLimitNow()
+	now := rateLimitNow.Get()()
 	hostRateLimits.mu.Lock()
 	defer hostRateLimits.mu.Unlock()
 	v.Turns = float64(v.Burst)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -80,9 +81,9 @@ func TestTheHealthcheckFailsWithoutAnExporter(t *testing.T) {
 
 // An exporter that does not answer within the timeout fails the check.
 func TestTheHealthcheckGivesUpOnAnExporterThatDoesNotAnswer(t *testing.T) {
-	previous := healthcheckTimeout
-	healthcheckTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { healthcheckTimeout = previous })
+	previous := healthcheckTimeout.Get()
+	healthcheckTimeout = hook.New(200 * time.Millisecond)
+	t.Cleanup(func() { healthcheckTimeout.Set(previous) })
 	hung := testutil.HeldTarget(t, "", "", testutil.HoldAll)
 	start := time.Now()
 	out := runCLI(t, "--healthcheck", "--web.listen-address="+hung.Listener.Addr().String())

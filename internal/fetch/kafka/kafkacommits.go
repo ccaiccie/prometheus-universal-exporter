@@ -116,7 +116,7 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 		}
 	}
 	kafkaCommitStates.Lock()
-	state := kafkaCommitStates.of(cluster, kafkaNow(), func() *kafkaCommitState {
+	state := kafkaCommitStates.of(cluster, kafkaNow.Get()(), func() *kafkaCommitState {
 		return &kafkaCommitState{next: map[int32]int64{}, counts: map[kafkaCommitKey]int64{}, moved: map[int32]int64{}, reading: make(chan struct{}, 1)}
 	})
 	kafkaCommitStates.trim(cluster, nil)

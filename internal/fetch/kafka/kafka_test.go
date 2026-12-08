@@ -298,9 +298,9 @@ func TestAKafkaScrapeLogsIn(t *testing.T) {
 // A SCRAM-SHA-256 login sends what RFC 7677's example sends, given its
 // nonce, and checks the server's signature in the example's last message.
 func TestAKafkaScramLoginIsRFC7677s(t *testing.T) {
-	nonce := fetch.SCRAMNonce
-	fetch.SCRAMNonce = func() string { return "rOprNGfwEbeRWgbNEkqO" }
-	t.Cleanup(func() { fetch.SCRAMNonce = nonce })
+	nonce := fetch.SCRAMNonce.Get()
+	fetch.SCRAMNonce.Set(func() string { return "rOprNGfwEbeRWgbNEkqO" })
+	t.Cleanup(func() { fetch.SCRAMNonce.Set(nonce) })
 	const serverFirst = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"
 	var sent []string
 	conn := &kafkaConn{broker: "b1:9092"}

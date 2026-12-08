@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -80,7 +81,7 @@ const (
 
 // whoisRootServer is the server that says which server answers for a
 // top-level domain; a test names a stand-in.
-var whoisRootServer = "whois.iana.org:" + whoisDefaultPort
+var whoisRootServer = hook.New("whois.iana.org:" + whoisDefaultPort)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
@@ -264,7 +265,7 @@ func fetchWhois(ctx context.Context, target string, c *model.Collector, override
 		if doc.Server, err = whoisReferrals.server(ctx, guard, domain, limit); err != nil {
 			return nil, err
 		}
-		doc.ReferredBy = whoisRootServer
+		doc.ReferredBy = whoisRootServer.Get()
 	}
 	text, err := whoisAsk(ctx, guard, doc.Server, r.QueryPrefix+domain, limit)
 	if err != nil {
@@ -344,7 +345,7 @@ var whoisReferrals = &whoisReferralCache{}
 // server names it: asked once, and again when the answer is a day old.
 func (k *whoisReferralCache) server(ctx context.Context, guard *fetch.PolicyGuard, domain string, limit int64) (string, error) {
 	tld := domain[strings.LastIndexByte(domain, '.')+1:]
-	key := whoisRootServer + "\x00" + tld
+	key := whoisRootServer.Get() + "\x00" + tld
 	k.mu.Lock()
 	kept, found := k.kept[key]
 	k.mu.Unlock()
@@ -352,18 +353,18 @@ func (k *whoisReferralCache) server(ctx context.Context, guard *fetch.PolicyGuar
 		// The policy is asked of a server every time it is used.
 		return kept.server, nil
 	}
-	text, err := whoisAsk(ctx, guard, whoisRootServer, tld, limit)
+	text, err := whoisAsk(ctx, guard, whoisRootServer.Get(), tld, limit)
 	if err != nil {
 		return "", err
 	}
 	fields := whoisFields(text)
 	named := slices.Concat(fields["refer"], fields["whois"])
 	if len(named) == 0 {
-		return "", fmt.Errorf("%s names no WHOIS server for .%s; set request.whois_server to the registry's, if it has one", whoisRootServer, tld)
+		return "", fmt.Errorf("%s names no WHOIS server for .%s; set request.whois_server to the registry's, if it has one", whoisRootServer.Get(), tld)
 	}
 	server, err := parseWhoisServer(named[0])
 	if err != nil {
-		return "", fmt.Errorf("%s names the WHOIS server of .%s as %s: %w", whoisRootServer, tld, netShownLine(named[0]), err)
+		return "", fmt.Errorf("%s names the WHOIS server of .%s as %s: %w", whoisRootServer.Get(), tld, netShownLine(named[0]), err)
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()

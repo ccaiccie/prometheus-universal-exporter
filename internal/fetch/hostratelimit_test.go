@@ -141,7 +141,7 @@ func TestHostRateLimitsAreTakenWithTheCollectorsOwn(t *testing.T) {
 	if w, err := waitRateLimit(ctx, u); err != nil || w.waited != 0 {
 		t.Fatalf("first request: waited %s, %v; want sent at once", w.waited, err)
 	}
-	soon, cancel := context.WithDeadline(ctx, rateLimitNow().Add(500*time.Millisecond))
+	soon, cancel := context.WithDeadline(ctx, rateLimitNow.Get()().Add(500*time.Millisecond))
 	defer cancel()
 	_, err := waitRateLimit(soon, u)
 	if !errors.Is(err, errRateLimitRefused) || !strings.Contains(err.Error(), `rate limit of 1 request per second of rate_limits entry "api" for api.example would delay the request past its deadline: it would wait 1s for its turn`) {
@@ -149,7 +149,7 @@ func TestHostRateLimitsAreTakenWithTheCollectorsOwn(t *testing.T) {
 	}
 	// The collector's bucket still holds the turn the refused request took.
 	key := rateLimitKey{collector: "a", origin: "http://api.example:8080", perSecond: 1, burst: 2}
-	if wait, _ := rateLimits.reserve(key, rateLimitNow(), time.Time{}, false, false); wait != 0 {
+	if wait, _ := rateLimits.reserve(key, rateLimitNow.Get()(), time.Time{}, false, false); wait != 0 {
 		t.Errorf("the collector's next turn is %s away; want it given back", wait)
 	}
 	// Another collector, without a limit of its own, waits on the entry.

@@ -454,8 +454,8 @@ func TestEveryFieldOfThePgxConfigurationIsLookedAt(t *testing.T) {
 // itself and connect to what that gives; a host behind a proxy keeps the
 // proxy's rule, passing on its name when the collector names no address.
 func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
-	t.Cleanup(fetch.SetResolveHost(nil))
-	fetch.SetResolveHost(func(context.Context, string) ([]netip.Addr, error) {
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
+	fetch.HostLookup.Set(func(context.Context, string) ([]netip.Addr, error) {
 		return nil, errors.New("lookup timed out")
 	})
 	policy, err := fetch.CompileTargetPolicy(nil, nil)
@@ -472,7 +472,7 @@ func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
 	if err := checkOwnDial(context.Background(), policy, "127.0.0.1"); err != nil {
 		t.Errorf("an address needs no lookup: %v", err)
 	}
-	fetch.SetResolveHost(func(context.Context, string) ([]netip.Addr, error) {
+	fetch.HostLookup.Set(func(context.Context, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
 	})
 	if err := checkOwnDial(context.Background(), policy, "db.example.com"); !errors.Is(err, fetch.ErrTargetRefused) {
@@ -485,7 +485,7 @@ func TestAnOwnDialDriversHostThatCouldNotBeLookedUpFails(t *testing.T) {
 // before a request: that leaves a failed lookup to the proxy where the
 // policy names no address (Unresolved), and decides the rest alike.
 func TestTheOwnDialCheckDiffersFromTheRequestsOnlyOnAFailedLookup(t *testing.T) {
-	t.Cleanup(fetch.SetResolveHost(nil))
+	t.Cleanup(fetch.HostLookup.Set(fetch.SystemResolveHost))
 	lookups := map[string]func(context.Context, string) ([]netip.Addr, error){
 		"fails": func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") },
 		"public": func(context.Context, string) ([]netip.Addr, error) {
@@ -501,7 +501,7 @@ func TestTheOwnDialCheckDiffersFromTheRequestsOnlyOnAFailedLookup(t *testing.T) 
 			t.Fatal(err)
 		}
 		for name, lookup := range lookups {
-			fetch.SetResolveHost(lookup)
+			fetch.HostLookup.Set(lookup)
 			for _, host := range []string{"db.example.com", "other.test", "127.0.0.1"} {
 				allowed, requestErr := policy.CheckHost(context.Background(), host, true, false)
 				ownAllowed, ownErr := policy.CheckHost(context.Background(), host, true, true)

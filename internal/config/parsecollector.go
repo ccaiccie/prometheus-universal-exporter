@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // The debug page (exporter/debugpage.go) runs a collector written in a
@@ -56,7 +57,7 @@ func ParseCollector(document []byte, refuse func(*model.Collector) error, opts .
 	for _, opt := range opts {
 		opt(&options)
 	}
-	if err := refuseNotScalarKeys(document); err != nil {
+	if err := refuseNotScalarKeys.Get()(document); err != nil {
 		return nil, err
 	}
 	var doc yaml.Node

@@ -45,7 +45,7 @@ func TestTheTLSPhaseThroughAnHTTPSProxyIsTheTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	roots.AppendCertsFromPEM(proxyPEM)
-	t.Cleanup(swapPointer(&proxyTLSRoots, roots))
+	t.Cleanup(proxyTLSRoots.Set(roots))
 	proxyURL := strings.Replace(proxy.URL, "127.0.0.1", "localhost", 1)
 
 	plain, err := FetchCollector(context.Background(), "http://metrics.example:8080/status", proxiedCollector(t, "api", proxyURL), RequestOverrides{}, nil)
@@ -57,12 +57,12 @@ func TestTheTLSPhaseThroughAnHTTPSProxyIsTheTargets(t *testing.T) {
 	}
 	// The proxy's certificate is still verified: against roots that do
 	// not hold it, a new connection to the proxy fails its handshake.
-	proxyTLSRoots.Store(x509.NewCertPool())
+	proxyTLSRoots.Set(x509.NewCertPool())
 	fresh := true
 	if _, err := FetchCollector(context.Background(), "http://metrics.example:8080/status", proxiedCollector(t, "api", proxyURL), RequestOverrides{NewConnection: &fresh}, nil); err == nil || !strings.Contains(err.Error(), "certificate") {
 		t.Errorf("an https:// proxy whose certificate does not verify: %v, want the certificate refused", err)
 	}
-	proxyTLSRoots.Store(roots)
+	proxyTLSRoots.Set(roots)
 
 	targetCert, targetKey := testutil.SelfSigned(t, "server", "localhost").Files(t)
 	pair, err := tls.LoadX509KeyPair(targetCert, targetKey)

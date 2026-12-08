@@ -137,8 +137,8 @@ func behindProxy(t *testing.T, proxy string) {
 	previous := transports
 	transports = newTransportCache()
 	t.Cleanup(func() { transports = previous })
-	t.Cleanup(SetResolveHost(nil))
-	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {
 			return []netip.Addr{addr}, nil
 		}

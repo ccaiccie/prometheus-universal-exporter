@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -89,7 +90,7 @@ func readDocumentSource(path string, opts []LoadOption) (document, raw []byte, e
 	for _, apply := range opts {
 		apply(&options)
 	}
-	raw, err = readFile(path)
+	raw, err = readFile.Get()(path)
 	if err != nil {
 		return nil, nil, &readError{err: err}
 	}
@@ -103,7 +104,7 @@ func readDocumentSource(path string, opts []LoadOption) (document, raw []byte, e
 // readFile reads the file at path for readDocument; tests set it to make a
 // file unreadable in a way the watch's stamps do not see, which the user
 // running the tests may be able to read whatever its permissions.
-var readFile = os.ReadFile
+var readFile = hook.New(os.ReadFile)
 
 // readError is the error for a file readDocument could not read: missing,
 // unreadable because of its own or a directory's permissions, or itself a
@@ -140,7 +141,7 @@ func load(path string, opts []LoadOption, decoded func(*model.Config)) (*model.C
 	if err != nil {
 		return nil, err
 	}
-	if err = refuseNotScalarKeys(b); err != nil {
+	if err = refuseNotScalarKeys.Get()(b); err != nil {
 		return nil, err
 	}
 	var c model.Config

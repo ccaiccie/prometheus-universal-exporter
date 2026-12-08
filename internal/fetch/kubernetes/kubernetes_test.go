@@ -16,6 +16,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -27,9 +28,9 @@ func kubeAPI(t *testing.T) *kubetest.Server {
 	t.Helper()
 	s := kubetest.New(t)
 	s.InCluster(t)
-	old := kubernetesServiceAccountDir
-	kubernetesServiceAccountDir = s.Dir
-	t.Cleanup(func() { kubernetesServiceAccountDir = old })
+	old := kubernetesServiceAccountDir.Get()
+	kubernetesServiceAccountDir = hook.New(s.Dir)
+	t.Cleanup(func() { kubernetesServiceAccountDir.Set(old) })
 	return s
 }
 

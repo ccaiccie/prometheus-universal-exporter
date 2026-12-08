@@ -296,7 +296,7 @@ func TestAnHTTPSProxyIsGreetedWithoutTheTargetsTLSSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	roots.AppendCertsFromPEM(pem)
-	t.Cleanup(swapPointer(&proxyTLSRoots, roots))
+	t.Cleanup(proxyTLSRoots.Set(roots))
 
 	targetURL, targetCA := identityServer(t, func(w http.ResponseWriter, _ *http.Request, presented string) {
 		_, _ = io.WriteString(w, "value=1\npresented="+presented+"\n")

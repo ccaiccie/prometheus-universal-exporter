@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // The YAML decoder describes a problem in Go's terms — "field requst not
@@ -197,7 +199,7 @@ func yamlFound(tag, value string) string {
 
 // refuseNotScalarKeys is notScalarKeys; tests set it to one that refuses
 // nothing, to load a document as the loader did before it.
-var refuseNotScalarKeys = notScalarKeys
+var refuseNotScalarKeys = hook.New(notScalarKeys)
 
 // notScalarKeys refuses a document with a mapping key that is a sequence or
 // a mapping, or an alias of one, anywhere in it, naming the line of every

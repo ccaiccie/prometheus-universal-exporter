@@ -52,7 +52,7 @@ func keepAccounts(keep func(collector string) bool) {
 // for the first time drops those no call has been billed to in an hour.
 // Under a.mu.
 func (a *account) minute(project string) *minuteCounts {
-	now := statusNow()
+	now := statusNow.Get()()
 	c := a.charged[project]
 	if c == nil {
 		for other, counts := range a.charged {

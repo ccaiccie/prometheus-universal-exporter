@@ -10,6 +10,8 @@ import (
 	"hash"
 	"strconv"
 	"strings"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // A SCRAM login (RFC 5802, RFC 7677), as the kafka and mongodb request
@@ -38,17 +40,17 @@ type SCRAMLogin struct {
 
 // SCRAMNonce is a SCRAM login's nonce: 24 random bytes in base64. A test
 // sets its own, to check a login against RFC 7677's example.
-var SCRAMNonce = func() string {
+var SCRAMNonce = hook.New(func() string {
 	nonce := make([]byte, 24)
 	_, _ = rand.Read(nonce)
 	return base64.RawStdEncoding.EncodeToString(nonce)
-}
+})
 
 // Run runs the login, each message sent by authenticate, which returns the
 // server's answer to it.
 func (l SCRAMLogin) Run(authenticate func([]byte) ([]byte, error)) error {
 	size := l.Hash().Size()
-	clientNonce := SCRAMNonce()
+	clientNonce := SCRAMNonce.Get()()
 	firstBare := "n=" + scramName(l.Username) + ",r=" + clientNonce
 	serverFirst, err := authenticate([]byte("n,," + firstBare))
 	if err != nil {

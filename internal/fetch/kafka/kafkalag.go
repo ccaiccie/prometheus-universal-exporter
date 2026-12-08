@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // A consumer group's lag in seconds: how long ago the oldest message it
@@ -59,7 +61,7 @@ const (
 var kafkaHistories = newKafkaClusters[*kafkaClusterHistory]()
 
 // kafkaNow is the clock the offsets are read by; a test sets it.
-var kafkaNow = time.Now
+var kafkaNow = hook.New(time.Now)
 
 // kafkaRecord keeps the newest offsets of cluster, read at at, and returns
 // the points kept of those of them wanted, the partitions a group lags on.

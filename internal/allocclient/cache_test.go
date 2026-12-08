@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // A reload that refuses a bundle, whose restore then fails to put the files
@@ -89,12 +90,12 @@ func TestReceivingTheGenerationDataNamesAgainKeepsItsDirectory(t *testing.T) {
 					t.Errorf("%s: the directory ..data names lost a file: %v", when, err)
 				}
 			}
-			sync := syncDir
-			t.Cleanup(func() { syncDir = sync })
-			syncDir = func(path string) error {
+			sync := syncDir.Get()
+			t.Cleanup(func() { syncDir.Set(sync) })
+			syncDir.Set(func(path string) error {
 				observe("syncing " + path)
 				return sync(path)
-			}
+			})
 			a := newFakeAllocator(t)
 			// Generation is empty, as startManager leaves it when the cached
 			// bundle does not load.
@@ -135,16 +136,16 @@ func TestReceivingTheGenerationDataNamesAgainKeepsItsDirectory(t *testing.T) {
 func TestTheCacheIsSyncedBeforeAndAfterTheSwap(t *testing.T) {
 	dir := t.TempDir()
 	var log []string
-	sync := syncDir
-	t.Cleanup(func() { syncDir = sync })
-	syncDir = func(path string) error {
+	sync := syncDir.Get()
+	t.Cleanup(func() { syncDir.Set(sync) })
+	syncDir = hook.New(func(path string) error {
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err
 		}
 		log = append(log, "synced "+filepath.ToSlash(rel))
 		return sync(path)
-	}
+	})
 	c := newTestClient(t, newFakeAllocator(t), dir, func(o *Options) {
 		o.Step = func(change string) { log = append(log, change) }
 	})

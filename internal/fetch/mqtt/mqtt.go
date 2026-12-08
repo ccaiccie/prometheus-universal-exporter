@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -96,7 +97,7 @@ const (
 
 // mqttMaxKept is the most connections kept at once (keep_connection); a
 // test lowers it.
-var mqttMaxKept = 256
+var mqttMaxKept = hook.New(256)
 
 // MQTT control packet types, in the high four bits of the first byte.
 const (
@@ -791,16 +792,16 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 	entry := cache.kept[key]
 	if entry == nil {
 		// A connection that ended and was not made again makes room.
-		if len(cache.kept) >= mqttMaxKept {
+		if len(cache.kept) >= mqttMaxKept.Get() {
 			for other, kept := range cache.kept {
 				if kept.ended() {
 					delete(cache.kept, other)
 				}
 			}
 		}
-		if len(cache.kept) >= mqttMaxKept {
+		if len(cache.kept) >= mqttMaxKept.Get() {
 			cache.mu.Unlock()
-			return mqttDocument{}, nil, fmt.Errorf("the exporter keeps %d MQTT connections already, the most it does; a collector whose probes name many brokers or topics reads them without request.keep_connection", mqttMaxKept)
+			return mqttDocument{}, nil, fmt.Errorf("the exporter keeps %d MQTT connections already, the most it does; a collector whose probes name many brokers or topics reads them without request.keep_connection", mqttMaxKept.Get())
 		}
 		entry = &mqttKept{making: make(chan struct{}, 1)}
 		cache.kept[key] = entry

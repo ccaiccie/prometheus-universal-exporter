@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -36,11 +37,11 @@ func storesInForce(t *testing.T, entries ...model.SecretStore) *time.Time {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	secretNow = func() time.Time { return now }
+	secretNow = hook.New(func() time.Time { return now })
 	FollowSecretStores(nil)
 	FollowSecretStores(entries)
 	t.Cleanup(func() {
-		secretNow = time.Now
+		secretNow.Set(time.Now)
 		FollowSecretStores(nil)
 	})
 	return &now
@@ -603,8 +604,8 @@ func TestAVaultStoresTLSFilesAreReadWhenItIsAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The failure is not asked about again for a few seconds.
-	now := secretNow().Add(10 * time.Second)
-	secretNow = func() time.Time { return now }
+	now := secretNow.Get()().Add(10 * time.Second)
+	secretNow.Set(func() time.Time { return now })
 	if got, err := ReadCredentialFile("secret://vault/secret/data/db#password"); err != nil || got != "s3cret" {
 		t.Fatalf("with the CA file in place: %q, %v", got, err)
 	}

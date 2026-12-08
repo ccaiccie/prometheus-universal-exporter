@@ -134,8 +134,8 @@ func TestAnASCIIHostIsCheckedAsItIsWritten(t *testing.T) {
 // octal — is checked as that address before anything is sent, with or without
 // a lookup: it is not a name that happens to resolve nowhere here.
 func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
-	t.Cleanup(SetResolveHost(nil))
-	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, errors.New("no such host: " + host)
 	})
 	loopback, err := CompileTargetPolicy(nil, []string{"127.0.0.0/8"})
@@ -178,9 +178,9 @@ func TestAnAddressInAnOlderFormIsCheckedAsTheAddress(t *testing.T) {
 // the name rules still hold; only a collector whose own lists name addresses
 // or networks fails, since it could not be held to them.
 func TestBehindAProxyANameTheExporterCannotResolveIsTheProxys(t *testing.T) {
-	t.Cleanup(SetResolveHost(nil))
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	var lookups atomic.Int64
-	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) {
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		lookups.Add(1)
 		if host == "metadata.partner.example" {
 			return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
@@ -249,8 +249,8 @@ func TestATargetOnlyTheProxyResolvesIsRequestedThroughIt(t *testing.T) {
 	previous := transports
 	transports = newTransportCache()
 	t.Cleanup(func() { transports = previous })
-	t.Cleanup(SetResolveHost(nil))
-	SetResolveHost(func(_ context.Context, host string) ([]netip.Addr, error) {
+	t.Cleanup(HostLookup.Set(SystemResolveHost))
+	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	})
 	// A minute for the test's requests together, which bounds one that

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"github.com/itchyny/gojq"
@@ -28,8 +29,8 @@ import (
 // at: it is stopped when a collection shows certainly held more than the
 // limit over what the first counted live.
 func TestTheMemoryWatchBelievesOnlyWhatACollectionShowsHeld(t *testing.T) {
-	objects, collect := heapObjects, heapHeld
-	t.Cleanup(func() { heapObjects, heapHeld = objects, collect })
+	objects, collect := heapObjects.Get(), heapHeld.Get()
+	t.Cleanup(func() { heapObjects.Set(objects); heapHeld.Set(collect) })
 	const mib = 1 << 20
 	for name, tc := range map[string]struct {
 		// heap is the heap at each look, the last repeated, and shows what
@@ -45,17 +46,17 @@ func TestTheMemoryWatchBelievesOnlyWhatACollectionShowsHeld(t *testing.T) {
 		"held past the limit at the first collection": {[]uint64{100 * mib, 200 * mib}, []collection{{live: 150 * mib, held: 117 * mib}}, true},
 	} {
 		looks, collections := 0, 0
-		heapObjects = func() uint64 { looks++; return tc.heap[min(looks-1, len(tc.heap)-1)] }
-		heapHeld = func() collection {
+		heapObjects.Set(func() uint64 { looks++; return tc.heap[min(looks-1, len(tc.heap)-1)] })
+		heapHeld.Set(func() collection {
 			collections++
 			found := tc.shows[min(collections-1, len(tc.shows)-1)]
 			found.heap = tc.heap[min(looks-1, len(tc.heap)-1)]
 			return found
-		}
+		})
 		ended, done := make(chan struct{}), make(chan struct{})
 		var cause error
 		go func() {
-			watchMemory(ended, 16*mib, func(err error) { cause = err }, nil, 0, heapReaders{objects: heapObjects, held: heapHeld})
+			watchMemory(ended, 16*mib, func(err error) { cause = err }, nil, 0, heapReaders{objects: heapObjects.Get(), held: heapHeld.Get()})
 			close(done)
 		}()
 		select {
@@ -306,18 +307,18 @@ func TestWatchesThatAskAtOnceShareACollection(t *testing.T) {
 // collections showed certainly held, far less on a busy exporter, is no
 // part of it. A program that ended under what was live before it held 0.
 func TestAMemoryMeasureKeepsTheMostCountedLiveOverWhatWasBefore(t *testing.T) {
-	objects, collect := heapObjects, heapHeld
-	t.Cleanup(func() { heapObjects, heapHeld = objects, collect })
+	objects, collect := heapObjects.Get(), heapHeld.Get()
+	t.Cleanup(func() { heapObjects.Set(objects); heapHeld.Set(collect) })
 	const mib = 1 << 20
 	// What the collections find is said once, for every watch of the
 	// test: one that has ended may still be at its last look.
 	var shows atomic.Pointer[[]collection]
 	var collections atomic.Int64
-	heapObjects = func() uint64 { return 0 }
-	heapHeld = func() collection {
+	heapObjects = hook.New(func() uint64 { return 0 })
+	heapHeld = hook.New(func() collection {
 		found := *shows.Load()
 		return found[min(int(collections.Add(1))-1, len(found)-1)]
-	}
+	})
 	for name, tc := range map[string]struct {
 		// shows is what each collection finds, the last repeated: the
 		// first is the one before the program.

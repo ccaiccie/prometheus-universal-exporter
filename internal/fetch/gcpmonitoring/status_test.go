@@ -11,6 +11,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -22,15 +23,15 @@ import (
 // scrape; and each listing kept, with a refresh that failed.
 func TestTheStatusSection(t *testing.T) {
 	freshState(t)
-	statusNow = func() time.Time { return now }
-	t.Cleanup(func() { statusNow = time.Now })
+	statusNow = hook.New(func() time.Time { return now })
+	t.Cleanup(func() { statusNow.Set(time.Now) })
 	api := computeAPI(t)
 	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.UserProject = "central" })
 	if section := statusSection([]model.Collector{{Name: "web", Request: model.RequestConfig{Type: fetch.RequestTypeHTTP}}}, now); section != nil {
 		t.Fatalf("a section without a gcpmonitoring collector: %+v", section)
 	}
 	scrapeDoc(t, c, "prod-a", nil)
-	listingsNow = func() time.Time { return now.Add(2 * time.Hour) }
+	listingsNow = hook.New(func() time.Time { return now.Add(2 * time.Hour) })
 	api.Edit(func(a *gcpmonitoringtest.API) { a.RefuseList["compute.googleapis.com/"] = http.StatusTooManyRequests })
 	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Errors) != 1 {
 		t.Fatalf("errors %v, want the listing kept in force", doc.Errors)
@@ -81,10 +82,10 @@ func TestTheStatusSection(t *testing.T) {
 // a target that discovery no longer finds keeps nothing.
 func TestAGoneTargetKeepsNothing(t *testing.T) {
 	freshState(t)
-	statusNow = func() time.Time { return now }
-	t.Cleanup(func() { statusNow = time.Now })
+	statusNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { statusNow.Set(time.Now) })
 	recordTarget(targetKey{"gcp", "projects/gone", ""}, &document{}, "projects/gone")
-	statusNow = func() time.Time { return now.Add(25 * time.Hour) }
+	statusNow.Set(func() time.Time { return now.Add(25 * time.Hour) })
 	recordTarget(targetKey{"gcp", "projects/here", ""}, &document{}, "projects/here")
 	status.mu.Lock()
 	_, kept := status.targets[targetKey{"gcp", "projects/gone", ""}]
@@ -98,8 +99,8 @@ func TestAGoneTargetKeepsNothing(t *testing.T) {
 // as it is made, so a call that gets no answer is counted by both.
 func TestTheStatusPageCountsTheCallsTheSelfMetricsCount(t *testing.T) {
 	freshState(t)
-	statusNow = func() time.Time { return now }
-	t.Cleanup(func() { statusNow = time.Now })
+	statusNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { statusNow.Set(time.Now) })
 	api := computeAPI(t)
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
@@ -118,10 +119,10 @@ func TestTheStatusPageCountsTheCallsTheSelfMetricsCount(t *testing.T) {
 // billed for the first time, so projects that come and go keep nothing.
 func TestAProjectNoLongerBilledGoes(t *testing.T) {
 	freshState(t)
-	statusNow = func() time.Time { return now }
-	t.Cleanup(func() { statusNow = time.Now })
+	statusNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { statusNow.Set(time.Now) })
 	accountOf("gcp").call("projects/gone")
-	statusNow = func() time.Time { return now.Add(2 * time.Hour) }
+	statusNow.Set(func() time.Time { return now.Add(2 * time.Hour) })
 	accountOf("gcp").call("projects/here")
 	status.mu.Lock()
 	_, kept := accountOf("gcp").charged["projects/gone"]

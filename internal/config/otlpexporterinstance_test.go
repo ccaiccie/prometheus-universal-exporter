@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -20,9 +21,9 @@ import (
 // error err.
 func withHostname(t *testing.T, host string, err error) {
 	t.Helper()
-	previous := hostname
-	hostname = func() (string, error) { return host, err }
-	t.Cleanup(func() { hostname = previous })
+	previous := hostname.Get()
+	hostname = hook.New(func() (string, error) { return host, err })
+	t.Cleanup(func() { hostname.Set(previous) })
 }
 
 // exporterInstanceDocument is a configuration whose otlp block is switched

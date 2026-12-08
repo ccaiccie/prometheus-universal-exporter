@@ -13,10 +13,11 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
-	"gopkg.in/yaml.v3"
 )
 
 // A document without a mapping key that is a sequence or a mapping loads as
@@ -46,7 +47,7 @@ func TestADocumentWithoutAKeyThatIsNoScalarLoadsAsBefore(t *testing.T) {
 		documents[anchors+"interval: 1m\ntargets:\n  - name: a\n    collector: c\n    target: http://x\n    labels: "+mapping()+"\n"] = reflect.TypeOf(model.StaticTargetFile{})
 	}
 	documents[anchors+"collectors:\n  - name: a\n    request: {type: http, headers: {A: b, <<: *h, *k : v}}\n    transform: {type: regex}\n    metrics: [{name: x, expression: 'v=(\\d+)'}]\n"] = reflect.TypeOf(model.Config{})
-	t.Cleanup(func() { refuseNotScalarKeys = notScalarKeys })
+	t.Cleanup(func() { refuseNotScalarKeys.Set(notScalarKeys) })
 	loads := map[string]func(path string, opts []LoadOption) (any, error){
 		"configuration":  func(path string, opts []LoadOption) (any, error) { return Load(path, opts...) },
 		"collector file": func(path string, opts []LoadOption) (any, error) { return loadCollectorFile(path, opts) },
@@ -72,9 +73,9 @@ func TestADocumentWithoutAKeyThatIsNoScalarLoadsAsBefore(t *testing.T) {
 			if (i/every+j)%2 == 1 {
 				opts = []LoadOption{WithEnvExpansion(), WithStaticTargetsEnvExpansion()}
 			}
-			refuseNotScalarKeys = func([]byte) error { return nil }
+			refuseNotScalarKeys.Set(func([]byte) error { return nil })
 			was, wasErr := loads[name](path, opts)
-			refuseNotScalarKeys = notScalarKeys
+			refuseNotScalarKeys.Set(notScalarKeys)
 			now, err := loads[name](path, opts)
 			if (err == nil) != (wasErr == nil) || err != nil && err.Error() != wasErr.Error() || !reflect.DeepEqual(now, was) {
 				t.Fatalf("%s as %s: loaded %+v, %v; was %+v, %v", document, name, now, err, was, wasErr)

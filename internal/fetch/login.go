@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/expr"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"golang.org/x/net/http/httpguts"
 	"golang.org/x/oauth2"
@@ -92,10 +93,10 @@ const maxLoginEntries = 1000
 // the request that started it. Otherwise a probe with a short timeout, or a
 // debug probe, would cut it short for every waiting request. Each of those
 // still returns at its own deadline.
-var loginTimeout = 30 * time.Second
+var loginTimeout = hook.New(30 * time.Second)
 
 // loginNow is the clock a token's lifetime is read by; a test sets it.
-var loginNow = time.Now
+var loginNow = hook.New(time.Now)
 
 // loginRefreshMargin is the least of a token's life kept back for its
 // refresh, unless that is more than half of it (loginRefreshAt).
@@ -715,7 +716,7 @@ func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url
 	if transport, ok := client.Transport.(*http.Transport); ok {
 		proxy = transport.Proxy
 	}
-	start := loginNow()
+	start := loginNow.Get()()
 	if l.Type == "steps" {
 		// Each step goes where its url says, and is held to the policy
 		// there (runLoginStep), the Host override sent with those that go
@@ -1332,7 +1333,7 @@ func loginRefreshAt(start, expires time.Time) time.Time {
 // counted as a failed login.
 func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string, login func(context.Context) (loginToken, error)) (string, error) {
 	c.mu.Lock()
-	now := loginNow()
+	now := loginNow.Get()()
 	e := c.entries[key]
 	if e == nil {
 		c.evictLocked()
@@ -1350,11 +1351,11 @@ func (c *loginCache) get(ctx context.Context, key, collector, fingerprint string
 	if call == nil {
 		call = &loginCall{done: make(chan struct{})}
 		e.call = call
-		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), loginTimeout)
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), loginTimeout.Get())
 		// The login may outlive the request that began it, so its clock
 		// is taken here, not read by the goroutine once a test has set
 		// another.
-		clock := loginNow
+		clock := loginNow.Get()
 		go func() {
 			defer cancel()
 			start := clock()

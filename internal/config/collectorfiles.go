@@ -12,8 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A configuration can keep its collectors in files of their own, listed under
@@ -181,7 +182,7 @@ func loadCollectorFile(path string, opts []LoadOption) ([]model.Collector, error
 	if err != nil {
 		return nil, fmt.Errorf("collector file %s: %w", path, err)
 	}
-	if err := refuseNotScalarKeys(b); err != nil {
+	if err := refuseNotScalarKeys.Get()(b); err != nil {
 		return nil, fmt.Errorf("collector file %s: %w", path, err)
 	}
 	var doc yaml.Node

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -97,12 +98,12 @@ func importingPair(t *testing.T, dir string, importPaths ...string) (p *pair, lo
 	p.manager.logger = slog.New(slog.NewJSONHandler(logs, nil))
 	p.manager.SetWatchInterval(time.Minute)
 	looks = new(int)
-	inner := readFiles
-	readFiles = func(c *model.Collector) ([]string, string) {
+	inner := readFiles.Get()
+	readFiles = hook.New(func(c *model.Collector) ([]string, string) {
 		*looks++
 		return inner(c)
-	}
-	t.Cleanup(func() { readFiles = inner })
+	})
+	t.Cleanup(func() { readFiles.Set(inner) })
 	return p, logs, looks
 }
 
@@ -312,16 +313,16 @@ func TestAnImportedFileChangedWhileItWasReadIsReadAtTheNextTick(t *testing.T) {
 			p, logs, looks := importingPair(t, dir, dir)
 			writeProto(t, dir, importedBase, baseBroken)
 			p.write(t, p.configPath, importingDocument("v2", plainMessage, dir, dir))
-			counting := readFiles
+			counting := readFiles.Get()
 			calls := 0
-			readFiles = func(c *model.Collector) ([]string, string) {
+			readFiles.Set(func(c *model.Collector) ([]string, string) {
 				if calls++; calls == look {
 					writeProto(t, dir, importedBase, baseBroken+"// again\n")
 				}
 				return counting(c)
-			}
+			})
 			p.manager.reloadChanged()
-			readFiles = counting
+			readFiles.Set(counting)
 			if line := theLine(t, logs); line["msg"] != "configuration reload rejected" || calls != 4 {
 				t.Fatalf("with the imported file broken: logged %v after %d looks, want four", line, calls)
 			}
