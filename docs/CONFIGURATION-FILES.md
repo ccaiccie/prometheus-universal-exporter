@@ -252,6 +252,13 @@ collectors:
     `failure_backoff` keys. `enabled: false` in `defaults` itself, which
     would give every collector the same as leaving `failure_backoff` out,
     is refused.
+  - A `request.retry` written in `defaults`, even empty, is a retry block
+    written for every collector that writes none, which matters to a type
+    that retries unless told otherwise, as
+    [`gcpmonitoring`](GCPMONITORING.md) does. A collector that writes its
+    own block, `retry: {}` included, still takes the block's retry keys it
+    does not write: one that must not retry whatever the defaults say writes
+    `retry: {attempts: 0}`.
   - A key merged in with `<<:` counts as written where the merge puts it, in
     a collector and in `defaults` alike.
 - **Request types.** A key of `request` applies only to the collectors whose
@@ -260,9 +267,9 @@ collectors:
   one. A key that applies to no collector of the file (none of their types
   takes it, or each that does sets it itself or turns the backoff off) would
   be a setting that nothing uses. It is refused, once for a block and its
-  keys, as `defaults.request.retry.attempts applies to no collector of
-  the file: request.retry.attempts does not apply to request.type "dns" of
-  its collectors; remove it from defaults`. So is a `defaults` block in a
+  keys, as `defaults.request.retry applies to no collector of the file:
+  request.retry does not apply to request.type "dns" of its collectors;
+  remove it from defaults`. So is a `defaults` block in a
   configuration file that defines no collectors of its own.
 - **Checked once, and with each collector.**
   - A value that is wrong whatever collector takes it (a negative limit, an

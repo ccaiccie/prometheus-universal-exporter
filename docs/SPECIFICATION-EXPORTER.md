@@ -600,9 +600,10 @@ the keys of it they do not set themselves:
   the key itself, at every depth, whatever value it writes but `""`, which
   is the key left out, in the collector and in the block alike: one that writes
   `limits.max_metrics` keeps the block's other limits. A list MUST be one key,
-  replaced whole and never joined. A `request.tls` or `failure_backoff`
-  written in the block, even empty, MUST be taken as written by a collector
-  that does not write it. A collector that writes `failure_backoff` with
+  replaced whole and never joined. A `request.tls`, `request.retry` or
+  `failure_backoff` written in the block, even empty, MUST be taken as
+  written by a collector that does not write it; one that writes its own
+  still takes the block's keys of it that it does not write. A collector that writes `failure_backoff` with
   `enabled: false` MUST take none of the block's `failure_backoff` keys, and
   the block's own `failure_backoff.enabled: false` MUST be refused as
   `defaults.failure_backoff.enabled ...`. What a merge key (`<<`) brings in MUST count as
@@ -613,8 +614,8 @@ the keys of it they do not set themselves:
   collector of the file takes — because no type of theirs takes it, or each
   collector that would take it writes it or turns `failure_backoff` off — MUST
   be refused naming the key and why, since a setting nothing uses would be
-  silently ignored, and a key of a `request.tls` or `failure_backoff` block
-  refused so MUST NOT be refused again on its own; so MUST a
+  silently ignored, and a key of a `request.tls`, `request.retry` or
+  `failure_backoff` block refused so MUST NOT be refused again on its own; so MUST a
   `defaults` block in a configuration file that defines no collectors of its
   own. The defaults of one file MUST NOT reach the collectors of another.
 - The block MUST be given before the collectors are validated, and a

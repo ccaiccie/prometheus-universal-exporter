@@ -26,6 +26,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A `retry: {}` block with no key is now taken as written: a request type
   that has no retry, such as `dns`, refuses it at load, as it refuses any
   other retry key, where it was let through.
+- A `defaults` block whose `request.retry` applies to no collector of the
+  file is refused as a whole, `defaults.request.retry applies to no
+  collector of the file`, as a `request.tls` block is, where each of its
+  keys was named.
 
 ### New
 
@@ -97,6 +101,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A scrape cancelled while `snmp`, `dns` over UDP, `radius`, `sip` or
+  `ipmi` waited for an answer to send again, or while `mqtt`, `websocket`
+  or `amqp` read in a window, ended at once only when the cancellation
+  came after the wait began; one that came just before it waited out the
+  resend or the window.
+- A `gcp` secret store's token request was bounded by 30 seconds whatever
+  the store's `timeout`; it is bounded by the store's `timeout`, as the
+  read is.
+- The target allocator kept the token of a `gcp_projects` source's key
+  file after a reload left no source naming it, for as long as it ran.
 - What the target allocator, or another of its instances, answers a
   failed request with is logged as a broker's answer is: its control
   characters replaced and at most 200 bytes of it, where control

@@ -91,14 +91,11 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 	var errs []error
 	refused := map[string]bool{}
 	for _, key := range defaults.Keys {
-		inner := func(taken map[string]bool) bool {
-			return slices.ContainsFunc(defaults.Keys, func(inner string) bool {
-				return strings.HasPrefix(inner, key+".") && (taken == nil || taken[inner])
-			})
-		}
-		// A retry block's keys are refused, if they are, by name; the block
-		// itself only when it is written empty.
-		if taken[key] || (key == "request.tls" || key == "failure_backoff") && inner(taken) || key == "request.retry" && inner(nil) {
+		// A whole block one of whose keys a collector takes is used, though
+		// every collector writes the block itself.
+		if taken[key] || slices.Contains(model.WholeBlocks, key) && slices.ContainsFunc(defaults.Keys, func(inner string) bool {
+			return strings.HasPrefix(inner, key+".") && taken[inner]
+		}) {
 			continue
 		}
 		refused[key] = true

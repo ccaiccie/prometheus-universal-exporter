@@ -104,6 +104,12 @@ request:
 - An empty list, `statuses: []`, retries no status at all, but a connection
   that failed, or broke while its body was read, is still retried.
   `attempts: 0` is what turns retries off completely.
+- An empty block, `retry: {}`, is a retry written with every key left at
+  its default: for `http`, no retry, as no block is. A type that retries
+  when the collector writes no block, as `gcpmonitoring` does, takes it for
+  no retry; the file's
+  [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file)
+  still give it the retry keys they set.
 - An entry whose every status the collector accepts is refused when the
   configuration loads, because an accepted status is the answer and that
   entry could never be retried: `retry.statuses: [503]` with

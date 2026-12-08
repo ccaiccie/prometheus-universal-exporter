@@ -1095,7 +1095,13 @@ members, and the member takes that part of the entry's rate and burst. So
 a member's part follows the targets it scrapes, not its capacity, which
 the placement may not follow: a heavy target fills the member it goes to.
 A member counts for a weight of at least 1, so one that holds none has a
-small part, not the whole rate. Before any target is placed, the parts
+small part, not the whole rate. A probe target counts for the member the placement
+gives it, which service discovery routes it to while that member is live
+and may take the job. One routed to another member meanwhile, as when its
+member stopped beating but is still in the member list, is not counted
+for the member that takes it: the parts follow the placement until the
+member list changes, and that member asks at its own part, so the
+cluster's rate is not exceeded. Before any target is placed, the parts
 follow the capacities. A placement that changes, as when a member joins or
 leaves, gives every member a new bundle with its new part. A
 joining member's bundle has none, and takes the whole rate until it has
