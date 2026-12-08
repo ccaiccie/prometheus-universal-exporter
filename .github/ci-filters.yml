@@ -147,8 +147,9 @@ allocator:
 # script reads or writes changed, what the code it writes is built
 # against, the lists of the types the copy's tests compare, and what CI runs
 # it with. test/repository/workflows_test.go fails for a file the script
-# names, a page with a list it adds the type to or a file defining a
-# helper its tests call that this list leaves out.
+# names, a page with a list it adds the type to, a file defining what of
+# internal/fetch or a helper of internal/exporter the code it writes calls,
+# or one holding a test the copy runs, that this list leaves out.
 scaffold:
   - 'go.mod'
   - 'go.sum'
@@ -170,7 +171,12 @@ scaffold:
   - 'configs/**'
   - 'internal/config/**'
   - 'internal/model/**'
-  - 'internal/fetch/*.go'
+  - 'internal/fetch/requesttype*.go'
+  - 'internal/fetch/fetcher.go'
+  - 'internal/fetch/requestoverrides.go'
+  - 'internal/fetch/pathparams.go'
+  - 'internal/fetch/optinkeys*_test.go'
+  - 'internal/fetch/unusedparams_test.go'
   - 'internal/fetch/fetchtest/**'
   - 'internal/hook/**'
   - 'internal/requesttypes/**'
