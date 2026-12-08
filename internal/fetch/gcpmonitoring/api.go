@@ -98,24 +98,16 @@ type descriptor struct {
 	} `json:"metadata"`
 }
 
-// ingestDelay is the descriptor's ingest delay, 0 when it gives none.
-func (d *descriptor) ingestDelay() time.Duration {
-	delay, _ := parseGoogleDuration(d.Metadata.IngestDelay)
-	return delay
-}
-
-// parseGoogleDuration reads a protobuf Duration as JSON writes it, such as
-// "240s" or "0.5s".
-func parseGoogleDuration(s string) (time.Duration, error) {
+// googleDuration is a protobuf Duration as JSON writes it, such as "240s"
+// or "0.5s", in a descriptor's metadata; 0 for one it gives none of, or
+// none that can be read.
+func googleDuration(s string) time.Duration {
 	seconds, found := strings.CutSuffix(s, "s")
-	if !found {
-		return 0, fmt.Errorf("%q is no duration", s)
-	}
 	f, err := strconv.ParseFloat(seconds, 64)
-	if err != nil || f < 0 {
-		return 0, fmt.Errorf("%q is no duration", s)
+	if !found || err != nil || f < 0 {
+		return 0
 	}
-	return time.Duration(f * float64(time.Second)), nil
+	return time.Duration(f * float64(time.Second))
 }
 
 // listing is the types a prefix listed, as kept.

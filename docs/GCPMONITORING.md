@@ -175,7 +175,6 @@ scoping project's read would otherwise go beyond it.
 ```json
 {
   "target": "projects/prod-a",
-  "read": "projects/prod-a",
   "series": [
     {
       "type": "compute.googleapis.com/instance/cpu/utilization",
@@ -459,7 +458,7 @@ alone make hard to read:
 | --- | --- | --- |
 | Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, and what they cost at the list price, the billing account's free first million not taken off |
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
-| Targets | Target scraped, by collector and the prefixes and types it reads, so the regional targets of one scoping project are rows of their own | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000; duplicates and series left out; its slowest type; what it could not read |
+| Targets | Target scraped, by collector and the prefixes and types it reads, so the regional targets of one scoping project are rows of their own | When it was last scraped; the types read of those listed; its calls and the project billed; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000, none for a scrape that read no type; duplicates and series left out; its slowest type; what it could not read |
 | Listings | Listing kept: a project and a prefix, or a type listed alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
 The cost is an estimate of this instance's reads at the list price the

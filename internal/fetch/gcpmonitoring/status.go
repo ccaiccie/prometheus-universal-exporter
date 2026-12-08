@@ -1,6 +1,7 @@
 package gcpmonitoring
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/url"
@@ -195,7 +196,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 		}
 	}
 	slices.SortFunc(keys, func(a, b targetKey) int {
-		return strings.Compare(a.collector+"\x00"+a.target+"\x00"+a.reads, b.collector+"\x00"+b.target+"\x00"+b.reads)
+		return cmp.Or(strings.Compare(a.collector, b.collector), strings.Compare(a.target, b.target), strings.Compare(a.reads, b.reads))
 	})
 	for _, key := range keys {
 		s := status.targets[key]
@@ -205,13 +206,18 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 			slowest = fetch.StatusCell{Text: s.slowest, Note: strconv.FormatFloat(s.slowestSeconds, 'f', 2, 64) + "s"}
 		}
 		errs := fetch.StatusCell{Text: strings.Join(s.errors, "\n"), Bad: len(s.errors) > 0, Long: true}
+		// A scrape that read no type, as one that failed, suggests none.
+		weight := fetch.StatusCell{Text: "—"}
+		if s.typesRead > 0 {
+			weight = fetch.StatusCell{Text: strconv.FormatInt(weightOf(s.series), 10), Note: "suggested"}
+		}
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: key.collector}, target,
 			{Text: s.at.UTC().Format(time.RFC3339), Note: pagekit.Age(now.Sub(s.at)) + " ago"},
 			{Text: fmt.Sprintf("%d of %d", s.typesRead, s.typesListed)},
 			{Text: strconv.FormatInt(s.calls, 10), Note: "billed to " + s.charged},
 			{Text: strconv.FormatInt(s.series, 10)},
-			{Text: strconv.FormatInt(weightOf(s.series), 10), Note: "suggested"},
+			weight,
 			{Text: fmt.Sprintf("%d, %d", s.duplicates, s.dropped)},
 			slowest, errs,
 		})

@@ -126,12 +126,11 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, err
 	}
 	sc := &scrapeRun{r: r, name: name, project: strings.TrimPrefix(name, "projects/"), lookback: lookback}
+	reads := make([]string, len(rendered))
 	for i, m := range rendered {
-		if i > 0 {
-			sc.reads += ", "
-		}
-		sc.reads += m.Prefix + m.Type
+		reads[i] = m.Prefix + m.Type
 	}
+	sc.reads = strings.Join(reads, ", ")
 	tokens, err := fetch.SharedGCPTokens(r.CredentialsFile, fetch.GCPMonitoringReadScope)
 	if err != nil {
 		return nil, err
@@ -140,8 +139,8 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if sc.k.user != "" {
 		sc.k.charged = "projects/" + sc.k.user
 	}
-	// Cloud Monitoring lists and describes a project's types alone, so a
-	// folder's or an organization's are user_project's.
+	// Cloud Monitoring lists a project's types alone, so a folder's or an
+	// organization's are listed in user_project.
 	sc.types = name
 	if !strings.HasPrefix(name, "projects/") {
 		if sc.k.user == "" {
@@ -427,15 +426,14 @@ func filterOf(metricType, filter, scope, project string) string {
 // to the alignment period when there is one, so two instances, or two
 // scrapes, ask the same window.
 func windowOf(now time.Time, lookback time.Duration, ingestDelay string, d descriptor, a *Aggregation) (start, end time.Time) {
-	delay := d.ingestDelay()
+	delay := googleDuration(d.Metadata.IngestDelay)
 	if ingestDelay != ingestDelayAuto {
 		delay, _ = time.ParseDuration(ingestDelay)
 	}
 	end = now.Add(-delay)
 	// A type sampled less often than lookback would often have no point in
 	// it: its window is a sample period long.
-	period, _ := parseGoogleDuration(d.Metadata.SamplePeriod)
-	start = end.Add(-max(lookback, period))
+	start = end.Add(-max(lookback, googleDuration(d.Metadata.SamplePeriod)))
 	if a != nil && a.AlignmentPeriod > 0 {
 		period := time.Duration(a.AlignmentPeriod)
 		end = end.Truncate(period)
