@@ -113,9 +113,8 @@ func otlpServer(t *testing.T, endpoint string) *Server {
 // fastRetries makes the retry backoff short for the test.
 func fastRetries(t *testing.T) {
 	t.Helper()
-	previous := otlpRetryBackoff
-	otlpRetryBackoff = 10 * time.Millisecond
-	t.Cleanup(func() { otlpRetryBackoff = previous })
+	previous := otlpRetryBackoff.Swap(int64(10 * time.Millisecond))
+	t.Cleanup(func() { otlpRetryBackoff.Store(previous) })
 }
 
 func queueProbeMetric(server *Server, name string, value float64) {

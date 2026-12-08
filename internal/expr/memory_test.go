@@ -55,7 +55,7 @@ func TestTheMemoryWatchBelievesOnlyWhatACollectionShowsHeld(t *testing.T) {
 		ended, done := make(chan struct{}), make(chan struct{})
 		var cause error
 		go func() {
-			watchMemory(ended, 16*mib, func(err error) { cause = err }, nil, 0)
+			watchMemory(ended, 16*mib, func(err error) { cause = err }, nil, 0, heapReaders{objects: heapObjects, held: heapHeld})
 			close(done)
 		}()
 		select {

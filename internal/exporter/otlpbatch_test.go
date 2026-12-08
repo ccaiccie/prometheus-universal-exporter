@@ -450,9 +450,8 @@ func TestARefusedOTLPRequestDropsOnlyItsOwnPoints(t *testing.T) {
 // endpoint took. At the last export before exiting the same points are
 // dropped instead, counted, and the warning says how many.
 func TestATransientlyFailedOTLPRequestKeepsItsPointsAndThoseAfterIt(t *testing.T) {
-	previous := otlpRetryBackoff
-	otlpRetryBackoff = 10 * time.Millisecond
-	t.Cleanup(func() { otlpRetryBackoff = previous })
+	previous := otlpRetryBackoff.Swap(int64(10 * time.Millisecond))
+	t.Cleanup(func() { otlpRetryBackoff.Store(previous) })
 	for _, last := range []bool{false, true} {
 		endpoint := newBatchEndpoint(t, func(n int, _ []byte, w http.ResponseWriter, _ *http.Request) bool {
 			if n >= 2 {

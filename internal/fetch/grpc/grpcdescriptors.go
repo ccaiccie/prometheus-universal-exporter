@@ -687,9 +687,12 @@ func (r *reflected) files(ctx context.Context, held *grpcConnEntry, key reflecte
 		// The question keeps the probe's values (its metadata) but not its
 		// deadline or cancellation.
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), reflectionQuestionTimeout)
-		grpcConns.hold(held)
+		// The question may outlive the probe, so the cache it holds the
+		// connection in is taken here, not read again by the goroutine.
+		conns := grpcConns
+		conns.hold(held)
 		go func() {
-			defer grpcConns.release(held)
+			defer conns.release(held)
 			defer cancel()
 			var files *protoregistry.Files
 			var size int64

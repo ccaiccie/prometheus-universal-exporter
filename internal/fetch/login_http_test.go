@@ -39,10 +39,33 @@ func freshLogins(t *testing.T) (advance func(time.Duration)) {
 	var offset atomic.Int64
 	loginNow = func() time.Time { return time.Now().Add(time.Duration(offset.Load())) }
 	t.Cleanup(func() {
+		settleLogins(t)
 		loginNow = time.Now
 		logins.reset()
 	})
 	return func(d time.Duration) { offset.Add(int64(d)) }
+}
+
+// settleLogins waits for the logins still being made, which a request that
+// gave up on one leaves running, so that none of them is still making its
+// requests when the next test sets what requests read.
+func settleLogins(t *testing.T) {
+	t.Helper()
+	logins.mu.Lock()
+	var calls []*loginCall
+	for _, e := range logins.entries {
+		if e.call != nil {
+			calls = append(calls, e.call)
+		}
+	}
+	logins.mu.Unlock()
+	for _, call := range calls {
+		select {
+		case <-call.done:
+		case <-time.After(loginTimeout + 5*time.Second):
+			t.Error("a login was still being made long after its deadline")
+		}
+	}
 }
 
 // loginCollector is an http collector logging in with l, validated.

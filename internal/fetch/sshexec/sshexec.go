@@ -593,8 +593,10 @@ type sshExecDone struct {
 // the run returns, or when it is retired.
 func abandonExec(c *sshclient.ConnCache, entry *sshclient.Conn, es *sshExecSession, done <-chan sshExecDone) {
 	es.abandon()
+	// The grace is started here, by the scrape, not by the goroutine that
+	// outlives it, which would read AbandonGrace while a test sets it.
+	grace := time.NewTimer(sshclient.AbandonGrace)
 	go func() {
-		grace := time.NewTimer(sshclient.AbandonGrace)
 		defer grace.Stop()
 		select {
 		case <-done:
