@@ -21,7 +21,7 @@ func TestAGCPMonitoringPlaygroundMakesNoRequest(t *testing.T) {
 					// reaches, as its calls are.
 					t.Setenv("GCE_METADATA_HOST", addr)
 				}
-				return "name: " + name + "\nrequest: {type: gcpmonitoring, retry: {statuses: []}, api_url: 'http://" + addr + "', metrics: [{prefix: compute.googleapis.com/}]" + c.format + "}\ntransform: " + c.transform + "\n"
+				return "name: " + name + "\nrequest: {type: gcpmonitoring, retry: {}, api_url: 'http://" + addr + "', metrics: [{prefix: compute.googleapis.com/}]" + c.format + "}\ntransform: " + c.transform + "\n"
 			},
 			target: func(string) string { return "projects/prod-a" },
 			body:   c.body, series: c.series,

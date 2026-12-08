@@ -8,6 +8,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"gopkg.in/yaml.v3"
 )
 
 // A collector's keys are checked when it loads, each mistake named.
@@ -92,5 +93,28 @@ func TestAGCPMonitoringCollectorRetriesUnlessItSaysOtherwise(t *testing.T) {
 	}
 	if own.Request.Retry.Attempts != 1 || own.Request.Retry.RetryAfter {
 		t.Errorf("retry %+v, want the collector's own", own.Request.Retry)
+	}
+}
+
+// A collector that writes retry: {}, with no key, has no retry: what it
+// wrote is told from a collector that writes none.
+func TestAGCPMonitoringCollectorWritingAnEmptyRetryHasNone(t *testing.T) {
+	for _, c := range []struct {
+		request string
+		want    model.RetryConfig
+	}{
+		{"{type: gcpmonitoring, metrics: [{prefix: compute.googleapis.com/}]}", defaultRetry},
+		{"{type: gcpmonitoring, retry: {}, metrics: [{prefix: compute.googleapis.com/}]}", model.RetryConfig{Set: true}},
+	} {
+		var col model.Collector
+		if err := yaml.Unmarshal([]byte("name: gcp\nrequest: "+c.request+"\n"), &col); err != nil {
+			t.Fatalf("%s: %v", c.request, err)
+		}
+		if err := fetch.ValidateRequest(&col); err != nil {
+			t.Fatalf("%s: %v", c.request, err)
+		}
+		if !reflect.DeepEqual(col.Request.Retry, c.want) {
+			t.Errorf("%s: retry %+v, want %+v", c.request, col.Request.Retry, c.want)
+		}
 	}
 }

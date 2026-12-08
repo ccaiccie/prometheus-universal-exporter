@@ -23,6 +23,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   once: while a source keeps failing the series now rise at each refresh,
   and an alert on their rate fires for as long as it fails. A failure is
   still logged once.
+- A `retry: {}` block with no key is now taken as written: a request type
+  that has no retry, such as `dns`, refuses it at load, as it refuses any
+  other retry key, where it was let through.
 
 ### New
 

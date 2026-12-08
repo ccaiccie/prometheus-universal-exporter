@@ -112,10 +112,7 @@ func (d *CollectorDefaults) UnmarshalYAML(n *yaml.Node) error {
 						refuse(inner.Key, "request."+key, known && key != "-")
 						continue
 					}
-					switch key {
-					case "retry":
-						problems = append(problems, unknownKeys(inner.Value, reflect.TypeOf(RetryConfig{}), "model.RetryConfig")...)
-					case "proxy_basic_auth_file":
+					if key == "proxy_basic_auth_file" {
 						problems = append(problems, unknownKeys(inner.Value, reflect.TypeOf(ProxyBasicAuthFile{}), "model.ProxyBasicAuthFile")...)
 					}
 				}
@@ -187,9 +184,11 @@ func placedProblem(value *yaml.Node, message string) keyProblem {
 // DefaultableKeys returns the keys that a collector or a defaults block,
 // written as the mapping n, sets among those defaults may set. They are
 // given by path, in the order the decoder reads them (DecodedEntries): the
-// keys of each block, such as limits.max_metrics, and request.tls and
-// failure_backoff themselves. Writing either of those blocks, even empty, is
-// a setting of its own: TLS spoken, a backoff with its defaults. A key
+// keys of each block, such as limits.max_metrics, and request.tls,
+// request.retry and failure_backoff themselves. Writing one of those blocks,
+// even empty, is a setting of its own: TLS spoken, a retry written (which
+// gcpmonitoring, retrying unless told otherwise, takes for none), a backoff
+// with its defaults. A key
 // written "" is left out (leftOut).
 func DefaultableKeys(n *yaml.Node) []string {
 	var keys []string
@@ -214,6 +213,7 @@ func DefaultableKeys(n *yaml.Node) []string {
 					keys = append(keys, "request.tls")
 					inner("request.tls", field.Value)
 				case "retry":
+					keys = append(keys, "request.retry")
 					inner("request.retry", field.Value)
 				case "max_response_bytes", "allowed_targets", "denied_targets", "proxy_url", "proxy_basic_auth_file":
 					if !leftOut(field.Value) {
@@ -253,6 +253,8 @@ func (d *CollectorDefaults) ApplyTo(x *Collector, written []string, applies func
 		switch key {
 		case "request.tls":
 			x.Request.TLS.Set = true
+		case "request.retry":
+			x.Request.Retry.Set = true
 		case "failure_backoff":
 			if x.FailureBackoff == nil {
 				x.FailureBackoff = &FailureBackoffConfig{}

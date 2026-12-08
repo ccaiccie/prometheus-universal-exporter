@@ -130,8 +130,8 @@ to each page. Unlike `http`'s, `retry` is on when the collector writes
 none: `{attempts: 2, backoff: 2s, retry_after: true}`, so a call answered
 `429` or `503` is sent again, after what Google's `Retry-After` asks, within
 the scrape's deadline, and only a `429` left after the retries fails the
-scrape. A collector whose `retry` sets a key has its own;
-`retry: {statuses: []}` sends no call again.
+scrape. A collector that writes a `retry` block has its own;
+`retry: {}` sends no call again.
 
 ## What a scrape reads
 
@@ -593,8 +593,9 @@ packages, MUST be opt-in, built only under the tag
   `format`, `tls`, `retry`, `max_response_bytes`, `enable_http2`,
   `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
   `proxy_basic_auth_file`. Any other request key MUST be refused at load. A
-  collector whose `retry` sets no key MUST retry as `{attempts: 2, backoff:
-  2s, retry_after: true}`. A probe MUST take `timeout`, `insecure_skip_verify`,
+  collector that writes no `retry` block MUST retry as `{attempts: 2, backoff:
+  2s, retry_after: true}`, and one that writes `retry: {}` MUST retry none. A
+  probe MUST take `timeout`, `insecure_skip_verify`,
   `retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`.
 - A placeholder's value MUST hold only letters, digits and `_ - . / : @ % +
   ~`, and MUST be refused otherwise, before any call. A filled `prefix`,

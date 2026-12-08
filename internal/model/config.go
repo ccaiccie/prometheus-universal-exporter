@@ -741,6 +741,43 @@ type RetryConfig struct {
 	// header is not read: a target is waited for only as the collector
 	// says. Not for the grpc type.
 	RetryAfter bool `yaml:"retry_after"`
+	// Set says the block was written, even with no key: retry: {} is a
+	// retry asked for with none of its settings, which a type that retries
+	// unless told otherwise (gcpmonitoring) takes for no retry.
+	Set bool `yaml:"-" json:"-"`
+}
+
+// UnmarshalYAML reads a retry block and marks it written (Set).
+func (r *RetryConfig) UnmarshalYAML(n *yaml.Node) error {
+	type plain RetryConfig
+	n = resolveAlias(n)
+	if n.Kind != yaml.MappingNode {
+		return notAMapping(n, "model.RetryConfig")
+	}
+	// As TLSConfig's: unknown keys are checked here, since Node.Decode
+	// does not refuse them.
+	var out plain
+	problems, err := decodeBlock(n, &out, unknownKeys(n, reflect.TypeOf(out), "model.RetryConfig"))
+	if err != nil || len(problems) > 0 {
+		return cmp.Or(err, keyProblemsError(problems))
+	}
+	*r = RetryConfig(out)
+	r.Set = true
+	return nil
+}
+
+// MarshalYAML writes Set as written: true, as TLSConfig's does, so a
+// collector with retry: {} and one without differ to a reload and to the
+// cache key.
+func (r RetryConfig) MarshalYAML() (any, error) {
+	type plain RetryConfig
+	if !r.Set {
+		return plain(r), nil
+	}
+	return struct {
+		Settings plain `yaml:",inline"`
+		Written  bool  `yaml:"written"`
+	}{plain(r), true}, nil
 }
 
 // BasicAuth is request.basic_auth, credentials written in the configuration.
