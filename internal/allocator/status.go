@@ -72,10 +72,7 @@ func (a *Allocator) sharedRatesLocked() []SharedRate {
 	if a.inputs == nil || a.inputs.Config == nil {
 		return nil
 	}
-	var capacity int64
-	for _, c := range a.effectiveCaps {
-		capacity += c
-	}
+	rates := a.rateSharesLocked()
 	var out []SharedRate
 	for _, e := range a.inputs.Config.RateLimits {
 		if e.Share != fetch.RateLimitShareCluster {
@@ -83,11 +80,9 @@ func (a *Allocator) sharedRatesLocked() []SharedRate {
 		}
 		r := SharedRate{Name: e.Name, Hosts: e.Hosts, RequestsPerSecond: e.RateLimit.RequestsPerSecond, Members: []SharedRateMember{}}
 		for i, m := range a.effective {
-			if capacity == 0 || i >= len(a.effectiveCaps) {
-				break
+			if rates[i] > 0 {
+				r.Members = append(r.Members, SharedRateMember{Member: m, Share: rates[i], RequestsPerSecond: rates[i] * e.RateLimit.RequestsPerSecond})
 			}
-			share := float64(a.effectiveCaps[i]) / float64(capacity)
-			r.Members = append(r.Members, SharedRateMember{Member: m, Share: share, RequestsPerSecond: share * e.RateLimit.RequestsPerSecond})
 		}
 		out = append(out, r)
 	}

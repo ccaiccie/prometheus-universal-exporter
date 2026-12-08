@@ -740,19 +740,12 @@ func (a *Allocator) rebuild() {
 		}
 	}
 	bundles := map[string]*allocapi.Bundle{}
-	var capacity int64
-	for _, c := range a.effectiveCaps {
-		capacity += c
-	}
+	rates := a.rateSharesLocked()
 	for i, name := range a.effective {
 		share := shares[name]
 		sort.Ints(share)
 		share = slices.Compact(share)
-		rate := 0.0
-		if capacity > 0 && i < len(a.effectiveCaps) {
-			rate = float64(a.effectiveCaps[i]) / float64(capacity)
-		}
-		bundles[name] = a.bundleOf(share, rate)
+		bundles[name] = a.bundleOf(share, rates[i])
 	}
 	joining := a.bundleOf(nil, 0)
 	changed := a.joining == nil || a.joining.Generation != joining.Generation || len(bundles) != len(a.bundles)
@@ -800,6 +793,23 @@ func (a *Allocator) bundleOf(share []int, rate float64) *allocapi.Bundle {
 	b := &allocapi.Bundle{Files: files}
 	b.Seal()
 	return b
+}
+
+// rateSharesLocked are the members' shares of the cluster's rate limits,
+// in a.effective's order: each one's capacity over the members' total, 0
+// for every one when there is none.
+func (a *Allocator) rateSharesLocked() []float64 {
+	var capacity int64
+	for _, c := range a.effectiveCaps {
+		capacity += c
+	}
+	rates := make([]float64, len(a.effective))
+	for i := range rates {
+		if capacity > 0 && i < len(a.effectiveCaps) {
+			rates[i] = float64(a.effectiveCaps[i]) / float64(capacity)
+		}
+	}
+	return rates
 }
 
 // sharesRates says the configuration has a rate_limits entry with share:

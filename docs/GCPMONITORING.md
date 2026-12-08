@@ -484,6 +484,8 @@ A scrape is bounded by these:
 - **Calls at once:** `concurrency` types for a scrape, 32 calls for the
   process.
 - **Kept listings:** at most 10,000; past it, the expired ones go.
+- **Kept state of a target:** its DELTA counters for `delta_ttl` after its
+  last scrape, and its row of the status page for a day.
 
 ## Errors and self-metrics
 
@@ -498,7 +500,11 @@ These fail the scrape in the `http` stage, which follows
 - a `429`: `Cloud Monitoring answered 429: RESOURCE_EXHAUSTED ...`, for the
   whole target;
 - the deadline;
-- every read refused, or nothing to read because every listing failed.
+- every read refused, or nothing to read because every listing failed;
+- a placeholder that fills `prefix`, `type`, `via` or `user_project` with
+  what a written value could not be, or leaves an entry empty;
+- a folder or an organization whose `user_project` a placeholder left
+  empty.
 
 A type the API refuses does not fail the scrape: it is one of the
 document's `errors`, and the other types are kept:
