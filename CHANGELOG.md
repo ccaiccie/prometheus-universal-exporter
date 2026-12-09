@@ -16,6 +16,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The GCP Cloud Monitoring section of the status page names no price and
+  no cost: its projects table keeps the series billed in a month at the
+  last hour's rate, the unit Google bills reads by, to multiply by the
+  price the billing account pays, which a list price fixed in the
+  exporter could not know and would let go stale.
 - A `gcpmonitoring` collector's answer has no status of its own, as the
   answers made of many calls have none: `$status` is `null` and Python's
   `response.status_code` `None`, where they were `200`.

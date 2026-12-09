@@ -16,8 +16,8 @@ import (
 
 // The status page's section is there only with a gcpmonitoring collector in
 // force. It counts each project billed's calls, 429s and series over
-// the last minute and hour, with the series billed and their cost of a
-// month at the last hour's rate at the list price; the rate limits the
+// the last minute and hour, with the series billed in a month at the last
+// hour's rate, and names no price; the rate limits the
 // calls are held to, with this instance's share; each target's last
 // scrape; and each listing kept, with a refresh that failed.
 func TestTheStatusSection(t *testing.T) {
@@ -59,7 +59,7 @@ func TestTheStatusSection(t *testing.T) {
 	// Three calls of each scrape, a listing of the second refused; two
 	// series returned, but four reads billed, one of each returning none:
 	// four series an hour are 2,880 a month.
-	if want := [][]string{{"projects/central", "6", "6", "1", "2", "2880", "$0.00"}}; !slices.EqualFunc(projects, want, slices.Equal) {
+	if want := [][]string{{"projects/central", "6", "6", "1", "2", "2880"}}; !slices.EqualFunc(projects, want, slices.Equal) {
 		t.Errorf("projects %v, want %v", projects, want)
 	}
 	// The entry's whole rate, the half this instance takes, and the five

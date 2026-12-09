@@ -100,7 +100,7 @@ refused. Its sections are:
   ([Chained requests](REQUESTS-PAGINATION.md#chained-requests));
 - with `gcpmonitoring` collectors, a GCP Cloud Monitoring section: each
   project billed's calls and series over the last minute and hour, with
-  what a month of them costs at the list price, the `rate_limits` entries
+  the series billed in a month at that rate, the `rate_limits` entries
   their calls are held to with this instance's share, each target's last
   scrape, and the listings of prefixes kept
   ([The status page](GCPMONITORING.md#the-status-page));
