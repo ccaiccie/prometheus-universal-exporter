@@ -2,7 +2,9 @@
 // gcpmonitoring request type's tests. It answers metricDescriptors.list
 // (with starts_with filters, activeOnly and pages) and timeSeries.list (by
 // metric.type and project, within the window asked, with pages) from what a
-// test sets, as the v3 REST API answers; Resource Manager's
+// test sets, as the v3 REST API answers; the Prometheus API's instant
+// query (v1 projects.location.prometheus.api.v1.query), with the answer a
+// test sets for each query, since it evaluates no PromQL; Resource Manager's
 // projects.search (by parent and state, with pages), for the allocator's
 // gcp_projects source; and the metadata server's token endpoint. A request
 // without a token it gave is answered 401.
@@ -82,10 +84,40 @@ type API struct {
 	Projects []map[string]any
 	// Tokens counts the tokens given.
 	Tokens int
+	// PromQL are the answers to PromQL queries, by project ID and query:
+	// the Prometheus API's JSON, written as it is, answered 200 unless
+	// Status sets another. A query not set is answered 400, bad_data.
+	PromQL map[string]map[string]PromAnswer
 
 	inFlight int
 
 	calls []Call
+}
+
+// PromAnswer is the answer to a PromQL query: its status, 200 unless set,
+// and its body.
+type PromAnswer struct {
+	Status int
+	Body   string
+}
+
+// Vector is the Prometheus API's answer of an instant vector, each sample
+// its labels and value, evaluated at the time given.
+func Vector(at float64, samples ...Sample) PromAnswer {
+	result := make([]any, 0, len(samples))
+	for _, s := range samples {
+		result = append(result, map[string]any{"metric": s.Labels, "value": []any{at, s.Value}})
+	}
+	body, _ := json.Marshal(map[string]any{"status": "success", "data": map[string]any{"resultType": "vector", "result": result}})
+	return PromAnswer{Body: string(body)}
+}
+
+// Sample is a sample of an instant vector: its labels, __name__ among them
+// when it has a name, and its value as the API writes one, such as "1.5"
+// or "NaN".
+type Sample struct {
+	Labels map[string]string
+	Value  string
 }
 
 // Start starts a stand-in with nothing in it, closed when the test ends.
@@ -93,7 +125,7 @@ type API struct {
 // it.
 func Start(t *testing.T) *API {
 	t.Helper()
-	a := &API{Descriptors: map[string][]Descriptor{}, Scopes: map[string][]string{}, RefuseRead: map[string]int{}, RefuseList: map[string]int{}, PageSize: 2}
+	a := &API{Descriptors: map[string][]Descriptor{}, Scopes: map[string][]string{}, RefuseRead: map[string]int{}, RefuseList: map[string]int{}, PromQL: map[string]map[string]PromAnswer{}, PageSize: 2}
 	server := httptest.NewServer(http.HandlerFunc(a.serve))
 	t.Cleanup(server.Close)
 	a.URL = server.URL
@@ -141,7 +173,7 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 		defer func() { a.mu.Lock(); a.inFlight--; a.mu.Unlock() }()
 	}
 	a.mu.Unlock()
-	if delay > 0 && strings.HasPrefix(r.URL.Path, "/v3/") {
+	if delay > 0 && (strings.HasPrefix(r.URL.Path, "/v3/") || strings.HasPrefix(r.URL.Path, "/v1/")) {
 		time.Sleep(delay)
 	}
 	a.mu.Lock()
@@ -163,6 +195,10 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/v3/projects:search" {
 		a.search(w, r)
+		return
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/v1/projects/"); ok {
+		a.promql(w, r, rest)
 		return
 	}
 	// A folder or an organization is read as the projects Scopes gives it,
@@ -370,6 +406,29 @@ func descriptorJSON(d Descriptor) map[string]any {
 		out["metadata"] = map[string]any{"ingestDelay": d.IngestDelay, "samplePeriod": d.SamplePeriod}
 	}
 	return out
+}
+
+// promql answers an instant query of a project, rest the path after
+// /v1/projects/, with the answer set for it.
+func (a *API) promql(w http.ResponseWriter, r *http.Request, rest string) {
+	project, path, _ := strings.Cut(rest, "/")
+	if path != "location/global/prometheus/api/v1/query" || r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusNotFound)
+		writeJSON(w, googleError(http.StatusNotFound, "NOT_FOUND", "the stand-in answers a GET of location/global/prometheus/api/v1/query alone"))
+		return
+	}
+	query := r.URL.Query().Get("query")
+	answer, ok := a.PromQL[project][query]
+	if !ok {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"status": "error", "errorType": "bad_data", "error": fmt.Sprintf("the stand-in has no answer for %q of project %s", query, project)})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if answer.Status != 0 {
+		w.WriteHeader(answer.Status)
+	}
+	_, _ = w.Write([]byte(answer.Body))
 }
 
 func googleError(code int, status, message string) map[string]any {

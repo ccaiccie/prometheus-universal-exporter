@@ -3649,11 +3649,12 @@
                 "type": "boolean"
               },
               "format": {
-                "description": "jmx and gcpmonitoring: what the answer is. document, the default, a JSON document the exporter makes of what it read. jmx: jmx_exporter, the samples as Prometheus text named as jmx_exporter names them without rules; see docs/JMX.md#jmx_exporters-names. gcpmonitoring: stackdriver_exporter, the series as Prometheus text in stackdriver_exporter's names; see docs/GCPMONITORING.md#stackdriver_exporters-names. Either for the prometheus decoder and transform.",
+                "description": "jmx and gcpmonitoring: what the answer is. document, the default, a JSON document the exporter makes of what it read. jmx: jmx_exporter, the samples as Prometheus text named as jmx_exporter names them without rules; see docs/JMX.md#jmx_exporters-names. gcpmonitoring: stackdriver_exporter, the series as Prometheus text in stackdriver_exporter's names; see docs/GCPMONITORING.md#stackdriver_exporters-names; with promql, prometheus, the queries' series as Prometheus text under their own names. Each for the prometheus decoder and transform.",
                 "enum": [
                   "document",
                   "jmx_exporter",
                   "stackdriver_exporter",
+                  "prometheus",
                   ""
                 ],
                 "type": "string"
@@ -6214,7 +6215,7 @@
                 "type": "string"
               },
               "metrics": {
-                "description": "gcpmonitoring, required: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector.",
+                "description": "gcpmonitoring, required unless promql is written: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector.",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -6686,6 +6687,32 @@
                   ""
                 ],
                 "type": "string"
+              },
+              "promql": {
+                "description": "gcpmonitoring, in place of metrics: PromQL instant queries asked of the target project, which read every project its metrics scope monitors, each answering an instant vector or a scalar. See docs/GCPMONITORING.md#promql-queries.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "The name of the query's series, in place of each series' own; required for a query whose series have none, as an aggregation's, or that answers a scalar.",
+                      "pattern": "^$|^[a-zA-Z_:][a-zA-Z0-9_:]*$",
+                      "type": "string"
+                    },
+                    "query": {
+                      "description": "A PromQL query, as Cloud Monitoring names metrics in PromQL, such as sum by (zone) (compute_googleapis_com:instance_cpu_utilization). May hold {{param_\u003cname\u003e}} placeholders, whose values may hold only letters, digits and _ - . / : @ % + ~.",
+                      "minLength": 1,
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
               },
               "proto_files": {
                 "description": "grpc with descriptors: proto: the .proto files that define the service, compiled when the configuration loads and again when one changes.",

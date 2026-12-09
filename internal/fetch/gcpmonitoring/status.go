@@ -184,7 +184,7 @@ func rateLimitsTable(apis []string) fetch.StatusTable {
 func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "targets",
-		Caption: "Each target's last scrape: the types it read of those listed, its calls and the series they returned, the weight those series suggest for the target in the Target Allocator's static target file, one for each 100 series, the duplicates and the series left out, its slowest type, and the types or prefixes it could not read.",
+		Caption: "Each target's last scrape: the types it read of those listed, or the PromQL queries answered of those asked, its calls and the series they returned, the weight those series suggest for the target in the Target Allocator's static target file, one for each 100 series, the duplicates and the series left out, its slowest type or query, and the types, prefixes or queries it could not read.",
 		Columns: []string{"Collector", "Target", "Last scrape", "Types read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest type", "Errors"},
 		Empty:   "No target scraped yet.",
 	}

@@ -74,10 +74,32 @@ func TestAGCPProjectsSourceIsChecked(t *testing.T) {
 		{GCPProjectsConfig{Parents: []string{"folders/1", "folders/1"}}, "lists folders/1 twice"},
 		{GCPProjectsConfig{Query: "a\nb"}, "control character"},
 		{GCPProjectsConfig{APIURL: "ftp://x"}, "absolute http or https URL"},
+		{GCPProjectsConfig{APIURL: "https://x/?alt=json"}, "without credentials, query or fragment"},
+		{GCPProjectsConfig{APIURL: "https://u:p@x"}, "without credentials, query or fragment"},
 	} {
 		g := tc.g
 		if err := checkDiscovery([]DiscoveryConfig{{GCPProjects: &g}}, "/", 0); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%+v: %v, want %q", tc.g, err, tc.want)
+		}
+	}
+}
+
+// Of two project labels one sanitized name stands for, the same one is the
+// label at every refresh: the later in the labels' order.
+func TestTwoProjectLabelsOfOneNameGiveTheSameLabelEachRefresh(t *testing.T) {
+	api := gcpmonitoringtest.Start(t)
+	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(gcpReadOnlyScope, func(string) bool { return false }) })
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.Projects = []map[string]any{{"name": "projects/101", "parent": "folders/10", "projectId": "prod-a", "state": "ACTIVE", "labels": map[string]any{"cost-center": "dash", "cost_center": "underscore", "cost.center": "dot"}}}
+	})
+	g := &GCPProjectsConfig{APIURL: api.URL}
+	for range 20 {
+		found, err := refreshGCPProjects(context.Background(), g, nil, 10, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := found[0].Labels["__meta_gcp_project_label_cost_center"]; got != "underscore" {
+			t.Fatalf("the label is %q, want underscore's, the last in order", got)
 		}
 	}
 }

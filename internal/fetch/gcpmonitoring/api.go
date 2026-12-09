@@ -44,11 +44,11 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("Cloud Monitoring answered %d: %s", e.status, e.said)
 }
 
-// get makes a GET to path (after /v3/) with query, and reads its answer
-// into into. A token Google refused with 401 is dropped and asked again
-// once.
+// get makes a GET to path (after the endpoint, its version first, as
+// v3/projects/x/timeSeries) with query, and reads its answer into into. A
+// token Google refused with 401 is dropped and asked again once.
 func (k *caller) get(ctx context.Context, path string, query url.Values, into any) error {
-	u, err := url.Parse(k.endpoint + "/v3/" + path)
+	u, err := url.Parse(k.endpoint + "/" + path)
 	if err != nil {
 		return err
 	}
@@ -77,13 +77,28 @@ func (k *caller) get(ctx context.Context, path string, query url.Values, into an
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
-			return &apiError{status: resp.StatusCode, said: fetch.GoogleSaid(resp.Body)}
+			return &apiError{status: resp.StatusCode, said: said(resp.Body)}
 		}
 		if err := json.Unmarshal(resp.Body, into); err != nil {
 			return fmt.Errorf("the answer to %s is not Cloud Monitoring's JSON: %w", path, err)
 		}
 		return nil
 	}
+}
+
+// said is what Google said in an answer that was not 200: its error's
+// status and message, or, of a PromQL query, the Prometheus API's
+// errorType and error, cut and with control characters replaced.
+func said(body []byte) string {
+	var prom struct {
+		Status    string `json:"status"`
+		ErrorType string `json:"errorType"`
+		Error     string `json:"error"`
+	}
+	if json.Unmarshal(body, &prom) == nil && prom.Status == "error" && prom.Error != "" {
+		return fetch.BrokerSaid(strings.TrimSpace(prom.ErrorType + " " + prom.Error))
+	}
+	return fetch.GoogleSaid(body)
 }
 
 // descriptor is what a scrape keeps of a metric type's descriptor.
@@ -195,6 +210,10 @@ func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, e
 	defer listings.mu.Unlock()
 	if err != nil {
 		if kept == nil {
+			// Nothing is kept for the key, so its lock goes too: the keys
+			// of prefixes a probe's parameters fill, which may never list,
+			// do not pile up.
+			delete(listings.locks, key)
 			return nil, err
 		}
 		// The listing before stays in force, and is tried again after
@@ -235,7 +254,7 @@ func (k *caller) listTypes(ctx context.Context, name, prefix string, activeOnly 
 			MetricDescriptors []descriptor `json:"metricDescriptors"`
 			NextPageToken     string       `json:"nextPageToken"`
 		}
-		if err := k.get(ctx, name+"/metricDescriptors", query, &page); err != nil {
+		if err := k.get(ctx, "v3/"+name+"/metricDescriptors", query, &page); err != nil {
 			return nil, fmt.Errorf("listing the types under %s: %w", prefix, err)
 		}
 		types = append(types, page.MetricDescriptors...)
@@ -348,7 +367,7 @@ func (k *caller) read(ctx context.Context, r readRequest, keep func(*timeSeries)
 				Message string `json:"message"`
 			} `json:"executionErrors"`
 		}
-		if err := k.get(ctx, r.name+"/timeSeries", query, &page); err != nil {
+		if err := k.get(ctx, "v3/"+r.name+"/timeSeries", query, &page); err != nil {
 			return returned, err
 		}
 		returned += len(page.TimeSeries)

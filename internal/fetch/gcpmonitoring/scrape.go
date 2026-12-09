@@ -122,6 +122,9 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, fmt.Errorf("%s %w", target, err)
 	}
+	if len(r.PromQL) > 0 {
+		return fetchPromQL(ctx, target, name, c, overrides, r)
+	}
 	rendered, user, lookback, err := render(r, overrides.Params)
 	if err != nil {
 		return nil, err
@@ -172,7 +175,10 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	sc.k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
 	recordTarget(sc.key(c.Name), doc, sc.k.charged)
-	return answer(doc, c.Request.Format, r)
+	if c.Request.Format == formatStackdriver {
+		return textAnswer(exposition(doc.Series, r.Timestamps), target, c, start), nil
+	}
+	return fetch.AnswerJSON(doc, target, c, start)
 }
 
 // scrapeRun is one scrape's settings and what it has found so far.
@@ -258,71 +264,46 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 // stops the reads still to come, whose calls would fail as it did.
 func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*series, error) {
 	r := sc.r
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	var mu sync.Mutex
 	kept := map[string]*series{}
 	var duplicates, dropped atomic.Int64
-	var stopped error // the first fatal failure, which cancel follows
 	reads := make([]typeRead, len(plan))
-	failures := make([]error, len(plan))
-	slots := make(chan struct{}, r.Concurrency)
-	var wg sync.WaitGroup
 	now := scrapeNow.Get()()
-	for i, p := range plan {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		wg.Add(1)
-		go func() {
-			defer func() { <-slots; wg.Done() }()
-			began := time.Now()
-			req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
-			req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
-			n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
-				s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
-				if !ok {
-					dropped.Add(1)
+	failures, at, err := eachAtOnce(ctx, len(plan), r.Concurrency, func(ctx context.Context, i int) error {
+		p := plan[i]
+		began := time.Now()
+		req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
+		req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
+		n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
+			s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
+			if !ok {
+				dropped.Add(1)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if other := kept[s.key]; other != nil {
+				duplicates.Add(1)
+				if !s.EndTime.After(other.EndTime) {
 					return
 				}
-				mu.Lock()
-				defer mu.Unlock()
-				if other := kept[s.key]; other != nil {
-					duplicates.Add(1)
-					if !s.EndTime.After(other.EndTime) {
-						return
-					}
-				}
-				kept[s.key] = s
-			})
-			reads[i] = typeRead{
-				Type: p.d.Type, Kind: p.d.MetricKind, ValueType: p.d.ValueType, Unit: p.d.Unit,
-				SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
-				Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
 			}
-			if err != nil {
-				reads[i].Error = err.Error()
-				failures[i] = err
-				if fatal(err) {
-					mu.Lock()
-					if stopped == nil {
-						stopped = fmt.Errorf("%s: reading %s: %w", sc.name, p.d.Type, err)
-					}
-					mu.Unlock()
-					cancel()
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	if stopped != nil {
-		return nil, stopped
-	}
-	if err := ctx.Err(); err != nil { // the scrape's end came before a read
+			kept[s.key] = s
+		})
+		reads[i] = typeRead{
+			Type: p.d.Type, Kind: p.d.MetricKind, ValueType: p.d.ValueType, Unit: p.d.Unit,
+			SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
+			Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
+		}
+		if err != nil {
+			reads[i].Error = err.Error()
+		}
+		return err
+	})
+	switch {
+	case at >= 0:
+		return nil, fmt.Errorf("%s: reading %s: %w", sc.name, plan[at].d.Type, failures[at])
+	case err != nil: // the scrape's end came before a read
 		return nil, fmt.Errorf("%s: %w", sc.name, err)
 	}
 	for i, err := range failures {
@@ -339,22 +320,55 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	return kept, nil
 }
 
-// answer is the scrape's answer: the document as JSON, or its series in
-// stackdriver_exporter's names.
-func answer(doc *document, format string, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
-	resp := &fetch.HTTPResponse{StatusCode: http.StatusOK}
-	if format == formatStackdriver {
-		resp.Body = exposition(doc.Series, r.Timestamps)
-		resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
-		return resp, nil
+// eachAtOnce runs do for each of n items, concurrency at once, and returns
+// each one's failure. The first failure that fails the whole scrape
+// (fatal) cancels the items still running and keeps the rest from
+// starting; at is its index, -1 for none. err is ctx's when it ended
+// otherwise before every item ran.
+func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Context, i int) error) (failures []error, at int, err error) {
+	run, cancel := context.WithCancel(ctx)
+	defer cancel()
+	failures, at = make([]error, n), -1
+	var mu sync.Mutex
+	slots := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	for i := range n {
+		select {
+		case slots <- struct{}{}:
+		case <-run.Done():
+		}
+		if run.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			err := do(run, i)
+			failures[i] = err
+			if err != nil && fatal(err) {
+				mu.Lock()
+				if at < 0 {
+					at = i
+				}
+				mu.Unlock()
+				cancel()
+			}
+		}()
 	}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
+	wg.Wait()
+	if at >= 0 {
+		return failures, at, nil
 	}
-	resp.Body = body
-	resp.Headers = http.Header{"Content-Type": {"application/json"}}
-	return resp, nil
+	return failures, -1, ctx.Err()
+}
+
+// textAnswer is a scrape's answer as Prometheus text. Like the document,
+// fetch.AnswerJSON's, it has no status of its own: it is made of many
+// calls' answers.
+func textAnswer(text []byte, target string, c *model.Collector, start time.Time) *fetch.HTTPResponse {
+	resp := fetch.JSONBody(text, target, c, start)
+	resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
+	return resp
 }
 
 // fatal says a failure is of the whole scrape, not of one type: the
@@ -367,26 +381,45 @@ func isDeadline(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || strings.Contains(err.Error(), context.DeadlineExceeded.Error())
 }
 
+// filler fills the placeholders of templated keys from a probe's
+// parameters, keeping the first failure, after which it fills no more.
+type filler struct {
+	params map[string]string
+	err    error
+}
+
+// fill is text, where names it, with its placeholders filled.
+func (f *filler) fill(where, text string) string {
+	if f.err != nil || !fetch.HasPathParams(text) {
+		return text
+	}
+	out, err := fetch.TemplateField{Where: where, Text: text, Kind: templateKind}.Render(f.params)
+	f.err = err
+	return out
+}
+
+// user is user_project with its placeholders filled, held to what a
+// written one is.
+func (f *filler) user(r GCPMonitoringConfig) (string, error) {
+	user := f.fill("request.user_project", r.UserProject)
+	if f.err == nil && user != "" && !projectPattern.MatchString(strings.TrimPrefix(user, "projects/")) {
+		return "", fmt.Errorf("request.user_project is %q once its placeholders are filled, which is no project", user)
+	}
+	return user, f.err
+}
+
 // render fills the placeholders of the request's templated keys.
 func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, user string, lookback time.Duration, err error) {
-	fill := func(where, text string) string {
-		if err != nil || !fetch.HasPathParams(text) {
-			return text
-		}
-		var out string
-		out, err = fetch.TemplateField{Where: where, Text: text, Kind: templateKind}.Render(params)
-		return out
-	}
+	f := &filler{params: params}
 	metrics = make([]Metric, len(r.Metrics))
 	for i, m := range r.Metrics {
-		m.Prefix = fill(fmt.Sprintf("request.metrics[%d].prefix", i), m.Prefix)
-		m.Type = fill(fmt.Sprintf("request.metrics[%d].type", i), m.Type)
-		m.Filter = fill(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
+		m.Prefix = f.fill(fmt.Sprintf("request.metrics[%d].prefix", i), m.Prefix)
+		m.Type = f.fill(fmt.Sprintf("request.metrics[%d].type", i), m.Type)
+		m.Filter = f.fill(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
 		metrics[i] = m
 	}
-	user = fill("request.user_project", r.UserProject)
-	text := fill("request.lookback", r.Lookback)
-	if err != nil {
+	text := f.fill("request.lookback", r.Lookback)
+	if user, err = f.user(r); err != nil {
 		return nil, "", 0, err
 	}
 	if lookback, err = parseLookback(text); err != nil {
@@ -401,9 +434,6 @@ func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, 
 		if err := checkMetric(fmt.Sprintf("request.metrics[%d], its placeholders filled,", i), m, lookback); err != nil {
 			return nil, "", 0, err
 		}
-	}
-	if user != "" && !projectPattern.MatchString(strings.TrimPrefix(user, "projects/")) {
-		return nil, "", 0, fmt.Errorf("request.user_project is %q once its placeholders are filled, which is no project", user)
 	}
 	return metrics, user, lookback, nil
 }

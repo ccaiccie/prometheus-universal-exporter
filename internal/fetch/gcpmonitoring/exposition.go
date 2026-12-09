@@ -6,7 +6,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -33,9 +32,14 @@ import (
 // decoders pass over and the debug page's Response shows: the map from
 // stackdriver_exporter's names back to Google's.
 
-// normalize is a name as stackdriver_exporter normalizes it.
+// normalize is a name as stackdriver_exporter normalizes it, but for a
+// letter or a digit outside ASCII, which it keeps, making a name
+// Prometheus text cannot hold, as a user label's key in another script
+// would: here it parts words as any other character does.
 func normalize(name string) string {
-	words := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	words := strings.FieldsFunc(name, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	})
 	for i, w := range words {
 		words[i] = strings.ToLower(w)
 	}

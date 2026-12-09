@@ -79,7 +79,7 @@ func TestPlaceholdersChooseWhatIsRead(t *testing.T) {
 	if f := calls[len(calls)-1].Query.Get("filter"); !strings.Contains(f, `(resource.labels.zone = starts_with("europe-"))`) {
 		t.Errorf("filter %q", f)
 	}
-	if _, err := scrape(t, c, "prod-a", map[string]string{"param_prefix": "compute.googleapis.com/", "param_zone": `x") OR metric.type = starts_with("`}); err == nil || !strings.Contains(err.Error(), "could change the filter") {
+	if _, err := scrape(t, c, "prod-a", map[string]string{"param_prefix": "compute.googleapis.com/", "param_zone": `x") OR metric.type = starts_with("`}); err == nil || !strings.Contains(err.Error(), "could change it") {
 		t.Errorf("err=%v, want the value refused", err)
 	}
 }

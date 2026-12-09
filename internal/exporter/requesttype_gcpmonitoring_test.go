@@ -85,6 +85,55 @@ collectors:
 	checkPythonProbe(t, server, "/probe?collector=python&target=prod-a", `gcp_series 1`)
 }
 
+// A promql collector's probe gives its queries' series: as Prometheus
+// text through a prometheus transform, and as a document through jq rules,
+// the query chosen by a probe parameter.
+func TestAGCPMonitoringPromQLProbe(t *testing.T) {
+	api := gcpmonitoringtest.Start(t)
+	stamp := float64(time.Now().Unix())
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.PromQL["scope-eu"] = map[string]gcpmonitoringtest.PromAnswer{
+			`up{job="web"}`: gcpmonitoringtest.Vector(stamp, gcpmonitoringtest.Sample{Labels: map[string]string{"__name__": "up", "job": "web", "project_id": "prod-a"}, Value: "1"}),
+			"sum(compute_googleapis_com:instance_cpu_utilization)": gcpmonitoringtest.Vector(stamp, gcpmonitoringtest.Sample{Labels: map[string]string{}, Value: "0.5"}),
+		}
+	})
+	server := labelServer(t, `collectors:
+  - name: promql
+    request:
+      type: gcpmonitoring
+      api_url: `+api.URL+`
+      format: prometheus
+      promql:
+        - query: up{job="{{param_job}}"}
+        - query: sum(compute_googleapis_com:instance_cpu_utilization)
+          name: gcp_cpu_utilization_sum
+    transform:
+      type: prometheus
+  - name: promql_document
+    request:
+      type: gcpmonitoring
+      api_url: `+api.URL+`
+      promql:
+        - query: sum(compute_googleapis_com:instance_cpu_utilization)
+    transform:
+      type: jq
+    metrics:
+      - name: gcp_queries
+        expression: .queries | length
+`)
+	recorder := probeOnce(t, server, "/probe?collector=promql&target=projects/scope-eu&param_job=web", nil)
+	want := "gcp_cpu_utilization_sum 0.5\n" + `up{job="web",project_id="prod-a"} 1`
+	if got := strings.Join(seriesLines(recorder.Body.String()), "\n"); recorder.Code != http.StatusOK || got != want {
+		t.Errorf("promql: %d\n%s\nwant\n%s", recorder.Code, recorder.Body, want)
+	}
+	if recorder := probeOnce(t, server, "/probe?collector=promql_document&target=scope-eu", nil); recorder.Code != http.StatusBadGateway || !strings.Contains(recorder.Body.String(), "without a name") {
+		t.Errorf("a query whose series have no name: %d\n%s", recorder.Code, recorder.Body)
+	}
+	if recorder := probeOnce(t, server, "/probe?collector=promql&target=folders/123&param_job=web", nil); recorder.Code != http.StatusBadRequest {
+		t.Errorf("a folder: %d\n%s", recorder.Code, recorder.Body)
+	}
+}
+
 // The status page has a GCP Cloud Monitoring section with a gcpmonitoring
 // collector: its projects billed, its targets' last scrapes and its
 // listings, as HTML and as JSON.

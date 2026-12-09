@@ -16,7 +16,37 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- A `gcpmonitoring` collector's answer has no status of its own, as the
+  answers made of many calls have none: `$status` is `null` and Python's
+  `response.status_code` `None`, where they were `200`.
+- A `gcpmonitoring` collector's `api_url` with credentials in it, and a
+  `gcp_projects` source's `api_url` with a query or a fragment, are refused
+  at load, as `gcpmonitoring` refused a query or a fragment already.
+
+### New
+
+- A `gcpmonitoring` collector asks PromQL queries of a project with
+  `promql` in place of `metrics`, through Cloud Monitoring's Prometheus
+  API: each query one call that reads every project of the project's
+  metrics scope, its series under their own names or the entry's `name`,
+  answered as a JSON document or, with `format: prometheus`, as Prometheus
+  text ([PromQL queries](docs/GCPMONITORING.md#promql-queries)).
+- The chart's `allocator.livenessProbe` and `allocator.readinessProbe` set
+  the timings of the target allocator's probes, as `livenessProbe` and
+  `readinessProbe` set the exporter's, with the same defaults.
+
+### Fixed
+
+- A `gcpmonitoring` listing of a prefix that never succeeded, such as one
+  a probe parameter filled, no longer leaves its lock behind for good.
+- `gcpmonitoring` with `format: stackdriver_exporter`: a name or a label
+  made of a letter outside ASCII, as a user label's key in another script,
+  failed the whole scrape as text Prometheus cannot read; such a letter
+  now parts words as any other character does.
+- Of two Kubernetes or Google Cloud project labels whose names sanitize to
+  one meta label, as `app.tier` and `app_tier`, the target allocator's
+  `kubernetes` and `gcp_projects` sources took either at random at each
+  refresh; they now take the later in the names' order every time.
 
 ## chart 2.4.0
 

@@ -358,6 +358,7 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"memory ratio above 1":                         {[]string{"--set", "goMemLimit.ratio=1.5"}, "ratio"},
 		"memory ratio of 0":                            {[]string{"--set", "goMemLimit.ratio=0"}, "ratio"},
 		"a probe's own check":                          {[]string{"--set", "livenessProbe.httpGet.path=/x"}, "livenessProbe"},
+		"an allocator probe's own check":               {[]string{"--set", "allocator.enabled=true", "--set", "allocator.readinessProbe.exec.command[0]=true"}, "allocator.readinessProbe"},
 		"both disruption budgets":                      {[]string{"--set", "podDisruptionBudget.enabled=true", "--set", "podDisruptionBudget.minAvailable=1", "--set", "podDisruptionBudget.maxUnavailable=1"}, "sets both minAvailable and maxUnavailable"},
 		"fewer maximum than minimum":                   {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.minReplicas=5"}, "is below autoscaling.minReplicas"},
 		"autoscaling on nothing":                       {[]string{"--set", "autoscaling.enabled=true", "--set", "autoscaling.targetCPUUtilizationPercentage=null"}, "needs something to scale on"},

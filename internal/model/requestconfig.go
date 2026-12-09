@@ -41,7 +41,8 @@ type RequestConfig struct {
 	AllowedSchemes       []string          `yaml:"allowed_schemes"`
 	// Format is what the answer of a type that makes its own is: jmx's
 	// document or jmx_exporter, gcpmonitoring's document or
-	// stackdriver_exporter. Each type holds it to its own values.
+	// stackdriver_exporter, or with promql document or prometheus. Each
+	// type holds it to its own values.
 	Format string `yaml:"format"`
 	// IPFamily is the address family the requests connect over: ip4 or
 	// ip6 alone, prefer_ip4 or prefer_ip6 first, and "" for Go's own

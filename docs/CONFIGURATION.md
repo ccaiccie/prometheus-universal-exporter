@@ -744,7 +744,10 @@ every metric type under a `prefix`, or one `type`, with a `filter` and an
 which project is billed, `active_only`, `lookback`, `ingest_delay`,
 `descriptor_ttl`, `metadata_labels`, `concurrency` and `page_size` how,
 `credentials_file` and `api_url` how the API is reached, and `format` is
-`document` or `stackdriver_exporter`, with `timestamps` for the second. The
+`document` or `stackdriver_exporter`, with `timestamps` for the second.
+`promql` in its place asks PromQL queries of a project, each a `query` and
+a `name`, answered as `document` or `prometheus`
+([PromQL queries](GCPMONITORING.md#promql-queries)). The
 connection's keys are `http`'s: `tls`, `retry`, on unless written,
 `max_response_bytes`, `enable_http2`, `new_connection`, `ip_family`,
 `rate_limit` and the proxy keys. Its table is in

@@ -42,6 +42,10 @@ import (
 // series (document), or Prometheus text in stackdriver_exporter's names
 // (format stackdriver_exporter, exposition.go). A DELTA point is summed
 // into a counter across scrapes, and a DISTRIBUTION is a histogram.
+//
+// A collector with promql in place of metrics asks PromQL instant queries
+// of the target project instead, through Cloud Monitoring's Prometheus API,
+// which read every project of its metrics scope (promql.go).
 
 // GCPMonitoringConfig is a gcpmonitoring collector's own request keys.
 // What the answer is, request.format, is a key of the common part, which
@@ -52,6 +56,8 @@ type GCPMonitoringConfig struct {
 	APIURL          string   `yaml:"api_url"`
 	CredentialsFile string   `yaml:"credentials_file"`
 	Metrics         []Metric `yaml:"metrics"`
+	// PromQL are the PromQL queries a collector asks in place of Metrics.
+	PromQL []PromQL `yaml:"promql"`
 	// Scope is own, the target project's series alone, or scope, every
 	// project its metrics scope monitors.
 	Scope string `yaml:"scope"`
@@ -81,6 +87,13 @@ type Metric struct {
 	Aggregation *Aggregation `yaml:"aggregation"`
 }
 
+// PromQL is an entry of request.promql: an instant query, and the name of
+// its series, which a series keeps its own (__name__) when it is left out.
+type PromQL struct {
+	Query string `yaml:"query"`
+	Name  string `yaml:"name"`
+}
+
 // Aggregation is a read's aggregation, as the API names its parts.
 type Aggregation struct {
 	AlignmentPeriod model.Duration `yaml:"alignment_period"`
@@ -101,6 +114,7 @@ const (
 	scopeScope           = "scope"
 	formatDocument       = "document"
 	formatStackdriver    = "stackdriver_exporter"
+	formatPrometheus     = "prometheus"
 	ingestDelayAuto      = "auto"
 	defaultLookback      = "5m"
 	defaultDescriptorTTL = time.Hour
@@ -109,6 +123,7 @@ const (
 	defaultPageSize      = 10_000
 	maxPageSize          = 100_000
 	maxMetrics           = 100
+	maxQueries           = 100
 	maxMetadataLabels    = 20
 	// templateKind is the kind of the type's templated keys
 	// (fetch.TemplateField), whose values are held to gcpValue.
@@ -118,6 +133,9 @@ const (
 var (
 	scopes  = []string{scopeOwn, scopeScope}
 	formats = []string{formatDocument, formatStackdriver}
+	// promqlFormats are a promql collector's: its series under their own
+	// names, stackdriver_exporter's being for metric types.
+	promqlFormats = []string{formatDocument, formatPrometheus}
 	// aligners and reducers are the API's, as its reference lists them.
 	aligners = []string{"ALIGN_NONE", "ALIGN_DELTA", "ALIGN_RATE", "ALIGN_INTERPOLATE", "ALIGN_NEXT_OLDER", "ALIGN_MIN", "ALIGN_MAX", "ALIGN_MEAN", "ALIGN_COUNT", "ALIGN_SUM", "ALIGN_STDDEV", "ALIGN_COUNT_TRUE", "ALIGN_COUNT_FALSE", "ALIGN_FRACTION_TRUE", "ALIGN_PERCENTILE_99", "ALIGN_PERCENTILE_95", "ALIGN_PERCENTILE_50", "ALIGN_PERCENTILE_05", "ALIGN_PERCENT_CHANGE"}
 	reducers = []string{"REDUCE_NONE", "REDUCE_MEAN", "REDUCE_MIN", "REDUCE_MAX", "REDUCE_SUM", "REDUCE_STDDEV", "REDUCE_COUNT", "REDUCE_COUNT_TRUE", "REDUCE_COUNT_FALSE", "REDUCE_FRACTION_TRUE", "REDUCE_PERCENTILE_99", "REDUCE_PERCENTILE_95", "REDUCE_PERCENTILE_50", "REDUCE_PERCENTILE_05"}
@@ -148,9 +166,11 @@ func init() {
 			"enable_http2", "new_connection", "ip_family", "rate_limit",
 			"proxy_url", "proxy_basic_auth_file",
 		},
-		Config:       GCPMonitoringConfig{},
-		KeyRules:     gcpKeyRules,
-		SchemaRule:   func() map[string]any { return map[string]any{"required": []string{"metrics"}} },
+		Config:   GCPMonitoringConfig{},
+		KeyRules: gcpKeyRules,
+		SchemaRule: func() map[string]any {
+			return map[string]any{"oneOf": []any{map[string]any{"required": []string{"metrics"}}, map[string]any{"required": []string{"promql"}}}}
+		},
 		Overrides:    []string{"timeout", "insecure_skip_verify", "retry_attempts", "retry_backoff", "ip_family", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout", "insecure_skip_verify", "retry", "rate_limit", "tls", "ip_family"},
 		Requester:    gcpRequester{},
@@ -161,7 +181,7 @@ func init() {
 		Counts: collectorCount,
 		Status: statusSection,
 		JSONDocument: func(c *model.Collector) string {
-			if c.Request.Format == formatStackdriver {
+			if c.Request.Format != formatDocument && c.Request.Format != "" {
 				return ""
 			}
 			return "the JSON document a gcpmonitoring collector makes of the time series it reads"
@@ -174,14 +194,14 @@ func init() {
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Project, folder or organization", "projects/my-project, folders/123 or organizations/456"
 		},
-		AnswerHint: "Paste what the exporter makes of Cloud Monitoring's answers, as the Response of a run shows it: the JSON document, or, with format stackdriver_exporter, the Prometheus text",
+		AnswerHint: "Paste what the exporter makes of Cloud Monitoring's answers, as the Response of a run shows it: the JSON document, or, with format stackdriver_exporter or prometheus, the Prometheus text",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
-			return fetch.UnusedParamsIn(c, unused, "its request.metrics' prefix, type and filter, its user_project and lookback, or its label values")
+			return fetch.UnusedParamsIn(c, unused, "its request.metrics' prefix, type and filter, its request.promql's queries, its user_project and lookback, or its label values")
 		},
 	})
 	fetch.TemplateEscapers[templateKind] = func(where, name, value string) (string, error) {
 		if !gcpValue.MatchString(value) {
-			return "", fmt.Errorf("%s: the value of %s, %q, may hold only letters, digits and _ - . / : @ %% + ~, since it lands in a Cloud Monitoring filter, where anything else could change the filter", where, name, value)
+			return "", fmt.Errorf("%s: the value of %s, %q, may hold only letters, digits and _ - . / : @ %% + ~, since it lands in a Cloud Monitoring filter or a PromQL query, where anything else could change it", where, name, value)
 		}
 		return value, nil
 	}
@@ -203,13 +223,12 @@ func (gcpRequester) Validate(c *model.Collector) error {
 		r.APIURL = defaultEndpoint
 	}
 	r.APIURL = strings.TrimRight(r.APIURL, "/")
-	if u, err := url.Parse(r.APIURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("%s.api_url %q is no http or https URL of the API", at, r.APIURL)
+	if u, err := url.Parse(r.APIURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("%s.api_url %q is no http or https URL of the API, without credentials, query or fragment", at, r.APIURL)
 	}
 	if fetch.IsSecretReference(r.CredentialsFile) {
 		return fmt.Errorf("%s.credentials_file is a reference to a secret store; name the service account's key file", at)
 	}
-	defaults(&r)
 	// A call answered 429 or 503 is sent again, after what Google's
 	// Retry-After asks, unless the collector writes a retry block of its
 	// own; retry: {} sends none again.
@@ -219,6 +238,10 @@ func (gcpRequester) Validate(c *model.Collector) error {
 	if c.Request.Format == "" {
 		c.Request.Format = formatDocument
 	}
+	if len(r.PromQL) > 0 {
+		return validatePromQL(c, at, r)
+	}
+	defaults(&r)
 	if err := checkKeys(at, c, &r); err != nil {
 		return err
 	}
@@ -227,8 +250,8 @@ func (gcpRequester) Validate(c *model.Collector) error {
 			return fmt.Errorf("%s.ingest_delay is %q; want auto, each type's own delay, or a duration such as 4m", at, r.IngestDelay)
 		}
 	}
-	if u := r.UserProject; u != "" && !fetch.HasPathParams(u) && !projectPattern.MatchString(strings.TrimPrefix(u, "projects/")) {
-		return fmt.Errorf("%s.user_project %q is no project; write its ID, as my-project or projects/my-project", at, u)
+	if err := checkUserProject(at, r.UserProject); err != nil {
+		return err
 	}
 	for i, label := range r.MetadataLabels {
 		if !metadataLabelPattern.MatchString(label) {
@@ -261,15 +284,26 @@ func (gcpRequester) Validate(c *model.Collector) error {
 	return fetch.HTTP.ValidateRequest(c)
 }
 
+// checkUserProject checks user_project as written: a project, or text a
+// placeholder fills, held to one when it is filled.
+func checkUserProject(at, u string) error {
+	if u != "" && !fetch.HasPathParams(u) && !projectPattern.MatchString(strings.TrimPrefix(u, "projects/")) {
+		return fmt.Errorf("%s.user_project %q is no project; write its ID, as my-project or projects/my-project", at, u)
+	}
+	return nil
+}
+
 // checkKeys checks the request's keys of one value each, at at.
 func checkKeys(at string, c *model.Collector, r *GCPMonitoringConfig) error {
 	switch {
 	case len(r.Metrics) == 0:
-		return fmt.Errorf("%s.metrics is required: list what to read, as - prefix: compute.googleapis.com/instance/cpu/", at)
+		return fmt.Errorf("%s.metrics is required: list what to read, as - prefix: compute.googleapis.com/instance/cpu/, or ask PromQL queries in promql", at)
 	case len(r.Metrics) > maxMetrics:
 		return fmt.Errorf("%s.metrics has %d entries, more than %d", at, len(r.Metrics), maxMetrics)
 	case !slices.Contains(scopes, r.Scope):
 		return fmt.Errorf("%s.scope is %q; want own or scope", at, r.Scope)
+	case c.Request.Format == formatPrometheus:
+		return fmt.Errorf("%s.format prometheus is for promql, whose series keep their own names; metrics are answered in stackdriver_exporter's", at)
 	case !slices.Contains(formats, c.Request.Format):
 		return fmt.Errorf("%s.format is %q; want document or stackdriver_exporter", at, c.Request.Format)
 	case c.Request.Format == formatStackdriver && c.Decoder.Type != "" && c.Decoder.Type != "auto" && c.Decoder.Type != "prometheus":
@@ -385,6 +419,9 @@ func (gcpRequester) CheckTarget(c *model.Collector, target string, _ bool) error
 	}
 	r := gcpRequest(c)
 	if !strings.HasPrefix(target, "projects/") && strings.Contains(target, "/") {
+		if len(r.PromQL) > 0 {
+			return fmt.Errorf("names %s, but a PromQL query runs on a project, and reads every project its metrics scope monitors; name the scoping project", target)
+		}
 		if r.Scope == scopeOwn {
 			return fmt.Errorf("names %s, but scope own reads one project's series; read a folder or an organization with scope scope", target)
 		}
@@ -446,6 +483,9 @@ func gcpTemplates(c *model.Collector, _ fetch.RequestOverrides) []fetch.Template
 		add(fmt.Sprintf("request.metrics[%d].type", i), m.Type)
 		add(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
 	}
+	for i, q := range r.PromQL {
+		add(fmt.Sprintf("request.promql[%d].query", i), q.Query)
+	}
 	add("request.user_project", r.UserProject)
 	add("request.lookback", r.Lookback)
 	return out
@@ -469,7 +509,10 @@ func gcpKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"api_url":                        {"description": "gcpmonitoring: the URL of Cloud Monitoring's API, https://monitoring.googleapis.com unless set, such as a private endpoint."},
 		"credentials_file":               {"description": "gcpmonitoring: a service account's key file, used in place of the metadata server's token (Workload Identity, the VM's account); the GOOGLE_APPLICATION_CREDENTIALS environment variable names one when left out. The account needs roles/monitoring.viewer."},
-		"metrics":                        {"minItems": 1, "maxItems": maxMetrics, "description": "gcpmonitoring, required: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector."},
+		"metrics":                        {"minItems": 1, "maxItems": maxMetrics, "description": "gcpmonitoring, required unless promql is written: what is read, each entry every type under a prefix or one type, with a filter and an aggregation. See docs/GCPMONITORING.md#a-collector."},
+		"promql":                         {"minItems": 1, "maxItems": maxQueries, "description": "gcpmonitoring, in place of metrics: PromQL instant queries asked of the target project, which read every project its metrics scope monitors, each answering an instant vector or a scalar. See docs/GCPMONITORING.md#promql-queries."},
+		"promql[].query":                 {"minLength": 1, "description": "A PromQL query, as Cloud Monitoring names metrics in PromQL, such as sum by (zone) (compute_googleapis_com:instance_cpu_utilization). May hold {{param_<name>}} placeholders, whose values may hold only letters, digits and _ - . / : @ % + ~."},
+		"promql[].name":                  {"pattern": promNameSchema, "description": "The name of the query's series, in place of each series' own; required for a query whose series have none, as an aggregation's, or that answers a scalar."},
 		"metrics[].prefix":               {"minLength": 1, "description": "Every metric type that starts with it, as metricDescriptors.list lists them, such as compute.googleapis.com/instance/cpu/. May hold {{param_<name>}} placeholders."},
 		"metrics[].type":                 {"minLength": 1, "description": "One metric type, such as loadbalancing.googleapis.com/https/request_count. May hold {{param_<name>}} placeholders."},
 		"metrics[].filter":               {"description": "A Cloud Monitoring filter ANDed with the entry's type, such as resource.labels.zone = starts_with(\"europe-\"). May hold {{param_<name>}} placeholders, whose values may not change the filter."},
