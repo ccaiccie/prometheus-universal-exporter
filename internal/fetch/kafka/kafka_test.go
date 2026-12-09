@@ -344,6 +344,12 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 	if len(doc.Groups) != 2 || doc.Groups[0].Group != "billing" || doc.Groups[0].Topics[0].Lag == nil {
 		t.Errorf("groups %s", kafkaJSON(t, doc.Groups))
 	}
+	// The stopped broker as the target fails the scrape. Asked now, before
+	// the clusters below are started: one of their brokers may listen on
+	// the port it freed, and answer in its place.
+	if _, err := kafkaDoc(t, kafkaCollector(t, nil), k.Brokers[2].Addr); err == nil || !strings.Contains(err.Error(), "connecting to "+k.Brokers[2].Addr) {
+		t.Errorf("an unreachable target: %v", err)
+	}
 
 	// A partition whose metadata has an error keeps it, though its offsets
 	// are missing for another reason too.
@@ -379,9 +385,6 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 	denied := kafkaCollector(t, func(c *model.Collector, _ *KafkaConfig) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
 	if _, err := kafkaDoc(t, denied, k.Brokers[0].Addr); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("a refused target: %v", err)
-	}
-	if _, err := kafkaDoc(t, kafkaCollector(t, nil), k.Brokers[2].Addr); err == nil || !strings.Contains(err.Error(), "connecting to "+k.Brokers[2].Addr) {
-		t.Errorf("an unreachable target: %v", err)
 	}
 }
 
