@@ -156,3 +156,23 @@ func TestAWeightIsSuggestedFromTheSeries(t *testing.T) {
 		}
 	}
 }
+
+// The targets table keeps at most maxTargetRows rows, those scraped
+// longest ago dropped first, as rows whose prefixes a probe parameter
+// fills would otherwise pile up for a day.
+func TestTheTargetsTableIsBounded(t *testing.T) {
+	freshState(t)
+	t.Cleanup(maxTargetRows.Set(2))
+	statusNow.Set(func() time.Time { return now })
+	t.Cleanup(func() { statusNow.Set(time.Now) })
+	for i, reads := range []string{"a/", "b/", "c/"} {
+		at := now.Add(time.Duration(i) * time.Minute)
+		statusNow.Set(func() time.Time { return at })
+		recordTarget(targetKey{"gcp", "projects/prod-a", reads}, &document{}, "projects/prod-a")
+	}
+	status.mu.Lock()
+	defer status.mu.Unlock()
+	if len(status.targets) != 2 || status.targets[targetKey{"gcp", "projects/prod-a", "a/"}] != nil {
+		t.Errorf("rows %v, want b/ and c/", status.targets)
+	}
+}

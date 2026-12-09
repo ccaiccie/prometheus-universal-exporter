@@ -1,7 +1,6 @@
 package gcpmonitoring
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -138,7 +137,7 @@ type promValue float64
 func (v promValue) MarshalJSON() ([]byte, error) {
 	f := float64(v)
 	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return json.Marshal(formatValue(f))
+		return json.Marshal(fetch.PromValue(f))
 	}
 	return json.Marshal(f)
 }
@@ -446,14 +445,14 @@ func promExposition(all []promSeries) []byte {
 		}
 		byName[s.Name] = append(byName[s.Name], s)
 	}
-	var b bytes.Buffer
+	var b fetch.PromText
 	for _, name := range names {
 		for _, s := range byName[name] {
-			labels := make([]labelPair, 0, len(s.Labels))
+			labels := make([]fetch.Label, 0, len(s.Labels))
 			for _, k := range model.SortedKeys(s.Labels) {
-				labels = append(labels, labelPair{k, s.Labels[k]})
+				labels = append(labels, fetch.Label{Name: k, Value: s.Labels[k]})
 			}
-			writeSample(&b, name, labels, "", "", float64(s.Value), "")
+			b.Sample(name, labels, float64(s.Value), 0)
 		}
 	}
 	return b.Bytes()

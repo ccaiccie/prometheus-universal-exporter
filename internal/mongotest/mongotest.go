@@ -2,7 +2,7 @@
 // type's tests: it answers OP_MSG commands on a TCP port of 127.0.0.1 —
 // hello or isMaster, buildInfo, saslStart and saslContinue with SCRAM-SHA-1
 // and SCRAM-SHA-256, serverStatus, replSetGetStatus, listDatabases, dbStats,
-// listCollections, aggregate with $collStats, and getMore — from what a test
+// listCollections, aggregate with $collStats, getMore and killCursors — from what a test
 // sets, as a server with or without users, roles and a replica set does.
 package mongotest
 
@@ -274,6 +274,16 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 			sess.cursors[id] = rest
 		}
 		return ok(map[string]any{"cursor": map[string]any{"id": id, "ns": db, "nextBatch": batch}})
+	case "killCursors":
+		ids, _ := args["cursors"].([]any)
+		var killed []any
+		for _, id := range ids {
+			if n, _ := id.(int64); sess.cursors[n] != nil {
+				delete(sess.cursors, n)
+				killed = append(killed, n)
+			}
+		}
+		return ok(map[string]any{"cursorsKilled": killed})
 	}
 	return failure(59, "CommandNotFound", "no such command: '"+name+"'")
 }

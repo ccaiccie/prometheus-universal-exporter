@@ -56,7 +56,9 @@ type targetKey struct{ collector, target, reads string }
 var statusNow = hook.New(time.Now)
 
 // recordTarget keeps how a target's last scrape went, and drops the
-// targets not scraped for targetStatusTTL.
+// targets not scraped for targetStatusTTL, and, past maxTargetRows, those
+// scraped longest ago: a row's key holds what a probe's parameters filled,
+// which may differ at every probe.
 func recordTarget(key targetKey, doc *document, charged string) {
 	t := &targetStatus{at: statusNow.Get()(), charged: charged, typesListed: len(doc.Types), calls: doc.Calls, series: doc.SeriesReturned, duplicates: doc.Duplicates, dropped: doc.Dropped, errors: slices.Clone(doc.Errors)}
 	for _, r := range doc.Types {
@@ -75,7 +77,21 @@ func recordTarget(key targetKey, doc *document, charged string) {
 		}
 	}
 	status.targets[key] = t
+	for len(status.targets) > maxTargetRows.Get() {
+		var oldest targetKey
+		var at time.Time
+		for key, other := range status.targets {
+			if at.IsZero() || other.at.Before(at) {
+				oldest, at = key, other.at
+			}
+		}
+		delete(status.targets, oldest)
+	}
 }
+
+// maxTargetRows bounds the targets table, as maxListings the listings; a
+// test sets it.
+var maxTargetRows = hook.New(10_000)
 
 // targetStatusTTL is how long a target's last scrape is shown: a target
 // that discovery no longer finds goes from the page after it.
@@ -185,7 +201,7 @@ func targetsTable(collectors map[string]bool, now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "targets",
 		Caption: "Each target's last scrape: the types it read of those listed, or the PromQL queries answered of those asked, its calls and the series they returned, the weight those series suggest for the target in the Target Allocator's static target file, one for each 100 series, the duplicates and the series left out, its slowest type or query, and the types, prefixes or queries it could not read.",
-		Columns: []string{"Collector", "Target", "Last scrape", "Types read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest type", "Errors"},
+		Columns: []string{"Collector", "Target", "Last scrape", "Types or queries read", "Calls", "Series", "Weight", "Duplicates, left out", "Slowest read", "Errors"},
 		Empty:   "No target scraped yet.",
 	}
 	status.mu.Lock()

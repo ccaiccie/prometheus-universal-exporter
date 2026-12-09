@@ -129,6 +129,11 @@ func TestAJMXScrapeReadsTheMBeans(t *testing.T) {
 	if demo.Domain != "com.example" || !reflect.DeepEqual(demo.Properties, []jmxProperty{{"type", "Demo"}, {"name", `"a,b"`}, {"zone", "eu"}}) {
 		t.Errorf("demo %+v", demo)
 	}
+	// The runtime's BootClassPath could not be read: no error, as the
+	// pattern named no attribute, but unread and counted.
+	if runtime := doc.MBeans[4]; runtime.Attributes["BootClassPath"] != nil || !reflect.DeepEqual(runtime.Unread, []string{"BootClassPath"}) || doc.UnreadAttributes != 1 || memory.Unread == nil || len(memory.Unread) != 0 {
+		t.Errorf("runtime %+v, memory's unread %v, unread attributes %d", runtime, memory.Unread, doc.UnreadAttributes)
+	}
 	// The first entry read the memory's two attributes, and the pattern
 	// after it read it no more.
 	if len(memory.Attributes) != 2 || memory.Attributes["Verbose"] != false {

@@ -659,11 +659,7 @@ func TestASharedTripIsSentUnderItsStartersTraceparent(t *testing.T) {
 	close(held)
 	waitOutcome(t, doneA, "the probe that started the trip")
 	waitOutcome(t, doneB, "the probe that joined")
-	exportTracesNow(server)
-	traces := tracesOf(receiver.spans(t))
-	if len(traces) != 2 {
-		t.Fatalf("%d traces were exported", len(traces))
-	}
+	traces := exportBothTraces(t, server, receiver)
 	m := regexp.MustCompile(`^00-([0-9a-f]{32})-([0-9a-f]{16})-00$`).FindStringSubmatch(sent.Load().(string))
 	if m == nil {
 		t.Fatalf("the trip's traceparent is %q", sent.Load())

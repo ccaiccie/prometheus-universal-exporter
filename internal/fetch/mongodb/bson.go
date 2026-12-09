@@ -69,16 +69,23 @@ func appendElem(b []byte, key string, value any) []byte {
 	case bsonDoc:
 		return append(name(0x03), v.encode()...)
 	case []bsonDoc:
-		array := make(bsonDoc, len(v))
-		for i, d := range v {
-			array[i] = bsonElem{strconv.Itoa(i), d}
-		}
-		return append(name(0x04), array.encode()...)
+		return append(name(0x04), arrayOf(v).encode()...)
+	case []int64:
+		return append(name(0x04), arrayOf(v).encode()...)
 	case bsonBinary:
 		b = binary.LittleEndian.AppendUint32(name(0x05), uint32(len(v))) //nolint:gosec // G115: a short payload
 		return append(append(b, 0), v...)
 	}
 	panic(fmt.Sprintf("bson: cannot write %T", value))
+}
+
+// arrayOf is a BSON array of values: a document keyed 0, 1, ….
+func arrayOf[T any](values []T) bsonDoc {
+	array := make(bsonDoc, len(values))
+	for i, v := range values {
+		array[i] = bsonElem{strconv.Itoa(i), v}
+	}
+	return array
 }
 
 // decodeBSON reads a whole document into a map.

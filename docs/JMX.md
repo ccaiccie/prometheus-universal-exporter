@@ -131,13 +131,15 @@ without any of `,=:*?`; a value quoted, or without any of `,=:"`.
     {"name": "java.lang:type=Memory", "domain": "java.lang",
      "properties": [{"key": "type", "value": "Memory"}],
      "attributes": {"HeapMemoryUsage": {"init": 98566144, "committed": 100663296, "max": 1566572544, "used": 4148440},
-                    "NonHeapMemoryUsage": {"init": 7667712, "committed": 15138816, "max": -1, "used": 12917800}}}
+                    "NonHeapMemoryUsage": {"init": 7667712, "committed": 15138816, "max": -1, "used": 12917800}},
+     "unread": []}
   ],
   "samples": [
     {"mbean": "java.lang:type=Memory", "domain": "java.lang", "properties": {"type": "Memory"},
      "attribute": "HeapMemoryUsage", "path": ["committed"], "value": 100663296}
   ],
   "errors": [],
+  "unread_attributes": 0,
   "duration_seconds": 0.004
 }
 ```
@@ -146,7 +148,9 @@ without any of `,=:*?`; a value quoted, or without any of `,=:"`.
 - `mbeans` lists each MBean read once, by name. `properties` are its key
   properties in the order of its name; a quoted value keeps its quotes.
   `attributes` are as Jolokia gives them: a CompositeData as an object, a
-  TabularData as an object by its index, an array as an array.
+  TabularData as an object by its index, an array as an array. `unread`
+  names the attributes the agent could not read, which `attributes` leaves
+  out, and `unread_attributes` counts them over every MBean.
 - `samples` are the numbers and booleans among the attributes, a boolean as
   1 or 0: an attribute's own value, with `path` `[]`, or one within it, by
   the keys `path` lists. Strings, arrays and `null` have none.
@@ -287,9 +291,11 @@ entry named it in `attributes`, it is one of the `errors` too:
 the agent could not read Nope of java.lang:type=Threading: No such attribute: Nope (class javax.management.AttributeNotFoundException)
 ```
 
-An entry that reads every attribute says nothing of one that fails: many
+An entry that reads every attribute has no error for one that fails: many
 MBeans have an attribute a JVM does not support, such as `java.lang:type=Runtime`'s
-`BootClassPath`.
+`BootClassPath`. The MBean's `unread` names it, and `unread_attributes`
+counts every one, so a rule such as `.unread_attributes` tells a JVM whose
+attributes stopped reading apart.
 
 A [debug probe](DEBUGGING.md#debug-probes) shows the request as an `http`
 request's, a POST to the target and `path`.
@@ -367,15 +373,16 @@ MUST ask for nothing but `version` and `read`.
   name's as that MBean's attributes; a value of another shape MUST fail the
   scrape. An MBean read by an entry MUST NOT be read again by a later one.
   An attribute whose value is a string beginning `ERROR: `, which
-  `ignoreErrors` answers for one that failed, MUST be left out, and MUST
-  be among `errors`, naming the attribute, the MBean and the message, when
-  the entry lists it.
+  `ignoreErrors` answers for one that failed, MUST be left out, MUST be in
+  its MBean's `unread`, and MUST be among `errors`, naming the attribute,
+  the MBean and the message, when the entry lists it.
   More than 10,000 MBeans MUST fail the scrape.
 - The document MUST be `agent` (the version response's value without
   `config`, `null` when it failed, which `errors` names), `mbeans` sorted by
   name (each `name`, `domain`, `properties` in its name's order as `key`
-  and `value`, a quoted value with its quotes, and `attributes`),
-  `samples`, `errors` and `duration_seconds`. Each sample MUST be a number,
+  and `value`, a quoted value with its quotes, `attributes` and `unread`,
+  sorted), `samples`, `errors`, `unread_attributes`, their count over
+  every MBean, and `duration_seconds`. Each sample MUST be a number,
   or a boolean as 1 or 0, found in an attribute's value through objects
   only, 16 deep at most, with `mbean`, `domain`, `properties` by key,
   `attribute`, `path` (the keys within the attribute, `[]` for its own

@@ -451,14 +451,7 @@ func byteOffset(line string, column int) int {
 
 func missingMessage(names []string, flag string) string {
 	return fmt.Sprintf("%s %s not set; %s requires every ${NAME} it finds to be defined",
-		plural(len(names), "environment variable", "environment variables"), quoteAll(names), flag)
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
+		"environment variable"+model.Plural(len(names)), quoteAll(names), flag)
 }
 
 func quoteAll(names []string) string {

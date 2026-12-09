@@ -389,7 +389,8 @@ outside Go's standard library, MUST be opt-in, built only under the tag
   `listCollections` with `nameOnly` and a filter of `type: "collection"`,
   and an `aggregate` of `$collStats` with `storageStats` of each
   collection whose name does not begin `system.`, following each cursor
-  with `getMore` until its ID is 0.
+  with `getMore` until its ID is 0, or until it has given more than 1,000
+  documents, when it MUST be closed with `killCursors`.
   `replSetGetStatus` answered with code 76 or 59 MUST leave
   `repl_set_status` `null` and be no error.
 - A command error after the login MUST NOT fail the scrape: it MUST be
