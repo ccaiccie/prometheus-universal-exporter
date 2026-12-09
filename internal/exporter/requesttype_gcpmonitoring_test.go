@@ -85,7 +85,7 @@ collectors:
 	checkPythonProbe(t, server, "/probe?collector=python&target=prod-a", `gcp_series 1`)
 }
 
-// The status page has a Cloud Monitoring section with a gcpmonitoring
+// The status page has a GCP Cloud Monitoring section with a gcpmonitoring
 // collector: its projects billed, its targets' last scrapes and its
 // listings, as HTML and as JSON.
 func TestTheStatusPageHasACloudMonitoringSection(t *testing.T) {
@@ -112,12 +112,12 @@ func TestTheStatusPageHasACloudMonitoringSection(t *testing.T) {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
 	page := probeOnce(t, server, "/static-targets/status", nil).Body.String()
-	for _, want := range []string{`<h2 id="gcpmonitoring">Cloud Monitoring</h2>`, `<table id="gcpmonitoring-projects">`, `<td>projects/prod-a</td>`, `<table id="gcpmonitoring-listings">`, `<td>compute.googleapis.com/<br><span class="muted">active only</span></td>`} {
+	for _, want := range []string{`<h2 id="gcpmonitoring">GCP Cloud Monitoring</h2>`, `<table id="gcpmonitoring-projects">`, `<td>projects/prod-a</td>`, `<table id="gcpmonitoring-listings">`, `<td>compute.googleapis.com/<br><span class="muted">active only</span></td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in the status page", want)
 		}
 	}
-	if body := probeOnce(t, server, "/static-targets/status?format=json", nil).Body.String(); !strings.Contains(body, `"type_sections":[{"type":"gcpmonitoring","id":"gcpmonitoring","title":"Cloud Monitoring"`) {
+	if body := probeOnce(t, server, "/static-targets/status?format=json", nil).Body.String(); !strings.Contains(body, `"type_sections":[{"type":"gcpmonitoring","id":"gcpmonitoring","title":"GCP Cloud Monitoring"`) {
 		t.Errorf("no section in the JSON: %.400s", body)
 	}
 }

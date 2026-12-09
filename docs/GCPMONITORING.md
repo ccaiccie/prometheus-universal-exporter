@@ -453,7 +453,7 @@ collector's reads returned, so the bill can be watched where it is made.
 ## The status page
 
 With a `gcpmonitoring` collector, the [status page](ENDPOINTS.md#status-page)
-has a Cloud Monitoring section, also in its JSON (`type_sections`) and its
+has a GCP Cloud Monitoring section, also in its JSON (`type_sections`) and its
 fragment. It shows what this instance's reads cost, which the self-metrics
 alone make hard to read:
 
@@ -661,8 +661,8 @@ packages, MUST be opt-in, built only under the tag
   out, by collector. The status page's counts MUST be the same counts, kept
   once, so the two agree.
 - With a `gcpmonitoring` collector in force, the status page MUST have a
-  Cloud Monitoring section, with none it MUST NOT, in its HTML, its JSON and
-  its fragment alike. Its projects table MUST count each project billed's
+  GCP Cloud Monitoring section, with none it MUST NOT, in its HTML, its
+  JSON and its fragment alike. Its projects table MUST count each project billed's
   calls, calls answered `429` and series returned, over the last minute and
   hour, from the calls themselves, and MUST give the series billed in a
   month at the last hour's rate, a read that returns none counted as one,
