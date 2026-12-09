@@ -337,7 +337,7 @@ func TestACutYAMLErrorHoldsNothingOfTheDocument(t *testing.T) {
 // a runtime error, are said whole.
 func TestTheWordsOfALongPanicWhileDecodingYAMLAreCut(t *testing.T) {
 	library := yamlPlace{file: "decode.go", line: 812, function: "yaml.v3.(*decoder).mapping", library: true}
-	walk := yamlPlace{file: "yamlkeys.go", line: 547, function: "decode.(*yamlMap).set"}
+	walk := yamlPlace{file: "yamlwalk.go", line: 547, function: "decode.(*yamlMap).set"}
 	const ofLibrary, ofExporter, report = "the YAML library failed on the document: ", "the exporter failed on the YAML document (", "; this is a defect of the exporter and not of the document, please report it"
 	long := strings.Repeat("p", 10000)
 	head := long[:yamlPartBytes]
@@ -348,9 +348,9 @@ func TestTheWordsOfALongPanicWhileDecodingYAMLAreCut(t *testing.T) {
 	}{
 		"the library, a text":   {long, library, ofLibrary + head + "... (10000 bytes)", ofLibrary + head + "... (# bytes)"},
 		"the library, an error": {errors.New(long), library, ofLibrary + head + "... (10000 bytes)", ofLibrary + head + "... (# bytes)"},
-		"the exporter, a text":  {long, walk, ofExporter + "yamlkeys.go:547 decode.(*yamlMap).set): " + head + "... (10000 bytes)" + report, ofExporter + "yamlkeys.go decode.(*yamlMap).set): " + head + "... (# bytes)" + report},
-		"the exporter, an error": {fmt.Errorf("no such part: %s", long), walk, ofExporter + "yamlkeys.go:547 decode.(*yamlMap).set): no such part: " + long[:yamlPartBytes-14] + "... (10014 bytes)" + report,
-			ofExporter + "yamlkeys.go decode.(*yamlMap).set): no such part: " + long[:yamlPartBytes-14] + "... (# bytes)" + report},
+		"the exporter, a text":  {long, walk, ofExporter + "yamlwalk.go:547 decode.(*yamlMap).set): " + head + "... (10000 bytes)" + report, ofExporter + "yamlwalk.go decode.(*yamlMap).set): " + head + "... (# bytes)" + report},
+		"the exporter, an error": {fmt.Errorf("no such part: %s", long), walk, ofExporter + "yamlwalk.go:547 decode.(*yamlMap).set): no such part: " + long[:yamlPartBytes-14] + "... (10014 bytes)" + report,
+			ofExporter + "yamlwalk.go decode.(*yamlMap).set): no such part: " + long[:yamlPartBytes-14] + "... (# bytes)" + report},
 	} {
 		err := yamlPanicked(tc.failed, tc.at)
 		if err.Error() != tc.text || model.SameFailureText(err) != tc.same {

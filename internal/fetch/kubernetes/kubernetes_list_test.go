@@ -187,9 +187,7 @@ func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
 	for _, ns := range []string{"a", "b"} {
 		s.Serve("/apis/apps/v1/namespaces/"+ns+"/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments(ns, 1)})
 	}
-	old := kubeapi.UserAgent
-	kubeapi.UserAgent = "prometheus-universal-exporter/9.9.9"
-	t.Cleanup(func() { kubeapi.UserAgent = old })
+	t.Cleanup(kubeapi.UserAgent.Set("prometheus-universal-exporter/9.9.9"))
 	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
 		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a", "b"} })
 	})

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -22,7 +21,7 @@ import (
 func withHostname(t *testing.T, host string, err error) {
 	t.Helper()
 	previous := hostname.Get()
-	hostname = hook.New(func() (string, error) { return host, err })
+	hostname.Set(func() (string, error) { return host, err })
 	t.Cleanup(func() { hostname.Set(previous) })
 }
 

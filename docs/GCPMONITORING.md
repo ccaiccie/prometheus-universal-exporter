@@ -131,7 +131,10 @@ none: `{attempts: 2, backoff: 2s, retry_after: true}`, so a call answered
 `429` or `503` is sent again, after what Google's `Retry-After` asks, within
 the scrape's deadline, and only a `429` left after the retries fails the
 scrape. A collector that writes a `retry` block has its own;
-`retry: {}` sends no call again.
+`retry: {}` sends no call again, unless the file's
+[`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file)
+set retry keys, which it takes as any collector does; `retry: {attempts: 0}`
+sends none whatever they set.
 
 ## What a scrape reads
 
@@ -594,7 +597,8 @@ packages, MUST be opt-in, built only under the tag
   `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
   `proxy_basic_auth_file`. Any other request key MUST be refused at load. A
   collector that writes no `retry` block MUST retry as `{attempts: 2, backoff:
-  2s, retry_after: true}`, and one that writes `retry: {}` MUST retry none. A
+  2s, retry_after: true}`, and one that writes `retry: {}` MUST retry as the
+  file's defaults' retry keys say, none without them. A
   probe MUST take `timeout`, `insecure_skip_verify`,
   `retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`.
 - A placeholder's value MUST hold only letters, digits and `_ - . / : @ % +

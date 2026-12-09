@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -58,7 +57,7 @@ func sigV4Expected(r *http.Request, body []byte, signedHeaders, secret, region, 
 // included; a session token is sent beside it.
 func TestARequestIsSignedForAWS(t *testing.T) {
 	at := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
-	SigV4Now = hook.New(func() time.Time { return at })
+	SigV4Now.Set(func() time.Time { return at })
 	t.Cleanup(func() { SigV4Now.Set(time.Now) })
 	var problem atomic.Value
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -563,10 +563,8 @@ func radiusExchange(ctx context.Context, address radiusAddress, username, passwo
 		if next := time.Now().Add(time.Duration(r.ResendInterval)); attempt < sends && next.Before(deadline) {
 			until = next
 		}
-		if ctx.Err() == nil {
-			if err := conn.SetReadDeadline(until); err != nil {
-				return radiusDocument{}, err
-			}
+		if err := fetch.ReadDeadline(ctx, conn, until); err != nil {
+			return radiusDocument{}, err
 		}
 		for {
 			n, err := conn.Read(reply)

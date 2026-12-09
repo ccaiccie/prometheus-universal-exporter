@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -250,7 +249,7 @@ func TestICMPKeysAreChecked(t *testing.T) {
 // without it, the first alone, with no addresses.
 func TestAnICMPCollectorPingsEveryAddressOfAName(t *testing.T) {
 	old := icmpLookup.Get()
-	icmpLookup = hook.New(func(context.Context, string, string) ([]netip.Addr, error) {
+	icmpLookup.Set(func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1"), netip.MustParseAddr("127.0.0.2")}, nil
 	})
 	t.Cleanup(func() { icmpLookup.Set(old) })

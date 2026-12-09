@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -120,9 +119,9 @@ func rootFor(t *testing.T, registry string) *whoisStandIn {
 	t.Helper()
 	root := startWhois(t, nil, "% IANA WHOIS server\n\nrefer:        "+registry+"\n\ndomain:       TEST\n")
 	old := whoisRootServer.Get()
-	whoisRootServer = hook.New(root.addr)
-	whoisReferrals = &whoisReferralCache{}
-	t.Cleanup(func() { whoisRootServer.Set(old); whoisReferrals = &whoisReferralCache{} })
+	whoisRootServer.Set(root.addr)
+	whoisReferrals.reset()
+	t.Cleanup(func() { whoisRootServer.Set(old); whoisReferrals.reset() })
 	return root
 }
 
@@ -283,7 +282,7 @@ func TestAWhoisScrapeIsHeldToThePolicyAndTheLimit(t *testing.T) {
 	}
 	startedRoot := startWhois(t, nil, "% This query returned 0 objects.\n")
 	whoisRootServer.Set(startedRoot.addr)
-	whoisReferrals = &whoisReferralCache{}
+	whoisReferrals.reset()
 	if _, err := whoisDoc(t, whoisCollector(t, WhoisConfig{}, nil), "example.nowhere"); err == nil || !strings.Contains(err.Error(), "names no WHOIS server for .nowhere; set request.whois_server") {
 		t.Errorf("err=%v", err)
 	}
@@ -352,4 +351,12 @@ func TestAWhoisTargetAndKeysAreChecked(t *testing.T) {
 			t.Errorf("err=%v, want %q", err, want)
 		}
 	}
+}
+
+// reset forgets every referral kept, in place, under the lock, for a test to
+// start from: a scrape that outlives its test may reach for the cache.
+func (k *whoisReferralCache) reset() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.kept = nil
 }

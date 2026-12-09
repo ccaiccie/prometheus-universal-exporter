@@ -96,9 +96,8 @@ func (s *startRead) wait(client string) bool {
 // handshake. A refused connection, which names only where it went, is
 // recognised by its text as it is, and is another failure.
 func TestAResetConnectionIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	instead := testutil.ResettingTarget(t)
 	// The client has read the head and the start of the body when the
 	// connection is reset: the target waits for the client's side of the
@@ -167,9 +166,8 @@ func TestAResetConnectionIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
 // two streams, and are recognised by one text, when the stream is ended in
 // place of the answer and in the middle of its body.
 func TestAnHTTP2StreamErrorIsRecognisedWhateverItsStream(t *testing.T) {
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/body" {
 			w.Header().Set("Content-Length", "100")
@@ -206,9 +204,8 @@ func TestAnHTTP2StreamErrorIsRecognisedWhateverItsStream(t *testing.T) {
 // name different streams read differently and are recognised by one text,
 // which keeps the error code and what the target said.
 func TestAnHTTP2GoAwayIsRecognisedWhateverItsLastStream(t *testing.T) {
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	var connections atomic.Uint32
 	server := httptest.NewUnstartedServer(http.NotFoundHandler())
 	server.TLS = &tls.Config{NextProtos: []string{http2.NextProtoTLS}, MinVersion: tls.VersionTLS12}
@@ -267,9 +264,8 @@ func TestAnHTTP2GoAwayIsRecognisedWhateverItsLastStream(t *testing.T) {
 // valid to; it is recognised by its text with the mark for the first, so
 // the same failure a second later, or an hour, is the same.
 func TestAnExpiredCertificateIsRecognisedWhateverTheTime(t *testing.T) {
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	server := httptest.NewUnstartedServer(http.NotFoundHandler())
 	certificate := testutil.ExpiredCertificate(t)
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
@@ -329,9 +325,8 @@ func TestAProxysResetIsRecognisedWhateverPortItWasReachedFrom(t *testing.T) {
 	t.Setenv("http_proxy", "socks5://"+proxy)
 	t.Setenv("NO_PROXY", "")
 	t.Setenv("no_proxy", "")
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	a, b := fetchFailures(t, httpCollector(t, nil), "http://target.test:8080")
 	if a.Error() == b.Error() || !strings.Contains(a.Error(), "socks connect tcp "+proxy+"->target.test:8080: read tcp 127.0.0.1:") {
 		t.Fatalf("the failures read\n%v\n%v\nwant each with the port the proxy was reached from", a, b)

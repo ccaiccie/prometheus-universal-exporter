@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/alloctest"
 	"github.com/itchyny/gojq"
@@ -314,8 +313,8 @@ func TestAMemoryMeasureKeepsTheMostCountedLiveOverWhatWasBefore(t *testing.T) {
 	// test: one that has ended may still be at its last look.
 	var shows atomic.Pointer[[]collection]
 	var collections atomic.Int64
-	heapObjects = hook.New(func() uint64 { return 0 })
-	heapHeld = hook.New(func() collection {
+	heapObjects.Set(func() uint64 { return 0 })
+	heapHeld.Set(func() collection {
 		found := *shows.Load()
 		return found[min(int(collections.Add(1))-1, len(found)-1)]
 	})

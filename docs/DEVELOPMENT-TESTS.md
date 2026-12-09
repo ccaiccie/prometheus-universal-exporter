@@ -108,10 +108,16 @@ Another test that sets the variable meanwhile races with that read.
 - Better still is a value the work is handed: a goroutine that outlives its
   caller takes what it needs from the caller when it starts, as a login
   takes its clock, so a test's later setting cannot reach it.
-- A plain package variable a test sets is left for a cache a test replaces
-  with an empty one (`transports`, `rateLimits`, `grpcConns`), whose
-  replacement is the state the test starts from, and a version the build
-  sets with `-ldflags`.
+- A test sets a `hook.Var` with `Set`, never by assigning it: `x =
+  hook.New(...)` in a test makes a new Var the code no longer shares, and
+  is a plain write the race detector reports.
+- A cache a test starts from empty is emptied in place, under its lock
+  (`transports.reset()`, `rateLimits.reset()`, `whoisReferrals.reset()`),
+  not replaced; a test that needs a cache of its own, as a synctest bubble
+  does, sets a `hook.Var` holding it (`grpcConns`).
+- No package variable of the code is assigned by a test but a version the
+  build sets with `-ldflags`; `TestTestsSetNoPlainPackageVariable`
+  (`test/repository`) keeps it so.
 
 **Allocations** are shared in the same way. `testing.AllocsPerRun` and
 `runtime.MemStats` count the allocations of every goroutine, not only those

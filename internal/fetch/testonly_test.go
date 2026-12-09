@@ -42,3 +42,16 @@ func (c *transportCache) size() int {
 	defer c.mu.Unlock()
 	return len(c.entries)
 }
+
+// reset drops every transport, closing their idle connections, so the next
+// request builds its own. A test starts from it: the cache is emptied in
+// place, under its lock, since a request that outlives a test, such as a
+// login going on after its own, may reach for it meanwhile.
+func (c *transportCache) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, entry := range c.entries {
+		entry.transport.CloseIdleConnections()
+	}
+	c.entries = map[TransportSettings]*cachedTransport{}
+}

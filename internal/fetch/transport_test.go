@@ -80,9 +80,8 @@ func TestClientsUseTheProxyFromTheEnvironment(t *testing.T) {
 	t.Setenv("https_proxy", "")
 	t.Setenv("no_proxy", "")
 	// Transports read the environment when they are built.
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 
 	// A minute for the request the proxy answers, which bounds one that
 	// hangs.

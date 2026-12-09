@@ -132,6 +132,15 @@ func (a *Allocator) syncSources(in *Inputs) {
 			a.startSource(s)
 		}
 	}
+	// The gcp_projects sources' tokens are shared by key file
+	// (fetch.SharedGCPTokens) while a source names it.
+	files := map[string]bool{}
+	for _, spec := range in.sources {
+		if g := spec.cfg.GCPProjects; g != nil {
+			files[g.CredentialsFile] = true
+		}
+	}
+	fetch.ForgetSharedGCPTokens(gcpReadOnlyScope, func(file string) bool { return files[file] })
 }
 
 // identity is what stays of a source whose settings change: the kind of

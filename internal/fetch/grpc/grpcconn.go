@@ -175,7 +175,10 @@ type grpcConnCache struct {
 // probe chooses the target, and each target is a connection.
 const maxGRPCConnections = 1000
 
-var grpcConns = &grpcConnCache{entries: map[grpcConnKey]*grpcConnEntry{}}
+// grpcConns are the connections kept. A test gives a probe a cache of its
+// own (a synctest bubble's), so it is a hook.Var, and a call takes the
+// cache once, when it starts (grpcCall.conns).
+var grpcConns = hook.New(&grpcConnCache{entries: map[grpcConnKey]*grpcConnEntry{}})
 
 // get returns the connection for key and holds it for the caller, who calls
 // release when its call has ended. It makes the connection when there is

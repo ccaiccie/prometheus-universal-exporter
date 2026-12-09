@@ -181,15 +181,20 @@ func placedProblem(value *yaml.Node, message string) keyProblem {
 	return keyProblem{line, column, message}
 }
 
+// WholeBlocks are the blocks defaults may set whose writing, even empty, is
+// a setting of its own beside their keys: TLS spoken, a retry written (which
+// gcpmonitoring, retrying unless told otherwise, takes for none), a backoff
+// with its defaults. Each is a key of its own (DefaultableKeys), which a
+// collector given it from defaults is marked by (ApplyTo), and a block of
+// defaults that applies to no collector is refused as a whole, its keys with
+// it (config.applyDefaults).
+var WholeBlocks = []string{"request.tls", "request.retry", "failure_backoff"}
+
 // DefaultableKeys returns the keys that a collector or a defaults block,
 // written as the mapping n, sets among those defaults may set. They are
 // given by path, in the order the decoder reads them (DecodedEntries): the
-// keys of each block, such as limits.max_metrics, and request.tls,
-// request.retry and failure_backoff themselves. Writing one of those blocks,
-// even empty, is a setting of its own: TLS spoken, a retry written (which
-// gcpmonitoring, retrying unless told otherwise, takes for none), a backoff
-// with its defaults. A key
-// written "" is left out (leftOut).
+// keys of each block, such as limits.max_metrics, and each of WholeBlocks
+// written, itself before its keys. A key written "" is left out (leftOut).
 func DefaultableKeys(n *yaml.Node) []string {
 	var keys []string
 	inner := func(path string, n *yaml.Node) {
@@ -199,22 +204,21 @@ func DefaultableKeys(n *yaml.Node) []string {
 			}
 		}
 	}
+	block := func(path string, n *yaml.Node) {
+		if slices.Contains(WholeBlocks, path) {
+			keys = append(keys, path)
+		}
+		inner(path, n)
+	}
 	for _, entry := range DecodedEntries(n) {
-		switch block := KeyName(entry.Key); block {
-		case "limits", "error_handling", "cache":
-			inner(block, entry.Value)
-		case "failure_backoff":
-			keys = append(keys, block)
-			inner(block, entry.Value)
+		switch name := KeyName(entry.Key); name {
+		case "limits", "error_handling", "cache", "failure_backoff":
+			block(name, entry.Value)
 		case "request":
 			for _, field := range DecodedEntries(entry.Value) {
 				switch key := KeyName(field.Key); key {
-				case "tls":
-					keys = append(keys, "request.tls")
-					inner("request.tls", field.Value)
-				case "retry":
-					keys = append(keys, "request.retry")
-					inner("request.retry", field.Value)
+				case "tls", "retry":
+					block("request."+key, field.Value)
 				case "max_response_bytes", "allowed_targets", "denied_targets", "proxy_url", "proxy_basic_auth_file":
 					if !leftOut(field.Value) {
 						keys = append(keys, "request."+key)
@@ -250,15 +254,14 @@ func (d *CollectorDefaults) ApplyTo(x *Collector, written []string, applies func
 			continue
 		}
 		path := strings.Split(key, ".")
-		switch key {
-		case "request.tls":
-			x.Request.TLS.Set = true
-		case "request.retry":
-			x.Request.Retry.Set = true
-		case "failure_backoff":
+		switch {
+		case key == "failure_backoff":
 			if x.FailureBackoff == nil {
 				x.FailureBackoff = &FailureBackoffConfig{}
 			}
+		case slices.Contains(WholeBlocks, key):
+			// The block is marked written, as a collector's own is.
+			pathValue(to, path).FieldByName("Set").SetBool(true)
 		default:
 			pathValue(to, path).Set(copyValue(pathValue(from, path)))
 		}

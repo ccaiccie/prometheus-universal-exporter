@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -30,18 +29,21 @@ type rateClock struct {
 func freshRateLimits(t *testing.T) *rateClock {
 	t.Helper()
 	clock := &rateClock{now: time.Now()}
-	previous, previousNow, previousSleep := rateLimits, rateLimitNow.Get(), rateLimitSleep.Get()
-	previousHosts, previousRules := hostRateLimits, hostRateLimitRules.Load()
-	rateLimits, hostRateLimits = newRateLimiterSet(), newRateLimiterSet()
+	previousRules := hostRateLimitRules.Load()
+	rateLimits.reset()
 	hostRateLimitRules.Store(nil)
 	resetHostRateLimits()
-	t.Cleanup(func() { hostRateLimits = previousHosts; hostRateLimitRules.Store(previousRules) })
-	rateLimitNow = hook.New(func() time.Time {
+	t.Cleanup(func() {
+		rateLimits.reset()
+		resetHostRateLimits()
+		hostRateLimitRules.Store(previousRules)
+	})
+	t.Cleanup(rateLimitNow.Set(func() time.Time {
 		clock.mu.Lock()
 		defer clock.mu.Unlock()
 		return clock.now
-	})
-	rateLimitSleep = hook.New(func(ctx context.Context, d time.Duration) error {
+	}))
+	t.Cleanup(rateLimitSleep.Set(func(ctx context.Context, d time.Duration) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -50,12 +52,7 @@ func freshRateLimits(t *testing.T) *rateClock {
 		clock.now = clock.now.Add(d)
 		clock.waits = append(clock.waits, d)
 		return nil
-	})
-	t.Cleanup(func() {
-		rateLimits = previous
-		rateLimitNow.Set(previousNow)
-		rateLimitSleep.Set(previousSleep)
-	})
+	}))
 	return clock
 }
 
@@ -69,7 +66,7 @@ func rateLimitOf(perSecond float64, burst int) *model.RateLimitConfig {
 func TestRateLimitBucketsAreBounded(t *testing.T) {
 	freshRateLimits(t)
 	previous := rateLimitMaxBuckets.Get()
-	rateLimitMaxBuckets = hook.New(5)
+	rateLimitMaxBuckets.Set(5)
 	t.Cleanup(func() { rateLimitMaxBuckets.Set(previous) })
 	now := time.Now()
 	key := func(i int) rateLimitKey {

@@ -11,7 +11,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -23,7 +22,7 @@ import (
 // scrape; and each listing kept, with a refresh that failed.
 func TestTheStatusSection(t *testing.T) {
 	freshState(t)
-	statusNow = hook.New(func() time.Time { return now })
+	statusNow.Set(func() time.Time { return now })
 	t.Cleanup(func() { statusNow.Set(time.Now) })
 	api := computeAPI(t)
 	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.UserProject = "central" })
@@ -31,7 +30,7 @@ func TestTheStatusSection(t *testing.T) {
 		t.Fatalf("a section without a gcpmonitoring collector: %+v", section)
 	}
 	scrapeDoc(t, c, "prod-a", nil)
-	listingsNow = hook.New(func() time.Time { return now.Add(2 * time.Hour) })
+	listingsNow.Set(func() time.Time { return now.Add(2 * time.Hour) })
 	api.Edit(func(a *gcpmonitoringtest.API) { a.RefuseList["compute.googleapis.com/"] = http.StatusTooManyRequests })
 	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Errors) != 1 {
 		t.Fatalf("errors %v, want the listing kept in force", doc.Errors)

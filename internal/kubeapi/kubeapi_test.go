@@ -78,7 +78,7 @@ func TestAListingFollowsEveryPage(t *testing.T) {
 		t.Fatalf("requests %+v, sent %v, answered %v", requests, sent, answered)
 	}
 	for _, r := range requests {
-		if r.Query.Get("limit") != "3" || r.Query.Get("labelSelector") != "app=shop" || r.Query.Get("fieldSelector") != "status.phase=Running" || r.Authorization != "Bearer token-1" || r.Accept != "application/json" || r.UserAgent != UserAgent {
+		if r.Query.Get("limit") != "3" || r.Query.Get("labelSelector") != "app=shop" || r.Query.Get("fieldSelector") != "status.phase=Running" || r.Authorization != "Bearer token-1" || r.Accept != "application/json" || r.UserAgent != UserAgent.Get() {
 			t.Errorf("request %+v", r)
 		}
 	}
@@ -384,7 +384,7 @@ func TestAGetIsAnsweredItsBody(t *testing.T) {
 	s.Answer("/stats/summary", `{"node":{"nodeName":"a"}}`)
 	g := Get{Client: s.Client(), Address: s.URL + "/stats/summary", Token: "token-1", What: "kubelet of node a", MaxBytes: 1 << 10}
 	body, err := g.Do(context.Background())
-	if err != nil || string(body) != `{"node":{"nodeName":"a"}}` || s.Requests()[0].UserAgent != UserAgent {
+	if err != nil || string(body) != `{"node":{"nodeName":"a"}}` || s.Requests()[0].UserAgent != UserAgent.Get() {
 		t.Errorf("answered %s, %v", body, err)
 	}
 	g.MaxBytes = 10

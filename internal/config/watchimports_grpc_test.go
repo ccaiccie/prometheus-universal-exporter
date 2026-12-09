@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -99,7 +98,7 @@ func importingPair(t *testing.T, dir string, importPaths ...string) (p *pair, lo
 	p.manager.SetWatchInterval(time.Minute)
 	looks = new(int)
 	inner := readFiles.Get()
-	readFiles = hook.New(func(c *model.Collector) ([]string, string) {
+	readFiles.Set(func(c *model.Collector) ([]string, string) {
 		*looks++
 		return inner(c)
 	})

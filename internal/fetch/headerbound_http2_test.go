@@ -76,9 +76,8 @@ func TestResponseHeadersAreBoundedOverHTTP2(t *testing.T) {
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
 	server.StartTLS()
 	defer server.Close()
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	c := httpCollector(t, func(c *model.Collector) {
 		c.Request.AllowedSchemes = []string{"https"}
 		c.Request.TLS.InsecureSkipVerify = true
@@ -199,9 +198,8 @@ func TestAHealthyRequestIsRetriedWhenAnotherClosesItsHTTP2Connection(t *testing.
 	}
 	server.StartTLS()
 	defer server.Close()
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	c := httpCollector(t, func(c *model.Collector) {
 		c.Request.AllowedSchemes = []string{"https"}
 		c.Request.TLS.InsecureSkipVerify = true
@@ -277,9 +275,8 @@ func TestAHealthyRequestIsAnsweredWhenTheRequestThatClosedItsHTTP2ConnectionIsRe
 	}
 	server.StartTLS()
 	defer server.Close()
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	c := httpCollector(t, func(c *model.Collector) {
 		c.Request.AllowedSchemes = []string{"https"}
 		c.Request.TLS.InsecureSkipVerify = true

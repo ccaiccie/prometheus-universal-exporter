@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -104,7 +103,7 @@ func TestAListingIsKeptSharedAndRefreshed(t *testing.T) {
 	if listed() != 1 {
 		t.Fatalf("%d listings, want one shared", listed())
 	}
-	listingsNow = hook.New(func() time.Time { return now.Add(2 * time.Hour) })
+	listingsNow.Set(func() time.Time { return now.Add(2 * time.Hour) })
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.RefuseList["compute.googleapis.com/"] = http.StatusServiceUnavailable
 	})

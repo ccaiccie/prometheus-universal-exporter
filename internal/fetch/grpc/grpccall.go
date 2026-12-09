@@ -54,11 +54,12 @@ func callGRPC(ctx context.Context, target string, c *model.Collector, overrides 
 	if err := call.connectTo(ctx); err != nil {
 		return nil, err
 	}
-	entry, err := grpcConns.get(call.key, time.Now())
+	call.conns = grpcConns.Get()
+	entry, err := call.conns.get(call.key, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	defer grpcConns.release(entry)
+	defer call.conns.release(entry)
 	call.entry = entry
 	if overrides.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -89,6 +90,8 @@ func callGRPC(ctx context.Context, target string, c *model.Collector, overrides 
 
 // grpcCall is one scrape's call of a grpc collector, with its retries.
 type grpcCall struct {
+	// conns is the cache the call's connection is kept in.
+	conns     *grpcConnCache
 	ctx       context.Context
 	target    string
 	c         *model.Collector
@@ -256,7 +259,7 @@ func (call *grpcCall) again(code string, failure error) (bool, error) {
 // slow handshake at every probe.
 func (call *grpcCall) silent() {
 	if call.entry.conn.GetState() == connectivity.Ready {
-		grpcConns.drop(call.key, call.entry)
+		call.conns.drop(call.key, call.entry)
 	}
 }
 

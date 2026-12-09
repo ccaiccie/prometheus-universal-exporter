@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -56,7 +55,7 @@ func TestAnApplicationsTokenComesFromTheClientCredentialsGrant(t *testing.T) {
 	}))
 	defer endpoint.Close()
 	saved := OAuthClient.Get()
-	OAuthClient = hook.New(endpoint.Client())
+	OAuthClient.Set(endpoint.Client())
 	t.Cleanup(func() { OAuthClient.Set(saved) })
 	grant := &model.XOAuth2Config{Grant: "client_credentials", TokenURL: endpoint.URL + "/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n"), Scopes: []string{"https://outlook.office365.com/.default"}}
 	if err := checkNetXOAuth2(grant); err != nil {

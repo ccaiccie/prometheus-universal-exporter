@@ -14,7 +14,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"google.golang.org/grpc"
@@ -73,7 +72,7 @@ func connectionsWaitAnHour(t *testing.T) {
 	t.Helper()
 	previous := grpcBackoff.Get()
 	t.Cleanup(func() { grpcBackoff.Set(previous) })
-	grpcBackoff = hook.New(anHoursWait)
+	grpcBackoff.Set(anHoursWait)
 }
 
 // callsWaitForAConnection gives a call a minute to wait for a connection
@@ -85,15 +84,15 @@ func callsWaitForAConnection(t *testing.T) {
 	t.Helper()
 	previous := reconnectWait.Get()
 	t.Cleanup(func() { reconnectWait.Set(previous) })
-	reconnectWait = hook.New(time.Minute)
+	reconnectWait.Set(time.Minute)
 }
 
 // keptConnectionState is the state of the connection the exporter keeps for
 // the collector's calls to a plaintext target, and whether it keeps one.
 func keptConnectionState(addr string, c *model.Collector) (connectivity.State, bool) {
-	grpcConns.mu.Lock()
-	defer grpcConns.mu.Unlock()
-	entry := grpcConns.entries[grpcConnKey{dial: addr, policy: fetch.PolicyOf(c)}]
+	grpcConns.Get().mu.Lock()
+	defer grpcConns.Get().mu.Unlock()
+	entry := grpcConns.Get().entries[grpcConnKey{dial: addr, policy: fetch.PolicyOf(c)}]
 	if entry == nil {
 		return connectivity.Idle, false
 	}
@@ -377,16 +376,14 @@ func TestGRPCEachRetryOfACallWithoutAConnectionDialsAgain(t *testing.T) {
 	connectionsWaitAnHour(t)
 	// The connection is made on the test's clock and closed on it, so the
 	// probe has a cache of its own to keep it in.
-	previous := grpcConns
-	grpcConns = &grpcConnCache{entries: map[grpcConnKey]*grpcConnEntry{}}
-	t.Cleanup(func() { grpcConns = previous })
+	t.Cleanup(grpcConns.Set(&grpcConnCache{entries: map[grpcConnKey]*grpcConnEntry{}}))
 	synctest.Test(t, func(t *testing.T) {
 		ctx, trace := fetch.WithRequestTrace(context.Background())
 		began := time.Now()
 		_, err := fetch.FetchCollector(ctx, listener.Addr().String(), checked, fetch.RequestOverrides{}, nil)
 		took := time.Since(began)
-		for key, entry := range grpcConns.entries {
-			grpcConns.drop(key, entry)
+		for key, entry := range grpcConns.Get().entries {
+			grpcConns.Get().drop(key, entry)
 		}
 		if code, _ := fetch.GRPCStatusCode(checked, err); code != int(codes.Unavailable) {
 			t.Fatalf("err=%v, want UNAVAILABLE", err)

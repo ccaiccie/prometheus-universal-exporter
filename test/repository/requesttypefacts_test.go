@@ -178,7 +178,7 @@ func TestDecoderListsNameEveryDecoder(t *testing.T) {
 	spec := docText(t, "docs/SPECIFICATION-EXPORTER.md")
 	purpose := regexp.MustCompile(`(?m)^- Support JSON, .*$`).FindString(spec)
 	chart := regexp.MustCompile(`It reads answers in [^.]*\.`).FindString(read(t, "charts/prometheus-universal-exporter/README.md"))
-	comment := flat(regexp.MustCompile(`(?s)// DecoderConfig is .*?\ntype DecoderConfig`).FindString(read(t, "internal/model/config.go")))
+	comment := flat(regexp.MustCompile(`(?s)// DecoderConfig is .*?\ntype DecoderConfig`).FindString(read(t, "internal/model/decoderconfig.go")))
 	for _, list := range []struct{ where, text string }{
 		{"spec § 1's list of formats", purpose},
 		{"the chart README's opening", chart},
@@ -385,12 +385,12 @@ func TestSpecTestSectionsAreNumberedInOrder(t *testing.T) {
 // of three, so an editor read that only sshfile and sql had an account.
 func TestCredentialKeyDescriptionsNameTheTypesThatTakeThem(t *testing.T) {
 	keys := registeredRequestTypeKeys(t)
-	source := read(t, "internal/config/configschema.go")
+	source := read(t, "internal/config/configschemarules.go")
 	fields := func(k requestTypeKeys) []string { return k.fields }
 	for _, key := range []string{"username", "private_key_file", "password_file", "passphrase_file", "known_hosts_file"} {
 		m := regexp.MustCompile(`"collectors\[\]\.request\.` + key + `":\s*\{[^\n]*?"description": "((?:[^"\\]|\\.)*)"`).FindStringSubmatch(source)
 		if m == nil {
-			t.Errorf("the description of request.%s is not found in internal/config/configschema.go; it has moved", key)
+			t.Errorf("the description of request.%s is not found in internal/config/configschemarules.go; it has moved", key)
 			continue
 		}
 		for _, typ := range typesTaking(keys, key, fields) {

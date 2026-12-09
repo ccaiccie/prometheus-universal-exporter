@@ -256,13 +256,13 @@ func TestADefaultRequestKeyAppliesToTheTypesThatTakeIt(t *testing.T) {
 
 	for name, tc := range map[string]struct{ document, want string }{
 		"no type takes it": {"defaults:\n  request:\n    retry: {attempts: 3}\n    allowed_targets: [example.com]\ncollectors:\n" + defaultsCollector("names", "dns") + defaultsCollector("more", "dns"),
-			`defaults.request.retry.attempts applies to no collector of the file: request.retry.attempts does not apply to request.type "dns" of its collectors; remove it from defaults`},
+			`defaults.request.retry applies to no collector of the file: request.retry does not apply to request.type "dns" of its collectors; remove it from defaults`},
 		"a retry key of another type": {"defaults:\n  request:\n    retry: {codes: [ABORTED]}\ncollectors:\n" + defaultsCollector("web", "http") + defaultsCollector("names", "dns"),
 			`defaults.request.retry.codes applies to no collector of the file: request.retry.codes does not apply to request.type "http" or "dns" of its collectors`},
 		"each sets it": {"defaults:\n  limits: {max_metrics: 5, max_help_length: 9}\ncollectors:\n" + defaultsCollector("a", "http", "limits: {max_metrics: 6}") + defaultsCollector("b", "dns", "limits: {max_metrics: 7}"),
 			"defaults.limits.max_metrics applies to no collector of the file: each collector it would apply to sets limits.max_metrics itself; remove it from defaults"},
 		"each that takes it sets it": {"defaults:\n  request: {retry: {attempts: 1}}\ncollectors:\n" + defaultsCollector("names", "dns") + "  - name: web\n    request: {type: http, retry: {attempts: 2}}\n    transform: {type: jq}\n    metrics: [{name: v, expression: .v}]\n",
-			"defaults.request.retry.attempts applies to no collector of the file: each collector it would apply to sets request.retry.attempts itself"},
+			"defaults.request.retry applies to no collector of the file: each collector it would apply to sets request.retry itself"},
 		"no collectors of its own": {"defaults:\n  limits: {max_metrics: 5}\ncollector_files: [team.yaml]\n",
 			"defaults apply to the collectors of their own file, and the configuration file defines none; a collector file takes a defaults block of its own"},
 	} {

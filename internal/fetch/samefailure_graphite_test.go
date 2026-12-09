@@ -15,9 +15,8 @@ import (
 // made from: the two errors read differently and are recognised by one
 // text, as an http collector's are.
 func TestAGraphiteServersResetIsRecognisedWhateverPortItWasMadeFrom(t *testing.T) {
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 	target := testutil.ResettingTarget(t)
 	c := graphiteCollector("a.b")
 	if err := ValidateRequest(&c); err != nil {

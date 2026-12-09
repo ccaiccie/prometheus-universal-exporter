@@ -9,7 +9,6 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
@@ -63,7 +62,7 @@ func TestAGRPCTargetThatNeverAnswersThePrefaceIsGivenUpAtTheConnectLimit(t *test
 	attemptsToConnectHave(t, limit)
 	previous := grpcBackoff.Get()
 	t.Cleanup(func() { grpcBackoff.Set(previous) })
-	grpcBackoff = hook.New(backoff.Config{BaseDelay: time.Millisecond, Multiplier: 1, MaxDelay: time.Millisecond})
+	grpcBackoff.Set(backoff.Config{BaseDelay: time.Millisecond, Multiplier: 1, MaxDelay: time.Millisecond})
 	if got := grpcConnectParams().MinConnectTimeout; got != limit {
 		t.Fatalf("a connection made now has %s to connect in, want the %s set", got, limit)
 	}
@@ -100,12 +99,12 @@ func TestAGRPCTargetThatNeverAnswersThePrefaceIsGivenUpAtTheConnectLimit(t *test
 	// The connection goes on trying for as long as it is kept, so it is
 	// closed with the test.
 	t.Cleanup(func() {
-		grpcConns.mu.Lock()
-		defer grpcConns.mu.Unlock()
+		grpcConns.Get().mu.Lock()
+		defer grpcConns.Get().mu.Unlock()
 		key := grpcConnKey{dial: addr, policy: fetch.PolicyOf(checked)}
-		if entry := grpcConns.entries[key]; entry != nil {
-			delete(grpcConns.entries, key)
-			grpcConns.retireLocked(entry)
+		if entry := grpcConns.Get().entries[key]; entry != nil {
+			delete(grpcConns.Get().entries, key)
+			grpcConns.Get().retireLocked(entry)
 		}
 	})
 	took, err := probeGRPC(addr, checked, time.Minute, fetch.RequestOverrides{})

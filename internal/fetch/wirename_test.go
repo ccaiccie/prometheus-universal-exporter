@@ -394,9 +394,8 @@ func collectorPool(t *testing.T, c *model.Collector, backend string) *dialRecord
 // freshPools gives the test connection pools of its own.
 func freshPools(t *testing.T) {
 	t.Helper()
-	previous := transports
-	transports = newTransportCache()
-	t.Cleanup(func() { transports = previous })
+	transports.reset()
+	t.Cleanup(transports.reset)
 }
 
 // outsideASCIIRefusal fails unless err is the refusal of a host for a

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // request.offset_commits: the consumer groups' offset commits, as Kafka
@@ -48,7 +50,10 @@ var kafkaFetch = kafkaAPI{1, "Fetch", 4, false}
 // were last read on (kafkaCommitState.moved): one left behind, or whose
 // batch was cut short, is asked first at the next scrape, and none waits for
 // ever behind partitions that always have more. The tests set smaller ones.
-var kafkaCommitsBytes, kafkaCommitsPartitionBytes int32 = 4 << 20, 1 << 20
+var (
+	kafkaCommitsBytes          = hook.New[int32](4 << 20)
+	kafkaCommitsPartitionBytes = hook.New[int32](1 << 20)
+)
 
 const (
 	// kafkaMaxCommitCounts bounds the group and topic pairs counted of a
@@ -266,18 +271,18 @@ type kafkaCommitPart struct {
 // from where each was read to (Fetch v4), and counts the commits in it.
 func fetchCommits(conn *kafkaConn, partitions []int32, from map[int32]int64) (map[int32]kafkaCommitPart, error) {
 	w := kafkaWriter{}
-	w.int32(-1)                // replica_id: a client
-	w.int32(0)                 // max_wait_ms: what there is now
-	w.int32(0)                 // min_bytes
-	w.int32(kafkaCommitsBytes) // max_bytes
-	w.int8(0)                  // isolation_level: read uncommitted
+	w.int32(-1)                      // replica_id: a client
+	w.int32(0)                       // max_wait_ms: what there is now
+	w.int32(0)                       // min_bytes
+	w.int32(kafkaCommitsBytes.Get()) // max_bytes
+	w.int8(0)                        // isolation_level: read uncommitted
 	w.array(1)
 	w.string(kafkaOffsetsTopic)
 	w.array(len(partitions))
 	for _, p := range partitions {
 		w.int32(p)
 		w.int64(from[p])
-		w.int32(kafkaCommitsPartitionBytes)
+		w.int32(kafkaCommitsPartitionBytes.Get())
 	}
 	r, err := conn.roundTrip(kafkaFetch, kafkaFetch.version, w.b)
 	if err != nil {

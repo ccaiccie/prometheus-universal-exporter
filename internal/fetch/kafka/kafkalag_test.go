@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kafkatest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -18,7 +17,7 @@ func kafkaClock(t *testing.T) *time.Time {
 	kafkaHistories.Lock()
 	kafkaHistories.clusters = map[string]*kafkaClusterHistory{}
 	kafkaHistories.Unlock()
-	kafkaNow = hook.New(func() time.Time { return at })
+	kafkaNow.Set(func() time.Time { return at })
 	t.Cleanup(func() {
 		kafkaNow.Set(time.Now)
 		kafkaHistories.Lock()

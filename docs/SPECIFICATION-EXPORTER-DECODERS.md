@@ -1033,7 +1033,7 @@ The YAML decoder MUST:
   the exporter that was running when it was raised, the standard library's
   passed over, and the exporter's own MUST say that it is a defect of the
   exporter, and where, the file, the line and the function (`the exporter
-  failed on the YAML document (yamlkeys.go:<line> decode.(*yamlMap).set):
+  failed on the YAML document (yamlwalk.go:<line> decode.(*yamlMap).set):
   interface conversion: interface {} is int, not string; this is a defect
   of the exporter and not of the document, please report it`), and no
   stack. A runtime error MUST be recognised by the log (§ 25.1) by its text

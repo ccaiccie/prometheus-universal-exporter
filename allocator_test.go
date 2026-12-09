@@ -6,8 +6,6 @@ import (
 	"net"
 	"strings"
 	"testing"
-
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // Allocator mode's command line (allocator.go).
@@ -124,7 +122,7 @@ func TestTheDefaultAdvertisedAddress(t *testing.T) {
 			t.Errorf("%s %v: %q %v, want %q", c.listen, c.addrs, got, err, c.want)
 		}
 	}
-	interfaceAddrs = hook.New(func() ([]net.Addr, error) { return nil, errors.New("no interfaces") })
+	interfaceAddrs.Set(func() ([]net.Addr, error) { return nil, errors.New("no interfaces") })
 	if _, err := defaultAdvertise(":8080"); err == nil {
 		t.Error("an error listing the addresses was not reported")
 	}

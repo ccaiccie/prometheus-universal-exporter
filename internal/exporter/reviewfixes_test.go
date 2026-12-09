@@ -11,6 +11,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"gopkg.in/yaml.v3"
 )
 
 // Where one list of a probe's parameters ends and the next begins is part of
@@ -106,9 +107,10 @@ func TestEverySettingChangesTheCacheKey(t *testing.T) {
 			if !field.IsExported() || key == "" {
 				continue
 			}
-			if key == "-" && (typ == reflect.TypeOf(model.TLSConfig{}) || typ == reflect.TypeOf(model.RetryConfig{})) && field.Name == "Set" {
-				// Written by TLSConfig's and RetryConfig's MarshalYAML, as
-				// written: true, so a leaf like the others, which must
+			if key == "-" && field.Name == "Set" && typ.Implements(reflect.TypeFor[yaml.Marshaler]()) {
+				// A block whose writing is a setting of its own (tls,
+				// retry: model.WholeBlocks), whose MarshalYAML writes Set
+				// as written: true, so a leaf like the others, which must
 				// change the key.
 				out = append(out, leaf{prefix + field.Name, append(append([]int(nil), index...), i)})
 				continue

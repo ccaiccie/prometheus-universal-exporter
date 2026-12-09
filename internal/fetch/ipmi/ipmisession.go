@@ -16,6 +16,8 @@ import (
 	"net"
 	"os"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // An RMCP+ session (IPMI 2.0 § 13): every datagram is an RMCP header and
@@ -300,11 +302,10 @@ func (s *ipmiSession) exchange(ctx context.Context, send func() []byte, what str
 			until = next
 		}
 		// The deadline is the socket's whole, so that a write after a
-		// cancelled scrape's, as Close Session's, is not refused.
-		if ctx.Err() == nil {
-			if err := s.conn.SetDeadline(until); err != nil {
-				return nil, err
-			}
+		// cancelled scrape's, as Close Session's, is not refused; a scrape
+		// cancelled meanwhile keeps its past deadline (fetch.Deadline).
+		if err := fetch.Deadline(ctx, s.conn, until); err != nil {
+			return nil, err
 		}
 		if _, err := s.conn.Write(send()); err != nil {
 			if ctx.Err() != nil {

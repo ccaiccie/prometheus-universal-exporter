@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
-	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // A reload that refuses a bundle, whose restore then fails to put the files
@@ -138,7 +137,7 @@ func TestTheCacheIsSyncedBeforeAndAfterTheSwap(t *testing.T) {
 	var log []string
 	sync := syncDir.Get()
 	t.Cleanup(func() { syncDir.Set(sync) })
-	syncDir = hook.New(func(path string) error {
+	syncDir.Set(func(path string) error {
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err

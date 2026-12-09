@@ -586,7 +586,7 @@ func amqpAsk(ctx context.Context, c *model.Collector, address fetch.NetAddress, 
 	closing := amqpShortString(binary.BigEndian.AppendUint16(nil, 200), "")
 	closing = append(closing, 0, 0, 0, 0)
 	if conn.send(0, amqpConnection, amqpClose, closing) == nil {
-		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		_ = fetch.ReadDeadline(ctx, conn, time.Now().Add(time.Second))
 		_, _ = conn.expect(amqpConnection, amqpCloseOk, "the close")
 	}
 	return doc, nil

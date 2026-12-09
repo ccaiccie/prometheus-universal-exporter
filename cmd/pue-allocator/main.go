@@ -55,7 +55,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	// Its listings of EndpointSlices name the allocator and its version
 	// (kubeapi).
-	kubeapi.UserAgent = exporter.UserAgent("pue-allocator")
+	kubeapi.UserAgent.Set(exporter.UserAgent("pue-allocator"))
 	if o.printStaticTargetsSchema || o.printProbeTargetsSchema {
 		return printSchema(o, stdout, stderr)
 	}

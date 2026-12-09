@@ -43,8 +43,9 @@ generates run only in that build.
 Allowed values, patterns and descriptions that a struct cannot express are
 added by path: in `configSchemaRules` for the configuration and collector
 files and in `staticTargetsSchemaRules` for the target file, both in
-`internal/config/configschema.go`, and, for a key that only one request type
-takes, in that type's `KeyRules`, by the key's path under the request block.
+`internal/config/configschemarules.go`, and, for a key that only one
+request type takes, in that type's `KeyRules`, by the key's path under the
+request block.
 
 A key's allowed values are a list written once, which both the schema's
 `enum` and the loader's check read: the lists of `internal/model/values.go`

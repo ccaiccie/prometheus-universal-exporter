@@ -28,6 +28,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 )
 
 // ServiceAccountDir is where Kubernetes mounts a pod's service account: its
@@ -46,7 +48,7 @@ const (
 // tell the program apart from other clients of its service account. Each
 // program sets it to its name and version at startup; a test's requests are
 // sent with the name alone.
-var UserAgent = "prometheus-universal-exporter"
+var UserAgent = hook.New("prometheus-universal-exporter")
 
 // The Accept header of a listing: JSON or, for metadata alone, the
 // PartialObjectMetadataList that the API server answers instead of the
@@ -363,7 +365,7 @@ func (r request) get(ctx context.Context, maxBytes int64, over func() error, ove
 			return nil, err
 		}
 		req.Header.Set("Accept", cmp.Or(r.accept, AcceptJSON))
-		req.Header.Set("User-Agent", UserAgent)
+		req.Header.Set("User-Agent", UserAgent.Get())
 		if r.token != "" {
 			req.Header.Set("Authorization", "Bearer "+r.token)
 		}

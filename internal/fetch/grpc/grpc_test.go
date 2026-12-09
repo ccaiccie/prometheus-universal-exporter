@@ -738,7 +738,7 @@ func TestGRPCAShortProbeDoesNotFailTheSharedReflection(t *testing.T) {
 	}()
 	// Both probes and the question hold the connection.
 	key := grpcConnKey{dial: server.Addr, policy: fetch.PolicyOf(c)}
-	waitFor(t, "the patient probe to join the question", func() bool { return grpcConns.holders(key) == 3 })
+	waitFor(t, "the patient probe to join the question", func() bool { return grpcConns.Get().holders(key) == 3 })
 	endDeadline()
 	if err := <-shortDone; !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("the short probe outlived its deadline: %v", err)
