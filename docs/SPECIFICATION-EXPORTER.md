@@ -220,7 +220,9 @@ on every scrape, the exporter MUST bound the trip to the target — the request 
 file read, decoding, transforms and scripts — by that timeout less
 `--probe.timeout-offset`, which MUST default to 500ms and MUST reject a
 negative value as a command-line error (exit 2, before `--dry-run` or startup).
-A timeout above one hour MUST count as one hour, never overflowing.
+A timeout above `--probe.max-timeout`, which MUST default to 5 minutes and
+MUST reject a value that is not positive as a command-line error, MUST count
+as it, never overflowing.
 When the offset would leave less than half the timeout, the probe MUST keep
 half. When the budget runs out the probe MUST fail in the stage that was
 running, and the error MUST say that the probe's budget, with its length, ran

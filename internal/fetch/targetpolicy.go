@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,15 +68,22 @@ type TargetPolicy struct {
 	implicitDeny []netip.Prefix
 }
 
-// metadataAddrs are the cloud metadata services, which hand out the
-// credentials of the machine the exporter runs on: AWS, GCP, Azure,
-// OpenStack and most others answer at 169.254.169.254, and AWS also at
-// fd00:ec2::254 over IPv6. Every collector refuses them unless its
-// allowed_targets lists them by address or network, since a probe's target
-// is chosen by whoever can reach /probe.
+// metadataAddrs are the cloud metadata services, and the agents beside them,
+// which hand out the credentials of the machine, the task or the pod the
+// exporter runs as: AWS, GCP, Azure, OpenStack and most others answer at
+// 169.254.169.254, and AWS also at fd00:ec2::254 over IPv6; AWS's ECS
+// gives a task's role at 169.254.170.2, and EKS Pod Identity a pod's at
+// 169.254.170.23 and fd00:ec2::23; Alibaba Cloud answers at
+// 100.100.100.200. Every collector refuses them unless its allowed_targets
+// lists them by address or network, since a probe's target is chosen by
+// whoever can reach /probe.
 var metadataAddrs = []netip.Prefix{
 	netip.MustParsePrefix("169.254.169.254/32"),
 	netip.MustParsePrefix("fd00:ec2::254/128"),
+	netip.MustParsePrefix("169.254.170.2/32"),
+	netip.MustParsePrefix("169.254.170.23/32"),
+	netip.MustParsePrefix("fd00:ec2::23/128"),
+	netip.MustParsePrefix("100.100.100.200/32"),
 }
 
 // hostGlob is what an entry that is a name, or a glob of one, is made of. It
@@ -92,6 +100,35 @@ const OutsideASCIIPattern = `[^\x00-\x7F]`
 // CompileTargetPolicy reads the two lists. With both empty the policy still
 // refuses the cloud metadata addresses.
 func CompileTargetPolicy(allowed, denied []string) (*TargetPolicy, error) {
+	return compileTargetPolicy("request.", allowed, denied)
+}
+
+// CheckDeniedTargets checks the configuration's own denied_targets, which
+// every collector whose target is a host is held to (MergeDeniedTargets).
+func CheckDeniedTargets(denied []string) error {
+	_, err := compileTargetPolicy("", nil, denied)
+	return err
+}
+
+// MergeDeniedTargets adds the configuration's denied_targets to the
+// collector's own, before it is validated: a collector cannot drop them,
+// and its allowed_targets cannot lift them, as denied_targets wins. An
+// s3file collector's lists name buckets, not hosts, and are left alone.
+func MergeDeniedTargets(c *model.Collector, denied []string) {
+	rt := RequestTypes[c.Request.Type]
+	if rt == nil || !rt.Takes("denied_targets") || rt.Name == RequestTypeS3File {
+		return
+	}
+	for _, entry := range denied {
+		if !slices.Contains(c.Request.DeniedTargets, entry) {
+			c.Request.DeniedTargets = append(slices.Clone(c.Request.DeniedTargets), entry)
+		}
+	}
+}
+
+// compileTargetPolicy is CompileTargetPolicy, the keys its errors name
+// after keyPrefix.
+func compileTargetPolicy(keyPrefix string, allowed, denied []string) (*TargetPolicy, error) {
 	p := &TargetPolicy{}
 	for _, list := range []struct {
 		key   string
@@ -109,17 +146,17 @@ func CompileTargetPolicy(allowed, denied []string) (*TargetPolicy, error) {
 			// into a letter (the Kelvin sign into k), it would match a host
 			// other than the one written.
 			if r, found := outsideASCII(raw); found {
-				return nil, fmt.Errorf("request.%s entry %q has %#U, %s", list.key, raw, r, writtenInASCII)
+				return nil, fmt.Errorf("%s%s entry %q has %#U, %s", keyPrefix, list.key, raw, r, writtenInASCII)
 			}
 			entry := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
 			entry = strings.TrimSuffix(strings.TrimPrefix(entry, "["), "]")
 			switch {
 			case entry == "":
-				return nil, fmt.Errorf("request.%s has an empty entry", list.key)
+				return nil, fmt.Errorf("%s%s has an empty entry", keyPrefix, list.key)
 			case strings.Contains(entry, "/"):
 				prefix, err := netip.ParsePrefix(entry)
 				if err != nil {
-					return nil, fmt.Errorf("request.%s entry %q is not a CIDR network such as 10.0.0.0/8: %w", list.key, raw, err)
+					return nil, fmt.Errorf("%s%s entry %q is not a CIDR network such as 10.0.0.0/8: %w", keyPrefix, list.key, raw, err)
 				}
 				*list.nets = append(*list.nets, prefix.Masked())
 			default:
@@ -129,7 +166,7 @@ func CompileTargetPolicy(allowed, denied []string) (*TargetPolicy, error) {
 					continue
 				}
 				if !hostGlob.MatchString(entry) {
-					return nil, fmt.Errorf("request.%s entry %q is not a host name, a glob of one such as *.example.com, an IP address or a CIDR network; give the host alone, without a scheme, port or path", list.key, raw)
+					return nil, fmt.Errorf("%s%s entry %q is not a host name, a glob of one such as *.example.com, an IP address or a CIDR network; give the host alone, without a scheme, port or path", keyPrefix, list.key, raw)
 				}
 				*list.names = append(*list.names, entry)
 			}
@@ -317,7 +354,7 @@ func (p *TargetPolicy) CheckHost(ctx context.Context, host string, resolve, ownD
 // as written, not by what the proxy resolves a name to.
 func (p *TargetPolicy) Unresolved(host string, nameAllowed bool, lookupErr error) error {
 	if p.hasAddressRules() {
-		return fmt.Errorf("the request goes through a proxy, so %s has to be looked up here to hold it to the addresses and networks in request.allowed_targets and denied_targets, and the lookup failed: %w", host, lookupErr)
+		return fmt.Errorf("the request goes through a proxy, so %s has to be looked up here to hold it to the addresses and networks in request.allowed_targets and denied_targets, or the configuration's denied_targets, and the lookup failed: %w", host, lookupErr)
 	}
 	if !nameAllowed && len(p.AllowNames) > 0 {
 		return &TargetRefusedError{Host: host, Reason: "it is not in request.allowed_targets"}

@@ -273,12 +273,49 @@ request:
 
 Every `http`, `graphite`, `grpc`, `sshfile`, `sql`, `tlscert`, `ntp`, `icmp`, `redis`, `tcp`, `ldap`, `sshexec`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx` collector, and a
 `dns` collector [asking for PTR records](DNS.md#target-lists) of an address,
-refuses the cloud metadata service even with neither list set. That is
-`169.254.169.254`, where AWS, GCP, Azure and most others answer, and AWS's
-`fd00:ec2::254`. The service hands out the credentials of the machine that
-the exporter runs on to whoever can name it as a probe's target. A collector
-that must reach it lists its address, or a network that contains it, in
+refuses the cloud metadata services even with neither list set:
+
+- `169.254.169.254`, where AWS, GCP, Azure, OpenStack and most others
+  answer, and AWS's `fd00:ec2::254`;
+- `169.254.170.2`, where AWS's ECS gives a task its role's credentials;
+- `169.254.170.23` and `fd00:ec2::23`, EKS Pod Identity's agent;
+- `100.100.100.200`, Alibaba Cloud's.
+
+They hand out the credentials of the machine, the task or the pod that the
+exporter runs as to whoever can name them as a probe's target. A collector
+that must reach one lists its address, or a network that contains it, in
 `allowed_targets`; a name that resolves to it is not enough.
+
+**For every collector.** The configuration's own top-level
+`denied_targets` is added to the `denied_targets` of every collector whose
+target is a host, and of a collector run on the
+[debug page](DEBUGGING.md#the-debug-page). A collector cannot drop it, and
+its `allowed_targets` cannot lift it, since `denied_targets` wins. It is the
+place for what no probe may reach, on an exporter whose `/probe` others can
+call:
+
+```yaml
+denied_targets:
+  - 127.0.0.0/8         # loopback
+  - "::1"
+  - 10.0.0.0/8          # private networks
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+  - fc00::/7
+  - 169.254.0.0/16      # link-local, the metadata services among them
+  - fe80::/10
+  - 100.64.0.0/10       # carrier-grade NAT
+  - 0.0.0.0/8
+collectors:
+  - ...
+```
+
+Its entries are written as a collector's are, and checked when the
+configuration loads, naming `denied_targets`. An
+[`s3file`](S3FILE.md#which-object-is-read) collector's lists name buckets,
+not hosts, and are left alone. Behind a [proxy](#proxies), a network in it
+makes a target that the exporter cannot look up itself refused, as a
+collector's own networks do.
 
 A [`kubernetes`](KUBERNETES.md#no-target) collector takes neither list and
 no target: it lists what its configuration names, from the API server that
@@ -385,12 +422,14 @@ up the target's name itself before the request and checks those addresses.
   or any other client behind a proxy. An exporter with no outside DNS of its
   own therefore still reaches what its proxy reaches, and the name rules of
   both lists still apply.
-- Only a collector whose own lists hold an address or a network fails then,
-  because its rules could not be applied to an address that is unknown here:
-  `the request goes through a proxy, so metrics.partner.example has to be
-  looked up here to hold it to the addresses and networks in
-  request.allowed_targets and denied_targets, and the lookup failed`. List
-  names instead, or give the exporter a resolver that knows the targets.
+- Only a collector whose lists hold an address or a network, its own or the
+  configuration's `denied_targets`, fails then, because its rules could not
+  be applied to an address that is unknown here: `the request goes through
+  a proxy, so metrics.partner.example has to be looked up here to hold it
+  to the addresses and networks in request.allowed_targets and
+  denied_targets, or the configuration's denied_targets, and the lookup
+  failed`. List names instead, or give the exporter a resolver that knows
+  the targets.
 
 This limits the protection behind a proxy, including the default refusal of
 the cloud metadata service. The exporter checks the name, the address when
@@ -398,9 +437,10 @@ the target is written as one, and the addresses that its own lookup returns.
 It does not see the address that the proxy resolves the name to. A name that
 the exporter cannot resolve, or resolves differently from the proxy, reaches
 whatever the proxy reaches for it, which is the metadata service of the
-proxy's machine if a name there leads to it. Where that matters, restrict
-the collector by name with `allowed_targets`, and deny `169.254.169.254` at
-the proxy.
+proxy's machine if a name there leads to it. Where that matters, set the
+configuration's `denied_targets`, so that a name the exporter cannot look
+up is refused, restrict the collector by name with `allowed_targets`, and
+deny the metadata addresses at the proxy.
 
 Whether a request goes through a proxy is decided in the same way as the
 connection pool that sends it decides: from the collector's

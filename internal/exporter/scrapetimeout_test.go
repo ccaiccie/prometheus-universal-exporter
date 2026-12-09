@@ -26,10 +26,10 @@ func TestProbeBudget(t *testing.T) {
 		"-3":  0,
 		"NaN": 0,
 		"10":  9500 * time.Millisecond,
-		// A timeout past an hour counts as an hour, and never overflows.
-		"3600":  time.Hour - 500*time.Millisecond,
-		"1e9":   time.Hour - 500*time.Millisecond,
-		"1e300": time.Hour - 500*time.Millisecond,
+		// A timeout past --probe.max-timeout counts as it, and never overflows.
+		"300":   5*time.Minute - 500*time.Millisecond,
+		"3600":  5*time.Minute - 500*time.Millisecond,
+		"1e300": 5*time.Minute - 500*time.Millisecond,
 		// Infinity is no timeout at all, however it is written, and nor is
 		// a number too large to be one.
 		"+Inf":     0,
@@ -50,17 +50,27 @@ func TestProbeBudget(t *testing.T) {
 		if header != "" {
 			h.Set(scrapeTimeoutHeader, header)
 		}
-		if got := probeBudget(h, DefaultTimeoutOffset); got != want {
+		if got := probeBudget(h, DefaultTimeoutOffset, DefaultMaxProbeTimeout); got != want {
 			t.Errorf("%q: budget %s, want %s", header, got, want)
 		}
 	}
 	// Surrounding blanks are ignored.
-	if got := probeBudget(http.Header{scrapeTimeoutHeader: {"  2.5  "}}, DefaultTimeoutOffset); got != 2*time.Second {
+	if got := probeBudget(http.Header{scrapeTimeoutHeader: {"  2.5  "}}, DefaultTimeoutOffset, DefaultMaxProbeTimeout); got != 2*time.Second {
 		t.Errorf("padded header: %s", got)
 	}
 	h := http.Header{scrapeTimeoutHeader: {"10"}}
-	if got := probeBudget(h, 0); got != 10*time.Second {
+	if got := probeBudget(h, 0, DefaultMaxProbeTimeout); got != 10*time.Second {
 		t.Errorf("no offset: %s", got)
+	}
+	// --probe.max-timeout bounds the header, the offset taken from it.
+	if got := probeBudget(http.Header{scrapeTimeoutHeader: {"3600"}}, DefaultTimeoutOffset, time.Hour); got != time.Hour-500*time.Millisecond {
+		t.Errorf("a longer --probe.max-timeout: %s", got)
+	}
+	if got := probeBudget(h, DefaultTimeoutOffset, 2*time.Second); got != 1500*time.Millisecond {
+		t.Errorf("a shorter --probe.max-timeout: %s", got)
+	}
+	if ValidateMaxProbeTimeout(0) == nil || ValidateMaxProbeTimeout(-time.Second) == nil || ValidateMaxProbeTimeout(time.Second) != nil {
+		t.Error("--probe.max-timeout is not held to a positive duration")
 	}
 }
 

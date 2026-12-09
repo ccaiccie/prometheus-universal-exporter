@@ -225,6 +225,7 @@ type options struct {
 	shutdownTimeout          time.Duration
 	timeoutOffset            time.Duration
 	defaultProbeTimeout      time.Duration
+	maxProbeTimeout          time.Duration
 	maxConcurrent            int
 	memoryLimitRatio         float64
 	pythonPath               string
@@ -273,6 +274,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.DurationVar(&o.shutdownTimeout, "web.shutdown-timeout", exporter.DefaultShutdownTimeout, "How long a SIGTERM or SIGINT waits for the probes in progress to finish before closing their connections. Keep it at least as long as Prometheus's scrape timeout")
 	flags.DurationVar(&o.timeoutOffset, "probe.timeout-offset", exporter.DefaultTimeoutOffset, "How much of Prometheus's scrape timeout (X-Prometheus-Scrape-Timeout-Seconds) a probe leaves unused, so it answers with its own error before Prometheus gives up")
 	flags.DurationVar(&o.defaultProbeTimeout, "probe.default-timeout", exporter.DefaultProbeTimeout, "How long a probe may take without an X-Prometheus-Scrape-Timeout-Seconds header, as from curl or a script. A timeout parameter bounds the request within it and cannot lift it. 0 leaves such a probe unbounded")
+	flags.DurationVar(&o.maxProbeTimeout, "probe.max-timeout", exporter.DefaultMaxProbeTimeout, "The longest a probe may take, however long the X-Prometheus-Scrape-Timeout-Seconds header it is sent says: whoever reaches /probe sends the header, and each probe holds a slot of its collector's max_concurrent_probes until it ends. Raise it for a Prometheus job whose scrape_timeout is longer")
 	flags.IntVar(&o.maxConcurrent, "probe.max-concurrent", 0, "How many trips to targets, probes and static target scrapes of every collector together, may be in progress at once, each on top of its collector's max_concurrent_probes. A probe over it is answered 503; a static target scrape waits. 0, the default, leaves them bounded only per collector")
 	flags.Float64Var(&o.memoryLimitRatio, "runtime.memory-limit-ratio", 0, "Set the Go memory limit to this share of the container's memory limit, read from its cgroup at startup, so the Go runtime collects harder as its heap nears it and leaves the rest to the Python workers. 0, the default, leaves the Go runtime's own default; otherwise from 0.1 to 1, since below 0.1 the runtime would spend its time collecting garbage. GOMEMLIMIT in the environment wins")
 	flags.StringVar(&o.pythonPath, "python.path", "python3", "Python interpreter used by the python transform")
@@ -350,6 +352,7 @@ func (o *options) checkFlags(flags *flag.FlagSet) error {
 		exporter.ValidateShutdownTimeout(o.shutdownTimeout),
 		exporter.ValidateTimeoutOffset(o.timeoutOffset),
 		exporter.ValidateDefaultProbeTimeout(o.defaultProbeTimeout),
+		exporter.ValidateMaxProbeTimeout(o.maxProbeTimeout),
 		exporter.ValidateGzipLevel(o.gzipLevel),
 		exporter.ValidateMaxConcurrent(o.maxConcurrent),
 		exporter.ValidateMemoryLimitRatio(o.memoryLimitRatio),
@@ -491,12 +494,16 @@ func newServer(o *options, manager *config.Manager, logger *slog.Logger, otlpLog
 	server.SetStaticTargetsPath(o.staticTargetsEndpoint)
 	server.SetTimeoutOffset(o.timeoutOffset)
 	server.SetDefaultProbeTimeout(o.defaultProbeTimeout)
+	server.SetMaxProbeTimeout(o.maxProbeTimeout)
 	server.SetMaxConcurrent(o.maxConcurrent)
 	server.SetLifecycle(o.enableLifecycle)
 	server.SetDebug(o.debug)
 	server.SetDebugDangerous(o.debugDangerous)
 	if o.debugDangerous {
 		logger.Warn(exporter.DebugDangerousWarning)
+	}
+	if warning := exporter.UnboundedProbesWarning(o.maxConcurrent, manager.Get()); warning != "" {
+		logger.Warn(warning)
 	}
 	server.SetStatusRefresh(o.refresh)
 	server.SetGzipLevel(o.gzipLevel)

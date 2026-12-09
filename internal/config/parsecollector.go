@@ -8,6 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -34,7 +35,16 @@ import (
 // ParseOption changes how ParseCollector reads a collector.
 type ParseOption func(*parseOptions)
 
-type parseOptions struct{ requestMade bool }
+type parseOptions struct {
+	requestMade bool
+	denied      []string
+}
+
+// WithDeniedTargets holds the collector to the denied_targets of the
+// configuration in force, as a collector of it is held.
+func WithDeniedTargets(denied []string) ParseOption {
+	return func(o *parseOptions) { o.denied = denied }
+}
 
 // WithRequestMade reads a collector whose request block is made, as the
 // debug page's playground does with --web.debug.dangerous when it fetches a
@@ -102,6 +112,7 @@ func ParseCollector(document []byte, refuse func(*model.Collector) error, opts .
 	// it.
 	collector.DescriptorFilesUnread = !options.requestMade
 	collector.RequestNotMade = !options.requestMade
+	fetch.MergeDeniedTargets(collector, options.denied)
 	if err := validateCollector(c, collector); err != nil {
 		return nil, err
 	}

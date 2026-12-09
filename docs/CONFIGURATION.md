@@ -18,6 +18,9 @@ The top-level keys are:
   together.
 - [`secret_stores`](AUTHENTICATION.md#secret-stores): the stores a credential
   can be read from in place of a file.
+- [`denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets): hosts,
+  addresses and networks that no collector may reach, added to every
+  collector's own `denied_targets`.
 - `web`: the exporter's own settings.
 - `otlp`: export over [OTLP](OTLP.md) of probe results, the exporter's own
   metrics and, with `otlp.logs`, its own log.

@@ -1449,7 +1449,8 @@ than four parts, or with parts in hexadecimal (`0x`) or octal (a leading
 whether or not a proxy is in between.
 
 - Every such collector MUST refuse the cloud metadata addresses,
-  `169.254.169.254` and `fd00:ec2::254`, even with neither list set, unless
+  `169.254.169.254`, `fd00:ec2::254`, `169.254.170.2`, `169.254.170.23`,
+  `fd00:ec2::23` and `100.100.100.200`, even with neither list set, unless
   `allowed_targets` lists the address or a network holding it; a name
   allowed by name that resolves to one MUST still be refused, and the
   refusal MUST say it is a cloud metadata service.
@@ -1464,6 +1465,13 @@ whether or not a proxy is in between.
   be refused when the IPv4 address in its last four bytes is in a denied
   network or is a metadata address, as well as when it is itself; it MUST
   be allowed as the IPv6 address it is alone.
+- The configuration's top-level `denied_targets`, entries as a collector's,
+  checked at load with errors naming `denied_targets`, MUST be added to the
+  `request.denied_targets` of every collector of a type that takes the key,
+  but `s3file`, and of a collector run on the debug page, so that no
+  collector's own lists can drop or lift it. A target behind a proxy that
+  the exporter cannot look up MUST then be refused as when the collector's
+  own lists hold an address or a network.
 - Names MUST be checked before the request and again for the host of every
   redirect followed, and so MUST a host written as an address, needing no
   lookup, before anything is sent. For a target reached directly, addresses MUST be checked
@@ -1476,7 +1484,8 @@ whether or not a proxy is in between.
   the configuration names; the exporter MUST resolve the target's name itself
   before the request and check those addresses. When that lookup fails, the
   request MUST go on to the proxy, which resolves the name, unless the
-  collector's own lists hold an address or a network, in which case it MUST
+  collector's lists hold an address or a network, its own or the
+  configuration's `denied_targets`, in which case it MUST
   fail with an error naming the lists and the failed lookup; the name rules
   MUST apply either way, and a name `allowed_targets` does not match, when it
   holds names only, MUST be refused. The same holds for `grpc`. For an

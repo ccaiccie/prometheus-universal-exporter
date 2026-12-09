@@ -498,6 +498,14 @@ together, on top of each collector's own limit:
 prometheus-universal-exporter --probe.max-concurrent=64
 ```
 
+With the flag at `0` and no [`web.basic_auth`](AUTHENTICATION.md#reaching-the-target), whoever
+reaches `/probe` can start that many trips at once, so the exporter warns
+of it at startup:
+
+```text
+level=WARN msg="--probe.max-concurrent is 0 and /probe asks for no credential (web.basic_auth): whoever reaches it can start as many trips at once as every collector's max_concurrent_probes allows together; set --probe.max-concurrent, or web.basic_auth, on an exporter others can reach"
+```
+
 A probe over that limit is answered `503` in the same way, with a message
 that names the flag (`the exporter already has 64 trips to targets in
 progress, its --probe.max-concurrent; this probe was not sent`). It is
@@ -681,9 +689,11 @@ stops and answers with the reason while Prometheus is still waiting:
 collector legacy_text http failed: HTTP request failed: ... context deadline exceeded (the probe ran out of its 9.5s budget: Prometheus's scrape timeout less --probe.timeout-offset)
 ```
 
-- A scrape timeout above an hour counts as an hour. Whoever can reach
-  `/probe` sends the header, and a timeout of years would hold a slot of
-  `max_concurrent_probes` for as long as a target hangs.
+- A scrape timeout above `--probe.max-timeout`, 5 minutes by default,
+  counts as that. Whoever can reach `/probe` sends the header, and a
+  timeout of years would hold a slot of `max_concurrent_probes` for as long
+  as a target hangs. Raise the flag for a Prometheus job whose
+  `scrape_timeout` is longer.
 - A header that is not a positive, finite number (`0`, `-1`, `NaN`, `Inf`,
   text) is not a scrape timeout, and the probe is bounded like one without
   the header. A positive value is a budget however small: `1e-10` ends the

@@ -43,6 +43,7 @@
   "--log.level" "set server.logLevel instead"
   "--probe.timeout-offset" "set server.probeTimeoutOffset instead"
   "--probe.default-timeout" "set server.probeDefaultTimeout instead"
+  "--probe.max-timeout" "set server.probeMaxTimeout instead"
   "--probe.max-concurrent" "set server.probeMaxConcurrent instead"
   "--python.max-workers" "set server.pythonMaxWorkers instead"
   "--python.max-idle-workers" "set server.pythonMaxIdleWorkers instead"
@@ -618,6 +619,16 @@ true
 {{- if $timeout -}}
 {{- if not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $timeout) -}}
 {{- fail (printf "server.probeDefaultTimeout %q must be a Go duration of zero or more, for example \"30s\" or \"1m\"; 0 leaves a probe without a deadline unbounded" $timeout) -}}
+{{- end -}}
+{{- $timeout -}}
+{{- end -}}
+{{- end }}
+{{- define "prometheus-universal-exporter.probeMaxTimeout" -}}
+{{- /* Empty leaves the flag out, as for probeTimeoutOffset. */ -}}
+{{- $timeout := .Values.server.probeMaxTimeout | default "" | toString -}}
+{{- if $timeout -}}
+{{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" $timeout) -}}
+{{- fail (printf "server.probeMaxTimeout %q must be a positive Go duration, for example \"5m\" or \"15m\"" $timeout) -}}
 {{- end -}}
 {{- $timeout -}}
 {{- end -}}

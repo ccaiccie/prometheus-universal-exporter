@@ -960,6 +960,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 | `server.logLevel` | `--log.level` | `info` |
 | `server.probeTimeoutOffset` | `--probe.timeout-offset` | unset: the exporter's `500ms` |
 | `server.probeDefaultTimeout` | `--probe.default-timeout` | unset: the exporter's `30s` |
+| `server.probeMaxTimeout` | `--probe.max-timeout`, a positive Go duration | unset: the exporter's `5m` |
 | `server.probeMaxConcurrent` | `--probe.max-concurrent` | unset: no limit across collectors |
 | `server.pythonMaxWorkers` | `--python.max-workers` | unset: no limit across scripts |
 | `server.pythonMaxIdleWorkers` | `--python.max-idle-workers`: `0` keeps none idle | unset: the exporter's `1` per script |
@@ -990,6 +991,8 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 `server.probeTimeoutOffset` is how much of Prometheus's scrape timeout (a monitor's `scrapeTimeout`) a probe leaves unused. A slow target or a hung file read is then answered with the exporter's own error before Prometheus gives up (see [Probe deadlines](../../docs/RUNNING.md#probe-deadlines)). It takes a Go duration of zero or more. When it is empty, the flag is not rendered, so the exporter's default applies and an image older than the flag still starts. Set it only with an image that has the flag.
 
 `server.probeDefaultTimeout` bounds a probe that arrives without a scrape timeout header, for example from curl, a script or the exporter's collectors page with JavaScript off. A `timeout` parameter bounds the request within it and cannot raise it. Prometheus always sends a scrape timeout, so its scrapes are unaffected. The value is a Go duration of zero or more, where `0` leaves such a probe unbounded. Like `probeTimeoutOffset`, it is rendered only when set.
+
+`server.probeMaxTimeout` is the longest a probe may take, however long the scrape timeout it is sent says: whoever reaches `/probe` sends that header. Raise it for a monitor whose `scrapeTimeout` is longer than the exporter's default, 5 minutes. It takes a positive Go duration and is rendered only when set.
 
 `server.gzipLevel` is the gzip level for the responses of `/probe`, the self-metrics endpoint and the static targets endpoint to a scrape that accepts gzip, as Prometheus's scrapes do (see [Endpoints](../../docs/ENDPOINTS.md)):
 
@@ -2300,7 +2303,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `neg` | object | disabled | GKE Network Endpoint Group annotations on the Service. |
 | `ingress` | object | disabled | Class, hosts, paths, TLS and annotations. Needs `webAuth` or `exposure.allowWithoutWebAuth`; see [Exposing the exporter](#exposing-the-exporter). |
 | `exposure.allowWithoutWebAuth` | boolean | `false` | Lets `ingress.enabled`, and `service.type` `NodePort` or `LoadBalancer`, render without `webAuth`, for callers authenticated where the chart cannot see it; see [Exposing the exporter](#exposing-the-exporter). |
-| `server` | object | see [Exporter flags](#exporter-flags) | Exporter flags: `listenAddress`, `pythonPath`, `logLevel`, `probeTimeoutOffset`, `probeDefaultTimeout`, `probeMaxConcurrent`, `pythonMaxWorkers`, `pythonMaxIdleWorkers`, `pythonIdleTimeout`, `shutdownTimeout`, `shutdownDelay`, `enableLifecycle`, `debug`, `gzipLevel`, `statusRefresh`, `allocatorCapacity`, `watchConfig`, `watchConfigInterval`, `expandEnv`. |
+| `server` | object | see [Exporter flags](#exporter-flags) | Exporter flags: `listenAddress`, `pythonPath`, `logLevel`, `probeTimeoutOffset`, `probeDefaultTimeout`, `probeMaxTimeout`, `probeMaxConcurrent`, `pythonMaxWorkers`, `pythonMaxIdleWorkers`, `pythonIdleTimeout`, `shutdownTimeout`, `shutdownDelay`, `enableLifecycle`, `debug`, `gzipLevel`, `statusRefresh`, `allocatorCapacity`, `watchConfig`, `watchConfigInterval`, `expandEnv`. |
 | `terminationGracePeriodSeconds` | integer | unset | The pod's grace period; see [Shutting down](#shutting-down). |
 | `preStop` | object | unset | The exporter container's preStop hook, a Kubernetes lifecycle handler: an exec, an HTTP GET or a sleep; see [Shutting down](#shutting-down). |
 | `env` / `envFrom` | array | `[]` | Container environment, in the Kubernetes shapes. |

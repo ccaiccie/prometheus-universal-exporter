@@ -372,6 +372,10 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 		"allowed by its address":               {allowed: []string{"169.254.169.254"}, host: "169.254.169.254"},
 		"allowed by a network":                 {allowed: []string{"169.254.0.0/16"}, host: "169.254.169.254"},
 		"the IPv4 allowed leaves IPv6 refused": {allowed: []string{"169.254.169.254"}, host: "fd00:ec2::254", refused: true},
+		"ECS's task credentials":               {host: "169.254.170.2", refused: true},
+		"EKS Pod Identity's agent":             {host: "169.254.170.23", refused: true},
+		"EKS Pod Identity's agent over IPv6":   {host: "fd00:ec2::23", refused: true},
+		"Alibaba Cloud's metadata":             {host: "100.100.100.200", refused: true},
 		"another link-local address":           {host: "169.254.1.1"},
 		"an ordinary target":                   {host: "public.example", resolve: true},
 	} {
