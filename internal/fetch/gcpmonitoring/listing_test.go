@@ -124,8 +124,8 @@ func TestAListingIsKeptSharedAndRefreshed(t *testing.T) {
 	}
 }
 
-// A listing that fails part way is never kept: the scrape says so, and the
-// next one lists again from the start.
+// A listing that fails part way is never kept, nor its lock: the scrape
+// says so, and the next one lists again from the start.
 func TestAListingThatFailsPartWayIsNotKept(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
@@ -133,6 +133,12 @@ func TestAListingThatFailsPartWayIsNotKept(t *testing.T) {
 	c := gcpCollector(t, api, nil)
 	if _, err := scrape(t, c, "prod-a", nil); err == nil || !strings.Contains(err.Error(), "listing the types under compute.googleapis.com/") {
 		t.Fatalf("err=%v, want the listing's failure", err)
+	}
+	listings.mu.Lock()
+	locks := len(listings.locks)
+	listings.mu.Unlock()
+	if locks != 0 {
+		t.Errorf("%d locks kept for listings never made", locks)
 	}
 	api.Edit(func(a *gcpmonitoringtest.API) { a.RefuseListFrom = 0 })
 	if doc := scrapeDoc(t, c, "prod-a", nil); len(doc.Types) != 2 {

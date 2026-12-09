@@ -83,8 +83,8 @@ func (g *GCPProjectsConfig) check(base string, refresh time.Duration, refreshTex
 		g.APIURL = defaultResourceManagerURL
 	}
 	g.APIURL = strings.TrimRight(g.APIURL, "/")
-	if u, err := url.Parse(g.APIURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return fmt.Errorf("gcp_projects.api_url %q must be an absolute http or https URL without credentials", g.APIURL)
+	if u, err := url.Parse(g.APIURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("gcp_projects.api_url %q must be an absolute http or https URL without credentials, query or fragment, to which the search's path and query are added", g.APIURL)
 	}
 	if fetch.IsSecretReference(g.CredentialsFile) {
 		return errors.New("gcp_projects.credentials_file is a reference to a secret store; name the service account's key file")

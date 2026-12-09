@@ -16,7 +16,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- A `gcpmonitoring` collector's answer has no status of its own, as the
+  answers made of many calls have none: `$status` is `null` and Python's
+  `response.status_code` `None`, where they were `200`.
+- A `gcpmonitoring` collector's `api_url` with credentials in it, and a
+  `gcp_projects` source's `api_url` with a query or a fragment, are refused
+  at load, as `gcpmonitoring` refused a query or a fragment already.
 
 ### New
 
@@ -29,6 +34,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The chart's `allocator.livenessProbe` and `allocator.readinessProbe` set
   the timings of the target allocator's probes, as `livenessProbe` and
   `readinessProbe` set the exporter's, with the same defaults.
+
+### Fixed
+
+- A `gcpmonitoring` listing of a prefix that never succeeded, such as one
+  a probe parameter filled, no longer leaves its lock behind for good.
 
 ## chart 2.4.0
 

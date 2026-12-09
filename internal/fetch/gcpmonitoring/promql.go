@@ -7,9 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"net/url"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -70,12 +68,6 @@ func validatePromQL(c *model.Collector, at string, r GCPMonitoringConfig) error 
 	if r.Concurrency == 0 {
 		r.Concurrency = defaultConcurrency
 	}
-	if reflect.ValueOf(c.Request.Retry).IsZero() {
-		c.Request.Retry = defaultRetry
-	}
-	if c.Request.Format == "" {
-		c.Request.Format = formatDocument
-	}
 	switch {
 	case len(r.PromQL) > maxQueries:
 		return fmt.Errorf("%s.promql has %d entries, more than %d", at, len(r.PromQL), maxQueries)
@@ -86,8 +78,8 @@ func validatePromQL(c *model.Collector, at string, r GCPMonitoringConfig) error 
 	case r.Concurrency < 1 || r.Concurrency > maxConcurrency:
 		return fmt.Errorf("%s.concurrency is %d; want 1 to %d", at, r.Concurrency, maxConcurrency)
 	}
-	if u := r.UserProject; u != "" && !fetch.HasPathParams(u) && !projectPattern.MatchString(strings.TrimPrefix(u, "projects/")) {
-		return fmt.Errorf("%s.user_project %q is no project; write its ID, as my-project or projects/my-project", at, u)
+	if err := checkUserProject(at, r.UserProject); err != nil {
+		return err
 	}
 	for i, q := range r.PromQL {
 		if err := checkQuery(fmt.Sprintf("%s.promql[%d]", at, i), q); err != nil {
@@ -204,7 +196,7 @@ func promqlPath(project string) string {
 
 // fetchPromQL performs one scrape of a promql collector: each query, a few
 // at once, and the answer of the series they returned.
-func fetchPromQL(ctx context.Context, name string, c *model.Collector, overrides fetch.RequestOverrides, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
+func fetchPromQL(ctx context.Context, target, name string, c *model.Collector, overrides fetch.RequestOverrides, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
 	start := time.Now()
 	queries, user, err := renderPromQL(r, overrides.Params)
 	if err != nil {
@@ -239,7 +231,10 @@ func fetchPromQL(ctx context.Context, name string, c *model.Collector, overrides
 	k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
 	recordTarget(key, doc.asDocument(labels), k.charged)
-	return promAnswerOf(doc, c.Request.Format)
+	if c.Request.Format == formatPrometheus {
+		return textAnswer(promExposition(doc.Series), target, c, start), nil
+	}
+	return fetch.AnswerJSON(doc, target, c, start)
 }
 
 // queryLabel is how the status page names a query: its name, or its
@@ -454,46 +449,18 @@ func promSeriesKey(s *promSeries) string {
 }
 
 // renderPromQL fills the placeholders of the queries and user_project.
-func renderPromQL(r GCPMonitoringConfig, params map[string]string) (queries []PromQL, user string, err error) {
-	fill := func(where, text string) string {
-		if err != nil || !fetch.HasPathParams(text) {
-			return text
-		}
-		var out string
-		out, err = fetch.TemplateField{Where: where, Text: text, Kind: templateKind}.Render(params)
-		return out
-	}
-	queries = make([]PromQL, len(r.PromQL))
+func renderPromQL(r GCPMonitoringConfig, params map[string]string) ([]PromQL, string, error) {
+	f := &filler{params: params}
+	queries := make([]PromQL, len(r.PromQL))
 	for i, q := range r.PromQL {
-		q.Query = fill(fmt.Sprintf("request.promql[%d].query", i), q.Query)
+		q.Query = f.fill(fmt.Sprintf("request.promql[%d].query", i), q.Query)
 		queries[i] = q
 	}
-	user = fill("request.user_project", r.UserProject)
+	user, err := f.user(r)
 	if err != nil {
 		return nil, "", err
 	}
-	if user != "" && !projectPattern.MatchString(strings.TrimPrefix(user, "projects/")) {
-		return nil, "", fmt.Errorf("request.user_project is %q once its placeholders are filled, which is no project", user)
-	}
 	return queries, user, nil
-}
-
-// promAnswerOf is a promql scrape's answer: the document as JSON, or its
-// series as Prometheus text.
-func promAnswerOf(doc *promDocument, format string) (*fetch.HTTPResponse, error) {
-	resp := &fetch.HTTPResponse{StatusCode: http.StatusOK}
-	if format == formatPrometheus {
-		resp.Body = promExposition(doc.Series)
-		resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
-		return resp, nil
-	}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
-	}
-	resp.Body = body
-	resp.Headers = http.Header{"Content-Type": {"application/json"}}
-	return resp, nil
 }
 
 // promExposition writes the series as Prometheus text, each name's series

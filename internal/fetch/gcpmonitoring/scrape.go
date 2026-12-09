@@ -123,7 +123,7 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, fmt.Errorf("%s %w", target, err)
 	}
 	if len(r.PromQL) > 0 {
-		return fetchPromQL(ctx, name, c, overrides, r)
+		return fetchPromQL(ctx, target, name, c, overrides, r)
 	}
 	rendered, user, lookback, err := render(r, overrides.Params)
 	if err != nil {
@@ -175,7 +175,10 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	sc.k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
 	recordTarget(sc.key(c.Name), doc, sc.k.charged)
-	return answer(doc, c.Request.Format, r)
+	if c.Request.Format == formatStackdriver {
+		return textAnswer(exposition(doc.Series, r.Timestamps), target, c, start), nil
+	}
+	return fetch.AnswerJSON(doc, target, c, start)
 }
 
 // scrapeRun is one scrape's settings and what it has found so far.
@@ -342,22 +345,13 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	return kept, nil
 }
 
-// answer is the scrape's answer: the document as JSON, or its series in
-// stackdriver_exporter's names.
-func answer(doc *document, format string, r GCPMonitoringConfig) (*fetch.HTTPResponse, error) {
-	resp := &fetch.HTTPResponse{StatusCode: http.StatusOK}
-	if format == formatStackdriver {
-		resp.Body = exposition(doc.Series, r.Timestamps)
-		resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
-		return resp, nil
-	}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
-	}
-	resp.Body = body
-	resp.Headers = http.Header{"Content-Type": {"application/json"}}
-	return resp, nil
+// textAnswer is a scrape's answer as Prometheus text. Like the document,
+// fetch.AnswerJSON's, it has no status of its own: it is made of many
+// calls' answers.
+func textAnswer(text []byte, target string, c *model.Collector, start time.Time) *fetch.HTTPResponse {
+	resp := fetch.JSONBody(text, target, c, start)
+	resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
+	return resp
 }
 
 // fatal says a failure is of the whole scrape, not of one type: the
@@ -370,26 +364,45 @@ func isDeadline(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || strings.Contains(err.Error(), context.DeadlineExceeded.Error())
 }
 
+// filler fills the placeholders of templated keys from a probe's
+// parameters, keeping the first failure, after which it fills no more.
+type filler struct {
+	params map[string]string
+	err    error
+}
+
+// fill is text, where names it, with its placeholders filled.
+func (f *filler) fill(where, text string) string {
+	if f.err != nil || !fetch.HasPathParams(text) {
+		return text
+	}
+	out, err := fetch.TemplateField{Where: where, Text: text, Kind: templateKind}.Render(f.params)
+	f.err = err
+	return out
+}
+
+// user is user_project with its placeholders filled, held to what a
+// written one is.
+func (f *filler) user(r GCPMonitoringConfig) (string, error) {
+	user := f.fill("request.user_project", r.UserProject)
+	if f.err == nil && user != "" && !projectPattern.MatchString(strings.TrimPrefix(user, "projects/")) {
+		return "", fmt.Errorf("request.user_project is %q once its placeholders are filled, which is no project", user)
+	}
+	return user, f.err
+}
+
 // render fills the placeholders of the request's templated keys.
 func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, user string, lookback time.Duration, err error) {
-	fill := func(where, text string) string {
-		if err != nil || !fetch.HasPathParams(text) {
-			return text
-		}
-		var out string
-		out, err = fetch.TemplateField{Where: where, Text: text, Kind: templateKind}.Render(params)
-		return out
-	}
+	f := &filler{params: params}
 	metrics = make([]Metric, len(r.Metrics))
 	for i, m := range r.Metrics {
-		m.Prefix = fill(fmt.Sprintf("request.metrics[%d].prefix", i), m.Prefix)
-		m.Type = fill(fmt.Sprintf("request.metrics[%d].type", i), m.Type)
-		m.Filter = fill(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
+		m.Prefix = f.fill(fmt.Sprintf("request.metrics[%d].prefix", i), m.Prefix)
+		m.Type = f.fill(fmt.Sprintf("request.metrics[%d].type", i), m.Type)
+		m.Filter = f.fill(fmt.Sprintf("request.metrics[%d].filter", i), m.Filter)
 		metrics[i] = m
 	}
-	user = fill("request.user_project", r.UserProject)
-	text := fill("request.lookback", r.Lookback)
-	if err != nil {
+	text := f.fill("request.lookback", r.Lookback)
+	if user, err = f.user(r); err != nil {
 		return nil, "", 0, err
 	}
 	if lookback, err = parseLookback(text); err != nil {
@@ -404,9 +417,6 @@ func render(r GCPMonitoringConfig, params map[string]string) (metrics []Metric, 
 		if err := checkMetric(fmt.Sprintf("request.metrics[%d], its placeholders filled,", i), m, lookback); err != nil {
 			return nil, "", 0, err
 		}
-	}
-	if user != "" && !projectPattern.MatchString(strings.TrimPrefix(user, "projects/")) {
-		return nil, "", 0, fmt.Errorf("request.user_project is %q once its placeholders are filled, which is no project", user)
 	}
 	return metrics, user, lookback, nil
 }

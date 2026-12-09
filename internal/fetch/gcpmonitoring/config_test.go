@@ -25,6 +25,7 @@ func TestARequestIsCheckedWhenItLoads(t *testing.T) {
 		}, "is no metric type"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Metrics = []Metric{{Prefix: "../"}} }, "no start of a metric type"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Scope = "all" }, "scope is \"all\""},
+		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.APIURL = "https://u:p@monitoring.example" }, "without credentials, query or fragment"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.UserProject = "Not A Project" }, "is no project"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.Lookback = "-1s" }, "want a duration above zero"},
 		{func(_ *model.Collector, r *GCPMonitoringConfig) { r.IngestDelay = "soon" }, "ingest_delay is \"soon\""},

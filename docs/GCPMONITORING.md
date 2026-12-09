@@ -228,6 +228,11 @@ the read returned, how long it took, and its `error` when it failed. A
 type that returns nothing can be told from one whose point falls outside
 its window.
 
+A series' `metadata_labels` are those `metadata_labels` asks for that it
+has, keyed `system_<name>` and `user_<name>`, such as
+`{"system_machine_type": "e2-standard-4"}`; Prometheus text writes them
+`metadata_system_<name>` and `metadata_user_<name>`.
+
 A DISTRIBUTION's series has `distribution`: its `count`, its `sum` (the
 mean times the count) and its `buckets`, each an upper bound `le`, written
 as Prometheus writes it (`"10"`, `"+Inf"`), and the count at or below it.
@@ -599,6 +604,7 @@ These fail the scrape in the `http` stage, which follows
   whole target;
 - the deadline;
 - every read refused, or nothing to read because every listing failed;
+  with `promql`, every query failing;
 - a placeholder that fills `prefix`, `type`, `user_project` or `lookback` with
   what a written value could not be, or leaves an entry empty;
 - a folder or an organization whose `user_project` a placeholder left
@@ -612,15 +618,20 @@ reading compute.googleapis.com/instance/disk/read_ops_count: Cloud Monitoring an
 listing compute.googleapis.com/ failed, and the listing of 2026-12-07T10:00:00Z is used: Cloud Monitoring answered 503: UNAVAILABLE ...
 ```
 
+The answer is made of many calls, so it has no status of its own:
+transforms see none (`$status` is `null`, and Python's
+`response.status_code` is `None`), and the header `Content-Type:
+application/json`, or `text/plain` for Prometheus text.
+
 The type's self-metrics, by collector:
 
 | Family | What it counts |
 | --- | --- |
 | `http_exporter_gcpmonitoring_calls_total` | Calls to the API, each page of a listing or a read counted. |
 | `http_exporter_gcpmonitoring_refused_calls_total` | Calls the API answered with another status than `200`, such as `403` or `429`. |
-| `http_exporter_gcpmonitoring_series_returned_total` | Series the reads returned, the unit a read is billed by. |
-| `http_exporter_gcpmonitoring_duplicate_series_total` | Series returned twice in one read, of which the newest point was kept. |
-| `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point. |
+| `http_exporter_gcpmonitoring_series_returned_total` | Series the reads and queries returned, the unit a read is billed by. |
+| `http_exporter_gcpmonitoring_duplicate_series_total` | Series returned twice in one read, of which the newest point was kept, or by two queries, of which the first was. |
+| `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point; of a query, one whose name, labels or value the answer cannot carry. |
 
 ## Limitations
 
@@ -684,7 +695,7 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
 | `concurrency` | `4` | 1 to 32. |
 | `page_size` | `10000` | 1 to 100,000. |
 | `credentials_file` | — | No secret reference. |
-| `api_url` | `https://monitoring.googleapis.com` | An http or https URL without query or fragment. |
+| `api_url` | `https://monitoring.googleapis.com` | An http or https URL without credentials, query or fragment. |
 
 - The connection's keys MUST be `http`'s, checked as `http` checks them:
   `format`, `tls`, `retry`, `max_response_bytes`, `enable_http2`,
@@ -750,6 +761,9 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   other failure of a listing or a read MUST be among `errors`, naming the
   type or prefix, the status and what Google said, and the other reads MUST
   be kept.
+- The answer MUST have no status of its own, as an answer made of many
+  calls', with `Content-Type: application/json` for the document and
+  `text/plain` for Prometheus text.
 - The five `http_exporter_gcpmonitoring_*` families MUST count calls, calls
   answered other than `200`, series returned, duplicates and series left
   out, by collector. The status page's counts MUST be the same counts, kept

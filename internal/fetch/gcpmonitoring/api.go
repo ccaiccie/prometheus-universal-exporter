@@ -210,6 +210,10 @@ func keptListing(key listingKey, ttl time.Duration, list func() ([]descriptor, e
 	defer listings.mu.Unlock()
 	if err != nil {
 		if kept == nil {
+			// Nothing is kept for the key, so its lock goes too: the keys
+			// of prefixes a probe's parameters fill, which may never list,
+			// do not pile up.
+			delete(listings.locks, key)
 			return nil, err
 		}
 		// The listing before stays in force, and is tried again after

@@ -128,6 +128,9 @@ func TestAPromQLScrapeAsksEachQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if resp.Status() != nil || resp.Headers.Get("Content-Type") != "application/json" {
+		t.Errorf("status %v, Content-Type %q; want none and JSON", resp.Status(), resp.Headers.Get("Content-Type"))
+	}
 	if !strings.Contains(string(resp.Body), `"value":"NaN"`) {
 		t.Errorf("NaN is not written as text: %s", resp.Body)
 	}
@@ -184,6 +187,9 @@ up{instance="b:80",job="web"} 0
 gcp_cpu_utilization{zone="europe-west1-b"} 0.25
 gcp_cpu_utilization{zone="europe-west1-c"} NaN
 `
+	if resp.Status() != nil {
+		t.Errorf("the answer has the status %v, but is made of many calls' and has none", resp.Status())
+	}
 	if string(resp.Body) != want || !strings.HasPrefix(resp.Headers.Get("Content-Type"), "text/plain") {
 		t.Errorf("answer %q (%s), want %q", resp.Body, resp.Headers.Get("Content-Type"), want)
 	}

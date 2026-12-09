@@ -74,6 +74,8 @@ func TestAGCPProjectsSourceIsChecked(t *testing.T) {
 		{GCPProjectsConfig{Parents: []string{"folders/1", "folders/1"}}, "lists folders/1 twice"},
 		{GCPProjectsConfig{Query: "a\nb"}, "control character"},
 		{GCPProjectsConfig{APIURL: "ftp://x"}, "absolute http or https URL"},
+		{GCPProjectsConfig{APIURL: "https://x/?alt=json"}, "without credentials, query or fragment"},
+		{GCPProjectsConfig{APIURL: "https://u:p@x"}, "without credentials, query or fragment"},
 	} {
 		g := tc.g
 		if err := checkDiscovery([]DiscoveryConfig{{GCPProjects: &g}}, "/", 0); err == nil || !strings.Contains(err.Error(), tc.want) {

@@ -223,16 +223,12 @@ func (gcpRequester) Validate(c *model.Collector) error {
 		r.APIURL = defaultEndpoint
 	}
 	r.APIURL = strings.TrimRight(r.APIURL, "/")
-	if u, err := url.Parse(r.APIURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("%s.api_url %q is no http or https URL of the API", at, r.APIURL)
+	if u, err := url.Parse(r.APIURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("%s.api_url %q is no http or https URL of the API, without credentials, query or fragment", at, r.APIURL)
 	}
 	if fetch.IsSecretReference(r.CredentialsFile) {
 		return fmt.Errorf("%s.credentials_file is a reference to a secret store; name the service account's key file", at)
 	}
-	if len(r.PromQL) > 0 {
-		return validatePromQL(c, at, r)
-	}
-	defaults(&r)
 	// A call answered 429 or 503 is sent again, after what Google's
 	// Retry-After asks, unless the collector writes a retry block of its
 	// own; retry: {} sends none again.
@@ -242,6 +238,10 @@ func (gcpRequester) Validate(c *model.Collector) error {
 	if c.Request.Format == "" {
 		c.Request.Format = formatDocument
 	}
+	if len(r.PromQL) > 0 {
+		return validatePromQL(c, at, r)
+	}
+	defaults(&r)
 	if err := checkKeys(at, c, &r); err != nil {
 		return err
 	}
@@ -250,8 +250,8 @@ func (gcpRequester) Validate(c *model.Collector) error {
 			return fmt.Errorf("%s.ingest_delay is %q; want auto, each type's own delay, or a duration such as 4m", at, r.IngestDelay)
 		}
 	}
-	if u := r.UserProject; u != "" && !fetch.HasPathParams(u) && !projectPattern.MatchString(strings.TrimPrefix(u, "projects/")) {
-		return fmt.Errorf("%s.user_project %q is no project; write its ID, as my-project or projects/my-project", at, u)
+	if err := checkUserProject(at, r.UserProject); err != nil {
+		return err
 	}
 	for i, label := range r.MetadataLabels {
 		if !metadataLabelPattern.MatchString(label) {
@@ -282,6 +282,15 @@ func (gcpRequester) Validate(c *model.Collector) error {
 	}
 	c.Request.Own = r
 	return fetch.HTTP.ValidateRequest(c)
+}
+
+// checkUserProject checks user_project as written: a project, or text a
+// placeholder fills, held to one when it is filled.
+func checkUserProject(at, u string) error {
+	if u != "" && !fetch.HasPathParams(u) && !projectPattern.MatchString(strings.TrimPrefix(u, "projects/")) {
+		return fmt.Errorf("%s.user_project %q is no project; write its ID, as my-project or projects/my-project", at, u)
+	}
+	return nil
 }
 
 // checkKeys checks the request's keys of one value each, at at.
