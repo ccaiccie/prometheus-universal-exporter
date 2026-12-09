@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/gcpmonitoringtest"
@@ -295,5 +296,15 @@ func TestTheStatusPageShowsAPromQLTarget(t *testing.T) {
 	row := targets.Rows[0]
 	if row[1].Text != "projects/scope-eu" || row[1].Note != "web_up, promql[1]" || row[3].Text != "1 of 2" || row[4].Text != "2" || row[5].Text != "2" || !strings.Contains(row[9].Text, "asking promql[1]") {
 		t.Errorf("row %+v", row)
+	}
+}
+
+// A series' time is the millisecond Prometheus evaluated it at, which the
+// float of seconds it is written in holds only nearly.
+func TestAPromQLSeriesTimeIsWholeMilliseconds(t *testing.T) {
+	stamp := float64(now.Unix()) + 0.123
+	s, ok := promSeriesOf(promSample{Metric: map[string]string{"__name__": "up"}, Value: []any{stamp, "1"}}, PromQL{}, 0)
+	if want := now.Add(123 * time.Millisecond); !ok || !s.Time.Equal(want) {
+		t.Errorf("the series' time is %v, want %v", s.Time, want)
 	}
 }

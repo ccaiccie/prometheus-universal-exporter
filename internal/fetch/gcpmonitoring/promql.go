@@ -361,8 +361,9 @@ func promSeriesOf(sample promSample, q PromQL, index int) (*promSeries, bool) {
 		return nil, false
 	}
 	s := &promSeries{Name: name, Labels: map[string]string{}, Value: number(value), Query: index}
-	sec, frac := math.Modf(stamp)
-	s.Time = time.Unix(int64(sec), int64(frac*1e9)).UTC()
+	// Prometheus evaluates at whole milliseconds, which a float of seconds
+	// holds only nearly: .123 is .12299990654.
+	s.Time = time.UnixMilli(int64(math.Round(stamp * 1000))).UTC()
 	for label, v := range sample.Metric {
 		if strings.HasPrefix(label, "__") {
 			continue

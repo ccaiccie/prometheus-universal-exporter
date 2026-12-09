@@ -490,8 +490,8 @@ does not report a lint failure; it fails on the standard library:
 `file requires newer Go version` for a new minor, or, as v2.13.2 does against
 Go 1.27.2, `export data version 5 is greater than maximum supported version
 4`. Building it from source with the new Go does not help, because the
-format reader comes from its pinned `x/tools`. The build uses the current
-stable Go, so the pinned linter must be a release that supports that Go
+format reader comes from its pinned `x/tools`. The build uses the Go the
+Dockerfile pins, so the pinned linter must be a release that supports that Go
 (v2.14.0 for Go 1.27.2), and needs a bump when a Go release (usually a new
 minor, here a patch) outruns it.
 
@@ -634,13 +634,18 @@ excluded globally:
 
 ## The Go toolchain
 
-CI asks setup-go for `stable`, so the build always uses the current stable
-Go release, and no workflow needs editing when Go ships a new one.
+Every job builds, tests, lints and checks for vulnerabilities with the Go
+the image is built with: `.github/actions/image-go` reads `GO_VERSION` from
+the Dockerfile and has setup-go resolve that minor to its newest patch
+release. So CI tests the Go that ships, the archives and the image of a
+release use the same Go, and govulncheck checks that Go's standard library.
 
-- The release builds its binaries with the Go that the image is built with:
-  it reads `GO_VERSION` from the Dockerfile and has setup-go resolve that
-  minor to its newest patch release, so the archives and the image of one
-  release use the same Go.
+- A new Go arrives by the Dockerfile update (`update-docker-deps.yml`), which
+  runs the suite with it before it proposes it, and not by a floating
+  `stable`, under which Go 1.27 broke main between two commits that changed
+  nothing (it reordered TLS 1.2's curves). The update itself resolves the
+  newest versions with `stable`, the one setup-go outside `image-go`; a test
+  fails for any other.
 - No workflow installs Go with `go-version-file`, which would pin the exact
   version of the `go` directive, an old patch release without its security
   fixes; a test fails if one does.

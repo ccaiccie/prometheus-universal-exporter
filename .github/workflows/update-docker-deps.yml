@@ -47,45 +47,18 @@ jobs:
             echo "updated=true" >> "$GITHUB_OUTPUT"
             git --no-pager diff -- Dockerfile
           fi
-      # make ci runs gopls check as well as the linter, so it needs both.
+      # The suite runs with the Go and the Python the updated Dockerfile
+      # pins, and its libraries, as in ci.yml (.github/actions/go-job), so a
+      # new Go, Python or library that breaks the build or the Python worker
+      # fails here rather than after the merge. Resolving the versions above
+      # needs no particular Go: it takes the newest stable.
+      - uses: ./.github/actions/go-job
+        if: steps.changes.outputs.updated == 'true'
+      # make ci runs gopls check as well as the linter, so it needs both,
+      # built with that Go.
       - name: Install the linter and gopls
         run: make lint-install gopls-install
         if: steps.changes.outputs.updated == 'true'
-      # The Python tests run against the Python and libraries the updated
-      # Dockerfile pins, as in ci.yml, so a new Python or library version that
-      # breaks the Python worker fails here rather than after the merge.
-      - name: Read the Python version the image ships
-        id: python
-        if: steps.changes.outputs.updated == 'true'
-        run: |
-          set -eu
-          version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
-          if [ -z "$version" ]; then
-            echo "the Dockerfile declares no PYTHON_VERSION" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.changes.outputs.updated == 'true'
-        with:
-          python-version: ${{ steps.python.outputs.version }}
-      - name: Install the Python libraries the image ships
-        if: steps.changes.outputs.updated == 'true'
-        run: |
-          set -eu
-          arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
-          python3 -m pip install --disable-pip-version-check \
-            "lxml==$(arg LXML_VERSION)" \
-            "PyYAML==$(arg PYYAML_VERSION)" \
-            "python-dateutil==$(arg PYTHON_DATEUTIL_VERSION)"
-      # The OpenMetrics answers are also given to prometheus_client's parser,
-      # the strict reference parser, which the image does not ship. It is
-      # installed for the tests alone, at the version test/python pins, and
-      # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
-      # module be missing, where they would otherwise be skipped.
-      - name: Install the Python modules only the tests use
-        if: steps.changes.outputs.updated == 'true'
-        run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
       - name: Run the full suite against the new versions
         run: make ci
         if: steps.changes.outputs.updated == 'true'
