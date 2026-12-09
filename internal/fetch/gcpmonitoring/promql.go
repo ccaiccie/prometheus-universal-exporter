@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
@@ -262,49 +261,21 @@ func (doc *promDocument) asDocument(labels []string) *document {
 // query that fails otherwise is an error of the document, and the scrape
 // fails only when every query does.
 func askAll(ctx context.Context, k *caller, name string, queries []PromQL, concurrency int, doc *promDocument) ([]promSeries, error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var mu sync.Mutex
-	var stopped error
 	answered := make([][]promSeries, len(queries))
-	failures := make([]error, len(queries))
-	slots := make(chan struct{}, concurrency)
-	var wg sync.WaitGroup
-	for i, q := range queries {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
+	failures, at, err := eachAtOnce(ctx, len(queries), concurrency, func(ctx context.Context, i int) error {
+		began := time.Now()
+		series, read, err := k.ask(ctx, name, i, queries[i])
+		read.Seconds = time.Since(began).Seconds()
+		if err != nil {
+			read.Error = err.Error()
 		}
-		if ctx.Err() != nil {
-			break
-		}
-		wg.Add(1)
-		go func() {
-			defer func() { <-slots; wg.Done() }()
-			began := time.Now()
-			series, read, err := k.ask(ctx, name, i, q)
-			read.Seconds = time.Since(began).Seconds()
-			answered[i] = series
-			if err != nil {
-				read.Error = err.Error()
-				failures[i] = err
-				if fatal(err) {
-					mu.Lock()
-					if stopped == nil {
-						stopped = fmt.Errorf("%s: asking %s: %w", name, queryLabel(i, q), err)
-					}
-					mu.Unlock()
-					cancel()
-				}
-			}
-			doc.Queries[i] = read
-		}()
-	}
-	wg.Wait()
-	if stopped != nil {
-		return nil, stopped
-	}
-	if err := ctx.Err(); err != nil {
+		answered[i], doc.Queries[i] = series, read
+		return err
+	})
+	switch {
+	case at >= 0:
+		return nil, fmt.Errorf("%s: asking %s: %w", name, queryLabel(at, queries[at]), failures[at])
+	case err != nil:
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	for i, err := range failures {

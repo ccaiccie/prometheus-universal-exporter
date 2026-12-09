@@ -269,8 +269,10 @@ stackdriver_gce_instance_compute_googleapis_com_instance_cpu_utilization{instanc
 ```
 
 - **The name** is `stackdriver_<resource type>_<metric type>`, each part
-  normalized: its words of letters and digits in lower case, joined by
-  underscores.
+  normalized: its words of ASCII letters and digits in lower case, joined
+  by underscores. A letter outside ASCII, as in a user label's key, parts
+  words as any other character does, where stackdriver_exporter would keep
+  it and write a name Prometheus text cannot hold.
 - **The labels** are the metric's, then the resource's, each name
   normalized as a name is; a resource label of a name a metric label has
   already is left out. Then `unit`, and the metadata labels asked for. A

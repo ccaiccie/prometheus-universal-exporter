@@ -14,6 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // serviceAccountDir is where Kubernetes mounts a pod's service account:
@@ -154,8 +155,10 @@ func sliceTargets(s *endpointSlice, portName string, portNumber int, includeNotR
 	if service := s.Metadata.Labels[serviceNameLabel]; service != "" {
 		base["__meta_kubernetes_service_name"] = service
 	}
-	for name, value := range s.Metadata.Labels {
-		base["__meta_kubernetes_endpointslice_label_"+sanitizeLabelName(name)] = value
+	// In the labels' order, so of two whose names one sanitized name stands
+	// for, the same one wins at every refresh.
+	for _, name := range model.SortedKeys(s.Metadata.Labels) {
+		base["__meta_kubernetes_endpointslice_label_"+sanitizeLabelName(name)] = s.Metadata.Labels[name]
 	}
 	var out []discovered
 	for _, ep := range s.Endpoints {

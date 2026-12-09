@@ -39,6 +39,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - A `gcpmonitoring` listing of a prefix that never succeeded, such as one
   a probe parameter filled, no longer leaves its lock behind for good.
+- `gcpmonitoring` with `format: stackdriver_exporter`: a name or a label
+  made of a letter outside ASCII, as a user label's key in another script,
+  failed the whole scrape as text Prometheus cannot read; such a letter
+  now parts words as any other character does.
+- Of two Kubernetes or Google Cloud project labels whose names sanitize to
+  one meta label, as `app.tier` and `app_tier`, the target allocator's
+  `kubernetes` and `gcp_projects` sources took either at random at each
+  refresh; they now take the later in the names' order every time.
 
 ## chart 2.4.0
 

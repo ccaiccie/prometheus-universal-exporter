@@ -97,8 +97,8 @@ for with Set Session Privilege Level. The session is closed when the scrape
 ends, even one that ended at its deadline or was cancelled: a BMC keeps a
 session that is not closed until it times out, and many keep few.
 
-A request that gets no answer within a second is sent again, three times at
-most, within the scrape's deadline. Each send takes the next session
+A request that gets no answer within a second is sent again, three sends
+in all at most, within the scrape's deadline. Each send takes the next session
 sequence number: a BMC drops a number it has seen, as it would a request
 whose answer alone was lost.
 

@@ -188,8 +188,9 @@ func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[s
 				"__meta_gcp_project_parent":       p.Parent,
 				"__meta_gcp_project_display_name": p.DisplayName,
 			}
-			for k, v := range p.Labels {
-				labels["__meta_gcp_project_label_"+sanitizeLabelName(k)] = v
+			// In the labels' order, as a kubernetes source's.
+			for _, k := range model.SortedKeys(p.Labels) {
+				labels["__meta_gcp_project_label_"+sanitizeLabelName(k)] = p.Labels[k]
 			}
 			out = append(out, discovered{Address: "projects/" + p.ProjectID, Labels: discovery.MapLabels(labels, mapping)})
 		}

@@ -44,6 +44,23 @@ func tracesOf(spans []receivedSpan) map[string][]receivedSpan {
 	return out
 }
 
+// exportBothTraces exports the traces until both probes' are, and returns
+// them. A probe's answer can come before its trace is put to export, as
+// that of a probe whose caller left is when the trip it started ends.
+func exportBothTraces(t *testing.T, server *Server, receiver *logReceiver) map[string][]receivedSpan {
+	t.Helper()
+	var traces map[string][]receivedSpan
+	testutil.WaitFor(t, "both probes' traces to be exported", func() bool {
+		exportTracesNow(server)
+		traces = tracesOf(receiver.spans(t))
+		return len(traces) >= 2
+	})
+	if len(traces) != 2 {
+		t.Fatalf("%d traces were exported, want both probes'", len(traces))
+	}
+	return traces
+}
+
 func spanNamed(trace []receivedSpan, name string) (receivedSpan, bool) {
 	for _, span := range trace {
 		if span.Name == name {
@@ -77,11 +94,7 @@ func TestASharedTripsSpansAreInTheTraceOfEveryProbeThatUsedIt(t *testing.T) {
 	if answer := waitOutcome(t, doneB, "the probe that joined"); answer.code != http.StatusOK {
 		t.Fatalf("the probe that joined is answered %d", answer.code)
 	}
-	exportTracesNow(server)
-	traces := tracesOf(receiver.spans(t))
-	if len(traces) != 2 {
-		t.Fatalf("%d traces were exported, want both probes'", len(traces))
-	}
+	traces := exportBothTraces(t, server, receiver)
 	var traceA, traceB []receivedSpan
 	for _, trace := range traces {
 		if _, ok := spanNamed(trace, "shared_trip"); ok {
@@ -162,11 +175,7 @@ func TestAProbeThatLeftAJoinedTripSaysItWaitedForIt(t *testing.T) {
 	if answer := waitOutcome(t, doneA, "the probe that started the trip"); answer.code != http.StatusOK {
 		t.Fatalf("the probe that started the trip is answered %d", answer.code)
 	}
-	exportTracesNow(server)
-	traces := tracesOf(receiver.spans(t))
-	if len(traces) != 2 {
-		t.Fatalf("%d traces were exported, want both probes'", len(traces))
-	}
+	traces := exportBothTraces(t, server, receiver)
 	for _, trace := range traces {
 		root := trace[0]
 		shared, joined := spanNamed(trace, "shared_trip")

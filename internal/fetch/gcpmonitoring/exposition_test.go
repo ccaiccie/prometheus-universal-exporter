@@ -110,3 +110,19 @@ func TestSeriesOneToPrometheusAreWrittenOnce(t *testing.T) {
 		t.Errorf("%d samples, want one:\n%s", n, text)
 	}
 }
+
+// A name is made of ASCII letters and digits alone, so a user label's key
+// in another script still makes a label Prometheus text can hold.
+func TestANormalizedNameIsASCII(t *testing.T) {
+	for name, want := range map[string]string{
+		"compute.googleapis.com/instance/cpu/utilization": "compute_googleapis_com_instance_cpu_utilization",
+		"équipe":     "quipe",
+		"team-café":  "team_caf",
+		"ünïcödé":    "n_c_d",
+		"Zone_Name1": "zone_name1",
+	} {
+		if got := normalize(name); got != want {
+			t.Errorf("normalize(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

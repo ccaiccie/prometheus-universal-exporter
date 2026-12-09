@@ -504,7 +504,8 @@ have a value: `__meta_kubernetes_namespace`,
 `__meta_kubernetes_node_name`, `__meta_kubernetes_endpoint_hostname`,
 `__meta_kubernetes_endpoint_port_name`, `__meta_kubernetes_endpoint_ready`,
 and `__meta_kubernetes_endpointslice_label_<name>` for each label of the
-slice. The allocator needs only `list` on `endpointslices` in the API group
+slice, every character a label name cannot hold written `_`; of two labels
+that one name stands for, the later in the names' order is taken. The allocator needs only `list` on `endpointslices` in the API group
 `discovery.k8s.io`, because it neither gets one slice nor watches; the chart
 grants only that ([On Kubernetes](#on-kubernetes)).
 
@@ -569,7 +570,7 @@ probe_jobs:
 - each is a target `projects/<project ID>`, with `__meta_gcp_project_id`,
   `__meta_gcp_project_number`, `__meta_gcp_project_parent`,
   `__meta_gcp_project_display_name` and `__meta_gcp_project_label_<name>`
-  for each of the project's labels;
+  for each of the project's labels, named as a `kubernetes` source's are;
 - the token comes from `credentials_file`, `GOOGLE_APPLICATION_CREDENTIALS`
   or the metadata server, and the account needs
   `resourcemanager.projects.get` on the projects, as the Browser role

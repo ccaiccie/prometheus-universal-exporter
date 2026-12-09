@@ -264,71 +264,46 @@ func (sc *scrapeRun) plan(ctx context.Context, rendered []Metric) ([]planned, er
 // stops the reads still to come, whose calls would fail as it did.
 func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*series, error) {
 	r := sc.r
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	var mu sync.Mutex
 	kept := map[string]*series{}
 	var duplicates, dropped atomic.Int64
-	var stopped error // the first fatal failure, which cancel follows
 	reads := make([]typeRead, len(plan))
-	failures := make([]error, len(plan))
-	slots := make(chan struct{}, r.Concurrency)
-	var wg sync.WaitGroup
 	now := scrapeNow.Get()()
-	for i, p := range plan {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		wg.Add(1)
-		go func() {
-			defer func() { <-slots; wg.Done() }()
-			began := time.Now()
-			req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
-			req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
-			n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
-				s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
-				if !ok {
-					dropped.Add(1)
+	failures, at, err := eachAtOnce(ctx, len(plan), r.Concurrency, func(ctx context.Context, i int) error {
+		p := plan[i]
+		began := time.Now()
+		req := readRequest{name: sc.name, filter: filterOf(p.d.Type, p.metric.Filter, r.Scope, strings.TrimPrefix(sc.name, "projects/")), aggregation: p.metric.Aggregation, pageSize: r.PageSize}
+		req.start, req.end = windowOf(now, sc.lookback, r.IngestDelay, p.d, p.metric.Aggregation)
+		n, err := sc.k.read(ctx, req, func(ts *timeSeries) {
+			s, ok := seriesOf(ts, &p.d, r.MetadataLabels)
+			if !ok {
+				dropped.Add(1)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if other := kept[s.key]; other != nil {
+				duplicates.Add(1)
+				if !s.EndTime.After(other.EndTime) {
 					return
 				}
-				mu.Lock()
-				defer mu.Unlock()
-				if other := kept[s.key]; other != nil {
-					duplicates.Add(1)
-					if !s.EndTime.After(other.EndTime) {
-						return
-					}
-				}
-				kept[s.key] = s
-			})
-			reads[i] = typeRead{
-				Type: p.d.Type, Kind: p.d.MetricKind, ValueType: p.d.ValueType, Unit: p.d.Unit,
-				SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
-				Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
 			}
-			if err != nil {
-				reads[i].Error = err.Error()
-				failures[i] = err
-				if fatal(err) {
-					mu.Lock()
-					if stopped == nil {
-						stopped = fmt.Errorf("%s: reading %s: %w", sc.name, p.d.Type, err)
-					}
-					mu.Unlock()
-					cancel()
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	if stopped != nil {
-		return nil, stopped
-	}
-	if err := ctx.Err(); err != nil { // the scrape's end came before a read
+			kept[s.key] = s
+		})
+		reads[i] = typeRead{
+			Type: p.d.Type, Kind: p.d.MetricKind, ValueType: p.d.ValueType, Unit: p.d.Unit,
+			SamplePeriod: p.d.Metadata.SamplePeriod, IngestDelay: p.d.Metadata.IngestDelay,
+			Start: req.start, End: req.end, Series: n, Seconds: time.Since(began).Seconds(),
+		}
+		if err != nil {
+			reads[i].Error = err.Error()
+		}
+		return err
+	})
+	switch {
+	case at >= 0:
+		return nil, fmt.Errorf("%s: reading %s: %w", sc.name, plan[at].d.Type, failures[at])
+	case err != nil: // the scrape's end came before a read
 		return nil, fmt.Errorf("%s: %w", sc.name, err)
 	}
 	for i, err := range failures {
@@ -343,6 +318,48 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 	sc.doc.Types = reads
 	sc.doc.Duplicates, sc.doc.Dropped = duplicates.Load(), dropped.Load()
 	return kept, nil
+}
+
+// eachAtOnce runs do for each of n items, concurrency at once, and returns
+// each one's failure. The first failure that fails the whole scrape
+// (fatal) cancels the items still running and keeps the rest from
+// starting; at is its index, -1 for none. err is ctx's when it ended
+// otherwise before every item ran.
+func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Context, i int) error) (failures []error, at int, err error) {
+	run, cancel := context.WithCancel(ctx)
+	defer cancel()
+	failures, at = make([]error, n), -1
+	var mu sync.Mutex
+	slots := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	for i := range n {
+		select {
+		case slots <- struct{}{}:
+		case <-run.Done():
+		}
+		if run.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			err := do(run, i)
+			failures[i] = err
+			if err != nil && fatal(err) {
+				mu.Lock()
+				if at < 0 {
+					at = i
+				}
+				mu.Unlock()
+				cancel()
+			}
+		}()
+	}
+	wg.Wait()
+	if at >= 0 {
+		return failures, at, nil
+	}
+	return failures, -1, ctx.Err()
 }
 
 // textAnswer is a scrape's answer as Prometheus text. Like the document,
