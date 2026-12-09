@@ -19,8 +19,9 @@ import (
 // member silent, gone, shutting down or heartbeating from two exporters,
 // and a peer whose last check failed, down or never checked. Of more than
 // topologyMost members, those not well are drawn first (shownMembers). With
-// the spread, a member's box has a third line, its targets and its share of
-// their weight, red for an overloaded member (memberShare). The members
+// the spread, a member's box has two more lines, the static targets it owns
+// and the probe targets routed to it, and its share of their weight, red
+// for an overloaded member (memberShare). The members
 // table, the peers table and the spread's table say the same in text.
 
 // The diagram's sizes, in pixels: a node's box, the hub's, the gaps a line
@@ -33,9 +34,9 @@ import (
 const (
 	topologyNodeW = 170
 	topologyNodeH = 36
-	// topologyShareH is what a member's third line, its share of the
-	// targets, adds to its box when the page has the spread.
-	topologyShareH    = 14
+	// topologyShareH is what a member's two lines of its targets and its
+	// share of their weight add to its box when the page has the spread.
+	topologyShareH    = 28
 	topologyHubW      = 180
 	topologyHubH      = 64
 	topologyPeerGap   = 134
@@ -96,13 +97,13 @@ type topologyNode struct {
 	Member         string
 	Allocator      bool
 	Master, Down   bool
-	// Share is a member's third line, its targets and its share of the
-	// weight (memberShare), "" when the page has no spread; ShareTip is
-	// what its tooltip adds to FullName, and Over marks a member that is
-	// overloaded.
-	Share, ShareTip string
-	Over            bool
-	Edge            *topologyEdge
+	// Targets and Share are a member's third and fourth lines, the
+	// static and probe targets it holds and its share of their weight
+	// (memberShare), "" when the page has no spread; ShareTip is what its
+	// tooltip adds to FullName, and Over marks a member that is overloaded.
+	Targets, Share, ShareTip string
+	Over                     bool
+	Edge                     *topologyEdge
 }
 
 // topologyEdge is a line from the hub to a node, and its text, put along
@@ -121,12 +122,13 @@ type topologyEdge struct {
 	Class          string
 }
 
-// NameY, SubY and ShareY are the baselines of a node's lines, and MidX its
-// middle, where they are centred.
-func (n topologyNode) NameY() int  { return n.Y + 15 }
-func (n topologyNode) SubY() int   { return n.Y + 29 }
-func (n topologyNode) ShareY() int { return n.Y + 43 }
-func (n topologyNode) MidX() int   { return n.X + n.W/2 }
+// NameY, SubY, TargetsY and ShareY are the baselines of a node's lines,
+// and MidX its middle, where they are centred.
+func (n topologyNode) NameY() int    { return n.Y + 15 }
+func (n topologyNode) SubY() int     { return n.Y + 29 }
+func (n topologyNode) TargetsY() int { return n.Y + 43 }
+func (n topologyNode) ShareY() int   { return n.Y + 57 }
+func (n topologyNode) MidX() int     { return n.X + n.W/2 }
 
 // topologyOf lays out the diagram of s, nil when there is neither a peer
 // nor a member to draw.
@@ -163,7 +165,7 @@ func topologyOf(s Status) *topologyView {
 	if v.MoreMembers > 0 {
 		memberRows++
 	}
-	// With the spread, a member's box has a third line, and the rows are
+	// With the spread, a member's box has two more lines, and the rows are
 	// as much higher.
 	memberH, rowH := topologyNodeH, topologyRowH
 	if s.Spread != nil && s.Members != nil {
@@ -216,7 +218,7 @@ func topologyOf(s Status) *topologyView {
 		n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
 		n.Member = m.ID
 		if memberH > topologyNodeH {
-			n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
+			n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
 		}
 		n.Edge = edgeOf(hubX+topologyHubW, hubMidY, membersX, y+memberH/2)
 		n.Edge.Text, n.Edge.Tip, n.Edge.Class = memberEdgeText(m)
@@ -242,12 +244,13 @@ func topologyOf(s Status) *topologyView {
 	return v
 }
 
-// memberShare is a member's third line: the static and probe targets it
-// holds and its share of their weight, the weight that LoadRatio weighs
-// against the fair share; what its tooltip says of them, its fair share
-// and the targets it keeps draining; and whether it is overloaded. A member
-// the spread does not name holds none.
-func memberShare(sp *SpreadStatus, id string) (text, tip string, over bool) {
+// memberShare is a member's third and fourth lines: the static targets it
+// owns and the probe targets routed to it, told apart, and its share of
+// their weight, the weight that LoadRatio weighs against the fair share;
+// what its tooltip says of them, its fair share and the targets it keeps
+// draining; and whether it is overloaded. A member the spread does not name
+// holds none.
+func memberShare(sp *SpreadStatus, id string) (targets, share, tip string, over bool) {
 	var m SpreadMember
 	for _, x := range sp.Members {
 		if x.Member == id {
@@ -255,24 +258,23 @@ func memberShare(sp *SpreadStatus, id string) (text, tip string, over bool) {
 			break
 		}
 	}
-	targets := m.Static + m.Probe
-	text = count(targets) + " target" + plural(int(targets))
-	tip = text + ", "
+	targets = count(m.Static) + " static · " + count(m.Probe) + " probe"
+	tip = count(m.Static) + " static target" + plural(int(m.Static)) + " owned and " + count(m.Probe) + " probe target" + plural(int(m.Probe)) + " routed, "
 	if placed := sp.TotalWeight.Static + sp.TotalWeight.Probe; placed > 0 {
-		share := percent(m.Weight.Static+m.Weight.Probe, placed)
-		text += " · " + share
-		tip += share + " of the weight; its fair share is " + percent(m.FairShare, placed)
+		share = percent(m.Weight.Static+m.Weight.Probe, placed) + " of the weight"
+		tip += share + "; its fair share is " + percent(m.FairShare, placed)
 	} else {
+		share = "no weight"
 		tip += "and no member holds any weight"
 	}
 	if m.Draining > 0 {
 		tip += "; it also keeps " + count(m.Draining) + " draining"
 	}
 	if m.Overloaded {
-		text += ", over"
+		share += ", over"
 		tip += "; overloaded, above " + weight(sp.BalanceFactor) + " times its fair share"
 	}
-	return text, tip, m.Overloaded
+	return targets, share, tip, m.Overloaded
 }
 
 // percent is part of whole as a whole percentage, "<1%" for a part above

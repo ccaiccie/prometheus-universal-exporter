@@ -16,6 +16,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The `gcpmonitoring` section of the status page is titled GCP Cloud
+  Monitoring, and the Target Allocator's diagram gives each exporter's
+  static targets and probe targets apart, `9 static · 3 probe`, with its
+  share of their weight on a line of its own.
+- The chart's allocator liveness probe asks `/health`, the exporter's name
+  for it, which the allocator now answers too; `/healthz` still answers, for
+  probes set up with it. With `healthProbes.mode: exec` the allocator's
+  probes run its own check, `/bin/pue-allocator --healthcheck`, as the
+  exporter's do.
 - The target allocator counts each failure of a discovery source or an
   observer in `pue_allocator_discovery_refreshes_total{result="failure"}`
   and `pue_allocator_observer_refreshes_total{result="failure"}`, as the
@@ -33,6 +42,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- `pue-allocator --healthcheck` asks a running allocator whether it is
+  ready, or with `--healthcheck=health` whether it is alive, and exits `0`
+  or `1`, as the exporter's `--healthcheck` does, for a container health
+  check in an image without curl.
 - An opt-in `ipmi` request type reads a server's BMC over IPMI 2.0 on the
   LAN (RMCP+, cipher suites 17 and 3): every sensor with its value, unit
   and state, the chassis's power and faults, the BMC's firmware, the event
@@ -101,6 +114,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A link from another page to an exporter's page that only shows what it
+  has (the landing page, `/collectors`, the self-metrics, the static
+  targets and their status page) is opened when clicked, where it was
+  refused as any request from another site: the Target Allocator's links
+  to its replicas' static targets, on another port, could never be
+  followed. A link to anything that acts (a probe, the debug page, a static
+  target's debug scrape, a reload) is still refused, as is every request
+  another page makes without a click.
 - A scrape cancelled while `snmp`, `dns` over UDP, `radius`, `sip` or
   `ipmi` waited for an answer to send again, or while `mqtt`, `websocket`
   or `amqp` read in a window, ended at once only when the cancellation

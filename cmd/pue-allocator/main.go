@@ -24,6 +24,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocator"
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
+	"github.com/eenchev/prometheus-universal-exporter/internal/healthcheck"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 )
 
@@ -41,8 +42,9 @@ const shutdownTimeout = 10 * time.Second
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 // run owns the allocator's lifecycle and returns the exit status: 0 on a
-// clean shutdown, 1 when the input files are refused at the start or the
-// server stops with an error, 2 when the command line cannot be parsed.
+// clean shutdown or a passing --healthcheck, 1 when the input files are
+// refused at the start, the server stops with an error or a --healthcheck
+// fails, 2 when the command line cannot be parsed.
 func run(args []string, stdout, stderr io.Writer) int {
 	o, status, ok := parseCommandLine(args, stdout, stderr)
 	if !ok {
@@ -52,6 +54,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		b := exporter.BuildVersion()
 		_, _ = fmt.Fprintf(stdout, "pue-allocator version %s (revision %s, %s, request types %s)\n", b.Version, b.Revision, b.GoVersion, strings.Join(b.RequestTypes, ","))
 		return 0
+	}
+	if o.healthcheck.Endpoint != "" {
+		return healthcheck.Run(o.listenAddress, o.healthcheck.Endpoint, stderr)
 	}
 	// Its listings of EndpointSlices name the allocator and its version
 	// (kubeapi).
@@ -156,6 +161,7 @@ type options struct {
 	showVersion              bool
 	printStaticTargetsSchema bool
 	printProbeTargetsSchema  bool
+	healthcheck              healthcheck.Flag
 
 	// What the flags above are read into.
 	level slog.Level
@@ -172,7 +178,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.configFile, "config.file", "/etc/prometheus-universal-exporter/config.yaml", "Path to the configuration the replicas are served, with the collector files it lists, which must be relative paths inside its directory")
 	flags.StringVar(&o.staticTargetsFile, "static-targets-file", "", "Optional static target file, split among the replicas; a target's shard_key, when set, is hashed in place of its name")
 	flags.StringVar(&o.probeTargetsFile, "probe-targets-file", "", "Optional probe targets file of probe_jobs, served to Prometheus at /v1/sd/<job>")
-	flags.StringVar(&o.tokenFile, "web.token-file", "", "Optional file holding a bearer token every request but /healthz and /ready must carry; the status page, /v1/status and /metrics also take it as Basic auth's password, for a browser")
+	flags.StringVar(&o.tokenFile, "web.token-file", "", "Optional file holding a bearer token every request but /health, /healthz and /ready must carry; the status page, /v1/status and /metrics also take it as Basic auth's password, for a browser")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
 	flags.DurationVar(&o.watchInterval, "config.watch-interval", config.DefaultWatchInterval, "How often to read the input files again for changes, at most 24h; 0 reads them once")
 	flags.DurationVar(&o.settle, "settle", allocator.DefaultSettle, "How long a changed member list must hold before targets move, at most 1h; a replica back within it keeps its share")
@@ -190,6 +196,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.DurationVar(&o.peerSnapshotTimeout, "peers.snapshot-timeout", allocator.DefaultPeerSnapshotTimeout, "With --peers, how long a follower's fetch of the leader's snapshot may take, from --peers.check-timeout to 5m")
 	flags.BoolVar(&o.showVersion, "version", false, "Print the version, revision, Go version and request types of this build, and exit")
 	flags.BoolVar(&o.printStaticTargetsSchema, "static-targets-file-schema", false, "Print the JSON Schema of the static target file, which may have discovered_targets, for editors, and exit")
+	flags.Var(&o.healthcheck, "healthcheck", "Ask the allocator at --web.listen-address whether it is ready, GET /ready, or with --healthcheck=health whether it is alive, GET /health, and exit 0 on 200 or 1 otherwise, within 5s, without starting the allocator or reading its files; for a container health check")
 	flags.BoolVar(&o.printProbeTargetsSchema, "probe-targets-file-schema", false, "Print the JSON Schema of the probe targets file, for editors, and exit")
 	return flags
 }

@@ -111,8 +111,8 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 	section := &fetch.StatusSection{
 		Type:  fetch.RequestTypeGCPMonitoring,
 		ID:    "gcpmonitoring",
-		Title: "Cloud Monitoring",
-		About: "What this instance's gcpmonitoring collectors read of Cloud Monitoring: the calls and series of each project billed, which say what the reads cost; the rate limits their calls are held to; each target's last scrape; and the listings of prefixes kept.",
+		Title: "GCP Cloud Monitoring",
+		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring: the calls and series of each project billed, which say what the reads cost; the rate limits their calls are held to; each target's last scrape; and the listings of prefixes kept.",
 	}
 	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now))
 	return section
@@ -148,9 +148,9 @@ func projectsTable(now time.Time) fetch.StatusTable {
 func rateLimitsTable(apis []string) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "rate_limits",
-		Caption: "Each rate_limits entry the calls to Cloud Monitoring are held to: its whole rate, this instance's share of it with share: cluster, as the Target Allocator hands it, and the rate that gives; the calls it lets through at once now; and the calls that waited for their turn or were refused.",
+		Caption: "Each rate_limits entry the calls to GCP Cloud Monitoring are held to: its whole rate, this instance's share of it with share: cluster, as the Target Allocator hands it, and the rate that gives; the calls it lets through at once now; and the calls that waited for their turn or were refused.",
 		Columns: []string{"Entry", "Rate a second", "This instance's share", "Its rate a second", "Calls at once now", "Waited, refused"},
-		Empty:   "No rate_limits entry holds the calls to Cloud Monitoring.",
+		Empty:   "No rate_limits entry holds the calls to GCP Cloud Monitoring.",
 	}
 	seen := map[string]bool{}
 	for _, api := range apis {

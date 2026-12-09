@@ -3,7 +3,7 @@
 // as configured by collectors. See README.md and docs/.
 //
 // The command line and the process lifecycle are here, the --dry-run report
-// is in check.go and --healthcheck in healthcheck.go; everything else is
+// is in check.go and --healthcheck in internal/healthcheck; everything else is
 // under internal/.
 package main
 
@@ -30,6 +30,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/healthcheck"
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -91,8 +92,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// Kubernetes requests name the exporter and its version (kubeapi).
 	kubeapi.UserAgent.Set(exporter.UserAgent("prometheus-universal-exporter"))
 
-	if o.healthcheck.endpoint != "" {
-		return runHealthcheck(o.listenAddress, o.healthcheck.endpoint, stderr)
+	if o.healthcheck.Endpoint != "" {
+		return healthcheck.Run(o.listenAddress, o.healthcheck.Endpoint, stderr)
 	}
 	if o.printSchema || o.printCollectorFileSchema || o.printStaticTargetsSchema {
 		return printSchema(o, stdout, stderr)
@@ -241,7 +242,7 @@ type options struct {
 	printStaticTargetsSchema bool
 	showVersion              bool
 	allocator                allocatorFlags
-	healthcheck              healthcheckFlag
+	healthcheck              healthcheck.Flag
 	check                    bool
 
 	// What the flags above are read into.

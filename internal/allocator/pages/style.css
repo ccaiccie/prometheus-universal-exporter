@@ -100,7 +100,7 @@ figure.topology figcaption { margin-top: 6px; font-size: 13px; color: var(--mute
 .topology .node.master text, .topology .node.master text.sub { fill: var(--on-accent); }
 .topology .node.hub rect { stroke-width: 2; }
 .topology .node.down rect { stroke: var(--bad); stroke-dasharray: 4 3; }
-.topology .node text.share { font-size: 12px; }
+.topology .node text.targets, .topology .node text.share { font-size: 12px; }
 .topology .node.over rect { stroke: var(--bad); stroke-width: 2; }
 .topology .node.over text.share { fill: var(--bad); font-weight: 600; }
 .topology a:focus-visible rect, .topology a:hover rect { stroke: var(--accent); stroke-width: 2; }

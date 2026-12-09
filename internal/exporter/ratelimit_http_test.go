@@ -23,8 +23,8 @@ func TestAProbeRefusedByTheRateLimitIsCounted(t *testing.T) {
 	fetch.CloseConnections()
 	t.Cleanup(fetch.CloseConnections)
 	for _, family := range []string{"http_exporter_rate_limit_waits_total", "http_exporter_rate_limit_refused_total"} {
-		if only := familyTypes(t, family); !slices.Equal(only, builtOf("graphite", "http", "jmx")) {
-			t.Errorf("%s is of %v, want http, graphite and jmx", family, only)
+		if only := familyTypes(t, family); !slices.Equal(only, builtOf("gcpmonitoring", "graphite", "http", "jmx")) {
+			t.Errorf("%s is of %v, want http, graphite, jmx and gcpmonitoring, those built", family, only)
 		}
 	}
 	target := testutil.Serving(t, "", "value=1")

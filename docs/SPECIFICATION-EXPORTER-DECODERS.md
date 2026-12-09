@@ -666,6 +666,8 @@ this order, without cycles:
 14. `exporter`: the HTTP server, the probe pipeline, self-metrics, static
     targets and OTLP export.
 15. `allocator`: the target allocator (§ 42.14d).
+16. `healthcheck`: `--healthcheck`, which the exporter's command line and
+    the target allocator's share (§ 30). It imports `hook` alone.
 
 The target allocator's command line MUST live in `cmd/pue-allocator`, and
 nothing else of it there.

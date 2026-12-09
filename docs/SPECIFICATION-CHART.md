@@ -159,7 +159,10 @@ probes on the `http` port; `exec` MUST render `exec` probes running
 `/bin/prometheus-universal-exporter` with `--healthcheck=health` for
 liveness and `--healthcheck=ready` for readiness (SPECIFICATION-EXPORTER.md
 § 30) and the same `--web.listen-address` as the container's arguments, and
-no `httpGet`. Any other mode MUST fail rendering, refused by the values
+no `httpGet`. The allocator's container MUST follow the same mode: `httpGet`
+on `/health` and `/ready` of its `http` port, or `exec` probes running
+`/bin/pue-allocator` with the same `--healthcheck` values and its own
+`--web.listen-address`. Any other mode MUST fail rendering, refused by the values
 schema and, with it skipped, by the templates.
 Their timings MUST come from the `livenessProbe` and `readinessProbe` values,
 defaulting to `periodSeconds: 10`, `timeoutSeconds: 3` and a `failureThreshold`

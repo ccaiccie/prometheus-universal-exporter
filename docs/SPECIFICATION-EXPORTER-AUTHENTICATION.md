@@ -108,7 +108,15 @@ or `same-site` (in any case), with Basic Authentication on or off, before
 the credential is checked, a target contacted or a reload made. A request
 whose `Sec-Fetch-Site` is `same-origin` or `none`, or that has none, as
 Prometheus's scrapes and other clients that are not browsers do, MUST NOT
-be refused for it. `/-/reload` MUST keep taking `POST` and `PUT` (§ 24.1a).
+be refused for it. Nor MUST a top-level navigation, a `GET` whose
+`Sec-Fetch-Mode` is `navigate` and whose `Sec-Fetch-Dest` is `document`, to
+a page that only shows what the exporter has: the landing page,
+`/collectors`, the self-metrics, the static targets without `debug`, and
+their status page, so that a link on another page, as the Target
+Allocator's to its replicas, opens them. Such a navigation to `/probe`, the
+debug pages, a static target's debug scrape or `/-/reload`, and any other
+request to those pages, MUST still be refused. `/-/reload` MUST keep taking
+`POST` and `PUT` (§ 24.1a).
 The `Origin` header MUST NOT be compared with the request's `Host`, which a
 reverse proxy in front of the exporter may rewrite. In allocator mode, until the first bundle,
 which carries `web.basic_auth`, is in force, every one of them MUST answer

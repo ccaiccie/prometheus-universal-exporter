@@ -181,13 +181,26 @@ spec:
             - name: http
               containerPort: 9116
               protocol: TCP
+          {{- /* healthProbes.mode holds for the allocator too: exec runs its
+                 own --healthcheck, at the listen address of its args. */}}
+          {{- $healthProbes := include "prometheus-universal-exporter.healthProbesMode" . }}
           livenessProbe:
-            httpGet: {path: /healthz, port: http}
+            {{- if eq $healthProbes "exec" }}
+            exec:
+              command: ["/bin/pue-allocator", "--healthcheck=health", "--web.listen-address=:9116"]
+            {{- else }}
+            httpGet: {path: /health, port: http}
+            {{- end }}
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 5
           readinessProbe:
+            {{- if eq $healthProbes "exec" }}
+            exec:
+              command: ["/bin/pue-allocator", "--healthcheck=ready", "--web.listen-address=:9116"]
+            {{- else }}
             httpGet: {path: /ready, port: http}
+            {{- end }}
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
