@@ -21,9 +21,11 @@ import (
 // so the mismatch is caught by `go test ./...` rather than by a red build after
 // a dependency update lands.
 //
-// The workflows ask for `stable`, which setup-go resolves to the newest stable
-// release, so the build follows Go's releases without anyone editing a pin.
-// An explicit version is still allowed, provided it satisfies go.mod.
+// The jobs set up the Go the image is built with, the Dockerfile's
+// GO_VERSION (.github/actions/image-go), which
+// TestDockerfileGoVersionSatisfiesTheModule checks; the Dockerfile update
+// resolves the newest versions under `stable`. An explicit version is still
+// allowed, provided it satisfies go.mod.
 
 var (
 	goDirective   = regexp.MustCompile(`(?m)^go[ \t]+([0-9]+(?:\.[0-9]+){0,2})[ \t]*$`)
@@ -99,10 +101,10 @@ func TestWorkflowsInstallAGoThatSatisfiesTheModule(t *testing.T) {
 			if requested == "stable" {
 				continue
 			}
-			// The release reads the Dockerfile's GO_VERSION, which
+			// The image's Go, the Dockerfile's GO_VERSION, which
 			// TestDockerfileGoVersionSatisfiesTheModule checks, and
-			// TestReleaseBinariesBuildWithTheImagesGo checks the wiring.
-			if requested == "${{" && filepath.Base(path) == "release.yml" {
+			// TestJobsSetUpTheImagesGo checks the wiring.
+			if requested == "${{" && path == imageGoAction {
 				continue
 			}
 			version, ok := parseGoVersion(requested)
@@ -182,12 +184,37 @@ func TestDockerfileGoVersionSatisfiesTheModule(t *testing.T) {
 	}
 }
 
-// go-version-file installs exactly the version go.mod names, and go.mod's go
-// directive is the minimum the code needs, not a release anyone should ship:
-// 1.25.0 lacks every standard-library security fix since. So no workflow may
-// build from it, and the release builds its binaries with the Go the image is
-// built with, read from the Dockerfile, at its newest patch release.
-func TestReleaseBinariesBuildWithTheImagesGo(t *testing.T) {
+// imageGoAction sets up the Go the image is built with, and
+// goResolvingWorkflow is the one workflow that sets up another: the
+// Dockerfile update, which resolves the newest versions under `stable`
+// before it sets up the image's new Go to run the suite.
+const (
+	imageGoAction       = ".github/actions/image-go/action.yml"
+	goResolvingWorkflow = ".github/workflows/update-docker-deps.yml"
+)
+
+// The jobs build, test, lint and check for vulnerabilities with the Go the
+// image is built with, read from the Dockerfile, at its newest patch
+// release: under a floating `stable` a new Go broke main between two
+// commits that changed nothing, and what CI tested was not what shipped.
+// go-version-file would install go.mod's go directive, the minimum the code
+// needs, not a release anyone should ship: 1.25.0 lacks every
+// standard-library security fix since. So every setup-go is
+// .github/actions/image-go's, but the Dockerfile update's resolving one.
+func TestJobsSetUpTheImagesGo(t *testing.T) {
+	raw, err := os.ReadFile(imageGoAction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"sed -n 's/^ARG GO_VERSION=//p' Dockerfile",
+		"go-version: ${{ steps.go.outputs.version }}",
+		"check-latest: true",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("%s no longer contains %q", imageGoAction, want)
+		}
+	}
 	for _, path := range workflowAndActionPaths(t) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -196,19 +223,28 @@ func TestReleaseBinariesBuildWithTheImagesGo(t *testing.T) {
 		if strings.Contains(string(raw), "go-version-file:") {
 			t.Errorf("%s installs Go from go-version-file, which pins go.mod's minimum rather than a current release", filepath.Base(path))
 		}
+		if path == imageGoAction || path == goResolvingWorkflow {
+			continue
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "- uses: actions/setup-go@") || strings.HasPrefix(trimmed, "uses: actions/setup-go@") {
+				t.Errorf("%s sets up Go itself rather than the image's (uses: ./.github/actions/image-go)", path)
+				break
+			}
+		}
 	}
-	raw, err := os.ReadFile(".github/workflows/release.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	release := string(raw)
-	for _, want := range []string{
-		"sed -n 's/^ARG GO_VERSION=//p' Dockerfile",
-		"go-version: ${{ steps.go.outputs.version }}",
-		"check-latest: true",
-	} {
-		if !strings.Contains(release, want) {
-			t.Errorf("release.yml no longer contains %q", want)
+	for _, path := range []string{".github/workflows/release.yml", ".github/workflows/govulncheck.yml", goResolvingWorkflow} {
+		found := false
+		for _, steps := range workflowSteps(t, path) {
+			for _, step := range steps {
+				if uses, _ := step["uses"].(string); strings.HasPrefix(uses, "actions/setup-go@") {
+					with, _ := step["with"].(map[string]any)
+					found = found || with["go-version"] == "${{ steps.go.outputs.version }}"
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s does not set up the image's Go", path)
 		}
 	}
 }
@@ -346,8 +382,10 @@ func inlineLocalActions(t *testing.T, steps []map[string]any) []map[string]any {
 					inner["if"] = condition
 				}
 			}
-			out = append(out, inner)
 		}
+		// An action may use another of this repository's, as go-job
+		// uses image-go.
+		out = append(out, inlineLocalActions(t, action.Runs.Steps)...)
 	}
 	return out
 }

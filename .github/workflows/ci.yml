@@ -39,8 +39,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       # The helm the Makefile pins (HELM_VERSION); a test keeps them equal.
@@ -509,8 +509,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       - name: Check formatting
@@ -526,8 +526,9 @@ jobs:
       # with, which reads only the export data formats known when it was made:
       # v2.13.2 cannot read Go 1.27.2's ("export data version 5 is greater than
       # maximum supported version 4"). So this version has to be one that
-      # supports the Go the build uses, which is the current stable release,
-      # and moves when a Go release changes the format. The Makefile pins the
+      # supports the Go the build uses, the Dockerfile's GO_VERSION
+      # (.github/actions/go-job), and moves with it when a Go release
+      # changes the format. The Makefile pins the
       # same version and a test keeps the two in step.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -587,8 +588,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       - run: go vet ./...
@@ -645,8 +646,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       - name: Build with the discovery rules
@@ -711,8 +712,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       # In a random order, and twice but on a pull request (RACE_COUNT), so a
@@ -742,8 +743,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       - name: Test the rest of the exporter under the race detector
@@ -769,8 +770,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       - name: Run the request type scaffold on a copy of the tree
@@ -831,8 +832,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       # A build can carry only some request types. Vet and build the type on
@@ -890,8 +891,8 @@ jobs:
         id: filter
         with:
           filters: .github/ci-filters.yml
-      # Go, the image's Python and its libraries, the tests' Python modules
-      # and the Go modules (.github/actions/go-job).
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
       - uses: ./.github/actions/go-job
         if: steps.filter.outputs.go == 'true'
       - name: Test the target allocator
@@ -951,9 +952,7 @@ jobs:
   #    PUE_TEST_SQLSERVER_PASSWORD: Exporter-Test-1
   #  steps:
   #    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-  #      with:
-  #        go-version: 'stable'
+  #    - uses: ./.github/actions/go-job
   #    # SQL Server's image has no health check of its own: its own sqlcmd is
   #    # asked until the server answers.
   #    - name: Wait for SQL Server

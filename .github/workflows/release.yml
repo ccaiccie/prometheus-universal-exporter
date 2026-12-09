@@ -82,69 +82,12 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: sh tools/release-notes.sh exporter "${TAG#exporter/prometheus-universal-exporter-v}" > "$RUNNER_TEMP/release-notes.md"
 
-      # The binaries are built with the Go the image is built with: the
-      # Dockerfile's GO_VERSION, a minor that setup-go resolves to its newest
-      # patch release, as the golang:<minor>-alpine tag does. go.mod's go
-      # directive is only the minimum the code needs; building with it would
-      # ship an old patch release without its security fixes.
-      - name: Read the Go version the image builds with
-        id: go
-        run: |
-          set -eu
-          version="$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)"
-          if [ -z "$version" ]; then
-            echo "the Dockerfile declares no GO_VERSION" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ steps.go.outputs.version }}
-          check-latest: true
-      # The Python tests run against the Python and libraries the image
-      # ships, as in ci.yml: a release is not tested against whichever Python
-      # the runner happens to have.
-      - name: Read the Python version the image ships
-        id: python
-        run: |
-          set -eu
-          version="$(sed -n 's/^ARG PYTHON_VERSION=//p' Dockerfile)"
-          if [ -z "$version" ]; then
-            echo "the Dockerfile declares no PYTHON_VERSION" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ steps.python.outputs.version }}
-      - name: Install the Python libraries the image ships
-        run: |
-          set -eu
-          arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
-          python3 -m pip install --disable-pip-version-check \
-            "lxml==$(arg LXML_VERSION)" \
-            "PyYAML==$(arg PYYAML_VERSION)" \
-            "python-dateutil==$(arg PYTHON_DATEUTIL_VERSION)"
-      # The OpenMetrics answers are also given to prometheus_client's parser,
-      # the strict reference parser, which the image does not ship. It is
-      # installed for the tests alone, at the version test/python pins, and
-      # the job's STRICT_OPENMETRICS_PARSER has those tests fail, should the
-      # module be missing, where they would otherwise be skipped.
-      - name: Install the Python modules only the tests use
-        run: python3 -m pip install --disable-pip-version-check -r test/python/requirements.txt
-      - name: Download the modules, retried
-        # proxy.golang.org now and then breaks off a download ("stream error:
-        # INTERNAL_ERROR"), which fails the job for nothing the change did;
-        # three tries, 10 s and 20 s apart, ride that out.
-        run: |
-          for attempt in 1 2 3; do
-            if go mod download; then exit 0; fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "go mod download failed (attempt $attempt of 3); trying again in $((attempt * 10))s" >&2
-              sleep $((attempt * 10))
-            fi
-          done
-          exit 1
+      # The binaries are built, and the suite run first, with the Go the
+      # image is built with and the Python it ships, as in ci.yml
+      # (.github/actions/go-job): a release is not built with whichever Go
+      # the runner has, nor go.mod's go directive, only the minimum the
+      # code needs, without the security fixes of the patch releases since.
+      - uses: ./.github/actions/go-job
       - run: go test ./...
       - run: go build ./...
 

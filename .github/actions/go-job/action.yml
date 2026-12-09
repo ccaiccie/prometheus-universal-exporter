@@ -1,16 +1,16 @@
 # The setup every Go job of .github/workflows/ci.yml starts with, after its
-# checkout and changed-path filter, which call it under the go filter: Go,
-# the Python the image ships with its libraries, the Python modules only the
-# tests use, and the Go modules. test/repository reads these steps as each
-# job's own (workflowSteps).
+# checkout and changed-path filter, which call it under the go filter, and
+# that of the release and of the Dockerfile update before they run the
+# suite: the Go (.github/actions/image-go) and the Python the image ships,
+# with its libraries, the Python modules only the tests use, and the Go
+# modules. test/repository reads these steps as each job's own
+# (workflowSteps).
 name: Set up a Go job
-description: Go, the image's Python and its libraries, the tests' Python modules and the Go modules.
+description: The image's Go, its Python and their libraries, the tests' Python modules and the Go modules.
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-      with:
-        go-version: 'stable'
+    - uses: ./.github/actions/image-go
     # The Python tests run against the Python the image ships, the
     # Dockerfile's PYTHON_VERSION, not whichever one the runner happens to
     # have: the sandbox depends on what the standard library imports, which

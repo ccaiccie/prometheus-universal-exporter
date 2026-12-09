@@ -1,0 +1,33 @@
+# The Go the image is built with: the Dockerfile's GO_VERSION, a minor,
+# which setup-go resolves to its newest patch release, as the
+# golang:<minor>-alpine tag does. Every job that builds, tests, lints or
+# checks the code for vulnerabilities sets it up (.github/actions/go-job
+# for those that also run the suite), not whichever Go the runner has or
+# the newest out:
+# - Under a floating `stable` a new Go breaks main between two commits that
+#   changed nothing (Go 1.27 reordered TLS 1.2's curves), and what CI tests
+#   or govulncheck checks is not what ships. A new Go arrives by the
+#   Dockerfile update (update-docker-deps.yml), which runs the suite with
+#   it before proposing it.
+# - go.mod's go directive is only the minimum the code needs, without the
+#   security fixes of the patch releases since.
+name: Set up the image's Go
+description: The Go the Dockerfile's GO_VERSION names, at its newest patch release.
+runs:
+  using: composite
+  steps:
+    - name: Read the Go version the image builds with
+      id: go
+      shell: bash
+      run: |
+        set -eu
+        version="$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)"
+        if [ -z "$version" ]; then
+          echo "the Dockerfile declares no GO_VERSION" >&2
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ steps.go.outputs.version }}
+        check-latest: true

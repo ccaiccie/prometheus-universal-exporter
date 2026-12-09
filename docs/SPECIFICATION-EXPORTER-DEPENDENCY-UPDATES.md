@@ -82,12 +82,13 @@ its rules are covered by the same test suite as the exporter, and MUST:
 The pin table and the Dockerfile MUST be kept in agreement by a test, so a
 renamed or removed build argument cannot leave a dependency unwatched.
 
-The CI workflows MUST build with the current stable Go release rather than a
-pinned version, so the build follows Go's releases without anyone editing a
-workflow. The release workflow MUST build its binaries with the Go version the
-Dockerfile pins, resolved to that minor's newest patch release, so a release's
-archives and image carry the same Go. A workflow MUST NOT install Go from the `go`
-directive (`go-version-file`), since that installs exactly the minimum the
+The workflows MUST build, test, lint and check for vulnerabilities with the Go
+version the Dockerfile pins, resolved to that minor's newest patch release, so
+CI tests the Go that ships, a release's archives and image carry the same Go,
+and a new Go release arrives through the dependency update, tested before it
+is proposed, rather than breaking the default branch between two unchanged
+commits. Only the dependency update's resolver MAY use the current stable Go.
+A workflow MUST NOT install Go from the `go` directive (`go-version-file`), since that installs exactly the minimum the
 module declares, which may be a patch release missing security fixes. The pinned golangci-lint version MUST be a release that
 supports that Go: golangci-lint type-checks with the `golang.org/x/tools` it was
 released with, which cannot read the standard library of a newer toolchain or a
@@ -129,8 +130,8 @@ A dependency update can raise the go directive in a pull request that touches no
 workflow, which leaves every later build failing with `go.mod requires go >= X`
 and nothing nearby to explain it. A test MUST therefore verify that every Go
 version a workflow requests, and the version the Dockerfile pins, satisfies the
-go directive; a workflow requesting the current stable release satisfies it by
-definition.
+go directive; the current stable release, which the resolver requests,
+satisfies it by definition.
 
 The scheduled workflow MUST run the resolver, and when anything moved MUST run
 the full quality suite and build the container image against the new versions

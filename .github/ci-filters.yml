@@ -121,6 +121,8 @@ allocator:
   - '.github/workflows/ci.yml'
   - '.github/actions/**'
   - '.github/ci-filters.yml'
+  # Its GO_VERSION is the Go the tests run with (.github/actions/image-go).
+  - 'Dockerfile'
   - 'tools/ci-packages.sh'
   - 'cmd/pue-allocator/**'
   - 'internal/allocapi/**'
@@ -158,6 +160,8 @@ scaffold:
   - '.github/workflows/ci.yml'
   - '.github/actions/**'
   - '.github/ci-filters.yml'
+  # Its GO_VERSION is the Go the copy is built with (.github/actions/image-go).
+  - 'Dockerfile'
   - 'Makefile'
   - 'tools/**'
   - 'README.md'

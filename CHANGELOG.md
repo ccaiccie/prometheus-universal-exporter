@@ -46,6 +46,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- `gcpmonitoring` with `promql`: a series' `time` in the document is the
+  millisecond Prometheus evaluated it at, where it came out a few hundred
+  nanoseconds off, `.122999906` for `.123`.
 - `gcpmonitoring`: a point whose value is NaN or an infinity, which Cloud
   Monitoring's JSON writes `"NaN"` or `"Infinity"`, made the whole page of
   its type's read unreadable, and every series of the type was lost; it is

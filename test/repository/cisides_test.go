@@ -39,15 +39,16 @@ var ciSides = []string{"allocator", "exporter"}
 
 // ciSideRuns are the files outside any package each side's run needs beside
 // those its packages are built from and their tests open: the module files,
-// the workflow that runs the tests, the action that sets its jobs up, its
-// filter, the script listing the packages, and
-// for the exporter the script of the request types' tags its matrix job runs
-// and what its Python tests run with, the Python version the Dockerfile
-// names and the modules test/python pins.
+// the workflow that runs the tests, the actions that set its jobs up and
+// the Dockerfile, whose GO_VERSION is the Go they set up, its filter, the
+// script listing the packages, and for the exporter the script of the
+// request types' tags its matrix job runs and what its Python tests run
+// with, the Python version the Dockerfile names and the modules test/python
+// pins.
 var ciSideRuns = map[string][]string{
-	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciGoJobAction, ciFilterFile, "tools/ci-packages.sh"},
+	"allocator": {"go.mod", "go.sum", ".github/workflows/ci.yml", ciGoJobAction, imageGoAction, "Dockerfile", ciFilterFile, "tools/ci-packages.sh"},
 	"exporter": {
-		"go.mod", "go.sum", ".github/workflows/ci.yml", ciGoJobAction, ciFilterFile,
+		"go.mod", "go.sum", ".github/workflows/ci.yml", ciGoJobAction, imageGoAction, ciFilterFile,
 		"tools/ci-packages.sh", "tools/request-type-tags.sh", "Dockerfile", "test/python/requirements.txt",
 	},
 }
