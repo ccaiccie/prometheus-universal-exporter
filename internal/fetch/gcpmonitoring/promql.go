@@ -121,39 +121,11 @@ type promDocument struct {
 type promSeries struct {
 	Name   string            `json:"name"`
 	Labels map[string]string `json:"labels"`
-	Value  promValue         `json:"value"`
+	Value  number            `json:"value"`
 	Time   time.Time         `json:"time"`
 	// Query is the index of the entry that answered it.
 	Query int    `json:"query"`
 	key   string // promSeriesKey
-}
-
-// promValue is a sample's value. JSON has no number for NaN or the
-// infinities, which a query can answer, so those are written as Prometheus
-// writes them, "NaN", "+Inf" and "-Inf".
-type promValue float64
-
-// MarshalJSON writes a finite value as a number, any other as text.
-func (v promValue) MarshalJSON() ([]byte, error) {
-	f := float64(v)
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return json.Marshal(fetch.PromValue(f))
-	}
-	return json.Marshal(f)
-}
-
-// UnmarshalJSON reads a value as MarshalJSON writes it.
-func (v *promValue) UnmarshalJSON(data []byte) error {
-	var text string
-	if json.Unmarshal(data, &text) == nil {
-		f, err := strconv.ParseFloat(text, 64)
-		*v = promValue(f)
-		return err
-	}
-	var f float64
-	err := json.Unmarshal(data, &f)
-	*v = promValue(f)
-	return err
 }
 
 // queryRead is how one query went.
@@ -388,7 +360,7 @@ func promSeriesOf(sample promSample, q PromQL, index int) (*promSeries, bool) {
 	if err != nil {
 		return nil, false
 	}
-	s := &promSeries{Name: name, Labels: map[string]string{}, Value: promValue(value), Query: index}
+	s := &promSeries{Name: name, Labels: map[string]string{}, Value: number(value), Query: index}
 	sec, frac := math.Modf(stamp)
 	s.Time = time.Unix(int64(sec), int64(frac*1e9)).UTC()
 	for label, v := range sample.Metric {

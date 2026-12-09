@@ -116,7 +116,7 @@ spec:
           command: ["/bin/pue-allocator"]
           securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
           args:
-            - "--web.listen-address=:9116"
+            - "--web.listen-address=:{{ include "prometheus-universal-exporter.allocatorPort" . }}"
             - "--config.file=/etc/prometheus-universal-exporter/config.yaml"
             {{- if include "prometheus-universal-exporter.allocatorStaticTargets" . }}
             - "--static-targets-file=/etc/prometheus-universal-exporter-static-targets/static-targets.yaml"
@@ -151,7 +151,7 @@ spec:
                    the one the exporter pods heartbeat to, and each knows
                    itself among its addresses by its pod IP, even before the
                    Service lists it. */}}
-            - {{ printf "--peers=%s.%s.svc:9116" (include "prometheus-universal-exporter.allocatorFullname" .) (include "prometheus-universal-exporter.namespace" .) | quote }}
+            - {{ printf "--peers=%s.%s.svc:%s" (include "prometheus-universal-exporter.allocatorFullname" .) (include "prometheus-universal-exporter.namespace" .) (include "prometheus-universal-exporter.allocatorPort" .) | quote }}
             - "--peers.self=$(POD_IP)"
             {{- /* Empty, or null for the threshold, leaves the allocator's
                    default. */}}
@@ -181,7 +181,7 @@ spec:
             {{- end }}
           ports:
             - name: http
-              containerPort: 9116
+              containerPort: {{ include "prometheus-universal-exporter.allocatorPort" . }}
               protocol: TCP
           {{- /* healthProbes.mode holds for the allocator too: exec runs its
                  own --healthcheck, at the listen address of its args. */}}
@@ -189,7 +189,7 @@ spec:
           livenessProbe:
             {{- if eq $healthProbes "exec" }}
             exec:
-              command: ["/bin/pue-allocator", "--healthcheck=health", "--web.listen-address=:9116"]
+              command: ["/bin/pue-allocator", "--healthcheck=health", "--web.listen-address=:{{ include "prometheus-universal-exporter.allocatorPort" . }}"]
             {{- else }}
             httpGet: {path: /health, port: http}
             {{- end }}
@@ -199,7 +199,7 @@ spec:
           readinessProbe:
             {{- if eq $healthProbes "exec" }}
             exec:
-              command: ["/bin/pue-allocator", "--healthcheck=ready", "--web.listen-address=:9116"]
+              command: ["/bin/pue-allocator", "--healthcheck=ready", "--web.listen-address=:{{ include "prometheus-universal-exporter.allocatorPort" . }}"]
             {{- else }}
             httpGet: {path: /ready, port: http}
             {{- end }}

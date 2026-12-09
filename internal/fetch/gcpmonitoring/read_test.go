@@ -1,9 +1,11 @@
 package gcpmonitoring
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -212,7 +214,7 @@ func TestDuplicatesKeepTheNewestPointAndDistinctSeriesStayApart(t *testing.T) {
 	doc := scrapeDoc(t, gcpCollector(t, api, nil), "prod-a", nil)
 	var values []float64
 	for _, s := range doc.Series {
-		values = append(values, s.Value)
+		values = append(values, float64(s.Value))
 	}
 	slices.Sort(values)
 	if !slices.Equal(values, []float64{2, 3, 4}) || doc.Duplicates != 1 {
@@ -326,5 +328,43 @@ func TestGoogleSaid(t *testing.T) {
 	err := error(&apiError{status: 403, said: fetch.GoogleSaid([]byte(`{"error":{"status":"PERMISSION_DENIED","message":"no\naccess"}}`))})
 	if !errors.As(err, new(*apiError)) || err.Error() != "Cloud Monitoring answered 403: PERMISSION_DENIED no?access" {
 		t.Errorf("%v", err)
+	}
+}
+
+// A point whose value is NaN or an infinity, which Cloud Monitoring's JSON
+// writes as proto3's does, "NaN" and "Infinity", is read with the other
+// series of its type, not taken for an answer that is not the API's: the
+// document writes it as Prometheus does, and so does the text.
+func TestAPointOfNaNOrAnInfinityIsRead(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		for i, special := range []string{"NaN", "Infinity"} {
+			s := gcpmonitoringtest.Gauge("prod-a", "compute.googleapis.com/instance/cpu/utilization", "gce_instance", map[string]string{"instance_name": "odd-" + strconv.Itoa(i)}, 0, at(5*time.Minute))
+			s.JSON["points"].([]any)[0].(map[string]any)["value"] = map[string]any{"doubleValue": special}
+			a.Series = append(a.Series, s)
+		}
+	})
+	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/cpu/utilization"}}
+	})
+	resp, err := scrape(t, c, "prod-a", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(resp.Body), `"value":"NaN"`) || !strings.Contains(string(resp.Body), `"value":"+Inf"`) {
+		t.Errorf("document %s", resp.Body)
+	}
+	var doc document
+	if err := json.Unmarshal(resp.Body, &doc); err != nil || len(doc.Series) != 3 || len(doc.Errors) != 0 {
+		t.Fatalf("%v, document %+v", err, doc)
+	}
+	text := gcpCollector(t, api, func(c *model.Collector, r *GCPMonitoringConfig) {
+		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/cpu/utilization"}}
+		c.Request.Format = formatStackdriver
+	})
+	resp, err = scrape(t, text, "prod-a", nil)
+	if err != nil || !strings.Contains(string(resp.Body), `instance_name="odd-0"`) || !strings.Contains(string(resp.Body), "} NaN\n") || !strings.Contains(string(resp.Body), "} +Inf\n") {
+		t.Errorf("%v, text %s", err, resp.Body)
 	}
 }

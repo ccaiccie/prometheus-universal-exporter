@@ -17,7 +17,7 @@ spec:
     {{- include "prometheus-universal-exporter.allocatorSelectorLabels" . | nindent 4 }}
   ports:
     - name: http
-      port: 9116
+      port: {{ include "prometheus-universal-exporter.allocatorPort" . }}
       targetPort: http
       protocol: TCP
 {{- end }}

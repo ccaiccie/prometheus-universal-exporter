@@ -39,9 +39,6 @@ func (t *PromText) line(parts ...string) {
 // Bytes is the text written.
 func (t *PromText) Bytes() []byte { return t.b.Bytes() }
 
-// String is the text written.
-func (t *PromText) String() string { return t.b.String() }
-
 // Family writes a family's HELP line, when help is not empty, and its TYPE
 // line.
 func (t *PromText) Family(name, help, typ string) {

@@ -41,6 +41,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- `gcpmonitoring`: a point whose value is NaN or an infinity, which Cloud
+  Monitoring's JSON writes `"NaN"` or `"Infinity"`, made the whole page of
+  its type's read unreadable, and every series of the type was lost; it is
+  now read, and written `"NaN"`, `"+Inf"` or `"-Inf"` in the document and
+  bare in Prometheus text.
 - A `mongodb` scrape that stops reading a cursor at its bound of 1,000
   documents closes it with `killCursors`, where the server kept it open
   until its own timeout, ten minutes, at every scrape.
