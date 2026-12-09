@@ -345,8 +345,7 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 		t.Errorf("groups %s", kafkaJSON(t, doc.Groups))
 	}
 	// A target nothing answers at fails the scrape: an address held that
-	// refuses connections, which no other test's socket can take, as one
-	// may take the port a stopped broker freed.
+	// refuses connections, which no other test's socket can take.
 	nowhere := testutil.RefusingAddress(t)
 	if _, err := kafkaDoc(t, kafkaCollector(t, nil), nowhere); err == nil || !strings.Contains(err.Error(), "connecting to "+nowhere) {
 		t.Errorf("an unreachable target: %v", err)

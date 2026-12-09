@@ -85,6 +85,7 @@ const (
 // cluster is started.
 type Cluster struct {
 	mu sync.Mutex
+	t  testing.TB
 	// ClusterID is the cluster's ID, and Controller the broker that is its
 	// controller.
 	ClusterID  string
@@ -201,7 +202,7 @@ type Asked struct {
 // secure. The test's cleanup stops them. Broker 1 is the controller.
 func New(t testing.TB, n int, secure bool) *Cluster {
 	t.Helper()
-	c := &Cluster{ClusterID: "stand-in-cluster", Controller: 1}
+	c := &Cluster{t: t, ClusterID: "stand-in-cluster", Controller: 1}
 	var config *tls.Config
 	caFile := ""
 	if secure {
@@ -289,12 +290,17 @@ func (c *Cluster) Edit(edit func(*Cluster)) {
 	edit(c)
 }
 
-// Stop stops broker id, which then refuses connections.
+// Stop stops broker id, which then refuses connections until the test
+// ends: its port is held by a socket that never listens (hold), so no
+// other test's server, of this run or another beside it, takes the port
+// a closed listener would free and answers in the broker's place. Like
+// testutil.RefusingAddress, it binds a socket of unix's.
 func (c *Cluster) Stop(id int32) {
 	c.mu.Lock()
 	b := c.broker(id)
 	c.mu.Unlock()
 	_ = b.listener.Close()
+	hold(c.t, b.Addr)
 }
 
 // Asked are the requests the brokers were sent, in order.
