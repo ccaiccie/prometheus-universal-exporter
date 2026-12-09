@@ -20,6 +20,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   Monitoring, and the Target Allocator's diagram gives each exporter's
   static targets and probe targets apart, `9 static · 3 probe`, with its
   share of their weight on a line of its own.
+- The chart's allocator liveness probe asks `/health`, the exporter's name
+  for it, which the allocator now answers too; `/healthz` still answers, for
+  probes set up with it. With `healthProbes.mode: exec` the allocator's
+  probes run its own check, `/bin/pue-allocator --healthcheck`, as the
+  exporter's do.
 - The target allocator counts each failure of a discovery source or an
   observer in `pue_allocator_discovery_refreshes_total{result="failure"}`
   and `pue_allocator_observer_refreshes_total{result="failure"}`, as the
@@ -37,6 +42,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- `pue-allocator --healthcheck` asks a running allocator whether it is
+  ready, or with `--healthcheck=health` whether it is alive, and exits `0`
+  or `1`, as the exporter's `--healthcheck` does, for a container health
+  check in an image without curl.
 - An opt-in `ipmi` request type reads a server's BMC over IPMI 2.0 on the
   LAN (RMCP+, cipher suites 17 and 3): every sensor with its value, unit
   and state, the chassis's power and faults, the BMC's firmware, the event

@@ -613,7 +613,9 @@ goGC:
 # the pod at server.listenAddress, for a cluster where the kubelet cannot
 # reach the pod's address. It starts a process in the container on every
 # probe, so http is the cheaper where it works. exec needs the exporter at
-# /bin/prometheus-universal-exporter, as in the exporter's image.
+# /bin/prometheus-universal-exporter, as in the exporter's image. The
+# allocator's probes follow the mode too: /health and /ready on its port, or
+# /bin/pue-allocator --healthcheck in its container.
 healthProbes:
   mode: http
 # Timings of the container's probes. The chart sets what they check, /health

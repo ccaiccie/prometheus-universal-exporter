@@ -16,17 +16,24 @@ import (
 // container, not the allocator's.
 func exporterContainer(t *testing.T, helm string, args ...string) *yaml.Node {
 	t.Helper()
+	return renderedContainer(t, helm, "exporter", args...)
+}
+
+// renderedContainer renders the chart with args and returns the container
+// called name of its Deployments.
+func renderedContainer(t *testing.T, helm, name string, args ...string) *yaml.Node {
+	t.Helper()
 	for _, doc := range renderedDocuments(t, helm, args...) {
 		if child(doc, "kind").Value != "Deployment" {
 			continue
 		}
 		for _, container := range path(doc, "spec", "template", "spec", "containers").Content {
-			if child(container, "name").Value == "exporter" {
+			if child(container, "name").Value == name {
 				return container
 			}
 		}
 	}
-	t.Fatal("no exporter container rendered")
+	t.Fatalf("no %s container rendered", name)
 	return nil
 }
 
@@ -95,6 +102,56 @@ func TestTheChartsHealthProbesRunTheHealthcheckInExecMode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The allocator's probes follow healthProbes.mode too: GETs of /health and
+// /ready on its http port by default, and its own --healthcheck, at the
+// listen address of its args, in exec mode. The command's flags are the
+// allocator's.
+func TestTheAllocatorsHealthProbesFollowTheMode(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	container := renderedContainer(t, helm, "allocator", "--set", "allocator.enabled=true")
+	for probe, endpoint := range map[string]string{"livenessProbe": "/health", "readinessProbe": "/ready"} {
+		if got := path(container, probe, "httpGet", "path"); got == nil || got.Value != endpoint || path(container, probe, "httpGet", "port").Value != "http" {
+			t.Errorf("%s does not GET %s on the http port", probe, endpoint)
+		}
+		if path(container, probe, "exec") != nil {
+			t.Errorf("%s runs a command", probe)
+		}
+	}
+	help, err := allocatorHelp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(help, "\n  -healthcheck\n") {
+		t.Fatalf("the allocator has no --healthcheck flag:\n%s", help)
+	}
+	container = renderedContainer(t, helm, "allocator", "--set", "allocator.enabled=true", "--set", "healthProbes.mode=exec")
+	listen := ""
+	for _, arg := range child(container, "args").Content {
+		if value, found := strings.CutPrefix(arg.Value, "--web.listen-address="); found {
+			listen = value
+		}
+	}
+	if listen == "" {
+		t.Fatal("the allocator container has no --web.listen-address")
+	}
+	for probe, endpoint := range map[string]string{"livenessProbe": "health", "readinessProbe": "ready"} {
+		if path(container, probe, "httpGet") != nil {
+			t.Errorf("%s still GETs on the http port", probe)
+		}
+		var command []string
+		if node := path(container, probe, "exec", "command"); node != nil {
+			for _, part := range node.Content {
+				command = append(command, part.Value)
+			}
+		}
+		want := []string{"/bin/pue-allocator", "--healthcheck=" + endpoint, "--web.listen-address=" + listen}
+		if strings.Join(command, " ") != strings.Join(want, " ") {
+			t.Errorf("%s runs %q, want %q", probe, command, want)
+		}
 	}
 }
 

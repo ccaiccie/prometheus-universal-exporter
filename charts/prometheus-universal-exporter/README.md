@@ -1202,7 +1202,9 @@ readinessProbe:
 
 With `healthProbes.mode: exec`, the kubelet instead runs the exporter's own [health check](../../docs/RUNNING.md#health-checks) in the container: `/bin/prometheus-universal-exporter --healthcheck=health` for liveness and `--healthcheck=ready` for readiness. Each gets the `--web.listen-address` the container is given, so the check follows `server.listenAddress`. It asks the same endpoints from inside the pod, for a cluster where the kubelet cannot reach the pod's address.
 
-Each run starts a process in the container, which a `GET` does not, so the default `http` mode is cheaper where it works. `exec` needs the exporter at `/bin/prometheus-universal-exporter`, which is where the exporter's image has it. The timings above still apply. The check gives up after 5 seconds by itself, and the kubelet gives up at `timeoutSeconds`.
+The [target allocator](#target-allocator)'s probes follow the same mode: `/health` and `/ready` on its `http` port, or, with `exec`, `/bin/pue-allocator --healthcheck=health` and `--healthcheck=ready` at its listen address, `:9116`. Their timings are the chart's own and not set by `livenessProbe` and `readinessProbe`.
+
+Each run starts a process in the container, which a `GET` does not, so the default `http` mode is cheaper where it works. `exec` needs the exporter at `/bin/prometheus-universal-exporter`, and the allocator at `/bin/pue-allocator`, which is where the exporter's image has them. The timings above still apply. The check gives up after 5 seconds by itself, and the kubelet gives up at `timeoutSeconds`.
 
 ```yaml
 healthProbes:

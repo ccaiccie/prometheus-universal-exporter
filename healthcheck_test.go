@@ -11,11 +11,12 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/exporter"
+	"github.com/eenchev/prometheus-universal-exporter/internal/healthcheck"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// --healthcheck (healthcheck.go): a container health check without curl.
+// --healthcheck (internal/healthcheck): a container health check without curl.
 
 // healthcheckExporter serves an exporter with conf on 127.0.0.1 and returns
 // it and the port it listens on.
@@ -80,9 +81,7 @@ func TestTheHealthcheckFailsWithoutAnExporter(t *testing.T) {
 
 // An exporter that does not answer within the timeout fails the check.
 func TestTheHealthcheckGivesUpOnAnExporterThatDoesNotAnswer(t *testing.T) {
-	previous := healthcheckTimeout.Get()
-	healthcheckTimeout.Set(200 * time.Millisecond)
-	t.Cleanup(func() { healthcheckTimeout.Set(previous) })
+	t.Cleanup(healthcheck.Timeout.Set(200 * time.Millisecond))
 	hung := testutil.HeldTarget(t, "", "", testutil.HoldAll)
 	start := time.Now()
 	out := runCLI(t, "--healthcheck", "--web.listen-address="+hung.Listener.Addr().String())
@@ -130,7 +129,7 @@ func TestTheHealthcheckURLFollowsTheListenAddress(t *testing.T) {
 		"localhost:http":      "http://localhost:80/ready",
 		":http":               "http://127.0.0.1:80/ready",
 	} {
-		got := healthcheckURL(address, "ready")
+		got := healthcheck.URL(address, "ready")
 		if got != want {
 			t.Errorf("%s: %s, want %s", address, got, want)
 		}

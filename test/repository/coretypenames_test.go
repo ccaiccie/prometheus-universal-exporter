@@ -35,8 +35,6 @@ var coreTypeNameAllowed = []struct {
 	count         int
 	why           string
 }{
-	{"healthcheck.go", "http", 1, "the scheme of the URL the health check asks"},
-	{"healthcheck.go", "tcp", 1, "the network a named port is looked up for"},
 	{"internal/config/config.go", "graphite", 2, "the graphite decoder, which response.graphite applies to"},
 	{"internal/config/otlpchecks.go", "http", 1, "the scheme of an OTLP endpoint's URL"},
 	{"internal/config/reload.go", "http", 1, "the http reload trigger"},

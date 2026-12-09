@@ -1253,7 +1253,9 @@ is ready. A container started with another `--web.listen-address` needs a
 health command of its own, such as `docker run --health-cmd
 '/bin/prometheus-universal-exporter --healthcheck --web.listen-address=:9115'`,
 and one running the [target allocator](ALLOCATOR.md#running-it) from the image
-needs `--no-healthcheck`. Kubernetes ignores `HEALTHCHECK`; the Helm chart's
+needs the allocator's own, which has the same flag: `docker run --health-cmd
+'/bin/pue-allocator --healthcheck --web.listen-address=:9116'`, or
+`--no-healthcheck`. Kubernetes ignores `HEALTHCHECK`; the Helm chart's
 probes GET the endpoints, or run the check with
 [`healthProbes.mode: exec`](../charts/prometheus-universal-exporter/README.md#probes).
 

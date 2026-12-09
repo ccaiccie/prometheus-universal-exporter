@@ -53,11 +53,11 @@ pue-allocator \
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--web.listen-address` | `:9116` | Where the API, the [status page](#status-page), `/metrics`, `/healthz` and `/ready` are served, over plain HTTP. |
+| `--web.listen-address` | `:9116` | Where the API, the [status page](#status-page), `/metrics`, `/health` and `/ready` are served, over plain HTTP. |
 | `--config.file` | `/etc/prometheus-universal-exporter/config.yaml` | The configuration the replicas are served, with the collector files it lists. |
 | `--static-targets-file` | none | The static target file, split among the replicas. |
 | `--probe-targets-file` | none | The probe targets file, served to Prometheus at `/v1/sd/<job>`. |
-| `--web.token-file` | none | A file holding a bearer token every request but `/healthz` and `/ready` must carry, read again when it changes, so a rotated Secret takes effect without a restart. The status page, `/v1/status` and `/metrics` also take it as the password of Basic auth, for a browser ([Status page](#status-page)). |
+| `--web.token-file` | none | A file holding a bearer token every request but `/health` and `/ready` must carry, read again when it changes, so a rotated Secret takes effect without a restart. The status page, `/v1/status` and `/metrics` also take it as the password of Basic auth, for a browser ([Status page](#status-page)). |
 | `--config.watch-interval` | `1m` | How often the input files are read again for changes, at most `24h`; `0` reads them once. |
 | `--settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
@@ -73,6 +73,7 @@ pue-allocator \
 | `--peers.failure-threshold` | `3` | How many checks in a row an instance must fail before it stops being live, from 1 to 20; a follower whose snapshot fetches fail, or leave it holding other targets than the leader, as many times in a row logs so once. Only with `--peers`. |
 | `--peers.snapshot-timeout` | `30s` | How long a follower's fetch of the leader's snapshot may take, from `--peers.check-timeout` to `5m`. Only with `--peers`. |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error`. Every line is JSON, as the exporter's. |
+| `--healthcheck` | off | Ask the allocator at `--web.listen-address` whether it is ready (`GET /ready`), or with `--healthcheck=health` whether it is alive (`GET /health`), and exit `0` on `200` or `1` otherwise, within 5 seconds, without starting it or reading its files; for a container health check, as the exporter's [`--healthcheck`](RUNNING.md#health-checks). The chart's `healthProbes.mode: exec` runs it. |
 | `--version` | | Print the version and the request types of the build, and exit. |
 | `--static-targets-file-schema` | | Print the JSON Schema of the static target file, with `discovered_targets`, for editors, and exit. |
 | `--probe-targets-file-schema` | | Print the JSON Schema of the probe targets file, for editors, and exit. |
@@ -1167,7 +1168,7 @@ units allow, moving the most at a change.
 ## API
 
 Plain HTTP with JSON. With `--web.token-file`, every endpoint except
-`/healthz` and `/ready` answers `401` to a request without
+`/health`, `/healthz` and `/ready` answers `401` to a request without
 `Authorization: Bearer <token>`.
 
 - The file is read again when its modification time or size changes, so a
@@ -1203,7 +1204,7 @@ links to the allocator's view of its member.
 | `GET /` | a person | The [status page](#status-page). |
 | `GET /v1/status` | a person, a script | What the status page shows, as JSON. |
 | `GET /metrics` | Prometheus | The allocator's own metrics. |
-| `GET /healthz` | kubelet | `200` while the process serves. |
+| `GET /health` | kubelet | `200` while the process serves. `/healthz` is the same, kept for probes set up with it. |
 | `GET /ready` | kubelet | `200` once the input files are loaded, which they are from the start; `503` while shutting down. |
 
 ### Heartbeats
