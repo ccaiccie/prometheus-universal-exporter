@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,6 +18,36 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
+
+// number is a value as JSON carries it: Cloud Monitoring writes NaN and
+// the infinities, which JSON has no number for, as proto3's JSON does,
+// "NaN", "Infinity" and "-Infinity", and a PromQL answer as Prometheus
+// does, "NaN", "+Inf" and "-Inf"; strconv reads them all. The answer
+// writes them as Prometheus does.
+type number float64
+
+// MarshalJSON writes a finite value as a number, any other as text.
+func (v number) MarshalJSON() ([]byte, error) {
+	f := float64(v)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return json.Marshal(fetch.PromValue(f))
+	}
+	return json.Marshal(f)
+}
+
+// UnmarshalJSON reads a number, or one written as text.
+func (v *number) UnmarshalJSON(data []byte) error {
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		f, err := strconv.ParseFloat(text, 64)
+		*v = number(f)
+		return err
+	}
+	var f float64
+	err := json.Unmarshal(data, &f)
+	*v = number(f)
+	return err
+}
 
 // caller makes the calls of one scrape: each an HTTP request made as http
 // makes one, carrying the token and the user project.
@@ -293,15 +324,15 @@ type point struct {
 	Value struct {
 		BoolValue         *bool         `json:"boolValue"`
 		Int64Value        *string       `json:"int64Value"`
-		DoubleValue       *float64      `json:"doubleValue"`
+		DoubleValue       *number       `json:"doubleValue"`
 		StringValue       *string       `json:"stringValue"`
 		DistributionValue *distribution `json:"distributionValue"`
 	} `json:"value"`
 }
 
 type distribution struct {
-	Count         string  `json:"count"`
-	Mean          float64 `json:"mean"`
+	Count         string `json:"count"`
+	Mean          number `json:"mean"`
 	BucketOptions struct {
 		LinearBuckets *struct {
 			NumFiniteBuckets int     `json:"numFiniteBuckets"`

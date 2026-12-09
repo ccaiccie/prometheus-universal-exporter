@@ -1389,8 +1389,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
        Service, whose name resolves to every allocator pod, so a pod's
        heartbeats reach each of them. */ -}}
 {{- define "prometheus-universal-exporter.allocatorURL" -}}
-{{- printf "http://%s.%s.svc:9116" (include "prometheus-universal-exporter.allocatorFullname" .) (include "prometheus-universal-exporter.namespace" .) -}}
+{{- printf "http://%s.%s.svc:%s" (include "prometheus-universal-exporter.allocatorFullname" .) (include "prometheus-universal-exporter.namespace" .) (include "prometheus-universal-exporter.allocatorPort" .) -}}
 {{- end }}
+{{- /* The port the allocator listens on, its Service serves and its peers
+       and the exporter pods reach it at. */ -}}
+{{- define "prometheus-universal-exporter.allocatorPort" -}}9116{{- end }}
 {{- /* Where an exporter pod in allocator mode keeps its last bundle, and
        where it reads the allocator's token. */ -}}
 {{- define "prometheus-universal-exporter.allocatorCacheDir" -}}

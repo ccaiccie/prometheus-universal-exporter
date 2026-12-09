@@ -111,13 +111,13 @@ func exposition(all []series, timestamps bool) []byte {
 				ms = s.EndTime.UnixMilli()
 			}
 			if s.Distribution == nil {
-				b.Sample(name, labels, s.Value, ms)
+				b.Sample(name, labels, float64(s.Value), ms)
 				continue
 			}
 			for _, bk := range s.Distribution.Buckets {
 				b.Sample(name+"_bucket", append(labels[:len(labels):len(labels)], fetch.Label{Name: "le", Value: fetch.PromValue(bk.LE)}), bk.Count, ms)
 			}
-			b.Sample(name+"_sum", labels, s.Distribution.Sum, ms)
+			b.Sample(name+"_sum", labels, float64(s.Distribution.Sum), ms)
 			b.Sample(name+"_count", labels, s.Distribution.Count, ms)
 		}
 	}

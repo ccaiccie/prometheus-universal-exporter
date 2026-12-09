@@ -228,6 +228,11 @@ the read returned, how long it took, and its `error` when it failed. A
 type that returns nothing can be told from one whose point falls outside
 its window.
 
+A `value` or a distribution's `sum` that is NaN or an infinity, which
+Cloud Monitoring writes `"NaN"` and `"Infinity"`, is written as Prometheus
+writes it, `"NaN"`, `"+Inf"` or `"-Inf"`, a string, as JSON has no number
+for it; Prometheus text writes it bare.
+
 A series' `metadata_labels` are those `metadata_labels` asks for that it
 has, keyed `system_<name>` and `user_<name>`, such as
 `{"system_machine_type": "e2-standard-4"}`; Prometheus text writes them
@@ -547,24 +552,29 @@ than one counting as one, and the first million of a billing account free
   aggregation in the query is the lever, as a reducer is.
 
 `http_exporter_gcpmonitoring_series_returned_total` counts the series a
-collector's reads returned, so the bill can be watched where it is made.
+collector's reads returned, so the bill can be watched where it is made, and
+the [status page](#the-status-page) gives the series billed in a month at
+the last hour's rate. Neither names a price: multiply by what the billing
+account pays for a million, which may be a negotiated price or another
+currency, and is Google's to change.
 
 ## The status page
 
 With a `gcpmonitoring` collector, the [status page](ENDPOINTS.md#status-page)
 has a GCP Cloud Monitoring section, also in its JSON (`type_sections`) and its
-fragment. It shows what this instance's reads cost, which the self-metrics
-alone make hard to read:
+fragment. It shows what this instance's reads are billed by, which the
+self-metrics alone make hard to read:
 
 | Table | A row for each | Columns |
 | --- | --- | --- |
-| Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, and what they cost at the list price, the billing account's free first million not taken off |
+| Projects | Project billed: `user_project`, or the project a call names | Calls in the last minute and the last hour; calls answered `429` in the last hour; series returned in the last hour; the series billed in a month at that rate, a read that returns none billed as one, the billing account's free first million not taken off |
 | Rate limits | `rate_limits` entry the calls to the API's host are held to | Its whole rate; this instance's share of it, with `share: cluster`, and the rate and burst that gives; the calls it lets through at once now; the calls that waited for their turn, and those refused |
 | Targets | Target scraped, by collector and the prefixes and types it reads, or its PromQL queries, by name or place, so the regional targets of one scoping project are rows of their own; at most 10,000, those scraped longest ago going first | When it was last scraped; the types read of those listed, or the queries answered of those asked; its calls and the project billed; the series returned, and the `weight` they suggest for the target in the Target Allocator's static target file, one for each 100 series, from 1 to 1000, none for a scrape that read nothing; duplicates and series left out; its slowest type or query; what it could not read |
 | Listings | Listing kept: a project and a prefix, or a type listed alone | Its types; when it was listed and when it expires; the last refresh that failed, while the listing before stays in force |
 
-The cost is an estimate of this instance's reads at the list price the
-page names, not a bill. A [debug run](DEBUGGING.md#the-debug-page) of a
+The series billed are an estimate of this instance's reads, not a bill:
+multiplied by the price a million the billing account pays, they are what
+the reads cost a month. A [debug run](DEBUGGING.md#the-debug-page) of a
 collector shows each call it made, its listings' and its reads', and with
 `format: stackdriver_exporter` its Response names the Cloud Monitoring type
 of each family in a comment line before it, with a histogram's sample
@@ -750,6 +760,9 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   value can make two series one. A series returned twice MUST keep its
   newest point and be counted. A series with no point, or of a STRING or
   MONEY value, MUST be left out and counted.
+- A double written `"NaN"`, `"Infinity"` or `"-Infinity"`, as proto3's
+  JSON writes one, MUST be read as that value, and the document MUST write
+  it `"NaN"`, `"+Inf"` or `"-Inf"`.
 - Every series MUST keep its newest point, a DELTA's as a gauge; nothing of
   a series MUST be kept between scrapes. A DISTRIBUTION MUST be a histogram
   of cumulative buckets, `+Inf` its count, its sum the mean times the count.
@@ -776,7 +789,8 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   calls, calls answered `429` and series returned, over the last minute and
   hour, from the calls themselves, and MUST give the series billed in a
   month at the last hour's rate, a read that returns none counted as one,
-  and their cost, naming the price and the date it is the list price since.
+  and MUST NOT name a price or a cost, which the price the billing account
+  pays decides.
   Its rate limits table MUST show each `rate_limits` entry the calls to an
   `api_url` in force match, with its whole rate, this instance's share and
   the rate it gives, and the turns its bucket holds now. Its targets table

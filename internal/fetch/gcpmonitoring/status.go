@@ -18,18 +18,11 @@ import (
 )
 
 // What the status page's Cloud Monitoring section shows: the calls and
-// series of each project charged, over the last minute and hour, which
-// say what the reads cost; the rate limits the calls are held to; each
-// target's last scrape; and the listings kept.
-
-// pricePerMillion is the list price of a million series returned, since
-// October 2, 2025, which the page names with the estimate it makes. A read
-// that returns no series is billed as one; a listing of types is not
-// billed.
-const (
-	pricePerMillion = 0.50
-	priceSince      = "October 2, 2025"
-)
+// series of each project charged, over the last minute and hour, and the
+// series billed in a month at that rate, the unit Google bills a read by,
+// which a reader multiplies by the price they pay: the page names no
+// price, which would go stale or be another's; the rate limits the calls
+// are held to; each target's last scrape; and the listings kept.
 
 // targetStatus is a target's last scrape.
 type targetStatus struct {
@@ -128,7 +121,7 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 		Type:  fetch.RequestTypeGCPMonitoring,
 		ID:    "gcpmonitoring",
 		Title: "GCP Cloud Monitoring",
-		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring: the calls and series of each project billed, which say what the reads cost; the rate limits their calls are held to; each target's last scrape; and the listings of prefixes kept.",
+		About: "What this instance's gcpmonitoring collectors read of GCP Cloud Monitoring: the calls and series of each project billed, the unit Google bills reads by; the rate limits their calls are held to; each target's last scrape; and the listings of prefixes kept.",
 	}
 	section.Tables = append(section.Tables, projectsTable(now), rateLimitsTable(apis), targetsTable(names, now), listingsTable(now))
 	return section
@@ -138,8 +131,8 @@ func statusSection(collectors []model.Collector, now time.Time) *fetch.StatusSec
 func projectsTable(now time.Time) fetch.StatusTable {
 	t := fetch.StatusTable{
 		Name:    "projects",
-		Caption: fmt.Sprintf("Each project billed: its calls and the series they returned, over the last minute and hour, and the series billed in a month at the last hour's rate, a read that returns none billed as one, with their cost at the list price of $%.2f for a million series since %s, the billing account's free first million not taken off. An estimate of this instance's reads, not a bill.", pricePerMillion, priceSince),
-		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month at that rate", "Cost a month"},
+		Caption: "Each project billed: its calls and the series they returned, over the last minute and hour, and the series billed in a month at the last hour's rate, a read that returns none billed as one: Google bills reads by the million series, so these times the price a million that the billing account pays, its free first million aside, are what this instance's reads cost a month. An estimate, not a bill.",
+		Columns: []string{"Project billed", "Calls, last minute", "Calls, last hour", "Answered 429, last hour", "Series, last hour", "Series billed a month at that rate"},
 		Empty:   "No call yet.",
 	}
 	sums := chargedSums(now)
@@ -152,7 +145,7 @@ func projectsTable(now time.Time) fetch.StatusTable {
 		t.Rows = append(t.Rows, []fetch.StatusCell{
 			{Text: project}, {Text: strconv.FormatInt(minute.calls, 10)}, {Text: strconv.FormatInt(hour.calls, 10)},
 			{Text: strconv.FormatInt(hour.refusals, 10), Bad: hour.refusals > 0}, {Text: strconv.FormatInt(hour.series, 10)},
-			{Text: strconv.FormatInt(month, 10)}, {Text: fmt.Sprintf("$%.2f", float64(month)/1e6*pricePerMillion)},
+			{Text: strconv.FormatInt(month, 10)},
 		})
 	}
 	return t

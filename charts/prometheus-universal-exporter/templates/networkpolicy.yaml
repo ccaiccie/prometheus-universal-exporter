@@ -43,7 +43,7 @@ spec:
             matchLabels:
               {{- include "prometheus-universal-exporter.allocatorSelectorLabels" . | nindent 14 }}
       ports:
-        - port: 9116
+        - port: {{ include "prometheus-universal-exporter.allocatorPort" . }}
           protocol: TCP
     {{- end }}
     {{- if .Values.networkPolicy.allowDNS }}

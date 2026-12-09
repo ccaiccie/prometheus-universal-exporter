@@ -16,6 +16,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The GCP Cloud Monitoring section of the status page names no price and
+  no cost: its projects table keeps the series billed in a month at the
+  last hour's rate, the unit Google bills reads by, to multiply by the
+  price the billing account pays, which a list price fixed in the
+  exporter could not know and would let go stale.
 - A `gcpmonitoring` collector's answer has no status of its own, as the
   answers made of many calls have none: `$status` is `null` and Python's
   `response.status_code` `None`, where they were `200`.
@@ -41,6 +46,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- `gcpmonitoring`: a point whose value is NaN or an infinity, which Cloud
+  Monitoring's JSON writes `"NaN"` or `"Infinity"`, made the whole page of
+  its type's read unreadable, and every series of the type was lost; it is
+  now read, and written `"NaN"`, `"+Inf"` or `"-Inf"` in the document and
+  bare in Prometheus text.
 - A `mongodb` scrape that stops reading a cursor at its bound of 1,000
   documents closes it with `killCursors`, where the server kept it open
   until its own timeout, ten minutes, at every scrape.

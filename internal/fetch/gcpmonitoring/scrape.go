@@ -49,7 +49,7 @@ type series struct {
 	ResourceLabels map[string]string `json:"resource_labels"`
 	MetadataLabels map[string]string `json:"metadata_labels"`
 	// Value is the point's value; a distribution's is its count.
-	Value        float64    `json:"value"`
+	Value        number     `json:"value"`
 	EndTime      time.Time  `json:"end_time"`
 	Distribution *histogram `json:"distribution,omitempty"`
 	key          string     // seriesKey
@@ -60,7 +60,7 @@ type series struct {
 // upper bound, cumulative, the last +Inf.
 type histogram struct {
 	Count   float64  `json:"count"`
-	Sum     float64  `json:"sum"`
+	Sum     number   `json:"sum"`
 	Buckets []bucket `json:"buckets"`
 }
 
@@ -538,7 +538,7 @@ func seriesOf(ts *timeSeries, d *descriptor, metadata []string) (*series, bool) 
 	if !ok {
 		return nil, false
 	}
-	s.EndTime, s.Value, s.Distribution = end, value, h
+	s.EndTime, s.Value, s.Distribution = end, number(value), h
 	s.key = seriesKey(s)
 	return s, true
 }
@@ -554,7 +554,7 @@ func (p *point) read() (end time.Time, value float64, h *histogram, ok bool) {
 	v := p.Value
 	switch {
 	case v.DoubleValue != nil:
-		return end, *v.DoubleValue, nil, true
+		return end, float64(*v.DoubleValue), nil, true
 	case v.Int64Value != nil:
 		n, err := strconv.ParseInt(*v.Int64Value, 10, 64)
 		return end, float64(n), nil, err == nil
@@ -604,7 +604,7 @@ func histogramOf(d *distribution) (*histogram, bool) {
 		return nil, false
 	}
 	bounds := boundsOf(d)
-	h := &histogram{Count: count, Sum: count * d.Mean}
+	h := &histogram{Count: count, Sum: number(count * float64(d.Mean))}
 	// bucketCounts[0] is the underflow bucket, below the first bound, and
 	// the last the overflow; a list shorter than the buckets leaves the
 	// rest at 0.

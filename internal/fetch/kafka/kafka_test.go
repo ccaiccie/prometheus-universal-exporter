@@ -344,10 +344,10 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 	if len(doc.Groups) != 2 || doc.Groups[0].Group != "billing" || doc.Groups[0].Topics[0].Lag == nil {
 		t.Errorf("groups %s", kafkaJSON(t, doc.Groups))
 	}
-	// The stopped broker as the target fails the scrape. Asked now, before
-	// the clusters below are started: one of their brokers may listen on
-	// the port it freed, and answer in its place.
-	if _, err := kafkaDoc(t, kafkaCollector(t, nil), k.Brokers[2].Addr); err == nil || !strings.Contains(err.Error(), "connecting to "+k.Brokers[2].Addr) {
+	// A target nothing answers at fails the scrape: an address held that
+	// refuses connections, which no other test's socket can take.
+	nowhere := testutil.RefusingAddress(t)
+	if _, err := kafkaDoc(t, kafkaCollector(t, nil), nowhere); err == nil || !strings.Contains(err.Error(), "connecting to "+nowhere) {
 		t.Errorf("an unreachable target: %v", err)
 	}
 

@@ -27,7 +27,7 @@ x +Inf
 x -Inf
 x 1e+21
 `
-	if got := b.String(); got != want {
+	if got := string(b.Bytes()); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

@@ -265,7 +265,9 @@ func TestATLSCertCollectorAnswersTheChainAsADocument(t *testing.T) {
 // post-quantum hybrid. The collector offers Go's groups, the ML-KEM hybrids
 // first, so a server that takes X25519MLKEM768 negotiates it; one that
 // takes only X25519, or another hybrid, says so; and a TLS 1.2 handshake
-// says its curve.
+// says its curve and never a hybrid, which TLS 1.2 has not. That server
+// takes X25519 and the hybrid alone: which classical curve Go prefers
+// changes between releases (Go 1.27 puts P-384 ahead of X25519).
 func TestATLSCertCollectorSaysItsKeyExchange(t *testing.T) {
 	pki := newTestPKI(t)
 	leaf := makeCert(t, certSpec{cn: "www.example.test", dns: []string{"www.example.test"}, ips: []string{"127.0.0.1"}, notBefore: pki.now.Add(-time.Hour), notAfter: pki.now.Add(10 * 24 * time.Hour), serial: 1}, pki.intermediate)
@@ -278,7 +280,9 @@ func TestATLSCertCollectorSaysItsKeyExchange(t *testing.T) {
 		{"the server's own preferences", func(*tls.Config) {}, "X25519MLKEM768", true},
 		{"X25519 alone", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, "X25519", false},
 		{"P-256 with ML-KEM alone", func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.SecP256r1MLKEM768} }, "SecP256r1MLKEM768", true},
-		{"TLS 1.2", func(c *tls.Config) { c.MaxVersion = tls.VersionTLS12 }, "X25519", false},
+		{"TLS 1.2", func(c *tls.Config) {
+			c.MaxVersion, c.CurvePreferences = tls.VersionTLS12, []tls.CurveID{tls.X25519MLKEM768, tls.X25519}
+		}, "X25519", false},
 	} {
 		addr, _ := tlsServerStapling(t, []*testCert{leaf, pki.intermediate}, nil, true, nil, c.edit)
 		doc, err := handshakeDoc(t, tlsCertCollector(t, model.TLSConfig{CAFile: pki.rootFile, ServerName: "www.example.test"}), addr)
