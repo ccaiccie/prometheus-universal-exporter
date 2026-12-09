@@ -352,18 +352,24 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("/ready", s.readyHandler)
 	// Every endpoint but /health and /ready refuses what a page of another
-	// site makes a browser send (crosssite.go), with Basic Auth on or off.
+	// site makes a browser send (crosssite.go), with Basic Auth on or off,
+	// but a link's click to a page that only shows.
 	protected := func(handler http.HandlerFunc) http.HandlerFunc { return sameOriginOnly(s.basicAuthMiddleware(handler)) }
+	// The pages that only show what the exporter has may also be opened by
+	// a link on another page, such as the Target Allocator's.
+	browsable := func(page func(*http.Request) bool, handler http.HandlerFunc) http.HandlerFunc {
+		return sameOriginOr(page, s.basicAuthMiddleware(handler))
+	}
 	// The answers Prometheus scrapes are gzipped when it asks (middleware.go).
 	// Their bytes are counted there too, before and after compression.
-	mux.HandleFunc(s.selfMetricsEndpoint(), s.compression.wrap(&s.answers[answerSelfMetrics], protected(s.metricsHandler)))
-	mux.HandleFunc(s.staticTargetsEndpoint(), s.compression.wrap(&s.answers[answerStaticTargets], protected(s.staticTargetsHandler)))
-	mux.HandleFunc(s.staticTargetsStatusEndpoint(), protected(s.staticTargetsStatusHandler))
+	mux.HandleFunc(s.selfMetricsEndpoint(), s.compression.wrap(&s.answers[answerSelfMetrics], browsable(anyRequest, s.metricsHandler)))
+	mux.HandleFunc(s.staticTargetsEndpoint(), s.compression.wrap(&s.answers[answerStaticTargets], browsable(withoutDebug, s.staticTargetsHandler)))
+	mux.HandleFunc(s.staticTargetsStatusEndpoint(), browsable(anyRequest, s.staticTargetsStatusHandler))
 	mux.HandleFunc("/probe", s.compression.wrap(&s.answers[answerProbe], protected(s.probeHandler)))
 	mux.HandleFunc("/-/reload", protected(s.reloadHandler))
 	// Only / itself: any other unknown path is still a 404.
-	mux.HandleFunc("GET /{$}", protected(s.landingHandler))
-	mux.HandleFunc("GET /collectors", protected(s.collectorsHandler))
+	mux.HandleFunc("GET /{$}", browsable(anyRequest, s.landingHandler))
+	mux.HandleFunc("GET /collectors", browsable(anyRequest, s.collectorsHandler))
 	// With --web.debug off the debug page's paths are not found, as any
 	// other path the exporter does not serve.
 	if s.debug != DebugOff {

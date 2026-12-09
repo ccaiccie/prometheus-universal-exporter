@@ -80,7 +80,9 @@ the browser marks as made by another site's page (`Sec-Fetch-Site:
 cross-site` or `same-site`), with Basic Auth on or off, because a browser
 sends the exporter's credential with such requests too. The exporter's own
 pages, an address typed in, and clients that are not browsers, Prometheus
-among them, pass. See
+among them, pass, and so does a click on a link to a page that only shows:
+the landing page, `/collectors`, the self-metrics, the static targets
+without `?debug=`, and the status page. See
 [Requests from other sites](AUTHENTICATION.md#requests-from-other-sites).
 
 ## Status page
@@ -96,7 +98,7 @@ refused. Its sections are:
   saying none are configured;
 - with collectors of `request.then`, each one's last trip, step by step
   ([Chained requests](REQUESTS-PAGINATION.md#chained-requests));
-- with `gcpmonitoring` collectors, a Cloud Monitoring section: each
+- with `gcpmonitoring` collectors, a GCP Cloud Monitoring section: each
   project billed's calls and series over the last minute and hour, with
   what a month of them costs at the list price, the `rate_limits` entries
   their calls are held to with this instance's share, each target's last

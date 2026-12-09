@@ -30,6 +30,16 @@ import (
 // page cannot set or remove the header (a forbidden header name), so its
 // value comes from the browser.
 //
+// One kind of request from another page is let through: a click on a link
+// to one of the pages that only show what the exporter has (browsable),
+// such as the Target Allocator's links to its replicas' static targets. The
+// browser sends it as a top-level navigation, a GET whose Sec-Fetch-Mode is
+// navigate and whose Sec-Fetch-Dest is document. The page it opens is the
+// visitor's own tab, which the other site can neither read nor frame, and
+// opening it does nothing: no probe, no debug run, no scrape, no reload. A
+// GET of the same page that is no navigation (a script's fetch, an image,
+// an iframe) is still refused, as is a navigation to anything that acts.
+//
 // A browser too old to send Sec-Fetch-Site is let through. Its Origin is not
 // compared with the request's own host, because a reverse proxy in front of
 // the exporter may rewrite the Host, and the comparison would then refuse
@@ -43,11 +53,40 @@ var crossSiteSources = map[string]bool{"cross-site": true, "same-site": true}
 // another site or of another origin of the same site made, before next sees
 // it or its credential is checked.
 func sameOriginOnly(next http.HandlerFunc) http.HandlerFunc {
+	return sameOriginOr(nil, next)
+}
+
+// sameOriginOr is sameOriginOnly that lets through, too, a click from
+// another page on a link to a page that only shows (browsable): a top-level
+// navigation that browsable says opens such a page. browsable nil lets none
+// through.
+func sameOriginOr(browsable func(*http.Request) bool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); crossSiteSources[site] {
-			http.Error(w, fmt.Sprintf("the browser says this request comes from a page of another site (Sec-Fetch-Site: %s); the exporter answers its own pages and clients that are not browsers only. Open the address directly instead", site), http.StatusForbidden)
+		site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+		opened := browsable != nil && topLevelNavigation(r) && browsable(r)
+		if crossSiteSources[site] && !opened {
+			http.Error(w, fmt.Sprintf("the browser says this request comes from a page of another site (Sec-Fetch-Site: %s); the exporter answers its own pages and clients that are not browsers only, and a link from another page to a page that only shows what it has. Open the address directly instead", site), http.StatusForbidden)
 			return
 		}
 		next(w, r)
 	}
+}
+
+// topLevelNavigation says r is the browser opening a page in a tab or a
+// window: a GET whose Sec-Fetch-Mode is navigate and whose Sec-Fetch-Dest
+// is document, not an iframe, an image or a script's fetch.
+func topLevelNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest")), "document")
+}
+
+// anyRequest is browsable for a page that only shows whatever it is asked.
+func anyRequest(*http.Request) bool { return true }
+
+// withoutDebug is browsable for the static targets endpoint: what it serves,
+// not ?debug=<name>, which scrapes a target.
+func withoutDebug(r *http.Request) bool {
+	_, debug := r.URL.Query()[probeDebugParam]
+	return !debug
 }

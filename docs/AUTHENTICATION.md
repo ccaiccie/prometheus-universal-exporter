@@ -1195,16 +1195,27 @@ Every endpoint except `/health` and `/ready` therefore refuses, with `403`
 and before the credential is checked, a request that the browser marks as
 made by another site's page: `Sec-Fetch-Site: cross-site`, or `same-site`,
 which another port or subdomain of the same site gets and which is no more
-the exporter's than another site is.
+the exporter's than another site is. A click on a link to a page that only
+shows is the one such request let through (below).
 
 - The exporter's own pages are `same-origin`, and an address typed in or a
   bookmark is `none`. Both pass.
 - Prometheus, curl and every other client that is not a browser send no
   `Sec-Fetch-Site` and pass too, so scrapes are not affected.
 - A page cannot set or remove the header itself.
-- One consequence: a link to the exporter on another page, such as a
-  dashboard or the Prometheus targets page on another port, is refused when
-  followed. Open the address directly instead.
+- A click on a link on another page, such as the Target Allocator's status
+  page, a dashboard or the Prometheus targets page on another port, opens
+  the pages that only show what the exporter has: the landing page,
+  `/collectors`, the self-metrics, the static targets (but not
+  `?debug=<name>`, which scrapes a target), and the status page. The
+  browser sends it as a top-level navigation (`Sec-Fetch-Mode: navigate`,
+  `Sec-Fetch-Dest: document`), whose page opens in the visitor's own tab,
+  which the other site can neither read nor frame, and opening it does
+  nothing.
+- A link from another page to anything that acts — a probe, the debug
+  page, a static target's debug scrape, a reload — is refused, as is any
+  other request such a page makes: a script's request, an image, a frame.
+  Open the address directly instead.
 
 A browser too old to send `Sec-Fetch-Site` (every current browser sends it)
 is not refused. Its `Origin` is not compared with the request's own host,
