@@ -122,6 +122,9 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if err != nil {
 		return nil, fmt.Errorf("%s %w", target, err)
 	}
+	if len(r.PromQL) > 0 {
+		return fetchPromQL(ctx, name, c, overrides, r)
+	}
 	rendered, user, lookback, err := render(r, overrides.Params)
 	if err != nil {
 		return nil, err

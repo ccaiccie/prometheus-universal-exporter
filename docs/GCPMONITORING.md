@@ -14,7 +14,10 @@ monitors.
 A collector names what to read: every metric type under a prefix, or one
 type, each with a filter and a server-side aggregation. Its answer is a
 JSON document of the series, or Prometheus text in stackdriver_exporter's
-names, so its dashboards keep working.
+names, so its dashboards keep working. Or it asks
+[PromQL queries](#promql-queries) of a project, which read every project its
+metrics scope monitors and say themselves what they read and how its series
+are combined.
 
 The type is opt-in: the default build and the published image leave it out
 (see [Building with gcpmonitoring](#building-with-gcpmonitoring)).
@@ -28,6 +31,7 @@ The type is opt-in: the default build and the published image leave it out
 - [The document](#the-document)
 - [stackdriver_exporter's names](#stackdriver_exporters-names)
 - [Regional scoping projects](#regional-scoping-projects)
+- [PromQL queries](#promql-queries)
 - [The target](#the-target)
 - [Static targets](#static-targets)
 - [Spreading the load](#spreading-the-load)
@@ -107,7 +111,7 @@ collectors:
 | Key | Default | Notes |
 | --- | --- | --- |
 | `type` | — | **Required.** `gcpmonitoring`. |
-| `metrics` | — | **Required.** 1 to 100 entries. Each has `prefix`, every type under it, or `type`, one type; an optional `filter`, ANDed with the type; and an optional `aggregation`. `prefix`, `type` and `filter` may hold `{{param_<name>}}` placeholders. |
+| `metrics` | — | **Required,** unless [`promql`](#promql-queries) is written in its place. 1 to 100 entries. Each has `prefix`, every type under it, or `type`, one type; an optional `filter`, ANDed with the type; and an optional `aggregation`. `prefix`, `type` and `filter` may hold `{{param_<name>}}` placeholders. |
 | `metrics[].aggregation` | raw points | `aligner` (`ALIGN_...`), required, `alignment_period`, 60s unless set, `reducer` (`REDUCE_...`) and `group_by`, as the API names them. A reducer needs an aligner other than `ALIGN_NONE`, and `group_by` a reducer. A reducer returns one series per group, not one per resource: the lever on what a read costs. |
 | `scope` | `own` | `own` reads the target project's series alone. `scope` reads every project the target's metrics scope monitors, one call per type; each series keeps its own `project_id`. |
 | `user_project` | the project a call names | The project a call is billed to, sent as `X-Goog-User-Project`, such as a central monitoring project. Required for a folder or an organization target, whose metric types are listed in it. May hold placeholders. |
@@ -116,7 +120,7 @@ collectors:
 | `ingest_delay` | `auto` | `auto` ends each type's window its descriptor's ingest delay ago, so a slow type's last points are not missed; a duration ends every type's that long ago. |
 | `descriptor_ttl` | `1h` | How long a listing of a prefix's types is kept. |
 | `metadata_labels` | — | Labels from each series' metadata, `system.<name>` or `user.<name>`, such as `system.machine_type`; written `metadata_system_<name>` and `metadata_user_<name>`. |
-| `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. |
+| `format` | `document` | `document`, a JSON document of the series, or `stackdriver_exporter`, Prometheus text in [stackdriver_exporter's names](#stackdriver_exporters-names) for the `prometheus` decoder and transform. With `promql`, `document` or `prometheus`. |
 | `timestamps` | `false` | With `stackdriver_exporter`, each sample carries its point's end time, so Prometheus stores when Google measured it. |
 | `concurrency` | `4` | How many types a scrape reads at once, 1 to 32. |
 | `page_size` | `10000` | How many points a page of a read holds at most, 1 to 100,000. |
@@ -351,6 +355,92 @@ targets:
   alone; the regional entries leave it out with
   `filter: project != "{{param_apart:none}}"`.
 
+## PromQL queries
+
+`promql` in place of `metrics` asks PromQL instant queries of the target
+project through Cloud Monitoring's
+[Prometheus API](https://cloud.google.com/monitoring/api/ref_v3/rest/v1/projects.location.prometheus.api.v1/query),
+which reads every project the target's metrics scope monitors. A query
+names Cloud Monitoring's metrics as PromQL does, the type's domain with `_`
+for `.`, a `:`, and its path with `_` for `/` and `.`, such as
+`compute_googleapis_com:instance_cpu_utilization`, and each series has the
+resource's labels, `project_id` among them, and `monitored_resource`. What
+it reads, and how it combines the series, is the query's: one call a query,
+whatever types and projects are behind it.
+
+```yaml
+collectors:
+  - name: gcp_promql
+    request:
+      type: gcpmonitoring
+      format: prometheus
+      promql:
+        - query: sum by (project_id, zone) (compute_googleapis_com:instance_cpu_utilization)
+          name: gcp_instance_cpu_utilization
+        - query: sum by (project_id) (rate(loadbalancing_googleapis_com:https_request_count{monitored_resource="https_lb_rule"}[{{param_window:5m}}]))
+          name: gcp_lb_requests_per_second
+    transform:
+      type: prometheus
+```
+
+```text
+/probe?collector=gcp_promql&target=projects/eu-monitoring
+```
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `promql` | — | 1 to 100 entries, in place of `metrics`. |
+| `promql[].query` | — | **Required.** A PromQL query that answers an instant vector or a scalar. May hold `{{param_<name>}}` placeholders, whose values may hold only letters, digits and `_ - . / : @ % + ~`, so a parameter cannot change the query. |
+| `promql[].name` | each series' own | The name of the query's series. A series keeps its own name, `__name__`, when it is left out; a query whose series have none, as an aggregation's or a function's, or that answers a scalar, needs it. |
+| `format` | `document` | `document`, the [document](#the-promql-document) of the series, or `prometheus`, the series as Prometheus text under their names, untyped, for the `prometheus` decoder and transform. |
+
+`user_project`, `concurrency` (queries asked at once), `credentials_file`,
+`api_url` and the connection's keys are as above. The keys of a read of
+metric types, `scope`, `active_only`, `metadata_labels`, `lookback`,
+`ingest_delay`, `descriptor_ttl`, `page_size` and `timestamps`, are refused
+beside `promql`: a query says itself what it reads, over what window and
+from which projects.
+
+- **The target** is a project, the one the queries run on: a scoping
+  project, to read the projects it monitors. A folder or an organization is
+  refused.
+- **A query's time** is when Cloud Monitoring answers it, and its timeout
+  what is left of the scrape's, sent as the API's `timeout`.
+- **One project.** A query reads the whole metrics scope; write
+  `project_id="{{param_project}}"` into its selectors to read one project of
+  it.
+- **Several queries** are asked `concurrency` at once. A query that fails
+  is among the document's `errors`, and the others' series are answered; a
+  `401` after the retry, a `429` or the deadline fails the scrape, and so
+  does every query failing.
+- **Series twice.** A series that two queries answer, its name and labels
+  the same, is kept once, from the first, and counted as a duplicate. A
+  series whose name or label name Prometheus text cannot carry, or whose
+  value cannot be read, is left out and counted.
+
+### The PromQL document
+
+```json
+{
+  "target": "projects/eu-monitoring",
+  "series": [
+    {"name": "gcp_instance_cpu_utilization", "labels": {"project_id": "shop-prod", "zone": "europe-west1-b"},
+     "value": 0.25, "time": "2026-12-07T11:55:00Z", "query": 0}
+  ],
+  "queries": [
+    {"query": "sum by (project_id, zone) (compute_googleapis_com:instance_cpu_utilization)",
+     "name": "gcp_instance_cpu_utilization", "result_type": "vector", "series": 1, "seconds": 0.21}
+  ],
+  "errors": [],
+  "calls": 1, "series_returned": 1, "duplicates": 0, "dropped": 0, "duration_seconds": 0.21
+}
+```
+
+A series' `value` is a number, or `"NaN"`, `"+Inf"` or `"-Inf"`, which JSON
+has no number for; its `query` is the place in `promql` of the query that
+answered it. A query's `warnings` are Cloud Monitoring's, and are among
+`errors` too.
+
 ## The target
 
 A target is `projects/<id>` (or the project's ID alone, read as
@@ -446,6 +536,8 @@ than one counting as one, and the first million of a billing account free
 - `active_only` reads no type without data.
 - A longer interval reads less often: a target's `interval`, or a probe
   job's `scrape_interval`.
+- A PromQL query is a read too, billed by the series it answers: an
+  aggregation in the query is the lever, as a reducer is.
 
 `http_exporter_gcpmonitoring_series_returned_total` counts the series a
 collector's reads returned, so the bill can be watched where it is made.
@@ -532,8 +624,8 @@ The type's self-metrics, by collector:
 
 ## Limitations
 
-- **Reads only,** of time series and their descriptors. No PromQL query is
-  made.
+- **Reads only,** of time series and their descriptors, and PromQL instant
+  queries. No range query is made: a query answers one value a series.
 - **One point per series.** The newest point in the window is kept. A
   point that comes later than the window misses it: raise `ingest_delay`
   for such a type.
@@ -572,11 +664,12 @@ read, or those series as Prometheus text in stackdriver_exporter's names.
 It MUST need nothing outside Go's standard library and the module's own
 packages, MUST be opt-in, built only under the tag
 `request_type_gcpmonitoring`, and MUST call nothing but
-`metricDescriptors.list` and `timeSeries.list`.
+`metricDescriptors.list` and `timeSeries.list`, and, with `promql`, the
+Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api/v1/query`.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `metrics` | — | Required, 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. Either MAY hold placeholders, which MUST be filled before a call. |
+| `metrics` | — | Required unless `promql` is written, and refused beside it; 1 to 100 entries, each with exactly one of `prefix` and `type`. A `type` MUST be a metric type with a `/`, not ending in one; a `prefix` the start of one; neither MAY have a part `.` or `..`. Either MAY hold placeholders, which MUST be filled before a call. |
 | `metrics[].aggregation` | — | `aligner` MUST be set, and it and `reducer` MUST be the API's. A reducer other than `REDUCE_NONE` MUST need an aligner other than `ALIGN_NONE`; `group_by` MUST need such a reducer. `alignment_period` MUST be whole seconds and no longer than `lookback`; left out with an aligner other than `ALIGN_NONE`, it MUST be 60s. |
 | `scope` | `own` | `own` or `scope`. |
 | `user_project` | — | A project's ID or `projects/<id>`, or a placeholder. |
@@ -585,7 +678,8 @@ packages, MUST be opt-in, built only under the tag
 | `ingest_delay` | `auto` | `auto` or a duration of 0 or more. |
 | `descriptor_ttl` | `1h` | Not negative; 0 is the default. |
 | `metadata_labels` | — | At most 20, each `system.<name>` or `user.<name>`, none twice. |
-| `format` | `document` | `document` or `stackdriver_exporter`. With `stackdriver_exporter`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load. |
+| `format` | `document` | `document` or `stackdriver_exporter`; with `promql`, `document` or `prometheus`. With `stackdriver_exporter` or `prometheus`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load. |
+| `promql` | — | 1 to 100 entries, each a `query` that is not blank and holds no control character but a tab or a newline, and MAY hold placeholders, and an optional `name`, a metric name. Beside it `scope`, `active_only`, `metadata_labels`, `lookback`, `ingest_delay`, `descriptor_ttl`, `page_size` and `timestamps` MUST be refused at load. |
 | `timestamps` | `false` | Only with `stackdriver_exporter`. |
 | `concurrency` | `4` | 1 to 32. |
 | `page_size` | `10000` | 1 to 100,000. |
@@ -680,6 +774,25 @@ packages, MUST be opt-in, built only under the tag
 - With `stackdriver_exporter`, each family MUST follow a comment line naming
   the Cloud Monitoring types and resource types it is of, and for a
   histogram its `_bucket`, `_sum` and `_count` names.
+- With `promql`, a target MUST be a project, a folder or an organization
+  refused before any call. Each query MUST be one call, a GET of the
+  instant query with `query`, its placeholders filled, and `timeout`, what
+  is left of the scrape's deadline in seconds, at most `concurrency` at
+  once, and its series MUST be counted as series returned. An answer that
+  is no instant vector or scalar MUST fail the query, and so MUST a series
+  with no name of an entry without `name`, or a scalar of one. A series
+  MUST be named by the entry's `name`, or else its own; its labels MUST be
+  its own but `__name__` and those starting `__`; a series whose name or
+  label name is no Prometheus name, or whose value or time cannot be read,
+  MUST be left out and counted. A series two queries answer, its name and
+  labels the same, MUST be kept once, from the earlier query, and counted
+  as a duplicate. A query that fails, and each warning of an answer, MUST
+  be among `errors`, naming the query by its `name` or its place in
+  `promql`; a `401` after the retry, a `429`, the deadline, or every query
+  failing MUST fail the scrape. With `prometheus` the series MUST be
+  Prometheus text without types, each name's series together, in the order
+  the names first come. The status page MUST show each query as a type
+  read.
 - The allocator's `gcp_projects` source MUST list with `projects.search`,
   its query the parents ORed, `state:ACTIVE` and its `query`, every page
   followed, and MUST make each active project a target `projects/<project

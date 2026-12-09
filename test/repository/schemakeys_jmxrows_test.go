@@ -23,7 +23,7 @@ const jmxCollector = `collectors:
 func jmxSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
-		{key: "collectors[].request.format", of: "jmx", document: jmxCollector, at: request, setting: "      format: %s\n", valid: "document", invalid: "prometheus", absent: true, empty: true, built: true},
+		{key: "collectors[].request.format", of: "jmx", document: jmxCollector, at: request, setting: "      format: %s\n", valid: "document", invalid: "text", absent: true, empty: true, built: true},
 		{key: "collectors[].request.mbeans[].mbean", of: "jmx", document: jmxCollector, at: request, setting: "      mbeans: [{mbean: %s}]\n", valid: "'java.lang:type=*'", invalid: "java.lang", absent: true, built: true},
 		{key: "collectors[].request.mbeans[].attributes[]", of: "jmx", document: jmxCollector, at: request, setting: "      mbeans: [{mbean: 'java.lang:type=Memory', attributes: [%s]}]\n", valid: "HeapMemoryUsage", invalid: `""`, absent: true, built: true},
 	}

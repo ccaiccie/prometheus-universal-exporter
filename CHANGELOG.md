@@ -18,6 +18,18 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- A `gcpmonitoring` collector asks PromQL queries of a project with
+  `promql` in place of `metrics`, through Cloud Monitoring's Prometheus
+  API: each query one call that reads every project of the project's
+  metrics scope, its series under their own names or the entry's `name`,
+  answered as a JSON document or, with `format: prometheus`, as Prometheus
+  text ([PromQL queries](docs/GCPMONITORING.md#promql-queries)).
+- The chart's `allocator.livenessProbe` and `allocator.readinessProbe` set
+  the timings of the target allocator's probes, as `livenessProbe` and
+  `readinessProbe` set the exporter's, with the same defaults.
+
 ## chart 2.4.0
 
 ### What changed for you

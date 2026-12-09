@@ -3,9 +3,10 @@
 package repository
 
 // gcpmonitoringCollector is a configuration of one gcpmonitoring collector,
-// with a comment where a row writes a key of its request, and
+// with a comment where a row writes a key of its request,
 // gcpmonitoringNoMetrics one without request.metrics, for the rows that
-// write it.
+// write it, and gcpmonitoringPromQL one of a PromQL query, with a comment
+// where a row writes a key of its entry.
 const (
 	gcpmonitoringCollector = `collectors:
   - name: demo
@@ -13,6 +14,20 @@ const (
       type: gcpmonitoring
       metrics: [{prefix: compute.googleapis.com/}]
       # request
+    transform:
+      type: jq
+    metrics:
+      - name: v
+        items: .series[]
+        expression: .value
+`
+	gcpmonitoringPromQL = `collectors:
+  - name: demo
+    request:
+      type: gcpmonitoring
+      promql:
+        - query: up
+          # entry
     transform:
       type: jq
     metrics:
@@ -38,7 +53,8 @@ const (
 // schema holds to a rule: scope, of two values; lookback, a duration or a
 // placeholder; the durations; metadata_labels, system.<name> or user.<name>; and an entry's
 // prefix and type, not empty, and its aggregation's aligner, reducer,
-// group_by and alignment_period.
+// group_by and alignment_period; and a promql entry's query, not empty,
+// and its name, a metric name.
 func gcpmonitoringSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	return []schemaKey{
@@ -53,5 +69,7 @@ func gcpmonitoringSchemaKeys() []schemaKey {
 		{key: "collectors[].request.metrics[].aggregation.reducer", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {alignment_period: 60s, aligner: ALIGN_MEAN, reducer: %s}}]\n", valid: "REDUCE_SUM", invalid: "SUM", empty: true, built: true},
 		{key: "collectors[].request.metrics[].aggregation.group_by[]", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {alignment_period: 60s, aligner: ALIGN_MEAN, reducer: REDUCE_SUM, group_by: [%s]}}]\n", valid: "resource.labels.zone", invalid: "zone", built: true},
 		{key: "collectors[].request.metrics[].aggregation.alignment_period", document: gcpmonitoringNoMetrics, at: request, setting: "      metrics: [{prefix: compute.googleapis.com/, aggregation: {aligner: ALIGN_MEAN, alignment_period: %s}}]\n", valid: "2m", invalid: "often", duration: true, built: true},
+		{key: "collectors[].request.promql[].query", document: gcpmonitoringNoMetrics, at: request, setting: "      promql: [{query: %s, name: v}]\n", valid: "up", invalid: `""`, built: true},
+		{key: "collectors[].request.promql[].name", document: gcpmonitoringPromQL, at: "          # entry\n", setting: "          name: %s\n", valid: "gcp_up", invalid: "9up", absent: true, empty: true, built: true},
 	}
 }
