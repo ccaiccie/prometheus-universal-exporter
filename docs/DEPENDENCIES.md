@@ -192,7 +192,10 @@ The exporter's direct dependencies are:
 - **`golang.org/x/text`** for its character encodings
   (`encoding/htmlindex`, `encoding/unicode`), which convert a response in an
   encoding other than UTF-8 to UTF-8 (`internal/decode/textencoding.go`, see
-  [Character encodings](DECODERS.md#character-encodings)).
+  [Character encodings](DECODERS.md#character-encodings)), and, for the
+  opt-in `mongodb` type, its `unicode/norm` and `unicode/bidi`, which
+  SASLprep prepares a SCRAM-SHA-256 password with
+  (`internal/fetch/mongodb/saslprep.go`).
 - **`golang.org/x/net`** for its `http/httpproxy` package, which reads the
   proxy environment variables per transport instead of once per process.
   `golang.org/x/net` was already in the build for goquery's HTML parser.

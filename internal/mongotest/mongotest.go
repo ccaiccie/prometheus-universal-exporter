@@ -2,12 +2,14 @@
 // type's tests: it answers OP_MSG commands on a TCP port of 127.0.0.1 —
 // hello or isMaster, buildInfo, saslStart and saslContinue with SCRAM-SHA-1
 // and SCRAM-SHA-256, serverStatus, replSetGetStatus, listDatabases, dbStats,
-// listCollections, aggregate with $collStats, getMore and killCursors — from what a test
-// sets, as a server with or without users, roles and a replica set does.
+// listCollections, aggregate with $collStats or $indexStats, top, getMore
+// and killCursors, OP_MSG or zlib's OP_COMPRESSED — from what a test sets,
+// as a server with or without users, roles and a replica set does.
 package mongotest
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/hmac"
 	"crypto/md5" //nolint:gosec // SCRAM-SHA-1 on MongoDB hashes the password with MD5 first
@@ -41,6 +43,9 @@ type Database struct {
 	Collections map[string]map[string]any
 	// Views are names listCollections lists as views.
 	Views []string
+	// Indexes are what $indexStats answers of a collection, by its name:
+	// a document an index, of each shard it is on.
+	Indexes map[string][]map[string]any
 }
 
 // Server is a stand-in MongoDB server. A test sets its fields before it is
@@ -63,6 +68,9 @@ type Server struct {
 	ServerStatus map[string]any
 	ReplSet      map[string]any
 	Databases    []Database
+	// Top is top's totals, by namespace; nil answers top as mongos does,
+	// that there is no such command.
+	Top map[string]any
 	// Batch is how many documents a cursor's batch holds, all when 0.
 	Batch int
 	// Refuse answers a command, by its name, with error 13, Unauthorized.
@@ -72,9 +80,13 @@ type Server struct {
 	// EmptyExchange ends a login with an empty saslContinue, as a server
 	// before 4.4 does, whatever skipEmptyExchange asks.
 	EmptyExchange bool
+	// Compressors are the compressors hello agrees on, of those a client
+	// offers; zlib is the one spoken. A command sent compressed is answered
+	// compressed, and named in Compressed.
+	Compressors []string
 
-	asked []string
-	ln    net.Listener
+	asked, compressed []string
+	ln                net.Listener
 }
 
 // Start starts a server without users, closed when the test ends.
@@ -117,6 +129,13 @@ func (s *Server) Asked() []string {
 	return slices.Clone(s.asked)
 }
 
+// Compressed is the commands asked compressed so far, by name, in order.
+func (s *Server) Compressed() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.compressed)
+}
+
 // session is a connection's login and its cursors.
 type session struct {
 	authenticated bool
@@ -133,12 +152,29 @@ func (s *Server) serve(conn net.Conn) {
 		if _, err := io.ReadFull(conn, head[:]); err != nil {
 			return
 		}
-		size := binary.LittleEndian.Uint32(head[:])
-		if size < 21 || size > 48_000_000 || binary.LittleEndian.Uint32(head[12:]) != 2013 {
+		size, opcode := binary.LittleEndian.Uint32(head[:]), binary.LittleEndian.Uint32(head[12:])
+		if size < 21 || size > 48_000_000 || opcode != 2013 && opcode != 2012 {
 			return
 		}
 		rest := make([]byte, size-16)
-		if _, err := io.ReadFull(conn, rest); err != nil || rest[4] != 0 {
+		if _, err := io.ReadFull(conn, rest); err != nil {
+			return
+		}
+		zipped := opcode == 2012
+		if zipped {
+			// The opcode wrapped, the size of the rest, zlib's id, and the rest.
+			if binary.LittleEndian.Uint32(rest) != 2013 || rest[8] != 2 {
+				return
+			}
+			z, err := zlib.NewReader(bytes.NewReader(rest[9:]))
+			if err != nil {
+				return
+			}
+			if rest, err = io.ReadAll(z); err != nil {
+				return
+			}
+		}
+		if len(rest) < 5 || rest[4] != 0 {
 			return
 		}
 		cmd, err := decode(rest[5:])
@@ -146,6 +182,9 @@ func (s *Server) serve(conn net.Conn) {
 			return
 		}
 		s.mu.Lock()
+		if zipped {
+			s.compressed = append(s.compressed, cmd[0].key)
+		}
 		answer := s.answer(sess, cmd)
 		checksum := s.Checksum
 		s.mu.Unlock()
@@ -163,6 +202,19 @@ func (s *Server) serve(conn net.Conn) {
 			out = append(out, 0, 0, 0, 0)
 		}
 		binary.LittleEndian.PutUint32(out, uint32(len(out))) //nolint:gosec // a small answer
+		if zipped {
+			var z bytes.Buffer
+			w := zlib.NewWriter(&z)
+			_, _ = w.Write(out[16:])
+			_ = w.Close()
+			wrapped := slices.Clone(out[:16])
+			binary.LittleEndian.PutUint32(wrapped[12:], 2012)
+			wrapped = binary.LittleEndian.AppendUint32(wrapped, 2013)
+			wrapped = binary.LittleEndian.AppendUint32(wrapped, uint32(len(out)-16)) //nolint:gosec // a small answer
+			wrapped = append(append(wrapped, 2), z.Bytes()...)
+			binary.LittleEndian.PutUint32(wrapped, uint32(len(wrapped))) //nolint:gosec // a small answer
+			out = wrapped
+		}
 		if _, err := conn.Write(out); err != nil {
 			return
 		}
@@ -195,6 +247,13 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 		answer := map[string]any{}
 		for k, v := range s.Hello {
 			answer[k] = v
+		}
+		offered, _ := args["compression"].([]any)
+		for _, c := range offered {
+			if name, _ := c.(string); slices.Contains(s.Compressors, name) {
+				answer["compression"] = []any{name}
+				break
+			}
 		}
 		return ok(answer)
 	case "buildInfo":
@@ -253,13 +312,12 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 		}
 		return ok(s.open(sess, db+".$cmd.listCollections", names))
 	case "aggregate":
-		collection, _ := args["aggregate"].(string)
-		for _, d := range s.Databases {
-			if stats, found := d.Collections[collection]; found && d.Name == db {
-				return ok(s.open(sess, db+"."+collection, []any{map[string]any{"ns": db + "." + collection, "storageStats": clone(stats)}}))
-			}
+		return s.aggregate(sess, db, args, ok)
+	case "top":
+		if s.Top == nil {
+			return failure(59, "CommandNotFound", "no such command: 'top'")
 		}
-		return failure(26, "NamespaceNotFound", "ns does not exist")
+		return ok(map[string]any{"totals": clone(s.Top)})
 	case "getMore":
 		id, _ := args["getMore"].(int64)
 		docs, found := sess.cursors[id]
@@ -286,6 +344,34 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 		return ok(map[string]any{"cursorsKilled": killed})
 	}
 	return failure(59, "CommandNotFound", "no such command: '"+name+"'")
+}
+
+// aggregate answers an aggregate of $collStats or $indexStats of a
+// collection.
+func (s *Server) aggregate(sess *session, db string, args map[string]any, ok func(map[string]any) map[string]any) map[string]any {
+	collection, _ := args["aggregate"].(string)
+	pipeline, _ := args["pipeline"].([]any)
+	stage := map[string]any{}
+	if len(pipeline) == 1 {
+		stage, _ = pipeline[0].(map[string]any)
+	}
+	for _, d := range s.Databases {
+		stats, found := d.Collections[collection]
+		switch {
+		case !found || d.Name != db:
+		case stage["$indexStats"] != nil:
+			indexes := []any{}
+			for _, index := range d.Indexes[collection] {
+				indexes = append(indexes, clone(index))
+			}
+			return ok(s.open(sess, db+"."+collection, indexes))
+		case stage["$collStats"] != nil:
+			return ok(s.open(sess, db+"."+collection, []any{map[string]any{"ns": db + "." + collection, "storageStats": clone(stats)}}))
+		default:
+			return failure(40324, "Location40324", "Unrecognized pipeline stage name")
+		}
+	}
+	return failure(26, "NamespaceNotFound", "ns does not exist")
 }
 
 // open answers a cursor's first batch, keeping the rest for getMore.

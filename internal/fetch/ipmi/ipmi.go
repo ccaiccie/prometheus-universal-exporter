@@ -33,7 +33,7 @@ import (
 //     state. What was read of the repository is kept while it does not
 //     change (ipmisdr.go);
 //   - with sel, Get SEL Info: how many entries the event log holds, and how
-//     much room is left;
+//     much room is left, and with sel_entries its entries (ipmisel.go);
 //   - with power, DCMI's Get Power Reading: the watts the server draws, null
 //     on a BMC without DCMI.
 //
@@ -62,7 +62,7 @@ type IPMIConfig struct {
 	// password stands for it.
 	KgFile string `yaml:"kg_file"`
 	// Reads is what a scrape asks for: sensors, chassis, sel and power, all
-	// when left out.
+	// when left out, and sel_entries.
 	Reads []string `yaml:"reads"`
 }
 
@@ -83,10 +83,11 @@ const (
 	ipmiCloseTimeout   = time.Second
 	ipmiDefaultSuite   = 17
 
-	readSensors = "sensors"
-	readChassis = "chassis"
-	readSEL     = "sel"
-	readPower   = "power"
+	readSensors    = "sensors"
+	readChassis    = "chassis"
+	readSEL        = "sel"
+	readSELEntries = "sel_entries"
+	readPower      = "power"
 
 	// The network functions and commands asked (IPMI 2.0 appendix G, DCMI
 	// 1.5 § 6.6).
@@ -122,7 +123,8 @@ const (
 // ipmiReads are the values of request.reads, and ipmiPrivileges those of
 // request.privilege with the level each asks for.
 var (
-	ipmiReads      = []string{readSensors, readChassis, readSEL, readPower}
+	ipmiReads      = []string{readSensors, readChassis, readSEL, readPower, readSELEntries}
+	ipmiDefaults   = []string{readSensors, readChassis, readSEL, readPower}
 	ipmiPrivileges = map[string]byte{"user": ipmiPrivilegeUser, "operator": ipmiPrivilegeOperator, "administrator": ipmiPrivilegeAdministrator}
 )
 
@@ -194,7 +196,7 @@ func (ipmiRequester) Validate(c *model.Collector) error {
 		r.Privilege = "user"
 	}
 	if r.Reads == nil {
-		r.Reads = slices.Clone(ipmiReads)
+		r.Reads = slices.Clone(ipmiDefaults)
 	}
 	switch {
 	case c.Request.Username == "":
@@ -210,11 +212,11 @@ func (ipmiRequester) Validate(c *model.Collector) error {
 	case ipmiPrivileges[r.Privilege] == 0:
 		return fmt.Errorf("collector %q request.privilege is %q; want user, operator or administrator, in lower case", c.Name, r.Privilege)
 	case len(r.Reads) == 0:
-		return fmt.Errorf("collector %q request.reads is empty; list what a scrape asks for of sensors, chassis, sel and power, or leave it out for all of them", c.Name)
+		return fmt.Errorf("collector %q request.reads is empty; list what a scrape asks for of sensors, chassis, sel, sel_entries and power, or leave it out for all but sel_entries", c.Name)
 	}
 	for i, read := range r.Reads {
 		if !slices.Contains(ipmiReads, read) {
-			return fmt.Errorf("collector %q request.reads has %q; want sensors, chassis, sel or power, in lower case", c.Name, read)
+			return fmt.Errorf("collector %q request.reads has %q; want sensors, chassis, sel, sel_entries or power, in lower case", c.Name, read)
 		}
 		if slices.Contains(r.Reads[:i], read) {
 			return fmt.Errorf("collector %q request.reads lists %s twice", c.Name, read)
@@ -231,7 +233,7 @@ func ipmiKeyRules() map[string]map[string]any {
 		"cipher_suite": {"minimum": 3, "maximum": 17, "description": "ipmi: the cipher suite the session is opened with: 17, the default, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1, for a BMC without 17. See docs/IPMI.md#the-session."},
 		"privilege":    {"enum": fetch.SchemaOptionalEnum([]string{"user", "operator", "administrator"}), "description": "ipmi: the session's privilege level: user, the default, which every read needs at most, operator or administrator, for a BMC that asks more of its user."},
 		"kg_file":      {"description": "ipmi: the file that holds the BMC key of a BMC set up with one (two-key login), read at each scrape, at most 20 bytes, written as they are or as 0x and hexadecimal digits. Left out, the password stands for it, as on a BMC without one."},
-		"reads":        {"items": map[string]any{"enum": ipmiReads}, "minItems": 1, "uniqueItems": true, "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power; all of them when left out. Get Device ID is always asked."},
+		"reads":        {"items": map[string]any{"enum": ipmiReads}, "minItems": 1, "uniqueItems": true, "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power, all of them when left out, and sel_entries, the event log's entries, read since the last scrape (Get SEL Entry). Get Device ID is always asked."},
 	}
 }
 
@@ -364,6 +366,11 @@ type ipmiSELDoc struct {
 	// null when it does not know.
 	LastAddTimestamp   *int64 `json:"last_add_timestamp"`
 	LastEraseTimestamp *int64 `json:"last_erase_timestamp"`
+	// Events are the newest entries, the newest first, and
+	// EventsBySensorType every entry's count by sensor type, with
+	// sel_entries (ipmisel.go); null without it.
+	Events             []ipmiSELEventDoc `json:"events"`
+	EventsBySensorType []ipmiSELTypeDoc  `json:"events_by_sensor_type"`
 }
 
 // ipmiPowerDoc is DCMI's Get Power Reading's answer.
@@ -481,6 +488,7 @@ func ipmiScrape(ctx context.Context, address fetch.NetAddress, c *model.Collecto
 		{readChassis, func() error { return session.chassis(ctx, doc) }},
 		{readSensors, func() error { return session.sensors(ctx, doc, c.Name+"\x00"+address.HostPort) }},
 		{readSEL, func() error { return session.sel(ctx, doc) }},
+		{readSELEntries, func() error { return session.selEntries(ctx, doc, c.Name+"\x00"+address.HostPort) }},
 		{readPower, func() error { return session.power(ctx, doc) }},
 	}
 	for _, read := range reads {
@@ -564,7 +572,11 @@ func (s *ipmiSession) sensors(ctx context.Context, doc *ipmiDocument, key string
 	}
 	doc.SDRFromCache = cached
 	doc.Sensors = make([]ipmiSensorDoc, 0, len(records))
+	s.sensorNames = map[[2]byte]string{}
 	for _, sdr := range records {
+		if sdr.owner == ipmiBMCAddress {
+			s.sensorNames[[2]byte{sdr.number, sdr.lun}] = sdr.name
+		}
 		sensor := ipmiSensorDoc{
 			Name: sdr.name, Number: int(sdr.number), Type: ipmiSensorType(sdr.sensorType), TypeCode: int(sdr.sensorType),
 			Entity: fmt.Sprintf("%d.%d", sdr.entityID, sdr.entityInstance), ReadingType: ipmiReadingType(sdr.readingType), Unit: sdr.unit,

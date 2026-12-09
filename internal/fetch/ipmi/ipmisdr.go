@@ -71,55 +71,64 @@ func (s ipmiSDRStamp) known() bool {
 }
 
 // ipmiSDRCache keeps the records read of each target, by collector and
-// target; one not read for ipmiSDRIdle is dropped, and past ipmiSDRTargets
-// the least recently read is.
-var ipmiSDRCache = struct {
-	sync.Mutex
-	targets map[string]*ipmiSDRKept
-}{targets: map[string]*ipmiSDRKept{}}
+// target, with the stamp they were read at.
+var ipmiSDRCache = newIPMICache[ipmiSDRStamp, []ipmiSDR]()
 
-type ipmiSDRKept struct {
-	stamp   ipmiSDRStamp
-	records []ipmiSDR
-	used    time.Time
+// ipmiCache keeps what was read of each target, by collector and target,
+// and the stamp that says it is still the BMC's; one not read for
+// ipmiCacheIdle is dropped, and past ipmiCacheTargets the least recently
+// read is.
+type ipmiCache[S comparable, T any] struct {
+	sync.Mutex
+	targets map[string]*ipmiKept[S, T]
+}
+
+type ipmiKept[S comparable, T any] struct {
+	stamp S
+	value T
+	used  time.Time
 }
 
 const (
-	ipmiSDRIdle    = time.Hour
-	ipmiSDRTargets = 1000
+	ipmiCacheIdle    = time.Hour
+	ipmiCacheTargets = 1000
 )
 
-// cachedSDRs is what is kept of key for stamp, nil when nothing is.
-func cachedSDRs(key string, stamp ipmiSDRStamp, now time.Time) []ipmiSDR {
-	ipmiSDRCache.Lock()
-	defer ipmiSDRCache.Unlock()
-	kept := ipmiSDRCache.targets[key]
-	if kept == nil || kept.stamp != stamp || now.Sub(kept.used) > ipmiSDRIdle {
-		return nil
-	}
-	kept.used = now
-	return kept.records
+func newIPMICache[S comparable, T any]() *ipmiCache[S, T] {
+	return &ipmiCache[S, T]{targets: map[string]*ipmiKept[S, T]{}}
 }
 
-// keepSDRs keeps records as key's, read at stamp.
-func keepSDRs(key string, stamp ipmiSDRStamp, records []ipmiSDR, now time.Time) {
-	ipmiSDRCache.Lock()
-	defer ipmiSDRCache.Unlock()
-	for k, kept := range ipmiSDRCache.targets {
-		if now.Sub(kept.used) > ipmiSDRIdle {
-			delete(ipmiSDRCache.targets, k)
+// get is what is kept of key and its stamp; false when nothing is.
+func (c *ipmiCache[S, T]) get(key string, now time.Time) (stamp S, value T, ok bool) {
+	c.Lock()
+	defer c.Unlock()
+	kept := c.targets[key]
+	if kept == nil || now.Sub(kept.used) > ipmiCacheIdle {
+		return stamp, value, false
+	}
+	kept.used = now
+	return kept.stamp, kept.value, true
+}
+
+// keep keeps value as key's, read at stamp.
+func (c *ipmiCache[S, T]) keep(key string, stamp S, value T, now time.Time) {
+	c.Lock()
+	defer c.Unlock()
+	for k, kept := range c.targets {
+		if now.Sub(kept.used) > ipmiCacheIdle {
+			delete(c.targets, k)
 		}
 	}
-	for len(ipmiSDRCache.targets) >= ipmiSDRTargets && ipmiSDRCache.targets[key] == nil {
+	for len(c.targets) >= ipmiCacheTargets && c.targets[key] == nil {
 		oldest := ""
-		for k, kept := range ipmiSDRCache.targets {
-			if oldest == "" || kept.used.Before(ipmiSDRCache.targets[oldest].used) {
+		for k, kept := range c.targets {
+			if oldest == "" || kept.used.Before(c.targets[oldest].used) {
 				oldest = k
 			}
 		}
-		delete(ipmiSDRCache.targets, oldest)
+		delete(c.targets, oldest)
 	}
-	ipmiSDRCache.targets[key] = &ipmiSDRKept{stamp: stamp, records: records, used: now}
+	c.targets[key] = &ipmiKept[S, T]{stamp: stamp, value: value, used: now}
 }
 
 // sensorRecords returns the sensors' records: those kept of key when the
@@ -138,8 +147,8 @@ func (s *ipmiSession) sensorRecords(ctx context.Context, key string) (records []
 	}
 	now := time.Now()
 	if stamp.known() {
-		if kept := cachedSDRs(key, stamp, now); kept != nil {
-			return kept, true, nil
+		if kept, records, ok := ipmiSDRCache.get(key, now); ok && kept == stamp {
+			return records, true, nil
 		}
 	}
 	records, err = s.walkSDRs(ctx)
@@ -147,7 +156,7 @@ func (s *ipmiSession) sensorRecords(ctx context.Context, key string) (records []
 		return nil, false, err
 	}
 	if stamp.known() {
-		keepSDRs(key, stamp, records, now)
+		ipmiSDRCache.keep(key, stamp, records, now)
 	}
 	return records, false, nil
 }

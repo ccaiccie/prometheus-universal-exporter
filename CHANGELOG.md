@@ -30,6 +30,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- A `kafka` collector with `lag_timestamps` reads a lagging group's
+  `lag_seconds` from the time the message at its committed offset was
+  written, as its record batch's header says, exact from the first scrape
+  on, in place of the estimate from the scrapes' offsets
+  ([From the messages' timestamps](docs/KAFKA.md#from-the-messages-timestamps)).
+- A `mongodb` collector reads how often each index was used with
+  `index_stats` (`$indexStats`), the time the server spent on each
+  collection with `top`, and asks for its answers compressed with
+  `compression: zlib` ([Index use](docs/MONGODB.md#index-use),
+  [Time by collection](docs/MONGODB.md#time-by-collection),
+  [Compression](docs/MONGODB.md#compression)).
+- An `ipmi` collector with `sel_entries` in `reads` reads the event log's
+  entries: the newest 100, each with its sensor, its type and, of a
+  threshold, its severity, and every entry counted by sensor type, a scrape
+  reading only the entries added since the one before
+  ([The event log](docs/IPMI.md#the-event-log)).
 - A `gcpmonitoring` collector asks PromQL queries of a project with
   `promql` in place of `metrics`, through Cloud Monitoring's Prometheus
   API: each query one call that reads every project of the project's
@@ -46,6 +62,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `mongodb` login with SCRAM-SHA-256 prepares the password with
+  SASLprep, as MongoDB's drivers do, so that a password with characters
+  other than ASCII's, which the server prepared so when the user was made,
+  logs in; one SASLprep refuses fails the scrape before the login.
 - `gcpmonitoring` with `promql`: a series' `time` in the document is the
   millisecond Prometheus evaluated it at, where it came out a few hundred
   nanoseconds off, `.122999906` for `.123`.

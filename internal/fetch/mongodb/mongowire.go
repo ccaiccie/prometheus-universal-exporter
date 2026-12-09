@@ -1,6 +1,8 @@
 package mongodb
 
 import (
+	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/md5"  //nolint:gosec // G501: SCRAM-SHA-1 on MongoDB hashes the password with MD5 first, as the server stores it
 	"crypto/sha1" //nolint:gosec // G505: SCRAM-SHA-1 is defined over SHA-1 (RFC 5802)
@@ -23,7 +25,10 @@ import (
 // message.
 
 const (
-	opMsg = 2013
+	opMsg        = 2013
+	opCompressed = 2012
+	// compressorZlib is zlib's id in OP_COMPRESSED.
+	compressorZlib = 2
 	// mongoMaxMessage is MongoDB's own bound on a message, 48 MB.
 	mongoMaxMessage = 48_000_000
 	// The flags of an answer: a CRC-32C after its sections, and more
@@ -51,7 +56,14 @@ type mongoConn struct {
 	requestID int32
 	limit     int64
 	left      int64
+	// compress says the server took zlib, which commands but the login's
+	// and hello are then sent in, and answered in.
+	compress bool
 }
+
+// uncompressed are the commands MongoDB's compression spec sends as they
+// are: hello's, which agrees on a compressor, and the login's.
+var uncompressed = map[string]bool{"hello": true, "isMaster": true, "saslStart": true, "saslContinue": true}
 
 // mongoCommandError is a command the server answered with ok: 0.
 type mongoCommandError struct {
@@ -90,6 +102,9 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 	message = append(binary.LittleEndian.AppendUint32(message, 0), 0) // flags, a body section
 	message = append(message, body...)
 	binary.LittleEndian.PutUint32(message, uint32(len(message))) //nolint:gosec // G115: a command is far under 4 GiB
+	if c.compress && !uncompressed[name] {
+		message = compressed(message)
+	}
 	if _, err := c.Write(message); err != nil {
 		return nil, c.fail(name, "sending", err)
 	}
@@ -103,7 +118,7 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 		return nil, fmt.Errorf("%s answered %s with a message of %d bytes, which is %w", c.server, name, size, errMongoProtocol)
 	case int32(binary.LittleEndian.Uint32(head[8:])) != c.requestID: //nolint:gosec // G115: the bits of the ID
 		return nil, fmt.Errorf("%s answered another request than %s, which is %w", c.server, name, errMongoProtocol)
-	case binary.LittleEndian.Uint32(head[12:]) != opMsg:
+	case binary.LittleEndian.Uint32(head[12:]) != opMsg && (!c.compress || binary.LittleEndian.Uint32(head[12:]) != opCompressed):
 		return nil, fmt.Errorf("%s answered %s with opcode %d, not OP_MSG's, which is %w", c.server, name, binary.LittleEndian.Uint32(head[12:]), errMongoProtocol)
 	}
 	if c.left -= size; c.left < 0 {
@@ -112,6 +127,12 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 	rest := make([]byte, size-16)
 	if _, err := io.ReadFull(c.Reader, rest); err != nil {
 		return nil, c.fail(name, "reading the answer to", err)
+	}
+	if binary.LittleEndian.Uint32(head[12:]) == opCompressed {
+		var err error
+		if rest, err = c.decompress(name, size, rest); err != nil {
+			return nil, err
+		}
 	}
 	flags := binary.LittleEndian.Uint32(rest)
 	rest = rest[4:]
@@ -159,6 +180,55 @@ func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
 	return answer, nil
 }
 
+// compressed is message, an OP_MSG, as OP_COMPRESSED sends it with zlib:
+// its header, the opcode it wraps, the size of the rest, the compressor's
+// id and the rest compressed.
+func compressed(message []byte) []byte {
+	var z bytes.Buffer
+	w := zlib.NewWriter(&z)
+	_, _ = w.Write(message[16:]) // into memory
+	_ = w.Close()
+	out := make([]byte, 16, 16+9+z.Len())
+	copy(out[4:], message[4:12]) // the request ID and the ID answered
+	binary.LittleEndian.PutUint32(out[12:], opCompressed)
+	out = binary.LittleEndian.AppendUint32(out, opMsg)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(message)-16)) //nolint:gosec // G115: a command is far under 4 GiB
+	out = append(out, compressorZlib)
+	out = append(out, z.Bytes()...)
+	binary.LittleEndian.PutUint32(out, uint32(len(out))) //nolint:gosec // G115: as above
+	return out
+}
+
+// decompress reads the rest of an OP_COMPRESSED answer to command, size
+// bytes on the wire: the OP_MSG after its header that it wraps. What it
+// holds counts against the response limit in place of what it took.
+func (c *mongoConn) decompress(command string, size int64, rest []byte) ([]byte, error) {
+	if len(rest) < 9 {
+		return nil, fmt.Errorf("%s answered %s with a compressed message cut short, which is %w", c.server, command, errMongoProtocol)
+	}
+	opcode, original, compressor := binary.LittleEndian.Uint32(rest), int64(binary.LittleEndian.Uint32(rest[4:])), rest[8]
+	switch {
+	case opcode != opMsg:
+		return nil, fmt.Errorf("%s answered %s with a compressed opcode %d, not OP_MSG's, which is %w", c.server, command, opcode, errMongoProtocol)
+	case original < 5 || original > mongoMaxMessage-16:
+		return nil, fmt.Errorf("%s answered %s with a compressed message of %d bytes, which is %w", c.server, command, original, errMongoProtocol)
+	case compressor != compressorZlib:
+		return nil, fmt.Errorf("%s answered %s compressed with compressor %d, not zlib's, which the scrape asked for, which is %w", c.server, command, compressor, errMongoProtocol)
+	}
+	if c.left -= 16 + original - size; c.left < 0 {
+		return nil, tooLarge(c.limit)
+	}
+	z, err := zlib.NewReader(bytes.NewReader(rest[9:]))
+	if err != nil {
+		return nil, fmt.Errorf("%s answered %s with a compressed message that does not read: %w", c.server, command, err)
+	}
+	out := make([]byte, original)
+	if _, err := io.ReadFull(z, out); err != nil {
+		return nil, fmt.Errorf("%s answered %s with a compressed message that does not read as the %d bytes it says: %w", c.server, command, original, err)
+	}
+	return out, nil
+}
+
 // fail is the failure of a read or a write of a command. A connection the
 // server closes is, without TLS, most often one to a server that takes TLS
 // alone, which the error says.
@@ -190,11 +260,19 @@ func number(v any) (float64, bool) {
 }
 
 // login logs in to database source as user with a SCRAM mechanism
-// (saslStart and saslContinue). SCRAM-SHA-1's password is the hex of MD5
-// over the user, ":mongo:" and the password, as MongoDB stores it; with
+// (saslStart and saslContinue). SCRAM-SHA-256's password is prepared with
+// SASLprep (saslprep.go); SCRAM-SHA-1's is the hex of MD5 over the user,
+// ":mongo:" and the password, as MongoDB stores it. With
 // skipEmptyExchange the server ends the conversation with its signature.
 func (c *mongoConn) login(source, mechanism, user, password string) error {
 	login := fetch.SCRAMLogin{Peer: c.server, Mechanism: mechanism, Username: user, Password: password, Hash: sha256.New, Protocol: errMongoProtocol}
+	if mechanism == mechanismSHA256 {
+		prepared, err := saslPrep(password)
+		if err != nil {
+			return fmt.Errorf("the %s login of %q: %w; it is read from request.password_file", mechanism, user, err)
+		}
+		login.Password = prepared
+	}
 	if mechanism == mechanismSHA1 {
 		digest := md5.Sum([]byte(user + ":mongo:" + password)) //nolint:gosec // G401: SCRAM-SHA-1's password is this digest on MongoDB
 		login.Password, login.Hash = hex.EncodeToString(digest[:]), sha1.New

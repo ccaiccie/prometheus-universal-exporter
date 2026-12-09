@@ -72,6 +72,8 @@ func appendElem(b []byte, key string, value any) []byte {
 		return append(name(0x04), arrayOf(v).encode()...)
 	case []int64:
 		return append(name(0x04), arrayOf(v).encode()...)
+	case []string:
+		return append(name(0x04), arrayOf(v).encode()...)
 	case bsonBinary:
 		b = binary.LittleEndian.AppendUint32(name(0x05), uint32(len(v))) //nolint:gosec // G115: a short payload
 		return append(append(b, 0), v...)

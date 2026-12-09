@@ -276,6 +276,7 @@ func TestAMongoDBCollectorIsValidated(t *testing.T) {
 		}, `request.auth_mechanism is "PLAIN"`},
 		{func(c *model.Collector, _ *MongoDBConfig) { c.Request.Username = "u" }, "sets only one of request.username and password_file"},
 		{func(_ *model.Collector, own *MongoDBConfig) { own.Databases = []string{"("} }, `request.databases[0] "(" is no regular expression`},
+		{func(_ *model.Collector, own *MongoDBConfig) { own.Compression = "snappy" }, `request.compression is "snappy"; want zlib or none`},
 	} {
 		col, own := &model.Collector{Name: "mongo", Request: model.RequestConfig{Type: fetch.RequestTypeMongoDB}}, MongoDBConfig{}
 		c.edit(col, &own)

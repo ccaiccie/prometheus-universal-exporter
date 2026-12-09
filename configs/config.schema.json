@@ -3226,6 +3226,15 @@
                   "boolean"
                 ]
               },
+              "compression": {
+                "description": "mongodb: zlib asks the server to send its answers compressed with zlib (OP_COMPRESSED), fewer bytes for more work of both sides; none, the default, uncompressed.",
+                "enum": [
+                  "zlib",
+                  "none",
+                  ""
+                ],
+                "type": "string"
+              },
               "concurrency": {
                 "description": "gcpmonitoring: how many types a scrape reads at once, 4 unless set.",
                 "maximum": 32,
@@ -3790,6 +3799,10 @@
                 "maxItems": 100,
                 "type": "array"
               },
+              "index_stats": {
+                "description": "mongodb: also list each chosen database's collections and read how often each of their indexes was used since the server started ($indexStats). false when left out. See docs/MONGODB.md#index-use.",
+                "type": "boolean"
+              },
               "info_sections": {
                 "description": "redis: the sections of INFO the document holds, each asked for with an INFO of its own, such as [server, memory, keyspace]. Left out, INFO's default sections, unless request.commands is set, when no INFO is sent. See docs/REDIS.md#what-a-scrape-reads.",
                 "items": {
@@ -3926,6 +3939,10 @@
                   "number",
                   "boolean"
                 ]
+              },
+              "lag_timestamps": {
+                "description": "kafka: read a lagging group's lag_seconds from the message at its committed offset, when its record batch was written, asking each leader for the batch's header (Fetch), in place of the estimate from the scrapes' offsets; a partition whose message cannot be read keeps the estimate. Needs the READ permission on the topics. false when left out.",
+                "type": "boolean"
               },
               "list": {
                 "description": "pop3: also ask LIST, each message's size, for the size of the largest: largest_bytes in the document. The answer has a line for each message of the mailbox, held to the response limit; no message is fetched.",
@@ -6935,13 +6952,14 @@
                 ]
               },
               "reads": {
-                "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power; all of them when left out. Get Device ID is always asked.",
+                "description": "ipmi: what a scrape asks for: sensors, chassis, sel and power, all of them when left out, and sel_entries, the event log's entries, read since the last scrape (Get SEL Entry). Get Device ID is always asked.",
                 "items": {
                   "enum": [
                     "sensors",
                     "chassis",
                     "sel",
-                    "power"
+                    "power",
+                    "sel_entries"
                   ]
                 },
                 "minItems": 1,
@@ -8040,6 +8058,10 @@
                   }
                 },
                 "type": "object"
+              },
+              "top": {
+                "description": "mongodb: also read the time the server spent, and the operations it ran, on each collection of the chosen databases since it started (top), which mongos does not answer. false when left out. See docs/MONGODB.md#time-by-collection.",
+                "type": "boolean"
               },
               "topic_configs": {
                 "description": "kafka: the settings of each chosen topic to report in its configs, such as retention.ms, retention.bytes and cleanup.policy, at most 100 (DescribeConfigs); none when left out. Needs the DESCRIBE_CONFIGS permission on the topics.",

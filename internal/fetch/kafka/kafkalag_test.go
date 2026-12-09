@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -183,5 +184,97 @@ func TestTheKafkaOffsetHistoryIsBounded(t *testing.T) {
 	kafkaHistories.Unlock()
 	if partitions > kafkaMaxHistoryPartitions || oldestWide || !newestWide {
 		t.Errorf("%d partitions kept, the oldest cluster %v, the newest %v", partitions, oldestWide, newestWide)
+	}
+}
+
+// With request.lag_timestamps, a lagging group's lag in seconds is the
+// time since the record batch holding its committed offset was written, as
+// the batch's header says: its first record's time, or, of a topic of
+// LogAppendTime, the broker's; none for a time past the scrape. Each leader
+// is asked once for each partition and offset, two groups at two offsets of
+// one partition in two requests. A partition whose log no longer holds the
+// offset, or whose batch does not say, keeps the estimate, null at a first
+// scrape; one the broker refuses does too, and is one error of the
+// document. Without the key no Fetch is sent.
+func TestAKafkaGroupLagsFromItsMessages(t *testing.T) {
+	at := kafkaClock(t)
+	ms := func(ago time.Duration) int64 { return at.Add(-ago).UnixMilli() }
+	k := kafkaCluster3(t, false)
+	k.Edit(func(c *kafkatest.Cluster) {
+		c.Topics[0].Partitions[0].Batches = []kafkatest.Batch{
+			kafkatest.MessageBatch(10, 70, ms(time.Hour), ms(50*time.Minute), false),
+			kafkatest.MessageBatch(80, 20, ms(30*time.Second), ms(20*time.Second), false),
+		}
+		c.Groups = append(c.Groups, kafkatest.Group{Name: "replay", Protocol: "consumer", State: "Empty", Coordinator: 2, Offsets: map[string]map[int32]int64{"orders": {0: 20}}})
+	})
+	scrape := func(c *model.Collector) kafkaDocument {
+		t.Helper()
+		doc, err := kafkaDoc(t, c, k.Brokers[0].Addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	lags := func(doc kafkaDocument) []string {
+		var out []string
+		for _, g := range doc.Groups {
+			for _, topic := range g.Topics {
+				for _, p := range topic.Partitions {
+					out = append(out, fmt.Sprintf("%s/%s/%d=%s", g.Group, topic.Topic, p.Partition, kafkaSeconds(p.LagSeconds)))
+				}
+			}
+		}
+		return out
+	}
+	fetches := func(before int) int {
+		n := 0
+		for _, a := range k.Asked()[before:] {
+			if a.API == kafkatest.Fetch {
+				n++
+			}
+		}
+		return n
+	}
+	c := kafkaCollector(t, func(_ *model.Collector, own *KafkaConfig) { own.LagTimestamps = true })
+	asked := len(k.Asked())
+	doc := scrape(c)
+	// audit's offset 3 of payments is before its oldest, 7: the estimate,
+	// null at a first scrape.
+	want := "audit/payments/0=null billing/orders/0=30 billing/orders/1=0 billing/orders/2=null locked/orders/0=0 replay/orders/0=3600"
+	// locked's error is DescribeGroups', as without the key.
+	if got := strings.Join(lags(doc), " "); got != want || len(doc.Errors) != 1 {
+		t.Fatalf("lags %s, errors %q; want %s", got, doc.Errors, want)
+	}
+	if billing := doc.Groups[1].Topics[0]; billing.Topic != "orders" || kafkaSeconds(billing.LagSeconds) != "30" {
+		t.Errorf("billing's orders lag %s, want its slowest partition's", kafkaSeconds(billing.LagSeconds))
+	}
+	// Broker 1 leads orders 0, asked at 90 and at 20; broker 2 payments 0.
+	if n := fetches(asked); n != 3 {
+		t.Errorf("%d Fetch requests, want 3", n)
+	}
+
+	k.Edit(func(c *kafkatest.Cluster) {
+		c.Topics[0].Partitions[0].Batches[1] = kafkatest.MessageBatch(80, 20, ms(time.Hour), ms(5*time.Second), true)
+		c.Topics[0].Partitions[0].Batches[0] = kafkatest.MessageBatch(10, 70, ms(-time.Minute), ms(-time.Minute), false)
+	})
+	doc = scrape(c)
+	if got := strings.Join(lags(doc), " "); !strings.Contains(got, "billing/orders/0=5 ") || !strings.Contains(got, "replay/orders/0=0") {
+		t.Errorf("LogAppendTime and a time ahead of the scrape: %s", got)
+	}
+
+	k.Edit(func(c *kafkatest.Cluster) { c.Topics[0].Partitions[0].FetchError = kafkatest.TopicAuthorization })
+	*at = at.Add(time.Minute)
+	doc = scrape(c)
+	if len(doc.Errors) != 2 || !strings.Contains(doc.Errors[1], "the message at 2 of the groups' committed offsets could not be read, their lag_seconds estimated; the first: orders partition 0: TOPIC_AUTHORIZATION_FAILED") {
+		t.Errorf("errors %q", doc.Errors)
+	}
+	if got := strings.Join(lags(doc), " "); !strings.Contains(got, "billing/orders/0=null") {
+		t.Errorf("a refused partition is not estimated: %s", got)
+	}
+
+	asked = len(k.Asked())
+	scrape(kafkaCollector(t, nil))
+	if n := fetches(asked); n != 0 {
+		t.Errorf("%d Fetch requests without lag_timestamps", n)
 	}
 }

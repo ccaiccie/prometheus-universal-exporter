@@ -109,11 +109,7 @@ func (k *kafkaCluster) commits(doc *kafkaDocument, failed func(error) bool) erro
 	counted := func(c kafkaCommitKey) bool {
 		return kafkaChosen(c.group, groupInclude, groupExclude) && kafkaChosen(c.topic, topicInclude, topicExclude)
 	}
-	id := ""
-	if doc.ClusterID != nil {
-		id = *doc.ClusterID
-	}
-	cluster := k.c.Name + "\x00" + k.target + "\x00" + id
+	cluster := k.clusterKey(doc)
 	byLeader := map[int32][]int32{}
 	for _, p := range k.offsetsTopic {
 		if p.Leader >= 0 {
