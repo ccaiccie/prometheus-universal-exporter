@@ -1,12 +1,10 @@
 package jmx
 
 import (
-	"bytes"
-	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -23,7 +21,7 @@ import (
 // jmxSeries is a sample as jmx_exporter names it.
 type jmxSeries struct {
 	name   string
-	labels [][2]string // by name
+	labels []fetch.Label // by name
 	help   string
 	value  float64
 }
@@ -40,10 +38,10 @@ func jmxExposition(doc *jmxDocument) []byte {
 		var k strings.Builder
 		k.WriteString(series.name)
 		for _, label := range series.labels {
-			for _, part := range label {
-				k.WriteByte(0)
-				k.WriteString(part)
-			}
+			k.WriteByte(0)
+			k.WriteString(label.Name)
+			k.WriteByte(0)
+			k.WriteString(label.Value)
 		}
 		key := k.String()
 		if seen[key] {
@@ -52,25 +50,12 @@ func jmxExposition(doc *jmxDocument) []byte {
 		seen[key] = true
 		families[series.name] = append(families[series.name], series)
 	}
-	var b bytes.Buffer
+	var b fetch.PromText
 	for _, name := range model.SortedKeys(families) {
 		family := families[name]
-		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s untyped\n", name, escapeHelp(family[0].help), name)
+		b.Family(name, family[0].help, "untyped")
 		for _, series := range family {
-			b.WriteString(name)
-			if len(series.labels) > 0 {
-				b.WriteByte('{')
-				for i, label := range series.labels {
-					if i > 0 {
-						b.WriteByte(',')
-					}
-					fmt.Fprintf(&b, "%s=\"%s\"", label[0], escapeLabelValue(label[1]))
-				}
-				b.WriteByte('}')
-			}
-			b.WriteByte(' ')
-			b.WriteString(strconv.FormatFloat(series.value, 'g', -1, 64))
-			b.WriteByte('\n')
+			b.Sample(name, series.labels, series.value, 0)
 		}
 	}
 	return b.Bytes()
@@ -96,9 +81,9 @@ func jmxSeriesOf(s jmxSample) jmxSeries {
 				continue // the first of the properties a label name stands for
 			}
 			names[name] = true
-			series.labels = append(series.labels, [2]string{name, p.Value})
+			series.labels = append(series.labels, fetch.Label{Name: name, Value: p.Value})
 		}
-		slices.SortFunc(series.labels, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
+		slices.SortFunc(series.labels, func(a, b fetch.Label) int { return strings.Compare(a.Name, b.Name) })
 	}
 	return series
 }
@@ -125,12 +110,4 @@ func safeName(name string) string {
 		}
 	}
 	return b.String()
-}
-
-func escapeLabelValue(v string) string {
-	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(v)
-}
-
-func escapeHelp(v string) string {
-	return strings.NewReplacer(`\`, `\\`, "\n", `\n`).Replace(v)
 }

@@ -3,6 +3,8 @@ package allocator
 import (
 	"math"
 	"strconv"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // The status page draws this instance, its peers and the members that
@@ -259,7 +261,7 @@ func memberShare(sp *SpreadStatus, id string) (targets, share, tip string, over 
 		}
 	}
 	targets = count(m.Static) + " static · " + count(m.Probe) + " probe"
-	tip = count(m.Static) + " static target" + plural(int(m.Static)) + " owned and " + count(m.Probe) + " probe target" + plural(int(m.Probe)) + " routed, "
+	tip = count(m.Static) + " static target" + model.Plural(int(m.Static)) + " owned and " + count(m.Probe) + " probe target" + model.Plural(int(m.Probe)) + " routed, "
 	if placed := sp.TotalWeight.Static + sp.TotalWeight.Probe; placed > 0 {
 		share = percent(m.Weight.Static+m.Weight.Probe, placed) + " of the weight"
 		tip += share + "; its fair share is " + percent(m.FairShare, placed)
@@ -384,7 +386,7 @@ func peerEdgeText(p PeerStatus) (text, tip, class string) {
 	}
 	ago := age(p.LastCheckAgeSeconds) + " ago"
 	tip = ", the last check"
-	failed := "; " + strconv.Itoa(p.Failures) + " failed check" + plural(p.Failures) + " in a row"
+	failed := "; " + strconv.Itoa(p.Failures) + " failed check" + model.Plural(p.Failures) + " in a row"
 	switch {
 	case !p.Live:
 		return "down, " + ago, tip + failed, "down"
@@ -411,17 +413,10 @@ func topologyLabel(s Status, peers, members int) string {
 	role, _ := hubRole(s.Peers)
 	label := "Diagram: " + role
 	if peers > 0 {
-		label += ", " + strconv.Itoa(peers) + " peer" + plural(peers)
+		label += ", " + strconv.Itoa(peers) + " peer" + model.Plural(peers)
 	}
 	if s.Members != nil {
-		label += " and " + strconv.Itoa(members) + " member" + plural(members)
+		label += " and " + strconv.Itoa(members) + " member" + model.Plural(members)
 	}
 	return label + "; the tables below list the same."
-}
-
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }

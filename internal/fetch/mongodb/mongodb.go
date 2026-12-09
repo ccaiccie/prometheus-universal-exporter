@@ -452,7 +452,9 @@ func (c *mongoConn) collections(doc *mongoDocument, database string) error {
 
 // cursor runs a command that answers with a cursor and returns every
 // document of it, asking getMore of collection, on database, while the
-// cursor has more, up to mongoMaxCollections documents.
+// cursor has more, up to mongoMaxCollections documents. A cursor left with
+// more is killed, which the server would otherwise keep open until its
+// cursor timeout, ten minutes, at every scrape.
 func (c *mongoConn) cursor(database string, cmd bsonDoc, collection string) ([]map[string]any, error) {
 	answer, err := c.command(database, cmd)
 	var docs []map[string]any
@@ -468,7 +470,13 @@ func (c *mongoConn) cursor(database string, cmd bsonDoc, collection string) ([]m
 			}
 		}
 		id, _ := cursor["id"].(int64)
-		if id == 0 || len(docs) > mongoMaxCollections {
+		switch {
+		case id == 0:
+			return docs, nil
+		case len(docs) > mongoMaxCollections:
+			// What the server answers changes nothing: a connection that
+			// failed fails the next command.
+			_, _ = c.command(database, bsonDoc{{"killCursors", collection}, {"cursors", []int64{id}}})
 			return docs, nil
 		}
 		answer, err = c.command(database, bsonDoc{{"getMore", id}, {"collection", collection}})

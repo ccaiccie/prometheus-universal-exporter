@@ -34,9 +34,20 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The chart's `allocator.livenessProbe` and `allocator.readinessProbe` set
   the timings of the target allocator's probes, as `livenessProbe` and
   `readinessProbe` set the exporter's, with the same defaults.
+- A `jmx` collector's document names, in each MBean's `unread`, the
+  attributes the agent could not read, and counts them over every MBean in
+  `unread_attributes`, where one an entry did not name in `attributes`
+  left no trace.
 
 ### Fixed
 
+- A `mongodb` scrape that stops reading a cursor at its bound of 1,000
+  documents closes it with `killCursors`, where the server kept it open
+  until its own timeout, ten minutes, at every scrape.
+- The GCP Cloud Monitoring section of the status page keeps at most 10,000
+  targets, those scraped longest ago going first, where targets whose
+  prefixes a probe parameter filled piled up for a day; its targets table
+  says "Types or queries read" and "Slowest read".
 - A `gcpmonitoring` listing of a prefix that never succeeded, such as one
   a probe parameter filled, no longer leaves its lock behind for good.
 - `gcpmonitoring` with `format: stackdriver_exporter`: a name or a label

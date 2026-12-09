@@ -329,7 +329,7 @@ func (jmxRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	doc.DurationSeconds = time.Since(start).Seconds()
 	if c.Request.Format == formatJMXExporter {
 		resp.Body = jmxExposition(doc)
-		resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
+		resp.Headers = http.Header{"Content-Type": {fetch.PromTextContentType}}
 		return resp, nil
 	}
 	body, err := json.Marshal(doc)
@@ -349,9 +349,12 @@ type jmxDocument struct {
 	MBeans []jmxMBeanDoc  `json:"mbeans"`
 	// Samples are the numbers and booleans among the MBeans' attributes,
 	// each with where it was found.
-	Samples         []jmxSample `json:"samples"`
-	Errors          []string    `json:"errors"`
-	DurationSeconds float64     `json:"duration_seconds"`
+	Samples []jmxSample `json:"samples"`
+	Errors  []string    `json:"errors"`
+	// UnreadAttributes counts the attributes the agent could not read,
+	// which each MBean's unread names.
+	UnreadAttributes int     `json:"unread_attributes"`
+	DurationSeconds  float64 `json:"duration_seconds"`
 }
 
 // jmxMBeanDoc is an MBean and its attributes as Jolokia gave them.
@@ -361,6 +364,9 @@ type jmxMBeanDoc struct {
 	// Properties are its key properties in the order of its name.
 	Properties []jmxProperty  `json:"properties"`
 	Attributes map[string]any `json:"attributes"`
+	// Unread are the attributes the agent could not read, left out of
+	// Attributes, by name.
+	Unread []string `json:"unread"`
 }
 
 type jmxProperty struct {
@@ -451,18 +457,22 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 				return nil, fmt.Errorf("the agent answered more than %d MBeans; narrow request.mbeans", jmxMaxMBeans)
 			}
 			// An attribute that failed is its error's text, which
-			// ignoreErrors puts in its place: it is left out, and is an
-			// error of the document when the entry named the attribute.
+			// ignoreErrors puts in its place: it is left out and named
+			// unread, and is an error of the document when the entry
+			// named the attribute.
+			unread := []string{}
 			for _, attribute := range model.SortedKeys(attributes) {
 				if said, failed := attributes[attribute].(string); failed && strings.HasPrefix(said, jolokiaFailed) {
 					delete(attributes, attribute)
+					unread = append(unread, attribute)
 					if entry.Attributes != nil {
 						doc.Errors = append(doc.Errors, fmt.Sprintf("the agent could not read %s of %s: %s", attribute, name, fetch.BrokerSaid(strings.TrimPrefix(said, jolokiaFailed))))
 					}
 				}
 			}
+			doc.UnreadAttributes += len(unread)
 			domain, properties := parseObjectName(name)
-			doc.MBeans = append(doc.MBeans, jmxMBeanDoc{Name: name, Domain: domain, Properties: properties, Attributes: attributes})
+			doc.MBeans = append(doc.MBeans, jmxMBeanDoc{Name: name, Domain: domain, Properties: properties, Attributes: attributes, Unread: unread})
 		}
 	}
 	slices.SortFunc(doc.MBeans, func(a, b jmxMBeanDoc) int { return strings.Compare(a.Name, b.Name) })

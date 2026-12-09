@@ -54,7 +54,7 @@ func (p Problems) Error() string {
 	for i, err := range p {
 		if i == MaxReportedProblems {
 			more := len(p) - i
-			fmt.Fprintf(&b, "\nand %d more problem%s", more, plural(more))
+			fmt.Fprintf(&b, "\nand %d more problem%s", more, Plural(more))
 			break
 		}
 		if i > 0 {
@@ -67,7 +67,8 @@ func (p Problems) Error() string {
 
 func (p Problems) Unwrap() []error { return p }
 
-func plural(n int) string {
+// Plural is the s that makes a count's noun plural, "" for one.
+func Plural(n int) string {
 	if n == 1 {
 		return ""
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
@@ -333,5 +334,27 @@ func TestBSONThatDoesNotRead(t *testing.T) {
 	doc, err := decodeBSON(bsonDoc{{"s", "x"}, {"n", 5}, {"l", int64(-2)}, {"b", true}, {"bin", bsonBinary("hi")}, {"list", []bsonDoc{{{"k", 1}}}}}.encode())
 	if err != nil || formatJSON(doc) != `{"b":true,"bin":"aGk=","l":-2,"list":[{"k":1}],"n":5,"s":"x"}` {
 		t.Errorf("%s %v", formatJSON(doc), err)
+	}
+}
+
+// A database of more collections than a scrape reads fails it, saying to
+// narrow the databases, and the cursor of its listing, left with more, is
+// killed rather than left open on the server.
+func TestACursorLeftWithMoreIsKilled(t *testing.T) {
+	s := mongotest.Start(t)
+	collections := map[string]map[string]any{}
+	for i := range mongoMaxCollections + 200 {
+		collections[fmt.Sprintf("c%04d", i)] = map[string]any{"count": int32(1)}
+	}
+	s.Edit(func(s *mongotest.Server) {
+		s.Databases = []mongotest.Database{{Name: "big", Stats: map[string]any{}, Collections: collections}}
+		s.Batch = 100
+	})
+	c := mongoCollector(t, func(_ *model.Collector, own *MongoDBConfig) { own.CollectionStats = true })
+	if _, _, err := mongoDoc(t, c, s.Addr); err == nil || !strings.Contains(err.Error(), "narrow request.databases") {
+		t.Fatalf("err=%v, want the bound", err)
+	}
+	if !slices.Contains(s.Asked(), "killCursors") {
+		t.Error("the listing's cursor was not killed")
 	}
 }

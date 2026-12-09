@@ -1,12 +1,9 @@
 package gcpmonitoring
 
 import (
-	"bytes"
-	"fmt"
-	"math"
-	"strconv"
 	"strings"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -88,7 +85,7 @@ func exposition(all []series, timestamps bool) []byte {
 			f.of[s.Type+" of "+s.ResourceType] = true
 		}
 	}
-	var b bytes.Buffer
+	var b fetch.PromText
 	for _, name := range model.SortedKeys(families) {
 		f := families[name]
 		help := f.help
@@ -99,7 +96,8 @@ func exposition(all []series, timestamps bool) []byte {
 		if f.typ == "histogram" {
 			of += ", written " + name + "_bucket, " + name + "_sum and " + name + "_count"
 		}
-		fmt.Fprintf(&b, "# Cloud Monitoring's %s\n# HELP %s %s\n# TYPE %s %s\n", of, name, escapeHelp(help), name, f.typ)
+		b.Comment("Cloud Monitoring's " + of)
+		b.Family(name, help, f.typ)
 		written := map[string]bool{}
 		for _, s := range f.series {
 			labels := labelsOf(s)
@@ -108,19 +106,19 @@ func exposition(all []series, timestamps bool) []byte {
 				continue
 			}
 			written[sig] = true
-			stamp := ""
+			var ms int64
 			if timestamps && !s.EndTime.IsZero() {
-				stamp = " " + strconv.FormatInt(s.EndTime.UnixMilli(), 10)
+				ms = s.EndTime.UnixMilli()
 			}
 			if s.Distribution == nil {
-				writeSample(&b, name, labels, "", "", s.Value, stamp)
+				b.Sample(name, labels, s.Value, ms)
 				continue
 			}
 			for _, bk := range s.Distribution.Buckets {
-				writeSample(&b, name+"_bucket", labels, "le", formatValue(bk.LE), bk.Count, stamp)
+				b.Sample(name+"_bucket", append(labels[:len(labels):len(labels)], fetch.Label{Name: "le", Value: fetch.PromValue(bk.LE)}), bk.Count, ms)
 			}
-			writeSample(&b, name+"_sum", labels, "", "", s.Distribution.Sum, stamp)
-			writeSample(&b, name+"_count", labels, "", "", s.Distribution.Count, stamp)
+			b.Sample(name+"_sum", labels, s.Distribution.Sum, ms)
+			b.Sample(name+"_count", labels, s.Distribution.Count, ms)
 		}
 	}
 	return b.Bytes()
@@ -128,25 +126,22 @@ func exposition(all []series, timestamps bool) []byte {
 
 // signature is a series' labels as Prometheus tells series apart: those
 // of a value, an empty label being none.
-func signature(labels []labelPair) string {
+func signature(labels []fetch.Label) string {
 	var b strings.Builder
 	for _, l := range labels {
-		if l.value != "" {
-			b.WriteString(l.name)
+		if l.Value != "" {
+			b.WriteString(l.Name)
 			b.WriteByte(0xff)
-			b.WriteString(l.value)
+			b.WriteString(l.Value)
 			b.WriteByte(0xfe)
 		}
 	}
 	return b.String()
 }
 
-// labelPair is a label as written.
-type labelPair struct{ name, value string }
-
 // labelsOf is a series' labels, in the order the comment above gives.
-func labelsOf(s *series) []labelPair {
-	var out []labelPair
+func labelsOf(s *series) []fetch.Label {
+	var out []fetch.Label
 	seen := map[string]bool{}
 	add := func(name, value string) {
 		name = normalize(name)
@@ -162,7 +157,7 @@ func labelsOf(s *series) []labelPair {
 			return
 		}
 		seen[name] = true
-		out = append(out, labelPair{name, value})
+		out = append(out, fetch.Label{Name: name, Value: value})
 	}
 	for _, k := range model.SortedKeys(s.MetricLabels) {
 		add(k, s.MetricLabels[k])
@@ -176,46 +171,3 @@ func labelsOf(s *series) []labelPair {
 	}
 	return out
 }
-
-func writeSample(b *bytes.Buffer, name string, labels []labelPair, extraName, extraValue string, value float64, stamp string) {
-	b.WriteString(name)
-	b.WriteByte('{')
-	first := true
-	for _, l := range labels {
-		if !first {
-			b.WriteByte(',')
-		}
-		first = false
-		fmt.Fprintf(b, `%s="%s"`, l.name, escapeValue(l.value))
-	}
-	if extraName != "" {
-		if !first {
-			b.WriteByte(',')
-		}
-		fmt.Fprintf(b, `%s="%s"`, extraName, extraValue)
-	}
-	b.WriteString("} ")
-	b.WriteString(formatValue(value))
-	b.WriteString(stamp)
-	b.WriteByte('\n')
-}
-
-func formatValue(v float64) string {
-	switch {
-	case math.IsInf(v, 1):
-		return "+Inf"
-	case math.IsInf(v, -1):
-		return "-Inf"
-	case math.IsNaN(v):
-		return "NaN"
-	}
-	return strconv.FormatFloat(v, 'g', -1, 64)
-}
-
-var helpEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`)
-
-func escapeHelp(s string) string { return helpEscaper.Replace(s) }
-
-var valueEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`, `"`, `\"`)
-
-func escapeValue(s string) string { return valueEscaper.Replace(s) }

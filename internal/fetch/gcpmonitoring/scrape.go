@@ -75,7 +75,7 @@ func (b bucket) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		LE    string  `json:"le"`
 		Count float64 `json:"count"`
-	}{formatValue(b.LE), b.Count})
+	}{fetch.PromValue(b.LE), b.Count})
 }
 
 // UnmarshalJSON reads a bucket as MarshalJSON writes it.
@@ -367,7 +367,7 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 // calls' answers.
 func textAnswer(text []byte, target string, c *model.Collector, start time.Time) *fetch.HTTPResponse {
 	resp := fetch.JSONBody(text, target, c, start)
-	resp.Headers = http.Header{"Content-Type": {"text/plain; version=0.0.4; charset=utf-8"}}
+	resp.Headers = http.Header{"Content-Type": {fetch.PromTextContentType}}
 	return resp
 }
 
