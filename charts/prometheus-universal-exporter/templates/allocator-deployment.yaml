@@ -2,6 +2,8 @@
 {{- if and .Values.allocator .Values.allocator.enabled }}
 {{- $allocator := .Values.allocator }}
 {{- $image := $allocator.image | default dict }}
+{{- include "prometheus-universal-exporter.validateProbe" (list "allocator.livenessProbe" $allocator.livenessProbe) }}
+{{- include "prometheus-universal-exporter.validateProbe" (list "allocator.readinessProbe" $allocator.readinessProbe) }}
 {{- /* --peers.leader-only is a peers' flag, and the instances are peers only
        with a discovery source: the allocator would refuse it without. */}}
 {{- if and $allocator.leaderOnly (not (include "prometheus-universal-exporter.allocatorDiscovers" .)) }}
@@ -191,9 +193,9 @@ spec:
             {{- else }}
             httpGet: {path: /health, port: http}
             {{- end }}
-            periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 5
+            {{- with $allocator.livenessProbe }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           readinessProbe:
             {{- if eq $healthProbes "exec" }}
             exec:
@@ -201,9 +203,9 @@ spec:
             {{- else }}
             httpGet: {path: /ready, port: http}
             {{- end }}
-            periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 3
+            {{- with $allocator.readinessProbe }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- with $allocator.preStop }}
           lifecycle:
             preStop: {{- toYaml . | nindent 14 }}

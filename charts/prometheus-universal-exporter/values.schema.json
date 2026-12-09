@@ -881,6 +881,8 @@
             "enabled": {"type": "boolean"}
           }
         },
+        "livenessProbe": {"$ref": "#/$defs/probeTimings", "description": "Timings of the allocator container's liveness probe, which checks /health as healthProbes.mode says."},
+        "readinessProbe": {"$ref": "#/$defs/readinessProbeTimings", "description": "Timings of the allocator container's readiness probe, which checks /ready as healthProbes.mode says."},
         "extraVolumes": {
           "type": "array",
           "description": "Volumes of the allocator's pods only, as extraVolumes are the exporter's: the files of a file_sd source, or an http_sd source's token and TLS files.",

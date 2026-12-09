@@ -167,7 +167,9 @@ schema and, with it skipped, by the templates.
 Their timings MUST come from the `livenessProbe` and `readinessProbe` values,
 defaulting to `periodSeconds: 10`, `timeoutSeconds: 3` and a `failureThreshold`
 of 5 for liveness and 3 for readiness, so a pod busy with a burst of probes is
-not restarted as dead. The check itself is the chart's: a value setting
+not restarted as dead. The allocator's probes' timings MUST come from
+`allocator.livenessProbe` and `allocator.readinessProbe`, with the same
+defaults. The check itself is the chart's: a value of any of the four setting
 `httpGet`, `exec`, `tcpSocket` or `grpc` MUST fail rendering.
 
 With `goMemLimit.enabled`, the default, the chart MUST render

@@ -329,12 +329,14 @@ func TestTheChartSetsTheGoMemoryLimitRatio(t *testing.T) {
 }
 
 // The probes' timings come from values, with some slack for liveness, and
-// the check itself stays the chart's.
+// the check itself stays the chart's; the allocator's as the exporter's.
 func TestTheProbesTimingsAreValues(t *testing.T) {
 	values := readChartFile(t, "values.yaml")
 	for _, want := range []string{
 		"\nlivenessProbe:\n  periodSeconds: 10\n  timeoutSeconds: 3\n  failureThreshold: 5\n",
 		"\nreadinessProbe:\n  periodSeconds: 10\n  timeoutSeconds: 3\n  failureThreshold: 3\n",
+		"\n  livenessProbe:\n    periodSeconds: 10\n    timeoutSeconds: 3\n    failureThreshold: 5\n",
+		"\n  readinessProbe:\n    periodSeconds: 10\n    timeoutSeconds: 3\n    failureThreshold: 3\n",
 	} {
 		if !strings.Contains(values, want) {
 			t.Errorf("values.yaml lacks %q", want)
@@ -349,6 +351,17 @@ func TestTheProbesTimingsAreValues(t *testing.T) {
 	} {
 		if !strings.Contains(deployment, want) {
 			t.Errorf("the Deployment lacks %q", want)
+		}
+	}
+	allocator := readChartFile(t, "templates/allocator-deployment.yaml")
+	for _, want := range []string{
+		"httpGet: {path: /health, port: http}\n            {{- end }}\n            {{- with $allocator.livenessProbe }}",
+		"httpGet: {path: /ready, port: http}\n            {{- end }}\n            {{- with $allocator.readinessProbe }}",
+		`"prometheus-universal-exporter.validateProbe" (list "allocator.livenessProbe" $allocator.livenessProbe)`,
+		`"prometheus-universal-exporter.validateProbe" (list "allocator.readinessProbe" $allocator.readinessProbe)`,
+	} {
+		if !strings.Contains(allocator, want) {
+			t.Errorf("the allocator's Deployment lacks %q", want)
 		}
 	}
 }

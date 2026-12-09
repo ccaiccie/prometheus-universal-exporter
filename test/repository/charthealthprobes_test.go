@@ -112,7 +112,13 @@ func TestTheChartsHealthProbesRunTheHealthcheckInExecMode(t *testing.T) {
 func TestTheAllocatorsHealthProbesFollowTheMode(t *testing.T) {
 	tier.Slow(t)
 	helm := requireHelm(t)
-	container := renderedContainer(t, helm, "allocator", "--set", "allocator.enabled=true")
+	container := renderedContainer(t, helm, "allocator", "--set", "allocator.enabled=true", "--set", "allocator.livenessProbe.timeoutSeconds=7")
+	if got := path(container, "livenessProbe", "timeoutSeconds"); got == nil || got.Value != "7" {
+		t.Error("the allocator's liveness probe's timeoutSeconds is not allocator.livenessProbe's")
+	}
+	if got := path(container, "readinessProbe", "failureThreshold"); got == nil || got.Value != "3" {
+		t.Error("the allocator's readiness probe has not allocator.readinessProbe's default failureThreshold")
+	}
 	for probe, endpoint := range map[string]string{"livenessProbe": "/health", "readinessProbe": "/ready"} {
 		if got := path(container, probe, "httpGet", "path"); got == nil || got.Value != endpoint || path(container, probe, "httpGet", "port").Value != "http" {
 			t.Errorf("%s does not GET %s on the http port", probe, endpoint)

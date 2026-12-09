@@ -904,6 +904,18 @@ allocator:
     limits:
       cpu: 500m
       memory: 256Mi
+  # Timings of the allocator container's probes, as livenessProbe and
+  # readinessProbe are the exporter's: the chart sets what they check,
+  # /health and /ready, as healthProbes.mode says, and these add to it.
+  # terminationGracePeriodSeconds is taken on the liveness probe alone.
+  livenessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 5
+  readinessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
   # How long a changed member list has to hold before targets move
   # (--settle), so a pod restarting quickly keeps its share. A Go duration
   # from 0 to 1h; empty leaves the flag out and the allocator's default, 15s,
