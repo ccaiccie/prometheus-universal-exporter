@@ -348,7 +348,9 @@ func TestAddressesAreCheckedWithoutASecondLookup(t *testing.T) {
 
 // Every collector refuses the cloud metadata addresses, written as the target
 // or resolved from a name, unless its allowed_targets lists them by address
-// or network; an address target is refused before anything is sent.
+// or network; an address target is refused before anything is sent. Their
+// names are refused by name too, looked up or not, unless allowed_targets
+// lists the name itself: a glob that matches it does not.
 func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
@@ -377,6 +379,14 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 		"EKS Pod Identity's agent over IPv6":   {host: "fd00:ec2::23", refused: true},
 		"Alibaba Cloud's metadata":             {host: "100.100.100.200", refused: true},
 		"another link-local address":           {host: "169.254.1.1"},
+		"GCP's name, not looked up":            {host: "metadata.google.internal", refused: true},
+		"GCP's short names":                    {host: "metadata", refused: true},
+		"metadata.goog, as written otherwise":  {host: "METADATA.goog.", refused: true},
+		"AWS's names":                          {host: "instance-data.ec2.internal", refused: true},
+		"AWS's short name":                     {host: "instance-data", refused: true},
+		"a glob does not list a name":          {allowed: []string{"*.internal"}, host: "metadata.google.internal", refused: true},
+		"the name listed, not looked up":       {allowed: []string{"metadata.google.internal"}, host: "metadata.google.internal"},
+		"a name beside them":                   {host: "metadata.example"},
 		"an ordinary target":                   {host: "public.example", resolve: true},
 	} {
 		t.Run(name, func(t *testing.T) {

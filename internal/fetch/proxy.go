@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -129,6 +130,18 @@ func CheckProxy(proxyURL string, files *model.ProxyBasicAuthFile) error {
 	return nil
 }
 
+// ProxyResolves are the values of request.proxy_resolve.
+var ProxyResolves = []string{model.ProxyResolveExporter, model.ProxyResolveProxy}
+
+// CheckProxyResolve refuses a request.proxy_resolve other than those, ""
+// being left out.
+func CheckProxyResolve(value string) error {
+	if value != "" && !slices.Contains(ProxyResolves, value) {
+		return fmt.Errorf("request.proxy_resolve %q is not exporter, where the exporter looks a target's name up and asks the proxy for the address it checked, or proxy, where the proxy is asked for the name", value)
+	}
+	return nil
+}
+
 // ProxyURLPattern is the configuration's JSON Schema pattern for
 // request.proxy_url: left out, direct, or a proxy's scheme, host and port,
 // with no credentials and nothing after the port. The scheme may be in any
@@ -243,9 +256,16 @@ type ProxyRefusedError struct {
 	Target string
 	// Status is the proxy's status line, such as 403 Forbidden.
 	Status string
+	// Name is the target's name when Target is the address the exporter
+	// looked it up at, which the proxy was asked for in its place
+	// (proxypin.go).
+	Name string
 }
 
 func (e *ProxyRefusedError) Error() string {
+	if e.Name != "" {
+		return fmt.Sprintf("the proxy refused the tunnel to %s, the address of %s the exporter checked (request.proxy_resolve: exporter): %s; a proxy that allows targets by name alone takes request.proxy_resolve: proxy", e.Target, e.Name, e.Status)
+	}
 	return fmt.Sprintf("the proxy refused the tunnel to %s: %s", e.Target, e.Status)
 }
 

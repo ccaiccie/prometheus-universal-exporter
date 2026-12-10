@@ -1075,9 +1075,11 @@ HTTP its answer came in, `"1.0"`, `"1.1"` or `"2"`, as blackbox_exporter's
 `probe_http_version` writes it, whether or not the request was traced.
 `$remote_ip` MUST be the IP address the request's connection was made to,
 kept or new, as Go writes it, an IPv4 address mapped into IPv6 written as
-IPv4; it MUST be `null` for a request through a proxy, whose connection is
-to the proxy and whose address is not the target's, for one over a Unix
-socket, and for one that was not traced. A collector whose texts name
+IPv4; for a request through a proxy, whose connection is to the proxy, it
+MUST be the address the proxy was asked to connect to
+(`request.proxy_resolve: exporter`, § 26.1) and `null` when the proxy was
+asked for the name; it MUST be `null` for one over a Unix socket, and for
+one that was not traced. A collector whose texts name
 `$remote_ip` MUST have its requests traced as one that names `$timings`
 does. Both MUST be `null` wherever `$timings` is. Python's
 `response.http_version` and `response.remote_ip` MUST be the same. A debug

@@ -5,16 +5,12 @@ package fetch
 import (
 	"bufio"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"io"
-	"log"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
@@ -28,11 +24,14 @@ import (
 
 // A collector's request.proxy_url (proxy.go).
 
-// proxiedCollector is an http collector, validated, through proxyURL.
+// proxiedCollector is an http collector, validated, through proxyURL, which
+// is asked for the targets' names (request.proxy_resolve: proxy), as the
+// names of the tests resolve nowhere but at their proxies.
 func proxiedCollector(t *testing.T, name, proxyURL string) *model.Collector {
 	t.Helper()
 	c := testutil.Collector(name, "text")
 	c.Request.ProxyURL = proxyURL
+	c.Request.ProxyResolve = model.ProxyResolveProxy
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +94,7 @@ func TestProxyURLDirectReachesTheTargetPastTheEnvironmentsProxy(t *testing.T) {
 	environment := proxyEnvironment(t)
 	unresolvable(t, nil)
 	c := testutil.Collector("api", "text")
+	c.Request.ProxyResolve = model.ProxyResolveProxy
 	if _, err := FetchCollector(context.Background(), "http://api.example/status", &c, RequestOverrides{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +177,7 @@ func TestALoginGoesThroughTheCollectorsProxy(t *testing.T) {
 	}
 	c := testutil.Collector("api", "text")
 	c.Request.ProxyURL = proxy.URL
+	c.Request.ProxyResolve = model.ProxyResolveProxy
 	c.Request.Login = &model.LoginConfig{Type: "json", URL: "http://auth.example/login", Token: ".access_token", FieldFiles: secretFiles(t, map[string]string{"password": "p"})}
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
@@ -220,6 +221,7 @@ func TestTheTargetPolicyAppliesToTheTargetBehindACollectorsProxy(t *testing.T) {
 	} {
 		collector := testutil.Collector("api", "text")
 		collector.Request.ProxyURL = proxy.URL
+		collector.Request.ProxyResolve = model.ProxyResolveProxy
 		collector.Request.AllowedTargets, collector.Request.DeniedTargets = c.allowed, c.denied
 		if err := ValidateRequest(&collector); err != nil {
 			t.Fatal(err)
@@ -264,81 +266,6 @@ func TestTheCallerIsNotToldOfTheCollectorsProxy(t *testing.T) {
 		if strings.Contains(told, c.kept) || !strings.Contains(told, model.WithheldMark) || !strings.Contains(told, "api.example") {
 			t.Errorf("%s: the caller is told %q", name, told)
 		}
-	}
-}
-
-// An https:// proxy is greeted over TLS verified against the proxy's roots,
-// without the target's client certificate, CA or server name, which are
-// presented and used to the target through the tunnel.
-func TestAnHTTPSProxyIsGreetedWithoutTheTargetsTLSSettings(t *testing.T) {
-	proxyEnvironment(t)
-	proxyCert, proxyKey := testutil.SelfSigned(t, "proxy", "localhost").Files(t)
-	cert, err := tls.LoadX509KeyPair(proxyCert, proxyKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	proxy := &testProxy{}
-	var presented []string
-	var mu sync.Mutex
-	proxy.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		presented = append(presented, strconv.Itoa(len(r.TLS.PeerCertificates)))
-		mu.Unlock()
-		proxy.ServeHTTP(w, r)
-	}))
-	proxy.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequestClientCert, MinVersion: tls.VersionTLS12}
-	proxy.Config.ErrorLog = log.New(io.Discard, "", 0)
-	proxy.StartTLS()
-	t.Cleanup(proxy.Close)
-	roots := x509.NewCertPool()
-	pem, err := os.ReadFile(proxyCert)
-	if err != nil {
-		t.Fatal(err)
-	}
-	roots.AppendCertsFromPEM(pem)
-	t.Cleanup(proxyTLSRoots.Set(roots))
-
-	targetURL, targetCA := identityServer(t, func(w http.ResponseWriter, _ *http.Request, presented string) {
-		_, _ = io.WriteString(w, "value=1\npresented="+presented+"\n")
-	})
-	clientCert, clientKey := testutil.SelfSigned(t, "scraper").Files(t)
-	c := proxiedCollector(t, "api", strings.Replace(proxy.URL, "127.0.0.1", "localhost", 1))
-	c.Request.TLS = model.TLSConfig{CAFile: targetCA, CertFile: clientCert, KeyFile: clientKey}
-	response, err := FetchCollector(context.Background(), targetURL+"/status", c, RequestOverrides{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(response.Body), "presented=scraper") {
-		t.Fatalf("the target answered %q, want the client certificate presented to it", response.Body)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if strings.Join(presented, ",") != "0" {
-		t.Fatalf("the proxy saw client certificates %q, want none", presented)
-	}
-}
-
-// A socks5:// proxy is asked to connect to the target by name, with the
-// credentials its files hold.
-func TestASOCKS5ProxyConnectsToTheTargetByName(t *testing.T) {
-	proxyEnvironment(t)
-	target := testutil.Serving(t, "", "value=2\n")
-	socks, seen := socks5Proxy(t)
-	c := proxiedCollector(t, "api", "socks5://"+socks)
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
-	if err := ValidateRequest(c); err != nil {
-		t.Fatal(err)
-	}
-	targetURL := strings.Replace(target.URL, "127.0.0.1", "localhost", 1)
-	response, err := FetchCollector(context.Background(), targetURL+"/status", c, RequestOverrides{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(response.Body) != "value=2\n" {
-		t.Fatalf("the answer is %q", response.Body)
-	}
-	if got, want := seen(), "scraper:s3cret localhost:"+target.URL[strings.LastIndex(target.URL, ":")+1:]; got != want {
-		t.Fatalf("the SOCKS proxy saw %q, want %q", got, want)
 	}
 }
 

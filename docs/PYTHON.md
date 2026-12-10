@@ -69,7 +69,10 @@ besides its answer, as jq and yq rules have it
 - `response.http_version`: the version of HTTP that the answer came in,
   `"1.0"`, `"1.1"` or `"2"`;
 - `response.remote_ip`: the IP address that the request's connection was
-  made to, `"203.0.113.7"`, or `None` through a proxy or over a Unix socket.
+  made to, `"203.0.113.7"`; through a proxy the address the proxy was asked
+  to connect to, or `None` when it was asked for the name
+  ([`proxy_resolve: proxy`](REQUESTS-CONNECTIONS.md#who-looks-the-name-up));
+  `None` over a Unix socket.
 
 All six are `None` for every other request type.
 

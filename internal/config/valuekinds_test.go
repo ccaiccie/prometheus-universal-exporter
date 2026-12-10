@@ -213,7 +213,7 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 	collector := []string{
 		"answer", "decoder.type", "derived[].by[]", "derived[].difference[]", "derived[].name", "derived[].ratio[]", "derived[].sum[]", "derived[].type", "error_handling.on_decode_error", "error_handling.on_fetch_error", "error_handling.on_transform_error",
 		"lint.ignore[]", "metrics[].error_mode", "metrics[].labels[].name", "metrics[].name", "metrics[].time_zone", "metrics[].type", "metric_name_validation_scheme", "metrics_prefix", "name", "name_escaping",
-		"request.accept_codes[]", "request.api_server", "request.auth", "request.auth_protocol", "request.checksums", "request.commands[].name", "request.connections.keepalive.check", "request.descriptors", "request.driver", "request.endpoint", "request.forward_headers[]", "request.get.*", "request.group", "request.info_sections[]", "request.ip_family", "request.kubelet", "request.kubelet_ca_file",
+		"request.accept_codes[]", "request.api_server", "request.auth", "request.auth_protocol", "request.checksums", "request.commands[].name", "request.connections.keepalive.check", "request.descriptors", "request.driver", "request.endpoint", "request.forward_headers[]", "request.get.*", "request.group", "request.info_sections[]", "request.ip_family", "request.kubelet", "request.proxy_resolve", "request.kubelet_ca_file",
 		"request.login.auth_style", "request.login.exchange", "request.login.grant_type", "request.login.header", "request.login.scopes[]", "request.login.token_cookie", "request.login.token_header", "request.login.type", "request.login.url",
 		"request.login.keep_file", "request.login.steps[].method", "request.login.steps[].url", "request.login.refresh_steps[].method", "request.login.refresh_steps[].url",
 		"request.read[].name", "request.read[].order", "request.read[].table", "request.read[].type", "request.starttls_mode", "request.xoauth2.grant",
@@ -225,7 +225,7 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 		ofCollectors = append(ofCollectors, "collectors[]."+key)
 	}
 	// A defaults block holds a key to what a collector's is held to.
-	ofCollectors = append(ofCollectors, "defaults.error_handling.on_decode_error", "defaults.error_handling.on_fetch_error", "defaults.error_handling.on_transform_error", "defaults.request.proxy_url", "defaults.request.retry.codes[]")
+	ofCollectors = append(ofCollectors, "defaults.error_handling.on_decode_error", "defaults.error_handling.on_fetch_error", "defaults.error_handling.on_transform_error", "defaults.request.proxy_url", "defaults.request.proxy_resolve", "defaults.request.retry.codes[]")
 	for name, tc := range map[string]struct {
 		file reflect.Type
 		want []string

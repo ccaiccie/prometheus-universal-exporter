@@ -79,7 +79,7 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 		// A collector whose requests go to a Unix socket takes no proxy,
 		// which the socket stands in place of (fetch/unixsocket.go).
 		if fetch.CollectorPolicy(x).UnixSocket != "" {
-			written = append(written, "request.proxy_url", "request.proxy_basic_auth_file")
+			written = append(written, "request.proxy_url", "request.proxy_basic_auth_file", "request.proxy_resolve")
 			socketed = true
 		}
 		x.FromDefaults = defaults.ApplyTo(x, written, applies)
@@ -109,7 +109,7 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 			if key == "failure_backoff" || strings.HasPrefix(key, "failure_backoff.") {
 				how += ", or turns the backoff off"
 			}
-			if socketed && (key == "request.proxy_url" || key == "request.proxy_basic_auth_file") {
+			if socketed && strings.HasPrefix(key, "request.proxy_") {
 				how += ", or sends its requests to its request.unix_socket"
 			}
 			if key == "request.proxy_basic_auth_file" {
@@ -235,6 +235,9 @@ func checkDefaults(d *model.CollectorDefaults) error {
 	// A proxy_basic_auth_file may stand without a proxy_url here, for
 	// collectors that name their own proxies.
 	if err := fetch.CheckProxy(d.Request.ProxyURL, d.Request.ProxyBasicAuthFile); err != nil {
+		errs = append(errs, fmt.Errorf(`collector "" %w`, err))
+	}
+	if err := fetch.CheckProxyResolve(d.Request.ProxyResolve); err != nil {
 		errs = append(errs, fmt.Errorf(`collector "" %w`, err))
 	}
 	var problems []error

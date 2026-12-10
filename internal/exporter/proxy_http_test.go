@@ -68,6 +68,9 @@ func TestAProbeGoesThroughTheCollectorsProxy(t *testing.T) {
 
 	c := testutil.Collector("partner", "text")
 	c.Request.ProxyURL = proxyServer.URL
+	// metrics.partner.example resolves at the proxy alone, which is asked
+	// for it by name.
+	c.Request.ProxyResolve = model.ProxyResolveProxy
 	logs := testutil.CaptureLogs(t)
 	server := modeServer(t, c)
 

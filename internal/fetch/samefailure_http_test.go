@@ -327,7 +327,8 @@ func TestAProxysResetIsRecognisedWhateverPortItWasReachedFrom(t *testing.T) {
 	t.Setenv("no_proxy", "")
 	transports.reset()
 	t.Cleanup(transports.reset)
-	a, b := fetchFailures(t, httpCollector(t, nil), "http://target.test:8080")
+	byName := httpCollector(t, func(c *model.Collector) { c.Request.ProxyResolve = model.ProxyResolveProxy })
+	a, b := fetchFailures(t, byName, "http://target.test:8080")
 	if a.Error() == b.Error() || !strings.Contains(a.Error(), "socks connect tcp "+proxy+"->target.test:8080: read tcp 127.0.0.1:") {
 		t.Fatalf("the failures read\n%v\n%v\nwant each with the port the proxy was reached from", a, b)
 	}

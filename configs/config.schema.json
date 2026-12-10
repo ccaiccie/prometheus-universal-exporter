@@ -6794,6 +6794,15 @@
                 ],
                 "type": "object"
               },
+              "proxy_resolve": {
+                "description": "http, graphite, jmx, gcpmonitoring and grpc: who looks a target's name up when a request goes through a proxy, the collector's proxy_url or the environment's. exporter, the default: the exporter looks it up, holds every address to allowed_targets, denied_targets and the cloud metadata addresses, and asks the proxy for the address it checked, the TLS handshake still naming the host; a name it cannot look up is not sent. proxy: the proxy is asked for the name and looks it up itself, for a proxy that allows targets by name alone or a network whose names only the proxy can look up; the name is still checked, and the addresses when the exporter can look them up. See docs/REQUESTS-CONNECTIONS.md#who-looks-the-name-up.",
+                "enum": [
+                  "exporter",
+                  "proxy",
+                  ""
+                ],
+                "type": "string"
+              },
               "proxy_url": {
                 "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth_file. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy.",
                 "pattern": "^$|^direct$|^([Hh][Tt][Tt][Pp][Ss]?|[Ss][Oo][Cc][Kk][Ss]5[Hh]?)://[^/?#@{}]+/?$",
@@ -9245,6 +9254,15 @@
                 "password"
               ],
               "type": "object"
+            },
+            "proxy_resolve": {
+              "description": "http, graphite, jmx, gcpmonitoring and grpc: who looks a target's name up when a request goes through a proxy, the collector's proxy_url or the environment's. exporter, the default: the exporter looks it up, holds every address to allowed_targets, denied_targets and the cloud metadata addresses, and asks the proxy for the address it checked, the TLS handshake still naming the host; a name it cannot look up is not sent. proxy: the proxy is asked for the name and looks it up itself, for a proxy that allows targets by name alone or a network whose names only the proxy can look up; the name is still checked, and the addresses when the exporter can look them up. See docs/REQUESTS-CONNECTIONS.md#who-looks-the-name-up.",
+              "enum": [
+                "exporter",
+                "proxy",
+                ""
+              ],
+              "type": "string"
             },
             "proxy_url": {
               "description": "http and graphite: the proxy every request of the collector goes through, its login's, redirects' and pages' included, in place of the one HTTP_PROXY, HTTPS_PROXY and NO_PROXY name: http://host:port, https://host:port, over TLS to the proxy, or socks5://host:port, without credentials, which go in proxy_basic_auth_file. direct reaches the targets without a proxy. Left out, the environment's proxy applies. allowed_targets and denied_targets apply to the target, not to the proxy. No probe parameter or static target sets it. See docs/REQUESTS-CONNECTIONS.md#a-collectors-own-proxy.",

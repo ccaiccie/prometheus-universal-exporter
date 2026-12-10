@@ -50,23 +50,25 @@ type DefaultsRequest struct {
 	MaxResponseBytes ByteSize    `yaml:"max_response_bytes"`
 	AllowedTargets   []string    `yaml:"allowed_targets"`
 	DeniedTargets    []string    `yaml:"denied_targets"`
-	// ProxyURL and ProxyBasicAuthFile are taken by the collectors whose
-	// request type takes them, http and graphite. The proxy depends more on
+	// ProxyURL, ProxyBasicAuthFile and ProxyResolve are taken by the
+	// collectors whose request type takes them, http and graphite among
+	// them. The proxy depends more on
 	// where the exporter runs than on what a collector asks, and a file of
 	// collectors behind one proxy names it once.
 	ProxyURL           string              `yaml:"proxy_url"`
 	ProxyBasicAuthFile *ProxyBasicAuthFile `yaml:"proxy_basic_auth_file"`
+	ProxyResolve       string              `yaml:"proxy_resolve"`
 }
 
 // DefaultsKeys are the keys defaults may set, as blocks of a collector and
 // keys of its request block: every key of each.
-var DefaultsKeys = []string{"request.tls", "request.retry", "request.max_response_bytes", "request.allowed_targets", "request.denied_targets", "request.proxy_url", "request.proxy_basic_auth_file", "limits", "error_handling", "failure_backoff", "cache"}
+var DefaultsKeys = []string{"request.tls", "request.retry", "request.max_response_bytes", "request.allowed_targets", "request.denied_targets", "request.proxy_url", "request.proxy_basic_auth_file", "request.proxy_resolve", "limits", "error_handling", "failure_backoff", "cache"}
 
 // defaultsBlocks are the blocks of a collector defaults may set keys of, and
 // defaultsRequestKeys the keys of its request block.
 var (
 	defaultsBlocks      = []string{"request", "limits", "error_handling", "failure_backoff", "cache"}
-	defaultsRequestKeys = []string{"tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets", "proxy_url", "proxy_basic_auth_file"}
+	defaultsRequestKeys = []string{"tls", "retry", "max_response_bytes", "allowed_targets", "denied_targets", "proxy_url", "proxy_basic_auth_file", "proxy_resolve"}
 )
 
 // UnmarshalYAML reads a defaults block. A key defaults may not set is
@@ -219,7 +221,7 @@ func DefaultableKeys(n *yaml.Node) []string {
 				switch key := KeyName(field.Key); key {
 				case "tls", "retry":
 					block("request."+key, field.Value)
-				case "max_response_bytes", "allowed_targets", "denied_targets", "proxy_url", "proxy_basic_auth_file":
+				case "max_response_bytes", "allowed_targets", "denied_targets", "proxy_url", "proxy_basic_auth_file", "proxy_resolve":
 					if !leftOut(field.Value) {
 						keys = append(keys, "request."+key)
 					}

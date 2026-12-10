@@ -82,7 +82,9 @@ func TestTheTripHasTheAnswersHTTPVersionAndRemoteIP(t *testing.T) {
 		{"HTTP/1.1, not traced", plain.URL, untraced, "1.1", nil},
 		{"HTTP/1.0", http10Server(t), traced, "1.0", "127.0.0.1"},
 		{"HTTP/2", h2.URL, secure, "2", "127.0.0.1"},
-		{"through a collector's proxy's tunnel", h2.URL, tunnelled, "1.1", nil},
+		// The proxy is asked for the address the exporter checked, which
+		// is the target's then.
+		{"through a collector's proxy's tunnel", h2.URL, tunnelled, "1.1", "127.0.0.1"},
 		{"over a Unix socket", "http://docker.example/", socketCollector(t, "docker", socket), "1.1", nil},
 	} {
 		response, err := FetchCollector(context.Background(), c.target, c.collector, RequestOverrides{}, nil)
@@ -107,7 +109,10 @@ func TestTheTripHasTheAnswersHTTPVersionAndRemoteIP(t *testing.T) {
 	// Through the environment's proxy, which answers the request itself.
 	environment := proxyEnvironment(t)
 	unresolvable(t, nil)
-	response, err := FetchCollector(context.Background(), "http://site.example/", httpCollector(t, nil), RequestOverrides{}, nil)
+	// It is asked for the name, which resolves nowhere else: $remote_ip
+	// is null.
+	byName := httpCollector(t, func(c *model.Collector) { c.Request.ProxyResolve = model.ProxyResolveProxy })
+	response, err := FetchCollector(context.Background(), "http://site.example/", byName, RequestOverrides{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -227,11 +227,13 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 	// Every connection is checked against the allowed_targets and
 	// denied_targets of the request that made it (targetpolicy.go).
 	dial := PolicyDialer(dialTo)
+	// A request through a proxy may be sent to the address its target's
+	// name was checked at (proxypin.go).
 	transport := &http.Transport{
-		Proxy:               proxy,
+		Proxy:               pinnedProxy(proxy),
 		TLSClientConfig:     tlsCfg,
 		ForceAttemptHTTP2:   settings.EnableHTTP2,
-		DialContext:         dial,
+		DialContext:         pinnedDialer(dial),
 		MaxIdleConnsPerHost: transportMaxIdlePerHost,
 		IdleConnTimeout:     transportIdleConnTimeout,
 		TLSHandshakeTimeout: handshakeTimeout(),
@@ -247,8 +249,8 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 	if settings.fastcgi != "" && registerFastCGI != nil {
 		registerFastCGI(transport, settings.fastcgi, dial)
 	}
-	if proxyURL != nil && proxyURL.Scheme == "https" {
-		transport.DialTLSContext = proxyTLSDialer(dial, handshakeTimeout())
+	if proxies := tlsProxies(proxy, proxyURL); len(proxies) > 0 {
+		transport.DialTLSContext = tlsDialer(dial, transport, proxies)
 	}
 	c.entries[settings] = &cachedTransport{stamp: stamp, transport: transport, lastUsed: now}
 	return transport, nil
@@ -292,6 +294,31 @@ func http2ProtocolError(err error) bool {
 // http2ErrCodeProtocol is PROTOCOL_ERROR among HTTP/2's error codes
 // (RFC 9113, section 7).
 const http2ErrCodeProtocol = 1
+
+// tlsProxies are the addresses of the proxies of a transport that are
+// reached over TLS (tlsDialer): the collector's
+// request.proxy_url when it is https://, and otherwise those of the
+// environment's HTTP_PROXY and HTTPS_PROXY that are. proxy is the
+// transport's proxy function, nil for none, and proxyURL the collector's.
+func tlsProxies(proxy func(*http.Request) (*url.URL, error), proxyURL *url.URL) []string {
+	switch {
+	case proxy == nil:
+		return nil
+	case proxyURL != nil:
+		if proxyURL.Scheme == "https" {
+			return []string{proxyAddr(proxyURL)}
+		}
+		return nil
+	}
+	env := httpproxy.FromEnvironment()
+	var addrs []string
+	for _, raw := range []string{env.HTTPProxy, env.HTTPSProxy} {
+		if u, err := url.Parse(raw); err == nil && u.Scheme == "https" && u.Host != "" {
+			addrs = append(addrs, proxyAddr(u))
+		}
+	}
+	return addrs
+}
 
 // environmentProxy is the proxy the environment names now. It is read here
 // rather than through http.ProxyFromEnvironment, which reads the environment
@@ -341,7 +368,7 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Transport: transport, Timeout: timeout}
+	client := &http.Client{Transport: pinningTransport{transport}, Timeout: timeout}
 	if followRedirects {
 		// This applies Go's own limit, and the collector's allowed_schemes,
 		// allowed_targets and denied_targets, to the URL each redirect leads
@@ -397,14 +424,14 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 // connection is made like the client's others: through the same proxy, with
 // the same TLS settings, and checked against the same target policy.
 func onOwnConnection(client *http.Client) *http.Client {
-	shared, ok := client.Transport.(*http.Transport)
-	if !ok {
+	shared := baseTransport(client.Transport)
+	if shared == nil {
 		return client
 	}
 	transport := shared.Clone()
 	transport.DisableKeepAlives = true
 	own := *client
-	own.Transport = transport
+	own.Transport = pinningTransport{transport}
 	return &own
 }
 

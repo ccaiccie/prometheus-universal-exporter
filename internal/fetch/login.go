@@ -362,7 +362,7 @@ func logIn(ctx context.Context, c *model.Collector, l *model.LoginConfig, u *url
 		return loginToken{}, err
 	}
 	var proxy func(*http.Request) (*url.URL, error)
-	if transport, ok := client.Transport.(*http.Transport); ok {
+	if transport := baseTransport(client.Transport); transport != nil {
 		proxy = transport.Proxy
 	}
 	start := loginNow.Get()()
@@ -423,6 +423,8 @@ type loginTracer struct {
 	next http.RoundTripper
 	host string
 }
+
+func (t loginTracer) wrapped() http.RoundTripper { return t.next }
 
 func (t loginTracer) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.host != "" {

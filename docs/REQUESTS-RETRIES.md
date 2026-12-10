@@ -545,9 +545,12 @@ one: `"203.0.113.7"` or `"2001:db8::7"`. It is the address that the name
 resolved to, in the family that the connection used
 ([Address families](REQUESTS-CONNECTIONS.md#address-families)).
 
-- It is `null` through a [proxy](REQUESTS-CONNECTIONS.md#proxies), because the connection is made
-  to the proxy's address, which is not an address of the target. It is also
-  `null` over a [Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket), which has no address.
+- Through a [proxy](REQUESTS-CONNECTIONS.md#proxies) the connection is made
+  to the proxy's address, which is not an address of the target. It is then
+  the address that the proxy was asked to connect to, and `null` with
+  [`proxy_resolve: proxy`](REQUESTS-CONNECTIONS.md#who-looks-the-name-up),
+  where the proxy was asked for the name. It is `null` over a
+  [Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket), which has no address.
 - A name with several addresses, or one that moves, gives a value for each.
   `$remote_ip` in a label therefore produces a series for every address at
   which the site was reached. The [uptime recipe](#uptime-probes) keeps only
@@ -602,7 +605,7 @@ collectors:
         expression: '$http_version | tonumber'
       - name: site_ip_protocol
         expression: '$remote_ip | if . == null then null elif contains(":") then 6 else 4 end'
-        required: false   # none through a proxy
+        required: false   # none through a proxy asked for the name
       - name: site_http_ssl
         expression: 'if $tls == null then 0 else 1 end'
       - name: site_tls_cert_expiry_timestamp_seconds
@@ -648,8 +651,8 @@ What each key does:
   the document.
 - `required: false` on the TLS rules: over plain HTTP `$tls` is `null`, and
   those series are left out instead of being reported as missing values. The
-  same applies to `site_ip_protocol` through a proxy, where `$remote_ip` is
-  `null`.
+  same applies to `site_ip_protocol` through a proxy asked for the name,
+  where `$remote_ip` is `null`.
 - `site_ip_protocol` is the family of the address at which the site was
   reached, read from [`$remote_ip`](#timings-tls-and-the-final-url), and not
   the address itself. A site behind several addresses, or one whose address

@@ -3,6 +3,7 @@ package grpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -68,6 +69,9 @@ type grpcConnKey struct {
 	// connection goes through a proxy, whose address is not the server's.
 	policy  *fetch.TargetPolicy
 	proxied bool
+	// pinned says the proxy is asked for each address of the server that
+	// the connection checked rather than the name (grpcProxyDialer).
+	pinned bool
 }
 
 type grpcConnEntry struct {
@@ -225,6 +229,10 @@ func (c *grpcConnCache) get(key grpcConnKey, now time.Time) (*grpcConnEntry, err
 	// the server's addresses instead.
 	refusal := &atomic.Pointer[fetch.TargetRefusedError]{}
 	switch {
+	case key.policy != nil && key.pinned:
+		// grpc-go then looks the name up itself, and the dialer checks
+		// each address and asks the proxy for it.
+		options = append(options, grpc.WithContextDialer(timedDialer(grpcProxyDialer(key.policy, key.dial, http.ProxyFromEnvironment, refusal), phases)))
 	case key.policy != nil && !key.proxied:
 		options = append(options, grpc.WithContextDialer(timedDialer(grpcPolicyDialer(key.policy, key.dial, refusal), phases)))
 	case key.policy == nil && !fetch.ViaProxy(http.ProxyFromEnvironment, &url.URL{Scheme: "https", Host: key.dial}):
@@ -404,6 +412,60 @@ func grpcPolicyDialer(policy *fetch.TargetPolicy, hostPort string, refused *atom
 		refused.Store(nil)
 		return conn, nil
 	}
+}
+
+// grpcProxyDialer is the dialer of a connection to hostPort through the
+// environment's proxy, as proxy names it, which is asked for the address grpc-go looked the
+// name up at once the policy has checked it, rather than for the name
+// (fetch/proxypin.go). A refusal is stored in refused, as grpcPolicyDialer
+// stores one.
+func grpcProxyDialer(policy *fetch.TargetPolicy, hostPort string, proxy func(*http.Request) (*url.URL, error), refused *atomic.Pointer[fetch.TargetRefusedError]) func(context.Context, string) (net.Conn, error) {
+	host, _, _ := net.SplitHostPort(hostPort)
+	host, hostErr := fetch.CanonicalHost(host)
+	return func(ctx context.Context, address string) (net.Conn, error) {
+		err := hostErr
+		if err == nil {
+			err = checkGRPCAddress(policy, host, address)
+		}
+		if err != nil {
+			var refusal *fetch.TargetRefusedError
+			if errors.As(err, &refusal) {
+				refused.Store(refusal)
+			}
+			return nil, err
+		}
+		through, err := proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: hostPort}})
+		if err == nil && through == nil {
+			err = fmt.Errorf("the environment no longer names a proxy for %s", hostPort)
+		}
+		if err != nil {
+			return nil, err
+		}
+		conn, err := fetch.DialThroughProxy(ctx, through, address, host)
+		if err != nil {
+			return nil, err
+		}
+		refused.Store(nil)
+		return conn, nil
+	}
+}
+
+// checkGRPCAddress holds address, an address and port grpc-go looked host
+// up at, to the policy.
+func checkGRPCAddress(policy *fetch.TargetPolicy, host, address string) error {
+	ip, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return fmt.Errorf("the connection to %s is to %s, which is not an address the policy can hold it to", host, address)
+	}
+	nameAllowed, err := policy.CheckName(host)
+	if err != nil {
+		return err
+	}
+	return policy.CheckAddr(host, addr, nameAllowed)
 }
 
 // grpcBackoff keeps the wait between attempts to reconnect short. grpc-go's

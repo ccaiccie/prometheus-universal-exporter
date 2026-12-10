@@ -61,6 +61,7 @@ The probe's `target` is the server, `host:port`:
 | `forward_authorization`, `forward_headers` | off | The probe's `Authorization` and listed headers, forwarded as metadata. |
 | `retry` | none | `attempts`, `backoff`, and `codes`, the status codes retried: `[UNAVAILABLE]` when left out. See [Errors and retries](#errors-and-retries). |
 | `allowed_targets`, `denied_targets` | none | Hosts, globs, addresses and networks the calls may and may not reach, checked for the server and each connection; see [Restricting targets](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `proxy_resolve` | `exporter` | Behind the environment's proxy, whether the proxy is asked to connect to the addresses the exporter checked, `exporter`, or to the name, `proxy`; see [Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up). |
 | `max_response_bytes` | the collector's limit | The largest answer accepted: the message as it arrives, and the JSON it becomes, which writing every zero value can make many times larger (see [The answer](#the-answer)). With `reflection`, also the most bytes of files a reflection question takes, never less than 10 MiB. |
 
 `path`, `query`, `headers`, `body`, `method`, `follow_redirects`,
@@ -150,7 +151,11 @@ a client that pings more often than every five minutes.
 
 The connection is made through the proxy
 the environment names, `HTTPS_PROXY` and `NO_PROXY`, as the other types'
-requests are. A name that resolves to several addresses is called on the
+requests are. The proxy is asked to tunnel to each address of the server's
+name once it is checked against the target lists, never to the name; with
+`request.proxy_resolve: proxy` it is asked for the name, which it looks up
+itself ([Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up)).
+A name that resolves to several addresses is called on the
 first that answers; a probe asks one target, and balancing across the
 addresses is Prometheus's service discovery's to do.
 
@@ -788,8 +793,8 @@ keys:
 - A target's host MUST be handed to grpc-go as a DNS name or address
   (`dns:///host:port`) in every form of target, so that a host named like one
   of grpc-go's resolvers, such as `unix-abstract` or `passthrough`, is that
-  name looked up over DNS, and behind a proxy the name of the proxy's
-  `CONNECT`, and never selects a resolver or a unix socket. The host `unix`,
+  name looked up over DNS, and behind a proxy, with `request.proxy_resolve:
+  proxy`, the name of the proxy's `CONNECT`, and never selects a resolver or a unix socket. The host `unix`,
   in any case, MUST be refused as a malformed target is, with a message that
   says grpc-go would dial it as a unix socket: grpc-go dials the address
   `unix:<port>`, which is what a proxied target stays, as a unix socket

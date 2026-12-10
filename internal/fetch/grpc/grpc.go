@@ -115,7 +115,7 @@ func init() {
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
 			"forward_authorization", "forward_headers",
 			"tls", "retry", "max_response_bytes",
-			"allowed_targets", "denied_targets",
+			"allowed_targets", "denied_targets", "proxy_resolve",
 		},
 		Config:   GRPCConfig{},
 		KeyRules: grpcKeyRules,

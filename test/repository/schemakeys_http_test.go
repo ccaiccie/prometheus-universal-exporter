@@ -253,6 +253,10 @@ func httpSchemaKeys() []schemaKey {
 		// by, and take "", the environment's proxy, as the key left out.
 		{key: "collectors[].request.proxy_url", document: jqCollector, at: request, setting: "      proxy_url: %s\n", valid: "http://proxy.example:3128", invalid: "ftp://proxy.example", absent: true, empty: true},
 		{key: "collectors[].request.proxy_url", of: "with its scheme in capitals", document: jqCollector, at: request, setting: "      proxy_url: %s\n", valid: "HTTP://proxy.example:3128", invalid: "FTP://proxy.example", absent: true, empty: true},
+		// Who looks a proxied name up: both refuse a value other than
+		// exporter and proxy, and take "", the default, as the key left
+		// out.
+		{key: "collectors[].request.proxy_resolve", document: jqCollector, at: request, setting: "      proxy_resolve: %s\n", valid: "proxy", invalid: "both", absent: true, empty: true},
 		// A collector's Unix socket: both refuse a relative path, and take
 		// "" as the key left out.
 		{key: "collectors[].request.ip_family", document: jqCollector, at: request, setting: "      ip_family: %s\n", valid: "prefer_ip6", invalid: "ipv6", absent: true, empty: true},

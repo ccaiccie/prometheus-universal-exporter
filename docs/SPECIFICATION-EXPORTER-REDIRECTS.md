@@ -141,7 +141,9 @@ MUST fail the request at once, without its retries, as an unreadable
 (`HTTP://proxy:3128`), by the exporter and the schemas' pattern alike. The TLS connection to an `https://` proxy MUST be
 verified against the system's roots, with the proxy's host as the server
 name and no client certificate: the collector's `tls` block MUST apply to
-the target alone, through the tunnel. The proxy and its credentials' files
+the target alone, through the tunnel. So MUST an `https://` proxy the
+environment names. What the proxy is asked to connect to, the address the
+exporter checked or the name, is `request.proxy_resolve` (§ 26.1). The proxy and its credentials' files
 MUST be part of the pool's settings, so collectors with different proxies or
 credentials never share a connection. The proxy is configuration: no probe
 parameter and no static target MAY set it. A `CONNECT` the proxy answers
