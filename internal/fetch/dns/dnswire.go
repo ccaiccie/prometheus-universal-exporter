@@ -106,12 +106,57 @@ func lookupDNS(ctx context.Context, c *model.Collector, recordType, name string)
 	if err != nil {
 		return dnsReply{}, "", err
 	}
-	return askDNSServers(ctx, servers, via, asked, dnsTypeNumbers[recordType])
+	// Under request.retry a question no server answered, or one answered
+	// SERVFAIL, is asked of the servers again, each server within
+	// retry.attempt_timeout: a round within it would leave the servers after
+	// a silent one unasked.
+	retry := fetch.TripRetry(ctx)
+	fetch.CountRequest(ctx)
+	for n := 0; ; n++ {
+		began := time.Now()
+		reply, server, err := askDNSServers(ctx, servers, via, asked, dnsTypeNumbers[recordType], time.Duration(retry.AttemptTimeout))
+		reason, again := fetch.RetryStatus, err == nil && reply.rcode == "SERVFAIL"
+		if err != nil {
+			reason, again = dnsRetry(err)
+		}
+		if !again || n >= retry.Attempts || ctx.Err() != nil {
+			return reply, server, err
+		}
+		if waitErr := fetch.RetryingWait(ctx, fetch.RetryWait(retry, n), "retry.backoff", time.Since(began), reason); waitErr != nil {
+			if err != nil {
+				err = fmt.Errorf("%w (%w)", err, waitErr)
+			}
+			return reply, server, err
+		}
+	}
+}
+
+// dnsExpired says ctx has ended, or its deadline has passed, which a read
+// held to it can find before ctx's timer has fired.
+func dnsExpired(ctx context.Context) bool {
+	deadline, ok := ctx.Deadline()
+	return ctx.Err() != nil || ok && !time.Now().Before(deadline)
+}
+
+// dnsRetry says whether a question that failed with err is asked again,
+// and why: one no server answered in time, or one that could not reach the
+// server or broke off, but not one whose answer does not parse, which would
+// be the same again.
+func dnsRetry(err error) (fetch.RetryReason, bool) {
+	var dnsErr *net.DNSError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &dnsErr) && dnsErr.IsTimeout:
+		return fetch.RetryTimeout, true
+	case errors.As(err, &dnsErr) && dnsErr.IsTemporary:
+		return fetch.RetryConnection, true
+	}
+	return fetch.RetryStatus, false
 }
 
 // askDNSServers asks servers in order, each but the last for at most
-// dnsServerTimeout, as lookupDNS says.
-func askDNSServers(ctx context.Context, servers []string, via dnsVia, asked string, qtype uint16) (dnsReply, string, error) {
+// dnsServerTimeout, as lookupDNS says, or each for at most each when it is
+// set, retry.attempt_timeout.
+func askDNSServers(ctx context.Context, servers []string, via dnsVia, asked string, qtype uint16, each time.Duration) (dnsReply, string, error) {
 	var last dnsReply
 	var lastServer, failedServer string
 	var answered bool
@@ -119,10 +164,16 @@ func askDNSServers(ctx context.Context, servers []string, via dnsVia, asked stri
 	for i, server := range servers {
 		askCtx := ctx
 		cancel := context.CancelFunc(func() {})
-		if i < len(servers)-1 {
+		switch {
+		case each > 0:
+			askCtx, cancel = context.WithTimeout(ctx, each)
+		case i < len(servers)-1:
 			askCtx, cancel = context.WithTimeout(ctx, dnsServerTimeout)
 		}
 		reply, err := askDNS(askCtx, server, via, asked, qtype)
+		if err != nil && each > 0 && dnsExpired(askCtx) && !dnsExpired(ctx) {
+			err = &net.DNSError{Err: fmt.Sprintf("the attempt ran out of its retry.attempt_timeout of %s", each), Name: asked, Server: server, IsTimeout: true}
+		}
 		cancel()
 		if ctx.Err() != nil {
 			return dnsReply{}, server, ctx.Err()
@@ -253,14 +304,17 @@ func exchangeDNS(ctx context.Context, server string, via dnsVia, name string, qt
 		answer, err = exchangeDNSTCP(ctx, server, query)
 	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return dnsReply{}, ctx.Err()
+		if dnsExpired(ctx) {
+			return dnsReply{}, cmp.Or(ctx.Err(), context.DeadlineExceeded)
 		}
 		var netErr net.Error
 		if errors.As(err, &netErr) && netErr.Timeout() {
 			return dnsReply{}, &net.DNSError{Err: "i/o timeout", Name: name, Server: server, IsTimeout: true}
 		}
-		return dnsReply{}, &net.DNSError{Err: fetch.RedactURLErrors(err).Error(), Name: name, Server: server}
+		// The server could not be reached, or broke off: temporary, and
+		// asked again under request.retry, unlike an answer that does not
+		// parse (dnsRetry).
+		return dnsReply{}, &net.DNSError{Err: fetch.RedactURLErrors(err).Error(), Name: name, Server: server, IsTemporary: true}
 	}
 	return readDNSAnswer(answer, id, name, qtype, server)
 }
@@ -293,8 +347,13 @@ func exchangeDNSUDP(ctx context.Context, server string, query []byte) ([]byte, e
 			return nil, err
 		}
 		resend := time.Now().Add(dnsUDPResend)
-		if deadline, ok := ctx.Deadline(); ok && deadline.Before(resend) {
-			resend = deadline
+		last := false
+		if deadline, ok := ctx.Deadline(); ok && !deadline.After(resend) {
+			// The read ends at the deadline itself: a read that times out
+			// then is the deadline's, whether or not ctx's timer has fired
+			// yet, and is not sent again, which would only repeat it at
+			// once until the timer fired.
+			resend, last = deadline, true
 		}
 		if err := fetch.ReadDeadline(ctx, conn, resend); err != nil {
 			return nil, err
@@ -303,10 +362,10 @@ func exchangeDNSUDP(ctx context.Context, server string, query []byte) ([]byte, e
 			n, err := conn.Read(buf)
 			if err != nil {
 				var netErr net.Error
-				if errors.As(err, &netErr) && netErr.Timeout() && ctx.Err() == nil {
+				if errors.As(err, &netErr) && netErr.Timeout() && ctx.Err() == nil && !last {
 					break
 				}
-				return nil, err
+				return nil, fetch.NetFailure(ctx, err)
 			}
 			if n >= 12 && buf[0] == query[0] && buf[1] == query[1] && buf[2]&0x80 != 0 {
 				return append([]byte(nil), buf[:n]...), nil

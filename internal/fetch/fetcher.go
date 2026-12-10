@@ -245,39 +245,6 @@ func tripTransport(c *model.Collector, overrides RequestOverrides) (TransportSet
 	return settings, followRedirects
 }
 
-// tripRetry is how a request retries: its collector's request.retry, with
-// a static target's or a probe's overrides of it.
-type tripRetry struct {
-	attempts  int
-	backoff   time.Duration
-	anyMethod bool
-	after     bool
-}
-
-// tripRetryOf is the retry of a request of c.
-func tripRetryOf(c *model.Collector, overrides RequestOverrides) tripRetry {
-	r := tripRetry{
-		attempts:  c.Request.Retry.Attempts,
-		backoff:   time.Duration(c.Request.Retry.Backoff),
-		anyMethod: c.Request.Retry.NonIdempotent,
-		after:     c.Request.Retry.RetryAfter,
-	}
-	if overrides.RetryAttempts != nil {
-		r.attempts = *overrides.RetryAttempts
-	}
-	if overrides.RetryBackoff != nil {
-		r.backoff = *overrides.RetryBackoff
-	}
-	if overrides.RetryNonIdempotent != nil {
-		r.anyMethod = *overrides.RetryNonIdempotent
-	}
-	if overrides.RetryAfter != nil {
-		r.after = *overrides.RetryAfter
-	}
-	r.attempts, r.backoff = max(r.attempts, 0), max(r.backoff, 0)
-	return r
-}
-
 // httpTrip is one request of an http or graphite collector, with its
 // retries: what fetch has settled before the first attempt is sent.
 type httpTrip struct {
@@ -294,7 +261,7 @@ type httpTrip struct {
 
 	method, body, contentType string
 	headers                   map[string]string
-	retry                     tripRetry
+	retry                     model.RetryConfig
 	login                     *requestLogin
 	authorization             string
 	cached                    *CachedResponse
@@ -323,39 +290,25 @@ func (t *httpTrip) prepare() error {
 	if t.headers, err = RenderedValues(t.c.Request.Headers, "header", "request.headers.", t.overrides.Params); err != nil {
 		return err
 	}
-	t.retry = tripRetryOf(t.c, t.overrides)
+	t.retry = RetryOf(t.c, t.overrides)
 	if t.overrides.FormPost {
 		// The query, the type's own parameters and request.query alike,
 		// goes in the body. The request only reads, so it is retried as a
 		// GET would be.
 		t.method, t.body, t.contentType = http.MethodPost, t.u.RawQuery, "application/x-www-form-urlencoded"
 		t.u.RawQuery = ""
-		t.retry.anyMethod = true
+		t.retry.NonIdempotent = true
 	}
-	if !t.retry.anyMethod && !IdempotentMethod(t.method) {
-		t.retry.attempts = 0
+	if !t.retry.NonIdempotent && !IdempotentMethod(t.method) {
+		t.retry.Attempts = 0
 	}
 	return nil
-}
-
-// wait waits backoff before a retry, after a failure no Retry-After came
-// with. Under retry.retry_after the debug report shows each wait, so one
-// Retry-After set can be told from the backoff.
-func (t *httpTrip) wait(backoff time.Duration, why string) error {
-	err := WaitRetry(t.ctx, backoff)
-	if t.retry.after {
-		if err != nil {
-			traceWait(t.ctx, fmt.Sprintf("then the wait of %s, %s, was cut short: %v", backoff, why, err))
-		} else {
-			traceWait(t.ctx, fmt.Sprintf("then waited %s, %s", backoff, why))
-		}
-	}
-	return err
 }
 
 // send sends the request, and again for each retry, and returns its answer.
 func (t *httpTrip) send() (*HTTPResponse, error) {
 	t.start = time.Now()
+	CountRequest(t.ctx)
 	t.limit = ResponseLimit(t.c)
 	// Timing a request's phases costs a trace of nine hooks per attempt. That
 	// cost is skipped for a collector whose rules read neither $timings nor
@@ -364,84 +317,112 @@ func (t *httpTrip) send() (*HTTPResponse, error) {
 	// rules, since its report shows them. So does a trip exported as a trace,
 	// whose requests' spans show them (TracedRequest.Phases).
 	timed := !t.c.TimingsUnread || debugRun(t.ctx) || SpanTraced(t.ctx)
-	for attempt := 0; attempt <= t.retry.attempts; attempt++ {
-		// Each attempt times its own requests: what the answer carries is
-		// of the attempt that brought it (HTTPTrip).
-		attemptStart := time.Now()
-		attemptContext := t.ctx
-		var timing *TripTrace
-		if timed {
-			timing = NewTripTrace(t.ctx, attemptStart)
-			attemptContext = httptrace.WithClientTrace(t.ctx, timing.Hooks())
-		}
-		req, err := t.request(attemptContext, attempt)
-		if err != nil {
+	for attempt := 0; attempt <= t.retry.Attempts; attempt++ {
+		response, next, err := t.try(attempt, timed)
+		switch {
+		case err != nil:
 			return nil, err
-		}
-		resp, err := t.client.Do(req)
-		if err != nil {
-			timing.RecordPhases()
-			if err := t.failed(err, attempt); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		traceHTTPOutcome(t.ctx, resp)
-		body, readErr, closeErr, err := t.read(resp)
-		if err != nil {
-			return nil, err
-		}
-		trip := timing.trip(resp, attemptStart, time.Now())
-		// A connection through a proxy is to the proxy, whose address is
-		// not the target's: $remote_ip is null then.
-		if trip.RemoteIP.IsValid() && resp.Request != nil && ViaProxy(t.proxy, resp.Request.URL) {
-			trip.RemoteIP = netip.Addr{}
-		}
-		if readErr != nil {
-			readErr = RedactURLErrors(readErr)
-			traceBodyError(t.ctx, readErr)
-			// A connection that broke while the body was being read is
-			// retried as one that broke before the answer began, unless the
-			// probe's own time is what ran out.
-			if attempt < t.retry.attempts && t.ctx.Err() == nil {
-				if waitErr := t.wait(t.retry.backoff, "retry.backoff"); waitErr != nil {
-					return nil, fmt.Errorf("reading response: %w (the wait before retrying was cut short: %w)", readErr, waitErr)
-				}
-				continue
-			}
-			return nil, fmt.Errorf("reading response: %w", readErr)
-		}
-		if closeErr != nil {
-			return nil, fmt.Errorf("closing response: %w", closeErr)
-		}
-		if int64(len(body)) > t.limit {
-			// Reading stopped one byte past the limit, so the size is not
-			// known and is not made up.
-			return nil, model.MarkError(fmt.Errorf("response size exceeds limit %d", t.limit), model.ErrLimitExceeded)
-		}
-		// A 401 to a request that logged in, or a status in login.relogin_on, means
-		// the target refuses the token, which may have been revoked or expired
-		// early. The token is dropped and the request is sent once more with a
-		// token from a new login. This is not an attempt of request.retry, and it is
-		// made within the request's deadline. A 401 from where a redirect led
-		// without the token, to another origin, refused no token, and is handled
-		// like any other answer.
-		if t.login.refuses(resp.StatusCode) && t.login.carried(resp.Request) && mayRelogin(t.ctx) {
-			again, err := t.login.again(t.ctx)
-			if err != nil {
-				return nil, err
-			}
-			if again {
-				attempt--
-				continue
-			}
-		}
-		if response, retry := t.answer(resp, body, trip, attempt); !retry {
+		case next == tryRelogin:
+			// Sent again after a new login, which is no attempt of
+			// request.retry.
+			attempt--
+		case next == tryDone:
 			return response, nil
 		}
 	}
 	// Every attempt returns or continues, and the last cannot continue.
 	panic("unreachable")
+}
+
+// tryNext is what follows an attempt that returned no error.
+type tryNext int
+
+const (
+	// tryDone: the attempt's answer, or error, is the request's.
+	tryDone tryNext = iota
+	// tryRetry: the attempt failed and is retried, after the wait.
+	tryRetry
+	// tryRelogin: the request is sent again with the token of a new login.
+	tryRelogin
+)
+
+// try makes attempt, within its retry.attempt_timeout.
+func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) {
+	// Each attempt times its own requests: what the answer carries is
+	// of the attempt that brought it (HTTPTrip).
+	attemptStart := time.Now()
+	attemptContext, cancel := AttemptContext(t.ctx, t.retry)
+	defer cancel()
+	var timing *TripTrace
+	if timed {
+		timing = NewTripTrace(t.ctx, attemptStart)
+		attemptContext = httptrace.WithClientTrace(attemptContext, timing.Hooks())
+	}
+	req, err := t.request(attemptContext, attempt)
+	if err != nil {
+		return nil, tryDone, err
+	}
+	resp, err := t.client.Do(req)
+	if err != nil {
+		timing.RecordPhases()
+		if err := t.failed(attemptContext, err, attempt, time.Since(attemptStart)); err != nil {
+			return nil, tryDone, err
+		}
+		return nil, tryRetry, nil
+	}
+	traceHTTPOutcome(t.ctx, resp)
+	body, readErr, closeErr, err := t.read(resp)
+	if err != nil {
+		return nil, tryDone, err
+	}
+	trip := timing.trip(resp, attemptStart, time.Now())
+	// A connection through a proxy is to the proxy, whose address is
+	// not the target's: $remote_ip is null then.
+	if trip.RemoteIP.IsValid() && resp.Request != nil && ViaProxy(t.proxy, resp.Request.URL) {
+		trip.RemoteIP = netip.Addr{}
+	}
+	if readErr != nil {
+		readErr = attemptTimedOut(attemptContext, t.ctx, t.retry, RedactURLErrors(readErr))
+		traceBodyError(t.ctx, readErr)
+		// A connection that broke while the body was being read is
+		// retried as one that broke before the answer began, unless the
+		// probe's own time is what ran out.
+		if attempt < t.retry.Attempts && t.ctx.Err() == nil {
+			if waitErr := RetryingWait(t.ctx, RetryWait(t.retry, attempt), "retry.backoff", time.Since(attemptStart), FailureReason(readErr)); waitErr != nil {
+				return nil, tryDone, fmt.Errorf("reading response: %w (%w)", readErr, waitErr)
+			}
+			return nil, tryRetry, nil
+		}
+		return nil, tryDone, fmt.Errorf("reading response: %w", readErr)
+	}
+	if closeErr != nil {
+		return nil, tryDone, fmt.Errorf("closing response: %w", closeErr)
+	}
+	if int64(len(body)) > t.limit {
+		// Reading stopped one byte past the limit, so the size is not
+		// known and is not made up.
+		return nil, tryDone, model.MarkError(fmt.Errorf("response size exceeds limit %d", t.limit), model.ErrLimitExceeded)
+	}
+	// A 401 to a request that logged in, or a status in login.relogin_on, means
+	// the target refuses the token, which may have been revoked or expired
+	// early. The token is dropped and the request is sent once more with a
+	// token from a new login. This is not an attempt of request.retry, and it is
+	// made within the request's deadline. A 401 from where a redirect led
+	// without the token, to another origin, refused no token, and is handled
+	// like any other answer.
+	if t.login.refuses(resp.StatusCode) && t.login.carried(resp.Request) && mayRelogin(t.ctx) {
+		again, err := t.login.again(t.ctx)
+		if err != nil {
+			return nil, tryDone, err
+		}
+		if again {
+			return nil, tryRelogin, nil
+		}
+	}
+	if response, retried := t.answer(resp, body, trip, attempt, time.Since(attemptStart)); !retried {
+		return response, tryDone, nil
+	}
+	return nil, tryRetry, nil
 }
 
 // request is the request of an attempt, to be sent with ctx.
@@ -511,13 +492,14 @@ func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, err
 	return req, nil
 }
 
-// failed handles an attempt that got no answer, err: it returns nil when the
-// attempt is to be made again, or the error the request fails with.
-func (t *httpTrip) failed(err error, attempt int) error {
+// failed handles an attempt that got no answer, err, after took: it returns
+// nil when the attempt is to be made again, or the error the request fails
+// with. attemptContext is the attempt's context.
+func (t *httpTrip) failed(attemptContext context.Context, err error, attempt int, took time.Duration) error {
 	// Go's error quotes the whole URL, request.query included, and of an
 	// answer that is no HTTP, its first line, which a probe's caller is not
 	// told (answerquoted.go).
-	err = WithAnswerWithheld(RedactURLErrors(err))
+	err = attemptTimedOut(attemptContext, t.ctx, t.retry, WithAnswerWithheld(RedactURLErrors(err)))
 	TraceFailedOutcome(t.ctx, "error: "+err.Error())
 	// Headers over the bound are over it on every attempt, and Go's own
 	// words for it name neither the limit's reason nor what to do about it.
@@ -537,9 +519,9 @@ func (t *httpTrip) failed(err error, attempt int) error {
 	// so the request ends there, and the error says where to look.
 	if http2ProtocolError(err) {
 		t.protocolErrors++
-		if t.protocolErrors == 1 && attempt < t.retry.attempts && t.ctx.Err() == nil {
-			if waitErr := t.wait(t.retry.backoff, "retry.backoff"); waitErr != nil {
-				return fmt.Errorf("HTTP request failed: %w (the wait before retrying was cut short: %w)", err, waitErr)
+		if t.protocolErrors == 1 && attempt < t.retry.Attempts && t.ctx.Err() == nil {
+			if waitErr := RetryingWait(t.ctx, RetryWait(t.retry, attempt), "retry.backoff", took, RetryProtocol); waitErr != nil {
+				return fmt.Errorf("HTTP request failed: %w (%w)", err, waitErr)
 			}
 			t.client = onOwnConnection(t.client)
 			return nil
@@ -553,12 +535,16 @@ func (t *httpTrip) failed(err error, attempt int) error {
 	// Each of these is refused again on every attempt: a refused target, a
 	// redirect that would send the body or show the client certificate to a
 	// host that is not trusted, a request the rate limit would delay past the
-	// deadline, and proxy credentials that could not be read.
+	// deadline, and proxy credentials that could not be read. So is a name
+	// that does not exist, which the error says.
 	var redirectRefused *redirectRefusedError
 	var proxyCredentials *proxyCredentialsError
-	if attempt < t.retry.attempts && t.ctx.Err() == nil && !errors.Is(err, ErrTargetRefused) && !errors.As(err, &redirectRefused) && !errors.Is(err, errRateLimitRefused) && !errors.As(err, &proxyCredentials) {
-		if waitErr := t.wait(t.retry.backoff, "retry.backoff"); waitErr != nil {
-			return fmt.Errorf("HTTP request failed: %w (the wait before retrying was cut short: %w)", err, waitErr)
+	if attempt < t.retry.Attempts && t.ctx.Err() == nil && unresolvedName(err) {
+		return fmt.Errorf("HTTP request failed: %w (%s)", err, unresolvedNote)
+	}
+	if attempt < t.retry.Attempts && t.ctx.Err() == nil && !errors.Is(err, ErrTargetRefused) && !errors.As(err, &redirectRefused) && !errors.Is(err, errRateLimitRefused) && !errors.As(err, &proxyCredentials) {
+		if waitErr := RetryingWait(t.ctx, RetryWait(t.retry, attempt), "retry.backoff", took, FailureReason(err)); waitErr != nil {
+			return fmt.Errorf("HTTP request failed: %w (%w)", err, waitErr)
 		}
 		return nil
 	}
@@ -608,8 +594,9 @@ func (t *httpTrip) read(resp *http.Response) (body []byte, readErr, closeErr, er
 }
 
 // answer is the request's answer from resp, whose body is body, unless
-// retry says that the attempt is to be made again for its status.
-func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, attempt int) (response *HTTPResponse, retry bool) {
+// retry says that the attempt, which took took, is to be made again for its
+// status.
+func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, attempt int, took time.Duration) (response *HTTPResponse, retry bool) {
 	if t.cached != nil && resp.StatusCode == http.StatusNotModified {
 		// The cached response is current: it is the answer, as if it had
 		// been downloaded again.
@@ -628,15 +615,15 @@ func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, atte
 	// that is fully accepted (checkRetryStatuses). So this matters only when a
 	// class is retried and some of its statuses are accepted, or for the
 	// default set.
-	if !retriedStatus(t.c, t.overrides, resp.StatusCode) || AcceptedStatus(t.c, t.overrides, resp.StatusCode) || attempt >= t.retry.attempts {
+	if !retriedStatus(t.c, t.overrides, resp.StatusCode) || AcceptedStatus(t.c, t.overrides, resp.StatusCode) || attempt >= t.retry.Attempts {
 		return response, false
 	}
 	// If the deadline, a shutdown or the caller cuts a wait short, what the
 	// target answered is kept. The status and body say why the scrape failed,
 	// while the bare context error would only say that time ran out.
-	next := retryWait{wait: t.retry.backoff, why: "retry.backoff"}
-	if t.retry.after {
-		next = retryAfterWait(t.ctx, resp.Header.Get("Retry-After"), t.retry.backoff, time.Now())
+	next := retryWait{wait: RetryWait(t.retry, attempt), why: "retry.backoff"}
+	if t.retry.RetryAfter {
+		next = retryAfterWait(t.ctx, resp.Header.Get("Retry-After"), next.wait, time.Now())
 	}
 	if next.giveUp != "" {
 		// Waiting until the deadline would only fail the same way later,
@@ -645,7 +632,11 @@ func (t *httpTrip) answer(resp *http.Response, body []byte, trip *HTTPTrip, atte
 		traceWait(t.ctx, "not retried: "+next.giveUp)
 		return response, false
 	}
-	if t.wait(next.wait, next.why) != nil {
+	var notRetried NotRetriedError
+	if err := RetryingWait(t.ctx, next.wait, next.why, took, RetryStatus); err != nil {
+		if errors.As(err, &notRetried) {
+			response.NotRetried = notRetried.Reason
+		}
 		return response, false
 	}
 	return nil, true

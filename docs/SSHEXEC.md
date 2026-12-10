@@ -388,7 +388,7 @@ scraped (see [Host keys](SSHFILE.md#host-keys)).
 
 A [static target](STATIC-TARGETS.md) of an `sshexec` collector names the
 host as its `target`, which is required. Under its `request` it may set
-`timeout`, and its own account and credentials: `username`,
+`timeout` and `retry`, and its own account and credentials: `username`,
 `private_key_file`, `passphrase_file` and `password_file`, as an `sshfile`
 target does (see [Static targets](SSHFILE.md#static-targets)). A target that
 sets any of the three credential files replaces all three of the
@@ -627,7 +627,7 @@ Its keys:
   `url` label MUST be `ssh://host:port`, and `http_method` MUST be `EXEC`.
 - `--dry-run` MUST read the collector's files, and a static target's own
   credential files, as `sshfile`'s.
-- A static target MAY set `timeout`, `username`, `private_key_file`,
+- A static target MAY set `timeout`, `retry`, `username`, `private_key_file`,
   `passphrase_file` and `password_file`, with `sshfile`'s rules, and nothing
   of the command; a probe MAY set `timeout` and `param_<name>`.
 - The documentation MUST have a security section: a dedicated account, a

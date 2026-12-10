@@ -113,12 +113,6 @@ func validateHTTPRequest(x *model.Collector) error {
 	if err := checkQueryNames(x.Request.Query); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}
-	if x.Request.Retry.Attempts < 0 || x.Request.Retry.Attempts > MaxRetryAttempts {
-		return fmt.Errorf("collector %q request.retry.attempts must be from 0 to %d", x.Name, MaxRetryAttempts)
-	}
-	if x.Request.Retry.Backoff < 0 {
-		return fmt.Errorf("collector %q request.retry.backoff must not be negative", x.Name)
-	}
 	if err := checkAllowedSchemes(x.Request.AllowedSchemes); err != nil {
 		return fmt.Errorf("collector %q %w", x.Name, err)
 	}

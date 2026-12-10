@@ -877,6 +877,8 @@ http_exporter_expression_memory_exceeded_total
 
 http_exporter_logins_total
 http_exporter_login_failures_total
+http_exporter_retries_total
+http_exporter_retries_refused_total
 
 http_exporter_rate_limit_waits_total
 http_exporter_rate_limit_refused_total
@@ -1017,6 +1019,21 @@ origin: the requests the collector's rate limit, or a static target's own,
 made wait for their turn, and those it refused for a turn past their
 deadline (§ 5.1, `http`). The counts MUST start at 0 at the exporter's
 shutdown and be forgotten with a collector a reload removes.
+`http_exporter_retries_total`, a counter, MUST exist only for the collectors
+of the types that take `request.retry`, per collector and with no
+per-request series, labelled `reason`, a series of each reason from 0: the
+retries sent, those that waited out their wait, by why: `status` (an answer,
+or a gRPC status code, the collector retries), `timeout` (an attempt that
+ran out of its `retry.attempt_timeout` or the connection's time), `connection`
+(a connection that could not be made or broke), `protocol` (an HTTP/2
+connection closed for a protocol error) or `dns` (a host name the resolver
+could not look up for now). A retry not made, for the deadline, the retry
+budget or a wait cut short, MUST NOT be counted.
+`http_exporter_retries_refused_total`, a counter, MUST exist for the same
+collectors, per collector and with no per-request series, from 0: the
+retries the collector's retry budget refused. The counts MUST start at
+0 at the exporter's start and be forgotten with a collector a reload
+removes.
 `http_exporter_host_rate_limit_waits_total` and
 `http_exporter_host_rate_limit_refused_total`, counters, MUST be
 exporter-wide, labelled `rule` with the name of an entry of `rate_limits`

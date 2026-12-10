@@ -456,7 +456,7 @@ and `method` defaults to `GET`:
 | `aws_sigv4` | — | `http` alone: sign each request with AWS Signature Version 4, to read an AWS API; see [Signing requests for AWS](AUTHENTICATION.md#signing-requests-for-aws). |
 | `forward_authorization`, `forward_headers` | off | See [Authentication](AUTHENTICATION.md). |
 | `tls` | verify | See [Target requests](REQUESTS-PAGINATION.md#tls). |
-| `retry` | none | `attempts`, `backoff`, `non_idempotent`, `statuses`, the statuses retried: `[408, 425, 429, "5xx"]` when left out, and a list replaces that set, and `retry_after`, off by default: a retried answer's `Retry-After` is waited in place of `backoff`. See [Target requests](REQUESTS-RETRIES.md#retries) and [Waiting as Retry-After asks](REQUESTS-RETRIES.md#waiting-as-retry-after-asks). |
+| `retry` | none | `attempts`, at most 10; `backoff`, the most the first wait may be, each wait a random time from half to all of it, doubled at each retry; `max_backoff`, a bound on every wait; `attempt_timeout`, the most time one attempt may take; `budget`, the collector's retries over 10 seconds at most `ratio` (0.2) of its requests plus `min_per_second` (1) a second; `non_idempotent`, `statuses`, the statuses retried: `[408, 425, 429, "5xx"]` when left out, and a list replaces that set, and `retry_after`, off by default: a retried answer's `Retry-After` is waited in place of `backoff`. See [Target requests](REQUESTS-RETRIES.md#retries) and [Waiting as Retry-After asks](REQUESTS-RETRIES.md#waiting-as-retry-after-asks). |
 | `max_response_bytes` | 10 MiB | Response size cap, on the decompressed answer; one whose `Content-Length` is over it is refused before it is read ([Target requests](REQUESTS.md#compression-and-the-response-size)). With `limits.max_response_bytes` set too, the smaller wins; either alone may be above 10 MiB. It bounds the body; the response's headers are bounded apart, at 1 MiB, and a `grpc` answer's headers, and its trailers, each at the same ([gRPC](GRPC.md#errors-and-retries)). At least 1 KiB when set ([Target requests](REQUESTS.md#compression-and-the-response-size)). |
 | `follow_redirects`, `enable_http2` | off | See [Target requests](REQUESTS-CONNECTIONS.md#redirects-and-http2). |
 | `new_connection` | off | Send every request, each retry and redirect too, on a new connection closed after its answer, rather than on one kept from an earlier request, so every probe looks the name up, connects and verifies the certificate the target serves now; for uptime checks. See [Connections](REQUESTS-CONNECTIONS.md#connections). |
@@ -795,9 +795,8 @@ only the `param_<name>` that its
 `graphite` accepts what `http` accepts except `method` and `body`, and also
 `from` and `until`, which no other type accepts.
 
-`grpc` accepts `timeout`, `insecure_skip_verify`, `retry_attempts`,
-`retry_backoff`, `header_<name>`, `param_<name>` and `message`, which no
-other type accepts.
+`grpc` accepts `timeout`, `insecure_skip_verify`, `header_<name>`,
+`param_<name>` and `message`, which no other type accepts.
 
 `sshfile` accepts `path`, `timeout` and `param_<name>`, as `localfile` does,
 and requires a `target`, the host.
@@ -892,11 +891,11 @@ requires a `target`, the MongoDB server, `host`, `host:port` or
 
 `jmx`, an opt-in type, accepts `path`, `timeout`, `insecure_skip_verify`,
 `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
-`retry_attempts`, `retry_backoff`, `header_<name>` and `param_<name>`, and
-requires a `target`, the agent's base URL, such as `http://host:8778`.
+`header_<name>` and `param_<name>`, and requires a `target`, the agent's base
+URL, such as `http://host:8778`.
 
 `gcpmonitoring`, an opt-in type, accepts `timeout`, `insecure_skip_verify`,
-`retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`, and
+`ip_family` and `param_<name>`, and
 requires a `target`, a project, a folder or an organization, such as
 `projects/my-project`.
 <!-- /request-types -->

@@ -41,8 +41,6 @@ monitors:
       path: [/api/status]
       timeout: [5s]
       body: [raw request body]
-      retry_attempts: ["2"]
-      retry_backoff: ["2s"]
       param_tenant: [acme]   # fills {{param_tenant}} in the collector's request.path, or in a label value
 ```
 

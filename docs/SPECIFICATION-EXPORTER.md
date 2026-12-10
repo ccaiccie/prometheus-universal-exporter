@@ -160,12 +160,6 @@ Parameters:
 - `insecure_skip_verify`: optional boolean override for the collector's target
   TLS setting. When `true`, the target request MUST disable server certificate
   verification for this scrape only.
-- `retry_attempts`: optional integer from 0 to 10 overriding the configured
-  number of retries after the initial target request. `retry.attempts` in the
-  configuration and a static target MUST be at most 10 too, so no caller can
-  make one probe send a failing target requests in a tight loop.
-- `retry_backoff`: optional non-negative Go duration overriding the fixed delay
-  between retry attempts.
 - `follow_redirects`: optional boolean overriding whether the target request
   follows HTTP redirect statuses.
 - `enable_http2`: optional boolean overriding whether the target request may
@@ -255,20 +249,62 @@ values MUST return HTTP 400 before the target is contacted. Disabling
 certificate verification is an explicit security trade-off and MUST be
 documented as unsafe for general use.
 
-The collector MAY configure fixed-delay retries as follows:
+The collector MAY configure retries as follows:
 
 ```yaml
 request:
   retry:
     attempts: 2
-    backoff: 2s
+    backoff: 1s
+    max_backoff: 10s
+    attempt_timeout: 3s
 ```
 
-`attempts` counts retries after the initial request and defaults to zero.
-`backoff` defaults to zero and MUST NOT be exponential. The exporter SHOULD
+`attempts` counts retries after the initial request, defaults to zero and
+MUST be at most 10, in a collector and a static target; no probe parameter
+sets a retry. The wait before retry `n`, the first being 0, MUST be a random
+time from half to all of `backoff` doubled `n` times, and at most
+`max_backoff` when that is set; `backoff` defaults to zero, no wait.
+`attempt_timeout`, when set, MUST bound each attempt: one that runs out of
+it, before the answer or while its body is read, MUST be retried as a
+transport failure is, and its error MUST say that its `attempt_timeout`
+ended it. Before each retry the exporter MUST compare the wait and the last
+attempt's duration with the time left: when together they would not end
+before the deadline, the retry MUST NOT be made, the last attempt's answer
+or error MUST be the request's at once, and it MUST say that it was not
+retried, with the wait, the attempt's duration and the time left. The
+exporter SHOULD
 retry transport failures and the HTTP statuses `retry.statuses` lists, which
 are, when it is left out, the transient statuses `408`, `425`, `429`, and
 `500` through `599`. Other HTTP statuses MUST be returned without retrying.
+The types that reach a server over TCP in a protocol of its own (`tcp`,
+`redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`, `mongodb`,
+`kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`,
+`amqp` and `nats`) MUST take `retry` with `attempts`, `backoff`,
+`max_backoff`, `attempt_timeout` and `budget` alone, in a collector and a
+static target (`budget` in a collector alone), and MUST make a TCP
+connection, or a `tcp` collector's Unix socket, again when it could not be
+made, when the server closed or reset it during the TLS or SSH handshake
+made at once, and, for `smtp`, `imap`, `pop3` and `ftp`, when the server
+closed it before its greeting — each attempt bounded by `attempt_timeout` —
+but not for a name that does not exist, a refused target, a certificate
+that does not verify, a handshake or account the server refuses, nor for
+anything after the client sent the server more than its handshake. The
+retries of all of a scrape's connections together MUST be at most
+`attempts`, and a connection made apart from the scrape that asked for it
+MUST NOT be retried past that scrape's deadline.
+A host name that does not exist (`NXDOMAIN`) MUST NOT be retried by any
+type, and the error MUST say so; a lookup the resolver could not answer
+for now MUST be retried as a failed connection is.
+Every collector of a type with `retry` MUST have a retry budget,
+`retry.budget`, a collector's alone: over the last 10 seconds, its retries,
+those of its probes and static target scrapes together, MUST be at most
+`ratio` (0.2 by default) of its requests plus `min_per_second` (1 by
+default) for each of the seconds, each from 0 to 10. A request is what may
+be retried: an HTTP request, page or chain step, a gRPC call, a connection
+of a type that retries its connections, or a DNS question. A retry past it MUST NOT be
+made, the request ending at once with what its last attempt got and saying
+that the budget is spent.
 `retry.statuses`, for `http`, `graphite` and `jmx`, MUST be written and checked as
 `accept_status` is (§ 5.1, `http`), statuses from 100 to 599 and classes such as
 `5xx`, refused in the same words, and MUST NOT take `any`; a list MUST replace the default set, not add
@@ -282,8 +318,9 @@ are accepted MUST be taken, and an accepted status MUST NOT be retried.
 `retry.statuses` MUST be refused for `grpc`, in a collector and a static
 target, as `retry.codes` is for every other type; a static target's MUST
 replace its collector's whole, and no probe parameter sets it. A debug report
-of an `http`, `graphite` or `jmx` request with retries MUST say, after its requests,
-how often, how far apart and on which statuses it is retried.
+of a request with retries MUST say, after its requests, how often, how far
+apart and on what it is retried, and MUST show below each request retried
+the wait taken and why, or why it was not retried.
 `retry.retry_after`, for `http`, `graphite` and `jmx`, MUST default to off, and off,
 a `Retry-After` header MUST NOT change any wait. On, the wait before retrying
 an answer of a retried status — one `retry.statuses` lists, that is not
@@ -313,7 +350,7 @@ its `Content-Length` — MUST be retried as a transport failure is, unless the
 probe's deadline is what ended the read, and a debug report MUST show the
 attempt's status followed by the read error.
 The retry loop MUST share the incoming scrape or explicit target timeout. When
-that deadline, a shutdown or the caller ends the wait before a retry, the
+a shutdown or the caller ends the wait before a retry, the
 exporter MUST keep what it received: after a retryable status, that response,
 so the failure is reported in the `http_status` stage with the status and the
 body; after a transport failure, that failure's error, saying the wait was cut
@@ -1058,7 +1095,7 @@ list the opt-in types.
 | `forward_authorization` | `false` | Forward the probe's `Authorization` header (§ 42.4). |
 | `forward_headers` | none | Allowlist for `header_<name>` probe parameters (§ 42.4). |
 | `tls` | verify | CA, client certificate and `insecure_skip_verify` (§ 42.9). |
-| `retry` | none | `attempts` and `backoff`, both non-negative; `non_idempotent`; `statuses`, the statuses retried, `408`, `425`, `429` and `5xx` when left out; `retry_after`, off by default, waiting a retried answer's `Retry-After` in place of `backoff` (§ 3.2a). |
+| `retry` | none | `attempts`, from 0 to 10, `backoff`, `max_backoff` and `attempt_timeout`, each non-negative (§ 3.2a); `non_idempotent`; `statuses`, the statuses retried, `408`, `425`, `429` and `5xx` when left out; `retry_after`, off by default, waiting a retried answer's `Retry-After` in place of `backoff` (§ 3.2a). |
 | `max_response_bytes` | 10 MiB | Response size cap (§ 20). |
 | `follow_redirects` | `false` | § 42.15. |
 | `redirect_trusted_hosts` | none | Hosts a followed redirect may carry the request's headers, credentials and body to, and present its TLS client certificate to, besides its own origin (§ 42.15c). |
@@ -1078,7 +1115,7 @@ list the opt-in types.
 
 It MUST accept these `/probe` parameters: `method`, `path`, `timeout`, `body`,
 `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`,
-`ip_family`, `retry_attempts`, `retry_backoff`, `header_<name>` and `param_<name>`. A static
+`ip_family`, `header_<name>` and `param_<name>`. A static
 target using an `http` collector MAY set `method`, `path`, `body`, `timeout`,
 `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`,
 `ip_family`, `retry`, `headers`,

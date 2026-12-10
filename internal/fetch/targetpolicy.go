@@ -707,8 +707,11 @@ func CheckConnection(ctx context.Context, dialed string, conn net.Conn) error {
 }
 
 // PolicyDialer wraps dial so every connection is checked against the policy
-// of the request that made it.
+// of the request that made it. A connection that could not be made is
+// retried under the trip's retry, for a type that retries its connections
+// (RetriedDial).
 func PolicyDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) func(ctx context.Context, network, address string) (net.Conn, error) {
+	dial = RetriedDial(dial)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
 		if err != nil {

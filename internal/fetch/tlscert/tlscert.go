@@ -61,14 +61,15 @@ import (
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeTLSCert,
-		Fields:       []string{"tls", "starttls", "allowed_targets", "denied_targets"},
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    tlsCertRequester{},
-		JSONAnswer:   true,
-		TargetHint:   tlsCertTargetHint,
-		AnswerHint:   "Paste the handshake as the JSON document the exporter makes of it, as the Response of a run shows it",
+		Name:              fetch.RequestTypeTLSCert,
+		Fields:            []string{"retry", "tls", "starttls", "allowed_targets", "denied_targets"},
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         tlsCertRequester{},
+		JSONAnswer:        true,
+		TargetHint:        tlsCertTargetHint,
+		AnswerHint:        "Paste the handshake as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},
@@ -431,32 +432,14 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	// phases, whether the handshake went through or not.
 	timedCtx, timing := fetch.WithConnTiming(ctx)
 	defer func() { fetch.TracePhases(ctx, timing.Phases()) }()
-	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
+	tlsConn, began, err := tlsCertConnect(ctx, timedCtx, timing, address, cfg, c)
 	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
-		}
-		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return nil, err
-	}
-	began := ""
-	if c.Request.StartTLS != "" {
-		if began, err = tlsCertStartTLS(ctx, conn, address, c); err != nil {
-			_ = conn.Close()
-			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, err
-		}
-	}
-	tlsConn := tls.Client(conn, cfg)
-	defer func() { _ = tlsConn.Close() }()
-	if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
-		err = fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err)
 		// After STARTTLS the report tells the dialogue that led to the
 		// handshake, as it does before a handshake that succeeds.
 		fetch.TraceFailedOutcome(ctx, began+"error: "+err.Error())
 		return nil, err
 	}
+	defer func() { _ = tlsConn.Close() }()
 	state := tlsConn.ConnectionState()
 	now := tlsCertNow.Get()()
 	doc := tlsCertDocument{
@@ -687,4 +670,50 @@ func tlsCertFacts(doc *tlsCertDocument, state tls.ConnectionState) []fetch.Trace
 		)
 	}
 	return facts
+}
+
+// tlsCertConnect connects to address and makes the TLS handshake with cfg,
+// after the STARTTLS dialogue when the collector asks for one, which began
+// tells for the report. timedCtx is ctx timing the connection's phases in
+// timing. Without STARTTLS, connecting and the handshake are retried under
+// request.retry (fetch.ConnectRetried); a handshake after the client spoke
+// is not.
+func tlsCertConnect(ctx, timedCtx context.Context, timing *fetch.ConnTiming, address tlsCertAddress, cfg *tls.Config, c *model.Collector) (tlsConn *tls.Conn, began string, err error) {
+	dialer := &net.Dialer{}
+	dial := func(ctx context.Context) (net.Conn, error) {
+		conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "tcp", address.hostPort)
+		if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {
+			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
+		}
+		return conn, err
+	}
+	handshake := func(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
+		tlsConn := tls.Client(conn, cfg)
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err)
+		}
+		return tlsConn, nil
+	}
+	if c.Request.StartTLS == "" {
+		tlsConn, err = fetch.ConnectRetried(timedCtx, func(attempt context.Context) (*tls.Conn, error) {
+			conn, err := dial(attempt)
+			if err != nil {
+				return nil, err
+			}
+			return handshake(attempt, conn)
+		})
+	} else {
+		var conn net.Conn
+		if conn, err = dial(timedCtx); err == nil {
+			if began, err = tlsCertStartTLS(ctx, conn, address, c); err != nil {
+				// The dialogue's failure says what it was.
+				began = ""
+				_ = conn.Close()
+			} else {
+				tlsConn, err = handshake(ctx, conn)
+			}
+		}
+	}
+	return tlsConn, began, err
 }

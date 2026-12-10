@@ -85,16 +85,17 @@ var whoisRootServer = hook.New("whois.iana.org:" + whoisDefaultPort)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeWhois,
-		Fields:       []string{"max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       WhoisConfig{},
-		KeyRules:     whoisKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    whoisRequester{},
-		JSONAnswer:   true,
-		TargetHint:   func(*model.Collector) (string, string) { return "Domain", "example.com" },
-		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
+		Name:              fetch.RequestTypeWhois,
+		Fields:            []string{"retry", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            WhoisConfig{},
+		KeyRules:          whoisKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         whoisRequester{},
+		JSONAnswer:        true,
+		TargetHint:        func(*model.Collector) (string, string) { return "Domain", "example.com" },
+		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},

@@ -405,7 +405,16 @@ func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
 		if !t.clock.Now.IsZero() {
 			fetchCtx = fetch.WithScrapeClock(fetchCtx, t.clock)
 		}
-		response, err = t.s.fetchCollector(fetchCtx, j.target, requester, j.overrides, j.headers)
+		var retries fetch.RetryCounts
+		response, err = t.s.fetchCollector(fetch.WithRetryCounts(fetchCtx, &retries), j.target, requester, j.overrides, j.headers)
+		if retries.Any() {
+			t.rec.update(func(x *serverStats) {
+				for i := range retries.Made {
+					x.retries[i] += retries.Made[i].Load()
+				}
+				x.retriesRefused += retries.Refused.Load()
+			})
+		}
 	}
 	if t.chain = chainReportOf(response, err); t.chain != nil {
 		t.s.noteChain(t.ctx, t.chain, requester, t.rec, j.display, j.target, j.staticName)

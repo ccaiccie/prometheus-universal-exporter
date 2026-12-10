@@ -233,3 +233,79 @@ func TestTCPTransportAndBinaryKeysAreChecked(t *testing.T) {
 		}
 	}
 }
+
+// A tcp collector with request.retry connects again to a server that was not
+// listening yet, over a Unix socket as over TCP, and counts each connection
+// made again; a port that stays closed fails after its retries.
+func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
+	dir, err := os.MkdirTemp("", "pue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "late.sock")
+	listening := make(chan net.Listener, 1)
+	go func() {
+		// Up after the first attempt, before the retry's wait of 250ms to
+		// 500ms is over.
+		time.Sleep(100 * time.Millisecond)
+		ln, err := net.Listen("unix", socket)
+		if err != nil {
+			listening <- nil
+			return
+		}
+		listening <- ln
+		if conn, err := ln.Accept(); err == nil {
+			_, _ = io.WriteString(conn, "up\n")
+			_ = conn.Close()
+		}
+	}()
+	t.Cleanup(func() {
+		if ln := <-listening; ln != nil {
+			_ = ln.Close()
+		}
+	})
+	c := tcpCollector(t, func(c *model.Collector) {
+		c.Request.UnixSocket, c.Request.Own = socket, TCPConfig{}
+		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(500 * time.Millisecond)}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var counts fetch.RetryCounts
+	resp, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), "late", c, fetch.RequestOverrides{}, nil)
+	if err != nil || string(resp.Body) != "up\n" || counts.Made[fetch.RetryConnection].Load() != 1 {
+		t.Fatalf("resp=%v err=%v, %d retries counted", resp, err, counts.Made[fetch.RetryConnection].Load())
+	}
+
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := closed.Addr().String()
+	_ = closed.Close()
+	tcp := tcpCollector(t, func(c *model.Collector) {
+		c.Request.Own = TCPConfig{Send: "stats\r\n"}
+		c.Request.Retry = model.RetryConfig{Attempts: 2}
+	})
+	var closedCounts fetch.RetryCounts
+	if _, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &closedCounts), address, tcp, fetch.RequestOverrides{}, nil); err == nil || closedCounts.Made[fetch.RetryConnection].Load() != 2 {
+		t.Fatalf("a closed port: %v, %d retries counted", err, closedCounts.Made[fetch.RetryConnection].Load())
+	}
+}
+
+// A debug report says a tcp collector retries a connection that could not
+// be made, how often and how far apart.
+func TestATCPCollectorsRetriesLineSaysItRetriesConnecting(t *testing.T) {
+	c := tcpCollector(t, func(c *model.Collector) {
+		c.Request.Own = TCPConfig{Send: "stats\r\n"}
+		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(time.Second), AttemptTimeout: model.Duration(2 * time.Second)}
+	})
+	want := "up to 2, the first after half to all of 1s, each next one up to twice as long, each attempt within 2s (retry.attempt_timeout), on a connection that could not be made, or was closed while it was made"
+	if got := fetch.RetriesOf(c, fetch.RequestOverrides{}); got != want {
+		t.Errorf("%q\nwant %q", got, want)
+	}
+	statuses := &model.Collector{Name: "stats", Request: model.RequestConfig{Type: fetch.RequestTypeTCP, Own: TCPConfig{Send: "x"}, Retry: model.RetryConfig{Attempts: 1, Statuses: []string{"503"}}}}
+	if err := fetch.ValidateRequest(statuses); err == nil || !strings.Contains(err.Error(), `sets request.retry.statuses, which does not apply to request.type "tcp"`) {
+		t.Errorf("retry.statuses: %v", err)
+	}
+}

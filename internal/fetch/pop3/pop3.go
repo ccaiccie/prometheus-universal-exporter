@@ -88,15 +88,16 @@ var pop3Ports = map[string]int{"": 110, "pop3": 110, "pop3s": 995}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypePOP3,
-		Fields:       []string{"username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       POP3Config{},
-		KeyRules:     pop3KeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "tls"},
-		Requester:    pop3Requester{},
-		JSONAnswer:   true,
-		Stage:        "pop3",
+		Name:              fetch.RequestTypePOP3,
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            POP3Config{},
+		KeyRules:          pop3KeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		Requester:         pop3Requester{},
+		JSONAnswer:        true,
+		Stage:             "pop3",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Mail server", "host, host:port, pop3://host:110 or pop3s://host:995"
 		},
@@ -228,7 +229,7 @@ func (s *pop3Session) line() (string, error) {
 	}
 	if err != nil {
 		if errors.Is(err, io.EOF) {
-			err = errors.New("the server closed the connection")
+			err = fetch.ErrServerClosed
 		}
 		return "", fetch.NetFailure(s.ctx, err)
 	}
@@ -447,20 +448,23 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 		first = cfg
 	}
 	fetch.TraceRequest(ctx, "CONNECT", label, nil, "", false)
-	conn, err := fetch.NetDial(ctx, address, first)
+	// A server that closes the connection before it greets is connected to
+	// again, under request.retry (fetch.NetDialGreeted).
+	s := &pop3Session{ctx: ctx, label: label, left: fetch.ResponseLimit(c)}
+	var greeting string
+	conn, err := fetch.NetDialGreeted(ctx, address, first, func(conn *fetch.NetConn) (err error) {
+		s.conn = conn
+		if greeting, err = s.line(); err != nil {
+			return fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
+		}
+		return nil
+	})
 	if err != nil {
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	defer conn.End()
-	s := &pop3Session{ctx: ctx, conn: conn, label: label, left: fetch.ResponseLimit(c)}
 	doc := pop3Document{TLS: implicit}
-	greeting, err := s.line()
-	if err != nil {
-		err = fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
-		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return nil, err
-	}
 	fetch.TraceOutcome(ctx, pop3Text(greeting))
 	indicator, text, _ := strings.Cut(greeting, " ")
 	if !strings.EqualFold(indicator, "+OK") {

@@ -16,6 +16,34 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The `retry_attempts` and `retry_backoff` probe parameters are gone:
+  whoever reached `/probe` could make a trip retry up to ten times. A
+  probe sending them is no longer answered `400` for a collector of
+  another type, and the parameters change nothing; set
+  `request.retry` in the collector, or in a static target.
+- The wait between retries doubles at each retry and is a random time from
+  half to all of it: `backoff: 2s` waits 1–2s before the first retry, 2–4s
+  before the second. Set `retry.max_backoff` to bound the waits.
+- A retry the probe's time cannot hold, its wait and an attempt as long as
+  the last, is not made: the request ends at once with what the last
+  attempt got, and its error says `not retried: a wait of 1.6s and an
+  attempt as long as the last, 900ms, would not end within the 1.2s left of
+  the probe's time`, where it waited until the deadline cut the wait short.
+- A debug probe shows below every retried request the wait taken, `then
+  waited 742ms, retry.backoff`, where it did only under
+  `retry.retry_after`, and its retry line says how the waits grow.
+- Every collector with retries has a retry budget, `request.retry.budget`,
+  on by default: over the last 10 seconds its retries may be at most a fifth
+  of its requests, plus one a second. A retry past it is not made, the
+  request ending with what its last attempt got, and counts in the new
+  `http_exporter_retries_refused_total`. `budget: {ratio: 10}` never refuses
+  one, since a request retries at most 10 times.
+- A host name that does not exist (`NXDOMAIN`) is no longer retried by
+  `http`, `graphite`, `jmx` or `gcpmonitoring` collectors, and the error
+  ends `not retried: the name does not resolve`.
+- A static target whose retries' waits fill its interval is refused by the
+  least those waits come to, half of each growing wait: `attempts: 3` with
+  `backoff: 20s` waits at least 1m10s, where it was counted as 1m.
 - A scrape past `limits.max_metrics` names the metric that made the most
   of its series: `metric count 10001 exceeds limit 10000; metric "orders"
   made 9200 of them, the most`, where the error ended at the limit; a rule
@@ -43,6 +71,20 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- `request.retry.attempt_timeout` bounds each attempt, so a target that
+  hangs leaves time for a retry; an attempt that runs out of it is retried.
+- `request.retry.max_backoff` bounds the growing wait between retries.
+- `tcp`, `redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`,
+  `mongodb`, `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`,
+  `pop3`, `amqp` and `nats` collectors take `request.retry`, and make a
+  connection again that could not be made, that the server closed during
+  its TLS or SSH handshake, or, for `smtp`, `imap`, `pop3` and `ftp`, before
+  it greeted; each attempt within `attempt_timeout`, and `attempts` the
+  retries of the whole scrape.
+- `dns` collectors take `request.retry`, and ask a question again that no
+  server answered or that ended with `SERVFAIL`.
+- `http_exporter_retries_total{collector, reason}` counts the retries sent,
+  by `status`, `timeout`, `connection`, `protocol` or `dns`.
 - `limits.max_series_per_metric` bounds the series of one metric name, so a
   label filled from IDs fails the scrape at that metric, by its name, before
   it takes the room of the others
@@ -96,6 +138,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `dns` question over UDP that no server answered was sent again and
+  again, as fast as the exporter could, in the moments before the probe's
+  deadline; it is now sent every 2 seconds up to the deadline, and no more.
 - A `mongodb` login with SCRAM-SHA-256 prepares the password with
   SASLprep, as MongoDB's drivers do, so that a password with characters
   other than ASCII's, which the server prepared so when the user was made,

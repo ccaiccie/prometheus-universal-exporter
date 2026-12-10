@@ -537,7 +537,7 @@ stage, under `error_handling.on_fetch_error` like any fetch error:
 | Status | Retried | Notes |
 | --- | --- | --- |
 | `UNAVAILABLE` | yes | The server is down, refused the connection, or the TLS handshake failed. Each retry connects again. |
-| `DEADLINE_EXCEEDED` | no | The probe ran out of its budget; the error says where the budget came from, as it does for `http`. |
+| `DEADLINE_EXCEEDED` | no | The probe ran out of its budget; the error says where the budget came from, as it does for `http`. A call that ran out of its [`retry.attempt_timeout`](REQUESTS-RETRIES.md#retries) instead is retried, whatever `retry.codes` says. |
 | `UNIMPLEMENTED` | once, with fresh descriptors | The server does not know the service or the method. |
 | `UNAUTHENTICATED`, `PERMISSION_DENIED` | no | Logged with the server's message, never the credentials. |
 | `RESOURCE_EXHAUSTED` | no | Includes an answer over `max_response_bytes`, which counts in `http_exporter_series_limit_exceeded_total`. An answer that arrives within the limit but is over it as JSON fails the same way, counted the same way, with the gauge at `0`, since the call itself was `OK`. |
@@ -552,7 +552,7 @@ connection already had. After `backoff`, a connection that could not be
 made is made again at once, and the retry waits up to a second for it before
 calling, so a server that comes back between two attempts is reached by the
 next one. While the server stays down, each retry therefore takes up to a
-second longer than `backoff` (within the probe's budget, as always) and
+second longer than its wait (within the probe's budget, as always) and
 tries to connect up to four times in that second.
 
 A collector whose method is safe to repeat can retry more:
@@ -566,8 +566,9 @@ retry:
 
 Codes are named as gRPC names them, in any case; an unknown name, and `OK`,
 are refused when the configuration loads, and by the
-[schema](CONFIGURATION.md#editor-support) in an editor. `backoff`, and the bounds a probe's
-budget and a static target's interval put on retries, work as for `http`.
+[schema](CONFIGURATION.md#editor-support) in an editor. `backoff`, `max_backoff`,
+`attempt_timeout`, and the bounds a probe's budget and a static target's
+interval put on retries, work as for `http`.
 `retry.non_idempotent`, `retry.statuses`, the HTTP statuses retried, and
 `retry.retry_after`, which reads an HTTP answer's `Retry-After`, are
 `http`'s, and refused here; `retry.codes` is refused for every other type.
@@ -639,8 +640,8 @@ write a block of its own in place of the collector's.
 
 ## Probe parameters
 
-`timeout`, `insecure_skip_verify`, `retry_attempts`, `retry_backoff`,
-`param_<name>` and `header_<name>` work as for `http`, and `message`, which
+`timeout`, `insecure_skip_verify`, `param_<name>` and `header_<name>` work
+as for `http`, and `message`, which
 replaces `request.message` for that probe as `body` replaces an `http` body,
 placeholders and all. `method`, `path`, `body`, `follow_redirects`,
 `enable_http2`, `new_connection`, `ip_family`, `from` and `until` are answered `400`.
@@ -926,7 +927,7 @@ keys:
   reflection question asked on the dropped connection. Client keepalive pings
   MUST NOT be sent.
 - It MUST accept the `/probe` parameters `timeout`, `insecure_skip_verify`,
-  `retry_attempts`, `retry_backoff`, `header_<name>`, `param_<name>` and
+  `header_<name>`, `param_<name>` and
   `message`, which replaces `request.message`, placeholders and all; a
   parameter only another type accepts MUST be answered `400`. A static target
   MAY set `message`, `metadata`, `timeout`, `insecure_skip_verify`, `retry`,

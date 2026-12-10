@@ -157,7 +157,7 @@ The document is what could be read of the answer.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of a `whois` collector names the
-domain, and may set `timeout` under its `request`. Give the scrapes an
+domain, and may set `timeout` and `retry` under its `request`. Give the scrapes an
 interval of hours, as the collector's cache has:
 
 ```yaml

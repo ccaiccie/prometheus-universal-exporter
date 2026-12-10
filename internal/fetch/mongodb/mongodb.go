@@ -110,16 +110,17 @@ var mongoDatabaseNameRE = regexp.MustCompile("^" + mongoDatabaseName + "$")
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeMongoDB,
-		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       MongoDBConfig{},
-		KeyRules:     mongoKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    mongoRequester{},
-		JSONAnswer:   true,
-		TargetHint:   func(*model.Collector) (string, string) { return "MongoDB server", "host, host:27017 or tls://host" },
-		AnswerHint:   "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
+		Name:              fetch.RequestTypeMongoDB,
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            MongoDBConfig{},
+		KeyRules:          mongoKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         mongoRequester{},
+		JSONAnswer:        true,
+		TargetHint:        func(*model.Collector) (string, string) { return "MongoDB server", "host, host:27017 or tls://host" },
+		AnswerHint:        "Paste the JSON document the exporter makes of the server's answers, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},

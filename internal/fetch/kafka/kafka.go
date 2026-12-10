@@ -121,14 +121,15 @@ var kafkaPorts = map[string]int{"": 9092, "kafka": 9092, "tls": 9092}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeKafka,
-		Fields:       []string{"username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       KafkaConfig{},
-		KeyRules:     kafkaKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    kafkaRequester{},
-		JSONAnswer:   true,
+		Name:              fetch.RequestTypeKafka,
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            KafkaConfig{},
+		KeyRules:          kafkaKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         kafkaRequester{},
+		JSONAnswer:        true,
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Kafka broker", "host, host:9092 or tls://host:9093"
 		},

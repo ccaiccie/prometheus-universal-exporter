@@ -238,6 +238,15 @@ type RequestType struct {
 	// which is about HTTP methods. Its collectors report the last one
 	// (GRPCStatusCode). Unset, it is the other way round.
 	StatusCodes bool
+	// RetriesConnecting says the type's request.retry retries only the
+	// connections a trip makes, those that could not be made or were closed
+	// while they were (ConnectRetried): it takes attempts, backoff,
+	// max_backoff and attempt_timeout, and none of the keys about answers.
+	RetriesConnecting bool
+	// RetryOn says what the request.retry of a type that retries no answer
+	// by status or code, and not its connections, retries, as dns retries
+	// a question; it takes the keys RetriesConnecting's does.
+	RetryOn string
 	// NamedFiles lists the files a collector's request names that checking it
 	// reads when the configuration loads, such as grpc's descriptor files. The
 	// configuration watch stamps them (NamedFiles). Unset, it names none.
@@ -808,6 +817,9 @@ func ValidateRequest(c *model.Collector) error {
 	if err := validateAcceptStatus(c); err != nil {
 		return err
 	}
+	if err := CheckRetry(c.Request.Retry); err != nil {
+		return fmt.Errorf("collector %q %w", c.Name, err)
+	}
 	if err := validateRetryStatuses(c); err != nil {
 		return err
 	}
@@ -820,6 +832,7 @@ func ValidateRequest(c *model.Collector) error {
 	// What the request holds of clock placeholders is found once, for its
 	// trips (clockplaceholders.go).
 	c.Clock = ClockUseOf(c)
+	c.RetryBudget = &retryBudget{}
 	return nil
 }
 
@@ -828,7 +841,8 @@ func ValidateRequest(c *model.Collector) error {
 // in file order, the request block's Order. codes, the gRPC status codes a
 // grpc request retries, does not apply to the other types. statuses,
 // non_idempotent and retry_after, about HTTP answers and methods, do not
-// apply to grpc.
+// apply to grpc. None of the four applies to a type that retries only its
+// connections.
 func checkRetryKeys(rt *RequestType, set, order []string) error {
 	for _, key := range model.InFileOrder(set, order) {
 		if err := retryKeyRefusal(rt, strings.TrimPrefix(key, "retry.")); err != nil {
@@ -865,6 +879,8 @@ func retryKeysSet(retry reflect.Value) []string {
 // when it does.
 func retryKeyRefusal(rt *RequestType, key string) error {
 	switch {
+	case rt.retriesOnly() != "" && slices.Contains(retryKeys, key):
+		return fmt.Errorf("sets request.retry.%s, which does not apply to request.type %q; a %s request retries only %s, by retry.attempts, backoff, max_backoff, attempt_timeout and budget", key, rt.Name, rt.Name, rt.retriesOnly())
 	case key == "codes" && !rt.StatusCodes:
 		return fmt.Errorf("sets request.retry.codes, which applies only to request.type grpc; a %s request is retried on a failed connection and on the HTTP statuses retry.statuses lists, 408, 425, 429 and 5xx when it is left out", rt.Name)
 	case key == "statuses" && rt.StatusCodes:
@@ -875,6 +891,19 @@ func retryKeyRefusal(rt *RequestType, key string) error {
 		return fmt.Errorf("sets request.retry.retry_after, which does not apply to request.type %q; a gRPC status carries no Retry-After header, and retry.backoff is the wait between its retries", rt.Name)
 	}
 	return nil
+}
+
+// retriesOnly is what the type's request.retry retries when it takes none
+// of the keys about answers, "" for a type that retries answers by status
+// or code.
+func (rt *RequestType) retriesOnly() string {
+	switch {
+	case rt.RetryOn != "":
+		return rt.RetryOn
+	case rt.RetriesConnecting:
+		return "a connection that could not be made, or was closed while it was made"
+	}
+	return ""
 }
 
 // RequestTypeOf returns the registered type of a validated collector.
@@ -1038,6 +1067,10 @@ func FetchCollector(ctx context.Context, target string, c *model.Collector, over
 		}
 		overrides.Params = withScrapeClock(params, clock)
 	}
+	// The trip's retries share its deadline and the collector's retry
+	// budget, and a type that retries only its connections retries them
+	// where they are made (ConnectRetried).
+	ctx = withTripRetries(ctx, rt, c, overrides)
 	response, err := rt.Fetch(ctx, target, c, overrides, forwarded)
 	// A panic of a goroutine the fetch started comes back as its error, and
 	// is the trip's own from here (goroutinepanic.go).

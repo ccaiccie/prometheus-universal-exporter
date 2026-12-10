@@ -389,7 +389,7 @@ no value at all.
 
 A [static target](STATIC-TARGETS.md) of an `ldap` collector names the server
 as its `target`, which it requires, and may set under its `request`
-`timeout` and its own account and TLS settings: `bind_dn` and
+`timeout`, `retry` and its own account and TLS settings: `bind_dn` and
 `password_file`, and `tls`. `start_tls` and the searches are the
 collector's, and `params` fills its placeholders:
 
@@ -704,7 +704,7 @@ hands the transforms what its searches find as one JSON document. Its keys:
   search's name, base, scope, filter and attributes, and how each ended as
   its outcome. The verbose `url` label MUST be `ldap://host:port` or
   `ldaps://host:port`, and `http_method` MUST be `SEARCH`.
-- A static target MAY set `timeout`, its own account, `bind_dn` and
+- A static target MAY set `timeout`, `retry`, its own account, `bind_dn` and
   `password_file`, and its own `tls` block (§ 42.14); a probe MAY set
   `timeout` and `param_<name>`. A target's `password_file` MUST replace the
   collector's, as the password of the collector's `bind_dn`, or of the

@@ -805,10 +805,21 @@ func sshFilesStamp(s Settings) string {
 // against known_hosts_file and the account authenticated; and, when attach
 // is not nil, what attach starts on it, such as an SFTP session. All of it
 // runs within ctx, or sshConnectTimeout when ctx has no deadline. stage is
-// set to each stage as it starts.
+// set to each stage as it starts. A connection that could not be made, or
+// that the server closed or reset before it was, is made again under the
+// scrape's request.retry (fetch.ConnectRetried), within the scrape's
+// deadline; an account the server refuses is not.
 func dialSSH(ctx context.Context, key ConnKey, stage *atomic.Int32, attach func(context.Context, ConnKey, *ssh.Client) (io.Closer, error)) (*ssh.Client, io.Closer, []fetch.TracedPhase, error) {
-	client, attached, timing, err := dialSSHTimed(ctx, key, stage, attach)
-	return client, attached, timing.Phases(), err
+	type dialed struct {
+		client   *ssh.Client
+		attached io.Closer
+		timing   *fetch.ConnTiming
+	}
+	d, err := fetch.ConnectRetried(ctx, func(attempt context.Context) (dialed, error) {
+		client, attached, timing, err := dialSSHTimed(attempt, key, stage, attach)
+		return dialed{client, attached, timing}, err
+	})
+	return d.client, d.attached, d.timing.Phases(), err
 }
 
 // dialSSHTimed is dialSSH, the lookup, the connection and the handshake

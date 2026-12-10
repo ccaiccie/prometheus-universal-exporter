@@ -125,7 +125,7 @@ func TestEverySettingChangesTheCacheKey(t *testing.T) {
 				continue
 			}
 			if key == "-" {
-				if name := prefix + field.Name; name != "LabelParams" && name != "ExpressionParams" && name != "TransformClock" && name != "Clock" && name != "DescriptorFilesUnread" && name != "RequestNotMade" && name != "TimingsUnread" && name != "FromDefaults" && name != "Written" && name != "WrittenBlocks" {
+				if name := prefix + field.Name; name != "LabelParams" && name != "ExpressionParams" && name != "TransformClock" && name != "Clock" && name != "DescriptorFilesUnread" && name != "RequestNotMade" && name != "TimingsUnread" && name != "FromDefaults" && name != "Written" && name != "WrittenBlocks" && name != "RetryBudget" {
 					t.Errorf("%s%s is kept out of the collector's encoding, so out of its cache key", prefix, field.Name)
 				}
 				continue

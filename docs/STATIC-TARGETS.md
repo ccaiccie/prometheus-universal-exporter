@@ -634,8 +634,9 @@ even with an interval of an hour.
 fails with an error saying that the scrape ran out of its interval.
 `request.timeout` therefore may not be longer than the interval. Retries
 (the target's `request.retry`, or else the collector's) whose waits alone
-fill the interval (`attempts` × `backoff`) are refused, because the last of
-them could never be made. Retries that fit can still be cut short by slow
+fill the interval are refused, because the last of them could never be
+made. The waits counted are the least they can be: half of `backoff`, then
+of twice it, and so on, each at most half of `max_backoff`. Retries that fit can still be cut short by slow
 attempts. The interval is at least `1s`.
 
 **Overlap.** Two scrapes of a target never run at the same time. A scrape
@@ -687,10 +688,9 @@ Set `concurrency` to at least the number of collectors that the file names
 so that each has its own share.
 
 **Retries.** Retries come from the collector's `request.retry`, and each key
-that a target's own `request.retry` sets replaces the collector's, as the
-`retry_attempts` and `retry_backoff` probe parameters each replace one. A
-target that sets only `attempts: 3` keeps the collector's `backoff` and
-`non_idempotent`.
+that a target's own `request.retry` sets replaces the collector's. A target
+that sets only `attempts: 3` keeps the collector's `backoff`, `max_backoff`,
+`attempt_timeout` and `non_idempotent`. No probe parameter sets a retry.
 
 - An `http`, `graphite` or `jmx` target's `retry.statuses` replaces the
   collector's list, or the default set, as a whole, as the collector's own

@@ -157,8 +157,6 @@ func TestCollectorCacheKeyRequiresIdenticalRequest(t *testing.T) {
 		"enable_http2":         {"false"},
 		"new_connection":       {"false"},
 		"ip_family":            {"ip4"},
-		"retry_attempts":       {"1"},
-		"retry_backoff":        {"1s"},
 		"header_X-Tenant":      {"team-a"},
 	}
 	baseHeader := http.Header{"Authorization": {"Bearer token-a"}, "X-Tenant": {"team-a"}}
@@ -217,8 +215,6 @@ func TestCollectorCacheKeyRequiresIdenticalRequest(t *testing.T) {
 		{name: "missing new connection setting", collector: c, target: "http://target.invalid", query: withQuery(func(v url.Values) { v.Del("new_connection") }), header: baseHeader},
 		{name: "different ip family", collector: c, target: "http://target.invalid", query: withQuery(func(v url.Values) { v.Set("ip_family", "ip6") }), header: baseHeader},
 		{name: "missing ip family", collector: c, target: "http://target.invalid", query: withQuery(func(v url.Values) { v.Del("ip_family") }), header: baseHeader},
-		{name: "different retry attempts", collector: c, target: "http://target.invalid", query: withQuery(func(v url.Values) { v.Set("retry_attempts", "2") }), header: baseHeader},
-		{name: "different retry backoff", collector: c, target: "http://target.invalid", query: withQuery(func(v url.Values) { v.Set("retry_backoff", "2s") }), header: baseHeader},
 		{name: "additional parameter", collector: c, target: "http://target.invalid", query: withQuery(func(v url.Values) { v.Set("extra", "1") }), header: baseHeader},
 		{name: "different forwarded header", collector: c, target: "http://target.invalid", query: baseQuery, header: withHeader(func(h http.Header) { h.Set("X-Tenant", "team-b") })},
 		{name: "missing forwarded header", collector: c, target: "http://target.invalid", query: baseQuery, header: withHeader(func(h http.Header) { h.Del("X-Tenant") })},

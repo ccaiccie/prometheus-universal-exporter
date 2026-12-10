@@ -7,23 +7,86 @@ This is a part of [Target requests](REQUESTS.md), whose
 
 ## Retries
 
-Retries can be configured in the collector and overridden for one scrape:
+Retries are configured in the collector, and a
+[static target](STATIC-TARGETS.md) may replace any of their keys:
 
 ```yaml
 request:
   retry:
-    attempts: 2   # retries after the initial request
-    backoff: 2s   # fixed delay between attempts
+    attempts: 2            # retries after the initial request, at most 10
+    backoff: 1s            # the most the wait before the first retry may be
+    max_backoff: 10s       # the most any wait may be (optional)
+    attempt_timeout: 3s    # the most time one attempt may take (optional)
 ```
+
+**Waits.** The wait before a retry doubles at each retry, and each is a
+random time from half to all of it: with `backoff: 1s`, the first retry
+waits 0.5–1s, the second 1–2s, the third 2–4s, and no wait is longer than
+`max_backoff` when it is set. The randomness spreads out the retries of
+many probes that failed at the same moment, so that a target that comes
+back is not sent all of them at once. `backoff: 0s`, the default, retries at
+once.
+
+**Time per attempt.** Without `attempt_timeout`, one attempt may take all
+the time the probe has, and a target that hangs leaves none for a retry:
+`attempts: 2` is then one attempt. With it, an attempt that runs out of its
+`attempt_timeout`, before the answer or while its body is read, is retried
+as a failed connection is, and the error of the last one says that its
+`attempt_timeout` ended it. Set it to a share of the probe's time, such as
+the scrape timeout divided by `attempts + 1`.
+
+**The probe's deadline.** Retries share the timeout of the scrape or target,
+so they never extend it. A retry that could not end in time is not made:
+when the wait and an attempt as long as the last one would not end before
+the deadline, the request ends at once with what the last attempt got. Its
+error, or the failed `http_status` stage of its answer, says why:
+
+```
+received HTTP status 503, not retried: a wait of 3.2s and an attempt as long as the last, 1.4s, would not end within the 2.1s left of the probe's time
+```
+
+**The retry budget.** A collector's retries, those of its probes and static
+targets together, are bounded by its requests: over the last 10 seconds, at
+most `ratio` of its requests, and `min_per_second` more for each second,
+whatever its requests. A request is what may be retried: each HTTP request,
+page and chain step, each gRPC call, each connection of a type that
+[retries its connections](#retrying-connections) and each
+[DNS question](DNS.md#the-question). When most of a collector's targets
+fail at once, their retries so stop multiplying what they are sent, while a
+single target that fails is still retried. It is on by default:
+
+```yaml
+request:
+  retry:
+    attempts: 2
+    budget:
+      ratio: 0.2          # the default: a fifth of the requests may be retried
+      min_per_second: 1   # the default: and one retry a second whatever the requests
+```
+
+- A retry past the budget is not made, and the request ends at once with
+  what its last attempt got: `not retried: the collector's retry budget is
+  spent: 14 retries in the last 10s, of 20 requests, the most retry.budget
+  allows (ratio 0.2, min_per_second 1)`.
+- `http_exporter_retries_refused_total{collector}` counts those.
+- `ratio: 10` never refuses a retry, since a request makes at most 10, and
+  `ratio: 0` with `min_per_second: 0` refuses them all. Both are at most 10.
+- The budget is the collector's: a static target cannot set its own. A
+  reload starts every collector's budget afresh. A
+  [debug probe](DEBUGGING.md#debug-probes) is held to the budget as it
+  stands, and spends none of it.
 
 The exporter retries transport failures and the HTTP statuses that
 `retry.statuses` lists. By default these are the transient ones: `408`,
 `425`, `429` and `5xx`. Other HTTP statuses are returned immediately.
 
-- Two failures are not retried, because the same request would fail in the
+- Three failures are not retried, because the same request would fail in the
   same way: a target that the collector's lists
-  [refuse](REQUESTS-CONNECTIONS.md#restricting-targets), and response headers over
-  [their bound](REQUESTS.md#compression-and-the-response-size).
+  [refuse](REQUESTS-CONNECTIONS.md#restricting-targets), response headers over
+  [their bound](REQUESTS.md#compression-and-the-response-size), and a host
+  name that does not exist (`NXDOMAIN`), whose error ends `not retried: the
+  name does not resolve`. A lookup the resolver could not answer for now,
+  `SERVFAIL` or a timeout, is retried.
 - An HTTP/2 connection closed for a protocol error before the answer's
   headers were read is retried once, on a new connection, because the error
   may be for the answer of another request on that connection. The second
@@ -54,21 +117,25 @@ request:
 Without it, a `POST` collector with `retry.attempts` is logged as a
 configuration warning at startup, and its failed requests are not retried.
 
-- The retry count and the fixed delay can be overridden for one scrape with
-  the `retry_attempts` and `retry_backoff` probe parameters.
-- Retries share the timeout of the scrape or target, so the retry loop
-  cannot extend the configured deadline.
-- `attempts` is at most 10, in the configuration, in a static target and in
-  the `retry_attempts` parameter. Whoever can reach `/probe` chooses the
-  parameter, and without a bound one probe of a failing target could send it
-  requests in a tight loop until its deadline.
+- No probe parameter sets a retry: whoever can reach `/probe` cannot make a
+  trip retry more often, or sooner, than its collector or static target
+  says.
+- `attempts` is at most 10, in the configuration and in a static target.
+- `http_exporter_retries_total{collector, reason}` counts the retries sent,
+  by why: `status` (an answer the collector retries), `timeout` (an attempt
+  that ran out of time), `connection` (a connection that could not be made
+  or broke), `protocol` (an HTTP/2 protocol error) and `dns` (a host name the
+  resolver could not look up for now). A debug probe shows,
+  below each request that was retried, the wait taken, `then waited 742ms,
+  retry.backoff`, and below the last one why it was not retried.
 
-When the deadline, or a shutdown, cuts short the wait before a retry, the
-probe still reports what the target last answered. A `503` remains a failed
-`http_status` stage with the target's body in the log and
-`http_exporter_scrape_http_status_code` at 503, and the error adds that the
-probe ran out of its budget. After a failed connection, the error is that
-connection error, with a note that the wait before the retry was cut short.
+When a shutdown, or the probe's caller going away, cuts short the wait
+before a retry, the probe still reports what the target last answered. A
+`503` remains a failed `http_status` stage with the target's body in the
+log and `http_exporter_scrape_http_status_code` at 503. After a failed
+connection, the error is that connection error, with a note that the wait
+before the retry was cut short. A retry the deadline could not hold is not
+waited for at all, as above.
 
 A status that the collector [accepts](#accepting-other-statuses) is its
 answer and is not retried, even a `503`.
@@ -122,8 +189,7 @@ request:
 - Any other status may be listed, including a 2xx that `accept_status`
   leaves out and a 3xx that is not followed.
 - `retry.statuses` without `attempts` changes nothing until a static
-  target's `retry.attempts`, or the `retry_attempts` probe parameter, sets
-  some, as with `backoff`.
+  target's `retry.attempts` sets some, as with `backoff`.
 - A [static target](STATIC-TARGETS.md) may replace it with its own
   `retry.statuses`. No probe parameter sets it.
 - `--dry-run` lists a collector's `retry.statuses` under `request_policies`,
@@ -132,9 +198,64 @@ request:
 
 A `grpc` collector retries by gRPC status code instead, with `retry.codes`
 (`[UNAVAILABLE]` by default), and has no `non_idempotent`, `statuses` or
-`retry_after`. `retry.codes` is refused for every other type, and
-`retry.statuses` and `retry.retry_after` are refused for `grpc`. See
+`retry_after`. A call that ran out of its `attempt_timeout` is retried
+whatever `retry.codes` lists. `retry.codes` is refused for every other type,
+and `retry.statuses` and `retry.retry_after` are refused for `grpc`. See
 [gRPC](GRPC.md#errors-and-retries).
+
+### Retrying connections
+
+The types that reach a server over TCP and speak its own protocol retry the
+connections they make: `tcp`, `redis`, `tlscert`, `ldap`, `whois`,
+`sshfile`, `sshexec`, `sql` and `mongodb`, and the opt-in `kafka`, `smtp`,
+`modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `amqp` and `nats`. A
+connection, over TCP or a `tcp` collector's `unix_socket`, is made again,
+after the same waits and within the probe's deadline as above, when:
+
+- it could not be made: refused, or not made within `attempt_timeout`;
+- the server closed or reset it during its TLS handshake made at once (but
+  for `sql`, whose drivers make their own), or the SSH handshake of
+  `sshfile` and `sshexec`;
+- the server closed it before it greeted, for `smtp`, `imap`, `pop3` and
+  `ftp`, whose servers speak first.
+
+```yaml
+request:
+  type: redis
+  retry:
+    attempts: 2
+    backoff: 200ms
+    attempt_timeout: 2s   # each attempt to connect, handshake and greeting included
+```
+
+- Only connecting is retried, up to the point where the client has sent the
+  server nothing but its handshake. A connection that was made is the
+  connection: a failure on it, such as a protocol error or an answer cut
+  short, ends the scrape, since the exchange may have changed something on
+  the server.
+- A name that does not exist, a target the collector's lists refuse, a
+  certificate that does not verify, a handshake the server refuses and an
+  account it does not take are not retried: they would fail the same way. A
+  STARTTLS handshake, made after the client spoke, is not retried either.
+- These types take `attempts`, `backoff`, `max_backoff`, `attempt_timeout`
+  and `budget`; `codes`, `statuses`, `non_idempotent` and `retry_after` are
+  refused.
+- The UDP types (`ntp`, `snmp`, `radius`, `sip`, `ipmi`) make no connection
+  to retry, and have no `retry`; nor does a `tcp` collector over UDP retry.
+- `attempts` is the retries of the whole scrape: a `kafka` scrape that
+  reaches several brokers, or an `ftp` one that opens a data connection,
+  shares them among its connections.
+- A connection made apart from the scrape that asked for it, as `sshfile`
+  and `sshexec` make theirs to keep, stops being retried at that scrape's
+  deadline.
+- A `tcp` collector's [`connect_only`](TCP.md#checking-that-a-port-is-open)
+  check retries a port that refuses, and reports it closed only once its
+  retries refused too.
+- Each connection made again counts in `http_exporter_retries_total`, as
+  `connection`, `timeout` or `dns`, and the retry budget bounds them as it
+  bounds every retry.
+- The `dns` type retries a question instead: see
+  [DNS](DNS.md#the-question).
 
 ### Waiting as Retry-After asks
 
@@ -177,7 +298,8 @@ is asked again 3 seconds later.
 - The `401` that is resent with the token of a new
   [login](AUTHENTICATION.md#logging-in-to-a-target) is not affected.
 
-The probe's deadline bounds the wait, and there is no other bound. A
+The probe's deadline bounds the wait, and there is no other bound:
+`max_backoff` bounds the backoff alone. A
 `Retry-After` that asks for longer than the probe has left is not waited for
 at all, because the retry could not be sent in time and the probe would fail
 in the same way later. The answer is then immediately the probe's answer: a
@@ -193,7 +315,7 @@ value, which replaces the collector's. No probe parameter sets it.
 [debug probe](DEBUGGING.md#debug-probes) says in its retry line that the
 `Retry-After` of a retried answer replaces the backoff. Below each request
 that was retried it shows the wait taken and why, `then waited 3s, as
-Retry-After asked`, or `then waited 1s, retry.backoff; the answer has no
+Retry-After asked`, or `then waited 742ms, retry.backoff; the answer has no
 Retry-After`, and below the last one why it was not retried.
 
 ## Accepting other statuses

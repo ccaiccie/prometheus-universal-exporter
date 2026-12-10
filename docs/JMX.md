@@ -355,7 +355,7 @@ MUST ask for nothing but `version` and `read`.
   `proxy_basic_auth_file`. Any other request key MUST be refused at load. A
   probe MUST take `path`, `timeout`, `insecure_skip_verify`,
   `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
-  `retry_attempts`, `retry_backoff`, `header_<name>` and `param_<name>`.
+  `header_<name>` and `param_<name>`.
 - The request MUST be a POST of a JSON array: `{"type": "version"}`, then
   for each entry `{"type": "read", "mbean": ..., "attribute": [...],
   "config": ...}`, `attribute` only when the entry lists attributes, and

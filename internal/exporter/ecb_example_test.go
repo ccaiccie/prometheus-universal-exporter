@@ -104,17 +104,15 @@ func TestTheECBExampleReadsTheReferenceRates(t *testing.T) {
 func TestTheECBExampleServesTheLastRatesWhileTheSiteIsDown(t *testing.T) {
 	testutil.CaptureLogs(t)
 	service, server := newECB(t)
-	const fast = "&retry_backoff=1ms"
-
-	first := probeStandIn(t, server, service, "ecb_reference_rates", fast)
-	sameSeries(t, probeStandIn(t, server, service, "ecb_reference_rates", fast), first)
+	first := probeStandIn(t, server, service, "ecb_reference_rates", "")
+	sameSeries(t, probeStandIn(t, server, service, "ecb_reference_rates", ""), first)
 	if asked := len(service.requests()); asked != 1 {
 		t.Fatalf("the stand-in was asked %d times by two probes within cache.ttl, want once", asked)
 	}
 
 	ageEntries(server, time.Hour)
 	service.answerWith(http.StatusServiceUnavailable)
-	stale := probeStandIn(t, server, service, "ecb_reference_rates", fast)
+	stale := probeStandIn(t, server, service, "ecb_reference_rates", "")
 	want := append(slices.Clone(first[:len(first)-1]), resultStaleMetric+" 1")
 	sameSeries(t, stale, want)
 	if asked := len(service.requests()); asked != 3 {
@@ -122,7 +120,7 @@ func TestTheECBExampleServesTheLastRatesWhileTheSiteIsDown(t *testing.T) {
 	}
 
 	ageEntries(server, 24*time.Hour)
-	response := probeOnce(t, server, "/probe?collector=ecb_reference_rates&target="+url.QueryEscape(service.URL)+fast, nil)
+	response := probeOnce(t, server, "/probe?collector=ecb_reference_rates&target="+url.QueryEscape(service.URL), nil)
 	if response.Code != http.StatusBadGateway || !strings.Contains(response.Body.String(), "received HTTP status 503") {
 		t.Errorf("after stale_if_error: status=%d body=%s", response.Code, response.Body.String())
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -65,7 +66,8 @@ func readTestdata(t *testing.T, name string) []byte {
 // newStandIn starts a stand-in for answers and loads the example at path.
 // The examples allow https only, so the stand-in speaks TLS, and the one
 // thing the loaded configuration is given that the file does not have is the
-// stand-in's certificate to verify it with, on every collector.
+// stand-in's certificate to verify it with, on every collector, and a
+// backoff of a millisecond, so that a test does not wait for its retries.
 func newStandIn(t *testing.T, path string, answers map[string]standInAnswer) (*standIn, *model.Config) {
 	t.Helper()
 	service := &standIn{}
@@ -98,6 +100,7 @@ func newStandIn(t *testing.T, path string, answers map[string]standInAnswer) (*s
 	}
 	for i := range cfg.Collectors {
 		cfg.Collectors[i].Request.TLS.CAFile = ca
+		cfg.Collectors[i].Request.Retry.Backoff = model.Duration(time.Millisecond)
 	}
 	return service, cfg
 }

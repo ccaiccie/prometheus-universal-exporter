@@ -126,15 +126,16 @@ var mqttRefusals = map[byte]string{
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeMQTT,
-		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "idle_timeout"},
-		Config:       MQTTConfig{},
-		KeyRules:     mqttKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "tls"},
-		Requester:    mqttRequester{},
-		JSONAnswer:   true,
-		Stage:        "mqtt",
+		Name:              fetch.RequestTypeMQTT,
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "idle_timeout"},
+		Config:            MQTTConfig{},
+		KeyRules:          mqttKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		Requester:         mqttRequester{},
+		JSONAnswer:        true,
+		Stage:             "mqtt",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Broker", "host, host:port, mqtt://host:1883 or mqtts://host:8883"
 		},

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -21,11 +20,6 @@ type RequestOverrides struct {
 	Timeout            time.Duration
 	Body               *string
 	InsecureSkipVerify *bool
-	RetryAttempts      *int
-	// RetryNonIdempotent is a static target's retry.non_idempotent; no
-	// probe parameter sets it.
-	RetryNonIdempotent *bool
-	RetryBackoff       *time.Duration
 	FollowRedirects    *bool
 	EnableHTTP2        *bool
 	NewConnection      *bool
@@ -40,17 +34,13 @@ type RequestOverrides struct {
 	Until   string
 	// Message replaces a grpc collector's request.message. It comes from the
 	// message probe parameter or a static target's request.message. Metadata is
-	// a static target's request.metadata, sent in addition to the collector's,
-	// and RetryCodes is its retry.codes. No probe parameter sets these two.
-	Message    *string
-	Metadata   map[string]string
-	RetryCodes []string
-	// RetryStatuses is a static target's retry.statuses, replacing an http
-	// or graphite collector's when not nil; no probe parameter sets it.
-	RetryStatuses []string
-	// RetryAfter is a static target's retry.retry_after; no probe
-	// parameter sets it.
-	RetryAfter *bool
+	// a static target's request.metadata, sent in addition to the collector's.
+	// No probe parameter sets it.
+	Message  *string
+	Metadata map[string]string
+	// Retry is a static target's retry, each key it sets replacing the
+	// collector's (RetryOf); no probe parameter sets it.
+	Retry *model.TargetRetryConfig
 	// AcceptStatus and AcceptCodes are a static target's request.accept_status
 	// and accept_codes, replacing the collector's when not nil; no probe
 	// parameter sets them.
@@ -213,28 +203,6 @@ func ParseRequestOverrides(values url.Values) (RequestOverrides, error) {
 			return overrides, fmt.Errorf("invalid ip_family override %q; want ip4, ip6, prefer_ip4 or prefer_ip6", raw)
 		}
 		overrides.IPFamily = raw
-	}
-	if value, ok := values["retry_attempts"]; ok {
-		raw := ""
-		if len(value) > 0 {
-			raw = strings.TrimSpace(value[0])
-		}
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 0 || parsed > MaxRetryAttempts {
-			return overrides, fmt.Errorf("invalid retry_attempts override %q; want a whole number from 0 to %d", raw, MaxRetryAttempts)
-		}
-		overrides.RetryAttempts = &parsed
-	}
-	if value, ok := values["retry_backoff"]; ok {
-		raw := ""
-		if len(value) > 0 {
-			raw = strings.TrimSpace(value[0])
-		}
-		parsed, err := time.ParseDuration(raw)
-		if err != nil || parsed < 0 {
-			return overrides, fmt.Errorf("invalid retry_backoff override %q; want a non-negative Go duration", raw)
-		}
-		overrides.RetryBackoff = &parsed
 	}
 	for _, window := range []struct {
 		name  string

@@ -256,7 +256,7 @@ func TestGRPCStaticTargetRequest(t *testing.T) {
 		t.Fatalf("codes %v", good.Request.Retry.Codes)
 	}
 	overrides := fetch.TargetOverrides(good)
-	if *overrides.Message != `{"queue": "b"}` || overrides.Metadata["x-tenant"] != "b" || overrides.RetryCodes[0] != "ABORTED" {
+	if *overrides.Message != `{"queue": "b"}` || overrides.Metadata["x-tenant"] != "b" || overrides.Retry.Codes[0] != "ABORTED" {
 		t.Fatalf("%+v", overrides)
 	}
 	for fragment, request := range map[string]model.TargetRequestConfig{
@@ -508,13 +508,42 @@ func TestGRPCRetries(t *testing.T) {
 		t.Fatalf("ABORTED was retried: %v after %d calls", err, calls()-before)
 	}
 	before = calls()
-	if err := try(1, codes.Aborted, fetch.RequestOverrides{RetryCodes: []string{"ABORTED"}}); err != nil || calls()-before != 2 {
+	if err := try(1, codes.Aborted, fetch.RequestOverrides{Retry: &model.TargetRetryConfig{Codes: []string{"ABORTED"}}}); err != nil || calls()-before != 2 {
 		t.Fatalf("ABORTED listed: %v after %d calls", err, calls()-before)
 	}
 	before = calls()
 	attempts := 0
-	if err := try(1, codes.Unavailable, fetch.RequestOverrides{RetryAttempts: &attempts}); err == nil || calls()-before != 1 {
+	if err := try(1, codes.Unavailable, fetch.RequestOverrides{Retry: &model.TargetRetryConfig{Attempts: &attempts}}); err == nil || calls()-before != 1 {
 		t.Fatalf("no retries: %v after %d calls", err, calls()-before)
+	}
+}
+
+// A call that hangs ends at retry.attempt_timeout and is retried, though
+// retry.codes lists no DEADLINE_EXCEEDED; the last one's error says that its
+// attempt_timeout ended it.
+func TestGRPCRetriesACallThatRunsOutOfItsAttemptTimeout(t *testing.T) {
+	var hangs atomic.Int32
+	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: func(ctx context.Context, m, r string) (string, error) {
+		if hangs.Add(-1) >= 0 {
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return statsAnswer(ctx, m, r)
+	}})
+	c := grpcCollector()
+	c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(300 * time.Millisecond)}
+	checked := validGRPC(t, c)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var counts fetch.RetryCounts
+	hangs.Store(1)
+	if _, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), server.Addr, checked, fetch.RequestOverrides{}, nil); err != nil || counts.Made[fetch.RetryTimeout].Load() != 1 {
+		t.Fatalf("one hang: %v, %d timeouts counted", err, counts.Made[fetch.RetryTimeout].Load())
+	}
+	hangs.Store(2)
+	_, err := fetch.FetchCollector(ctx, server.Addr, checked, fetch.RequestOverrides{}, nil)
+	if code, _ := fetch.GRPCStatusCode(checked, err); code != int(codes.DeadlineExceeded) || err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 300ms") {
+		t.Fatalf("two hangs: %v", err)
 	}
 }
 

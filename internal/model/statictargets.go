@@ -159,12 +159,13 @@ func SameStaticTarget(a, b StaticTarget) bool {
 }
 
 // TargetRetryConfig is a static target's request.retry. Each key it sets
-// replaces the collector's, and each it leaves out keeps the collector's, as
-// the retry_attempts and retry_backoff probe parameters each replace one.
+// replaces the collector's, and each it leaves out keeps the collector's.
 type TargetRetryConfig struct {
-	Attempts      *int      `yaml:"attempts"`
-	Backoff       *Duration `yaml:"backoff"`
-	NonIdempotent *bool     `yaml:"non_idempotent"`
+	Attempts       *int      `yaml:"attempts"`
+	Backoff        *Duration `yaml:"backoff"`
+	MaxBackoff     *Duration `yaml:"max_backoff"`
+	AttemptTimeout *Duration `yaml:"attempt_timeout"`
+	NonIdempotent  *bool     `yaml:"non_idempotent"`
 	// Codes replaces a grpc collector's retry.codes.
 	Codes []string `yaml:"codes"`
 	// Statuses replaces an http or graphite collector's retry.statuses.
@@ -184,6 +185,12 @@ func (r *TargetRetryConfig) Over(collector RetryConfig) RetryConfig {
 	}
 	if r.Backoff != nil {
 		out.Backoff = *r.Backoff
+	}
+	if r.MaxBackoff != nil {
+		out.MaxBackoff = *r.MaxBackoff
+	}
+	if r.AttemptTimeout != nil {
+		out.AttemptTimeout = *r.AttemptTimeout
 	}
 	if r.NonIdempotent != nil {
 		out.NonIdempotent = *r.NonIdempotent

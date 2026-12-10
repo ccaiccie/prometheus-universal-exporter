@@ -314,9 +314,16 @@ func (e *chainShownError) Unwrap() error { return e.err }
 // (chaintemplate.go) as the placeholders the configuration writes.
 var chainNames = strings.NewReplacer(chainParamPrefix+"chain_", "chain.", chainParamPrefix+"each__", "each.", chainParamPrefix+"each_index", "each_index", chainParamPrefix+"each", "each")
 
-// ranOut reports whether err is the trip's deadline running out.
+// ranOut reports whether err is the trip's deadline running out: ctx says
+// so, or err is a deadline's and ctx's has passed, as when a socket's
+// deadline came before the context's timer fired. A deadline of the
+// request's own, such as its retry.attempt_timeout, is not the trip's.
 func ranOut(ctx context.Context, err error) bool {
-	return errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	deadline, ok := ctx.Deadline()
+	return ok && errors.Is(err, context.DeadlineExceeded) && !time.Now().Before(deadline)
 }
 
 // params are the parameters a step's placeholders are filled from: the

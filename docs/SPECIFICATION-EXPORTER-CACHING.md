@@ -41,8 +41,7 @@ exactly. The cache key MUST be a fingerprint covering at least:
 - the `target` value;
 - every `/probe` parameter the collector's request type accepts (its
   declared overrides), including `method`, `path`, `timeout`, `body`,
-  `insecure_skip_verify`, `retry_attempts`, `retry_backoff` and every
-  `param_<name>`, with all values; and
+  `insecure_skip_verify` and every `param_<name>`, with all values; and
 - every header forwarded to the target, including a forwarded `Authorization`
   value and those given as `header_<name>` parameters.
 

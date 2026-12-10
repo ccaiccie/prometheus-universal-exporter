@@ -156,7 +156,7 @@ subject of yours, and nothing is consumed.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of a `nats` collector names the
-server, and may set `timeout` under its `request`:
+server, and may set `timeout` and `retry` under its `request`:
 
 ```yaml
 interval: 1m

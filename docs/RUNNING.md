@@ -188,8 +188,8 @@ request. The key covers:
 - the `target`;
 - every `/probe` parameter the collector's request type accepts (`method`,
   `path`, `timeout`, `body`, `insecure_skip_verify`, `follow_redirects`,
-  `enable_http2`, `new_connection`, `ip_family`, `retry_attempts`,
-  `retry_backoff`, `message`, `from`, `until` and every `param_<name>`,
+  `enable_http2`, `new_connection`, `ip_family`, `message`, `from`, `until`
+  and every `param_<name>`,
   whether it fills the request or only a
   [label value](REQUESTS-PATH-PARAMETERS.md#in-label-values));
 - every header forwarded to the target, including a forwarded

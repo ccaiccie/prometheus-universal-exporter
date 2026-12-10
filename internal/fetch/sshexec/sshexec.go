@@ -103,18 +103,19 @@ func init() {
 		Name:    fetch.RequestTypeSSHExec,
 		Article: "an",
 		Fields: []string{
-			"max_response_bytes",
+			"retry", "max_response_bytes",
 			"username", "private_key_file", "password_file",
 			"passphrase_file", "known_hosts_file", "keepalive_interval", "keepalive_count_max", "idle_timeout", "max_open_connections",
 			"allowed_targets", "denied_targets",
 		},
-		Config:    SSHExecConfig{},
-		KeyRules:  sshExecKeyRules,
-		Overrides: []string{"timeout", fetch.PathParamPrefix},
+		Config:            SSHExecConfig{},
+		KeyRules:          sshExecKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
 		// A static target changes the account and the credentials alone:
 		// the command is the collector's, whoever's host it runs on.
 		TargetFields: []string{
-			"timeout",
+			"retry", "timeout",
 			"username", "private_key_file", "passphrase_file", "password_file",
 		},
 		Requester:  sshExecRequester{},

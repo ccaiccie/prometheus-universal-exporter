@@ -173,15 +173,15 @@ func TestTheNextDNSServerIsAskedAndAnAnswerIsKeptOverAFailure(t *testing.T) {
 	good := newStubDNS(t, recA("www.example.test", "192.0.2.1"))
 	closed := closedTCPPort(t)
 	ctx := context.Background()
-	reply, server, err := askDNSServers(ctx, []string{failing.Addr, closed}, dnsVia{tcp: true}, "www.example.test", 1)
+	reply, server, err := askDNSServers(ctx, []string{failing.Addr, closed}, dnsVia{tcp: true}, "www.example.test", 1, 0)
 	if err != nil || reply.rcode != "SERVFAIL" || server != failing.Addr {
 		t.Errorf("SERVFAIL then a failure: %+v from %s, %v", reply, server, err)
 	}
-	reply, server, err = askDNSServers(ctx, []string{closed, failing.Addr, good.Addr}, dnsVia{tcp: true}, "www.example.test", 1)
+	reply, server, err = askDNSServers(ctx, []string{closed, failing.Addr, good.Addr}, dnsVia{tcp: true}, "www.example.test", 1, 0)
 	if err != nil || reply.rcode != "NOERROR" || len(reply.answers) != 1 || server != good.Addr {
 		t.Errorf("a failure, SERVFAIL, then an answer: %+v from %s, %v", reply, server, err)
 	}
-	if _, server, err = askDNSServers(ctx, []string{closed}, dnsVia{tcp: true}, "www.example.test", 1); err == nil || server != closed {
+	if _, server, err = askDNSServers(ctx, []string{closed}, dnsVia{tcp: true}, "www.example.test", 1, 0); err == nil || server != closed {
 		t.Errorf("a failure alone: %s, %v", server, err)
 	}
 }

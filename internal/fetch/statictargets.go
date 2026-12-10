@@ -148,31 +148,8 @@ func TargetOverrides(t *model.StaticTarget) RequestOverrides {
 		out.IPFamily = *t.Request.IPFamily
 	}
 	// Each retry key the target sets replaces the collector's; the others
-	// keep it.
-	if retry := t.Request.Retry; retry != nil {
-		if retry.Attempts != nil {
-			attempts := *retry.Attempts
-			out.RetryAttempts = &attempts
-		}
-		if retry.Backoff != nil {
-			backoff := time.Duration(*retry.Backoff)
-			out.RetryBackoff = &backoff
-		}
-		if retry.NonIdempotent != nil {
-			nonIdempotent := *retry.NonIdempotent
-			out.RetryNonIdempotent = &nonIdempotent
-		}
-		if retry.Codes != nil {
-			out.RetryCodes = append([]string{}, retry.Codes...)
-		}
-		if retry.Statuses != nil {
-			out.RetryStatuses = append([]string{}, retry.Statuses...)
-		}
-		if retry.RetryAfter != nil {
-			retryAfter := *retry.RetryAfter
-			out.RetryAfter = &retryAfter
-		}
-	}
+	// keep it (RetryOf).
+	out.Retry = t.Request.Retry
 	return out
 }
 

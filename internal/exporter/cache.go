@@ -318,12 +318,6 @@ func probeKeyQuery(collector, target string, o fetch.RequestOverrides) url.Value
 	if o.IPFamily != "" {
 		out.Set("ip_family", o.IPFamily)
 	}
-	if o.RetryAttempts != nil {
-		out.Set("retry_attempts", strconv.Itoa(*o.RetryAttempts))
-	}
-	if o.RetryBackoff != nil {
-		out.Set("retry_backoff", o.RetryBackoff.String())
-	}
 	if o.From != "" {
 		out.Set("from", o.From)
 	}

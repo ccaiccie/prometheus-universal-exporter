@@ -99,14 +99,15 @@ var webSocketToken = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeWebSocket,
-		Fields:       []string{"headers", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       WebSocketConfig{},
-		KeyRules:     webSocketKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "tls"},
-		Requester:    webSocketRequester{},
-		Stage:        "websocket",
+		Name:              fetch.RequestTypeWebSocket,
+		Fields:            []string{"retry", "headers", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            WebSocketConfig{},
+		KeyRules:          webSocketKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "tls"},
+		Requester:         webSocketRequester{},
+		Stage:             "websocket",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Endpoint", "ws://host:port/path or wss://host/path"
 		},
@@ -461,7 +462,7 @@ func webSocketHandshake(ctx context.Context, conn *fetch.NetConn, a fetch.NetAdd
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				err = errors.New("the server closed the connection")
+				err = fetch.ErrServerClosed
 			}
 			return "", fetch.NetFailure(ctx, fmt.Errorf("the answer is no HTTP response: %w", err))
 		}

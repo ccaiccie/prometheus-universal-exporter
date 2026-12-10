@@ -322,6 +322,8 @@ func httpSchemaKeys() []schemaKey {
 		// (fetch.SchemaLeastDuration).
 		{key: "collectors[].limits.script_timeout", of: "under its least", document: jqCollector, at: collector, setting: "    limits:\n      script_timeout: %s\n", valid: "1ms", invalid: "500us", absent: true},
 		{key: "collectors[].request.retry.backoff", document: jqCollector, at: request, setting: "      retry:\n        backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
+		{key: "collectors[].request.retry.max_backoff", document: jqCollector, at: request, setting: "      retry:\n        max_backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
+		{key: "collectors[].request.retry.attempt_timeout", document: jqCollector, at: request, setting: "      retry:\n        attempt_timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.timeout", document: switchedOnOTLP, at: "  # otlp\n", setting: "  timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.interval", document: switchedOnOTLP, at: "  # otlp\n", setting: "  interval: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "otlp.interval", of: "under its least", document: switchedOnOTLP, at: "  # otlp\n", setting: "  interval: %s\n", valid: "1s", invalid: "999ms", absent: true},
@@ -371,6 +373,8 @@ func httpSchemaKeys() []schemaKey {
 		{key: "targets[].interval", of: "under its least", file: inTargetFile, document: oneTarget, at: target, setting: "    interval: %s\n", valid: "1s", invalid: "0.5s", absent: true},
 		{key: "targets[].request.timeout", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "targets[].request.retry.backoff", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      retry:\n        backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
+		{key: "targets[].request.retry.max_backoff", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      retry:\n        max_backoff: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
+		{key: "targets[].request.retry.attempt_timeout", file: inTargetFile, document: oneTarget, at: target, setting: "    request:\n      retry:\n        attempt_timeout: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 	}
 	// request.login, a collector's and a static target's: its type is
 	// required; a token_header or token_cookie stands for the token, one

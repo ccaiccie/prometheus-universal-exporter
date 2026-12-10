@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -402,5 +403,85 @@ func TestADNSLookupsSpanTellsItsFacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		fetchtest.RequireFacts(t, target, fetchtest.FactsOf(t, trace.Requests()[0]), want)
+	}
+}
+
+// Under request.retry a question answered SERVFAIL is asked again, and its
+// later answer is the document; one answered REFUSED is not, nor is a
+// name that does not exist.
+func TestADNSQuestionAnsweredSERVFAILIsAskedAgain(t *testing.T) {
+	s := newStubDNS(t, recA("www.example.test", "192.0.2.1"))
+	c := dnsCollector(t, s.Addr, "A", func(c *model.Collector) {
+		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(400 * time.Millisecond)}
+	})
+	s.SetRcode(2)
+	// The server answers again once it has answered the first question
+	// SERVFAIL, before the retry's wait of 200ms to 400ms is over.
+	go func() {
+		for len(s.Questions()) == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		s.SetRcode(0)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var counts fetch.RetryCounts
+	resp, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), "www.example.test", c, fetch.RequestOverrides{}, nil)
+	if err != nil || !strings.Contains(string(resp.Body), `"rcode":"NOERROR"`) || len(s.Questions()) != 2 || counts.Made[fetch.RetryStatus].Load() != 1 {
+		t.Fatalf("SERVFAIL, then an answer: %v after %d questions, %d retries\n%s", err, len(s.Questions()), counts.Made[fetch.RetryStatus].Load(), resp.Body)
+	}
+	for rcode, target := range map[int]string{5: "www.example.test", 0: "missing.example.test"} {
+		s.SetRcode(rcode)
+		before := len(s.Questions())
+		if _, err := resolveDoc(t, c, target); err != nil || len(s.Questions())-before != 1 {
+			t.Errorf("rcode %d, %s: %v after %d questions", rcode, target, err, len(s.Questions())-before)
+		}
+	}
+	statuses := &model.Collector{Name: "resolve", Request: model.RequestConfig{Type: fetch.RequestTypeDNS, Own: DNSConfig{RecordType: "A", Server: s.Addr}, Retry: model.RetryConfig{Attempts: 1, Statuses: []string{"503"}}}}
+	if err := fetch.ValidateRequest(statuses); err == nil || !strings.Contains(err.Error(), "a dns request retries only a question no nameserver answered, or one answered SERVFAIL") {
+		t.Errorf("retry.statuses: %v", err)
+	}
+}
+
+// With retry.attempt_timeout a server that does not answer is waited for
+// that long, the last one too, and asked again once it answers.
+func TestADNSServerThatDoesNotAnswerIsAskedAgainAfterTheAttemptTimeout(t *testing.T) {
+	s := newStubDNS(t, recA("www.example.test", "192.0.2.1"))
+	c := dnsCollector(t, s.Addr, "A", func(c *model.Collector) {
+		c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(300 * time.Millisecond)}
+	})
+	s.SetSilent(true)
+	// The server answers again once it has let the first question go.
+	go func() {
+		for len(s.Questions()) == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		s.SetSilent(false)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var counts fetch.RetryCounts
+	resp, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), "www.example.test", c, fetch.RequestOverrides{}, nil)
+	if err != nil || !strings.Contains(string(resp.Body), `"rcode":"NOERROR"`) || counts.Made[fetch.RetryTimeout].Load() != 1 {
+		t.Fatalf("%v, %d timeouts, asked %q", err, counts.Made[fetch.RetryTimeout].Load(), s.Questions())
+	}
+}
+
+// A question is asked again when no server answered it in time or it could
+// not reach one, and not when an answer did not parse.
+func TestADNSQuestionIsAskedAgainForAFailureThatMayPass(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		reason fetch.RetryReason
+		again  bool
+	}{
+		{context.DeadlineExceeded, fetch.RetryTimeout, true},
+		{&net.DNSError{Err: "i/o timeout", IsTimeout: true}, fetch.RetryTimeout, true},
+		{&net.DNSError{Err: "read: connection refused", IsTemporary: true}, fetch.RetryConnection, true},
+		{&net.DNSError{Err: "cannot unmarshal DNS message"}, fetch.RetryStatus, false},
+	} {
+		if reason, again := dnsRetry(c.err); reason != c.reason || again != c.again {
+			t.Errorf("%v: %v, %v", c.err, reason, again)
+		}
 	}
 }

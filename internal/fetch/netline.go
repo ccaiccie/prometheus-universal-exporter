@@ -3,6 +3,7 @@ package fetch
 import (
 	"bufio"
 	"errors"
+	"io"
 )
 
 // ErrNetLineTooLong is a line past its limit, which each type words.
@@ -24,3 +25,13 @@ func NetLine(r *bufio.Reader, limit int) (string, error) {
 		}
 	}
 }
+
+// ErrServerClosed is a read that found the connection closed by the server:
+// io.EOF, said as a reader of a mail or file server's replies says it, so a
+// connection closed before its greeting is still one ConnectRetried retries.
+var ErrServerClosed error = serverClosed{}
+
+type serverClosed struct{}
+
+func (serverClosed) Error() string { return "the server closed the connection" }
+func (serverClosed) Unwrap() error { return io.EOF }

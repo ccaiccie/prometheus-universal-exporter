@@ -79,16 +79,17 @@ var natsName = regexp.MustCompile(`^[^\s.*>/\\\x00-\x1f\x7f]{1,255}$`)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeNATS,
-		Fields:       []string{"username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       NATSConfig{},
-		KeyRules:     natsKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    natsRequester{},
-		JSONAnswer:   true,
-		TargetHint:   func(*model.Collector) (string, string) { return "NATS server", "host, host:4222 or tls://host" },
-		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
+		Name:              fetch.RequestTypeNATS,
+		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            NATSConfig{},
+		KeyRules:          natsKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         natsRequester{},
+		JSONAnswer:        true,
+		TargetHint:        func(*model.Collector) (string, string) { return "NATS server", "host, host:4222 or tls://host" },
+		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},

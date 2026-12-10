@@ -74,9 +74,11 @@ follow_redirects=<true|false>
 enable_http2=<true|false>
 new_connection=<true|false>
 ip_family=<ip4|ip6|prefer_ip4|prefer_ip6>
-retry_attempts=<non-negative integer>
-retry_backoff=<non-negative Go duration>
 ```
+
+No parameter sets the collector's `request.retry`: whoever can reach `/probe`
+MUST NOT be able to make a trip retry more often, or sooner, than its
+collector or static target says.
 
 When supplied, these parameters MUST override the selected collector's
 `request.method`, `request.path`, and `request.body`. The `timeout` parameter

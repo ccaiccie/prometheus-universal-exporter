@@ -79,7 +79,7 @@ func init() {
 		Templates: chainTemplates,
 		Overrides: []string{
 			"method", "path", "timeout", "body", "insecure_skip_verify",
-			"follow_redirects", "enable_http2", "new_connection", "ip_family", "retry_attempts", "retry_backoff",
+			"follow_redirects", "enable_http2", "new_connection", "ip_family",
 			"header_", PathParamPrefix,
 		},
 		TargetFields: []string{

@@ -24,15 +24,15 @@ func retryingAfter(t *testing.T, backoff time.Duration, on bool) *model.Collecto
 
 // Without retry.retry_after a Retry-After is not read: a 503 or a 429
 // asking for no wait is retried after the backoff, which an hour long the
-// deadline cuts short, so the answer kept is the first. With it, the
+// deadline cannot hold, so the answer kept is the first. With it, the
 // retry is sent at once, as the header asks, and the trace says why.
 func TestRetryAfterReplacesTheBackoffOnlyWhenAsked(t *testing.T) {
 	tier.Slow(t)
 	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
 		target, hits := retryAfterTarget(t, status, "0")
 		resp, traced, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, false), RequestOverrides{}, 500*time.Millisecond)
-		if resp.StatusCode != status || hits.Load() != 1 || traced[0].Wait != "" {
-			t.Errorf("off, %d: answer %d after %d requests, wait %q; want the %d, once, and no wait recorded", status, resp.StatusCode, hits.Load(), traced[0].Wait, status)
+		if resp.StatusCode != status || hits.Load() != 1 || !strings.HasPrefix(traced[0].Wait, "not retried: a wait of ") {
+			t.Errorf("off, %d: answer %d after %d requests, wait %q; want the %d, once, not retried for the backoff", status, resp.StatusCode, hits.Load(), traced[0].Wait, status)
 		}
 		target, hits = retryAfterTarget(t, status, "0")
 		resp, traced, took := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{}, 5*time.Second)
@@ -155,7 +155,7 @@ func TestRetryAfterIsReadOnlyOnARetriedAnswer(t *testing.T) {
 // way, and is kept as the target's own when it leaves it out.
 func TestAStaticTargetsRetryAfterReplacesTheCollectors(t *testing.T) {
 	on, off := true, false
-	if overrides := TargetOverrides(&model.StaticTarget{Request: model.TargetRequestConfig{Retry: &model.TargetRetryConfig{RetryAfter: &on}}}); overrides.RetryAfter == nil || !*overrides.RetryAfter {
+	if overrides := TargetOverrides(&model.StaticTarget{Request: model.TargetRequestConfig{Retry: &model.TargetRetryConfig{RetryAfter: &on}}}); overrides.Retry == nil || !*overrides.Retry.RetryAfter {
 		t.Fatalf("%+v", overrides)
 	}
 	if got := (&model.TargetRetryConfig{RetryAfter: &off}).Over(model.RetryConfig{Attempts: 1, RetryAfter: true}); !reflect.DeepEqual(got, model.RetryConfig{Attempts: 1}) {
@@ -165,11 +165,11 @@ func TestAStaticTargetsRetryAfterReplacesTheCollectors(t *testing.T) {
 		t.Fatalf("left out: %+v", got)
 	}
 	target, hits := retryAfterTarget(t, http.StatusServiceUnavailable, "0")
-	if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, false), RequestOverrides{RetryAfter: &on}, 5*time.Second); resp.StatusCode != http.StatusOK || hits.Load() != 2 {
+	if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, false), RequestOverrides{Retry: &model.TargetRetryConfig{RetryAfter: &on}}, 5*time.Second); resp.StatusCode != http.StatusOK || hits.Load() != 2 {
 		t.Errorf("the target's on over the collector's off: answer %d after %d requests", resp.StatusCode, hits.Load())
 	}
 	target, hits = retryAfterTarget(t, http.StatusServiceUnavailable, "0")
-	if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{RetryAfter: &off}, 300*time.Millisecond); resp.StatusCode != http.StatusServiceUnavailable || hits.Load() != 1 {
+	if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{Retry: &model.TargetRetryConfig{RetryAfter: &off}}, 300*time.Millisecond); resp.StatusCode != http.StatusServiceUnavailable || hits.Load() != 1 {
 		t.Errorf("the target's off over the collector's on: answer %d after %d requests", resp.StatusCode, hits.Load())
 	}
 }
@@ -178,11 +178,11 @@ func TestAStaticTargetsRetryAfterReplacesTheCollectors(t *testing.T) {
 // replaces the backoff, a static target's setting included.
 func TestTheRetriesLineSaysRetryAfterReplacesTheBackoff(t *testing.T) {
 	const said = ", such an answer's Retry-After replacing the backoff (retry.retry_after)"
-	if got := RetriesOf(retryingAfter(t, time.Second, true), RequestOverrides{}); got != "up to 1, 1s apart, on a failed connection and on an answer of 408, 425, 429, 5xx that is not accepted"+said {
+	if got := RetriesOf(retryingAfter(t, time.Second, true), RequestOverrides{}); got != "up to 1, the first after half to all of 1s, each next one up to twice as long, on a failed connection and on an answer of 408, 425, 429, 5xx that is not accepted"+said {
 		t.Errorf("on: %q", got)
 	}
 	off := false
-	if got := RetriesOf(retryingAfter(t, time.Second, true), RequestOverrides{RetryAfter: &off}); strings.Contains(got, "Retry-After") {
+	if got := RetriesOf(retryingAfter(t, time.Second, true), RequestOverrides{Retry: &model.TargetRetryConfig{RetryAfter: &off}}); strings.Contains(got, "Retry-After") {
 		t.Errorf("a target's off: %q", got)
 	}
 	if got := RetriesOf(retryingAfter(t, time.Second, false), RequestOverrides{}); strings.Contains(got, "Retry-After") {

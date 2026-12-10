@@ -72,7 +72,9 @@ func callGRPC(ctx context.Context, target string, c *model.Collector, overrides 
 		return nil, err
 	}
 	call.start = time.Now()
+	fetch.CountRequest(ctx)
 	for call.attempt = 0; ; call.attempt++ {
+		call.attemptStart, call.timedOut = time.Now(), false
 		if !call.resolved {
 			retry, err := call.resolve()
 			if err != nil {
@@ -107,18 +109,20 @@ type grpcCall struct {
 	// traceparent.
 	operatorTrace bool
 	message       string
-	attempts      int
-	backoff       time.Duration
+	retry         model.RetryConfig
 	retried       []string
 	accepted      []string
 	limit         int64
 	reflection    reflectedKey
 	start         time.Time
 
-	// attempt counts the attempts made.
-	attempt int
-	m       grpcMethod
-	in      *dynamicpb.Message
+	// attempt counts the attempts made, and attemptStart is when the last
+	// began. timedOut says the last ran out of its retry.attempt_timeout.
+	attempt      int
+	attemptStart time.Time
+	timedOut     bool
+	m            grpcMethod
+	in           *dynamicpb.Message
 	// resolved says m and in are the method and the encoded message;
 	// with reflection they are asked for again after a schema change.
 	resolved  bool
@@ -172,18 +176,8 @@ func (call *grpcCall) prepare(forwarded http.Header) error {
 	if call.md, err = grpcOutgoing(c, overrides, forwarded); err != nil {
 		return err
 	}
-	call.attempts = c.Request.Retry.Attempts
-	if overrides.RetryAttempts != nil {
-		call.attempts = *overrides.RetryAttempts
-	}
-	call.backoff = time.Duration(c.Request.Retry.Backoff)
-	if overrides.RetryBackoff != nil {
-		call.backoff = *overrides.RetryBackoff
-	}
-	call.retried = c.Request.Retry.Codes
-	if overrides.RetryCodes != nil {
-		call.retried = overrides.RetryCodes
-	}
+	call.retry = fetch.RetryOf(c, overrides)
+	call.retried = call.retry.Codes
 	if call.retried == nil {
 		call.retried = grpcDefaultRetryCodes
 	}
@@ -231,19 +225,24 @@ func (call *grpcCall) encode() (grpcMethod, *dynamicpb.Message, error) {
 }
 
 // again says whether a failed attempt is followed by another. That happens
-// when its status is listed in retry.codes and both an attempt and time are
-// left. It waits the backoff, then ends the connection's own wait. An
-// attempt that found no connection leaves the channel backing off, and
-// grpc-go then fails every call at once without dialing. So all retries of a
-// refused connection would get the first refusal. With the wait ended, the
-// retry connects and reaches a server that came back.
+// when its status is listed in retry.codes, or it ran out of its
+// retry.attempt_timeout, and both an attempt and time are left. It waits,
+// then ends the connection's own wait. An attempt that found no connection
+// leaves the channel backing off, and grpc-go then fails every call at once
+// without dialing. So all retries of a refused connection would get the
+// first refusal. With the wait ended, the retry connects and reaches a
+// server that came back.
 func (call *grpcCall) again(code string, failure error) (bool, error) {
 	ctx := call.ctx
-	if call.attempt >= call.attempts || !slices.Contains(call.retried, code) || ctx.Err() != nil {
+	if call.attempt >= call.retry.Attempts || !call.timedOut && !slices.Contains(call.retried, code) || ctx.Err() != nil {
 		return false, failure
 	}
-	if waitErr := fetch.WaitRetry(ctx, call.backoff); waitErr != nil {
-		return false, fmt.Errorf("%w (the wait before retrying was cut short: %w)", failure, waitErr)
+	reason := fetch.RetryStatus
+	if call.timedOut {
+		reason = fetch.RetryTimeout
+	}
+	if waitErr := fetch.RetryingWait(ctx, fetch.RetryWait(call.retry, call.attempt), "retry.backoff", time.Since(call.attemptStart), reason); waitErr != nil {
+		return false, fmt.Errorf("%w (%w)", failure, waitErr)
 	}
 	reconnectNow(ctx, call.entry.conn)
 	if waitErr := ctx.Err(); waitErr != nil {
@@ -316,14 +315,16 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 	var body []byte
 	var messages int
 	var err error
+	callCtx, cancel := fetch.AttemptContext(call.callCtx, call.retry)
+	defer cancel()
 	if m.desc.IsStreamingServer() {
 		// A stream's headers and trailers are read from it, not set by call
 		// options, which grpc-go writes when the stream ends, after the call
 		// has cut it.
-		body, messages, header, trailer, err = grpcReadStream(call.callCtx, call.entry.conn, m, call.in, codec, grpcRequest(c).StreamMessages, options)
+		body, messages, header, trailer, err = grpcReadStream(callCtx, call.entry.conn, m, call.in, codec, grpcRequest(c).StreamMessages, options)
 	} else {
 		out := dynamicpb.NewMessage(m.desc.Output())
-		err = call.entry.conn.Invoke(call.callCtx, m.path(), call.in, out, append(options, grpc.Header(&header), grpc.Trailer(&trailer))...)
+		err = call.entry.conn.Invoke(callCtx, m.path(), call.in, out, append(options, grpc.Header(&header), grpc.Trailer(&trailer))...)
 		if err == nil && codec.over == nil {
 			if body, err = renderAnswer(out, m.types); err != nil {
 				return nil, &fetch.CallAnswerError{Err: err}
@@ -363,6 +364,7 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 		ok := 0
 		return &fetch.HTTPResponse{StatusCode: http.StatusOK, GRPCCode: &ok, Headers: grpcHeaders(header, trailer), Body: body, Target: call.target, Collector: c.Name, Duration: time.Since(call.start)}, nil
 	}
+	call.timedOut = attemptRanOut(ctx, callCtx, status.Code(err))
 	return call.failed(status.Convert(err), header, trailer)
 }
 
@@ -409,10 +411,38 @@ func (call *grpcCall) failed(st *status.Status, header, trailer metadata.MD) (*f
 		call.attempt--
 		return nil, nil
 	}
-	if retry, failure := call.again(grpcCodeName(st.Code()), callStatusError(ctx, st)); !retry {
+	failure := callStatusError(ctx, st)
+	if call.timedOut {
+		failure = fmt.Errorf("%w (the attempt ran out of its retry.attempt_timeout of %s)", failure, time.Duration(call.retry.AttemptTimeout))
+	}
+	if retry, failure := call.again(grpcCodeName(st.Code()), failure); !retry {
 		return nil, failure
 	}
 	return nil, nil
+}
+
+// attemptSlack is how close to an attempt's deadline a DEADLINE_EXCEEDED the
+// server sent is taken for that deadline's. The server holds the call to the
+// deadline the client sent it, worked out again on its side, so its timer can
+// fire a little before the client's.
+const attemptSlack = 100 * time.Millisecond
+
+// attemptRanOut says whether an attempt whose context was attempt ended
+// with code because its retry.attempt_timeout ran out, and not the probe's
+// time, ctx's: the attempt's context ended, or the server ended the call for
+// a deadline at most attemptSlack before the attempt's own.
+func attemptRanOut(ctx, attempt context.Context, code codes.Code) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	if attempt.Err() != nil {
+		return true
+	}
+	deadline, own := attempt.Deadline()
+	if probe, ok := ctx.Deadline(); own && ok && !deadline.Before(probe) {
+		own = false
+	}
+	return own && code == codes.DeadlineExceeded && time.Until(deadline) < attemptSlack
 }
 
 // grpcStreamAnswer is a server streaming call's answer: each message read,
