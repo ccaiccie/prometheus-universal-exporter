@@ -193,7 +193,7 @@ func (s *ftpSession) read() (ftpReply, error) {
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				err = errors.New("the server closed the connection")
+				err = fetch.ErrServerClosed
 			}
 			return reply, fetch.NetFailure(s.ctx, err)
 		}
@@ -300,16 +300,21 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if secured == "implicit" {
 		first = cfg
 	}
-	conn, err := fetch.NetDial(ctx, address, first)
+	// A server that closes the connection before it greets is connected to
+	// again, under request.retry (fetch.NetDialGreeted).
+	s := &ftpSession{ctx: ctx, label: label}
+	var greeting ftpReply
+	conn, err := fetch.NetDialGreeted(ctx, address, first, func(conn *fetch.NetConn) (err error) {
+		s.conn = conn
+		if greeting, err = s.read(); err != nil {
+			return fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fail(err)
 	}
 	defer conn.End()
-	s := &ftpSession{ctx: ctx, conn: conn, label: label}
-	greeting, err := s.read()
-	if err != nil {
-		return fail(fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err))
-	}
 	if greeting.code != 220 {
 		return fail(model.Errorf("the server %s greeted with %d %s, not 220: it does not serve this client", address.HostPort, greeting.code, model.Bare(greeting.text)))
 	}

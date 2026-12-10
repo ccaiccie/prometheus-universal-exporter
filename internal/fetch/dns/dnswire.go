@@ -106,7 +106,32 @@ func lookupDNS(ctx context.Context, c *model.Collector, recordType, name string)
 	if err != nil {
 		return dnsReply{}, "", err
 	}
-	return askDNSServers(ctx, servers, via, asked, dnsTypeNumbers[recordType])
+	// Under request.retry a question no server answered, or one answered
+	// SERVFAIL, is asked again, each round of the servers within
+	// retry.attempt_timeout.
+	retry := fetch.TripRetry(ctx)
+	for n := 0; ; n++ {
+		round, cancel := fetch.AttemptContext(ctx, retry)
+		began := time.Now()
+		reply, server, err := askDNSServers(round, servers, via, asked, dnsTypeNumbers[recordType])
+		if err != nil && round.Err() != nil && ctx.Err() == nil {
+			err = fmt.Errorf("%w (the attempt ran out of its retry.attempt_timeout of %s)", err, time.Duration(retry.AttemptTimeout))
+		}
+		cancel()
+		reason, again := fetch.RetryStatus, err == nil && reply.rcode == "SERVFAIL"
+		if err != nil {
+			reason, again = fetch.FailureReason(err), fetch.RetriableConnect(err)
+		}
+		if !again || n >= retry.Attempts || ctx.Err() != nil {
+			return reply, server, err
+		}
+		if waitErr := fetch.RetryingWait(ctx, fetch.RetryWait(retry, n), "retry.backoff", time.Since(began), reason); waitErr != nil {
+			if err != nil {
+				err = fmt.Errorf("%w (%w)", err, waitErr)
+			}
+			return reply, server, err
+		}
+	}
 }
 
 // askDNSServers asks servers in order, each but the last for at most

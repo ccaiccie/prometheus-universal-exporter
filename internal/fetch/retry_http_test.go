@@ -4,7 +4,9 @@ package fetch
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -38,11 +40,27 @@ func TestAnAttemptThatHangsIsRetriedAtItsAttemptTimeout(t *testing.T) {
 	defer cancel()
 	var counts RetryCounts
 	resp, err := FetchCollector(WithRetryCounts(ctx, &counts), target.URL, c, RequestOverrides{}, nil)
-	if err != nil || string(resp.Body) != "ok" || hits.Load() != 2 || counts[RetryTimeout].Load() != 1 {
-		t.Fatalf("resp=%v err=%v after %d requests, %d timeouts counted", resp, err, hits.Load(), counts[RetryTimeout].Load())
+	if err != nil || string(resp.Body) != "ok" || hits.Load() != 2 || counts.Made[RetryTimeout].Load() != 1 {
+		t.Fatalf("resp=%v err=%v after %d requests, %d timeouts counted", resp, err, hits.Load(), counts.Made[RetryTimeout].Load())
 	}
 	_, err = FetchCollector(ctx, target.URL+"/always", c, RequestOverrides{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 200ms") || ctx.Err() != nil {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A name that does not exist is not retried, and the error says so; a lookup
+// the resolver could not answer for now is, counted as dns.
+func TestAnHTTPRequestDoesNotRetryANameThatDoesNotExist(t *testing.T) {
+	var counts RetryCounts
+	ctx := WithRetryCounts(context.Background(), &counts)
+	trip := &httpTrip{ctx: ctx, retry: model.RetryConfig{Attempts: 2}}
+	missing := &url.Error{Op: "Get", URL: "http://gone.example.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "gone.example.test", IsNotFound: true}}}
+	if err := trip.failed(ctx, missing, 0, 0); err == nil || !strings.Contains(err.Error(), "not retried: the name does not resolve") {
+		t.Fatalf("NXDOMAIN: %v", err)
+	}
+	busy := &url.Error{Op: "Get", URL: "http://busy.example.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "server misbehaving", Name: "busy.example.test", IsTemporary: true}}}
+	if err := trip.failed(ctx, busy, 0, 0); err != nil || counts.Made[RetryDNS].Load() != 1 {
+		t.Fatalf("SERVFAIL from the resolver: %v, %d counted as dns", err, counts.Made[RetryDNS].Load())
 	}
 }

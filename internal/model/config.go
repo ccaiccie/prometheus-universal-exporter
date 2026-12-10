@@ -246,6 +246,12 @@ type Collector struct {
 	// show a statement on its original lines. Empty for one whose lines
 	// could not be determined; nil when Written has none.
 	WrittenBlocks []WrittenBlock `yaml:"-" json:"-"`
+	// RetryBudget is what the collector's retry budget counted
+	// (request.retry.budget), its probes' and static target scrapes'
+	// together: fetch's, which checking the request gives each collector,
+	// so a reload starts it afresh. Not a configuration key, and not part of
+	// the collector's identity.
+	RetryBudget any `yaml:"-" json:"-"`
 }
 
 // The series a probe of a collector with report_failures carries besides

@@ -32,6 +32,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A debug probe shows below every retried request the wait taken, `then
   waited 742ms, retry.backoff`, where it did only under
   `retry.retry_after`, and its retry line says how the waits grow.
+- Every collector with retries has a retry budget, `request.retry.budget`,
+  on by default: over the last 10 seconds its retries may be at most a fifth
+  of its trips, plus one a second. A retry past it is not made, the request
+  ending with what its last attempt got, and counts in the new
+  `http_exporter_retries_refused_total`. `budget: {ratio: 10}` turns it off.
+- A host name that does not exist (`NXDOMAIN`) is no longer retried by
+  `http`, `graphite`, `jmx` or `gcpmonitoring` collectors, and the error
+  ends `not retried: the name does not resolve`.
 - A static target whose retries' waits fill its interval is refused by the
   least those waits come to, half of each growing wait: `attempts: 3` with
   `backoff: 20s` waits at least 1m10s, where it was counted as 1m.
@@ -67,11 +75,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `request.retry.max_backoff` bounds the growing wait between retries.
 - `tcp`, `redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`,
   `mongodb`, `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`,
-  `pop3`, `amqp` and `nats` collectors take `request.retry`, and retry a
-  connection that could not be made, each attempt to connect within
-  `attempt_timeout`.
+  `pop3`, `amqp` and `nats` collectors take `request.retry`, and make a
+  connection again that could not be made, that the server closed during
+  its TLS or SSH handshake, or, for `smtp`, `imap`, `pop3` and `ftp`, before
+  it greeted; each attempt within `attempt_timeout`, and `attempts` the
+  retries of the whole scrape.
+- `dns` collectors take `request.retry`, and ask a question again that no
+  server answered or that ended with `SERVFAIL`.
 - `http_exporter_retries_total{collector, reason}` counts the retries sent,
-  by `status`, `timeout`, `connection` or `protocol`.
+  by `status`, `timeout`, `connection`, `protocol` or `dns`.
 - `limits.max_series_per_metric` bounds the series of one metric name, so a
   label filled from IDs fails the scrape at that metric, by its name, before
   it takes the room of the others

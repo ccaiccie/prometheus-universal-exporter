@@ -7070,6 +7070,25 @@
                       "integer"
                     ]
                   },
+                  "budget": {
+                    "additionalProperties": false,
+                    "description": "Bounds the collector's retries, its probes' and static targets' together, by its trips: over the last 10 seconds, at most ratio of its trips, and min_per_second more for each second. A retry past it is not made. Left out, ratio 0.2 and min_per_second 1.",
+                    "properties": {
+                      "min_per_second": {
+                        "description": "The retries allowed for each second of the last 10, whatever the trips, from 0 to 10; 1 when left out.",
+                        "maximum": 10,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "ratio": {
+                        "description": "The retries allowed for each trip of the last 10 seconds, from 0 to 10; 0.2 when left out. 10 never refuses one.",
+                        "maximum": 10,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "codes": {
                     "description": "grpc: the gRPC status codes that are retried, by name, such as [UNAVAILABLE, ABORTED]. Defaults to [UNAVAILABLE]; OK is refused.",
                     "items": {
@@ -9231,6 +9250,25 @@
                     "string",
                     "integer"
                   ]
+                },
+                "budget": {
+                  "additionalProperties": false,
+                  "description": "Bounds the collector's retries, its probes' and static targets' together, by its trips: over the last 10 seconds, at most ratio of its trips, and min_per_second more for each second. A retry past it is not made. Left out, ratio 0.2 and min_per_second 1.",
+                  "properties": {
+                    "min_per_second": {
+                      "description": "The retries allowed for each second of the last 10, whatever the trips, from 0 to 10; 1 when left out.",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "ratio": {
+                      "description": "The retries allowed for each trip of the last 10 seconds, from 0 to 10; 0.2 when left out. 10 never refuses one.",
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
                 },
                 "codes": {
                   "description": "grpc: the gRPC status codes that are retried, by name, such as [UNAVAILABLE, ABORTED]. Defaults to [UNAVAILABLE]; OK is refused.",

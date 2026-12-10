@@ -537,8 +537,8 @@ func TestGRPCRetriesACallThatRunsOutOfItsAttemptTimeout(t *testing.T) {
 	defer cancel()
 	var counts fetch.RetryCounts
 	hangs.Store(1)
-	if _, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), server.Addr, checked, fetch.RequestOverrides{}, nil); err != nil || counts[fetch.RetryTimeout].Load() != 1 {
-		t.Fatalf("one hang: %v, %d timeouts counted", err, counts[fetch.RetryTimeout].Load())
+	if _, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), server.Addr, checked, fetch.RequestOverrides{}, nil); err != nil || counts.Made[fetch.RetryTimeout].Load() != 1 {
+		t.Fatalf("one hang: %v, %d timeouts counted", err, counts.Made[fetch.RetryTimeout].Load())
 	}
 	hangs.Store(2)
 	_, err := fetch.FetchCollector(ctx, server.Addr, checked, fetch.RequestOverrides{}, nil)

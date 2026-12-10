@@ -67,11 +67,12 @@ func dnsRequest(c *model.Collector) DNSConfig {
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeDNS,
-		Fields:       []string{"allowed_targets", "denied_targets", "tls"},
+		Fields:       []string{"allowed_targets", "denied_targets", "tls", "retry"},
 		Config:       DNSConfig{},
 		KeyRules:     dnsKeyRules,
+		RetryOn:      "a question no nameserver answered, or one answered SERVFAIL",
 		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
+		TargetFields: []string{"timeout", "retry"},
 		Requester:    dnsRequester{},
 		JSONAnswer:   true,
 		// The server is request.server, or the system's resolver: the

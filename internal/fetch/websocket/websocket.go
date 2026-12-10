@@ -462,7 +462,7 @@ func webSocketHandshake(ctx context.Context, conn *fetch.NetConn, a fetch.NetAdd
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				err = errors.New("the server closed the connection")
+				err = fetch.ErrServerClosed
 			}
 			return "", fetch.NetFailure(ctx, fmt.Errorf("the answer is no HTTP response: %w", err))
 		}

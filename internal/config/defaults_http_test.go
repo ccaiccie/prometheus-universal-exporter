@@ -247,21 +247,22 @@ func TestADefaultRequestKeyAppliesToTheTypesThatTakeIt(t *testing.T) {
 	if web.Request.Retry.Attempts != 3 || !slices.Equal(web.Request.Retry.Statuses, []string{"503"}) || !web.Request.TLS.Set || !slices.Equal(web.Request.AllowedTargets, []string{"example.com"}) {
 		t.Errorf("web request = %+v", web.Request)
 	}
-	if names.Request.Retry.Attempts != 0 || names.Request.TLS.Set || !slices.Equal(names.Request.AllowedTargets, []string{"example.com"}) {
-		t.Errorf("names request = %+v, want allowed_targets alone", names.Request)
+	// dns takes retry.attempts, and not retry.statuses, about HTTP answers.
+	if names.Request.Retry.Attempts != 3 || len(names.Request.Retry.Statuses) != 0 || names.Request.TLS.Set || !slices.Equal(names.Request.AllowedTargets, []string{"example.com"}) {
+		t.Errorf("names request = %+v, want retry.attempts and allowed_targets alone", names.Request)
 	}
-	if want := []string{"request.allowed_targets"}; !slices.Equal(names.FromDefaults, want) {
+	if want := []string{"request.retry", "request.retry.attempts", "request.allowed_targets"}; !slices.Equal(names.FromDefaults, want) {
 		t.Errorf("names took %q, want %q", names.FromDefaults, want)
 	}
 
 	for name, tc := range map[string]struct{ document, want string }{
-		"no type takes it": {"defaults:\n  request:\n    retry: {attempts: 3}\n    allowed_targets: [example.com]\ncollectors:\n" + defaultsCollector("names", "dns") + defaultsCollector("more", "dns"),
-			`defaults.request.retry applies to no collector of the file: request.retry does not apply to request.type "dns" of its collectors; remove it from defaults`},
+		"no type takes it": {"defaults:\n  request:\n    retry: {statuses: [503]}\n    allowed_targets: [example.com]\ncollectors:\n" + defaultsCollector("names", "dns") + defaultsCollector("more", "dns"),
+			`defaults.request.retry.statuses applies to no collector of the file: request.retry.statuses does not apply to request.type "dns" of its collectors`},
 		"a retry key of another type": {"defaults:\n  request:\n    retry: {codes: [ABORTED]}\ncollectors:\n" + defaultsCollector("web", "http") + defaultsCollector("names", "dns"),
 			`defaults.request.retry.codes applies to no collector of the file: request.retry.codes does not apply to request.type "http" or "dns" of its collectors`},
 		"each sets it": {"defaults:\n  limits: {max_metrics: 5, max_help_length: 9}\ncollectors:\n" + defaultsCollector("a", "http", "limits: {max_metrics: 6}") + defaultsCollector("b", "dns", "limits: {max_metrics: 7}"),
 			"defaults.limits.max_metrics applies to no collector of the file: each collector it would apply to sets limits.max_metrics itself; remove it from defaults"},
-		"each that takes it sets it": {"defaults:\n  request: {retry: {attempts: 1}}\ncollectors:\n" + defaultsCollector("names", "dns") + "  - name: web\n    request: {type: http, retry: {attempts: 2}}\n    transform: {type: jq}\n    metrics: [{name: v, expression: .v}]\n",
+		"each that takes it sets it": {"defaults:\n  request: {retry: {attempts: 1}}\ncollectors:\n" + "  - name: api\n    request: {type: http, retry: {attempts: 3}}\n    transform: {type: jq}\n    metrics: [{name: a, expression: .a}]\n" + "  - name: web\n    request: {type: http, retry: {attempts: 2}}\n    transform: {type: jq}\n    metrics: [{name: v, expression: .v}]\n",
 			"defaults.request.retry applies to no collector of the file: each collector it would apply to sets request.retry itself"},
 		"no collectors of its own": {"defaults:\n  limits: {max_metrics: 5}\ncollector_files: [team.yaml]\n",
 			"defaults apply to the collectors of their own file, and the configuration file defines none; a collector file takes a defaults block of its own"},
@@ -577,18 +578,13 @@ func TestADefaultTLSBlockAppliesToADNSCollectorOverTLSAlone(t *testing.T) {
 }
 
 // A defaults block's retry: {}, with no key, is a retry written, as a
-// collector's is: the http collectors take it, and a file of dns collectors
-// alone refuses it.
+// collector's is: the http and dns collectors take it.
 func TestADefaultsEmptyRetryIsARetryWritten(t *testing.T) {
 	c, err := Load(testutil.WriteFile(t, "config.yaml", "defaults:\n  request: {retry: {}}\ncollectors:\n"+defaultsCollector("web", "http")+defaultsCollector("names", "dns")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if web, names := collectorNamed(t, c, "web"), collectorNamed(t, c, "names"); !web.Request.Retry.Set || names.Request.Retry.Set {
-		t.Errorf("retry written: web %v, names %v; want web's alone", web.Request.Retry.Set, names.Request.Retry.Set)
-	}
-	_, err = Load(testutil.WriteFile(t, "config.yaml", "defaults:\n  request: {retry: {}}\ncollectors:\n"+defaultsCollector("names", "dns")))
-	if want := `defaults.request.retry applies to no collector of the file: request.retry does not apply to request.type "dns"`; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("err = %v, want %q", err, want)
+	if web, names := collectorNamed(t, c, "web"), collectorNamed(t, c, "names"); !web.Request.Retry.Set || !names.Request.Retry.Set {
+		t.Errorf("retry written: web %v, names %v; want both", web.Request.Retry.Set, names.Request.Retry.Set)
 	}
 }

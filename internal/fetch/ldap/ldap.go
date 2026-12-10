@@ -647,25 +647,37 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 	label := address.url(security)
 	timedCtx, timing := fetch.WithConnTiming(ctx)
 	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", hostPort)
-	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = ldapFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))
+	// Connecting, and the TLS handshake made at once, are retried under
+	// request.retry (fetch.ConnectRetried).
+	var raw net.Conn
+	conn, err := fetch.ConnectRetried(timedCtx, func(attempt context.Context) (net.Conn, error) {
+		dialed, err := fetch.PolicyDialer(dialer.DialContext)(attempt, "tcp", hostPort)
+		if err != nil {
+			if !errors.Is(err, fetch.ErrTargetRefused) {
+				err = ldapFailure(attempt, fmt.Errorf("connecting to %s: %w", hostPort, err))
+			}
+			return nil, err
 		}
+		if security != ldapImplicitTLS {
+			raw = dialed
+			return dialed, nil
+		}
+		tlsConn := tls.Client(dialed, cfg)
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
+			_ = dialed.Close()
+			return nil, ldapFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
+		}
+		raw = dialed
+		return tlsConn, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
 	// Every read and write ends at the scrape's deadline, or as soon as it
 	// is cancelled.
 	deadline, _ := ctx.Deadline()
-	defer fetch.BindDeadline(ctx, conn)()
-	if security == ldapImplicitTLS {
-		tlsConn := tls.Client(conn, cfg)
-		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
-			return nil, ldapFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", hostPort, err))
-		}
-		conn = tlsConn
-	}
+	defer fetch.BindDeadline(ctx, raw)()
 	// The connection's phases are the first operation's, sent on it next:
 	// STARTTLS, whose handshake is added to them, or BIND.
 	fetch.TraceNextPhases(ctx, timing.Phases())

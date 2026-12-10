@@ -45,14 +45,43 @@ error, or the failed `http_status` stage of its answer, says why:
 received HTTP status 503, not retried: a wait of 3.2s and an attempt as long as the last, 1.4s, would not end within the 2.1s left of the probe's time
 ```
 
+**The retry budget.** A collector's retries, those of its probes and static
+targets together, are bounded by its trips: over the last 10 seconds, at
+most `ratio` of its trips, and `min_per_second` more for each second,
+whatever its trips. When most of a collector's targets fail at once, their
+retries so stop multiplying what they are sent, while a single target that
+fails is still retried. It is on by default:
+
+```yaml
+request:
+  retry:
+    attempts: 2
+    budget:
+      ratio: 0.2          # the default: a fifth of the trips may be retried
+      min_per_second: 1   # the default: and one retry a second whatever the trips
+```
+
+- A retry past the budget is not made, and the request ends at once with
+  what its last attempt got: `not retried: the collector's retry budget is
+  spent: 14 retries in the last 10s, of 20 trips, the most retry.budget
+  allows (ratio 0.2, min_per_second 1)`.
+- `http_exporter_retries_refused_total{collector}` counts those.
+- `ratio: 10` never refuses a retry, since a trip makes at most 10, and
+  `ratio: 0` with `min_per_second: 0` refuses them all. Both are at most 10.
+- The budget is the collector's: a static target cannot set its own. A
+  reload starts every collector's budget afresh.
+
 The exporter retries transport failures and the HTTP statuses that
 `retry.statuses` lists. By default these are the transient ones: `408`,
 `425`, `429` and `5xx`. Other HTTP statuses are returned immediately.
 
-- Two failures are not retried, because the same request would fail in the
+- Three failures are not retried, because the same request would fail in the
   same way: a target that the collector's lists
-  [refuse](REQUESTS-CONNECTIONS.md#restricting-targets), and response headers over
-  [their bound](REQUESTS.md#compression-and-the-response-size).
+  [refuse](REQUESTS-CONNECTIONS.md#restricting-targets), response headers over
+  [their bound](REQUESTS.md#compression-and-the-response-size), and a host
+  name that does not exist (`NXDOMAIN`), whose error ends `not retried: the
+  name does not resolve`. A lookup the resolver could not answer for now,
+  `SERVFAIL` or a timeout, is retried.
 - An HTTP/2 connection closed for a protocol error before the answer's
   headers were read is retried once, on a new connection, because the error
   may be for the answer of another request on that connection. The second
@@ -90,7 +119,8 @@ configuration warning at startup, and its failed requests are not retried.
 - `http_exporter_retries_total{collector, reason}` counts the retries sent,
   by why: `status` (an answer the collector retries), `timeout` (an attempt
   that ran out of time), `connection` (a connection that could not be made
-  or broke) and `protocol` (an HTTP/2 protocol error). A debug probe shows,
+  or broke), `protocol` (an HTTP/2 protocol error) and `dns` (a host name the
+  resolver could not look up for now). A debug probe shows,
   below each request that was retried, the wait taken, `then waited 742ms,
   retry.backoff`, and below the last one why it was not retried.
 
@@ -174,10 +204,15 @@ The types that reach a server over TCP and speak its own protocol retry the
 connections they make: `tcp`, `redis`, `tlscert`, `ldap`, `whois`,
 `sshfile`, `sshexec`, `sql` and `mongodb`, and the opt-in `kafka`, `smtp`,
 `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `amqp` and `nats`. A
-connection that could not be made, refused, reset or not made within
-`attempt_timeout`, over TCP or a `tcp` collector's `unix_socket`, is made
-again, after the same waits, and within the
-probe's deadline as above:
+connection, over TCP or a `tcp` collector's `unix_socket`, is made again,
+after the same waits and within the probe's deadline as above, when:
+
+- it could not be made: refused, or not made within `attempt_timeout`;
+- the server closed or reset it during its TLS handshake made at once (but
+  for `sql`, whose drivers make their own), or the SSH handshake of
+  `sshfile` and `sshexec`;
+- the server closed it before it greeted, for `smtp`, `imap`, `pop3` and
+  `ftp`, whose servers speak first.
 
 ```yaml
 request:
@@ -185,27 +220,37 @@ request:
   retry:
     attempts: 2
     backoff: 200ms
-    attempt_timeout: 2s   # each attempt to connect
+    attempt_timeout: 2s   # each attempt to connect, handshake included
 ```
 
-- Only connecting is retried. A connection that was made is the connection:
-  a failure on it, such as a protocol error or an answer cut short, ends the
-  scrape, since the exchange may have changed something on the server.
-- A name that does not resolve and a target the collector's lists refuse
-  are not retried.
-- These types take `attempts`, `backoff`, `max_backoff` and
-  `attempt_timeout`; `codes`, `statuses`, `non_idempotent` and `retry_after`
-  are refused.
+- Only connecting is retried, up to the point where the client has sent the
+  server nothing but its handshake. A connection that was made is the
+  connection: a failure on it, such as a protocol error or an answer cut
+  short, ends the scrape, since the exchange may have changed something on
+  the server.
+- A name that does not exist, a target the collector's lists refuse, a
+  certificate that does not verify, a handshake the server refuses and an
+  account it does not take are not retried: they would fail the same way. A
+  STARTTLS handshake, made after the client spoke, is not retried either.
+- These types take `attempts`, `backoff`, `max_backoff`, `attempt_timeout`
+  and `budget`; `codes`, `statuses`, `non_idempotent` and `retry_after` are
+  refused.
 - The UDP types (`ntp`, `snmp`, `radius`, `sip`, `ipmi`) make no connection
   to retry, and have no `retry`; nor does a `tcp` collector over UDP retry.
-- Every connection a scrape makes has its own retries: a `kafka` scrape that
+- `attempts` is the retries of the whole scrape: a `kafka` scrape that
   reaches several brokers, or an `ftp` one that opens a data connection,
-  retries each, all within the probe's deadline.
+  shares them among its connections.
+- A connection made apart from the scrape that asked for it, as `sshfile`
+  and `sshexec` make theirs to keep, stops being retried at that scrape's
+  deadline.
 - A `tcp` collector's [`connect_only`](TCP.md#checking-that-a-port-is-open)
   check retries a port that refuses, and reports it closed only once its
   retries refused too.
 - Each connection made again counts in `http_exporter_retries_total`, as
-  `connection` or `timeout`.
+  `connection`, `timeout` or `dns`, and the retry budget bounds them as it
+  bounds every retry.
+- The `dns` type retries a question instead: see
+  [DNS](DNS.md#the-question).
 
 ### Waiting as Retry-After asks
 

@@ -498,6 +498,7 @@ func (v *statsValues) absorb(o statsValues) {
 	for i := range v.retries {
 		v.retries[i] += o.retries[i]
 	}
+	v.retriesRefused += o.retriesRefused
 	if o.probes > 0 {
 		v.lastDuration = o.lastDuration
 	}

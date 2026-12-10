@@ -424,6 +424,8 @@ type RetryConfig struct {
 	// left time when one hangs; 0 lets an attempt take what the probe has
 	// left.
 	AttemptTimeout Duration `yaml:"attempt_timeout"`
+	// Budget bounds the collector's retries by its trips (RetryBudget).
+	Budget *RetryBudget `yaml:"budget"`
 	// NonIdempotent lets a request whose method is not idempotent, such as
 	// POST, be retried. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE
 	// are: sending a POST again may repeat what it did.
@@ -446,6 +448,35 @@ type RetryConfig struct {
 	// retry asked for with none of its settings, which a type that retries
 	// unless told otherwise (gcpmonitoring) takes for no retry.
 	Set bool `yaml:"-" json:"-"`
+}
+
+// RetryBudget is request.retry.budget: over the last 10 seconds, a
+// collector's retries may be at most Ratio of its trips, and MinPerSecond
+// more for each of the seconds, whatever its trips. Unset, Ratio is
+// DefaultRetryBudgetRatio and MinPerSecond DefaultRetryBudgetMinPerSecond.
+type RetryBudget struct {
+	Ratio        *float64 `yaml:"ratio"`
+	MinPerSecond *float64 `yaml:"min_per_second"`
+}
+
+// The retry budget of a collector that sets none: a fifth of its trips may
+// be retried, and one retry a second whatever its trips.
+const (
+	DefaultRetryBudgetRatio        = 0.2
+	DefaultRetryBudgetMinPerSecond = 1.0
+)
+
+// Limits are the budget's ratio and least retries a second, each defaulted
+// when left out, b being nil included.
+func (b *RetryBudget) Limits() (ratio, minPerSecond float64) {
+	ratio, minPerSecond = DefaultRetryBudgetRatio, DefaultRetryBudgetMinPerSecond
+	if b != nil && b.Ratio != nil {
+		ratio = *b.Ratio
+	}
+	if b != nil && b.MinPerSecond != nil {
+		minPerSecond = *b.MinPerSecond
+	}
+	return ratio, minPerSecond
 }
 
 // UnmarshalYAML reads a retry block and marks it written (Set).

@@ -300,7 +300,7 @@ func (s *smtpSession) read() (smtpReply, error) {
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				err = errors.New("the server closed the connection")
+				err = fetch.ErrServerClosed
 			}
 			return reply, fetch.NetFailure(s.ctx, err)
 		}
@@ -386,20 +386,23 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		first = cfg
 	}
 	fetch.TraceRequest(ctx, "CONNECT", label, nil, "", false)
-	conn, err := fetch.NetDial(ctx, address, first)
+	// A server that closes the connection before it greets is connected to
+	// again, under request.retry (fetch.NetDialGreeted).
+	s := &smtpSession{ctx: ctx, label: label, left: fetch.ResponseLimit(c)}
+	var greeting smtpReply
+	conn, err := fetch.NetDialGreeted(ctx, address, first, func(conn *fetch.NetConn) (err error) {
+		s.conn = conn
+		if greeting, err = s.read(); err != nil {
+			return fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
+		}
+		return nil
+	})
 	if err != nil {
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return nil, err
 	}
 	defer conn.End()
-	s := &smtpSession{ctx: ctx, conn: conn, label: label, left: fetch.ResponseLimit(c)}
 	doc := smtpDocument{TLS: implicit, RcptTo: []smtpAnswered{}}
-	greeting, err := s.read()
-	if err != nil {
-		err = fmt.Errorf("reading the greeting of %s: %w", address.HostPort, err)
-		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return nil, err
-	}
 	fetch.TraceOutcome(ctx, strconv.Itoa(greeting.Code)+" "+greeting.Text)
 	if greeting.Code != 220 {
 		return nil, model.Errorf("the server %s greeted with %d %s, not 220: it does not serve this client", address.HostPort, greeting.Code, model.Bare(greeting.Text))

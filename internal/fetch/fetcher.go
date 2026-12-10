@@ -534,9 +534,13 @@ func (t *httpTrip) failed(attemptContext context.Context, err error, attempt int
 	// Each of these is refused again on every attempt: a refused target, a
 	// redirect that would send the body or show the client certificate to a
 	// host that is not trusted, a request the rate limit would delay past the
-	// deadline, and proxy credentials that could not be read.
+	// deadline, and proxy credentials that could not be read. So is a name
+	// that does not exist, which the error says.
 	var redirectRefused *redirectRefusedError
 	var proxyCredentials *proxyCredentialsError
+	if attempt < t.retry.Attempts && t.ctx.Err() == nil && unresolvedName(err) {
+		return fmt.Errorf("HTTP request failed: %w (%s)", err, unresolvedNote)
+	}
 	if attempt < t.retry.Attempts && t.ctx.Err() == nil && !errors.Is(err, ErrTargetRefused) && !errors.As(err, &redirectRefused) && !errors.Is(err, errRateLimitRefused) && !errors.As(err, &proxyCredentials) {
 		if waitErr := RetryingWait(t.ctx, RetryWait(t.retry, attempt), "retry.backoff", took, FailureReason(err)); waitErr != nil {
 			return fmt.Errorf("HTTP request failed: %w (%w)", err, waitErr)

@@ -407,11 +407,12 @@ func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
 		}
 		var retries fetch.RetryCounts
 		response, err = t.s.fetchCollector(fetch.WithRetryCounts(fetchCtx, &retries), j.target, requester, j.overrides, j.headers)
-		if retried := retries.Sum(); retried > 0 {
+		if retries.Any() {
 			t.rec.update(func(x *serverStats) {
-				for i := range retries {
-					x.retries[i] += retries[i].Load()
+				for i := range retries.Made {
+					x.retries[i] += retries.Made[i].Load()
 				}
+				x.retriesRefused += retries.Refused.Load()
 			})
 		}
 	}

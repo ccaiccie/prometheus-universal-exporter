@@ -273,8 +273,8 @@ func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 	defer cancel()
 	var counts fetch.RetryCounts
 	resp, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), "late", c, fetch.RequestOverrides{}, nil)
-	if err != nil || string(resp.Body) != "up\n" || counts[fetch.RetryConnection].Load() != 1 {
-		t.Fatalf("resp=%v err=%v, %d retries counted", resp, err, counts[fetch.RetryConnection].Load())
+	if err != nil || string(resp.Body) != "up\n" || counts.Made[fetch.RetryConnection].Load() != 1 {
+		t.Fatalf("resp=%v err=%v, %d retries counted", resp, err, counts.Made[fetch.RetryConnection].Load())
 	}
 
 	closed, err := net.Listen("tcp", "127.0.0.1:0")
@@ -287,9 +287,9 @@ func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 		c.Request.Own = TCPConfig{Send: "stats\r\n"}
 		c.Request.Retry = model.RetryConfig{Attempts: 2}
 	})
-	counts = fetch.RetryCounts{}
-	if _, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &counts), address, tcp, fetch.RequestOverrides{}, nil); err == nil || counts[fetch.RetryConnection].Load() != 2 {
-		t.Fatalf("a closed port: %v, %d retries counted", err, counts[fetch.RetryConnection].Load())
+	var closedCounts fetch.RetryCounts
+	if _, err := fetch.FetchCollector(fetch.WithRetryCounts(ctx, &closedCounts), address, tcp, fetch.RequestOverrides{}, nil); err == nil || closedCounts.Made[fetch.RetryConnection].Load() != 2 {
+		t.Fatalf("a closed port: %v, %d retries counted", err, closedCounts.Made[fetch.RetryConnection].Load())
 	}
 }
 
@@ -300,7 +300,7 @@ func TestATCPCollectorsRetriesLineSaysItRetriesConnecting(t *testing.T) {
 		c.Request.Own = TCPConfig{Send: "stats\r\n"}
 		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(time.Second), AttemptTimeout: model.Duration(2 * time.Second)}
 	})
-	want := "up to 2, the first after half to all of 1s, each next one up to twice as long, each attempt within 2s (retry.attempt_timeout), on a connection that could not be made"
+	want := "up to 2, the first after half to all of 1s, each next one up to twice as long, each attempt within 2s (retry.attempt_timeout), on a connection that could not be made, or was closed while it was made"
 	if got := fetch.RetriesOf(c, fetch.RequestOverrides{}); got != want {
 		t.Errorf("%q\nwant %q", got, want)
 	}

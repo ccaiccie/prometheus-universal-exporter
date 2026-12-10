@@ -67,8 +67,8 @@ func RetriesOf(c *model.Collector, overrides RequestOverrides) string {
 		retries += fmt.Sprintf(", each attempt within %s (retry.attempt_timeout)", time.Duration(r.AttemptTimeout))
 	}
 	switch {
-	case rt.RetriesConnecting:
-		return retries + ", on a connection that could not be made"
+	case rt.retriesOnly() != "":
+		return retries + ", on " + rt.retriesOnly()
 	case rt.StatusCodes:
 		codes := r.Codes
 		if codes == nil {

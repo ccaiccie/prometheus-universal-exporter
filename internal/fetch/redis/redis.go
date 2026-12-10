@@ -756,14 +756,29 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 // server name is the address's host unless the tls block names one. Every
 // read and write on the connection ends at the scrape's deadline, or as
 // soon as it is cancelled; done closes it. Its lookup, connection and
-// handshake are the phases of the first command sent on it.
+// handshake are the phases of the first command sent on it. Connecting and
+// the handshake are retried under request.retry (fetch.ConnectRetried).
 func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
-	timedCtx, timing := fetch.WithConnTiming(ctx)
+	type dialed struct {
+		session *redisConn
+		done    func()
+	}
+	d, err := fetch.ConnectRetried(ctx, func(attempt context.Context) (dialed, error) {
+		session, done, err := redisDialOnce(ctx, attempt, address, secure, cfg, limit)
+		return dialed{session, done}, err
+	})
+	return d.session, d.done, err
+}
+
+// redisDialOnce is an attempt of redisDial, which attempt bounds; the
+// connection's reads and writes end with ctx.
+func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
+	timedCtx, timing := fetch.WithConnTiming(attempt)
 	dialer := &net.Dialer{}
 	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = redisFailure(ctx, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
+			err = redisFailure(attempt, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 		}
 		return nil, nil, err
 	}
@@ -774,10 +789,10 @@ func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.
 			own.ServerName = address.host
 		}
 		tlsConn := tls.Client(conn, own)
-		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
 			stop()
 			_ = conn.Close()
-			return nil, nil, redisFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
+			return nil, nil, redisFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		conn = tlsConn
 	}

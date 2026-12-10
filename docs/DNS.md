@@ -60,6 +60,7 @@ collectors:
 | `transport` | `udp` | `udp`, which asks again over TCP when an answer is too long for UDP, as every resolver does, `tcp`, which asks over TCP alone, or `tls`, DNS over TLS, of `server` alone: see [DNS over TLS](#dns-over-tls). |
 | `tls` | — | With `transport: tls` alone: the [`tls` block](REQUESTS-PAGINATION.md#tls) the server's certificate is verified with, for `tls.server_name` or else the server's host. |
 | `allowed_targets`, `denied_targets` | — | The names the collector may and may not resolve: see [Target lists](#target-lists). |
+| `retry` | — | Asks a question again that no server answered, or that ended with `SERVFAIL`: see [The question](#the-question). |
 
 No other request key applies, and setting one — `path`, `headers` —
 is a startup error. The record type, the server and the transport are the
@@ -67,7 +68,7 @@ collector's: no probe parameter changes them, so a probe cannot send the
 exporter's questions to a server the configuration does not name. A probe
 takes `timeout` and `param_<name>` parameters for the collector's
 [label values](REQUESTS-PATH-PARAMETERS.md#in-label-values); a static target's request block
-takes `timeout`.
+takes `timeout` and `retry`.
 
 The decoder is `json`, whether `decoder.type` is left out or set to it. Any
 other decoder, and a transform that does not read JSON (`regex`, `csv`,
@@ -185,6 +186,28 @@ when the file names none.
 - The file's `search` and `options` (`timeout`, `attempts`, `rotate`,
   `ndots`) and `/etc/hosts` are not read: a name in `/etc/hosts` is asked of
   the server like any other.
+
+With [`request.retry`](REQUESTS-RETRIES.md#retries), a question that no
+server answered, or that ended with `SERVFAIL`, is asked of the servers
+again, after the same growing waits as any retry and within the probe's
+deadline:
+
+```yaml
+request:
+  type: dns
+  record_type: A
+  retry:
+    attempts: 2
+    backoff: 500ms
+    attempt_timeout: 3s   # each round of the servers
+```
+
+`NXDOMAIN`, `REFUSED` and an answer that does not parse are not asked
+again: they would be the same. `retry` takes `attempts`, `backoff`,
+`max_backoff`, `attempt_timeout` and `budget`; the keys about HTTP answers
+and gRPC codes are refused. Each question asked again counts in
+`http_exporter_retries_total`, as `status` after a `SERVFAIL`, and as
+`timeout` or `connection` after a failure.
 
 The answer is the server's records of the type for the name, or for the
 names that its CNAME records lead to, followed to the end of the chain
@@ -358,7 +381,8 @@ that a secondary behind the primary shows:
 
 ## Static targets
 
-A static target names the name to resolve, and may set `timeout`:
+A static target names the name to resolve, and may set `timeout` and
+`retry`:
 
 ```yaml
 interval: 5m
@@ -420,11 +444,12 @@ flags are known. Its keys:
 | `transport` | `udp` | `udp`, `tcp` or `tls`, exactly; anything else MUST be refused. `udp` MUST ask again over TCP for an answer marked truncated; `tcp` MUST ask over TCP alone; `tls` MUST ask over TLS (RFC 7858), port 853 when `server` names none, verifying the certificate with the `tls` block for `tls.server_name` or else the server's host, and MUST be refused without `server`. |
 | `tls` | none | As `http`'s; with `transport: tls` alone, and refused without it; a defaults block's `tls` MUST apply to a collector with `transport: tls` alone. Its files MUST be read at each scrape, and `--dry-run` MUST read them, warning of one a scrape would fail on. |
 | `allowed_targets`, `denied_targets` | none | Matched against the name; see below. |
+| `retry` | none | `attempts`, `backoff`, `max_backoff` and `attempt_timeout`, as every type's (SPECIFICATION-EXPORTER.md § 3.2a), and `budget`. A question no server answered, or whose answer was `SERVFAIL`, MUST be asked of the servers again within the probe's deadline, each round within `attempt_timeout`; `NXDOMAIN`, `REFUSED` and an answer that does not parse MUST NOT. The other keys of `retry` MUST be refused. |
 
 - The record type, server and transport MUST be the collector's alone: no
   probe parameter or static target key may change them. A probe MUST take
   `timeout` and `param_<name>` parameters, and a static target's request
-  block `timeout`.
+  block `timeout` and `retry`.
 - A target MUST be a name of letters, digits, `.`, `-` and `_`, at most 253
   characters, each label from 1 to 63, matched without regard to case and a
   trailing dot; for `PTR` it MUST instead be an IPv4 or IPv6 address, without

@@ -3,8 +3,11 @@ package fetch
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -49,14 +52,24 @@ func TestNoRoomForARetryPastTheDeadline(t *testing.T) {
 	}
 }
 
+// connectingTrip is a trip of a type that retries its connections under
+// retry, with a budget of its own, counting in counts.
+func connectingTrip(retry model.RetryConfig, counts *RetryCounts) context.Context {
+	return WithRetryCounts(context.WithValue(context.Background(), tripRetriesKey{}, &tripRetries{retry: retry, connecting: true, budget: &retryBudget{}}), counts)
+}
+
+// refusedConnection is a dial's error for a port nothing listens on.
+var refusedConnection = &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+
 // A type that retries its connections retries a TCP connection that could
 // not be made, each attempt within attempt_timeout, and counts the retries;
 // a name that does not resolve, a target the policy refuses, a UDP socket
-// and a trip without the retry are tried once.
+// and a trip without the retry are tried once. The retries of a trip's
+// connections together are at most retry.attempts.
 func TestRetriedDialRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 	retry := model.RetryConfig{Attempts: 2, AttemptTimeout: model.Duration(time.Minute)}
 	var counts RetryCounts
-	ctx := WithRetryCounts(context.WithValue(context.Background(), dialRetryKey{}, retry), &counts)
+	ctx := connectingTrip(retry, &counts)
 	tries := 0
 	refusedTwice := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		tries++
@@ -64,50 +77,68 @@ func TestRetriedDialRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 			t.Errorf("attempt %d has no attempt_timeout", tries)
 		}
 		if tries <= 2 {
-			return nil, errors.New("connect: connection refused")
+			return nil, refusedConnection
 		}
 		client, server := net.Pipe()
 		_ = server.Close()
 		return client, nil
 	}
 	conn, err := RetriedDial(refusedTwice)(ctx, "tcp", "db:5432")
-	if err != nil || tries != 3 || counts[RetryConnection].Load() != 2 {
-		t.Fatalf("err=%v after %d tries, %d counted", err, tries, counts[RetryConnection].Load())
+	if err != nil || tries != 3 || counts.Made[RetryConnection].Load() != 2 {
+		t.Fatalf("err=%v after %d tries, %d counted", err, tries, counts.Made[RetryConnection].Load())
 	}
 	_ = conn.Close()
+	// The trip's retries are spent: its next connection is tried once.
+	tries = 0
+	if _, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
+		tries++
+		return nil, refusedConnection
+	})(ctx, "tcp", "broker-2:9092"); err == nil || tries != 1 {
+		t.Fatalf("a second connection of the trip: %v after %d tries", err, tries)
+	}
 
-	for name, dial := range map[string]func() error{
-		"unresolved": func() error {
+	for name, dial := range map[string]func(ctx context.Context) error{
+		"unresolved": func(ctx context.Context) error {
 			_, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
 				tries++
 				return nil, &net.DNSError{Err: "no such host", Name: "db", IsNotFound: true}
 			})(ctx, "tcp", "db:5432")
+			if err != nil && !strings.Contains(err.Error(), "not retried: the name does not resolve") {
+				t.Errorf("unresolved: %v", err)
+			}
 			return err
 		},
-		"udp": func() error {
+		"udp": func(ctx context.Context) error {
 			_, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
 				tries++
-				return nil, errors.New("refused")
+				return nil, refusedConnection
 			})(ctx, "udp", "ntp:123")
 			return err
 		},
-		"refused by the policy": func() error {
+		"refused by the policy": func(ctx context.Context) error {
 			_, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
 				tries++
 				return nil, &TargetRefusedError{Host: "db", Reason: "the request.denied_targets entry db"}
 			})(ctx, "tcp", "db:5432")
 			return err
 		},
-		"no retry": func() error {
+		"a certificate": func(ctx context.Context) error {
 			_, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
 				tries++
-				return nil, errors.New("refused")
+				return nil, errors.New("tls: failed to verify certificate: x509: certificate signed by unknown authority")
+			})(ctx, "tcp", "db:5432")
+			return err
+		},
+		"no retry": func(context.Context) error {
+			_, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
+				tries++
+				return nil, refusedConnection
 			})(context.Background(), "tcp", "db:5432")
 			return err
 		},
 	} {
 		tries = 0
-		if err := dial(); err == nil || tries != 1 {
+		if err := dial(connectingTrip(retry, &RetryCounts{})); err == nil || tries != 1 {
 			t.Errorf("%s: err=%v after %d tries, want one", name, err, tries)
 		}
 	}
@@ -117,15 +148,65 @@ func TestRetriedDialRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 // the last says that its attempt_timeout ended it.
 func TestRetriedDialSaysTheAttemptTimeoutEndedIt(t *testing.T) {
 	retry := model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(10 * time.Millisecond)}
-	ctx := context.WithValue(context.Background(), dialRetryKey{}, retry)
 	tries := 0
 	_, err := RetriedDial(func(ctx context.Context, _, _ string) (net.Conn, error) {
 		tries++
 		<-ctx.Done()
 		return nil, ctx.Err()
-	})(ctx, "unix", "/run/app.sock")
+	})(connectingTrip(retry, &RetryCounts{}), "unix", "/run/app.sock")
 	if tries != 2 || err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 10ms") {
 		t.Fatalf("%v after %d tries", err, tries)
+	}
+}
+
+// A handshake the server cut short is made again with its connection; one it
+// refused is not.
+func TestConnectRetriedMakesAHandshakeTheServerCutShortAgain(t *testing.T) {
+	retry := model.RetryConfig{Attempts: 1}
+	tries := 0
+	for name, c := range map[string]struct {
+		failure error
+		tries   int
+	}{
+		"reset":   {fmt.Errorf("TLS handshake with db:5432: %w", syscall.ECONNRESET), 2},
+		"closed":  {fmt.Errorf("reading the greeting of db:25: %w", ErrServerClosed), 2},
+		"refused": {errors.New("TLS handshake with db:5432: remote error: tls: handshake failure"), 1},
+	} {
+		tries = 0
+		_, err := ConnectRetried(connectingTrip(retry, &RetryCounts{}), func(context.Context) (int, error) {
+			tries++
+			return 0, c.failure
+		})
+		if err == nil || tries != c.tries {
+			t.Errorf("%s: %v after %d tries, want %d", name, err, tries, c.tries)
+		}
+	}
+}
+
+// The budget allows a collector min_per_second retries for each second of
+// its window whatever its trips, and the ratio of its trips besides; past
+// that it refuses, saying why, and allows more as the window moves on.
+func TestTheRetryBudgetBoundsRetriesByTrips(t *testing.T) {
+	var b retryBudget
+	now := time.Unix(1_000_000, 0)
+	limits := &model.RetryBudget{Ratio: new(0.5), MinPerSecond: new(0.1)}
+	for range 4 {
+		b.deposit(now)
+	}
+	// 0.5 × 4 trips + 0.1 × 10 seconds: 3 retries.
+	for i := range 3 {
+		if refused := b.take(now, limits); refused != "" {
+			t.Fatalf("retry %d: %s", i, refused)
+		}
+	}
+	if refused := b.take(now, limits); !strings.Contains(refused, "the collector's retry budget is spent: 3 retries in the last 10s, of 4 trips") {
+		t.Fatalf("the 4th retry: %q", refused)
+	}
+	if refused := b.take(now.Add(10*time.Second), limits); refused != "" {
+		t.Fatalf("a window later: %s", refused)
+	}
+	if refused := b.take(now, &model.RetryBudget{Ratio: new(0.0), MinPerSecond: new(0.0)}); refused == "" {
+		t.Fatal("a budget of nothing allowed a retry")
 	}
 }
 
@@ -142,5 +223,61 @@ func TestARetryKeyAboutAnswersIsRefusedForATypeThatRetriesConnecting(t *testing.
 		if err := retryKeyRefusal(rt, key); err != nil {
 			t.Errorf("%s: %v", key, err)
 		}
+	}
+}
+
+// A server that closes the connection before it greets is connected to
+// again, and its greeting read on the next connection.
+func TestNetDialGreetedConnectsAgainToAServerThatClosedBeforeItGreeted(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for n := 0; ; n++ {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			if n > 0 {
+				_, _ = conn.Write([]byte("220 ready\r\n"))
+			}
+			_ = conn.Close()
+		}
+	}()
+	var counts RetryCounts
+	ctx, cancel := context.WithTimeout(connectingTrip(model.RetryConfig{Attempts: 1}, &counts), 5*time.Second)
+	defer cancel()
+	greeting := ""
+	conn, err := NetDialGreeted(ctx, NetAddress{Host: "127.0.0.1", HostPort: ln.Addr().String()}, nil, func(conn *NetConn) error {
+		line, err := NetLine(conn.Reader, 512)
+		if errors.Is(err, io.EOF) {
+			err = ErrServerClosed
+		}
+		greeting = line
+		return err
+	})
+	if err != nil || greeting != "220 ready\r\n" || counts.Made[RetryConnection].Load() != 1 {
+		t.Fatalf("%q, %v, %d retries", greeting, err, counts.Made[RetryConnection].Load())
+	}
+	conn.End()
+}
+
+// A retry the collector's budget refuses is not made, is counted as refused,
+// and its connection's error says why.
+func TestARetryTheBudgetRefusesIsNotMade(t *testing.T) {
+	var counts RetryCounts
+	retry := model.RetryConfig{Attempts: 2, Budget: &model.RetryBudget{Ratio: new(0.0), MinPerSecond: new(0.0)}}
+	tries := 0
+	_, err := RetriedDial(func(context.Context, string, string) (net.Conn, error) {
+		tries++
+		return nil, refusedConnection
+	})(connectingTrip(retry, &counts), "tcp", "db:5432")
+	if tries != 1 || err == nil || !strings.Contains(err.Error(), "not retried: the collector's retry budget is spent") || counts.Refused.Load() != 1 {
+		t.Fatalf("%v after %d tries, %d refused", err, tries, counts.Refused.Load())
+	}
+	if err := CheckRetry(model.RetryConfig{Budget: &model.RetryBudget{Ratio: new(-0.1)}}); err == nil || !strings.Contains(err.Error(), "request.retry.budget.ratio must be from 0 to 10") {
+		t.Fatalf("a negative ratio: %v", err)
 	}
 }

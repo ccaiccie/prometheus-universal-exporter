@@ -860,34 +860,46 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	x := &tcpExchanged{secure: cfg != nil, starttls: c.Request.StartTLS}
 	began := time.Now()
 	dialed := began
-	conn, err := tcpDial(ctx, address, c.Request.UnixSocket, r.UDP)
-	if err != nil {
-		return nil, err
-	}
-	x.connect = time.Since(began)
-	defer func() { _ = conn.Close() }()
-	// The write and every read end at the scrape's deadline, or as soon as
-	// it is cancelled.
-	// The connection dialed, not conn, which becomes the TLS connection
-	// below while the deadline's func may be running: setting the dialed
-	// connection's deadline ends the TLS connection's reads and writes too.
-	raw := conn
-	defer fetch.BindDeadline(ctx, raw)()
-	handshake := func() error {
+	handshake := func(ctx context.Context, raw net.Conn) (net.Conn, error) {
 		began := time.Now()
 		tlsConn := tls.Client(raw, cfg)
 		if err := fetch.ConnTimingOf(ctx).Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
-			return fetch.NetFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
+			return nil, fetch.NetFailure(ctx, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		x.handshake, x.version = time.Since(began), tlsConn.ConnectionState().Version
-		conn = tlsConn
-		return nil
+		return tlsConn, nil
 	}
-	if cfg != nil && c.Request.StartTLS == "" {
-		if err := handshake(); err != nil {
+	// Connecting, and the TLS handshake made at once, are retried under
+	// request.retry (fetch.ConnectRetried).
+	var raw net.Conn
+	conn, err := fetch.ConnectRetried(ctx, func(attempt context.Context) (net.Conn, error) {
+		dialedConn, err := tcpDial(attempt, address, c.Request.UnixSocket, r.UDP)
+		if err != nil {
 			return nil, err
 		}
+		x.connect = time.Since(began)
+		if cfg == nil || c.Request.StartTLS != "" {
+			raw = dialedConn
+			return dialedConn, nil
+		}
+		secured, err := handshake(attempt, dialedConn)
+		if err != nil {
+			_ = dialedConn.Close()
+			return nil, err
+		}
+		raw = dialedConn
+		return secured, nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	defer func() { _ = conn.Close() }()
+	// The write and every read end at the scrape's deadline, or as soon as
+	// it is cancelled. The connection dialed, not conn, which may become the
+	// TLS connection below while the deadline's func may be running: setting
+	// the dialed connection's deadline ends the TLS connection's reads and
+	// writes too.
+	defer fetch.BindDeadline(ctx, raw)()
 	// Reads go through one buffer, so what a server wrote after its
 	// greeting in the same packet is the start of the answer.
 	reader := bufio.NewReader(conn)
@@ -910,9 +922,11 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 			return nil, err
 		}
 		x.upgrade = time.Since(began)
-		if err := handshake(); err != nil {
+		secured, err := handshake(ctx, raw)
+		if err != nil {
 			return x, err
 		}
+		conn = secured
 		reader = bufio.NewReader(conn)
 		return nil, nil
 	}

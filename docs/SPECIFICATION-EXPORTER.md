@@ -281,11 +281,28 @@ The types that reach a server over TCP in a protocol of its own (`tcp`,
 `redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`, `mongodb`,
 `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`,
 `amqp` and `nats`) MUST take `retry` with `attempts`, `backoff`,
-`max_backoff` and `attempt_timeout` alone, in a collector and a static
-target, and MUST retry a TCP connection, or a `tcp` collector's Unix
-socket, that could not be made — each attempt to connect bounded by
-`attempt_timeout` — but not a name that does not resolve, a refused target,
-nor anything after a connection was made.
+`max_backoff`, `attempt_timeout` and `budget` alone, in a collector and a
+static target (`budget` in a collector alone), and MUST make a TCP
+connection, or a `tcp` collector's Unix socket, again when it could not be
+made, when the server closed or reset it during the TLS or SSH handshake
+made at once, and, for `smtp`, `imap`, `pop3` and `ftp`, when the server
+closed it before its greeting — each attempt bounded by `attempt_timeout` —
+but not for a name that does not exist, a refused target, a certificate
+that does not verify, a handshake or account the server refuses, nor for
+anything after the client sent the server more than its handshake. The
+retries of all of a scrape's connections together MUST be at most
+`attempts`, and a connection made apart from the scrape that asked for it
+MUST NOT be retried past that scrape's deadline.
+A host name that does not exist (`NXDOMAIN`) MUST NOT be retried by any
+type, and the error MUST say so; a lookup the resolver could not answer
+for now MUST be retried as a failed connection is.
+Every collector of a type with `retry` MUST have a retry budget,
+`retry.budget`, a collector's alone: over the last 10 seconds, its retries,
+those of its probes and static target scrapes together, MUST be at most
+`ratio` (0.2 by default) of its trips plus `min_per_second` (1 by default)
+for each of the seconds, each from 0 to 10. A retry past it MUST NOT be
+made, the request ending at once with what its last attempt got and saying
+that the budget is spent.
 `retry.statuses`, for `http`, `graphite` and `jmx`, MUST be written and checked as
 `accept_status` is (§ 5.1, `http`), statuses from 100 to 599 and classes such as
 `5xx`, refused in the same words, and MUST NOT take `any`; a list MUST replace the default set, not add
