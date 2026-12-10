@@ -107,7 +107,7 @@ file's certificate is the control connection's for
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `ftp` collector is a server,
-written as a probe's target is. Its `request` may set `path` and `timeout`,
+written as a probe's target is. Its `request` may set `path`, `timeout` and `retry`,
 and `username`, `password_file` and `tls` for a server with an account or
 a certificate authority of its own.
 

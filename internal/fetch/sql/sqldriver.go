@@ -170,17 +170,19 @@ const sqlMessageSlack = 1 << 20
 const sqlAppName = "prometheus-universal-exporter"
 
 // sqlDial is the dialer of a pool's connections. It connects to address,
-// checks the address it connected to against the collector's policy, as an
-// http request's connections are (CheckConnection), and sets TCP keepalives
-// at interval, none at 0. It dials TCP alone. A driver asking for anything
-// else would reach an address checkConnAddr does not see as TCP, so it is
-// refused (go-mssqldb asks the SQL Server Browser over UDP for an instance
+// retrying a connection that could not be made under the trip's retry
+// (fetch.RetriedDial), checks the address it connected to against the
+// collector's policy, as an http request's connections are
+// (CheckConnection), and sets TCP keepalives at interval, none at 0. It
+// dials TCP alone. A driver asking for anything else would reach an address
+// checkConnAddr does not see as TCP, so it is refused (go-mssqldb asks the SQL Server Browser over UDP for an instance
 // a routing answer names without a port, tds.go getInstances).
 func sqlDial(policy *fetch.TargetPolicy, host string, interval time.Duration) func(ctx context.Context, network, address string) (net.Conn, error) {
 	keepalive := interval
 	if keepalive <= 0 {
 		keepalive = -1
 	}
+	dial := fetch.RetriedDial((&net.Dialer{KeepAlive: keepalive}).DialContext)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		switch network {
 		case "tcp", "tcp4", "tcp6":
@@ -188,7 +190,7 @@ func sqlDial(policy *fetch.TargetPolicy, host string, interval time.Duration) fu
 			return nil, fmt.Errorf("the driver asked for a %s connection to %s, and the exporter makes TCP connections alone, each held to the target lists; "+
 				"make the server reachable over TCP at the target's host and port", network, address)
 		}
-		conn, err := (&net.Dialer{KeepAlive: keepalive}).DialContext(ctx, network, address)
+		conn, err := dial(ctx, network, address)
 		if err != nil {
 			return nil, err
 		}

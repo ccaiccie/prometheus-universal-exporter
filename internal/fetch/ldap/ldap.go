@@ -133,14 +133,15 @@ func withLDAPTargetAccount(c *model.Collector, o fetch.RequestOverrides) *model.
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeLDAP,
-		Fields:       []string{"password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       LDAPConfig{},
-		KeyRules:     ldapKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "bind_dn", "password_file", "tls"},
-		Requester:    ldapRequester{},
-		JSONAnswer:   true,
+		Name:              fetch.RequestTypeLDAP,
+		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            LDAPConfig{},
+		KeyRules:          ldapKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "bind_dn", "password_file", "tls"},
+		Requester:         ldapRequester{},
+		JSONAnswer:        true,
 		// ldap is said letter by letter.
 		Article:    "an",
 		TargetHint: func(*model.Collector) (string, string) { return "LDAP server", "host, host:port or ldaps://host:port" },

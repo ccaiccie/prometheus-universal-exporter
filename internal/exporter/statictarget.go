@@ -428,22 +428,21 @@ func targetCacheQuery(t *model.StaticTarget) url.Values {
 	if t.Request.IPFamily != nil {
 		values.Set("ip_family", *t.Request.IPFamily)
 	}
+	// No probe parameter sets the retry, but it changes the trip, so each
+	// key the target sets is part of the key.
 	if retry := t.Request.Retry; retry != nil {
 		if retry.Attempts != nil {
 			values.Set("retry_attempts", strconv.Itoa(*retry.Attempts))
 		}
-		if retry.Backoff != nil {
-			values.Set("retry_backoff", time.Duration(*retry.Backoff).String())
+		for name, value := range map[string]*model.Duration{"retry_backoff": retry.Backoff, "retry_max_backoff": retry.MaxBackoff, "retry_attempt_timeout": retry.AttemptTimeout} {
+			if value != nil {
+				values.Set(name, time.Duration(*value).String())
+			}
 		}
-		if retry.NonIdempotent != nil {
-			// No probe parameter sets it, but it changes the request,
-			// so it is part of the key.
-			values.Set("retry_non_idempotent", strconv.FormatBool(*retry.NonIdempotent))
-		}
-		if retry.RetryAfter != nil {
-			// Neither does one set it, and it changes how long the
-			// trip may wait.
-			values.Set("retry_retry_after", strconv.FormatBool(*retry.RetryAfter))
+		for name, value := range map[string]*bool{"retry_non_idempotent": retry.NonIdempotent, "retry_retry_after": retry.RetryAfter} {
+			if value != nil {
+				values.Set(name, strconv.FormatBool(*value))
+			}
 		}
 	}
 	if from := strings.TrimSpace(t.Request.From); from != "" {

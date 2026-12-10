@@ -282,7 +282,7 @@ uncompressed.
 
 A [static target](STATIC-TARGETS.md) of a `mongodb` collector names the
 MongoDB server, `host`, `host:port` or `tls://host:port`, and may set
-`timeout` under its `request`:
+`timeout` and `retry` under its `request`:
 
 ```yaml
 interval: 1m

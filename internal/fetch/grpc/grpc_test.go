@@ -256,7 +256,7 @@ func TestGRPCStaticTargetRequest(t *testing.T) {
 		t.Fatalf("codes %v", good.Request.Retry.Codes)
 	}
 	overrides := fetch.TargetOverrides(good)
-	if *overrides.Message != `{"queue": "b"}` || overrides.Metadata["x-tenant"] != "b" || overrides.RetryCodes[0] != "ABORTED" {
+	if *overrides.Message != `{"queue": "b"}` || overrides.Metadata["x-tenant"] != "b" || overrides.Retry.Codes[0] != "ABORTED" {
 		t.Fatalf("%+v", overrides)
 	}
 	for fragment, request := range map[string]model.TargetRequestConfig{
@@ -508,12 +508,12 @@ func TestGRPCRetries(t *testing.T) {
 		t.Fatalf("ABORTED was retried: %v after %d calls", err, calls()-before)
 	}
 	before = calls()
-	if err := try(1, codes.Aborted, fetch.RequestOverrides{RetryCodes: []string{"ABORTED"}}); err != nil || calls()-before != 2 {
+	if err := try(1, codes.Aborted, fetch.RequestOverrides{Retry: &model.TargetRetryConfig{Codes: []string{"ABORTED"}}}); err != nil || calls()-before != 2 {
 		t.Fatalf("ABORTED listed: %v after %d calls", err, calls()-before)
 	}
 	before = calls()
 	attempts := 0
-	if err := try(1, codes.Unavailable, fetch.RequestOverrides{RetryAttempts: &attempts}); err == nil || calls()-before != 1 {
+	if err := try(1, codes.Unavailable, fetch.RequestOverrides{Retry: &model.TargetRetryConfig{Attempts: &attempts}}); err == nil || calls()-before != 1 {
 		t.Fatalf("no retries: %v after %d calls", err, calls()-before)
 	}
 }

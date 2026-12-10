@@ -795,9 +795,8 @@ only the `param_<name>` that its
 `graphite` accepts what `http` accepts except `method` and `body`, and also
 `from` and `until`, which no other type accepts.
 
-`grpc` accepts `timeout`, `insecure_skip_verify`, `retry_attempts`,
-`retry_backoff`, `header_<name>`, `param_<name>` and `message`, which no
-other type accepts.
+`grpc` accepts `timeout`, `insecure_skip_verify`, `header_<name>`,
+`param_<name>` and `message`, which no other type accepts.
 
 `sshfile` accepts `path`, `timeout` and `param_<name>`, as `localfile` does,
 and requires a `target`, the host.
@@ -892,11 +891,11 @@ requires a `target`, the MongoDB server, `host`, `host:port` or
 
 `jmx`, an opt-in type, accepts `path`, `timeout`, `insecure_skip_verify`,
 `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
-`retry_attempts`, `retry_backoff`, `header_<name>` and `param_<name>`, and
-requires a `target`, the agent's base URL, such as `http://host:8778`.
+`header_<name>` and `param_<name>`, and requires a `target`, the agent's base
+URL, such as `http://host:8778`.
 
 `gcpmonitoring`, an opt-in type, accepts `timeout`, `insecure_skip_verify`,
-`retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`, and
+`ip_family` and `param_<name>`, and
 requires a `target`, a project, a folder or an organization, such as
 `projects/my-project`.
 <!-- /request-types -->

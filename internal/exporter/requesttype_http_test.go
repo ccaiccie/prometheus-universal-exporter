@@ -15,7 +15,7 @@ func TestProbeParametersFollowTheRequestType(t *testing.T) {
 	server := pathServer(t, fixtureCollector())
 	base := "target=fixture://data&collector=fixed"
 
-	for _, param := range []string{"method=POST", "timeout=5s", "header_X-Tenant=a", "param_tenant=a", "retry_attempts=2"} {
+	for _, param := range []string{"method=POST", "timeout=5s", "header_X-Tenant=a", "param_tenant=a"} {
 		response := probeQueryString(t, server, base+"&"+param)
 		name, _, _ := strings.Cut(param, "=")
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), name) || !strings.Contains(response.Body.String(), `"fixture"`) {
@@ -39,7 +39,7 @@ func TestHTTPAcceptsEveryHTTPOverride(t *testing.T) {
 	c.Request.ForwardHeaders = []string{"X-Tenant"}
 	server := pathServer(t, c)
 	response := probeWith(t, server, target.URL, "&param_tenant=a&method=GET&timeout=50s&body=x&insecure_skip_verify=false"+
-		"&follow_redirects=false&enable_http2=false&retry_attempts=0&retry_backoff=0s&header_X-Tenant=a")
+		"&follow_redirects=false&enable_http2=false&header_X-Tenant=a")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}

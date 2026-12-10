@@ -53,13 +53,13 @@ func TestProbeAnswersBeforePrometheusGivesUp(t *testing.T) {
 	}
 }
 
-// A probe whose retry wait runs into its deadline reports the target's own
-// answer — the http_status stage, the status and the body, in the answer, the
-// log and last_status — rather than a bare deadline error.
+// A probe whose retry its deadline cannot hold reports the target's own
+// answer at once — the http_status stage, the status and the body, in the
+// answer, the log and last_status — and says why it was not retried.
 //
-// The wait is an hour, so the budget is what ends the probe, and it ends it
-// in the wait once the target's answer has been read within the budget. How
-// long that takes is the machine's to say: the budget starts at 100ms, and a
+// The wait is an hour, so no retry fits in the budget, and the probe ends
+// once the target's answer has been read within the budget. How long that
+// takes is the machine's to say: the budget starts at 100ms, and a
 // round in which it ran out before the exporter had the whole answer, which
 // the trace of the probe's requests says, is made again with twice the
 // budget and a new exporter, up to half a minute. A slow machine makes the
@@ -70,9 +70,8 @@ func TestAProbeWhoseRetryRunsOutOfTimeReportsTheTargetsAnswer(t *testing.T) {
 	target := testutil.Failing(t, http.StatusServiceUnavailable, "maintenance until noon")
 	c := testutil.Collector("retrying", "text")
 	c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(time.Hour)}
-	// round probes with the budget, and reports whether the exporter had read
-	// the target's answer when the budget ended: only then did the deadline
-	// come in the wait before the retry.
+	// round probes with the budget, and reports whether the exporter read
+	// the target's answer within it.
 	round := func(budget time.Duration) (inTime bool) {
 		logs.Reset()
 		cfg := &model.Config{Collectors: []model.Collector{c}}
@@ -82,7 +81,6 @@ func TestAProbeWhoseRetryRunsOutOfTimeReportsTheTargetsAnswer(t *testing.T) {
 		server := NewServer(config.NewManager(cfg, "", slog.Default()), "python3", slog.Default())
 		server.SetTimeoutOffset(0)
 		scrapeTimeout := strconv.FormatFloat(budget.Seconds(), 'f', -1, 64)
-		ranOut := "ran out of its " + probeBudget(http.Header{scrapeTimeoutHeader: {scrapeTimeout}}, 0, DefaultMaxProbeTimeout).String() + " budget"
 		ctx, trace := fetch.WithRequestTrace(t.Context())
 		request := httptest.NewRequest(http.MethodGet, "/probe?collector=retrying&target="+url.QueryEscape(target.URL), nil).WithContext(ctx)
 		request.Header.Set(scrapeTimeoutHeader, scrapeTimeout)
@@ -92,7 +90,7 @@ func TestAProbeWhoseRetryRunsOutOfTimeReportsTheTargetsAnswer(t *testing.T) {
 			return false
 		}
 		body := recorder.Body.String()
-		if recorder.Code != http.StatusBadGateway || !strings.Contains(body, "http_status failed") || !strings.Contains(body, "received HTTP status 503") || !strings.Contains(body, ranOut) {
+		if recorder.Code != http.StatusBadGateway || !strings.Contains(body, "http_status failed") || !strings.Contains(body, "received HTTP status 503, not retried: a wait of ") {
 			t.Fatalf("status=%d body=%s", recorder.Code, body)
 		}
 		if !strings.Contains(logs.String(), "maintenance until noon") {

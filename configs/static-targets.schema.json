@@ -2940,6 +2940,16 @@
                 "additionalProperties": false,
                 "description": "Each key set replaces the collector's request.retry key for this target; each left out keeps the collector's.",
                 "properties": {
+                  "attempt_timeout": {
+                    "description": "Replaces the collector's request.retry.attempt_timeout for this target.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
                   "attempts": {
                     "description": "Replaces the collector's request.retry.attempts for this target: from 0 to 10.",
                     "maximum": 10,
@@ -2963,6 +2973,16 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "max_backoff": {
+                    "description": "Replaces the collector's request.retry.max_backoff for this target.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
                   },
                   "non_idempotent": {
                     "description": "Retry a request whose method is not idempotent, such as POST, which sending again may repeat.",
@@ -5959,6 +5979,16 @@
                 "additionalProperties": false,
                 "description": "Each key set replaces the collector's request.retry key for this target; each left out keeps the collector's.",
                 "properties": {
+                  "attempt_timeout": {
+                    "description": "Replaces the collector's request.retry.attempt_timeout for this target.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
                   "attempts": {
                     "description": "Replaces the collector's request.retry.attempts for this target: from 0 to 10.",
                     "maximum": 10,
@@ -5982,6 +6012,16 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "max_backoff": {
+                    "description": "Replaces the collector's request.retry.max_backoff for this target.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
                   },
                   "non_idempotent": {
                     "description": "Retry a request whose method is not idempotent, such as POST, which sending again may repeat.",

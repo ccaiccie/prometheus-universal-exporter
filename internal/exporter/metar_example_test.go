@@ -262,7 +262,7 @@ func TestTheMETARExampleFailsForAStationWithoutAReport(t *testing.T) {
 	testutil.CaptureLogs(t)
 	service, cfg := newMETAR(t)
 	server := NewServer(config.NewManager(cfg, metarConfig, slog.Default()), "python3", slog.Default())
-	response := probeOnce(t, server, "/probe?collector=metar&param_station=ZZZZ&retry_backoff=1ms&target="+service.URL, nil)
+	response := probeOnce(t, server, "/probe?collector=metar&param_station=ZZZZ&target="+service.URL, nil)
 	if response.Code == 200 || !strings.Contains(response.Body.String(), "received HTTP status 404") {
 		t.Errorf("status=%d body=%s", response.Code, response.Body.String())
 	}

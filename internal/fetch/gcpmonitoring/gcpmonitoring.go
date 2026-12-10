@@ -171,7 +171,7 @@ func init() {
 		SchemaRule: func() map[string]any {
 			return map[string]any{"oneOf": []any{map[string]any{"required": []string{"metrics"}}, map[string]any{"required": []string{"promql"}}}}
 		},
-		Overrides:    []string{"timeout", "insecure_skip_verify", "retry_attempts", "retry_backoff", "ip_family", fetch.PathParamPrefix},
+		Overrides:    []string{"timeout", "insecure_skip_verify", "ip_family", fetch.PathParamPrefix},
 		TargetFields: []string{"timeout", "insecure_skip_verify", "retry", "rate_limit", "tls", "ip_family"},
 		Requester:    gcpRequester{},
 		Families: []string{

@@ -101,17 +101,18 @@ func redisRequest(c *model.Collector) RedisConfig {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeRedis,
-		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       RedisConfig{},
-		KeyRules:     redisKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "tls"},
-		Requester:    redisRequester{},
-		JSONAnswer:   true,
-		TargetHint:   func(*model.Collector) (string, string) { return "Server", "host, host:port or rediss://host:port" },
-		AnswerHint:   "Paste the commands' answers as the JSON document the exporter makes of them, as the Response of a run shows it",
-		Templates:    redisTemplates,
+		Name:              fetch.RequestTypeRedis,
+		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            RedisConfig{},
+		KeyRules:          redisKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		Requester:         redisRequester{},
+		JSONAnswer:        true,
+		TargetHint:        func(*model.Collector) (string, string) { return "Server", "host, host:port or rediss://host:port" },
+		AnswerHint:        "Paste the commands' answers as the JSON document the exporter makes of them, as the Response of a run shows it",
+		Templates:         redisTemplates,
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "the arguments of its request.commands or its label values")
 		},

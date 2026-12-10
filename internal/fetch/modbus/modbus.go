@@ -118,15 +118,16 @@ var modbusName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeModbus,
-		Fields:       []string{"allowed_targets", "denied_targets"},
-		Config:       ModbusConfig{},
-		KeyRules:     modbusKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    modbusRequester{},
-		JSONAnswer:   true,
-		Stage:        "modbus",
+		Name:              fetch.RequestTypeModbus,
+		Fields:            []string{"retry", "allowed_targets", "denied_targets"},
+		Config:            ModbusConfig{},
+		KeyRules:          modbusKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         modbusRequester{},
+		JSONAnswer:        true,
+		Stage:             "modbus",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Device", "host, host:port or modbus://host:502/<unit>"
 		},

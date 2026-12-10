@@ -131,16 +131,17 @@ func tcpRequest(c *model.Collector) TCPConfig {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeTCP,
-		Fields:       []string{"tls", "starttls", "max_response_bytes", "allowed_targets", "denied_targets", "unix_socket"},
-		Config:       TCPConfig{},
-		KeyRules:     tcpKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "tls"},
-		Requester:    tcpRequester{},
-		TargetHint:   func(*model.Collector) (string, string) { return "Server", "host:port" },
-		AnswerHint:   "Paste what the service answers, or the JSON document the exporter makes of it with request.document, as the Response of a run shows it",
-		Templates:    tcpTemplates,
+		Name:              fetch.RequestTypeTCP,
+		Fields:            []string{"retry", "tls", "starttls", "max_response_bytes", "allowed_targets", "denied_targets", "unix_socket"},
+		Config:            TCPConfig{},
+		KeyRules:          tcpKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "tls"},
+		Requester:         tcpRequester{},
+		TargetHint:        func(*model.Collector) (string, string) { return "Server", "host:port" },
+		AnswerHint:        "Paste what the service answers, or the JSON document the exporter makes of it with request.document, as the Response of a run shows it",
+		Templates:         tcpTemplates,
 		// start_tls is ldap's StartTLS, a boolean: this type's names the
 		// protocol that asks for TLS.
 		KeyAdvice: map[string]string{"start_tls": "a tcp collector begins TLS on its plaintext connection with starttls, which names the protocol that asks for it: smtp, imap, pop3 or ftp"},

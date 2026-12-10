@@ -48,11 +48,11 @@ func TestTargetOverridesCarryEveryRequestParameter(t *testing.T) {
 	if overrides.FollowRedirects == nil || !*overrides.FollowRedirects || overrides.EnableHTTP2 == nil || !*overrides.EnableHTTP2 {
 		t.Fatalf("transport overrides: %+v", overrides)
 	}
-	if overrides.RetryAttempts == nil || *overrides.RetryAttempts != 2 || overrides.RetryBackoff == nil || *overrides.RetryBackoff != time.Second {
+	if overrides.Retry == nil || *overrides.Retry.Attempts != 2 || time.Duration(*overrides.Retry.Backoff) != time.Second {
 		t.Fatalf("retry overrides: %+v", overrides)
 	}
 	plain := TargetOverrides(&file.Targets[1])
-	if plain.PathSet || plain.Body != nil || plain.InsecureSkipVerify != nil || plain.RetryAttempts != nil || plain.FollowRedirects != nil {
+	if plain.PathSet || plain.Body != nil || plain.InsecureSkipVerify != nil || plain.Retry != nil || plain.FollowRedirects != nil {
 		t.Fatalf("a target without request settings overrides nothing: %+v", plain)
 	}
 }

@@ -183,7 +183,7 @@ func init() {
 		KeyRules: jmxKeyRules,
 		Overrides: []string{
 			"path", "timeout", "insecure_skip_verify",
-			"follow_redirects", "enable_http2", "new_connection", "ip_family", "retry_attempts", "retry_backoff",
+			"follow_redirects", "enable_http2", "new_connection", "ip_family",
 			"header_", fetch.PathParamPrefix,
 		},
 		TargetFields: []string{

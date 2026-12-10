@@ -110,15 +110,16 @@ var imapPorts = map[string]int{"": 143, "imap": 143, "imaps": 993}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeIMAP,
-		Fields:       []string{"username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       IMAPConfig{},
-		KeyRules:     imapKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "tls"},
-		Requester:    imapRequester{},
-		JSONAnswer:   true,
-		Stage:        "imap",
+		Name:              fetch.RequestTypeIMAP,
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            IMAPConfig{},
+		KeyRules:          imapKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		Requester:         imapRequester{},
+		JSONAnswer:        true,
+		Stage:             "imap",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Mail server", "host, host:port, imap://host:143 or imaps://host:993"
 		},

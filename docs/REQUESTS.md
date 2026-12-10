@@ -43,6 +43,7 @@ of them, in order.
   - [Over a Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket)
   - [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi)
 - [Retries](REQUESTS-RETRIES.md#retries)
+  - [Retrying connections](REQUESTS-RETRIES.md#retrying-connections)
   - [Waiting as Retry-After asks](REQUESTS-RETRIES.md#waiting-as-retry-after-asks)
 - [Accepting other statuses](REQUESTS-RETRIES.md#accepting-other-statuses)
 - [Timings, TLS and the final URL](REQUESTS-RETRIES.md#timings-tls-and-the-final-url)

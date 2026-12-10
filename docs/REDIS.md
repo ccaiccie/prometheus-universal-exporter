@@ -364,7 +364,7 @@ The consumer groups of a stream, each one's pending messages:
 
 A [static target](STATIC-TARGETS.md) of a `redis` collector names the server
 as its `target`, which it requires, and may set under its `request`
-`timeout` and its own account and TLS settings: `username` and
+`timeout`, `retry` and its own account and TLS settings: `username` and
 `password_file`, and `tls`. The database and the commands are the
 collector's, and `params` fills its placeholders:
 
@@ -643,7 +643,7 @@ lists, handed to the transforms as one JSON document. Its keys:
 - The document MUST be held to the response limit as the replies are: one
   whose JSON is larger than the limit MUST fail the scrape as a limit
   exceeded, saying the document's size.
-- A static target MAY set `timeout`, its own account, `username` and
+- A static target MAY set `timeout`, `retry`, its own account, `username` and
   `password_file`, and its own `tls` block (§ 42.14); a probe MAY set
   `timeout` and `param_<name>`. A target's `password_file` MUST replace the
   collector's, as the password of the collector's `username`, or of the

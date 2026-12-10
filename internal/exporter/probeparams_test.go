@@ -117,17 +117,16 @@ func TestEveryProbeParameterIsPartOfTheKey(t *testing.T) {
 // cache entry, however the probe spells it: both keys are written the same
 // way.
 func TestAStaticTargetAndTheProbeOfItsRequestShareAKey(t *testing.T) {
-	yes, attempts, backoff := true, 2, model.Duration(time.Second)
+	yes := true
 	target := model.StaticTarget{
 		Name: "one", Collector: "text", Target: "http://h",
 		Params: map[string]string{"param_region": "eu"},
 		Request: model.TargetRequestConfig{
 			Method: "POST", Path: "/api", PathSet: true, Body: "payload", BodySet: true,
 			Timeout: model.Duration(5 * time.Second), InsecureSkipVerify: &yes, FollowRedirects: &yes, EnableHTTP2: &yes,
-			Retry: &model.TargetRetryConfig{Attempts: &attempts, Backoff: &backoff},
 		},
 	}
-	query, err := url.ParseQuery("method=post&path=/api&body=payload&timeout=5000ms&insecure_skip_verify=TRUE&follow_redirects=true&enable_http2=true&retry_attempts=02&retry_backoff=1000ms&param_region=eu")
+	query, err := url.ParseQuery("method=post&path=/api&body=payload&timeout=5000ms&insecure_skip_verify=TRUE&follow_redirects=true&enable_http2=true&param_region=eu")
 	if err != nil {
 		t.Fatal(err)
 	}

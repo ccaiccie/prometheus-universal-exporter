@@ -371,7 +371,6 @@ func TestGRPCEachRetryOfACallWithoutAConnectionDialsAgain(t *testing.T) {
 	}()
 	c := protosetCollector(t)
 	c.Request.Retry.Attempts = 2
-	c.Request.Retry.Backoff = model.Duration(10 * time.Millisecond)
 	checked := validGRPC(t, c)
 	connectionsWaitAnHour(t)
 	// The connection is made on the test's clock and closed on it, so the
@@ -392,7 +391,7 @@ func TestGRPCEachRetryOfACallWithoutAConnectionDialsAgain(t *testing.T) {
 			t.Fatalf("%d attempts, want the call and its 2 retries", n)
 		}
 		resets := int(reconnectWait.Get() / reconnectAgain)
-		if n, want := int(dials.Load()), 1+2*resets; n != want || took != 2*(10*time.Millisecond+reconnectWait.Get()) {
+		if n, want := int(dials.Load()), 1+2*resets; n != want || took != 2*reconnectWait.Get() {
 			t.Fatalf("the target was dialed %d times in %s by a call and its 2 retries, want %d: once, and %d times in each retry's wait of %s", n, took, want, resets, reconnectWait.Get())
 		}
 	})

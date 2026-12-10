@@ -412,8 +412,18 @@ var GRPCCodeNames = []string{
 // RetryConfig is request.retry: how often a failed request is tried again,
 // and how long to wait before each attempt.
 type RetryConfig struct {
-	Attempts int      `yaml:"attempts"`
-	Backoff  Duration `yaml:"backoff"`
+	Attempts int `yaml:"attempts"`
+	// Backoff is the most the wait before the first retry may be. Each
+	// retry after it may wait up to twice as long as the one before, up
+	// to MaxBackoff, and waits a random time up to that.
+	Backoff Duration `yaml:"backoff"`
+	// MaxBackoff bounds the wait before a retry; 0 leaves it to the
+	// probe's time.
+	MaxBackoff Duration `yaml:"max_backoff"`
+	// AttemptTimeout is the most time one attempt may take, so a retry is
+	// left time when one hangs; 0 lets an attempt take what the probe has
+	// left.
+	AttemptTimeout Duration `yaml:"attempt_timeout"`
 	// NonIdempotent lets a request whose method is not idempotent, such as
 	// POST, be retried. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE
 	// are: sending a POST again may repeat what it did.

@@ -146,7 +146,7 @@ queue after such a one is asked on a new channel of the same connection.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `amqp` collector names the
-broker, and may set `timeout` under its `request`:
+broker, and may set `timeout` and `retry` under its `request`:
 
 ```yaml
 interval: 1m

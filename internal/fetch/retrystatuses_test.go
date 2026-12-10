@@ -172,7 +172,7 @@ func TestAStaticTargetsRetryStatuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	overrides := TargetOverrides(target)
-	if !reflect.DeepEqual(overrides.RetryStatuses, []string{"4xx"}) || overrides.RetryAttempts != nil {
+	if !reflect.DeepEqual(overrides.Retry.Statuses, []string{"4xx"}) || overrides.Retry.Attempts != nil {
 		t.Fatalf("overrides %+v", overrides)
 	}
 	if got := target.Request.Retry.Over(c.Request.Retry); !reflect.DeepEqual(got.Statuses, []string{"4xx"}) || got.Attempts != 1 {
@@ -209,18 +209,18 @@ func TestRetriesOfSaysWhichStatusesAreRetried(t *testing.T) {
 	c := httpCollector(t, func(c *model.Collector) {
 		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(1e9)}
 	})
-	if got := RetriesOf(c, RequestOverrides{}); got != "up to 2, 1s apart, on a failed connection and on an answer of 408, 425, 429, 5xx that is not accepted" {
+	if got := RetriesOf(c, RequestOverrides{}); got != "up to 2, the first after half to all of 1s, each next one up to twice as long, on a failed connection and on an answer of 408, 425, 429, 5xx that is not accepted" {
 		t.Errorf("default: %q", got)
 	}
 	c.Request.Retry.Statuses = []string{"404", "5xx"}
 	if got := RetriesOf(c, RequestOverrides{}); !strings.HasSuffix(got, "on an answer of 404, 5xx that is not accepted") {
 		t.Errorf("a list: %q", got)
 	}
-	if got := RetriesOf(c, RequestOverrides{RetryStatuses: []string{}}); got != "up to 2, 1s apart, on a failed connection alone: retry.statuses is empty" {
+	if got := RetriesOf(c, RequestOverrides{Retry: &model.TargetRetryConfig{Statuses: []string{}}}); got != "up to 2, the first after half to all of 1s, each next one up to twice as long, on a failed connection alone: retry.statuses is empty" {
 		t.Errorf("a target's []: %q", got)
 	}
 	none := 0
-	if got := RetriesOf(c, RequestOverrides{RetryAttempts: &none}); got != "" {
+	if got := RetriesOf(c, RequestOverrides{Retry: &model.TargetRetryConfig{Attempts: &none}}); got != "" {
 		t.Errorf("no attempts: %q", got)
 	}
 	testutil.EditCollectorOwn(c, func(r *HTTPConfig) { r.Method = http.MethodPost })

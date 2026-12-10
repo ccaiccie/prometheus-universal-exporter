@@ -143,7 +143,7 @@ labels show `modbus://host:port/<unit>`.
 
 A [static target](STATIC-TARGETS.md) of a `modbus` collector is a device,
 written as a probe's target is, its unit in the target when it is not the
-collector's. Its `request` may set `timeout`.
+collector's. Its `request` may set `timeout` and `retry`.
 
 ## Limits
 

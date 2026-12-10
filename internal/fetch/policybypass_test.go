@@ -91,19 +91,21 @@ func TestAPooledConnectionKeepsEachCollectorsPolicy(t *testing.T) {
 	}
 }
 
-// A probe cannot make a trip retry more than MaxRetryAttempts times; the
-// collector and a static target cannot either.
+// A trip retries at most MaxRetryAttempts times, whatever its collector or
+// static target asks for, and no wait or timeout of its retry is negative.
 func TestRetryAttemptsAreBounded(t *testing.T) {
-	if _, err := ParseRequestOverrides(url.Values{"retry_attempts": {"11"}}); err == nil || !strings.Contains(err.Error(), "from 0 to 10") {
-		t.Fatalf("11 retries were accepted: %v", err)
+	for _, r := range []model.RetryConfig{{Attempts: 11}, {Attempts: -1}} {
+		if err := CheckRetry(r); err == nil || !strings.Contains(err.Error(), "from 0 to 10") {
+			t.Fatalf("%d retries were accepted: %v", r.Attempts, err)
+		}
 	}
-	if o, err := ParseRequestOverrides(url.Values{"retry_attempts": {"10"}}); err != nil || *o.RetryAttempts != 10 {
+	if err := CheckRetry(model.RetryConfig{Attempts: 10}); err != nil {
 		t.Fatalf("10 retries: %v", err)
 	}
-	c := httpCollector(t, nil)
-	c.Request.Retry.Attempts = 11
-	if err := validateHTTPRequest(c); err == nil || !strings.Contains(err.Error(), "from 0 to 10") {
-		t.Fatalf("a collector's 11 retries were accepted: %v", err)
+	for key, r := range map[string]model.RetryConfig{"backoff": {Backoff: -1}, "max_backoff": {MaxBackoff: -1}, "attempt_timeout": {AttemptTimeout: -1}} {
+		if err := CheckRetry(r); err == nil || !strings.Contains(err.Error(), "request.retry."+key+" must not be negative") {
+			t.Fatalf("a negative %s: %v", key, err)
+		}
 	}
 }
 

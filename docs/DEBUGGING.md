@@ -951,10 +951,14 @@ The report lists:
   - A `grpc` call is listed with its method, metadata and status code. A
     `localfile` read, which sends nothing, is listed as the file it reads. A
     URL longer than 512 bytes is listed by its first 512.
-  - For an `http` or `graphite` request that is retried, the list ends with
-    how: `Retries: up to 2, 1s apart, on a failed connection and on an
-    answer of 404, 408, 425, 429, 5xx that is not accepted.`, from the
-    collector's [`retry`](REQUESTS-RETRIES.md#retries) or the static target's.
+  - For a request that is retried, the list ends with how: `Retries: up to
+    2, the first after half to all of 1s, each next one up to twice as long,
+    on a failed connection and on an answer of 404, 408, 425, 429, 5xx that
+    is not accepted.`, from the collector's
+    [`retry`](REQUESTS-RETRIES.md#retries) or the static target's. Each
+    retried request has a line with the wait taken, `then waited 742ms,
+    retry.backoff`, and the last one why it was not retried when the
+    probe's time could not hold the retry.
   - Under [`retry.retry_after`](REQUESTS-RETRIES.md#waiting-as-retry-after-asks) the
     line adds that the `Retry-After` of such an answer replaces the backoff.
     Each retried request has a line with the wait taken and why, `then

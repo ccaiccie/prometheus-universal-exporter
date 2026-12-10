@@ -92,8 +92,7 @@ saying Graphite did not answer with render JSON, and how its answer starts.
 
 The same `/probe` parameters as for `http` apply (`path`, `timeout`,
 `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`,
-`ip_family`, `retry_attempts`, `retry_backoff`, `header_<name>` and
-`param_<name>`), plus `from` and `until`, which replace the window for that
+`ip_family`, `header_<name>` and `param_<name>`), plus `from` and `until`, which replace the window for that
 probe: `params: {from: [-1h]}` on a monitor. `method` and `body` get a
 `400`, and so do `from` and `until` for a collector of another type.
 
@@ -423,7 +422,7 @@ lines: it only pulls. Its keys:
   escaping and a quote, comma, bracket or glob could change it.
 - It MUST accept the `/probe` parameters `path`, `timeout`,
   `insecure_skip_verify`, `follow_redirects`, `enable_http2`, `new_connection`,
-  `ip_family`, `retry_attempts`, `retry_backoff`, `header_<name>`, `param_<name>`, and `from` and `until`,
+  `ip_family`, `header_<name>`, `param_<name>`, and `from` and `until`,
   which replace the window for the probe; an empty one, or one holding
   whitespace, MUST be answered `400`, and so must either for a collector of
   another type. A static target using a `graphite` collector MAY set `path`,

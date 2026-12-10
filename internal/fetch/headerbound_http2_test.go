@@ -141,7 +141,7 @@ func TestResponseHeadersAreBoundedOverHTTP2(t *testing.T) {
 
 	// A collector that does not retry is asked once, as for any failure.
 	none := 0
-	_, err = fetchWith("/arriving", RequestOverrides{RetryAttempts: &none})
+	_, err = fetchWith("/arriving", RequestOverrides{Retry: &model.TargetRetryConfig{Attempts: &none}})
 	if err == nil || errors.Is(err, model.ErrLimitExceeded) {
 		t.Fatalf("headers over the bound while arriving, retry.attempts: 0: err=%v, want a transport failure", err)
 	}
@@ -224,7 +224,7 @@ func TestAHealthyRequestIsRetriedWhenAnotherClosesItsHTTP2Connection(t *testing.
 	}
 	// The faulty request is asked once, so one connection is closed, once.
 	none := 0
-	if _, err := FetchCollector(ctx, server.URL+"/arriving", c, RequestOverrides{RetryAttempts: &none}, nil); !http2ProtocolError(err) {
+	if _, err := FetchCollector(ctx, server.URL+"/arriving", c, RequestOverrides{Retry: &model.TargetRetryConfig{Attempts: &none}}, nil); !http2ProtocolError(err) {
 		t.Fatalf("the request with oversized headers: err=%v, want the HTTP/2 protocol error", err)
 	}
 	close(release)

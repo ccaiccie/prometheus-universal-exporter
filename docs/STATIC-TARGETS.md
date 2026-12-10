@@ -687,10 +687,9 @@ Set `concurrency` to at least the number of collectors that the file names
 so that each has its own share.
 
 **Retries.** Retries come from the collector's `request.retry`, and each key
-that a target's own `request.retry` sets replaces the collector's, as the
-`retry_attempts` and `retry_backoff` probe parameters each replace one. A
-target that sets only `attempts: 3` keeps the collector's `backoff` and
-`non_idempotent`.
+that a target's own `request.retry` sets replaces the collector's. A target
+that sets only `attempts: 3` keeps the collector's `backoff`, `max_backoff`,
+`attempt_timeout` and `non_idempotent`. No probe parameter sets a retry.
 
 - An `http`, `graphite` or `jmx` target's `retry.statuses` replaces the
   collector's list, or the default set, as a whole, as the collector's own

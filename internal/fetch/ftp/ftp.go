@@ -62,13 +62,14 @@ var ftpPorts = map[string]int{"": 21, "ftp": 21, "ftpes": 21, "ftps": 990}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:           fetch.RequestTypeFTP,
-		Fields:         []string{"root", "path", "max_age", "max_response_bytes", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
-		Overrides:      []string{"path", "timeout", fetch.PathParamPrefix},
-		TargetFields:   []string{"path", "timeout", "username", "password_file", "tls"},
-		Requester:      ftpRequester{},
-		FileExtensions: true,
-		Stage:          "ftp",
+		Name:              fetch.RequestTypeFTP,
+		Fields:            []string{"retry", "root", "path", "max_age", "max_response_bytes", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
+		RetriesConnecting: true,
+		Overrides:         []string{"path", "timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "path", "timeout", "username", "password_file", "tls"},
+		Requester:         ftpRequester{},
+		FileExtensions:    true,
+		Stage:             "ftp",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Server", "host, host:port, ftp://host:21 or ftpes://host:21"
 		},

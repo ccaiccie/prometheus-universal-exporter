@@ -108,7 +108,7 @@ read two, and take `.[1].json`.
 
 A [static target](STATIC-TARGETS.md) of a `websocket` collector is an
 endpoint's URL, written as a probe's target is. Its `request` may set
-`timeout`, and `tls` for a server with a certificate authority of its own.
+`timeout` and `retry`, and `tls` for a server with a certificate authority of its own.
 
 ## Limits
 

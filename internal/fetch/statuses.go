@@ -12,11 +12,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// MaxRetryAttempts is the most retries one trip may make, whatever the
-// collector, a static target or a probe parameter asks for. Anyone who can
-// reach /probe chooses retry_attempts and retry_backoff. Without a bound, one
-// probe of a failing target could send it requests in a tight loop until its
-// deadline.
+// MaxRetryAttempts is the most retries one request may make, whatever the
+// collector or a static target asks for.
 const MaxRetryAttempts = 10
 
 // IdempotentMethod reports whether sending a request with method twice has the
@@ -41,58 +38,65 @@ var DefaultRetryStatuses = []string{"408", "425", "429", "5xx"}
 // retry.statuses, else the collector's, else DefaultRetryStatuses. An empty
 // list is no status at all, not the default.
 func RetryStatuses(c *model.Collector, overrides RequestOverrides) []string {
-	retried := c.Request.Retry.Statuses
-	if overrides.RetryStatuses != nil {
-		retried = overrides.RetryStatuses
-	}
+	retried := RetryOf(c, overrides).Statuses
 	if retried == nil {
 		retried = DefaultRetryStatuses
 	}
 	return retried
 }
 
-// RetriesOf says, for the debug report, how a request of c with overrides,
-// made over HTTP, is retried: at most how often, how far apart and on what.
-// It is "" when no retry is made, that is when attempts is 0, or an http
-// request's method is not idempotent and retry.non_idempotent is unset. It is
-// also "" for a type that is not retried by HTTP status: one without
-// request.retry, and grpc, which retries by code.
+// RetriesOf says, for the debug report, how a request of c with overrides
+// is retried: at most how often, how far apart and on what. It is "" when no
+// retry is made, that is when attempts is 0, or an http request's method is
+// not idempotent and retry.non_idempotent is unset, and for a type without
+// request.retry.
 func RetriesOf(c *model.Collector, overrides RequestOverrides) string {
 	rt := RequestTypeOf(c)
-	if rt == nil || rt.StatusCodes || !rt.Takes("retry") {
+	if rt == nil || !rt.Takes("retry") {
 		return ""
 	}
-	attempts := c.Request.Retry.Attempts
-	if overrides.RetryAttempts != nil {
-		attempts = *overrides.RetryAttempts
-	}
-	backoff := time.Duration(c.Request.Retry.Backoff)
-	if overrides.RetryBackoff != nil {
-		backoff = *overrides.RetryBackoff
-	}
-	anyMethod := c.Request.Retry.NonIdempotent
-	if overrides.RetryNonIdempotent != nil {
-		anyMethod = *overrides.RetryNonIdempotent
-	}
+	r := RetryOf(c, overrides)
 	// Only a type that takes request.method, http, sends a method that may
 	// not be idempotent: graphite's method is its own, a GET or a form that
 	// only reads, and is retried as a GET (fetch).
-	if attempts <= 0 || rt.Takes("method") && !anyMethod && !IdempotentMethod(requestMethod(c, overrides)) {
+	if r.Attempts <= 0 || rt.Takes("method") && !r.NonIdempotent && !IdempotentMethod(requestMethod(c, overrides)) {
 		return ""
+	}
+	retries := fmt.Sprintf("up to %d, %s", r.Attempts, retryWaits(r))
+	if r.AttemptTimeout > 0 {
+		retries += fmt.Sprintf(", each attempt within %s (retry.attempt_timeout)", time.Duration(r.AttemptTimeout))
+	}
+	switch {
+	case rt.RetriesConnecting:
+		return retries + ", on a connection that could not be made"
+	case rt.StatusCodes:
+		codes := r.Codes
+		if codes == nil {
+			codes = []string{"UNAVAILABLE"}
+		}
+		return retries + ", on a status of " + strings.Join(codes, ", ")
 	}
 	statuses := RetryStatuses(c, overrides)
 	if len(statuses) == 0 {
-		return fmt.Sprintf("up to %d, %s apart, on a failed connection alone: retry.statuses is empty", attempts, max(backoff, 0))
+		return retries + ", on a failed connection alone: retry.statuses is empty"
 	}
-	retries := fmt.Sprintf("up to %d, %s apart, on a failed connection and on an answer of %s that is not accepted", attempts, max(backoff, 0), strings.Join(statuses, ", "))
-	retryAfter := c.Request.Retry.RetryAfter
-	if overrides.RetryAfter != nil {
-		retryAfter = *overrides.RetryAfter
-	}
-	if retryAfter {
+	retries += ", on a failed connection and on an answer of " + strings.Join(statuses, ", ") + " that is not accepted"
+	if r.RetryAfter {
 		retries += ", such an answer's Retry-After replacing the backoff (retry.retry_after)"
 	}
 	return retries
+}
+
+// retryWaits says how long the waits between r's retries are.
+func retryWaits(r model.RetryConfig) string {
+	if r.Backoff <= 0 {
+		return "with no wait between them"
+	}
+	waits := fmt.Sprintf("the first after half to all of %s, each next one up to twice as long", time.Duration(r.Backoff))
+	if r.MaxBackoff > 0 {
+		waits += fmt.Sprintf(", at most %s", time.Duration(r.MaxBackoff))
+	}
+	return waits
 }
 
 // retriedStatus says whether an answer with status is retried, when it is

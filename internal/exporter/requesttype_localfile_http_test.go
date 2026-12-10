@@ -16,7 +16,7 @@ func TestLocalFileRejectsHTTPProbeParameters(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "app.prom", promFile)
 	server := fileServer(t, testutil.FileCollector("files", root, "app.prom"))
-	for _, parameter := range []string{"method=POST", "header_x_tenant=a", "retry_attempts=2", "insecure_skip_verify=true", "body=x"} {
+	for _, parameter := range []string{"method=POST", "header_x_tenant=a", "follow_redirects=true", "insecure_skip_verify=true", "body=x"} {
 		probeFile(t, server, "collector=files&"+parameter).must(t, http.StatusBadRequest, `request.type is "localfile"`)
 	}
 }

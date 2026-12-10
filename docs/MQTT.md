@@ -177,7 +177,7 @@ only.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `mqtt` collector is a broker,
-written as a probe's target is. Its `request` may set `timeout`, and
+written as a probe's target is. Its `request` may set `timeout` and `retry`, and
 `username`, `password_file` and `tls` for a broker with an account or a
 certificate authority of its own.
 

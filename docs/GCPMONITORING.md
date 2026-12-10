@@ -716,8 +716,8 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   collector that writes no `retry` block MUST retry as `{attempts: 2, backoff:
   2s, retry_after: true}`, and one that writes `retry: {}` MUST retry as the
   file's defaults' retry keys say, none without them. A
-  probe MUST take `timeout`, `insecure_skip_verify`,
-  `retry_attempts`, `retry_backoff`, `ip_family` and `param_<name>`.
+  probe MUST take `timeout`, `insecure_skip_verify`, `ip_family` and
+  `param_<name>`.
 - A placeholder's value MUST hold only letters, digits and `_ - . / : @ % +
   ~`, and MUST be refused otherwise, before any call. A filled `prefix`,
   `type`, `user_project` and `lookback` MUST be held to what a written one

@@ -1134,7 +1134,7 @@ or `STOP`, and `1` for any other:
 A [static target](STATIC-TARGETS.md) of a `tcp` collector names the service
 as its `target`, which is required: `host:port`, or the host alone for a
 collector with [`ports`](#several-ports-of-a-host). Under its `request` it
-may set `timeout` and `tls`. What is sent, the terminator, `starttls`,
+may set `timeout`, `retry` and `tls`. What is sent, the terminator, `starttls`,
 `connect_only` and `ports` belong to the collector, and `params` fills its
 placeholders:
 
@@ -1503,7 +1503,7 @@ body is handed to them. Its keys:
   `send` and `READ` without.
 - `--dry-run` MUST read the `tls` block's files when the block is set and
   list what a scrape would fail on as warnings of the `config` check.
-- A static target MAY set `timeout` and its own `tls` block (§ 42.14); a
+- A static target MAY set `timeout`, `retry` and its own `tls` block (§ 42.14); a
   probe MAY set `timeout` and `param_<name>`.
 - With `steps`, after the greeting and the request for TLS when set, each
   step's `send`, its placeholders filled as `send`'s, MUST be written in

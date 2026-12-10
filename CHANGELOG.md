@@ -16,6 +16,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The `retry_attempts` and `retry_backoff` probe parameters are gone:
+  whoever reached `/probe` could make a trip retry up to ten times. A
+  probe sending them is no longer answered `400` for a collector of
+  another type, and the parameters change nothing; set
+  `request.retry` in the collector, or in a static target.
+- The wait between retries doubles at each retry and is a random time from
+  half to all of it: `backoff: 2s` waits 1–2s before the first retry, 2–4s
+  before the second. Set `retry.max_backoff` to bound the waits.
+- A retry the probe's time cannot hold, its wait and an attempt as long as
+  the last, is not made: the request ends at once with what the last
+  attempt got, and its error says `not retried: a wait of 1.6s and an
+  attempt as long as the last, 900ms, would not end within the 1.2s left of
+  the probe's time`, where it waited until the deadline cut the wait short.
+- A debug probe shows below every retried request the wait taken, `then
+  waited 742ms, retry.backoff`, where it did only under
+  `retry.retry_after`, and its retry line says how the waits grow.
 - A scrape past `limits.max_metrics` names the metric that made the most
   of its series: `metric count 10001 exceeds limit 10000; metric "orders"
   made 9200 of them, the most`, where the error ended at the limit; a rule
@@ -43,6 +59,16 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- `request.retry.attempt_timeout` bounds each attempt, so a target that
+  hangs leaves time for a retry; an attempt that runs out of it is retried.
+- `request.retry.max_backoff` bounds the growing wait between retries.
+- `tcp`, `redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`,
+  `mongodb`, `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`,
+  `pop3`, `amqp` and `nats` collectors take `request.retry`, and retry a
+  connection that could not be made, each attempt to connect within
+  `attempt_timeout`.
+- `http_exporter_retries_total{collector, reason}` counts the retries sent,
+  by `status`, `timeout`, `connection` or `protocol`.
 - `limits.max_series_per_metric` bounds the series of one metric name, so a
   label filled from IDs fails the scrape at that metric, by its name, before
   it takes the room of the others

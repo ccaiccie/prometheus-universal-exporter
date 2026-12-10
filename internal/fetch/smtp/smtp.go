@@ -94,15 +94,16 @@ var smtpAddress = regexp.MustCompile(`^[^\s<>@\x00-\x1f\x7f]+@[^\s<>@\x00-\x1f\x
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeSMTP,
-		Fields:       []string{"username", "password_file", "auth", "xoauth2", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       SMTPConfig{},
-		KeyRules:     smtpKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "tls"},
-		Requester:    smtpRequester{},
-		JSONAnswer:   true,
-		Stage:        "smtp",
+		Name:              fetch.RequestTypeSMTP,
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            SMTPConfig{},
+		KeyRules:          smtpKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		Requester:         smtpRequester{},
+		JSONAnswer:        true,
+		Stage:             "smtp",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Mail server", "host, host:port, smtp://host:587 or smtps://host:465"
 		},

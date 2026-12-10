@@ -44,8 +44,6 @@ func TestARepeatedProbeParameterIsRefused(t *testing.T) {
 		"enable_http2":         "&enable_http2=true&enable_http2=",
 		"new_connection":       "&new_connection=true&new_connection=false",
 		"ip_family":            "&ip_family=ip4&ip_family=ip6",
-		"retry_attempts":       "&retry_attempts=1&retry_attempts=2",
-		"retry_backoff":        "&retry_backoff=1s&retry_backoff=2s",
 		"param_region":         "&param_region=us&param_region=eu",
 	} {
 		r := probeOnce(t, server, probe+repeat, nil)
@@ -78,11 +76,11 @@ func TestSpellingsOfOneRequestShareACacheEntry(t *testing.T) {
 	server, _ := newCacheTestServer(t, staleCollector(time.Minute, time.Hour))
 	probe := "/probe?collector=flaky&target=" + url.QueryEscape(target.URL)
 	for _, spelling := range []string{
-		"&method=GET&timeout=50s&retry_backoff=1s&retry_attempts=2&insecure_skip_verify=true&follow_redirects=false",
-		"&method=get&timeout=50s&retry_backoff=1s&retry_attempts=2&insecure_skip_verify=true&follow_redirects=false",
-		"&method=%20Get%20&timeout=50000ms&retry_backoff=1000ms&retry_attempts=2&insecure_skip_verify=true&follow_redirects=false",
-		"&method=GET&timeout=50.0s&retry_backoff=0m1s&retry_attempts=02&insecure_skip_verify=TRUE&follow_redirects=False",
-		"&method=GET&timeout=%2050s&retry_backoff=1s&retry_attempts=%2B2&insecure_skip_verify=%20true&follow_redirects=false&x=1",
+		"&method=GET&timeout=50s&insecure_skip_verify=true&follow_redirects=false",
+		"&method=get&timeout=50s&insecure_skip_verify=true&follow_redirects=false",
+		"&method=%20Get%20&timeout=50000ms&insecure_skip_verify=true&follow_redirects=false",
+		"&method=GET&timeout=50.0s&insecure_skip_verify=TRUE&follow_redirects=False",
+		"&method=GET&timeout=%2050s&insecure_skip_verify=%20true&follow_redirects=false&x=1",
 	} {
 		if r := probeOnce(t, server, probe+spelling, nil); r.Code != http.StatusOK {
 			t.Fatalf("%s answered %d: %s", spelling, r.Code, r.Body)
@@ -104,7 +102,7 @@ func TestSpellingsOfOneRequestShareACacheEntry(t *testing.T) {
 	if calls := flaky.calls.Load(); calls != 2 {
 		t.Errorf("the probe without parameters, written %d ways, went to the target %d times, want once", len(bare), calls-1)
 	}
-	for _, other := range []string{"&method=POST", "&timeout=60s", "&retry_attempts=3", "&follow_redirects=true"} {
+	for _, other := range []string{"&method=POST", "&timeout=60s", "&follow_redirects=true"} {
 		before := flaky.calls.Load()
 		if r := probeOnce(t, server, probe+other, nil); r.Code != http.StatusOK || flaky.calls.Load() != before+1 {
 			t.Errorf("%s answered %d after %d trips, want a trip of its own", other, r.Code, flaky.calls.Load()-before)

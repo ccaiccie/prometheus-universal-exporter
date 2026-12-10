@@ -123,7 +123,7 @@ func init() {
 			return fetch.RequestPolicy{AcceptCodes: grpcRequest(c).AcceptCodes}
 		},
 		Overrides: []string{
-			"timeout", "insecure_skip_verify", "retry_attempts", "retry_backoff",
+			"timeout", "insecure_skip_verify",
 			"header_", fetch.PathParamPrefix, "message",
 		},
 		TargetFields: []string{
@@ -255,12 +255,6 @@ func validateGRPCRequest(x *model.Collector) error {
 		if err := checkGRPCMetadataName(strings.ToLower(strings.TrimSpace(name))); err != nil {
 			return fmt.Errorf("collector %q request.forward_headers %q: %w", x.Name, name, err)
 		}
-	}
-	if r.Retry.Attempts < 0 || r.Retry.Attempts > fetch.MaxRetryAttempts {
-		return fmt.Errorf("collector %q request.retry.attempts must be from 0 to %d", x.Name, fetch.MaxRetryAttempts)
-	}
-	if r.Retry.Backoff < 0 {
-		return fmt.Errorf("collector %q request.retry.backoff must not be negative", x.Name)
 	}
 	if err := normalizeRetryCodes(r.Retry.Codes); err != nil {
 		return fmt.Errorf("collector %q request.retry.codes %w", x.Name, err)

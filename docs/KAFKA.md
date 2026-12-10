@@ -496,7 +496,7 @@ A build without the `s3file` request type has no AWS SDK, and refuses
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of a `kafka` collector names a broker
-of its cluster, and may set `timeout` under its `request`. One target is
+of its cluster, and may set `timeout` and `retry` under its `request`. One target is
 one cluster:
 
 ```yaml

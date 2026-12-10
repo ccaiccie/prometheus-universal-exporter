@@ -292,9 +292,8 @@ Prometheus durations in every unit one may hold — `y` of 365 days, `w`, `d`,
 render; and a monitor that sets only one of the two, or `0`, MUST render,
 since Prometheus's own default stands for the other. The TLS override is passed as
 `params.insecure_skip_verify`; when absent, the collector's TLS setting MUST be
-preserved. `params.retry_attempts` and `params.retry_backoff` override the
-collector's retry settings for that scrape; when absent, the collector values
-MUST be preserved.
+preserved. No parameter sets the collector's retry: a monitor's scrapes retry
+as the collector says.
 
 A monitor's `params` MUST also pass `param_<name>` entries through unchanged,
 since they fill the `{{param_<name>}}` placeholders of the collector's

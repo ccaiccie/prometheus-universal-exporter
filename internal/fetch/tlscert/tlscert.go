@@ -61,14 +61,15 @@ import (
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeTLSCert,
-		Fields:       []string{"tls", "starttls", "allowed_targets", "denied_targets"},
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    tlsCertRequester{},
-		JSONAnswer:   true,
-		TargetHint:   tlsCertTargetHint,
-		AnswerHint:   "Paste the handshake as the JSON document the exporter makes of it, as the Response of a run shows it",
+		Name:              fetch.RequestTypeTLSCert,
+		Fields:            []string{"retry", "tls", "starttls", "allowed_targets", "denied_targets"},
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         tlsCertRequester{},
+		JSONAnswer:        true,
+		TargetHint:        tlsCertTargetHint,
+		AnswerHint:        "Paste the handshake as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},

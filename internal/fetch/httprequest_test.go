@@ -84,7 +84,7 @@ func TestAStaticTargetsRetryOverridesKeyByKey(t *testing.T) {
 	attempts := 3
 	target := &model.StaticTarget{Request: model.TargetRequestConfig{Retry: &model.TargetRetryConfig{Attempts: &attempts}}}
 	overrides := TargetOverrides(target)
-	if overrides.RetryAttempts == nil || *overrides.RetryAttempts != 3 || overrides.RetryBackoff != nil || overrides.RetryNonIdempotent != nil {
+	if overrides.Retry != target.Request.Retry {
 		t.Fatalf("%+v", overrides)
 	}
 	collector := model.RetryConfig{Attempts: 1, Backoff: model.Duration(2 * time.Second), NonIdempotent: true}

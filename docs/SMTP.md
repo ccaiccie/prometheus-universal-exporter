@@ -256,7 +256,7 @@ names another mailbox with its `username` alone.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `smtp` collector is a mail
-server, written as a probe's target is. Its `request` may set `timeout`, and
+server, written as a probe's target is. Its `request` may set `timeout` and `retry`, and
 `username`, `password_file` and `tls` for a server with an account or a
 certificate authority of its own.
 

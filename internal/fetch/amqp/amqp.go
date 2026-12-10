@@ -98,16 +98,17 @@ var amqpPorts = map[string]int{"": 5672, "amqp": 5672, "amqps": 5671}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypeAMQP,
-		Fields:       []string{"username", "password_file", "tls", "allowed_targets", "denied_targets"},
-		Config:       AMQPConfig{},
-		KeyRules:     amqpKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout"},
-		Requester:    amqpRequester{},
-		JSONAnswer:   true,
-		TargetHint:   func(*model.Collector) (string, string) { return "AMQP broker", "host, host:5672 or amqps://host" },
-		AnswerHint:   "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
+		Name:              fetch.RequestTypeAMQP,
+		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
+		Config:            AMQPConfig{},
+		KeyRules:          amqpKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout"},
+		Requester:         amqpRequester{},
+		JSONAnswer:        true,
+		TargetHint:        func(*model.Collector) (string, string) { return "AMQP broker", "host, host:5672 or amqps://host" },
+		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")
 		},

@@ -7074,6 +7074,16 @@
               "retry": {
                 "additionalProperties": false,
                 "properties": {
+                  "attempt_timeout": {
+                    "description": "The most time one attempt may take, so a retry is left time when one hangs; an attempt that runs out of it is retried. For the types that retry their connections, each attempt to connect. Unset, an attempt may take what the probe has left.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
                   "attempts": {
                     "description": "How many times a failed request is retried, from 0, the default, to 10.",
                     "maximum": 10,
@@ -7081,7 +7091,7 @@
                     "type": "integer"
                   },
                   "backoff": {
-                    "description": "A duration such as 500ms, 30s or 5m. Zero may be written 0, the one number that needs no unit.",
+                    "description": "The most the wait before the first retry may be. Each wait is a random time from half to all of it, doubled at each retry. Defaults to none.",
                     "maximum": 0,
                     "minimum": 0,
                     "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
@@ -7097,6 +7107,16 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "max_backoff": {
+                    "description": "The longest any wait between retries may be. Unset, only the probe's time bounds it.",
+                    "maximum": 0,
+                    "minimum": 0,
+                    "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
                   },
                   "non_idempotent": {
                     "description": "http and graphite: retry a request whose method is not idempotent, such as POST, which sending again may repeat. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE requests are retried.",
@@ -9215,6 +9235,16 @@
             "retry": {
               "additionalProperties": false,
               "properties": {
+                "attempt_timeout": {
+                  "description": "The most time one attempt may take, so a retry is left time when one hangs; an attempt that runs out of it is retried. For the types that retry their connections, each attempt to connect. Unset, an attempt may take what the probe has left.",
+                  "maximum": 0,
+                  "minimum": 0,
+                  "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
                 "attempts": {
                   "description": "How many times a failed request is retried, from 0, the default, to 10.",
                   "maximum": 10,
@@ -9222,7 +9252,7 @@
                   "type": "integer"
                 },
                 "backoff": {
-                  "description": "A duration such as 500ms, 30s or 5m. Zero may be written 0, the one number that needs no unit.",
+                  "description": "The most the wait before the first retry may be. Each wait is a random time from half to all of it, doubled at each retry. Defaults to none.",
                   "maximum": 0,
                   "minimum": 0,
                   "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
@@ -9238,6 +9268,16 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "max_backoff": {
+                  "description": "The longest any wait between retries may be. Unset, only the probe's time bounds it.",
+                  "maximum": 0,
+                  "minimum": 0,
+                  "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
                 },
                 "non_idempotent": {
                   "description": "http and graphite: retry a request whose method is not idempotent, such as POST, which sending again may repeat. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE requests are retried.",

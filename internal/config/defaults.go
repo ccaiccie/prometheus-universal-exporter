@@ -229,11 +229,8 @@ func checkDefaults(d *model.CollectorDefaults) error {
 			errs = append(errs, checkErrorPolicy("", "error_handling."+policy.key, policy.value))
 		}
 	}
-	if retry := d.Request.Retry; retry.Attempts < 0 || retry.Attempts > fetch.MaxRetryAttempts {
-		errs = append(errs, fmt.Errorf(`collector "" request.retry.attempts must be from 0 to %d`, fetch.MaxRetryAttempts))
-	}
-	if d.Request.Retry.Backoff < 0 {
-		errs = append(errs, errors.New(`collector "" request.retry.backoff must not be negative`))
+	if err := fetch.CheckRetry(d.Request.Retry); err != nil {
+		errs = append(errs, fmt.Errorf(`collector "" %w`, err))
 	}
 	// A proxy_basic_auth_file may stand without a proxy_url here, for
 	// collectors that name their own proxies.

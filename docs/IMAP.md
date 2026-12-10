@@ -274,7 +274,7 @@ refresh token with the scope `https://mail.google.com/` serves both.
 ## Static targets
 
 A [static target](STATIC-TARGETS.md) of an `imap` collector is a mail
-server, written as a probe's target is. Its `request` may set `timeout`, and
+server, written as a probe's target is. Its `request` may set `timeout` and `retry`, and
 `username`, `password_file` and `tls` for a server with an account or a
 certificate authority of its own.
 

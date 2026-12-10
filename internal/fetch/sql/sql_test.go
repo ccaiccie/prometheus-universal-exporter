@@ -806,7 +806,7 @@ func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 				o.Connections = &model.SQLConnections{Keepalive: &model.SQLKeepalive{Check: "icmp"}}
 			})
 		}, `request.connections.keepalive.check is "icmp"; want tcp`},
-		"a retry": {func(r *model.RequestConfig) { r.Retry.Attempts = 2 }, `sets request.retry, which does not apply to request.type "sql"`},
+		"a retry of answers": {func(r *model.RequestConfig) { r.Retry.Statuses = []string{"503"} }, `sets request.retry.statuses, which does not apply to request.type "sql"; a sql request retries only a connection that could not be made`},
 	} {
 		c := &model.Collector{Name: "db", Request: model.RequestConfig{Type: fetch.RequestTypeSQL, Username: "metrics", PasswordFile: f.passwordFile, Own: SQLConfig{Driver: fetch.SQLDriverPostgres, Statement: "q"}}}
 		tc.change(&c.Request)

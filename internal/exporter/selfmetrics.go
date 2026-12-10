@@ -37,6 +37,9 @@ type statsValues struct {
 	// revalidated a cached response, by the target's answer: 304 Not
 	// Modified, or another (http_exporter_cache_revalidations_total).
 	revalidatedNotModified, revalidatedModified uint64
+	// retries counts the retries of the collector's requests, by reason
+	// (fetch.RetryReasons).
+	retries [len(fetch.RetryReasons)]uint64
 	// backoffSkipped counts trips failure_backoff kept from their target
 	// (backoff.go).
 	backoffSkipped uint64
@@ -281,6 +284,7 @@ var exporterMetricHelp = map[string]string{
 	"http_exporter_collector_config_valid":                     "1 for every collector of the configuration in force; a rejected reload shows in http_exporter_config_last_reload_successful, not here.",
 	"http_exporter_rule_failures_total":                        "Series a metric rule could not produce and the probe carried on without, under error_mode log or ignore.",
 	"http_exporter_cache_revalidations_total":                  "Trips of this http or graphite collector that revalidated an expired cached response with If-None-Match or If-Modified-Since (cache.revalidate), by result: not_modified (the target answered 304 and the cached body was transformed again) or modified (it sent a new response the collector accepts).",
+	"http_exporter_retries_total":                              "Retries of this collector's requests that were sent, by reason: status (an answer, or a grpc status code, the collector retries), timeout (an attempt that ran out of time, its retry.attempt_timeout or the connection's), connection (a connection that could not be made or broke) or protocol (an HTTP/2 connection closed for a protocol error). For a type that retries only its connections, the connections made again. Present for the collectors of the types with request.retry.",
 	"http_exporter_host_rate_limit_waits_total":                "Requests of every http and graphite collector together, each attempt, page, redirect and login request counted, that waited for their turn under this entry of rate_limits before they were sent.",
 	"http_exporter_host_rate_limit_refused_total":              "Requests of every http and graphite collector together that this entry of rate_limits refused before they were sent, because their turn would have come at or past their deadline; the scrape failed with them.",
 	"http_exporter_secret_store_secrets":                       "Secrets this entry of secret_stores keeps in memory now: those it has read and a credential may still be read from, within cache_ttl and max_stale of the reading.",
@@ -494,6 +498,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	out = append(out, s.ruleFailureMetrics()...)
 	out = append(out, s.chainMetrics()...)
 	out = append(out, cacheRevalidationMetrics(names, values, requestTypes)...)
+	out = append(out, retryMetrics(names, values, requestTypes)...)
 	out = append(out, hostRateLimitMetrics()...)
 	out = append(out, secretStoreMetrics()...)
 	out = append(out, s.pythonStateMetrics(values)...)
@@ -636,6 +641,27 @@ func cacheRevalidationMetrics(names []string, values map[string]statsValues, req
 			out = append(out, model.Metric{
 				Name: name, Help: exporterMetricHelp[name], Type: model.CounterMetricType,
 				Value: float64(r.value(v)), Labels: map[string]string{"collector": collector, "result": r.result}, Created: createdMillis(v.created),
+			})
+		}
+	}
+	return out
+}
+
+// retryMetrics is http_exporter_retries_total: a series of each reason for
+// every collector whose type has request.retry, from zero, by collector
+// only, as http_exporter_cache_revalidations_total is.
+func retryMetrics(names []string, values map[string]statsValues, requestTypes map[string]string) []model.Metric {
+	const name = "http_exporter_retries_total"
+	var out []model.Metric
+	for _, collector := range names {
+		if rt := fetch.RequestTypes[requestTypes[collector]]; rt == nil || !rt.Takes("retry") {
+			continue
+		}
+		v := values[collector]
+		for reason, label := range fetch.RetryReasons {
+			out = append(out, model.Metric{
+				Name: name, Help: exporterMetricHelp[name], Type: model.CounterMetricType,
+				Value: float64(v.retries[reason]), Labels: map[string]string{"collector": collector, "reason": label}, Created: createdMillis(v.created),
 			})
 		}
 	}

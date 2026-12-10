@@ -98,6 +98,8 @@ func newOpenMeteo(t *testing.T) (*openMeteoAPI, *model.Config) {
 		t.Fatal(err)
 	}
 	cfg.Collectors[0].Request.TLS.CAFile = ca
+	// The two seconds between the attempts, which the test does not wait for.
+	cfg.Collectors[0].Request.Retry.Backoff = model.Duration(time.Millisecond)
 	return api, cfg
 }
 
@@ -204,20 +206,17 @@ func TestTheOpenMeteoExampleAsksForThePlaceTheProbeNames(t *testing.T) {
 
 // While the API is down the last result of a place is served, marked stale,
 // for the hour of cache.stale_if_error, after the one retry the example
-// configures. The probe shortens the two seconds between the attempts, as a
-// probe may, so the test does not wait for them.
+// configures.
 func TestTheOpenMeteoExampleServesTheLastWeatherWhileTheAPIIsDown(t *testing.T) {
 	testutil.CaptureLogs(t)
 	api, cfg := newOpenMeteo(t)
 	server := NewServer(config.NewManager(cfg, openMeteoConfig, slog.Default()), "python3", slog.Default())
-	const fast = "&retry_backoff=1ms"
-
-	probeOpenMeteo(t, server, api, fast)
+	probeOpenMeteo(t, server, api, "")
 	// Ten minutes on, the answer is past cache.ttl and within stale_if_error.
 	ageEntries(server, 10*time.Minute)
 	api.answerWith(http.StatusServiceUnavailable)
 
-	got := probeOpenMeteo(t, server, api, fast)
+	got := probeOpenMeteo(t, server, api, "")
 	want := append(slices.Clone(openMeteoSeries), resultStaleMetric+" 1")
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -229,7 +228,7 @@ func TestTheOpenMeteoExampleServesTheLastWeatherWhileTheAPIIsDown(t *testing.T) 
 	// Past the hour there is nothing left to serve, and the probe fails as the
 	// API does.
 	ageEntries(server, time.Hour)
-	response := probeOnce(t, server, "/probe?collector=open_meteo_current&target="+url.QueryEscape(api.URL)+fast, nil)
+	response := probeOnce(t, server, "/probe?collector=open_meteo_current&target="+url.QueryEscape(api.URL), nil)
 	if response.Code != http.StatusBadGateway || !strings.Contains(response.Body.String(), "received HTTP status 503") {
 		t.Errorf("after stale_if_error: status=%d body=%s", response.Code, response.Body.String())
 	}

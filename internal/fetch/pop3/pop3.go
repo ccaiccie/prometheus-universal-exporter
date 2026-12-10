@@ -88,15 +88,16 @@ var pop3Ports = map[string]int{"": 110, "pop3": 110, "pop3s": 995}
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name:         fetch.RequestTypePOP3,
-		Fields:       []string{"username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
-		Config:       POP3Config{},
-		KeyRules:     pop3KeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "tls"},
-		Requester:    pop3Requester{},
-		JSONAnswer:   true,
-		Stage:        "pop3",
+		Name:              fetch.RequestTypePOP3,
+		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
+		Config:            POP3Config{},
+		KeyRules:          pop3KeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "tls"},
+		Requester:         pop3Requester{},
+		JSONAnswer:        true,
+		Stage:             "pop3",
 		TargetHint: func(*model.Collector) (string, string) {
 			return "Mail server", "host, host:port, pop3://host:110 or pop3s://host:995"
 		},

@@ -50,23 +50,11 @@ func TestParseInsecureSkipVerifyOverride(t *testing.T) {
 	}
 }
 
-func TestParseRetryOverrides(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/probe?retry_attempts=2&retry_backoff=3s", nil)
-	overrides, err := ParseRequestOverrides(request.URL.Query())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if overrides.RetryAttempts == nil || *overrides.RetryAttempts != 2 || overrides.RetryBackoff == nil || *overrides.RetryBackoff != 3*time.Second {
-		t.Fatalf("retry overrides=%v/%v", overrides.RetryAttempts, overrides.RetryBackoff)
-	}
-
-	for _, query := range []string{"retry_attempts=-1", "retry_attempts=bad", "retry_backoff=-1s", "retry_backoff=bad"} {
-		t.Run(query, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/probe?"+query, nil)
-			if _, err := ParseRequestOverrides(request.URL.Query()); err == nil || !strings.Contains(err.Error(), "retry_") {
-				t.Fatalf("invalid retry override error=%v", err)
-			}
-		})
+// retry_attempts and retry_backoff are no probe parameters: a probe's
+// caller cannot make a trip retry more than its collector says.
+func TestRetryIsNoProbeParameter(t *testing.T) {
+	if overriddenBySomeType("retry_attempts") || overriddenBySomeType("retry_backoff") {
+		t.Fatal("a type takes a retry probe parameter")
 	}
 }
 
@@ -83,7 +71,7 @@ func TestFetchRejectsDisallowedSchemeAndOversizedResponse(t *testing.T) {
 	}
 }
 
-func TestFetchRetriesTransientResponsesAndQueryOverrides(t *testing.T) {
+func TestFetchRetriesTransientResponsesAndAStaticTargetsRetry(t *testing.T) {
 	var requests int
 	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
@@ -100,20 +88,17 @@ func TestFetchRetriesTransientResponsesAndQueryOverrides(t *testing.T) {
 	if err != nil || response.StatusCode != http.StatusOK || string(response.Body) != "recovered" {
 		t.Fatalf("configured retry response=%#v error=%v", response, err)
 	}
-	if requests != 2 || time.Since(started) < 10*time.Millisecond {
+	// The wait is from half to all of the backoff.
+	if requests != 2 || time.Since(started) < 5*time.Millisecond {
 		t.Fatalf("configured retry requests=%d elapsed=%s", requests, time.Since(started))
 	}
 
 	requests = 0
 	c.Request.Retry.Attempts = 0
-	overrideRequest := httptest.NewRequest(http.MethodGet, "/probe?retry_attempts=1&retry_backoff=0s", nil)
-	overrides, err := ParseRequestOverrides(overrideRequest.URL.Query())
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err = FetchOverHTTP(context.Background(), target.URL, &c, overrides)
+	one := 1
+	response, err = FetchOverHTTP(context.Background(), target.URL, &c, RequestOverrides{Retry: &model.TargetRetryConfig{Attempts: &one}})
 	if err != nil || response.StatusCode != http.StatusOK || requests != 2 {
-		t.Fatalf("query retry response=%#v error=%v requests=%d", response, err, requests)
+		t.Fatalf("a static target's retry response=%#v error=%v requests=%d", response, err, requests)
 	}
 }
 
@@ -220,18 +205,12 @@ func TestRequestLabelDropsCredentialsAndQuery(t *testing.T) {
 	}
 }
 
-// A retry wait the deadline cuts short keeps the target's answer: the 503 it
-// gave, with its body, rather than the bare context error, which would only
-// say that time ran out.
-//
-// The target has to have answered when the deadline passes, and the wait
-// must not be over by then. Two seconds on the machine's clock did not
-// always leave a busy machine the time for the answer, so the fetch runs on
-// a clock of the test's own (onItsOwnClock): the deadline is two seconds
-// away on it and the wait an hour, and the clock stands still until the
-// answer has been read and the fetch waits. The fetch then returns at the
-// deadline to the nanosecond, which is the deadline cutting the wait short.
-func TestACutShortRetryWaitKeepsTheTargetsAnswer(t *testing.T) {
+// A retry the deadline could not hold is not made, and the target's answer
+// is kept: the 503 it gave, with its body, at once, rather than an error
+// at the deadline that would only say that time ran out. The fetch runs on a
+// clock of the test's own (onItsOwnClock), which stands still while the
+// answer is read, so no time has passed when it returns.
+func TestARetryTheDeadlineCannotHoldKeepsTheTargetsAnswer(t *testing.T) {
 	var requests atomic.Int64
 	target := testutil.OwnServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
@@ -253,31 +232,31 @@ func TestACutShortRetryWaitKeepsTheTargetsAnswer(t *testing.T) {
 		if response.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(response.Body), "maintenance until noon") {
 			t.Fatalf("status=%d body=%q, want the 503 and its body", response.StatusCode, response.Body)
 		}
-		if took := time.Since(began); requests.Load() != 1 || ctx.Err() == nil || took != 2*time.Second {
-			t.Fatalf("requests=%d after %s, and the deadline had passed: %v; want one request and an answer at the deadline", requests.Load(), took, ctx.Err() != nil)
+		if took := time.Since(began); requests.Load() != 1 || took != 0 || !strings.Contains(response.NotRetried, "would not end within the 2s left") {
+			t.Fatalf("requests=%d after %s, not retried: %q; want one request, answered at once for the wait the deadline would not hold", requests.Load(), took, response.NotRetried)
 		}
 	})
 }
 
-// A network error whose retry wait is cut short keeps its own error, and says
-// the wait was cut short.
-func TestACutShortRetryWaitAfterANetworkErrorKeepsTheError(t *testing.T) {
+// A network error whose retry the deadline could not hold keeps its own
+// error, and says why it was not retried.
+func TestARetryTheDeadlineCannotHoldAfterANetworkErrorKeepsTheError(t *testing.T) {
 	closed := testutil.OwnServer(t, http.NotFoundHandler())
 	address := closed.URL
 	closed.Close()
 	// As above: the clock stands still while the connection is being
-	// refused, and the deadline passes in the hour's wait.
+	// refused, and the hour's wait does not fit in the two seconds.
 	c := model.Collector{Name: "retry", Request: model.RequestConfig{Type: RequestTypeHTTP, AllowedSchemes: []string{"http"}, Retry: model.RetryConfig{Attempts: 2, Backoff: model.Duration(time.Hour)}}, Limits: model.Limits{MaxResponseBytes: 1024}}
 	onItsOwnClock(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		began := time.Now()
 		_, err := FetchOverHTTP(ctx, address, &c, RequestOverrides{})
-		if err == nil || !strings.Contains(err.Error(), "connection refused") || !strings.Contains(err.Error(), "the wait before retrying was cut short") {
-			t.Fatalf("got %v, want the connection error and the cut-short wait", err)
+		if err == nil || !strings.Contains(err.Error(), "connection refused") || !strings.Contains(err.Error(), "not retried: a wait of") {
+			t.Fatalf("got %v, want the connection error and why it was not retried", err)
 		}
-		if took := time.Since(began); took != 2*time.Second {
-			t.Fatalf("the fetch returned after %s, want at the deadline", took)
+		if took := time.Since(began); took != 0 {
+			t.Fatalf("the fetch returned after %s, want at once", took)
 		}
 	})
 }

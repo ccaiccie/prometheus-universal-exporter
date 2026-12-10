@@ -125,18 +125,19 @@ func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name: fetch.RequestTypeSQL,
 		Fields: []string{
-			"username", "password_file", "private_key_file", "tls", "max_response_bytes",
+			"retry", "username", "password_file", "private_key_file", "tls", "max_response_bytes",
 			"allowed_targets", "denied_targets",
 		},
-		Config:       SQLConfig{},
-		KeyRules:     sqlKeyRules,
-		Overrides:    []string{"timeout", fetch.PathParamPrefix},
-		TargetFields: []string{"timeout", "username", "password_file", "private_key_file", "connections", "tls"},
-		Requester:    sqlRequester{},
-		Rows:         true,
-		TargetHint:   sqlTargetHint,
-		AnswerHint:   "Paste the rows as JSON, a list of objects of each row's columns by name, as the Response of a run shows them",
-		Templates:    sqlTemplates,
+		Config:            SQLConfig{},
+		KeyRules:          sqlKeyRules,
+		RetriesConnecting: true,
+		Overrides:         []string{"timeout", fetch.PathParamPrefix},
+		TargetFields:      []string{"retry", "timeout", "username", "password_file", "private_key_file", "connections", "tls"},
+		Requester:         sqlRequester{},
+		Rows:              true,
+		TargetHint:        sqlTargetHint,
+		AnswerHint:        "Paste the rows as JSON, a list of objects of each row's columns by name, as the Response of a run shows them",
+		Templates:         sqlTemplates,
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			if len(sqlRequest(c).Statements) > 0 {
 				return fetch.UnusedParamsIn(c, unused, "its request.database, its statements' args or its label values")

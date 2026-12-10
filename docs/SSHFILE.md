@@ -433,7 +433,7 @@ with a password from a mounted Secret:
 
 A [static target](STATIC-TARGETS.md) of an `sshfile` collector names the
 host as its `target`, which is required. Under its `request` it may set
-`path` and `timeout`, and its own account and credentials: `username`,
+`path`, `timeout` and `retry`, and its own account and credentials: `username`,
 `private_key_file`, `passphrase_file` and `password_file`. A target that sets
 any of the three credential files replaces all three of the collector's with
 its own, so it names a key or a password of its own; `username` replaces
@@ -733,7 +733,7 @@ the same response. Its keys:
   not exist, one outside `root`, one too large (a limit error) and one older
   than `max_age` MUST each be named as such.
 - It MUST accept the `/probe` parameters `path`, `timeout` and
-  `param_<name>`. A static target MAY set `path`, `timeout`, `username`,
+  `param_<name>`. A static target MAY set `path`, `timeout`, `retry`, `username`,
   `private_key_file`, `passphrase_file` and `password_file`; a target that
   sets any of the three files MUST use its own three in place of the
   collector's, held to the collector's rules for them, and its `username`

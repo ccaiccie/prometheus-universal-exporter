@@ -342,7 +342,7 @@ func TestADebugProbeSaysWhichStatusesAreRetried(t *testing.T) {
 	server := modeServer(t, retried, modeCollector("plain", model.ErrorModeLog))
 	server.SetDebug(DebugFull)
 	body := debugProbeGet(t, server, "collector=starting&debug=true&target="+url.QueryEscape(target.URL)).Body.String()
-	assertContains(t, body, "-> 404 Not Found in", "-> 200 OK in", "\n  Retries: up to 2, 0s apart, on a failed connection and on an answer of 404, 5xx that is not accepted.\n")
+	assertContains(t, body, "-> 404 Not Found in", "-> 200 OK in", "\n  Retries: up to 2, with no wait between them, on a failed connection and on an answer of 404, 5xx that is not accepted.\n")
 	if hits.Load() != 2 {
 		t.Fatalf("the target was asked %d times", hits.Load())
 	}
@@ -380,7 +380,7 @@ func TestADebugProbeShowsTheWaitsRetryAfterAskedFor(t *testing.T) {
 	server.SetDebug(DebugFull)
 	body := debugProbeGet(t, server, "collector=limited&debug=true&target="+url.QueryEscape(target.URL)).Body.String()
 	assertContains(t, body, "-> 429 Too Many Requests in", "\n     then waited 0s, as Retry-After asked\n", "-> 200 OK in",
-		"\n  Retries: up to 2, 1h0m0s apart, on a failed connection and on an answer of 408, 425, 429, 5xx that is not accepted, such an answer's Retry-After replacing the backoff (retry.retry_after).\n")
+		"\n  Retries: up to 2, the first after half to all of 1h0m0s, each next one up to twice as long, on a failed connection and on an answer of 408, 425, 429, 5xx that is not accepted, such an answer's Retry-After replacing the backoff (retry.retry_after).\n")
 	body = debugProbeGet(t, server, "collector=limited&debug=true&target="+url.QueryEscape(target.URL+"/?busy=1")).Body.String()
 	assertContains(t, body, "-> 503 Service Unavailable in", "\n     not retried: its Retry-After asks for 2m0s, longer than the ",
 		"received HTTP status 503, not retried: its Retry-After asks for 2m0s, longer than the ")

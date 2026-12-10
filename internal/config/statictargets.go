@@ -277,13 +277,8 @@ func checkStaticTargetInterval(t *model.StaticTarget, defaultInterval model.Dura
 	if t.Request.Timeout > t.Interval {
 		return fmt.Errorf("target %q request.timeout %s is longer than its interval %s; a scrape must end before the next is due", t.Name, time.Duration(t.Request.Timeout), time.Duration(t.Interval))
 	}
-	if retry := t.Request.Retry; retry != nil {
-		if retry.Attempts != nil && (*retry.Attempts < 0 || *retry.Attempts > fetch.MaxRetryAttempts) {
-			return fmt.Errorf("target %q request.retry.attempts must be from 0 to %d", t.Name, fetch.MaxRetryAttempts)
-		}
-		if retry.Backoff != nil && *retry.Backoff < 0 {
-			return fmt.Errorf("target %q request.retry.backoff must not be negative", t.Name)
-		}
+	if err := fetch.CheckRetry(t.Request.Retry.Over(model.RetryConfig{})); err != nil {
+		return fmt.Errorf("target %q %w", t.Name, err)
 	}
 	return nil
 }
