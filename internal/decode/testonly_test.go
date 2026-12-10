@@ -8,7 +8,7 @@ import (
 // detectFormat is detectFormatKeeping without what the detection read,
 // for the tests.
 func detectFormat(r *fetch.HTTPResponse) string {
-	kind, _ := detectFormatKeeping(r)
+	kind, _ := detectFormatKeeping(r, 0)
 	return kind
 }
 

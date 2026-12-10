@@ -351,7 +351,7 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 		if d.Hidden || len(series) == 0 {
 			continue
 		}
-		if err := takeSeriesN(ctx, len(series)); err != nil {
+		if err := takeSeriesOf(ctx, series, 0); err != nil {
 			return err
 		}
 		out = append(out, series...)

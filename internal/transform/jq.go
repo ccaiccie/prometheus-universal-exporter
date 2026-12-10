@@ -97,7 +97,7 @@ func transformJQValues(ctx context.Context, out *model.MetricSet, data any, rule
 	// whole fails the rule as a whole, of its expression or of its labels:
 	// the series it made are given back and nothing else is counted.
 	whole := func(part string, err error) error {
-		releaseSeries(ctx, len(out.Metrics)-start)
+		releaseSeries(ctx, rule.Name, len(out.Metrics)-start)
 		out.Metrics = out.Metrics[:start]
 		held = heldFailures{}
 		return fail(err, fmt.Errorf("metric %q %s: %w", rule.Name, part, err))
@@ -472,7 +472,7 @@ func transformJQItems(ctx context.Context, out *model.MetricSet, data any, rule 
 		if itemsErr, isErr := item.(error); isErr {
 			// The rule's series so far are dropped with it, as they were
 			// when the items were all collected before any was read.
-			releaseSeries(ctx, len(out.Metrics)-start)
+			releaseSeries(ctx, rule.Name, len(out.Metrics)-start)
 			out.Metrics = out.Metrics[:start]
 			_, failure := fail(fmt.Errorf("metric %q items: %w", rule.Name, itemsErr))
 			return failure

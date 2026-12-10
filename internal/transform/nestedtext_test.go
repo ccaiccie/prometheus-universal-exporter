@@ -38,7 +38,7 @@ func TestNestedSelectedNodesAreReadOnce(t *testing.T) {
 	}
 	c := model.Collector{Name: "nested", Limits: model.Limits{MaxMetrics: depth}}
 	rules := []model.MetricRule{{Name: "v", Expression: "//a", ErrorMode: model.ErrorModeFail}}
-	set, err := transformXPathNodes(withSeriesBudget(context.Background(), depth), root, nodes, rules, &c, nil)
+	set, err := transformXPathNodes(withSeriesBudget(context.Background(), depth, 0), root, nodes, rules, &c, nil)
 	if err != nil || len(set.Metrics) != depth {
 		t.Fatalf("%d series, %v", len(set.Metrics), err)
 	}

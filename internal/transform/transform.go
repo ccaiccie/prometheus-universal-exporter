@@ -32,7 +32,7 @@ func Transform(ctx context.Context, d *decode.Decoded, r *fetch.HTTPResponse, c 
 	}
 	report, _ := ctx.Value(ruleReportKey{}).(*RuleReport)
 	ctx = withResponseVariables(ctx, r)
-	ctx = withSeriesBudget(ctx, c.Limits.MaxMetrics)
+	ctx = withSeriesBudget(ctx, c.Limits.MaxMetrics, c.Limits.MaxSeriesPerMetric)
 	ctx = withHistogramFolds(ctx, c)
 	ctx, failures := withRuleFailures(ctx)
 	defer failures.finish(c, report)

@@ -541,7 +541,7 @@ func csvCellSeries(ctx context.Context, out *model.MetricSet, row csvRowView, at
 	if rule.Histogram != nil {
 		return model.Metric{}, false, false, observeValue(ctx, out, rule, n, labels)
 	}
-	if err := takeSeries(ctx); err != nil {
+	if err := takeSeries(ctx, rule.Name); err != nil {
 		return model.Metric{}, false, false, err
 	}
 	return model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: n, Labels: labels}, true, false, nil

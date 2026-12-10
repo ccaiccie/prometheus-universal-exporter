@@ -65,7 +65,7 @@ func evaluateXPathRule[N comparable](ctx context.Context, out *model.MetricSet, 
 		// engine runs an expression in the tree it compiled it to, and a
 		// copy left half-way through an evaluation is not known to start
 		// the next one like a new copy. The pool compiles another.
-		releaseSeries(ctx, len(out.Metrics)-made)
+		releaseSeries(ctx, rule.Name, len(out.Metrics)-made)
 		clear(out.Metrics[made:])
 		out.Metrics = out.Metrics[:made]
 		failure := xpathEngineFailure(nodes.kind, rule, plan, failed)

@@ -55,7 +55,9 @@ and MUST answer `200` with a `text/plain` report of it, with
   call with its method, metadata and code; a `localfile` read as its file;
 - the response's status, headers and body as the target sent them, before
   the body was converted to UTF-8 (§ 6.1a): the `Content-Type` MUST be the
-  target's own. The body is shown up to 64 KiB and only when it is text. A
+  target's own. A body MUST be given its size beside the collector's
+  response limit (§ 20), after the status: `Size N bytes, P% of the
+  response limit, M bytes`, on the page as in the report. The body is shown up to 64 KiB and only when it is text. A
   body that was converted MUST be listed with its size as sent and the
   encoding it was converted from, and shown as the same text in UTF-8, in
   which an XML declaration still names the encoding it was sent in. A

@@ -32,6 +32,8 @@ func checkLimits(x *model.Collector) error {
 		value int64
 	}{
 		{"max_metrics", int64(l.MaxMetrics)},
+		{"max_series_per_metric", int64(l.MaxSeriesPerMetric)},
+		{"max_document_nodes", int64(l.MaxDocumentNodes)},
 		{"max_labels_per_metric", int64(l.MaxLabelsPerMetric)},
 		{"max_label_value_length", int64(l.MaxLabelValueLength)},
 		{"max_metric_name_length", int64(l.MaxMetricNameLength)},

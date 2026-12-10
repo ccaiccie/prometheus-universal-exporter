@@ -45,10 +45,10 @@ func TestAJSONValueNestsAsDeepAsADecodedValue(t *testing.T) {
 		nested := func(depth int) []byte {
 			return []byte(strings.Repeat(shape.open, depth) + "7" + strings.Repeat(shape.shut, depth))
 		}
-		if v, err := decodeJSON(nested(MaxDepth)); err != nil || valueDepth(v) != MaxDepth {
+		if v, err := decodeJSON(nested(MaxDepth), 0); err != nil || valueDepth(v) != MaxDepth {
 			t.Fatalf("a document nested %d deep in %s: %v", MaxDepth, shape.open, err)
 		}
-		if _, err := decodeJSON(nested(MaxDepth + 1)); err == nil || !strings.Contains(err.Error(), "arrays and objects nested more than 10000 deep") {
+		if _, err := decodeJSON(nested(MaxDepth+1), 0); err == nil || !strings.Contains(err.Error(), "arrays and objects nested more than 10000 deep") {
 			t.Fatalf("a document nested %d deep in %s: %v, want it refused for its depth", MaxDepth+1, shape.open, err)
 		}
 		for _, depth := range []int{1, MaxDepth - 1, MaxDepth} {

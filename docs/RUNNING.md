@@ -589,13 +589,45 @@ scrape lasts. The bound on that is
 [`max_response_bytes`](REQUESTS.md#compression-and-the-response-size)
 (10 MiB unless set) times the scrapes in progress. For targets you do not
 run, set it to what their answers need, and set `--probe.max-concurrent` to
-what the memory allows.
+what the memory allows. A [debug probe](DEBUGGING.md#debug-probes) shows an
+answer's size beside its limit (`Size 3174 bytes, 0% of the response limit,
+10485760 bytes`), from which to set it.
+
+`limits.max_document_nodes` bounds the values a decoded document holds,
+whatever its bytes: an object, an array or a scalar of JSON or YAML, an
+element, an attribute or a text of XML and HTML, a cell of CSV, an entry
+of TOML, INI, logfmt and influx. It is unbounded unless set; a few times
+what the target's answers hold is a good value for one you do not run. A
+document past it fails the scrape in the `decode` stage as a limit
+exceeded, counted in `http_exporter_series_limit_exceeded_total`:
+`the document holds more than 100000 values, its
+limits.max_document_nodes; raise the limit, or ask the target for less`.
+
+- The json decoder, of `json`, `ndjson` and `protobuf` alike, counts as it
+  reads, and stops at the first value past the limit, before it makes it:
+  a body of a million empty arrays costs no more than the limit's worth.
+- The other decoders' values are counted once the document is parsed,
+  before any rule reads it. The limit then bounds what the rules walk,
+  and `max_response_bytes` what the parse takes.
+- A Prometheus exposition and Graphite's series are bounded by
+  `limits.max_metrics` as they are read; text, binary answers and `sql`
+  rows are not counted.
 
 **Series.** `limits.max_metrics` (10000 by default) bounds a scrape's series
 as they are produced, not afterwards. Every transform stops at the first
 series over the limit, and the scrape fails with `metric count 10001 exceeds
-limit 10000`: one over the limit, because counting further would cost the
-memory the limit is meant to save.
+limit 10000; metric "orders" made 9200 of them, the most`: one over the
+limit, because counting further would cost the memory the limit is meant to
+save, and the metric that made the most of them, which need not be the one
+that made the last. A failure the prometheus decoder stops at, before its
+rules make their series, names none.
+
+`limits.max_series_per_metric` bounds the series of one metric name, unset
+by default: a label filled from user IDs or URLs then fails the scrape at
+that metric, `metric "requests" has 501 series, more than
+limits.max_series_per_metric 500`, before it takes the room of the others.
+It is counted as `max_metrics` is, as the series are made, in the
+`validation` stage and as a limit exceeded.
 
 - A response of a million lines read with the regex `(\d+)` is refused after
   ten thousand and one series, not after a million. A jq rule produces a
@@ -637,6 +669,25 @@ What counts is the series the scrape keeps:
 - A rule with a [`histogram` block](METRICS.md#histograms-from-a-list-of-values)
   produces one series per histogram, counted when its first value arrives,
   and none for the values it counts.
+
+**How the limits combine.** The limits multiply, and what a scrape can
+cost is their product:
+
+| What | Bound | Defaults |
+| --- | --- | --- |
+| The response, read | `max_response_bytes` | 10 MiB |
+| The document, decoded | `max_document_nodes`, else tens of times the response | unbounded |
+| The series | `max_metrics`, and `max_series_per_metric` of one name | 10,000 |
+| A series' labels | `max_labels_per_metric` × (`max_label_name_length` + `max_label_value_length`) | 20 × 700 bytes |
+| The answer to Prometheus | the series × their labels | about 140 MB at most |
+| The scrapes at once | `max_concurrent_probes` a collector, `--probe.max-concurrent` in all | 32, unbounded |
+
+The defaults are generous, for targets you run. For a `/probe` whose
+targets others choose, lower `max_response_bytes` and `max_metrics` to what
+the answers need, set `max_document_nodes` and `--probe.max-concurrent`,
+and keep the labels short: 1 MiB, 1,000 series of 10 labels of 100 bytes
+and 16 scrapes at once is a few megabytes a scrape and tens of megabytes in
+all.
 
 **Go memory limit.** In a container with a memory limit,
 `--runtime.memory-limit-ratio` sets the Go memory limit to a share of it.

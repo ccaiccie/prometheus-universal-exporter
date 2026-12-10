@@ -61,21 +61,24 @@ type HTMLDecoded struct {
 type sniffedJSON struct {
 	body  []byte
 	value any
+	// err is why a body taken for JSON is not read: it holds more values
+	// than limits.max_document_nodes.
+	err error
 }
 
 // of returns the value when body is the body it was read from, the same
 // bytes in the same place, and says whether it is.
-func (s *sniffedJSON) of(body []byte) (any, bool) {
+func (s *sniffedJSON) of(body []byte) (any, bool, error) {
 	if s == nil || len(body) == 0 || len(body) != len(s.body) || &body[0] != &s.body[0] {
-		return nil, false
+		return nil, false, nil
 	}
-	return s.value, true
+	return s.value, true, s.err
 }
 
 // detectFormatKeeping picks the decoder for a collector whose decoder.type is
 // auto, by the response's content type, and then by its content. It also
 // gives what the detection read of a body it took for JSON by its content.
-func detectFormatKeeping(r *fetch.HTTPResponse) (string, *sniffedJSON) {
+func detectFormatKeeping(r *fetch.HTTPResponse, maxNodes int) (string, *sniffedJSON) {
 	rawCT := strings.ToLower(r.Headers.Get("Content-Type"))
 	ct := strings.TrimSpace(strings.Split(rawCT, ";")[0])
 	switch {
@@ -108,14 +111,14 @@ func detectFormatKeeping(r *fetch.HTTPResponse) (string, *sniffedJSON) {
 	// parsed the body here, the result was thrown away, and then the body was
 	// decoded, so a JSON answer without a JSON Content-Type was read twice.
 	if len(b) > 0 && (b[0] == '{' || b[0] == '[') {
-		if value, ok := sniffJSON(b); ok {
+		if value, ok, err := sniffJSON(b, maxNodes); ok {
 			// The value is the body's when the decoder reads the body as
 			// it read b, that is, when only JSON whitespace was trimmed. A
 			// form feed or a no-break space before or after the document is
 			// not JSON whitespace; the decode that follows refuses the body
 			// over it and says where it is.
 			if len(bytes.Trim(r.Body, " \t\r\n")) == len(b) {
-				return "json", &sniffedJSON{body: r.Body, value: value}
+				return "json", &sniffedJSON{body: r.Body, value: value, err: err}
 			}
 			return "json", nil
 		}
@@ -178,7 +181,13 @@ func isNameByte(c byte) bool {
 // (failurebound.go).
 func Decode(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	decoded, err := decodeBody(r, c)
-	return decoded, boundedFailure(err)
+	if err == nil {
+		err = countNodes(decoded, c.Limits.MaxDocumentNodes)
+	}
+	if err != nil {
+		return nil, boundedFailure(err)
+	}
+	return decoded, nil
 }
 
 // decodeBody is Decode, with the error as the decoder made it.
@@ -216,7 +225,7 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 		if err != nil {
 			return nil, fmt.Errorf("protobuf decode: %w", err)
 		}
-		v, err := decodeJSON(written)
+		v, err := decodeJSON(written, c.Limits.MaxDocumentNodes)
 		if err != nil {
 			return nil, fmt.Errorf("protobuf decode: %w", err)
 		}
@@ -230,7 +239,7 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	kind := c.Decoder.Type
 	var sniffed *sniffedJSON
 	if kind == "" || kind == "auto" {
-		kind, sniffed = detectFormatKeeping(r)
+		kind, sniffed = detectFormatKeeping(r, c.Limits.MaxDocumentNodes)
 	}
 	if !named {
 		if err := convertFromDocument(r, kind); err != nil {
@@ -241,10 +250,10 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	case "json":
 		// Read in one pass into the values the transforms use (jsonvalue.go),
 		// which a detection by content has done already.
-		if v, read := sniffed.of(r.Body); read {
-			return &Decoded{Kind: kind, Data: v, Raw: r.Body}, nil
+		v, read, err := sniffed.of(r.Body)
+		if !read {
+			v, err = decodeJSON(r.Body, c.Limits.MaxDocumentNodes)
 		}
-		v, err := decodeJSON(r.Body)
 		if err != nil {
 			return nil, fmt.Errorf("JSON decode: %w", err)
 		}
@@ -283,7 +292,7 @@ func decodeBody(r *fetch.HTTPResponse, c *model.Collector) (*Decoded, error) {
 	case "graphite":
 		return decodeGraphite(r, c)
 	case "ndjson":
-		v, err := decodeNDJSON(r.Body)
+		v, err := decodeNDJSON(r.Body, c.Limits.MaxDocumentNodes)
 		if err != nil {
 			return nil, fmt.Errorf("NDJSON decode: %w", err)
 		}

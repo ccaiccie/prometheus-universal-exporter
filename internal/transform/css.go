@@ -66,7 +66,7 @@ func transformCSS(ctx context.Context, doc *goquery.Document, rules []model.Metr
 				labels[label.Name] = label.Value
 			}
 		}
-		if err := takeSeries(ctx); err != nil {
+		if err := takeSeries(ctx, rule.Name); err != nil {
 			return err
 		}
 		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})

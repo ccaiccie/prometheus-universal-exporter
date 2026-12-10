@@ -311,6 +311,7 @@ type debugShownResponse struct {
 	Variables     []string `json:"variables,omitempty"`
 	Headers       []string `json:"headers,omitempty"`
 	BodyBytes     int      `json:"body_bytes"`
+	Size          string   `json:"size,omitempty"`
 	Body          string   `json:"body"`
 	BodyNotText   bool     `json:"body_not_text,omitempty"`
 	BodyCut       bool     `json:"body_cut,omitempty"`
@@ -360,6 +361,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 		} else {
 			body := shownBody(r.Body, t.convertedFrom)
 			shown.BodyBytes, shown.BodyNotText, shown.BodyCut, shown.ConvertedFrom = len(r.Body), !body.text, body.cut, body.convertedFrom
+			shown.Size = responseSize(len(r.Body), fetch.ResponseLimit(p.collector))
 			if body.text {
 				shown.Body = string(body.shown)
 			}

@@ -913,6 +913,7 @@ Requests
 
 Response
   Status 200 OK
+  Size 3174 bytes, 0% of the response limit, 10485760 bytes
   Headers
     Content-Type: application/json
   Body: 3174 bytes

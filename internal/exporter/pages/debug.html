@@ -2586,6 +2586,7 @@ function show(answer, response, took, sent) {
     for (const h of shown.headers || []) parts.push(h);
     for (const f of shown.files || []) parts.push(f.trim());
     if (!shown.files) {
+      if (shown.size) parts.push(shown.size);
       parts.push("");
       parts.push(shown.body_not_text ? "(" + shown.body_bytes + " bytes, not text)" : shown.body + (shown.body_cut ? "\n... cut" : ""));
     }

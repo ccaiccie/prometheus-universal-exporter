@@ -16,6 +16,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- A scrape past `limits.max_metrics` names the metric that made the most
+  of its series: `metric count 10001 exceeds limit 10000; metric "orders"
+  made 9200 of them, the most`, where the error ended at the limit; a rule
+  that matched the old text whole needs the new end.
 - A probe is given at most 5 minutes, `--probe.max-timeout`, however long
   the scrape timeout it is sent says, where it was given up to an hour:
   whoever reaches `/probe` sends that header. Raise the flag for a
@@ -39,6 +43,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- `limits.max_series_per_metric` bounds the series of one metric name, so a
+  label filled from IDs fails the scrape at that metric, by its name, before
+  it takes the room of the others
+  ([Memory](docs/RUNNING.md#memory)).
+- `limits.max_document_nodes` bounds the values a decoded response holds,
+  whatever its bytes: the json decoder stops at the first past it, before it
+  makes it, so a body of empty arrays or objects costs no more than the
+  limit ([Memory](docs/RUNNING.md#memory)).
+- A debug probe, on the page and in its report, gives the response's size
+  beside the collector's response limit, and RUNNING.md how the limits
+  combine into what a scrape can cost.
 - The configuration's top-level `denied_targets` holds every collector
   whose target is a host, and one run on the debug page: it is added to
   each one's own, which can neither drop nor lift it, such as the private

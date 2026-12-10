@@ -142,7 +142,7 @@ func TestADifferenceIsToldWhereverItIs(t *testing.T) {
 	documents := alloctest.UnlessRaced(1500, 300)
 	compared, atTheTop, below, missing := 0, 0, 0, 0
 	for decoded := 0; decoded < documents; {
-		value, err := decodeJSON(g.document())
+		value, err := decodeJSON(g.document(), 0)
 		if err != nil {
 			continue
 		}

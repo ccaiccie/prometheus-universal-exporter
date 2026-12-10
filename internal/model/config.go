@@ -329,8 +329,14 @@ type ErrorHandling struct {
 // Limits is a collector's limits block: bounds on what one scrape may read,
 // produce and spend. Zero means the default.
 type Limits struct {
-	MaxResponseBytes    ByteSize `yaml:"max_response_bytes"`
-	MaxMetrics          int      `yaml:"max_metrics"`
+	MaxResponseBytes ByteSize `yaml:"max_response_bytes"`
+	MaxMetrics       int      `yaml:"max_metrics"`
+	// MaxSeriesPerMetric bounds the series of one metric name in a scrape;
+	// 0 leaves only MaxMetrics.
+	MaxSeriesPerMetric int `yaml:"max_series_per_metric"`
+	// MaxDocumentNodes bounds the values a decoded response holds
+	// (decode/nodecount.go); 0 leaves them unbounded.
+	MaxDocumentNodes    int      `yaml:"max_document_nodes"`
 	MaxLabelsPerMetric  int      `yaml:"max_labels_per_metric"`
 	MaxLabelValueLength int      `yaml:"max_label_value_length"`
 	MaxMetricNameLength int      `yaml:"max_metric_name_length"`

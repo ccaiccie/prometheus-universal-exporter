@@ -541,7 +541,7 @@ func TestHTMLTransformsReadAPageAsIfItHadNoScriptsStylesOrTemplateContent(t *tes
 			rules := slicesOfRules(rules)
 			read := func(root *html.Node, nodes xpathNodes[*html.Node]) []string {
 				c := model.Collector{Name: "differential"}
-				ctx := withSeriesBudget(context.Background(), 1<<20)
+				ctx := withSeriesBudget(context.Background(), 1<<20, 0)
 				var set *model.MetricSet
 				var err error
 				if transform == "css" {

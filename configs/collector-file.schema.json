@@ -1039,6 +1039,10 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "max_document_nodes": {
+                "minimum": 0,
+                "type": "integer"
+              },
               "max_expression_memory": {
                 "anyOf": [
                   {
@@ -1158,6 +1162,10 @@
                   "integer",
                   "string"
                 ]
+              },
+              "max_series_per_metric": {
+                "minimum": 0,
+                "type": "integer"
               },
               "script_timeout": {
                 "description": "How long a Python script may run. Starting the interpreter is not counted. At least 1ms; defaults to 100ms.",
@@ -8937,6 +8945,10 @@
               "minimum": 0,
               "type": "integer"
             },
+            "max_document_nodes": {
+              "minimum": 0,
+              "type": "integer"
+            },
             "max_expression_memory": {
               "anyOf": [
                 {
@@ -9056,6 +9068,10 @@
                 "integer",
                 "string"
               ]
+            },
+            "max_series_per_metric": {
+              "minimum": 0,
+              "type": "integer"
             },
             "script_timeout": {
               "description": "How long a Python script may run. Starting the interpreter is not counted. At least 1ms; defaults to 100ms.",

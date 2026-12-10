@@ -122,7 +122,7 @@ func jsonRefusal(err error) string {
 func compareJSON(t *testing.T, body []byte) (accepted bool) {
 	t.Helper()
 	old, oldErr := oracleDecodeJSON(body)
-	got, err := decodeJSON(body)
+	got, err := decodeJSON(body, 0)
 	if (err == nil) != (oldErr == nil) {
 		t.Errorf("%q: err=%v, was %v", clip(body), err, oldErr)
 		return false
@@ -489,7 +489,7 @@ func TestJSONWholeNumberOfManyDigitsIsReadAsItsText(t *testing.T) {
 		"long, in an object value": {digits(9000), true},
 	} {
 		body := []byte(`{"id":` + tc.number + `}`)
-		got, err := decodeJSON(body)
+		got, err := decodeJSON(body, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
