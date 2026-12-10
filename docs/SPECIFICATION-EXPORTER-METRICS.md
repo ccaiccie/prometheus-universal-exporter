@@ -295,6 +295,8 @@ At minimum:
 limits:
   max_response_bytes: 10485760
   max_metrics: 10000
+  max_series_per_metric: 0      # unbounded
+  max_document_nodes: 0         # unbounded
   max_labels_per_metric: 20
   max_label_value_length: 500
   max_metric_name_length: 200
@@ -349,12 +351,34 @@ against the rule it was at — since the error that ended the transform is the
 cancellation; what the trip had done by then, its request and its decode,
 MUST stay counted.
 
+`max_series_per_metric`, when above 0, MUST bound the series of one metric
+name, as the rules name them before `metrics_prefix`, counted as
+`max_metrics` counts them: a scrape that makes one past it MUST stop there
+and fail as `max_metrics` fails, with `metric "X" has N series, more than
+limits.max_series_per_metric M`.
+
+`max_document_nodes`, when above 0, MUST bound the values a decoded
+document holds: objects, arrays and scalars of JSON, NDJSON, protobuf's
+JSON, YAML, TOML, INI, logfmt and influx; nodes and attributes of XML and
+HTML, the declaration the XML parser adds and the document among them; and
+the cells of CSV's rows, its header not counted. The json decoder MUST count
+each value before it makes it and stop at the first past the limit, also
+when it reads a body to detect its format; the others MAY count the parsed
+document before any rule reads it. A document past it MUST fail the scrape
+in the `decode` stage as a limit exceeded, counted in
+`http_exporter_series_limit_exceeded_total`, with `the document holds more
+than M values, its limits.max_document_nodes; raise the limit, or ask the
+target for less`.
+
 `max_metrics` MUST bound the memory of a scrape as well as its size: every
 transform MUST stop at the first series past it, and the prometheus decoder
 at the first series its transform would pass on past it (§ 14.1), rather
 than build every series the response describes and count them afterwards.
 The error MUST read `metric count N exceeds limit M`, as the count afterwards
-reads, where N is then M+1; it MUST be the scrape's `validation` stage failure,
+reads, where N is then M+1, followed, when a transform's rules or derived
+entries made the series, by `; metric "X" made K of them, the most`, naming
+the metric name with the most of the counted series, the one past the limit
+among them, the first by name of those with as many; it MUST be the scrape's `validation` stage failure,
 counted in `http_exporter_series_limit_exceeded_total`, whatever
 `error_handling` says. The limit MUST travel with the transform's context,
 spanning every rule of the collector, not in a global. A regex rule MUST ask

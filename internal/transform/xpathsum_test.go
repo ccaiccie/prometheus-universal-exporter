@@ -76,7 +76,7 @@ func addComputedXPathSeriesBeforeSums[N comparable](ctx context.Context, out *mo
 		}
 		return ruleFailure(c, rule, missing)
 	}
-	if err := takeSeries(ctx); err != nil {
+	if err := takeSeries(ctx, ""); err != nil {
 		return err
 	}
 	out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: number, Labels: labels})
@@ -162,7 +162,7 @@ func xpathRuleBeforeSums[N comparable](ctx context.Context, out *model.MetricSet
 			}
 			return ruleFailure(c, rule, missing)
 		}
-		if err := takeSeries(ctx); err != nil {
+		if err := takeSeries(ctx, ""); err != nil {
 			return err
 		}
 		out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})
@@ -187,7 +187,7 @@ func xpathFailures(failures *ruleFailures) []string {
 func xpathNodesRun[N comparable](t *testing.T, transform func(context.Context, N, xpathNodes[N], []model.MetricRule, *model.Collector, map[string]string) (*model.MetricSet, error), root N, nodes xpathNodes[N], rules []model.MetricRule) []string {
 	t.Helper()
 	c := model.Collector{Name: "sums"}
-	ctx, failures := withRuleFailures(LeaveRuleLoggingToCaller(withSeriesBudget(context.Background(), 1<<20)))
+	ctx, failures := withRuleFailures(LeaveRuleLoggingToCaller(withSeriesBudget(context.Background(), 1<<20, 0)))
 	set, err := transform(ctx, root, nodes, rules, &c, nil)
 	made := append(htmlSeries(set), xpathFailures(failures)...)
 	if err != nil {

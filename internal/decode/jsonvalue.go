@@ -82,9 +82,10 @@ const MaxDepth = 10000
 // first record as the whole answer.
 var errJSONTrailingData = errors.New("trailing data after the JSON value (for NDJSON, one value on each line, set decoder.type: ndjson)")
 
-// decodeJSON decodes body, which must be one JSON value.
-func decodeJSON(body []byte) (any, error) {
-	d := jsonDecoder{data: body}
+// decodeJSON decodes body, which must be one JSON value of at most maxNodes
+// values, none for no bound (limits.max_document_nodes).
+func decodeJSON(body []byte, maxNodes int) (any, error) {
+	d := jsonDecoder{data: body, maxNodes: maxNodes}
 	return d.document()
 }
 
@@ -96,10 +97,16 @@ func decodeJSON(body []byte) (any, error) {
 // whole number past 1.8e308. What it took for JSON then, it takes for JSON
 // now. The value is what decodeJSON returns for body, so the decode that
 // follows a detection need not read the body a second time.
-func sniffJSON(body []byte) (any, bool) {
-	d := jsonDecoder{data: body, sniffing: true}
-	v, err := d.document()
-	return v, err == nil && !d.beyondFloat
+//
+// A body past maxNodes is taken for JSON, and err is then why it is not
+// read: it reached the limit as JSON.
+func sniffJSON(body []byte, maxNodes int) (v any, ok bool, err error) {
+	d := jsonDecoder{data: body, sniffing: true, maxNodes: maxNodes}
+	v, err = d.document()
+	if errors.Is(err, model.ErrLimitExceeded) {
+		return nil, true, err
+	}
+	return v, err == nil && !d.beyondFloat, nil
 }
 
 // JSONValue reads the JSON value at the start of body, as the json decoder
@@ -176,6 +183,9 @@ type jsonDecoder struct {
 	// beyondFloat then that it holds a number no float64 does.
 	sniffing    bool
 	beyondFloat bool
+	// nodes counts the values read, of which there may be maxNodes, none
+	// for no bound.
+	nodes, maxNodes int
 }
 
 // jsonCached is a short string the document held, and that string as an any
@@ -282,6 +292,11 @@ func quoteJSONByte(c byte) string {
 func (d *jsonDecoder) value() (any, error) {
 	if d.pos >= len(d.data) {
 		return nil, io.ErrUnexpectedEOF
+	}
+	// Counted before the value is made, so that a body of empty arrays or
+	// objects stops at the limit rather than once they are all made.
+	if d.nodes++; d.maxNodes > 0 && d.nodes > d.maxNodes {
+		return nil, TooManyNodes(d.maxNodes)
 	}
 	switch c := d.data[d.pos]; {
 	case c == '"':

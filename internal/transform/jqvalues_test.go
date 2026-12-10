@@ -61,7 +61,7 @@ func TestAJQRuleWithoutItemsStopsAtTheSeriesLimit(t *testing.T) {
 
 	c.Limits.MaxMetrics = seriesLimit
 	limited := alloctest.BytesAtMost(1, all/8, func() { _, err = Transform(context.Background(), d, r, &c, "") })
-	if err == nil || err.Error() != wantLimitFailed || !errors.Is(err, model.ErrLimitExceeded) {
+	if err == nil || !strings.HasPrefix(err.Error(), wantLimitFailed) || !errors.Is(err, model.ErrLimitExceeded) {
 		t.Fatalf("err = %v, want %q marked as a limit", err, wantLimitFailed)
 	}
 	items := jqValuesCollector(seriesLimit, withItems)
@@ -266,7 +266,7 @@ func TestJQValuesThatFailAreCountedWhereTheRuleDoesNotFailAsAWhole(t *testing.T)
 	logs.Reset()
 	c.Metrics[0].ErrorMode = model.ErrorModeLog
 	d, _ := decodedBody(t, c, "application/json", body)
-	if _, err := transformJQ(withSeriesBudget(context.Background(), 0), d.Data, c.Metrics, &c); err != nil {
+	if _, err := transformJQ(withSeriesBudget(context.Background(), 0, 0), d.Data, c.Metrics, &c); err != nil {
 		t.Fatal(err)
 	}
 	if record := testutil.AssertJSONLines(t, logs, 1)[0]; record["error"] != first || record["failures"] != float64(4) {
@@ -338,7 +338,7 @@ func TestFindingAJQRulesWholeFailureKeepsNoValues(t *testing.T) {
 		t.Fatalf("a label one value short: %+v, %v", failures, err)
 	}
 	_, _, limited, err := run(jqValuesCollector(seriesLimit, oneShort), all/8)
-	if err == nil || err.Error() != wantLimitFailed || !errors.Is(err, model.ErrLimitExceeded) {
+	if err == nil || !strings.HasPrefix(err.Error(), wantLimitFailed) || !errors.Is(err, model.ErrLimitExceeded) {
 		t.Fatalf("at the limit: %v", err)
 	}
 	if limited > all/8 {

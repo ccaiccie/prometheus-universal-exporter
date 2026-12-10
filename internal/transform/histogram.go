@@ -67,7 +67,7 @@ func observeValue(ctx context.Context, out *model.MetricSet, rule *model.MetricR
 	}
 	at, found := findHistogram(out, rule, fold, key)
 	if !found {
-		if err := takeSeries(ctx); err != nil {
+		if err := takeSeries(ctx, rule.Name); err != nil {
 			return err
 		}
 		out.Metrics = append(out.Metrics, newHistogramSeries(rule, labels))
@@ -169,7 +169,7 @@ func emptyHistogram(ctx context.Context, out *model.MetricSet, rule *model.Metri
 		}
 		labels[label.Name] = label.Value
 	}
-	if err := takeSeries(ctx); err != nil {
+	if err := takeSeries(ctx, rule.Name); err != nil {
 		return err
 	}
 	out.Metrics = append(out.Metrics, newHistogramSeries(rule, labels))

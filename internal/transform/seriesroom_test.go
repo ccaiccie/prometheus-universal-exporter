@@ -180,7 +180,7 @@ func TestSeriesARuleGivesUpHoldNoRoom(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx := withSeriesBudget(LeaveRuleLoggingToCaller(context.Background()), roomy)
+			ctx := withSeriesBudget(LeaveRuleLoggingToCaller(context.Background()), roomy, 0)
 			ctx, _ = withRuleFailures(ctx)
 			set, _, err := transformMetrics(ctx, d, r, c, "")
 			if err != nil || len(set.Metrics) != tc.kept {
@@ -212,7 +212,7 @@ func TestSeriesARuleGivesUpHoldNoRoom(t *testing.T) {
 			if err == nil {
 				_, err = Transform(LeaveRuleLoggingToCaller(context.Background()), d, r, c, "")
 			}
-			if want := fmt.Sprintf("metric count %d exceeds limit %d", limit, limit-1); err == nil || err.Error() != want || !errors.Is(err, model.ErrLimitExceeded) {
+			if want := fmt.Sprintf("metric count %d exceeds limit %d", limit, limit-1); err == nil || !strings.HasPrefix(err.Error(), want) || !errors.Is(err, model.ErrLimitExceeded) {
 				t.Fatalf("with a limit of %d: %v, want %q", limit-1, err, want)
 			}
 		})
@@ -245,7 +245,7 @@ func TestPrometheusDecoderStopsWhereARuleIsSureToKeepWhatItMatches(t *testing.T)
 		r := &fetch.HTTPResponse{Body: body, Headers: http.Header{}}
 		var err error
 		allocs := alloctest.AllocsAtMost(2, boundedAllocs, func() { _, err = decode.Decode(r, &c) })
-		if err == nil || err.Error() != wantLimitFailed || !errors.Is(err, model.ErrLimitExceeded) {
+		if err == nil || !strings.HasPrefix(err.Error(), wantLimitFailed) || !errors.Is(err, model.ErrLimitExceeded) {
 			t.Errorf("%s: err = %v, want %q marked as a limit", name, err, wantLimitFailed)
 		}
 		if allocs > boundedAllocs {
@@ -261,7 +261,7 @@ func TestPrometheusDecoderStopsWhereARuleIsSureToKeepWhatItMatches(t *testing.T)
 	if err != nil || len(d.Data.(model.MetricSet).Metrics) != manySeries {
 		t.Fatalf("a rule that requires a label: the decode kept %v, %v; want every series the rule matches", d, err)
 	}
-	if _, err = Transform(LeaveRuleLoggingToCaller(context.Background()), d, r, &c, ""); err == nil || err.Error() != wantLimitFailed || !errors.Is(err, model.ErrLimitExceeded) {
+	if _, err = Transform(LeaveRuleLoggingToCaller(context.Background()), d, r, &c, ""); err == nil || !strings.HasPrefix(err.Error(), wantLimitFailed) || !errors.Is(err, model.ErrLimitExceeded) {
 		t.Fatalf("a rule that requires a label: err = %v, want %q marked as a limit", err, wantLimitFailed)
 	}
 }
@@ -350,11 +350,14 @@ type roomResult struct {
 // their series, the text of their error and whether it is the limit's, and
 // in what each rule failed on, how often and with what first.
 func (was roomResult) same(got roomResult) string {
+	// The transform's refusal names the metric that made the most series,
+	// which the decoder's, made before the metrics are, cannot.
 	text := func(err error) string {
 		if err == nil {
 			return ""
 		}
-		return err.Error()
+		said, _, _ := strings.Cut(err.Error(), "; metric ")
+		return said
 	}
 	switch {
 	case text(was.err) != text(got.err) || errors.Is(was.err, model.ErrLimitExceeded) != errors.Is(got.err, model.ErrLimitExceeded):

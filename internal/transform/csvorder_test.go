@@ -38,7 +38,7 @@ func runCSVTransform(t *testing.T, transform func(context.Context, any, []model.
 		c.Metrics[i].Description = strconv.Itoa(i)
 	}
 	ctx, report := WithRuleReport(t.Context())
-	ctx = withSeriesBudget(ctx, c.Limits.MaxMetrics)
+	ctx = withSeriesBudget(ctx, c.Limits.MaxMetrics, 0)
 	ctx, failures := withRuleFailures(ctx)
 	set, err := transform(ctx, data, c.Metrics, &c)
 	failures.finish(&c, report)
@@ -179,7 +179,7 @@ func TestCSVSeriesOfRulesWithoutRoomOfTheirOwn(t *testing.T) {
 		"more series than the series limit": {
 			rows:  []any{row(1, "a", "1", "b", "2"), row(2, "a", "3", "b", "4")},
 			rules: []model.MetricRule{rule("a", "a"), rule("b", "b")}, limit: 3,
-			err: "metric count 4 exceeds limit 3",
+			err: `metric count 4 exceeds limit 3; metric "a" made 2 of them, the most`,
 		},
 		"as many series as the series limit": {
 			rows:  []any{row(1, "a", "1", "b", "2"), row(2, "a", "3", "b", "4")},

@@ -47,7 +47,7 @@ func (t *probeTrace) report(p debugProbe, verdict string, answer *model.MetricSe
 	b.WriteString("\nResponse\n")
 	if t.response == nil {
 		b.WriteString("  none\n")
-	} else if writeResponse(&b, t.response, configured) {
+	} else if writeResponse(&b, t.response, configured, fetch.ResponseLimit(c)) {
 		// The body is shown as it is, up to its own bound.
 		cutLongLines(&b, uncut)
 		writeBody(&b, t.response.Body, t.convertedFrom)
@@ -291,7 +291,7 @@ func shownHead[T ~string | ~[]byte](text T, limit int) int {
 // writeResponse renders the response as the target sent it: its status and
 // headers, and a directory's files. It reports whether the response has a
 // body for writeBody to render after them, which a directory has not.
-func writeResponse(b *bytes.Buffer, r *fetch.HTTPResponse, configured func(name, value string) bool) (body bool) {
+func writeResponse(b *bytes.Buffer, r *fetch.HTTPResponse, configured func(name, value string) bool, limit int64) (body bool) {
 	switch {
 	case r.GRPCCode != nil:
 		fmt.Fprintf(b, "  gRPC status %d\n", *r.GRPCCode)
@@ -305,6 +305,9 @@ func writeResponse(b *bytes.Buffer, r *fetch.HTTPResponse, configured func(name,
 	if p := r.Pages; p != nil && (len(p.Pages) > 1 || p.MoreLeft) {
 		b.WriteString(pagesLine(p))
 	}
+	if r.Directory == nil {
+		fmt.Fprintf(b, "  %s\n", responseSize(len(r.Body), limit))
+	}
 	if len(r.Headers) > 0 {
 		b.WriteString("  Headers\n")
 		writeHeaders(b, r.Headers, "    ")
@@ -314,6 +317,13 @@ func writeResponse(b *bytes.Buffer, r *fetch.HTTPResponse, configured func(name,
 		return false
 	}
 	return true
+}
+
+// responseSize says how large a body is against the collector's response
+// limit, which tells how much room a target's answers leave before the
+// limit fails them.
+func responseSize(size int, limit int64) string {
+	return fmt.Sprintf("Size %d bytes, %.0f%% of the response limit, %d bytes", size, 100*float64(size)/float64(limit), limit)
 }
 
 // tripLines are the jq variables that describe the request apart from its

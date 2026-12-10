@@ -328,7 +328,7 @@ func pythonSeries(ctx context.Context, out *pythonOutput) (*model.MetricSet, err
 		// Read into series already, and counted (pythonanswer.go): a script
 		// that emitted too many fails as one past limits.max_metrics before
 		// what is wrong with one of its metrics is said, as below.
-		if err := takeSeriesN(ctx, out.count); err != nil {
+		if err := takeSeriesOf(ctx, out.series, out.count-len(out.series)); err != nil {
 			return nil, err
 		}
 		if out.seriesErr != nil {
@@ -342,7 +342,7 @@ func pythonSeries(ctx context.Context, out *pythonOutput) (*model.MetricSet, err
 	// The answer is bounded by limits.max_output_bytes already; counted
 	// before its metrics are converted, a script that emitted too many fails
 	// as one past limits.max_metrics, not as whatever the conversion finds.
-	if err := takeSeriesN(ctx, len(out.Metrics)); err != nil {
+	if err := takeSeriesOf(ctx, nil, len(out.Metrics)); err != nil {
 		return nil, err
 	}
 	set := &model.MetricSet{Metrics: make([]model.Metric, 0, len(out.Metrics))}
@@ -357,7 +357,7 @@ func pythonSeries(ctx context.Context, out *pythonOutput) (*model.MetricSet, err
 		}
 		set.Metrics = append(set.Metrics, metric)
 	}
-	return set, nil
+	return set, countNames(ctx, set.Metrics)
 }
 
 // shareHelp gives each series a script made without a help text the help

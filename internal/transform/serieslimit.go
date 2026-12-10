@@ -2,6 +2,8 @@ package transform
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"slices"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -17,35 +19,74 @@ import (
 //
 // The limit travels in the Transform's context with the count of series
 // made so far, so it spans every rule of the collector, as the limit does.
+// So does limits.max_series_per_metric, which bounds the series of one name:
+// the count of each name says, when the scrape fails, which metric made the
+// most, as the one that made the series past the limit need not be it.
 
 type seriesBudgetKey struct{}
 
-// seriesBudget is how many series a Transform may still make.
+// seriesBudget is how many series a Transform may still make, in all and
+// of one name, and how many it made of each name.
 type seriesBudget struct {
 	limit, made int
+	perMetric   int
+	byName      map[string]int
 }
 
 // withSeriesBudget returns a context whose transforms may make at most limit
-// series; none or a negative limit means no bound.
-func withSeriesBudget(ctx context.Context, limit int) context.Context {
-	if limit <= 0 {
+// series, and perMetric of one name; none or a negative limit means no
+// bound.
+func withSeriesBudget(ctx context.Context, limit, perMetric int) context.Context {
+	if limit <= 0 && perMetric <= 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, seriesBudgetKey{}, &seriesBudget{limit: limit})
+	if limit <= 0 {
+		limit = math.MaxInt
+	}
+	return context.WithValue(ctx, seriesBudgetKey{}, &seriesBudget{limit: limit, perMetric: perMetric, byName: map[string]int{}})
 }
 
-// takeSeries counts one more series, and fails once the count is past the
-// limit. A transform calls it before it adds a series, and stops on its error.
-func takeSeries(ctx context.Context) error {
+// takeSeries counts one more series of name, and fails once a count is
+// past its limit. A transform calls it before it adds a series, and stops on
+// its error.
+func takeSeries(ctx context.Context, name string) error {
 	budget, ok := ctx.Value(seriesBudgetKey{}).(*seriesBudget)
 	if !ok {
 		return nil
 	}
 	budget.made++
 	if budget.made > budget.limit {
-		return model.MetricCountError(budget.made, budget.limit)
+		return budget.overError(name)
+	}
+	return budget.named(name)
+}
+
+// named counts one series of name against limits.max_series_per_metric.
+func (b *seriesBudget) named(name string) error {
+	b.byName[name]++
+	if n := b.byName[name]; b.perMetric > 0 && n > b.perMetric {
+		return model.MarkError(model.Errorf("metric %q has %d series, more than limits.max_series_per_metric %d", name, model.Size(n), b.perMetric), model.ErrLimitExceeded)
 	}
 	return nil
+}
+
+// overError is the failure of a scrape past limits.max_metrics, naming the
+// metric that made the most series, name's one past the limit counted.
+func (b *seriesBudget) overError(name string) error {
+	if name != "" {
+		b.byName[name]++
+	}
+	most, count := "", 0
+	for n, c := range b.byName {
+		if c > count || c == count && n < most {
+			most, count = n, c
+		}
+	}
+	err := model.MetricCountError(b.made, b.limit)
+	if most == "" {
+		return err
+	}
+	return fmt.Errorf("%w; metric %q made %d of them, the most", err, most, count)
 }
 
 // addSeries adds to out what a metric rule read of one value and its labels:
@@ -55,31 +96,51 @@ func addSeries(ctx context.Context, out *model.MetricSet, rule *model.MetricRule
 	if rule.Histogram != nil {
 		return observeValue(ctx, out, rule, value, labels)
 	}
-	if err := takeSeries(ctx); err != nil {
+	if err := takeSeries(ctx, rule.Name); err != nil {
 		return err
 	}
 	out.Metrics = append(out.Metrics, model.Metric{Name: rule.Name, Help: rule.Description, Type: rule.Type, Value: value, Labels: labels})
 	return nil
 }
 
-// takeSeriesN counts n more series at once, as takeSeries does one.
-func takeSeriesN(ctx context.Context, n int) error {
+// takeSeriesOf counts the series of metrics at once, as takeSeries does
+// one each, and charge more of no name: a python answer counted before what
+// it emitted is read into series.
+func takeSeriesOf(ctx context.Context, metrics []model.Metric, charge int) error {
 	budget, ok := ctx.Value(seriesBudgetKey{}).(*seriesBudget)
 	if !ok {
 		return nil
 	}
+	n := len(metrics) + charge
 	if budget.made+n > budget.limit {
 		budget.made = budget.limit + 1
-		return model.MetricCountError(budget.made, budget.limit)
+		return budget.overError("")
 	}
 	budget.made += n
+	return countNames(ctx, metrics)
+}
+
+// countNames counts metrics against limits.max_series_per_metric alone, of
+// series limits.max_metrics counted already.
+func countNames(ctx context.Context, metrics []model.Metric) error {
+	budget, ok := ctx.Value(seriesBudgetKey{}).(*seriesBudget)
+	if !ok {
+		return nil
+	}
+	for _, m := range metrics {
+		if err := budget.named(m.Name); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// releaseSeries gives back n series taken for a rule that then dropped them.
-func releaseSeries(ctx context.Context, n int) {
+// releaseSeries gives back n series of name taken for a rule that then
+// dropped them.
+func releaseSeries(ctx context.Context, name string, n int) {
 	if budget, ok := ctx.Value(seriesBudgetKey{}).(*seriesBudget); ok {
 		budget.made -= n
+		budget.byName[name] -= n
 	}
 }
 

@@ -35,10 +35,11 @@ var errNDJSONTrailingData = errors.New("trailing data after the JSON value; NDJS
 var errNDJSONLineEnds = errors.New("the line ends inside its JSON value; NDJSON holds one whole value on each line")
 
 // decodeNDJSON decodes body as newline-delimited JSON.
-func decodeNDJSON(body []byte) ([]any, error) {
+func decodeNDJSON(body []byte, maxNodes int) ([]any, error) {
 	// One decoder for every line, so that the strings the lines share,
-	// their keys above all, are made once (jsonDecoder.remembered).
-	d := jsonDecoder{data: body}
+	// their keys above all, are made once (jsonDecoder.remembered), and
+	// limits.max_document_nodes counts the values of every line together.
+	d := jsonDecoder{data: body, maxNodes: maxNodes}
 	d.sizeCache()
 	values := []any{}
 	for start, line := 0, model.Position(1); start <= len(body); line++ {

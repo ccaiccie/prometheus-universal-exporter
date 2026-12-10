@@ -102,7 +102,7 @@ func TestTransformsStopAtTheSeriesLimit(t *testing.T) {
 			}
 			c.Limits.MaxMetrics = seriesLimit
 			limited := alloctest.BytesAtMost(1, max(all/2, refusalBytes), func() { _, err = Transform(context.Background(), d, r, &c, "") })
-			if err == nil || err.Error() != wantLimitFailed || !errors.Is(err, model.ErrLimitExceeded) {
+			if err == nil || !strings.HasPrefix(err.Error(), wantLimitFailed) || !errors.Is(err, model.ErrLimitExceeded) {
 				t.Fatalf("err = %v, want %q marked as a limit", err, wantLimitFailed)
 			}
 			t.Logf("all %d, limited %d", all, limited)
@@ -186,5 +186,48 @@ func TestPrometheusDecoderStopsAtTheSeriesLimit(t *testing.T) {
 	}
 	if n := len(d.Data.(model.MetricSet).Metrics); n != manySeries+1 {
 		t.Fatalf("a pre-script's decode kept %d series", n)
+	}
+}
+
+// A scrape past limits.max_metrics names the metric that made the most of
+// its series, which need not be the one that made the series past the
+// limit; limits.max_series_per_metric fails a scrape that makes more series
+// of one name than it allows, naming the metric, as a limit, whatever the
+// transform; a pass-through's series are counted by name too. Without it,
+// only limits.max_metrics bounds them.
+func TestTheSeriesLimitsNameTheMetric(t *testing.T) {
+	jq := model.Collector{Name: "named", Decoder: model.DecoderConfig{Type: "json"}, Transform: model.TransformConfig{Type: "jq"},
+		Metrics: []model.MetricRule{
+			{Name: "many", Type: model.GaugeMetricType, Expression: `.many[]`},
+			{Name: "few", Type: model.GaugeMetricType, Expression: `.few[]`},
+		}}
+	body := `{"many": [1,2,3,4,5,6,7,8], "few": [1,2,3]}`
+	run := func(c model.Collector, body string) error {
+		t.Helper()
+		r := &fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}
+		d, err := decode.Decode(r, &c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Transform(context.Background(), d, r, &c, "")
+		return err
+	}
+	c := jq
+	c.Limits.MaxMetrics = 10
+	if err := run(c, body); err == nil || err.Error() != `metric count 11 exceeds limit 10; metric "many" made 8 of them, the most` || !errors.Is(err, model.ErrLimitExceeded) {
+		t.Errorf("past limits.max_metrics: %v", err)
+	}
+	c = jq
+	c.Limits.MaxSeriesPerMetric = 5
+	if err := run(c, body); err == nil || err.Error() != `metric "many" has 6 series, more than limits.max_series_per_metric 5` || !errors.Is(err, model.ErrLimitExceeded) {
+		t.Errorf("past limits.max_series_per_metric: %v", err)
+	}
+	c.Limits.MaxSeriesPerMetric = 8
+	if err := run(c, body); err != nil {
+		t.Errorf("at limits.max_series_per_metric: %v", err)
+	}
+	pass := model.Collector{Name: "passed", Decoder: model.DecoderConfig{Type: "prometheus"}, Transform: model.TransformConfig{Type: "prometheus"}, Limits: model.Limits{MaxSeriesPerMetric: 5}}
+	if err := run(pass, promSeries(6)); err == nil || !strings.HasPrefix(err.Error(), `metric "n" has 6 series, more than limits.max_series_per_metric 5`) {
+		t.Errorf("a pass-through past limits.max_series_per_metric: %v", err)
 	}
 }

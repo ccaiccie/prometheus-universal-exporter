@@ -66,7 +66,7 @@ func TestDetectionTakesForJSONWhatItTook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := decodeJSON([]byte(`{"v":[1,2.5,"a",null,true,12345678901234567890]}`))
+	want, err := decodeJSON([]byte(`{"v":[1,2.5,"a",null,true,12345678901234567890]}`), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

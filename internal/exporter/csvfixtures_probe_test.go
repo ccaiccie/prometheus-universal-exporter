@@ -1245,7 +1245,7 @@ func TestCSVFixtureProbeALargeFileIsReadWholeWithinItsLimits(t *testing.T) {
 	loggedOnly(t, logs)
 
 	for collector, want := range map[string]string{
-		"large_over":     "collector large_over validation failed: metric count 10001 exceeds limit 10000\n",
+		"large_over":     "collector large_over validation failed: metric count 10001 exceeds limit 10000; metric \"host_latency_seconds\" made 3334 of them, the most\n",
 		"large_response": "collector large_response http failed: response size exceeds limit 65536\n",
 	} {
 		response := probeCSV(t, server, service, collector, false)

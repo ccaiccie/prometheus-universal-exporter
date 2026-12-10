@@ -202,7 +202,7 @@ func TestSharedItemsAreNotKeptPastTheSeriesLimit(t *testing.T) {
 	}{{20, false}, {49, false}, {50, true}, {0, true}} {
 		out := &model.MetricSet{}
 		var sharing jqSharing
-		ctx := withSeriesBudget(context.Background(), tc.limit)
+		ctx := withSeriesBudget(context.Background(), tc.limit, 0)
 		if err := transformJQItems(ctx, out, data, rules[0], c, &sharing, rules[1:]); err != nil {
 			t.Fatal(err)
 		}

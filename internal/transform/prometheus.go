@@ -94,7 +94,7 @@ func applyPrometheusRules(ctx context.Context, in model.MetricSet, c *model.Coll
 			if !keep {
 				continue
 			}
-			if err := takeSeries(ctx); err != nil {
+			if err := takeSeries(ctx, metric.Name); err != nil {
 				return nil, err
 			}
 			if cuts != nil && rule.Name == "" {
@@ -229,7 +229,7 @@ func prometheusRuleLabels(metric *model.Metric, source *model.Metric, rule *mode
 // the first series past the limit would have had. borrowed reports that
 // the decoded slice itself is handed on (passesThrough).
 func passPrometheusThrough(ctx context.Context, in model.MetricSet, c *model.Collector) (*model.MetricSet, bool, error) {
-	if err := takeSeriesN(ctx, len(in.Metrics)); err != nil {
+	if err := takeSeriesOf(ctx, in.Metrics, 0); err != nil {
 		return nil, false, err
 	}
 	switch {
@@ -274,7 +274,7 @@ func filterPrometheus(ctx context.Context, in model.MetricSet, t model.Transform
 		if !included {
 			continue
 		}
-		if err := takeSeries(ctx); err != nil {
+		if err := takeSeries(ctx, name); err != nil {
 			return nil, err
 		}
 		out.Metrics = append(out.Metrics, in.Metrics[i])
