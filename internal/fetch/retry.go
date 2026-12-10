@@ -48,17 +48,35 @@ func CheckRetry(r model.RetryConfig) error {
 // together are so spread out, rather than all sent again at once to a target
 // that is coming back, and each still waits at least half as long as asked.
 func RetryWait(r model.RetryConfig, n int) time.Duration {
-	ceiling := time.Duration(r.Backoff)
+	ceiling := retryCeiling(r, n)
 	if ceiling <= 0 {
 		return 0
 	}
+	return ceiling - rand.N(ceiling/2+1) //nolint:gosec // G404: a wait's spread, no secret
+}
+
+// LeastRetryWaits is the least the waits before all of r's retries come to,
+// each the half of its ceiling RetryWait never waits less than.
+func LeastRetryWaits(r model.RetryConfig) time.Duration {
+	var least time.Duration
+	for n := range max(r.Attempts, 0) {
+		ceiling := retryCeiling(r, n)
+		least += ceiling - ceiling/2
+	}
+	return least
+}
+
+// retryCeiling is the most RetryWait waits before retry n of r: backoff
+// doubled n times, at most max_backoff when that is set.
+func retryCeiling(r model.RetryConfig, n int) time.Duration {
+	ceiling := max(time.Duration(r.Backoff), 0)
 	for i := 0; i < n && ceiling < math.MaxInt64/2; i++ {
 		ceiling *= 2
 	}
 	if most := time.Duration(r.MaxBackoff); most > 0 {
 		ceiling = min(ceiling, most)
 	}
-	return ceiling - rand.N(ceiling/2+1) //nolint:gosec // G404: a wait's spread, no secret
+	return ceiling
 }
 
 // AttemptContext is ctx held to r's attempt_timeout, ctx itself when it sets
@@ -68,6 +86,16 @@ func AttemptContext(ctx context.Context, r model.RetryConfig) (context.Context, 
 		return ctx, func() {}
 	}
 	return context.WithTimeout(ctx, time.Duration(r.AttemptTimeout))
+}
+
+// attemptTimedOut is err, of an attempt whose context was attempt, saying
+// that the attempt ran out of retry.attempt_timeout when that, and not the
+// probe's time, ended it.
+func attemptTimedOut(attempt, probe context.Context, r model.RetryConfig, err error) error {
+	if attempt.Err() != nil && probe.Err() == nil {
+		return fmt.Errorf("%w (the attempt ran out of its retry.attempt_timeout of %s)", err, time.Duration(r.AttemptTimeout))
+	}
+	return err
 }
 
 // NoRoom says why a retry is not made: a wait of wait, then an attempt as
@@ -170,23 +198,28 @@ func (e NotRetriedError) Error() string { return "not retried: " + e.Reason }
 // connections (RequestType.RetriesConnecting).
 type dialRetryKey struct{}
 
-// RetriedDial is dial retrying, under the retry ctx carries, a TCP
-// connection that could not be made: refused, reset or not made in time.
-// What is refused again on every attempt is not retried: a name that does
-// not resolve. Each attempt to connect has the retry's attempt_timeout. A
-// connection made is the connection, whatever happens on it after.
+// RetriedDial is dial retrying, under the retry ctx carries, a TCP or Unix
+// socket connection that could not be made: refused, reset or not made in
+// time. What is refused again on every attempt is not retried: a name that
+// does not resolve, and a target the policy refuses. Each attempt to connect
+// has the retry's attempt_timeout, and the error of one that ran out of it
+// says so. A connection made is the connection, whatever happens on it
+// after. UDP makes no connection, and is dialed once.
 func RetriedDial(dial func(ctx context.Context, network, address string) (net.Conn, error)) func(ctx context.Context, network, address string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		r, ok := ctx.Value(dialRetryKey{}).(model.RetryConfig)
-		if !ok || !strings.HasPrefix(network, "tcp") {
+		if !ok || !strings.HasPrefix(network, "tcp") && network != "unix" {
 			return dial(ctx, network, address)
 		}
 		for n := 0; ; n++ {
 			attemptCtx, cancel := AttemptContext(ctx, r)
 			began := time.Now()
 			conn, err := dial(attemptCtx, network, address)
+			if err != nil {
+				err = attemptTimedOut(attemptCtx, ctx, r, err)
+			}
 			cancel()
-			if err == nil || n >= r.Attempts || ctx.Err() != nil || unresolvedName(err) {
+			if err == nil || n >= r.Attempts || ctx.Err() != nil || unresolvedName(err) || errors.Is(err, ErrTargetRefused) {
 				return conn, err
 			}
 			if waitErr := RetryingWait(ctx, RetryWait(r, n), "retry.backoff", time.Since(began), FailureReason(err)); waitErr != nil {

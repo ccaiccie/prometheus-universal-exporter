@@ -74,7 +74,11 @@ func RetriesOf(c *model.Collector, overrides RequestOverrides) string {
 		if codes == nil {
 			codes = []string{"UNAVAILABLE"}
 		}
-		return retries + ", on a status of " + strings.Join(codes, ", ")
+		retries += ", on a status of " + strings.Join(codes, ", ")
+		if r.AttemptTimeout > 0 {
+			retries += " and on an attempt that ran out of its attempt_timeout"
+		}
+		return retries
 	}
 	statuses := RetryStatuses(c, overrides)
 	if len(statuses) == 0 {

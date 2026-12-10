@@ -152,10 +152,11 @@ Prometheus scrapes the static targets endpoint and of the OTLP export
 interval. A target's `interval` MUST default to the file's `interval`, MUST be
 at least one second, and MUST NOT be shorter than the target's
 `request.timeout`; the file's `interval` MUST be at least one second too.
-Retries whose waits alone — `attempts` × `backoff`, the target's
-`request.retry` or else its collector's — reach the target's interval MUST be
-refused naming the target, since the scrape ends with its interval and the
-last retries could never be made.
+Retries the least of whose waits — half of each wait's most, `backoff`
+doubled at each retry up to `max_backoff`, of the target's `request.retry`
+or else its collector's — reach the target's interval MUST be refused naming
+the target, since the scrape ends with its interval and the last retries
+could never be made.
 A target new to the schedule — at startup, or added or changed in any way by
 a reload: its address, request, params, labels or interval, or anything in
 the definition of its collector — MUST be first

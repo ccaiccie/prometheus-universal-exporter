@@ -15,7 +15,7 @@ request:
   retry:
     attempts: 2            # retries after the initial request, at most 10
     backoff: 1s            # the most the wait before the first retry may be
-    max_backoff: 10s       # bound on every later wait (optional)
+    max_backoff: 10s       # the most any wait may be (optional)
     attempt_timeout: 3s    # the most time one attempt may take (optional)
 ```
 
@@ -175,7 +175,8 @@ connections they make: `tcp`, `redis`, `tlscert`, `ldap`, `whois`,
 `sshfile`, `sshexec`, `sql` and `mongodb`, and the opt-in `kafka`, `smtp`,
 `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `amqp` and `nats`. A
 connection that could not be made, refused, reset or not made within
-`attempt_timeout`, is made again, after the same waits, and within the
+`attempt_timeout`, over TCP or a `tcp` collector's `unix_socket`, is made
+again, after the same waits, and within the
 probe's deadline as above:
 
 ```yaml
@@ -196,7 +197,13 @@ request:
   `attempt_timeout`; `codes`, `statuses`, `non_idempotent` and `retry_after`
   are refused.
 - The UDP types (`ntp`, `snmp`, `radius`, `sip`, `ipmi`) make no connection
-  to retry, and have no `retry`.
+  to retry, and have no `retry`; nor does a `tcp` collector over UDP retry.
+- Every connection a scrape makes has its own retries: a `kafka` scrape that
+  reaches several brokers, or an `ftp` one that opens a data connection,
+  retries each, all within the probe's deadline.
+- A `tcp` collector's [`connect_only`](TCP.md#checking-that-a-port-is-open)
+  check retries a port that refuses, and reports it closed only once its
+  retries refused too.
 - Each connection made again counts in `http_exporter_retries_total`, as
   `connection` or `timeout`.
 

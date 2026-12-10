@@ -655,22 +655,18 @@ func refuseParamPlaceholders(t *model.StaticTarget) error {
 }
 
 // checkRetriesFitTheInterval refuses retries that could never all be made: a
-// scrape ends with its interval, so when the waits between the attempts alone
-// fill it, the last retries are cut off every time a target fails. Retries
-// that fit may still be cut short by slow attempts; that depends on the
-// target, not the file.
+// scrape ends with its interval, so when the least the waits between the
+// attempts come to fills it, the last retries are cut off every time a target
+// fails. Retries that fit may still be cut short by slow attempts; that
+// depends on the target, not the file.
 func checkRetriesFitTheInterval(t *model.StaticTarget, c *model.Collector) error {
 	if c == nil {
 		return nil
 	}
 	retry := t.Request.Retry.Over(c.Request.Retry)
-	attempts, backoff := retry.Attempts, time.Duration(retry.Backoff)
-	if attempts <= 0 || backoff <= 0 {
+	waiting := fetch.LeastRetryWaits(retry)
+	if waiting <= 0 || waiting < time.Duration(t.Interval) {
 		return nil
 	}
-	waiting := time.Duration(attempts) * backoff
-	if waiting < time.Duration(t.Interval) {
-		return nil
-	}
-	return fmt.Errorf("target %q retries %d times, %s apart, which is %s of waiting alone, and a scrape ends with its interval, %s: the last retries could never be made; lower request.retry.attempts or backoff, or raise the interval", t.Name, attempts, backoff, waiting, time.Duration(t.Interval))
+	return fmt.Errorf("target %q retries %d times, waiting at least %s in all before them, and a scrape ends with its interval, %s: the last retries could never be made; lower request.retry.attempts, backoff or max_backoff, or raise the interval", t.Name, retry.Attempts, waiting, time.Duration(t.Interval))
 }

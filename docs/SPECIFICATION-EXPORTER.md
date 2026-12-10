@@ -282,9 +282,10 @@ The types that reach a server over TCP in a protocol of its own (`tcp`,
 `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`,
 `amqp` and `nats`) MUST take `retry` with `attempts`, `backoff`,
 `max_backoff` and `attempt_timeout` alone, in a collector and a static
-target, and MUST retry a TCP connection that could not be made — each
-attempt to connect bounded by `attempt_timeout` — but not a name that does
-not resolve, a refused target, nor anything after a connection was made.
+target, and MUST retry a TCP connection, or a `tcp` collector's Unix
+socket, that could not be made — each attempt to connect bounded by
+`attempt_timeout` — but not a name that does not resolve, a refused target,
+nor anything after a connection was made.
 `retry.statuses`, for `http`, `graphite` and `jmx`, MUST be written and checked as
 `accept_status` is (§ 5.1, `http`), statuses from 100 to 599 and classes such as
 `5xx`, refused in the same words, and MUST NOT take `any`; a list MUST replace the default set, not add

@@ -424,16 +424,6 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	return nil, tryRetry, nil
 }
 
-// attemptTimedOut is err, of an attempt whose context was attempt, saying
-// that the attempt ran out of retry.attempt_timeout when that, and not the
-// probe's time, ended it.
-func attemptTimedOut(attempt, probe context.Context, r model.RetryConfig, err error) error {
-	if attempt.Err() != nil && probe.Err() == nil {
-		return fmt.Errorf("%w (the attempt ran out of its retry.attempt_timeout of %s)", err, time.Duration(r.AttemptTimeout))
-	}
-	return err
-}
-
 // request is the request of an attempt, to be sent with ctx.
 func (t *httpTrip) request(ctx context.Context, attempt int) (*http.Request, error) {
 	var body io.Reader

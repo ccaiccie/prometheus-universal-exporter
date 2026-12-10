@@ -832,8 +832,9 @@ func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp boo
 	dialer := &net.Dialer{}
 	if unixSocket != "" {
 		// The operator's socket, which no target policy holds to an
-		// address: the target's name was checked as written.
-		conn, err := dialer.DialContext(ctx, "unix", unixSocket)
+		// address: the target's name was checked as written. A socket no
+		// server listens on yet is retried as a TCP connection is.
+		conn, err := fetch.RetriedDial(dialer.DialContext)(ctx, "unix", unixSocket)
 		if err != nil {
 			return nil, fetch.NetFailure(ctx, fmt.Errorf("connecting to request.unix_socket: %w", err))
 		}

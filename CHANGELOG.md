@@ -32,6 +32,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A debug probe shows below every retried request the wait taken, `then
   waited 742ms, retry.backoff`, where it did only under
   `retry.retry_after`, and its retry line says how the waits grow.
+- A static target whose retries' waits fill its interval is refused by the
+  least those waits come to, half of each growing wait: `attempts: 3` with
+  `backoff: 20s` waits at least 1m10s, where it was counted as 1m.
 - A scrape past `limits.max_metrics` names the metric that made the most
   of its series: `metric count 10001 exceeds limit 10000; metric "orders"
   made 9200 of them, the most`, where the error ended at the limit; a rule
