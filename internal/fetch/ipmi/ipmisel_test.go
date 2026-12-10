@@ -125,6 +125,17 @@ func TestAnIPMIScrapeReadsTheEventLog(t *testing.T) {
 		t.Errorf("an erased log: %s", events(doc))
 	}
 
+	// A refused Get SEL Info is one error, with sel and sel_entries both
+	// read, and no entry is asked.
+	bmc.Edit(func(b *ipmitest.BMC) {
+		b.Codes = map[[2]byte]byte{{ipmitest.NetFnStorage, ipmitest.CmdGetSELInfo}: 0xd4}
+	})
+	both := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{"sel", "sel_entries"} })
+	if doc, err := ipmiDoc(t, both, bmc.Addr, 0); err != nil || doc.SEL != nil || len(doc.Errors) != 1 || entriesAsked() != 0 {
+		t.Errorf("a refused Get SEL Info: %v, sel %+v, errors %q", err, doc.SEL, doc.Errors)
+	}
+	bmc.Edit(func(b *ipmitest.BMC) { b.Codes = nil })
+
 	doc, err := ipmiDoc(t, ipmiCollector(t, "secret", nil), bmc.Addr, 0)
 	if err != nil || doc.SEL == nil || doc.SEL.Events != nil || entriesAsked() != 0 {
 		t.Errorf("without sel_entries: %v, sel %+v", err, doc.SEL)

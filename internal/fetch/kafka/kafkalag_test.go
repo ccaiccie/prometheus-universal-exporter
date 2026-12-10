@@ -192,8 +192,9 @@ func TestTheKafkaOffsetHistoryIsBounded(t *testing.T) {
 // the batch's header says: its first record's time, or, of a topic of
 // LogAppendTime, the broker's; none for a time past the scrape. Each leader
 // is asked once for each partition and offset, two groups at two offsets of
-// one partition in two requests. A partition whose log no longer holds the
-// offset, or whose batch does not say, keeps the estimate, null at a first
+// one partition in two requests. An offset compaction took out is the next
+// batch's. A partition whose log no longer holds the offset, or whose batch
+// does not say, keeps the estimate, null at a first
 // scrape; one the broker refuses does too, and is one error of the
 // document. Without the key no Fetch is sent.
 func TestAKafkaGroupLagsFromItsMessages(t *testing.T) {
@@ -260,6 +261,15 @@ func TestAKafkaGroupLagsFromItsMessages(t *testing.T) {
 	doc = scrape(c)
 	if got := strings.Join(lags(doc), " "); !strings.Contains(got, "billing/orders/0=5 ") || !strings.Contains(got, "replay/orders/0=0") {
 		t.Errorf("LogAppendTime and a time ahead of the scrape: %s", got)
+	}
+
+	// Compaction took the records at 80 to 89 out: the batch answered for
+	// 90 is the next, whose first record is the first billing has not read.
+	k.Edit(func(c *kafkatest.Cluster) {
+		c.Topics[0].Partitions[0].Batches[1] = kafkatest.MessageBatch(95, 5, ms(12*time.Second), ms(10*time.Second), false)
+	})
+	if got := strings.Join(lags(scrape(c)), " "); !strings.Contains(got, "billing/orders/0=12 ") {
+		t.Errorf("a compacted offset: %s", got)
 	}
 
 	k.Edit(func(c *kafkatest.Cluster) { c.Topics[0].Partitions[0].FetchError = kafkatest.TopicAuthorization })

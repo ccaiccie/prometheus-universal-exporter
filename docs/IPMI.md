@@ -413,7 +413,7 @@ the BMC.
 - A scrape MUST ask Get Device ID, then, as `reads` lists them, Get Chassis
   Status; the SDR repository and Get Sensor Reading of each sensor; Get SEL
   Info; with `sel_entries`, Get SEL Info, unless `sel` asked it, and the
-  log's entries; and DCMI Get Power Reading of the system's power
+  log's entries, none when Get SEL Info was refused; and DCMI Get Power Reading of the system's power
   statistics. A
   completion code other than success MUST NOT fail the scrape: it MUST be
   among `errors`, naming the command and the code, and leave its part

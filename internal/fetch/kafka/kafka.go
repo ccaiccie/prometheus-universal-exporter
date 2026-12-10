@@ -1266,7 +1266,7 @@ func (k *kafkaCluster) lagTimes(doc *kafkaDocument, latest map[kafkaPartitionKey
 		for _, t := range g.Topics {
 			for _, p := range t.Partitions {
 				m := kafkaMessageAt{kafkaPartitionKey{t.Topic, p.Partition}, p.Committed}
-				if wanted[m.key] && p.Committed < latest[m.key] && !seen[m] {
+				if wanted[m.key] && p.Committed >= 0 && p.Committed < latest[m.key] && !seen[m] {
 					seen[m] = true
 					messages = append(messages, m)
 				}

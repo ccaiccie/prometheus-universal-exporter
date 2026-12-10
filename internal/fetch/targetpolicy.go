@@ -116,14 +116,16 @@ func CheckDeniedTargets(denied []string) error {
 // s3file collector's lists name buckets, not hosts, and are left alone.
 func MergeDeniedTargets(c *model.Collector, denied []string) {
 	rt := RequestTypes[c.Request.Type]
-	if rt == nil || !rt.Takes("denied_targets") || rt.Name == RequestTypeS3File {
+	if len(denied) == 0 || rt == nil || !rt.Takes("denied_targets") || rt.Name == RequestTypeS3File {
 		return
 	}
+	own := slices.Clone(c.Request.DeniedTargets)
 	for _, entry := range denied {
-		if !slices.Contains(c.Request.DeniedTargets, entry) {
-			c.Request.DeniedTargets = append(slices.Clone(c.Request.DeniedTargets), entry)
+		if !slices.Contains(own, entry) {
+			own = append(own, entry)
 		}
 	}
+	c.Request.DeniedTargets = own
 }
 
 // compileTargetPolicy is CompileTargetPolicy, the keys its errors name

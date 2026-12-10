@@ -171,9 +171,11 @@ func fetchBatchTimes(conn *kafkaConn, ask []kafkaMessageAt) (map[kafkaMessageAt]
 
 // kafkaBatchTime is when the message at offset was written, in Unix
 // milliseconds, as the header of the first batch of records says, which a
-// broker answers from the batch that holds the offset. false when it does
-// not say: no batch, one of message format v0 or v1, which Kafka wrote
-// before 0.11, one that does not hold the offset, or one without a time.
+// broker answers from the batch that holds the offset, or from the next one
+// when compaction took the offset's record out: that batch's first record
+// is then the first the group has not read. false when it does not say: no
+// batch, one of message format v0 or v1, which Kafka wrote before 0.11, one
+// that ends before the offset, or one without a time.
 func kafkaBatchTime(records []byte, offset int64) (int64, bool) {
 	if len(records) < 43 || records[16] != 2 {
 		return 0, false
@@ -185,7 +187,7 @@ func kafkaBatchTime(records []byte, offset int64) (int64, bool) {
 	if attributes&0x08 != 0 {                          // LogAppendTime: the broker's, in max_timestamp
 		at = int64(binary.BigEndian.Uint64(records[35:])) //nolint:gosec // the field's bits
 	}
-	if offset < base || offset > last || at < 0 {
+	if offset > last || at < 0 {
 		return 0, false
 	}
 	return at, true

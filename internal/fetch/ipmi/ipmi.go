@@ -488,7 +488,9 @@ func ipmiScrape(ctx context.Context, address fetch.NetAddress, c *model.Collecto
 		{readChassis, func() error { return session.chassis(ctx, doc) }},
 		{readSensors, func() error { return session.sensors(ctx, doc, c.Name+"\x00"+address.HostPort) }},
 		{readSEL, func() error { return session.sel(ctx, doc) }},
-		{readSELEntries, func() error { return session.selEntries(ctx, doc, c.Name+"\x00"+address.HostPort) }},
+		{readSELEntries, func() error {
+			return session.selEntries(ctx, doc, c.Name+"\x00"+address.HostPort, slices.Contains(r.Reads, readSEL))
+		}},
 		{readPower, func() error { return session.power(ctx, doc) }},
 	}
 	for _, read := range reads {

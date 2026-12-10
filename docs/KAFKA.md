@@ -423,6 +423,9 @@ time past it, as a producer's clock ahead of the exporter's gives:
 - **Exact from the first scrape,** as the message says, to within the
   producer's batch: a record later in the batch was written no earlier,
   a few milliseconds at most with the producer's usual `linger.ms`.
+- **Compacted topics too.** When compaction took the record at the
+  committed offset out, the broker answers the next batch, whose first
+  record is the first that the group has not read, and its time is taken.
 - **Little to read.** A broker answers each partition from the batch that
   holds the offset, cut at the 61 bytes of its header, which no
   compression covers; the first partition of a request is answered with
@@ -847,8 +850,9 @@ committed offsets, and MUST send no request that changes the cluster.
   read, max_bytes 4 MiB), for each distinct partition and committed offset
   that a chosen group lags on, partition_max_bytes 61, each partition at
   most once a request and further offsets of it in further requests. The
-  first record batch answered MUST be of message format v2 and hold the
-  offset; its base timestamp, or its max timestamp when its attributes
+  first record batch answered MUST be of message format v2 and end at or
+  after the offset, the batch that holds it or, past a record compaction
+  took out, the next; its base timestamp, or its max timestamp when its attributes
   say LogAppendTime, MUST give the partition's `lag_seconds`: the seconds
   from it to the scrape's time of the newest offsets, 0 when negative. A
   partition whose answer gives no such batch, or whose timestamp is

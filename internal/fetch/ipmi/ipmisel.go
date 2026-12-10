@@ -96,13 +96,17 @@ type ipmiSELTypeDoc struct {
 }
 
 // selEntries reads the event log's entries, with Get SEL Info's answer,
-// asked first when sel was not read, and writes the newest of them and
-// their counts by sensor type into doc.
-func (s *ipmiSession) selEntries(ctx context.Context, doc *ipmiDocument, key string) error {
-	if doc.SEL == nil {
+// asked first unless sel asked it, and writes the newest of them and their
+// counts by sensor type into doc. A log whose Get SEL Info was refused is
+// not read: its error is the document's already.
+func (s *ipmiSession) selEntries(ctx context.Context, doc *ipmiDocument, key string, selRead bool) error {
+	if !selRead {
 		if err := s.sel(ctx, doc); err != nil {
 			return err
 		}
+	}
+	if doc.SEL == nil {
+		return nil
 	}
 	raw := func(t *int64) uint32 {
 		if t == nil {

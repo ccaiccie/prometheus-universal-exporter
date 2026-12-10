@@ -311,7 +311,13 @@ collectors:
 ```
 
 Its entries are written as a collector's are, and checked when the
-configuration loads, naming `denied_targets`. An
+configuration loads, naming `denied_targets`. Like a collector's own list,
+it holds every request of the collector: its redirects, pages and login
+included, so a login to an identity provider on a denied network is
+refused too. Leave out of it a network that a collector must reach, and
+list that collector's targets in its own `allowed_targets` instead. The
+exporter's own connections, its OTLP export and its secret stores, are no
+collector's and are not held to it. An
 [`s3file`](S3FILE.md#which-object-is-read) collector's lists name buckets,
 not hosts, and are left alone. Behind a [proxy](#proxies), a network in it
 makes a target that the exporter cannot look up itself refused, as a
