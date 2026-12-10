@@ -46,30 +46,35 @@ received HTTP status 503, not retried: a wait of 3.2s and an attempt as long as 
 ```
 
 **The retry budget.** A collector's retries, those of its probes and static
-targets together, are bounded by its trips: over the last 10 seconds, at
-most `ratio` of its trips, and `min_per_second` more for each second,
-whatever its trips. When most of a collector's targets fail at once, their
-retries so stop multiplying what they are sent, while a single target that
-fails is still retried. It is on by default:
+targets together, are bounded by its requests: over the last 10 seconds, at
+most `ratio` of its requests, and `min_per_second` more for each second,
+whatever its requests. A request is what may be retried: each HTTP request,
+page and chain step, each gRPC call, each connection of a type that
+[retries its connections](#retrying-connections) and each
+[DNS question](DNS.md#the-question). When most of a collector's targets
+fail at once, their retries so stop multiplying what they are sent, while a
+single target that fails is still retried. It is on by default:
 
 ```yaml
 request:
   retry:
     attempts: 2
     budget:
-      ratio: 0.2          # the default: a fifth of the trips may be retried
-      min_per_second: 1   # the default: and one retry a second whatever the trips
+      ratio: 0.2          # the default: a fifth of the requests may be retried
+      min_per_second: 1   # the default: and one retry a second whatever the requests
 ```
 
 - A retry past the budget is not made, and the request ends at once with
   what its last attempt got: `not retried: the collector's retry budget is
-  spent: 14 retries in the last 10s, of 20 trips, the most retry.budget
+  spent: 14 retries in the last 10s, of 20 requests, the most retry.budget
   allows (ratio 0.2, min_per_second 1)`.
 - `http_exporter_retries_refused_total{collector}` counts those.
-- `ratio: 10` never refuses a retry, since a trip makes at most 10, and
+- `ratio: 10` never refuses a retry, since a request makes at most 10, and
   `ratio: 0` with `min_per_second: 0` refuses them all. Both are at most 10.
 - The budget is the collector's: a static target cannot set its own. A
-  reload starts every collector's budget afresh.
+  reload starts every collector's budget afresh. A
+  [debug probe](DEBUGGING.md#debug-probes) is held to the budget as it
+  stands, and spends none of it.
 
 The exporter retries transport failures and the HTTP statuses that
 `retry.statuses` lists. By default these are the transient ones: `408`,
@@ -220,7 +225,7 @@ request:
   retry:
     attempts: 2
     backoff: 200ms
-    attempt_timeout: 2s   # each attempt to connect, handshake included
+    attempt_timeout: 2s   # each attempt to connect, handshake and greeting included
 ```
 
 - Only connecting is retried, up to the point where the client has sent the

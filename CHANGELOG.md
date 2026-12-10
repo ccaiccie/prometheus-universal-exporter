@@ -34,9 +34,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `retry.retry_after`, and its retry line says how the waits grow.
 - Every collector with retries has a retry budget, `request.retry.budget`,
   on by default: over the last 10 seconds its retries may be at most a fifth
-  of its trips, plus one a second. A retry past it is not made, the request
-  ending with what its last attempt got, and counts in the new
-  `http_exporter_retries_refused_total`. `budget: {ratio: 10}` turns it off.
+  of its requests, plus one a second. A retry past it is not made, the
+  request ending with what its last attempt got, and counts in the new
+  `http_exporter_retries_refused_total`. `budget: {ratio: 10}` never refuses
+  one, since a request retries at most 10 times.
 - A host name that does not exist (`NXDOMAIN`) is no longer retried by
   `http`, `graphite`, `jmx` or `gcpmonitoring` collectors, and the error
   ends `not retried: the name does not resolve`.
@@ -137,6 +138,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `dns` question over UDP that no server answered was sent again and
+  again, as fast as the exporter could, in the moments before the probe's
+  deadline; it is now sent every 2 seconds up to the deadline, and no more.
 - A `mongodb` login with SCRAM-SHA-256 prepares the password with
   SASLprep, as MongoDB's drivers do, so that a password with characters
   other than ASCII's, which the server prepared so when the user was made,

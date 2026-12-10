@@ -424,7 +424,7 @@ type RetryConfig struct {
 	// left time when one hangs; 0 lets an attempt take what the probe has
 	// left.
 	AttemptTimeout Duration `yaml:"attempt_timeout"`
-	// Budget bounds the collector's retries by its trips (RetryBudget).
+	// Budget bounds the collector's retries by its requests (RetryBudget).
 	Budget *RetryBudget `yaml:"budget"`
 	// NonIdempotent lets a request whose method is not idempotent, such as
 	// POST, be retried. Unset, only GET, HEAD, OPTIONS, TRACE, PUT and DELETE
@@ -451,16 +451,17 @@ type RetryConfig struct {
 }
 
 // RetryBudget is request.retry.budget: over the last 10 seconds, a
-// collector's retries may be at most Ratio of its trips, and MinPerSecond
-// more for each of the seconds, whatever its trips. Unset, Ratio is
+// collector's retries may be at most Ratio of its requests, those that may
+// be retried, and MinPerSecond more for each of the seconds, whatever its
+// requests. Unset, Ratio is
 // DefaultRetryBudgetRatio and MinPerSecond DefaultRetryBudgetMinPerSecond.
 type RetryBudget struct {
 	Ratio        *float64 `yaml:"ratio"`
 	MinPerSecond *float64 `yaml:"min_per_second"`
 }
 
-// The retry budget of a collector that sets none: a fifth of its trips may
-// be retried, and one retry a second whatever its trips.
+// The retry budget of a collector that sets none: a fifth of its requests
+// may be retried, and one retry a second whatever its requests.
 const (
 	DefaultRetryBudgetRatio        = 0.2
 	DefaultRetryBudgetMinPerSecond = 1.0

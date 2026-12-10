@@ -873,11 +873,14 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 	// request.retry (fetch.ConnectRetried).
 	var raw net.Conn
 	conn, err := fetch.ConnectRetried(ctx, func(attempt context.Context) (net.Conn, error) {
+		// The connect time is the connection's that was made, not the
+		// attempts' and waits' before it.
+		attemptBegan := time.Now()
 		dialedConn, err := tcpDial(attempt, address, c.Request.UnixSocket, r.UDP)
 		if err != nil {
 			return nil, err
 		}
-		x.connect = time.Since(began)
+		x.connect = time.Since(attemptBegan)
 		if cfg == nil || c.Request.StartTLS != "" {
 			raw = dialedConn
 			return dialedConn, nil

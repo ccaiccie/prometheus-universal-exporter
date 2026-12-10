@@ -308,6 +308,7 @@ func (t *httpTrip) prepare() error {
 // send sends the request, and again for each retry, and returns its answer.
 func (t *httpTrip) send() (*HTTPResponse, error) {
 	t.start = time.Now()
+	CountRequest(t.ctx)
 	t.limit = ResponseLimit(t.c)
 	// Timing a request's phases costs a trace of nine hooks per attempt. That
 	// cost is skipped for a collector whose rules read neither $timings nor

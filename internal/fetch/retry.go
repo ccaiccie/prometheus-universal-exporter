@@ -21,7 +21,7 @@ import (
 // (RetryOf), the wait before each retry (RetryWait), the time each attempt
 // has (AttemptContext), the retry that is not made because it could not end
 // in time (NoRoom) or the collector's retry budget is spent (retryBudget),
-// the count of the retries made (CountRetry), and the retry of the
+// the count of the retries made (WithRetryCounts), and the retry of the
 // connections of the types that retry nothing else (ConnectRetried).
 
 // RetryOf is the retry of a request of c: its request.retry, each key a
@@ -45,9 +45,12 @@ func CheckRetry(r model.RetryConfig) error {
 		}
 	}
 	if r.Budget != nil {
-		for key, value := range map[string]*float64{"ratio": r.Budget.Ratio, "min_per_second": r.Budget.MinPerSecond} {
-			if value != nil && !(*value >= 0 && *value <= maxRetryBudget) {
-				return fmt.Errorf("request.retry.budget.%s must be from 0 to %d", key, maxRetryBudget)
+		for _, limit := range []struct {
+			key   string
+			value *float64
+		}{{"ratio", r.Budget.Ratio}, {"min_per_second", r.Budget.MinPerSecond}} {
+			if limit.value != nil && !(*limit.value >= 0 && *limit.value <= maxRetryBudget) {
+				return fmt.Errorf("request.retry.budget.%s must be from 0 to %d", limit.key, maxRetryBudget)
 			}
 		}
 	}
@@ -55,7 +58,7 @@ func CheckRetry(r model.RetryConfig) error {
 }
 
 // maxRetryBudget bounds the budget's ratio and least retries a second. A
-// trip retries at most MaxRetryAttempts times, so a ratio of it never
+// request retries at most MaxRetryAttempts times, so a ratio of it never
 // refuses one.
 const maxRetryBudget = MaxRetryAttempts
 
@@ -117,9 +120,9 @@ func attemptTimedOut(attempt, probe context.Context, r model.RetryConfig, err er
 
 // tripRetries is what a trip's retries share, which FetchCollector puts in
 // its context: the trip's deadline, which a wait never passes even in a
-// connection made on for later scrapes (sshclient), the collector's retry
-// budget, and, for a type that retries only its connections, its retry and
-// the retries its connections made, which all its connections share.
+// connection made on for later scrapes (sshclient), the trip's retry and the
+// collector's retry budget, and, for a type that retries only its
+// connections, the retries its connections made, which they all share.
 type tripRetries struct {
 	until  time.Time
 	budget *retryBudget
@@ -132,17 +135,30 @@ type tripRetries struct {
 
 type tripRetriesKey struct{}
 
-// withTripRetries is ctx carrying the trip of c's tripRetries, and its trip
-// counted in the collector's budget, for a type with request.retry.
+// withTripRetries is ctx carrying the tripRetries of a trip of c, for a
+// type with request.retry.
 func withTripRetries(ctx context.Context, rt *RequestType, c *model.Collector, overrides RequestOverrides) context.Context {
 	if !rt.Takes("retry") {
 		return ctx
 	}
-	retry := RetryOf(c, overrides)
-	st := &tripRetries{budget: budgetOf(c), connecting: rt.RetriesConnecting, retry: retry}
+	st := &tripRetries{budget: budgetOf(c), connecting: rt.RetriesConnecting, retry: RetryOf(c, overrides)}
+	if debugRun(ctx) {
+		// A debug run leaves nothing behind: it is held to the budget as
+		// it stands, and spends a copy.
+		st.budget = st.budget.copied()
+	}
 	st.until, _ = ctx.Deadline()
-	st.budget.deposit(time.Now())
 	return context.WithValue(ctx, tripRetriesKey{}, st)
+}
+
+// CountRequest counts a request of ctx's trip in its collector's retry
+// budget: what may be retried, each http, graphite, jmx or gcpmonitoring
+// request, page and chain step, each grpc call, each connection of a type
+// that retries its connections and each dns question.
+func CountRequest(ctx context.Context) {
+	if st := tripRetriesOf(ctx); st != nil {
+		st.budget.deposit(time.Now())
+	}
 }
 
 // TripRetry is the retry of ctx's trip: its collector's request.retry, with
@@ -293,21 +309,22 @@ type NotRetriedError struct{ Reason string }
 
 func (e NotRetriedError) Error() string { return "not retried: " + e.Reason }
 
-// retryBudgetWindow is how far back a retry budget counts trips and retries.
+// retryBudgetWindow is how far back a retry budget counts requests and
+// retries.
 const retryBudgetWindow = 10
 
 // retryBudget bounds a collector's retries, those of its probes and static
-// target scrapes together, by its trips: over the last retryBudgetWindow
-// seconds, at most request.retry.budget.ratio of its trips, and
-// min_per_second more for each second whatever its trips. When most of a
-// collector's targets fail, their retries so stop multiplying what they are
-// sent, while a single target that failed is still retried. It counts by the
-// second, in a ring of the window's seconds.
+// target scrapes together, by its requests (CountRequest): over the last
+// retryBudgetWindow seconds, at most request.retry.budget.ratio of its
+// requests, and min_per_second more for each second whatever its requests.
+// When most of a collector's targets fail, their retries so stop
+// multiplying what they are sent, while a single target that failed is
+// still retried. It counts by the second, in a ring of the window's seconds.
 type retryBudget struct {
-	mu      sync.Mutex
-	last    int64
-	trips   [retryBudgetWindow]int
-	retries [retryBudgetWindow]int
+	mu       sync.Mutex
+	last     int64
+	requests [retryBudgetWindow]int
+	retries  [retryBudgetWindow]int
 }
 
 // budgetOf is c's retry budget, the one checking its request gave it
@@ -326,20 +343,30 @@ func (b *retryBudget) roll(now time.Time) int {
 		return int(b.last % retryBudgetWindow)
 	}
 	for s := max(b.last+1, second-retryBudgetWindow+1); s <= second; s++ {
-		b.trips[s%retryBudgetWindow], b.retries[s%retryBudgetWindow] = 0, 0
+		b.requests[s%retryBudgetWindow], b.retries[s%retryBudgetWindow] = 0, 0
 	}
 	b.last = second
 	return int(second % retryBudgetWindow)
 }
 
-// deposit counts a trip; a nil budget counts none.
+// copied is a copy of the budget as it stands; nil's is nil.
+func (b *retryBudget) copied() *retryBudget {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return &retryBudget{last: b.last, requests: b.requests, retries: b.retries}
+}
+
+// deposit counts a request; a nil budget counts none.
 func (b *retryBudget) deposit(now time.Time) {
 	if b == nil {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.trips[b.roll(now)]++
+	b.requests[b.roll(now)]++
 }
 
 // take counts a retry when the budget limits allow one, and says why not
@@ -352,13 +379,13 @@ func (b *retryBudget) take(now time.Time, limits *model.RetryBudget) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	slot := b.roll(now)
-	trips, retries := 0, 0
+	requests, retries := 0, 0
 	for i := range retryBudgetWindow {
-		trips, retries = trips+b.trips[i], retries+b.retries[i]
+		requests, retries = requests+b.requests[i], retries+b.retries[i]
 	}
-	allowed := ratio*float64(trips) + minPerSecond*retryBudgetWindow
+	allowed := ratio*float64(requests) + minPerSecond*retryBudgetWindow
 	if float64(retries+1) > allowed {
-		return fmt.Sprintf("the collector's retry budget is spent: %d retries in the last %ds, of %d trips, the most retry.budget allows (ratio %g, min_per_second %g)", retries, retryBudgetWindow, trips, ratio, minPerSecond)
+		return fmt.Sprintf("the collector's retry budget is spent: %d retries in the last %ds, of %d requests, the most retry.budget allows (ratio %g, min_per_second %g)", retries, retryBudgetWindow, requests, ratio, minPerSecond)
 	}
 	b.retries[slot]++
 	return ""
@@ -385,6 +412,7 @@ func ConnectRetried[T any](ctx context.Context, connect func(attempt context.Con
 		return connect(ctx)
 	}
 	marked := context.WithValue(ctx, connectingKey{}, true)
+	CountRequest(ctx)
 	for {
 		attempt, cancel := AttemptContext(marked, st.retry)
 		began := time.Now()

@@ -286,8 +286,13 @@ func fetchTCPConnect(ctx context.Context, start time.Time, target string, addres
 func tcpConnect(ctx context.Context, hostPort string, cfg *tls.Config, deadline time.Time) (tcpPort, error) {
 	dialCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	began := time.Now()
-	conn, err := fetch.PolicyDialer((&net.Dialer{}).DialContext)(dialCtx, "tcp", hostPort)
+	// The connect time is the connection's that was made, not that of the
+	// attempts, and the waits, of request.retry before it.
+	var began time.Time
+	conn, err := fetch.ConnectRetried(dialCtx, func(attempt context.Context) (net.Conn, error) {
+		began = time.Now()
+		return fetch.PolicyDialer((&net.Dialer{}).DialContext)(attempt, "tcp", hostPort)
+	})
 	if err != nil {
 		if failed := tcpConnectFailed(ctx, hostPort, err); failed != nil {
 			return tcpPort{}, failed

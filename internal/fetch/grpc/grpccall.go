@@ -72,6 +72,7 @@ func callGRPC(ctx context.Context, target string, c *model.Collector, overrides 
 		return nil, err
 	}
 	call.start = time.Now()
+	fetch.CountRequest(ctx)
 	for call.attempt = 0; ; call.attempt++ {
 		call.attemptStart, call.timedOut = time.Now(), false
 		if !call.resolved {

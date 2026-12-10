@@ -181,7 +181,8 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 // TLS handshake at once when cfg is given, and reads the server's greeting
 // with greet, when given, before the client sends anything. Under the
 // trip's retry, a connection that could not be made, or that the server
-// closed or reset before it greeted, is made again (ConnectRetried). The
+// closed or reset before it greeted, is made again (ConnectRetried), each
+// attempt, its greeting included, within retry.attempt_timeout. The
 // connection's reads and writes end at ctx's deadline.
 func NetDialGreeted(ctx context.Context, address NetAddress, cfg *tls.Config, greet func(*NetConn) error) (*NetConn, error) {
 	return ConnectRetried(ctx, func(attempt context.Context) (*NetConn, error) {
@@ -201,13 +202,38 @@ func NetDialGreeted(ctx context.Context, address NetAddress, cfg *tls.Config, gr
 			}
 		}
 		if greet != nil {
-			if err := greet(c); err != nil {
+			if err := greetWithin(ctx, attempt, c, greet); err != nil {
 				c.End()
 				return nil, err
 			}
 		}
 		return c, nil
 	})
+}
+
+// greetWithin reads c's greeting with greet within attempt, the attempt's
+// context, and then holds c to ctx's deadline again.
+func greetWithin(ctx, attempt context.Context, c *NetConn, greet func(*NetConn) error) error {
+	if attempt == ctx {
+		return greet(c)
+	}
+	if deadline, ok := attempt.Deadline(); ok {
+		if err := Deadline(attempt, c, deadline); err != nil {
+			return err
+		}
+	}
+	stop := EndOnDone(attempt, c.SetDeadline)
+	err := greet(c)
+	if !stop() && err == nil {
+		// The attempt ended as the greeting was read, and its deadline may
+		// be set on the connection after the one put back below.
+		err = NetFailure(attempt, attempt.Err())
+	}
+	deadline, _ := ctx.Deadline()
+	if setErr := Deadline(ctx, c, deadline); err == nil {
+		err = setErr
+	}
+	return err
 }
 
 // BindDeadline ends conn's reads and writes at ctx's deadline, or as soon as

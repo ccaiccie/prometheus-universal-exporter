@@ -299,8 +299,10 @@ for now MUST be retried as a failed connection is.
 Every collector of a type with `retry` MUST have a retry budget,
 `retry.budget`, a collector's alone: over the last 10 seconds, its retries,
 those of its probes and static target scrapes together, MUST be at most
-`ratio` (0.2 by default) of its trips plus `min_per_second` (1 by default)
-for each of the seconds, each from 0 to 10. A retry past it MUST NOT be
+`ratio` (0.2 by default) of its requests plus `min_per_second` (1 by
+default) for each of the seconds, each from 0 to 10. A request is what may
+be retried: an HTTP request, page or chain step, a gRPC call, a connection
+of a type that retries its connections, or a DNS question. A retry past it MUST NOT be
 made, the request ending at once with what its last attempt got and saying
 that the budget is spent.
 `retry.statuses`, for `http`, `graphite` and `jmx`, MUST be written and checked as

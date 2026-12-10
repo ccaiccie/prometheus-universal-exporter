@@ -184,22 +184,22 @@ func TestConnectRetriedMakesAHandshakeTheServerCutShortAgain(t *testing.T) {
 }
 
 // The budget allows a collector min_per_second retries for each second of
-// its window whatever its trips, and the ratio of its trips besides; past
+// its window whatever its requests, and the ratio of its requests besides; past
 // that it refuses, saying why, and allows more as the window moves on.
-func TestTheRetryBudgetBoundsRetriesByTrips(t *testing.T) {
+func TestTheRetryBudgetBoundsRetriesByRequests(t *testing.T) {
 	var b retryBudget
 	now := time.Unix(1_000_000, 0)
 	limits := &model.RetryBudget{Ratio: new(0.5), MinPerSecond: new(0.1)}
 	for range 4 {
 		b.deposit(now)
 	}
-	// 0.5 × 4 trips + 0.1 × 10 seconds: 3 retries.
+	// 0.5 × 4 requests + 0.1 × 10 seconds: 3 retries.
 	for i := range 3 {
 		if refused := b.take(now, limits); refused != "" {
 			t.Fatalf("retry %d: %s", i, refused)
 		}
 	}
-	if refused := b.take(now, limits); !strings.Contains(refused, "the collector's retry budget is spent: 3 retries in the last 10s, of 4 trips") {
+	if refused := b.take(now, limits); !strings.Contains(refused, "the collector's retry budget is spent: 3 retries in the last 10s, of 4 requests") {
 		t.Fatalf("the 4th retry: %q", refused)
 	}
 	if refused := b.take(now.Add(10*time.Second), limits); refused != "" {
@@ -279,5 +279,69 @@ func TestARetryTheBudgetRefusesIsNotMade(t *testing.T) {
 	}
 	if err := CheckRetry(model.RetryConfig{Budget: &model.RetryBudget{Ratio: new(-0.1)}}); err == nil || !strings.Contains(err.Error(), "request.retry.budget.ratio must be from 0 to 10") {
 		t.Fatalf("a negative ratio: %v", err)
+	}
+}
+
+// A server that accepts the connection and never greets is connected to
+// again once the attempt's attempt_timeout is over, and the connection made
+// then is held to the trip's deadline, not the attempt's.
+func TestNetDialGreetedHoldsTheGreetingToTheAttemptTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	silent := make(chan net.Conn, 1)
+	t.Cleanup(func() {
+		if conn := <-silent; conn != nil {
+			_ = conn.Close()
+		}
+	})
+	go func() {
+		for n := 0; ; n++ {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			if n == 0 {
+				silent <- conn
+				continue
+			}
+			_, _ = conn.Write([]byte("220 ready\r\n"))
+			time.Sleep(400 * time.Millisecond)
+			_, _ = conn.Write([]byte("250 later\r\n"))
+		}
+	}()
+	var counts RetryCounts
+	ctx, cancel := context.WithTimeout(connectingTrip(model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(200 * time.Millisecond)}, &counts), 5*time.Second)
+	defer cancel()
+	conn, err := NetDialGreeted(ctx, NetAddress{Host: "127.0.0.1", HostPort: ln.Addr().String()}, nil, func(conn *NetConn) error {
+		_, err := NetLine(conn.Reader, 512)
+		return err
+	})
+	if err != nil || counts.Made[RetryTimeout].Load() != 1 {
+		t.Fatalf("%v, %d timeouts", err, counts.Made[RetryTimeout].Load())
+	}
+	defer conn.End()
+	// Read past the attempt's 200ms: the trip's deadline holds the
+	// connection now.
+	if line, err := NetLine(conn.Reader, 512); err != nil || line != "250 later\r\n" {
+		t.Fatalf("after the greeting: %q, %v", line, err)
+	}
+}
+
+// A debug run is held to the collector's budget as it stands, and spends
+// none of it.
+func TestADebugRunSpendsNoneOfTheRetryBudget(t *testing.T) {
+	c := &model.Collector{Name: "web", RetryBudget: &retryBudget{}}
+	rt := &RequestType{Name: "tcp", Fields: []string{"retry"}, RetriesConnecting: true}
+	debug, _ := WithRequestTrace(context.Background())
+	ctx := withTripRetries(debug, rt, c, RequestOverrides{})
+	CountRequest(ctx)
+	if refused := tripRetriesOf(ctx).budget.take(time.Now(), nil); refused != "" {
+		t.Fatal(refused)
+	}
+	if b := budgetOf(c); b.requests != [retryBudgetWindow]int{} || b.retries != [retryBudgetWindow]int{} {
+		t.Fatalf("the debug run spent the collector's budget: %+v", b)
 	}
 }

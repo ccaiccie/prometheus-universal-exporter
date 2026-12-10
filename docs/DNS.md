@@ -199,9 +199,11 @@ request:
   retry:
     attempts: 2
     backoff: 500ms
-    attempt_timeout: 3s   # each round of the servers
+    attempt_timeout: 3s   # each server's answer, in place of 5 seconds
 ```
 
+With `attempt_timeout`, every server, the last one too, is waited for that
+long at most, so a server that does not answer leaves time to ask again.
 `NXDOMAIN`, `REFUSED` and an answer that does not parse are not asked
 again: they would be the same. `retry` takes `attempts`, `backoff`,
 `max_backoff`, `attempt_timeout` and `budget`; the keys about HTTP answers
@@ -444,7 +446,7 @@ flags are known. Its keys:
 | `transport` | `udp` | `udp`, `tcp` or `tls`, exactly; anything else MUST be refused. `udp` MUST ask again over TCP for an answer marked truncated; `tcp` MUST ask over TCP alone; `tls` MUST ask over TLS (RFC 7858), port 853 when `server` names none, verifying the certificate with the `tls` block for `tls.server_name` or else the server's host, and MUST be refused without `server`. |
 | `tls` | none | As `http`'s; with `transport: tls` alone, and refused without it; a defaults block's `tls` MUST apply to a collector with `transport: tls` alone. Its files MUST be read at each scrape, and `--dry-run` MUST read them, warning of one a scrape would fail on. |
 | `allowed_targets`, `denied_targets` | none | Matched against the name; see below. |
-| `retry` | none | `attempts`, `backoff`, `max_backoff` and `attempt_timeout`, as every type's (SPECIFICATION-EXPORTER.md § 3.2a), and `budget`. A question no server answered, or whose answer was `SERVFAIL`, MUST be asked of the servers again within the probe's deadline, each round within `attempt_timeout`; `NXDOMAIN`, `REFUSED` and an answer that does not parse MUST NOT. The other keys of `retry` MUST be refused. |
+| `retry` | none | `attempts`, `backoff`, `max_backoff` and `attempt_timeout`, as every type's (SPECIFICATION-EXPORTER.md § 3.2a), and `budget`. A question no server answered, or whose answer was `SERVFAIL`, MUST be asked of the servers again within the probe's deadline; `attempt_timeout` MUST bound each server's answer, the last's included, in place of the 5 seconds; `NXDOMAIN`, `REFUSED` and an answer that does not parse MUST NOT. The other keys of `retry` MUST be refused. |
 
 - The record type, server and transport MUST be the collector's alone: no
   probe parameter or static target key may change them. A probe MUST take
