@@ -47,6 +47,10 @@ type Config struct {
 	Defaults *CollectorDefaults `yaml:"defaults"`
 	OTLP     OTLPConfig         `yaml:"otlp"`
 	Web      WebConfig          `yaml:"web"`
+	// DeniedTargets are hosts, globs, addresses and networks no collector
+	// may reach, added to each one's own request.denied_targets but an
+	// s3file collector's (fetch.MergeDeniedTargets).
+	DeniedTargets []string `yaml:"denied_targets"`
 	// RateLimits bounds how fast the http and graphite requests of every
 	// collector together ask a host, for an API whose quota is the host's
 	// rather than one collector's (fetch/hostratelimit.go).

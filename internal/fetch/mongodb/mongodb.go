@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -31,8 +32,9 @@ import (
 //     replica set answers that it is not in one, leaving it null;
 //   - asks listDatabases and dbStats of each database request.databases
 //     chooses;
-//   - with request.collection_stats, lists each chosen database's
-//     collections and asks $collStats of each.
+//   - with request.collection_stats or index_stats, lists each chosen
+//     database's collections and asks $collStats or $indexStats of each;
+//   - with request.top, asks top.
 //
 //	request:
 //	  type: mongodb
@@ -45,8 +47,10 @@ import (
 // be reached, a login that fails, and an answer that is not MongoDB's fail
 // the scrape.
 //
-// It needs nothing outside the standard library: no MongoDB driver, which
-// would bring its compression and DNS libraries.
+// It needs nothing outside the standard library but golang.org/x/text, for
+// SASLprep: no MongoDB driver, which would bring its compression and DNS
+// libraries; request.compression speaks zlib, which the standard library
+// has.
 
 // MongoDBConfig is a mongodb collector's own request keys.
 type MongoDBConfig struct {
@@ -57,8 +61,15 @@ type MongoDBConfig struct {
 	// Databases are patterns a database's whole name matches to be read,
 	// every database when left out.
 	Databases []string `yaml:"databases"`
-	// CollectionStats asks each chosen database's collections' stats.
+	// CollectionStats asks each chosen database's collections' stats,
+	// IndexStats their indexes' use ($indexStats), and Top the time the
+	// server spent on each collection (top).
 	CollectionStats bool `yaml:"collection_stats"`
+	IndexStats      bool `yaml:"index_stats"`
+	Top             bool `yaml:"top"`
+	// Compression is the compressor the answers are asked in: zlib, or
+	// none when left out.
+	Compression string `yaml:"compression"`
 }
 
 // mongoRequest is a mongodb collector's own keys.
@@ -84,8 +95,12 @@ const (
 // mongoPorts gives each scheme of a target its port.
 var mongoPorts = map[string]int{"": 27017, "mongodb": 27017, "tls": 27017}
 
-// mongoMechanisms are the values of request.auth_mechanism.
-var mongoMechanisms = []string{mechanismSHA256, mechanismSHA1}
+// mongoMechanisms are the values of request.auth_mechanism, and
+// mongoCompressors those of request.compression.
+var (
+	mongoMechanisms  = []string{mechanismSHA256, mechanismSHA1}
+	mongoCompressors = []string{"zlib", "none"}
+)
 
 // mongoDatabaseName is a database's name as MongoDB takes one: no blank, no
 // /\."$ and at most 63 bytes; the schema takes "" too, auth_source left out.
@@ -159,6 +174,8 @@ func (mongoRequester) Validate(c *model.Collector) error {
 		return fmt.Errorf("collector %q request.auth_source %q is no database's name; one is 1 to 63 bytes with no blank and none of /\\.\"$", c.Name, r.AuthSource)
 	case r.AuthMechanism != "" && !slices.Contains(mongoMechanisms, r.AuthMechanism):
 		return fmt.Errorf("collector %q request.auth_mechanism is %q; want SCRAM-SHA-256 or SCRAM-SHA-1", c.Name, r.AuthMechanism)
+	case r.Compression != "" && !slices.Contains(mongoCompressors, r.Compression):
+		return fmt.Errorf("collector %q request.compression is %q; want zlib or none", c.Name, r.Compression)
 	case len(r.Databases) > mongoMaxPatterns:
 		return fmt.Errorf("collector %q request.databases has %d patterns, more than %d", c.Name, len(r.Databases), mongoMaxPatterns)
 	}
@@ -187,6 +204,9 @@ func mongoKeyRules() map[string]map[string]any {
 		"auth_mechanism":   {"enum": fetch.SchemaOptionalEnum(mongoMechanisms), "description": "mongodb, with username: SCRAM-SHA-256, the default, or SCRAM-SHA-1, for a user made without SHA-256 credentials or a server before 4.0."},
 		"databases":        {"maxItems": mongoMaxPatterns, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 1000}, "description": "mongodb: regular expressions (RE2) a database's whole name matches to be read, dbStats and, with collection_stats, its collections; every database when left out."},
 		"collection_stats": {"description": "mongodb: also list each chosen database's collections and read their stats ($collStats): count, size, storage and indexes. false when left out. See docs/MONGODB.md#collections."},
+		"index_stats":      {"description": "mongodb: also list each chosen database's collections and read how often each of their indexes was used since the server started ($indexStats). false when left out. See docs/MONGODB.md#index-use."},
+		"top":              {"description": "mongodb: also read the time the server spent, and the operations it ran, on each collection of the chosen databases since it started (top), which mongos does not answer. false when left out. See docs/MONGODB.md#time-by-collection."},
+		"compression":      {"enum": fetch.SchemaOptionalEnum(mongoCompressors), "description": "mongodb: zlib asks the server to send its answers compressed with zlib (OP_COMPRESSED), fewer bytes for more work of both sides; none, the default, uncompressed."},
 	}
 }
 
@@ -256,14 +276,53 @@ type mongoDocument struct {
 	// hosts. Version is buildInfo's version.
 	Hello   map[string]any `json:"hello"`
 	Version string         `json:"version"`
+	// Compression is the compressor the answers came in, "" for none.
+	Compression string `json:"compression"`
 	// ServerStatus and ReplSetStatus are the commands' answers, as the
 	// server gave them; ReplSetStatus is null outside a replica set.
-	ServerStatus    map[string]any       `json:"server_status"`
-	ReplSetStatus   map[string]any       `json:"repl_set_status"`
-	Databases       []mongoDatabaseDoc   `json:"databases"`
-	Collections     []mongoCollectionDoc `json:"collections"`
-	Errors          []string             `json:"errors"`
-	DurationSeconds float64              `json:"duration_seconds"`
+	ServerStatus  map[string]any       `json:"server_status"`
+	ReplSetStatus map[string]any       `json:"repl_set_status"`
+	Databases     []mongoDatabaseDoc   `json:"databases"`
+	Collections   []mongoCollectionDoc `json:"collections"`
+	// Indexes are each index's use with index_stats, and Top each
+	// collection's time with top; null without them.
+	Indexes         []mongoIndexDoc `json:"indexes"`
+	Top             []mongoTopDoc   `json:"top"`
+	Errors          []string        `json:"errors"`
+	DurationSeconds float64         `json:"duration_seconds"`
+}
+
+// mongoIndexDoc is an index's use since the server started, or since the
+// index was made ($indexStats), summed over the shards that hold it: the
+// operations that used it, and since when, in Unix seconds, the earliest
+// of the shards'.
+type mongoIndexDoc struct {
+	Database   string   `json:"database"`
+	Collection string   `json:"collection"`
+	Name       string   `json:"name"`
+	Accesses   float64  `json:"accesses"`
+	Since      *float64 `json:"since"`
+}
+
+// mongoTopDoc is the time the server spent on a collection since it
+// started, and the operations it ran, by kind (top).
+type mongoTopDoc struct {
+	Database   string                  `json:"database"`
+	Collection string                  `json:"collection"`
+	Operations map[string]mongoTopUsed `json:"operations"`
+}
+
+// mongoTopUsed is top's time and count of a kind of operation.
+type mongoTopUsed struct {
+	Seconds float64 `json:"seconds"`
+	Count   float64 `json:"count"`
+}
+
+// mongoTopKinds are top's kinds of operation, by the name the document
+// gives each.
+var mongoTopKinds = map[string]string{
+	"total": "total", "readLock": "read_lock", "writeLock": "write_lock", "queries": "queries",
+	"getmore": "getmore", "insert": "insert", "update": "update", "remove": "remove", "commands": "commands",
 }
 
 // mongoDatabaseDoc is a database: listDatabases's line of it and its
@@ -299,14 +358,23 @@ func mongoScrape(ctx context.Context, c *model.Collector, address fetch.NetAddre
 	limit := fetch.ResponseLimit(c)
 	conn := &mongoConn{NetConn: plain, ctx: ctx, server: address.HostPort, user: c.Request.Username, tls: cfg != nil, limit: limit, left: limit}
 	doc := &mongoDocument{Address: plain.RemoteAddr().String(), TLS: cfg != nil, Errors: []string{}}
-	// hello needs no login, and says whether the server is one.
-	if doc.Hello, err = conn.command("admin", bsonDoc{{"hello", 1}}); codeOf(err) == codeCommandNotFound {
-		doc.Hello, err = conn.command("admin", bsonDoc{{"isMaster", 1}})
+	r := mongoRequest(c)
+	// hello needs no login, says whether the server is one, and agrees on a
+	// compressor: the server names the one it takes of those offered.
+	hello := bsonDoc{{"hello", 1}}
+	if r.Compression == "zlib" {
+		hello = append(hello, bsonElem{"compression", []string{"zlib"}})
+	}
+	if doc.Hello, err = conn.command("admin", hello); codeOf(err) == codeCommandNotFound {
+		hello[0].key = "isMaster"
+		doc.Hello, err = conn.command("admin", hello)
 	}
 	if err != nil {
 		return nil, err
 	}
-	r := mongoRequest(c)
+	if agreed, _ := doc.Hello["compression"].([]any); slices.Contains(agreed, any("zlib")) {
+		conn.compress, doc.Compression = true, "zlib"
+	}
 	if c.Request.Username != "" {
 		if err := conn.login(r.AuthSource, r.AuthMechanism, c.Request.Username, password); err != nil {
 			return nil, err
@@ -341,25 +409,71 @@ func mongoScrape(ctx context.Context, c *model.Collector, address fetch.NetAddre
 			}
 		}
 	}
-	if err := conn.databases(doc, r); err != nil {
+	chosen := mongoChosen(r)
+	if err := conn.databases(doc, r, chosen); err != nil {
 		if err := note(err); err != nil {
 			return nil, err
+		}
+	}
+	if r.Top {
+		if err := conn.top(doc, chosen); err != nil {
+			if err := note(err); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return doc, nil
 }
 
-// databases lists the databases, keeps those request.databases chooses, and
-// asks dbStats of each and, with collection_stats, their collections'
-// stats. A database whose dbStats is refused is listed without stats.
-func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig) error {
-	answer, err := c.command("admin", bsonDoc{{"listDatabases", 1}, {"nameOnly", false}})
+// mongoChosen is the databases request.databases chooses, nil for every
+// one.
+func mongoChosen(r MongoDBConfig) *regexp.Regexp {
+	if len(r.Databases) == 0 {
+		return nil
+	}
+	return regexp.MustCompile("^(?:" + strings.Join(r.Databases, "|") + ")$")
+}
+
+// top asks top for the time the server spent on each collection of the
+// chosen databases. A namespace is the database's name, a dot and the
+// collection's.
+func (c *mongoConn) top(doc *mongoDocument, chosen *regexp.Regexp) error {
+	answer, err := c.command("admin", bsonDoc{{"top", 1}})
 	if err != nil {
 		return err
 	}
-	var chosen *regexp.Regexp
-	if len(r.Databases) > 0 {
-		chosen = regexp.MustCompile("^(?:" + strings.Join(r.Databases, "|") + ")$")
+	totals, _ := answer["totals"].(map[string]any)
+	doc.Top = []mongoTopDoc{}
+	for _, ns := range slices.Sorted(maps.Keys(totals)) {
+		database, collection, ok := strings.Cut(ns, ".")
+		used, isDoc := totals[ns].(map[string]any)
+		if !ok || !isDoc || chosen != nil && !chosen.MatchString(database) {
+			continue // a note, or a database not chosen
+		}
+		if len(doc.Top) == mongoMaxCollections {
+			return fmt.Errorf("%s answers top of more than %d collections in the chosen databases; narrow request.databases", c.server, mongoMaxCollections)
+		}
+		entry := mongoTopDoc{Database: database, Collection: collection, Operations: map[string]mongoTopUsed{}}
+		for kind, name := range mongoTopKinds {
+			counts, _ := used[kind].(map[string]any)
+			micros, hasTime := number(counts["time"])
+			count, hasCount := number(counts["count"])
+			if hasTime || hasCount {
+				entry.Operations[name] = mongoTopUsed{Seconds: micros / 1e6, Count: count}
+			}
+		}
+		doc.Top = append(doc.Top, entry)
+	}
+	return nil
+}
+
+// databases lists the databases, keeps those request.databases chooses, and
+// asks dbStats of each and, with collection_stats or index_stats, of their
+// collections. A database whose dbStats is refused is listed without stats.
+func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig, chosen *regexp.Regexp) error {
+	answer, err := c.command("admin", bsonDoc{{"listDatabases", 1}, {"nameOnly", false}})
+	if err != nil {
+		return err
 	}
 	list, _ := answer["databases"].([]any)
 	doc.Databases = []mongoDatabaseDoc{}
@@ -384,12 +498,18 @@ func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig) error {
 		delete(database.Stats, "db")
 		doc.Databases = append(doc.Databases, database)
 	}
-	if !r.CollectionStats {
+	if r.CollectionStats {
+		doc.Collections = []mongoCollectionDoc{}
+	}
+	if r.IndexStats {
+		doc.Indexes = []mongoIndexDoc{}
+	}
+	if !r.CollectionStats && !r.IndexStats {
 		return nil
 	}
-	doc.Collections = []mongoCollectionDoc{}
+	read := 0
 	for _, database := range doc.Databases {
-		if err := c.collections(doc, database.Name); err != nil {
+		if err := c.collections(doc, database.Name, r, &read); err != nil {
 			if codeOf(err) == 0 {
 				return err
 			}
@@ -400,8 +520,9 @@ func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig) error {
 }
 
 // collections lists database's collections, views left out, and asks
-// $collStats of each.
-func (c *mongoConn) collections(doc *mongoDocument, database string) error {
+// $collStats of each with collection_stats and $indexStats with
+// index_stats; read counts the collections read of every database.
+func (c *mongoConn) collections(doc *mongoDocument, database string, r MongoDBConfig, read *int) error {
 	names, err := c.cursor(database, bsonDoc{{"listCollections", 1}, {"nameOnly", true}, {"filter", bsonDoc{{"type", "collection"}}}}, "$cmd.listCollections")
 	if err != nil {
 		return err
@@ -414,16 +535,64 @@ func (c *mongoConn) collections(doc *mongoDocument, database string) error {
 		if name == "" || strings.HasPrefix(name, "system.") {
 			continue
 		}
-		if len(doc.Collections) == mongoMaxCollections {
+		if *read == mongoMaxCollections {
 			return fmt.Errorf("%s has more than %d collections in the chosen databases; narrow request.databases", c.server, mongoMaxCollections)
 		}
+		*read++
+		// A refused command is the document's error, and the other read.
+		for _, ask := range []struct {
+			on   bool
+			read func(string, string) error
+		}{{r.CollectionStats, c.collectionStats(doc)}, {r.IndexStats, c.indexStats(doc)}} {
+			if !ask.on {
+				continue
+			}
+			if err := ask.read(database, name); err != nil {
+				if codeOf(err) == 0 {
+					return err
+				}
+				doc.Errors = append(doc.Errors, unauthorized(err, c.user))
+			}
+		}
+	}
+	return nil
+}
+
+// indexStats is the read of a collection's indexes' use ($indexStats),
+// each index's summed over the shards that answer it.
+func (c *mongoConn) indexStats(doc *mongoDocument) func(database, name string) error {
+	return func(database, name string) error {
+		stats, err := c.cursor(database, bsonDoc{{"aggregate", name}, {"pipeline", []bsonDoc{{{"$indexStats", bsonDoc{}}}}}, {"cursor", bsonDoc{}}}, name)
+		if err != nil {
+			return err
+		}
+		at := map[string]int{}
+		for _, index := range stats {
+			indexName, _ := index["name"].(string)
+			accesses, _ := index["accesses"].(map[string]any)
+			ops, _ := number(accesses["ops"])
+			since, dated := accesses["since"].(float64)
+			i, known := at[indexName]
+			if !known {
+				i, at[indexName] = len(doc.Indexes), len(doc.Indexes)
+				doc.Indexes = append(doc.Indexes, mongoIndexDoc{Database: database, Collection: name, Name: indexName})
+			}
+			entry := &doc.Indexes[i]
+			entry.Accesses += ops
+			if dated && (entry.Since == nil || since < *entry.Since) {
+				entry.Since = &since
+			}
+		}
+		return nil
+	}
+}
+
+// collectionStats is the read of a collection's storage stats ($collStats).
+func (c *mongoConn) collectionStats(doc *mongoDocument) func(database, name string) error {
+	return func(database, name string) error {
 		stats, err := c.cursor(database, bsonDoc{{"aggregate", name}, {"pipeline", []bsonDoc{{{"$collStats", bsonDoc{{"storageStats", bsonDoc{}}}}}}}, {"cursor", bsonDoc{}}}, name)
 		if err != nil {
-			if codeOf(err) == 0 {
-				return err
-			}
-			doc.Errors = append(doc.Errors, unauthorized(err, c.user))
-			continue
+			return err
 		}
 		collection := mongoCollectionDoc{Database: database, Name: name, IndexSizes: map[string]float64{}}
 		for _, shard := range stats {
@@ -446,8 +615,8 @@ func (c *mongoConn) collections(doc *mongoDocument, database string) error {
 			}
 		}
 		doc.Collections = append(doc.Collections, collection)
+		return nil
 	}
-	return nil
 }
 
 // cursor runs a command that answers with a cursor and returns every

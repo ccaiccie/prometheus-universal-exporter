@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -117,5 +118,26 @@ func TestTripLimiterHandsSlotsToWaitersInLine(t *testing.T) {
 	case got := <-served:
 		t.Fatalf("%s was served with no slot free", got)
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+// Startup warns of /probe left unbounded: --probe.max-concurrent 0 and no
+// web.basic_auth. Either one, or a configuration not yet in force, is no
+// warning.
+func TestUnboundedProbesAreWarnedOf(t *testing.T) {
+	open, guarded := &model.Config{}, &model.Config{Web: model.WebConfig{BasicAuth: &model.ExporterBasicAuth{Enabled: true}}}
+	if w := UnboundedProbesWarning(0, &model.Config{Web: model.WebConfig{BasicAuth: &model.ExporterBasicAuth{}}}); w == "" {
+		t.Error("web.basic_auth switched off guards /probe")
+	}
+	if w := UnboundedProbesWarning(0, open); !strings.Contains(w, "--probe.max-concurrent is 0 and /probe asks for no credential") {
+		t.Errorf("unbounded and open: %q", w)
+	}
+	for _, c := range []struct {
+		limit int
+		cfg   *model.Config
+	}{{64, open}, {0, guarded}, {0, nil}} {
+		if w := UnboundedProbesWarning(c.limit, c.cfg); w != "" {
+			t.Errorf("limit %d, config %+v: %q", c.limit, c.cfg, w)
+		}
 	}
 }

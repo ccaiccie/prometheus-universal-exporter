@@ -899,7 +899,7 @@ func (s *Server) debugRunCollector(followed *followedConfig, req debugRunRequest
 		}
 		return c, nil, 0, nil
 	}
-	refuse, opts := refusedOnDebugPage, []config.ParseOption(nil)
+	refuse, opts := refusedOnDebugPage, []config.ParseOption{config.WithDeniedTargets(followed.config.DeniedTargets)}
 	if s.playgroundUnbound() {
 		// --web.debug.dangerous: nothing is refused, and a playground that
 		// fetches a target with no request_from makes its own request,

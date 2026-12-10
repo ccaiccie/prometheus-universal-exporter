@@ -116,6 +116,9 @@ type ipmiSession struct {
 	rqSeq    byte   // the last IPMI request sequence number, 6 bits
 	k1, k2   []byte
 	active   bool
+	// sensorNames are the names of the BMC's sensors, by number and LUN,
+	// once the sensors were read, which name the event log's.
+	sensorNames map[[2]byte]string
 	// resend is how long an answer is waited for before the request is
 	// sent again, and sends how many times a request is sent at most.
 	resend time.Duration

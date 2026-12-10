@@ -86,10 +86,13 @@ type Server struct {
 	// defaultProbeTimeout bounds a probe without a scrape timeout
 	// (scrapetimeout.go).
 	defaultProbeTimeout time.Duration
-	statsMu             sync.Mutex
-	stats               map[string]*serverStats
-	otlpMu              sync.Mutex
-	otlpPending         map[string]*otlpBatch
+	// maxProbeTimeout bounds the scrape timeout a probe is given
+	// (--probe.max-timeout).
+	maxProbeTimeout time.Duration
+	statsMu         sync.Mutex
+	stats           map[string]*serverStats
+	otlpMu          sync.Mutex
+	otlpPending     map[string]*otlpBatch
 	// otlpPoints counts the pending data points. otlpSeq orders them by age
 	// for otlp.max_pending_points: each queued point takes the next number
 	// and keeps it when a failed export queues it again. So the oldest
@@ -169,7 +172,7 @@ type Server struct {
 // NewServer returns a server using the configuration m holds and running
 // Python scripts with the interpreter at p.
 func NewServer(m *config.Manager, p string, l *slog.Logger) *Server {
-	s := &Server{manager: m, pythonPath: p, logger: l, stats: map[string]*serverStats{}, otlpPending: map[string]*otlpBatch{}, cache: newResponseCache(), requests: newRequestTracker(), flights: newProbeFlights(), recent: newRecentProbes(), trips: newTripLimiter(), backoffs: newFailureBackoffs(), otlp: &otlpStatus{}, otlpTraces: &otlpTraces{}, otlpStarts: newOTLPStartTimes(), failures: newFailureLog(), fingerprints: &fingerprintMemo{}, timeoutOffset: DefaultTimeoutOffset, defaultProbeTimeout: DefaultProbeTimeout, answerWriteTimeout: AnswerWriteTimeout, compression: newAnswerCompression(DefaultGzipLevel), fetchCollector: fetch.FetchCollector}
+	s := &Server{manager: m, pythonPath: p, logger: l, stats: map[string]*serverStats{}, otlpPending: map[string]*otlpBatch{}, cache: newResponseCache(), requests: newRequestTracker(), flights: newProbeFlights(), recent: newRecentProbes(), trips: newTripLimiter(), backoffs: newFailureBackoffs(), otlp: &otlpStatus{}, otlpTraces: &otlpTraces{}, otlpStarts: newOTLPStartTimes(), failures: newFailureLog(), fingerprints: &fingerprintMemo{}, timeoutOffset: DefaultTimeoutOffset, defaultProbeTimeout: DefaultProbeTimeout, maxProbeTimeout: DefaultMaxProbeTimeout, answerWriteTimeout: AnswerWriteTimeout, compression: newAnswerCompression(DefaultGzipLevel), fetchCollector: fetch.FetchCollector}
 	// The collectors the exporter starts with count from its start; one a
 	// reload adds, from when its statistics are made (selfcreated.go).
 	cfg, targets := m.InForce()

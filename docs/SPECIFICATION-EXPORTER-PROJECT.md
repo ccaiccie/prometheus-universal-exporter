@@ -318,6 +318,7 @@ Provide clear CLI flags, for example:
 --config.collector-file-schema
 --probe.timeout-offset=500ms
 --probe.default-timeout=30s
+--probe.max-timeout=5m
 --probe.max-concurrent=0
 --python.max-workers=0
 --python.max-idle-workers=1

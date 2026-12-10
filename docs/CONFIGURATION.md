@@ -18,6 +18,9 @@ The top-level keys are:
   together.
 - [`secret_stores`](AUTHENTICATION.md#secret-stores): the stores a credential
   can be read from in place of a file.
+- [`denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets): hosts,
+  addresses and networks that no collector may reach, added to every
+  collector's own `denied_targets`.
 - `web`: the exporter's own settings.
 - `otlp`: export over [OTLP](OTLP.md) of probe results, the exporter's own
   metrics and, with `otlp.logs`, its own log.
@@ -703,14 +706,17 @@ token in `bearer_token_file`, by `sasl_mechanism`, or to Amazon MSK with
 IAM by `sasl_mechanism: AWS_MSK_IAM`, for `aws_region`. `include_topics`,
 `exclude_topics`, `internal_topics`, `include_groups` and `exclude_groups`
 choose what it reports. `log_dirs` adds the disk the brokers, the topics and
-the partitions take, and `topic_configs` the topics' settings it names. `tls` is for a target written `tls://`, and
+the partitions take, and `topic_configs` the topics' settings it names.
+`offset_commits` counts the groups' offset commits, and `lag_timestamps`
+reads the lag in seconds from the messages' timestamps. `tls` is for a target written `tls://`, and
 `max_response_bytes`, `allowed_targets` and `denied_targets` apply too. The
 decoder is `json`. Its table is in [Kafka](KAFKA.md#a-collector).
 
 For `ipmi`, an opt-in type, `username` and `password_file` are required:
 the BMC's user the session is opened as, over IPMI 2.0 on the LAN. The
 exporter reads the server's sensors, its chassis status, its event log's
-fill and DCMI's power reading; `reads` narrows that list. `cipher_suite`
+fill and DCMI's power reading; `reads` narrows that list, or adds
+`sel_entries`, the event log's entries. `cipher_suite`
 chooses 17, the default, or 3, `privilege` the session's level, `user` by
 default, and `kg_file` the BMC key of a BMC that has one. `allowed_targets`
 and `denied_targets` apply too. The decoder is `json`. Its table is in
@@ -720,8 +726,10 @@ For `mongodb`, an opt-in type, the probe's target is one MongoDB server.
 With `username` and `password_file` the exporter logs in with
 `auth_mechanism`, SCRAM-SHA-256 by default, on `auth_source`, `admin` by
 default. It reads the server's hello, serverStatus and replica set status
-and each database's dbStats; `databases` narrows the databases, and
-`collection_stats` adds each collection's storage stats. `tls` is for a
+and each database's dbStats; `databases` narrows the databases,
+`collection_stats` adds each collection's storage stats, `index_stats` its
+indexes' use and `top` the time spent on it, and `compression: zlib` asks
+for the answers compressed. `tls` is for a
 target written `tls://`, and `max_response_bytes`, `allowed_targets` and
 `denied_targets` apply too. The decoder is `json`. Its table is in
 [MongoDB](MONGODB.md#a-collector).
@@ -997,7 +1005,7 @@ new-request-type OPT_IN=1` ([Adding a request type](DEVELOPMENT.md#adding-a-requ
 for a type that few deployments want in the binary. The opt-in types are
 [`smtp`](SMTP.md), [`modbus`](MODBUS.md), [`mqtt`](MQTT.md),
 [`websocket`](WEBSOCKET.md), [`ftp`](FTP.md), [`imap`](IMAP.md),
-[`pop3`](POP3.md), [`radius`](RADIUS.md), [`whois`](WHOIS.md), [`sip`](SIP.md), [`amqp`](AMQP.md), [`nats`](NATS.md), [`kafka`](KAFKA.md), [`ipmi`](IPMI.md), [`mongodb`](MONGODB.md) and [`jmx`](JMX.md), each written with the standard library alone: about
+[`pop3`](POP3.md), [`radius`](RADIUS.md), [`whois`](WHOIS.md), [`sip`](SIP.md), [`amqp`](AMQP.md), [`nats`](NATS.md), [`kafka`](KAFKA.md), [`ipmi`](IPMI.md), [`mongodb`](MONGODB.md) and [`jmx`](JMX.md), each written with the standard library alone, but for `mongodb`'s SASLprep, which uses `golang.org/x/text`, already in every build: about
 0.1 MB of a stripped binary each, `kafka` about 0.3 MB, and about 1.4 MB for the sixteen. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
 Dockerfile's build argument, adds such types, comma-separated, to the types
 a build carries, whatever `REQUEST_TYPES` says. The tag alone,

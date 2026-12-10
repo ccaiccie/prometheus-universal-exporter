@@ -335,7 +335,9 @@ many targets of one backend would reach it with no bound.
   `http_exporter_probes_rejected_total`, which counts the collector's own
   limit; a static target MUST wait for a slot as for its collector's. `0`,
   the default, MUST leave only the per-collector limits; a negative value
-  MUST be a command-line error, also with `--dry-run`.
+  MUST be a command-line error, also with `--dry-run`. With `0` and
+  `web.basic_auth` not enabled, startup MUST log a warning saying that
+  `/probe` is bounded only per collector and naming both.
   `http_exporter_trips_in_flight` MUST report the trips of every collector
   together, and `http_exporter_trips_max_concurrent` the limit.
 - Static target scrapes waiting for a slot MUST wait in line, and a slot

@@ -225,6 +225,11 @@
           "description": "Rendered as --probe.default-timeout when set: how long a probe without a scrape timeout header may take, whatever timeout parameter it gives. Empty keeps the exporter's default, 30s; 0 leaves such a probe unbounded.",
           "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$"
         },
+        "probeMaxTimeout": {
+          "type": "string",
+          "description": "Rendered as --probe.max-timeout when set: the longest a probe may take, however long its scrape timeout header says. Empty keeps the exporter's default, 5m.",
+          "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
+        },
         "probeMaxConcurrent": {
           "type": ["string", "integer", "null"],
           "description": "Rendered as --probe.max-concurrent when set: how many trips to targets, of every collector together, may be in progress at once: a whole number from 0 to 2147483647, as a number or as a string of digits with no zero before another digit. 0 or empty leaves them bounded only per collector.",

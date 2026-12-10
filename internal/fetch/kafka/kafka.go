@@ -90,6 +90,9 @@ type KafkaConfig struct {
 	// OffsetCommits reads the groups' offset commits in __consumer_offsets
 	// (kafkacommits.go).
 	OffsetCommits bool `yaml:"offset_commits"`
+	// LagTimestamps reads a lagging group's lag in seconds from the message
+	// at its committed offset, when it was written (kafkalagtimes.go).
+	LagTimestamps bool `yaml:"lag_timestamps"`
 }
 
 // kafkaRequest is a kafka collector's own keys.
@@ -287,6 +290,7 @@ func kafkaKeyRules() map[string]map[string]any {
 		"log_dirs":         {"description": "kafka: ask every broker the disk its log directories and its replicas take (DescribeLogDirs), for each broker's log_dirs and disk_bytes, each topic's disk_bytes and each partition's size_bytes. Needs the DESCRIBE permission on the cluster. false when left out."},
 		"topic_configs":    {"maxItems": kafkaMaxConfigs, "uniqueItems": true, "description": "kafka: the settings of each chosen topic to report in its configs, such as retention.ms, retention.bytes and cleanup.policy, at most 100 (DescribeConfigs); none when left out. Needs the DESCRIBE_CONFIGS permission on the topics."},
 		"topic_configs[]":  {"pattern": `^[a-z0-9][a-z0-9._-]{0,99}$`},
+		"lag_timestamps":   {"description": "kafka: read a lagging group's lag_seconds from the message at its committed offset, when its record batch was written, asking each leader for the batch's header (Fetch), in place of the estimate from the scrapes' offsets; a partition whose message cannot be read keeps the estimate. Needs the READ permission on the topics. false when left out."},
 		"offset_commits":   {"description": "kafka: read the consumer groups' offset commits in __consumer_offsets, Kafka's own topic, each scrape what it gained since the scrape before (Fetch), and count them by group and topic in offset_commits, from the first scrape of the cluster on. Needs the READ permission on the topic. false when left out."},
 	}
 }
@@ -649,7 +653,7 @@ func (k *kafkaCluster) greet(conn *kafkaConn) error {
 	if len(own.TopicConfigs) > 0 {
 		needed = append(needed, kafkaDescribeConfigs)
 	}
-	if own.OffsetCommits {
+	if own.OffsetCommits || own.LagTimestamps {
 		needed = append(needed, kafkaFetch)
 	}
 	if k.login.mechanism != "" {
@@ -1163,23 +1167,13 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 			t.Messages = &messages
 		}
 	}
-	id := ""
-	if doc.ClusterID != nil {
-		id = *doc.ClusterID
-	}
 	// The history of the partitions a group lags on is wanted.
-	wanted := map[kafkaPartitionKey]bool{}
-	for _, g := range doc.Groups {
-		for _, t := range g.Topics {
-			for _, p := range t.Partitions {
-				key := kafkaPartitionKey{t.Topic, p.Partition}
-				if end, known := latest[key]; known && p.Committed >= 0 && p.Committed < end {
-					wanted[key] = true
-				}
-			}
-		}
+	wanted := kafkaLagging(doc.Groups, latest)
+	history := kafkaRecord(k.clusterKey(doc), latest, read, wanted)
+	written, err := k.lagTimes(doc, latest, wanted, failed)
+	if err != nil {
+		return err
 	}
-	history := kafkaRecord(k.c.Name+"\x00"+k.target+"\x00"+id, latest, read, wanted)
 	for i := range doc.Groups {
 		for j := range doc.Groups[i].Topics {
 			t := &doc.Groups[i].Topics[j]
@@ -1188,7 +1182,8 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 			unknown := false
 			for m := range t.Partitions {
 				p := &t.Partitions[m]
-				end, known := latest[kafkaPartitionKey{t.Topic, p.Partition}]
+				key := kafkaPartitionKey{t.Topic, p.Partition}
+				end, known := latest[key]
 				if p.Committed < 0 {
 					continue
 				}
@@ -1202,10 +1197,13 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 					t.Lag = new(int64)
 				}
 				*t.Lag += lag
-				if lag == 0 {
+				switch at, ok := written[kafkaMessageAt{key, p.Committed}]; {
+				case lag == 0:
 					p.LagSeconds = new(float64)
-				} else {
-					p.LagSeconds = kafkaLagSeconds(history[kafkaPartitionKey{t.Topic, p.Partition}], p.Committed, read)
+				case ok:
+					p.LagSeconds = kafkaLagSince(at, read)
+				default:
+					p.LagSeconds = kafkaLagSeconds(history[key], p.Committed, read)
 				}
 				switch {
 				case p.LagSeconds == nil:
@@ -1220,6 +1218,62 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 		}
 	}
 	return nil
+}
+
+// kafkaLagging is the partitions a group lags on: its committed offset of
+// one is before the newest.
+func kafkaLagging(groups []kafkaGroupDoc, latest map[kafkaPartitionKey]int64) map[kafkaPartitionKey]bool {
+	lagging := map[kafkaPartitionKey]bool{}
+	for _, g := range groups {
+		for _, t := range g.Topics {
+			for _, p := range t.Partitions {
+				key := kafkaPartitionKey{t.Topic, p.Partition}
+				if end, known := latest[key]; known && p.Committed >= 0 && p.Committed < end {
+					lagging[key] = true
+				}
+			}
+		}
+	}
+	return lagging
+}
+
+// clusterKey is what the state kept of a cluster is kept by: the
+// collector, the target and the cluster's ID.
+func (k *kafkaCluster) clusterKey(doc *kafkaDocument) string {
+	id := ""
+	if doc.ClusterID != nil {
+		id = *doc.ClusterID
+	}
+	return k.c.Name + "\x00" + k.target + "\x00" + id
+}
+
+// lagTimes is, with request.lag_timestamps, when the message at each
+// committed offset of wanted, the partitions a group lags on, was written
+// (kafkalagtimes.go); nil without it.
+func (k *kafkaCluster) lagTimes(doc *kafkaDocument, latest map[kafkaPartitionKey]int64, wanted map[kafkaPartitionKey]bool, failed func(error) bool) (map[kafkaMessageAt]int64, error) {
+	if !kafkaRequest(k.c).LagTimestamps || len(wanted) == 0 {
+		return nil, nil
+	}
+	leaders := map[kafkaPartitionKey]int32{}
+	for _, t := range doc.Topics {
+		for _, p := range t.Partitions {
+			leaders[kafkaPartitionKey{t.Name, p.Partition}] = p.Leader
+		}
+	}
+	var messages []kafkaMessageAt
+	seen := map[kafkaMessageAt]bool{}
+	for _, g := range doc.Groups {
+		for _, t := range g.Topics {
+			for _, p := range t.Partitions {
+				m := kafkaMessageAt{kafkaPartitionKey{t.Topic, p.Partition}, p.Committed}
+				if wanted[m.key] && p.Committed >= 0 && p.Committed < latest[m.key] && !seen[m] {
+					seen[m] = true
+					messages = append(messages, m)
+				}
+			}
+		}
+	}
+	return k.messageTimes(messages, leaders, failed)
 }
 
 // kafkaOffset is a partition's offset as ListOffsets answered it, or its

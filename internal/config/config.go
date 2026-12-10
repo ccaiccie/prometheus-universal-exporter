@@ -48,9 +48,14 @@ func validate(c *model.Config, options loadOptions) error {
 		return errors.New("collectors must not be empty")
 	}
 	var errs []error
+	denied := c.DeniedTargets
+	if err := fetch.CheckDeniedTargets(denied); err != nil {
+		errs, denied = append(errs, err), nil
+	}
 	seen := map[string]bool{}
 	for i := range c.Collectors {
 		x := &c.Collectors[i]
+		fetch.MergeDeniedTargets(x, denied)
 		// A problem with a collector that a collector file defines names
 		// that file, which is the one to edit.
 		file := collectorFileOf(c, x.Name)

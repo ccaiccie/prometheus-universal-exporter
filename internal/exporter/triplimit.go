@@ -225,6 +225,19 @@ func ValidateMaxConcurrent(limit int) error {
 	return nil
 }
 
+// UnboundedProbesWarning is what startup warns of when --probe.max-concurrent
+// leaves the trips of all collectors together unbounded and /probe asks no
+// credential of cfg's web.basic_auth: whoever reaches it can then hold every
+// collector's max_concurrent_probes slots, and their answers, in memory at
+// once. "" when either bounds them, and for a configuration not yet in
+// force.
+func UnboundedProbesWarning(limit int, cfg *model.Config) string {
+	if limit > 0 || cfg == nil || cfg.Web.BasicAuth != nil && cfg.Web.BasicAuth.Enabled {
+		return ""
+	}
+	return "--probe.max-concurrent is 0 and /probe asks for no credential (web.basic_auth): whoever reaches it can start as many trips at once as every collector's max_concurrent_probes allows together; set --probe.max-concurrent, or web.basic_auth, on an exporter others can reach"
+}
+
 // SetMaxConcurrent bounds the trips of all collectors together; 0 leaves
 // them unbounded.
 func (s *Server) SetMaxConcurrent(limit int) { s.trips.setMax(limit) }

@@ -39,6 +39,7 @@ const (
 	CmdReserveSDRRepository = 0x22
 	CmdGetSDR               = 0x23
 	CmdGetSELInfo           = 0x40
+	CmdGetSELEntry          = 0x43
 	CmdDCMIGetPowerReading  = 0x02
 )
 
@@ -71,6 +72,10 @@ type BMC struct {
 	// Repository Info gives.
 	records             [][]byte
 	SDRAdded, SDRErased uint32
+	// SELEntries are the event log's entries, 16 bytes each, their record
+	// IDs their first two, which Get SEL Entry answers in order; SEL is
+	// not changed with them.
+	SELEntries [][]byte
 	// Readings are each sensor's Get Sensor Reading answer, by its number;
 	// a sensor without one answers 0xcb, not present.
 	Readings map[byte][]byte
@@ -480,6 +485,24 @@ func (b *BMC) respond(s *session, netFn, cmd byte, data []byte) (byte, []byte) {
 		return 0, b.Readings[data[0]]
 	case [2]byte{NetFnStorage, CmdGetSELInfo}:
 		return 0, b.SEL
+	case [2]byte{NetFnStorage, CmdGetSELEntry}:
+		if len(data) < 6 || data[4] != 0 || data[5] != 0xff {
+			return 0xc7, nil
+		}
+		id := binary.LittleEndian.Uint16(data[2:])
+		for i, e := range b.SELEntries {
+			last := i == len(b.SELEntries)-1
+			// 0 is the first entry, 0xffff the last.
+			if wanted := id == 0 || id == 0xffff && last || binary.LittleEndian.Uint16(e) == id; !wanted {
+				continue
+			}
+			next := uint16(0xffff)
+			if !last {
+				next = binary.LittleEndian.Uint16(b.SELEntries[i+1])
+			}
+			return 0, append(binary.LittleEndian.AppendUint16(nil, next), e...)
+		}
+		return 0xcb, nil
 	case [2]byte{NetFnGroup, CmdDCMIGetPowerReading}:
 		if b.Power == nil {
 			return 0xc1, nil
@@ -537,6 +560,25 @@ type Sensor struct {
 	M, B          int // 10 bits each, two's complement
 	K1, K2        int // 4 bits each
 	Name          string
+}
+
+// SELInfo is Get SEL Info's answer of a log of entries, added to and
+// erased last at those Unix seconds.
+func SELInfo(entries int, added, erased uint32) []byte {
+	info := binary.LittleEndian.AppendUint16([]byte{0x51}, uint16(entries)) //nolint:gosec // a test's few entries
+	info = append(info, 0x00, 0x10)
+	info = append(append(info, le32(added)...), le32(erased)...)
+	return append(info, 0x02)
+}
+
+// SystemEvent is an entry of the event log of record ID id, a system
+// event at the Unix seconds at, of the BMC's sensor number of type
+// sensorType, its event direction and type and its event data's first
+// byte.
+func SystemEvent(id uint16, at uint32, sensorType, number, dirType, data1 byte) []byte {
+	e := binary.LittleEndian.AppendUint16(nil, id)
+	e = append(append(e, 0x02), le32(at)...)
+	return append(e, 0x20, 0x00, 0x04, sensorType, number, dirType, data1, 0xff, 0xff)
 }
 
 // FullRecord is the full sensor record (type 0x01) of s.

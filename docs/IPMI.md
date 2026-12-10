@@ -11,7 +11,7 @@ answers to the transforms as one JSON document:
   faults and intrusion;
 - the BMC itself: its firmware and IPMI version and who made it;
 - the event log (SEL): how many entries it holds and how much room is
-  left;
+  left, and, with `sel_entries`, its entries;
 - with DCMI, the watts the server draws.
 
 That is what [ipmi_exporter](https://github.com/prometheus-community/ipmi_exporter)
@@ -77,7 +77,7 @@ curl 'http://localhost:8080/probe?collector=bmc&target=bmc1.example.com'
 | `cipher_suite` | `17` | `17`, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or `3`, the same over SHA-1, for a BMC without 17. |
 | `privilege` | `user` | The session's privilege level: `user`, `operator` or `administrator`. Every read needs `user` at most. |
 | `kg_file` | — | The file of the BMC key of a BMC set up with one (two-key login), at most 20 bytes, written as they are or as `0x` and hexadecimal digits. |
-| `reads` | all | What a scrape asks for: `sensors`, `chassis`, `sel` and `power`. Get Device ID is always asked. |
+| `reads` | all but `sel_entries` | What a scrape asks for: `sensors`, `chassis`, `sel`, `power` and `sel_entries`, the event log's entries ([The event log](#the-event-log)). Get Device ID is always asked. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the datagrams are sent to. |
 
 The decoder is `json`, and the transform `jq`, `yq` or `python`.
@@ -131,6 +131,58 @@ unavailable, as an empty slot's, is listed with `available` false and no
 value. A sensor of another controller than the BMC is listed with an
 `error` saying so: reading it takes bridging, which the type does not do.
 
+## The event log
+
+With `sel_entries` in `reads`, a scrape reads the event log's entries
+(Get SEL Entry), and `sel` lists the newest 100 of them, the newest first,
+in `events`, and counts every entry by sensor type in
+`events_by_sensor_type`. An event the BMC logs, such as a memory error, a
+fan below its critical threshold or a power supply's failure, shows there
+until the log is cleared, whenever it happened between two scrapes:
+
+```json
+"sel": {"entries": 3, "free_bytes": 4096, "overflow": false, "last_add_timestamp": 1700000050, "last_erase_timestamp": 1699000000,
+  "events": [
+    {"record_id": 2, "timestamp": 1700000050, "type": "system", "sensor_type": "temperature", "sensor_type_code": 1, "sensor_number": 1,
+     "sensor": "CPU Temp", "event_type": "threshold", "event_type_code": 1, "assertion": true, "offset": 9, "severity": "critical"},
+    {"record_id": 1, "timestamp": 1700000000, "type": "system", "sensor_type": "memory", "sensor_type_code": 12, "sensor_number": 16,
+     "sensor": "DIMM1", "event_type": "sensor_specific", "event_type_code": 111, "assertion": true, "offset": 3, "severity": ""}
+  ],
+  "events_by_sensor_type": [
+    {"sensor_type": "memory", "events": 1, "assertions": 1, "critical": 0, "newest_timestamp": 1700000000},
+    {"sensor_type": "temperature", "events": 1, "assertions": 1, "critical": 1, "newest_timestamp": 1700000050}
+  ]}
+```
+
+- `type` is `system` for a system event, `oem_timestamped` or `oem` for a
+  vendor's record, of which nothing more is read.
+- `sensor` is the name of the BMC's sensor of `sensor_number`, when
+  `sensors` was read too; else `""`.
+- `event_type` is `threshold`, `discrete`, `sensor_specific` or `oem`, and
+  `offset` the state of that type the event is of, as § 42 of the IPMI
+  specification numbers them for the sensor type: a memory sensor's
+  offset 0 is a correctable ECC error, 1 an uncorrectable one.
+  `assertion` is false for the end of a state.
+- `severity` is a threshold event's: `warning` past a non-critical
+  threshold, `critical` past a critical or non-recoverable one. Other
+  events say no severity, and it is `""`.
+- `timestamp` is `null` for an OEM record without one and for an event
+  logged before the BMC's clock was set.
+
+A rule alerts on new entries, such as on
+`events_by_sensor_type[] | select(.sensor_type == "memory") | .events`
+going up.
+
+Get SEL Entry reads one entry a request, so the entries read are kept, by
+collector and BMC, as the sensors' records are: a scrape reads none while
+the log's entry count and the times of its last addition and erase stay
+the same, and only those added since, from the last one kept on, while its
+last erase stays the same. A log that the BMC overwrote, dropping its
+oldest entries for new ones once full, or that holds fewer entries than
+are kept, is read again whole. A BMC that does not date its log's changes
+has it read whole at every scrape. A log is read for at most 4,096
+entries.
+
 ## The document
 
 ```json
@@ -168,7 +220,8 @@ value. A sensor of another controller than the BMC is listed with an
   instance, such as `3.1`, the first processor. `unit` is ipmitool's name
   of it: `degrees C`, `Volts`, `Amps`, `Watts`, `RPM`, `percent`, ….
 - `sel` is Get SEL Info's: the timestamps are the BMC clock's Unix seconds,
-  `null` when it does not know them.
+  `null` when it does not know them. Its `events` and
+  `events_by_sensor_type` are `null` without `sel_entries`.
 - `power` is DCMI's Get Power Reading's, `null` on a BMC without DCMI or
   with its power management off. `period_seconds` is the window the
   minimum, maximum and average are of.
@@ -201,8 +254,8 @@ targets:
 
 A scrape is bounded by its deadline: the probe's `timeout`, the scrape's
 own, 30 seconds when neither is set. A BMC answers each request with a
-datagram, a repository is read for at most 4,096 records, and no response
-limit applies.
+datagram, a repository is read for at most 4,096 records, an event log
+for at most 4,096 entries, and no response limit applies.
 
 Many BMCs keep only a few sessions open at once. A scrape closes its own,
 but scraping one BMC from several exporters, or very often, can take them
@@ -259,7 +312,8 @@ a scrape is labelled `url="ipmi://bmc1.example.com:623"` and
   not offered.
 - **No bridging.** A sensor of a satellite controller, which the BMC reads
   for a console only by bridging, is listed without a reading.
-- **No SEL entries.** The event log's fill is read, not its entries.
+- **System events and OEM records alone.** An OEM record is listed by its
+  type, and its vendor's data is not read.
 - **No OEM commands.** Vendors' own readings, such as some power meters,
   are read only as far as the standard sensors carry them.
 - **Read-only.** No command that changes the server, its power or the
@@ -308,7 +362,7 @@ the BMC.
 | `cipher_suite` | `17` | `17` or `3`; anything else refused at load. |
 | `privilege` | `user` | `user`, `operator` or `administrator`; anything else refused at load. |
 | `kg_file` | — | Read at each scrape: `0x` and hexadecimal digits are the bytes they spell, else the file's text; an unreadable or empty file, digits that are not hexadecimal, or a key past 20 bytes MUST fail the scrape. |
-| `reads` | all four | One or more of `sensors`, `chassis`, `sel` and `power`, each once. |
+| `reads` | all but `sel_entries` | One or more of `sensors`, `chassis`, `sel`, `power` and `sel_entries`, each once. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before the session and the address the UDP socket is connected to before anything is sent (§ 26.1). |
 
 - Any other request key, and a placeholder in `username`, `password_file`
@@ -358,7 +412,9 @@ the BMC.
   came in.
 - A scrape MUST ask Get Device ID, then, as `reads` lists them, Get Chassis
   Status; the SDR repository and Get Sensor Reading of each sensor; Get SEL
-  Info; and DCMI Get Power Reading of the system's power statistics. A
+  Info; with `sel_entries`, Get SEL Info, unless `sel` asked it, and the
+  log's entries, none when Get SEL Info was refused; and DCMI Get Power Reading of the system's power
+  statistics. A
   completion code other than success MUST NOT fail the scrape: it MUST be
   among `errors`, naming the command and the code, and leave its part
   `null`. DCMI Get Power Reading answered invalid command, invalid data
@@ -380,6 +436,28 @@ the BMC.
   same; a repository whose timestamps are both 0 or 0xffffffff MUST be read
   at every scrape. What is kept of a target not read for an hour MUST be
   dropped, and past 1,000 targets the least recently read.
+- The log's entries MUST be read with Get SEL Entry, reservation 0, offset
+  0 and 0xff bytes, from record 0 until a next record ID of 0xffff; a
+  record ID met twice, or more than 4,096 entries, MUST fail the read.
+  The entries read MUST be kept by collector and target with the log's
+  entry count and the timestamps of its last addition and erase, and
+  dropped as the repository's records are. A scrape MUST read no entry
+  while those three are the same; while the erase is the same and no more
+  entries are kept than the log holds, it MUST read the last entry kept
+  for its next record ID and the entries from there on, and read the log
+  whole again when it then holds another count than Get SEL Info said. A
+  log whose timestamps are both 0 or 0xffffffff MUST be read whole at
+  every scrape.
+- An entry of record type 0x02 MUST be a `system` event: its timestamp,
+  the generator's address and LUN, the sensor type and number, the event
+  direction, the event type and the event data's first byte's low four
+  bits, its offset. Types 0xc0 to 0xdf MUST be `oem_timestamped`, with
+  their timestamp, and 0xe0 to 0xff `oem`, without. A timestamp of
+  0xffffffff, or below 0x20000000, MUST be `null`. A threshold event's
+  severity MUST be `warning` for offsets 0, 1, 6 and 7 and `critical` for
+  the others; `sensor` MUST be the name of the sensor of the event's
+  number and LUN when the generator is the BMC (0x20) and the sensors were
+  read in the scrape.
 - A threshold sensor's value MUST be the record's L[(M·x + B·10^K1)·10^K2],
   x read as unsigned, one's or two's complement as the record says, and
   `null` for a non-linear sensor or a record without an analog reading; its
@@ -399,7 +477,14 @@ the BMC.
   `sensors` (each `name`, `number`, `type`, `type_code`, `entity`,
   `reading_type`, `available`, `value`, `unit`, `state`, `states` and
   `error`, in the repository's order), `sdr_from_cache`, `sel` (`entries`,
-  `free_bytes`, `overflow`, `last_add_timestamp`, `last_erase_timestamp`),
+  `free_bytes`, `overflow`, `last_add_timestamp`, `last_erase_timestamp`,
+  and, `null` without `sel_entries`, `events`, the newest 100 entries,
+  the newest first, each `record_id`, `timestamp`, `type`, `sensor_type`,
+  `sensor_type_code`, `sensor_number`, `sensor`, `event_type`,
+  `event_type_code`, `assertion`, `offset` and `severity`, and
+  `events_by_sensor_type`, the system events of every entry by sensor
+  type, each `sensor_type`, `events`, `assertions`, `critical` and
+  `newest_timestamp`, sorted by sensor type),
   `power` (`current_watts`, `minimum_watts`, `maximum_watts`,
   `average_watts`, `period_seconds`, `active`), `errors` and
   `duration_seconds`. Nothing of the password or the keys MUST be in it, in

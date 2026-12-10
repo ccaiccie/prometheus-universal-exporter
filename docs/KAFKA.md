@@ -16,7 +16,9 @@ how it stands:
 It hands the answer to the transforms as one JSON document.
 
 It writes nothing, and reads no message but, with `offset_commits`, the
-records of Kafka's own `__consumer_offsets`. Every other request it sends is
+records of Kafka's own `__consumer_offsets`, and, with `lag_timestamps`,
+the header of the record batch at each lagging group's committed offset.
+Every other request it sends is
 an admin request that a monitoring tool sends, and `examples/kafka` writes the series
 of [kafka_exporter](https://github.com/danielqsj/kafka_exporter) from it.
 
@@ -94,6 +96,7 @@ collectors:
 | `log_dirs` | `false` | Ask every broker for its log directories and the size of each replica in them (`DescribeLogDirs`): each broker's `log_dirs` and `disk_bytes`, each topic's `disk_bytes` and each partition's `size_bytes`. The login needs the `DESCRIBE` permission on the cluster. |
 | `topic_configs` | — | The names of the settings of each chosen topic to report in its `configs`, such as `retention.ms`, `retention.bytes` and `cleanup.policy`, at most 100 (`DescribeConfigs`). The login needs the `DESCRIBE_CONFIGS` permission on the topics. |
 | `offset_commits` | `false` | Read the groups' offset commits in Kafka's own topic, `__consumer_offsets`, and count them by group and topic in `offset_commits` ([Offset commits](#offset-commits)). The login needs the `READ` permission on that topic. |
+| `lag_timestamps` | `false` | Read a lagging group's `lag_seconds` from the time the message at its committed offset was written, in place of the estimate from the scrapes' offsets ([Lag in seconds](#lag-in-seconds)). The login needs the `READ` permission on the topics. |
 | `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the target says `tls://`. |
 | `max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
@@ -160,6 +163,10 @@ from the exporter, as from any Kafka client.
    `__consumer_offsets` for what the partition gained since the scrape
    before (`Fetch`), and counts the commits in it
    ([Offset commits](#offset-commits)).
+
+With `lag_timestamps`, step 4 also asks each leader for the header of the
+record batch at each lagging group's committed offset of its partitions
+(`Fetch`).
 
 Each broker is reached on its own connection, logged in like the first.
 The brokers are asked at once, and every connection is closed when the
@@ -402,8 +409,42 @@ last one kept, as one running beside it can, adds nothing. A restart, or another
 exporter, starts with nothing kept. A partition whose newest offset goes
 back, as when its topic is deleted and made again, starts again.
 
-The messages themselves are not read for their timestamps: a scrape reads
-no message.
+### From the messages' timestamps
+
+The estimate is as fine as the scrapes are frequent, and knows nothing
+at a first scrape or after a restart. With `lag_timestamps`, a scrape asks
+each leader, for each partition a group lags on, for the message at the
+group's committed offset, and reads when it was written from the header
+of its record batch: the batch's first record's time, or, for a topic of
+`message.timestamp.type=LogAppendTime`, the time the broker appended it.
+`lag_seconds` is the time since then, by the exporter's clock, `0` for a
+time past it, as a producer's clock ahead of the exporter's gives:
+
+- **Exact from the first scrape,** as the message says, to within the
+  producer's batch: a record later in the batch was written no earlier,
+  a few milliseconds at most with the producer's usual `linger.ms`.
+- **Compacted topics too.** When compaction took the record at the
+  committed offset out, the broker answers the next batch, whose first
+  record is the first that the group has not read, and its time is taken.
+- **Little to read.** A broker answers each partition from the batch that
+  holds the offset, cut at the 61 bytes of its header, which no
+  compression covers; the first partition of a request is answered with
+  its first batch whole, as Kafka answers one at least. One request a
+  leader, and one more for each further group at another offset of one of
+  its partitions.
+- **Needs the `READ` permission on the topics,** which reading the
+  committed offsets did not.
+
+A partition whose message cannot be read so keeps the estimate: one whose
+log no longer holds the committed offset, its retention past it; one of a
+batch of message format v0 or v1, or without a time; and one the broker
+refuses, which is one of `errors`, counted, with the first refusal:
+`the message at 3 of the groups' committed offsets could not be read,
+their lag_seconds estimated; the first: orders partition 0:
+TOPIC_AUTHORIZATION_FAILED`. A leader that fails is one of `errors` too.
+
+Without `lag_timestamps` the messages are not read: a scrape reads no
+message but, with `offset_commits`, `__consumer_offsets`'s.
 
 ## Amazon MSK with IAM
 
@@ -598,7 +639,8 @@ done here: see [Limitations](#limitations).
   `DESCRIBE` permission on the cluster; grant it, or leave `log_dirs` out.
 - **`lag_seconds` is `null` while `lag` is not.** The partition has been
   scraped once, or has not been written to since it was first scraped:
-  see [Lag in seconds](#lag-in-seconds).
+  see [Lag in seconds](#lag-in-seconds). `lag_timestamps` reads it from
+  the messages instead.
 - **`errors` says `connecting to kafka-0.kafka-headless:9092`.** The
   brokers advertise names that the exporter cannot resolve or reach: run it
   where the brokers' advertised listeners are reachable, or give the
@@ -629,8 +671,9 @@ committed offsets, and hands the answer to the transforms as a JSON
 document. It MUST need nothing outside Go's standard library and, for the
 `AWS_MSK_IAM` login only, the AWS SDK that the `s3file` type links, and MUST be
 opt-in, built only under the tag `request_type_kafka`. It MUST read no
-message but, with `offset_commits`, the records of `__consumer_offsets`, and
-MUST send no request that changes the cluster.
+message but, with `offset_commits`, the records of `__consumer_offsets`,
+and, with `lag_timestamps`, the headers of the batches at the groups'
+committed offsets, and MUST send no request that changes the cluster.
 
 | Key | Default | Rule |
 | --- | --- | --- |
@@ -642,6 +685,7 @@ MUST send no request that changes the cluster.
 | `internal_topics` | `false` | Choose the topics the metadata marks internal too. |
 | `log_dirs` | `false` | Ask every broker for its log directories (DescribeLogDirs). |
 | `offset_commits` | `false` | Read the records of `__consumer_offsets` (Fetch) and count the offset commits in them. |
+| `lag_timestamps` | `false` | Read `lag_seconds` from the headers of the batches at the groups' committed offsets (Fetch). |
 | `topic_configs` | — | At most 100 distinct names of topics' settings, each 1 to 100 bytes of `a-z`, `0-9`, `.`, `_` and `-`, beginning with a letter or a digit, to ask of the chosen topics (DescribeConfigs). |
 | `tls` | — | As for `http` (§ 42.14), used when the target's scheme is `tls`, on every connection; `cert_file` and `key_file` together. |
 | `max_response_bytes` | § 20 | The most bytes the answers of one scrape come to, together. |
@@ -801,6 +845,21 @@ MUST send no request that changes the cluster.
   be dropped, and past 100 clusters or 50,000 partitions over them the
   least recently read but the one being read. Offsets read before the
   last point kept MUST be ignored.
+- With `lag_timestamps`, after the newest offsets, a scrape MUST ask each
+  leader, with Fetch v4 (max_wait_ms 0, min_bytes 0, uncommitted records
+  read, max_bytes 4 MiB), for each distinct partition and committed offset
+  that a chosen group lags on, partition_max_bytes 61, each partition at
+  most once a request and further offsets of it in further requests. The
+  first record batch answered MUST be of message format v2 and end at or
+  after the offset, the batch that holds it or, past a record compaction
+  took out, the next; its base timestamp, or its max timestamp when its attributes
+  say LogAppendTime, MUST give the partition's `lag_seconds`: the seconds
+  from it to the scrape's time of the newest offsets, 0 when negative. A
+  partition whose answer gives no such batch, or whose timestamp is
+  negative, or that answers OFFSET_OUT_OF_RANGE, MUST keep the estimate;
+  one answering another error MUST keep it too, and `errors` MUST then
+  hold one entry counting them, with the first's topic, partition and
+  error. A leader that fails MUST be among `errors`.
 - `offset_commits` MUST count the records of `__consumer_offsets` whose key
   is of version 0 or 1, an offset commit, and whose value is not null; a
   group's metadata (key version 2), a deletion and a control batch MUST

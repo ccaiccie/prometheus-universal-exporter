@@ -297,7 +297,7 @@ func TestEveryExporterFlagIsHandledByTheChart(t *testing.T) {
 // does without them.
 func TestServerFlagValuesDefaults(t *testing.T) {
 	values := readChartFile(t, "values.yaml")
-	for _, line := range []string{"\n  logLevel: info\n", "\n  probeTimeoutOffset: \"\"\n", "\n  probeDefaultTimeout: \"\"\n", "\n  probeMaxConcurrent: \"\"\n", "\n  pythonMaxWorkers: \"\"\n"} {
+	for _, line := range []string{"\n  logLevel: info\n", "\n  probeTimeoutOffset: \"\"\n", "\n  probeDefaultTimeout: \"\"\n", "\n  probeMaxTimeout: \"\"\n", "\n  probeMaxConcurrent: \"\"\n", "\n  pythonMaxWorkers: \"\"\n"} {
 		if !strings.Contains(values, line) {
 			t.Errorf("values.yaml lacks %q", strings.TrimSpace(line))
 		}

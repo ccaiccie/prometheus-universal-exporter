@@ -60,6 +60,7 @@ values schema:
 | `server.logLevel` | `--log.level`, one of `debug`, `info`, `warn`, `error`; default `info` |
 | `server.probeTimeoutOffset` | `--probe.timeout-offset`, a Go duration of zero or more |
 | `server.probeDefaultTimeout` | `--probe.default-timeout`, a Go duration of zero or more |
+| `server.probeMaxTimeout` | `--probe.max-timeout`, a positive Go duration |
 | `server.probeMaxConcurrent` | `--probe.max-concurrent`, a whole number from 0 to 2147483647, as a number or as a string of digits with no zero before another digit; empty renders no flag |
 | `server.pythonMaxWorkers` | `--python.max-workers`, a whole number from 0 to 2147483647, as a number or as a string of digits with no zero before another digit; empty renders no flag |
 | `server.pythonMaxIdleWorkers` | `--python.max-idle-workers`, a whole number from 0 to 2147483647, as a number or as a string of digits with no zero before another digit, `0` rendered and keeping no worker idle; empty renders no flag, and anything else MUST fail rendering, its message saying that 0 keeps no worker idle |
@@ -154,7 +155,7 @@ neither add a pod nor take one away; a count left out is not rendered and
 is Kubernetes' default, 25%, and with `Recreate` neither is rendered. The
 other shapes are Kubernetes' to bound.
 
-`server.probeTimeoutOffset`, `server.probeDefaultTimeout`, `server.probeMaxConcurrent`, `server.pythonMaxWorkers`, `server.pythonMaxIdleWorkers`, `server.pythonIdleTimeout` and `server.shutdownTimeout` MUST default to empty
+`server.probeTimeoutOffset`, `server.probeDefaultTimeout`, `server.probeMaxTimeout`, `server.probeMaxConcurrent`, `server.pythonMaxWorkers`, `server.pythonMaxIdleWorkers`, `server.pythonIdleTimeout` and `server.shutdownTimeout` MUST default to empty
 and, while empty, MUST NOT render their flags at all, so the exporter's own default applies and an image
 older than the flag still starts. A test MUST fail when the exporter has a flag
 the chart neither renders nor refuses as one-shot (§ 33.10a). The chart

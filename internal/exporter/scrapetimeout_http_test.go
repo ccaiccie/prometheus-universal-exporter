@@ -82,7 +82,7 @@ func TestAProbeWhoseRetryRunsOutOfTimeReportsTheTargetsAnswer(t *testing.T) {
 		server := NewServer(config.NewManager(cfg, "", slog.Default()), "python3", slog.Default())
 		server.SetTimeoutOffset(0)
 		scrapeTimeout := strconv.FormatFloat(budget.Seconds(), 'f', -1, 64)
-		ranOut := "ran out of its " + probeBudget(http.Header{scrapeTimeoutHeader: {scrapeTimeout}}, 0).String() + " budget"
+		ranOut := "ran out of its " + probeBudget(http.Header{scrapeTimeoutHeader: {scrapeTimeout}}, 0, DefaultMaxProbeTimeout).String() + " budget"
 		ctx, trace := fetch.WithRequestTrace(t.Context())
 		request := httptest.NewRequest(http.MethodGet, "/probe?collector=retrying&target="+url.QueryEscape(target.URL), nil).WithContext(ctx)
 		request.Header.Set(scrapeTimeoutHeader, scrapeTimeout)

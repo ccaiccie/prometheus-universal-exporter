@@ -169,7 +169,9 @@ type Partition struct {
 	Sizes, Future          map[int32]int64
 	// Batches are its record batches, in order of offset, which Fetch
 	// answers from; its offsets from Oldest to Newest are theirs.
-	Batches []Batch
+	// FetchError fails Fetch of it.
+	Batches    []Batch
+	FetchError int16
 }
 
 // Group is a consumer group, coordinated by Coordinator, which lists it,
@@ -880,6 +882,8 @@ func (c *Cluster) fetch(w *writer, id int32, r *reader) {
 			switch {
 			case p == nil || p.Leader != id:
 				code = NotLeader
+			case p.FetchError != 0:
+				code = p.FetchError
 			case from < p.Oldest || from > p.Newest:
 				code = 1 // OFFSET_OUT_OF_RANGE
 			}
@@ -982,16 +986,35 @@ func CommitBatch(base int64, codec int16, control bool, commits ...Commit) Batch
 	if control {
 		attributes |= 0x20
 	}
-	last := int64(max(len(commits)-1, 0))
+	return batchOf(base, attributes, len(commits), 0, 0, body)
+}
+
+// MessageBatch is a record batch of base offset base holding count
+// messages, the first written at first and the last at last, in Unix
+// milliseconds; logAppend makes its times the broker's (LogAppendTime),
+// which writes its append time as the max timestamp. Its records are
+// filler: what reads a batch's header reads no record.
+func MessageBatch(base int64, count int, first, last int64, logAppend bool) Batch {
+	attributes := int16(0)
+	if logAppend {
+		attributes |= 0x08
+	}
+	return batchOf(base, attributes, count, first, last, make([]byte, 8*count))
+}
+
+// batchOf is a record batch of base offset base, its attributes, the
+// count of its records, its base and max timestamps and its records.
+func batchOf(base int64, attributes int16, count int, first, latest int64, body []byte) Batch {
+	last := int64(max(count-1, 0))
 	tail := &writer{}
 	tail.i16(attributes)
 	tail.i32(int32(last)) //nolint:gosec // short
-	tail.i64(0)           // base_timestamp
-	tail.i64(0)           // max_timestamp
+	tail.i64(first)       // base_timestamp
+	tail.i64(latest)      // max_timestamp
 	tail.i64(-1)          // producer_id
 	tail.i16(-1)          // producer_epoch
 	tail.i32(-1)          // base_sequence
-	tail.count(len(commits))
+	tail.count(count)
 	tail.b = append(tail.b, body...)
 	crc := crc32.Checksum(tail.b, crc32.MakeTable(crc32.Castagnoli))
 	batch := &writer{}

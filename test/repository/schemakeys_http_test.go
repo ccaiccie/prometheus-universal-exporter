@@ -247,6 +247,7 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].request.retry.statuses[]", of: "quoted, with blanks", document: jqCollector, at: request, setting: "      retry:\n        statuses: [%s]\n", valid: "'503'", invalid: "' 503 '", absent: true},
 		{key: "collectors[].request.retry.statuses[]", of: "quoted, a class with a blank", document: jqCollector, at: request, setting: "      retry:\n        statuses: [%s]\n", valid: "'5xx'", invalid: "'5xx '", absent: true},
 		{key: "collectors[].request.allowed_targets[]", document: jqCollector, at: request, setting: "      allowed_targets: [%s]\n", valid: "api.example.com", invalid: "bücher.example", absent: true},
+		{key: "denied_targets[]", document: jqCollector + "# denied\n", at: "# denied\n", setting: "denied_targets: [%s]\n", valid: "10.0.0.0/8", invalid: "bücher.example", absent: true},
 		{key: "collectors[].request.denied_targets[]", document: jqCollector, at: request, setting: "      denied_targets: [%s]\n", valid: "api.example.com", invalid: "bücher.example", absent: true},
 		// A collector's proxy: both refuse a scheme no proxy is reached
 		// by, and take "", the environment's proxy, as the key left out.
