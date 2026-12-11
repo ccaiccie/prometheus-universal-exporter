@@ -180,6 +180,28 @@ func SpanTraced(ctx context.Context) bool {
 	return ok && t.spans
 }
 
+// WithItemTrace returns ctx for a request sent at once with others, as the
+// items of a chain's fan-out (chain.go) and a gcpmonitoring collector's
+// reads are. Its requests are recorded in a trace of their own, since what
+// is learned of a request is recorded on the last one recorded. merge adds
+// them to the trip's trace, after the request ended. Without a trace, ctx is
+// returned as it is.
+func WithItemTrace(ctx context.Context) (_ context.Context, merge func()) {
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
+	if !ok {
+		return ctx, func() {}
+	}
+	item := &RequestTrace{spans: t.spans}
+	return context.WithValue(ctx, RequestTraceKey{}, item), func() {
+		item.mu.Lock()
+		requests := item.requests
+		item.mu.Unlock()
+		t.mu.Lock()
+		t.requests = append(t.requests, requests...)
+		t.mu.Unlock()
+	}
+}
+
 // TracePhases records phases on the last request recorded, the one being
 // sent, unless it has them already.
 func TracePhases(ctx context.Context, phases []TracedPhase) {

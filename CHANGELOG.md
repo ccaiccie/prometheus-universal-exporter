@@ -175,6 +175,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `gcpmonitoring` collector's reads made at once (`concurrency`, and
+  `promql` queries) were traced as one: in a debug run every read but the
+  last was listed as not sent, its outcome and timings given to another,
+  and an exported trace's spans had the same fault. Each read now keeps its
+  own, in the order of the types read.
 - The Timeout field of the debug and collectors pages took up to 600
   seconds, though a probe is given no longer than `--probe.max-timeout`, 5
   minutes by default, which cut a longer run short without a word. The

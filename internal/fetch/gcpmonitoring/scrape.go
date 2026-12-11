@@ -324,7 +324,10 @@ func (sc *scrapeRun) readAll(ctx context.Context, plan []planned) (map[string]*s
 // each one's failure. The first failure that fails the whole scrape
 // (fatal) cancels the items still running and keeps the rest from
 // starting; at is its index, -1 for none. err is ctx's when it ended
-// otherwise before every item ran.
+// otherwise before every item ran. Each item's requests are recorded in a
+// trace of their own (fetch.WithItemTrace), added to the trip's in the
+// items' order once all have ended, so each request keeps its own outcome
+// and timings.
 func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Context, i int) error) (failures []error, at int, err error) {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -332,6 +335,14 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 	var mu sync.Mutex
 	slots := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
+	merges := make([]func(), n)
+	defer func() {
+		for _, merge := range merges {
+			if merge != nil {
+				merge()
+			}
+		}
+	}()
 	for i := range n {
 		select {
 		case slots <- struct{}{}:
@@ -340,10 +351,12 @@ func eachAtOnce(ctx context.Context, n, concurrency int, do func(ctx context.Con
 		if run.Err() != nil {
 			break
 		}
+		item, merge := fetch.WithItemTrace(run)
+		merges[i] = merge
 		wg.Add(1)
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			err := do(run, i)
+			err := do(item, i)
 			failures[i] = err
 			if err != nil && fatal(err) {
 				mu.Lock()
