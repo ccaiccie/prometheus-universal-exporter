@@ -534,7 +534,9 @@ func radiusCheckReply(b []byte, id byte, authenticator [16]byte, secret string) 
 // so a server that answered one whose reply was lost answers the same.
 func radiusExchange(ctx context.Context, address radiusAddress, username, password, secret string, r RADIUSConfig) (radiusDocument, error) {
 	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+	timed, timing := fetch.WithConnTiming(ctx)
+	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.hostPort)
+	fetch.TracePhases(ctx, timing.LookupPhases())
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)

@@ -414,7 +414,7 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 		if i < r.Samples-1 {
 			sampleCtx, cancel = context.WithDeadline(ctx, begun.Add(interval))
 		}
-		doc, err := ntpExchange(sampleCtx, address)
+		doc, err := ntpExchange(sampleCtx, address, at)
 		cancel()
 		if err != nil {
 			at.Outcome("error: "+err.Error(), true)
@@ -508,10 +508,13 @@ func ntpServers(ctx context.Context, addresses []ntpAddress, r NTPConfig) (ntpSe
 }
 
 // ntpExchange sends the request to address and reads datagrams until the
-// reply to it comes or ctx ends.
-func ntpExchange(ctx context.Context, address ntpAddress) (ntpDocument, error) {
+// reply to it comes or ctx ends. The name's lookup is a phase of at, the
+// request it is.
+func ntpExchange(ctx context.Context, address ntpAddress, at fetch.TracedAt) (ntpDocument, error) {
 	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "udp", address.hostPort)
+	timed, timing := fetch.WithConnTiming(ctx)
+	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.hostPort)
+	at.Phases(timing.LookupPhases())
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)

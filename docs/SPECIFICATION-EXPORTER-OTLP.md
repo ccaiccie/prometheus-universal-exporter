@@ -566,7 +566,9 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   not a rule reads `$timings`, and each request's MUST be its own, a
   redirect's not the request's before it, and a redirect the trip refused
   to follow, never sent, MUST have none. Under the CLIENT span of a tcp,
-  tlscert, ldap, redis, sshexec, sshfile, grpc or sql request there MUST be
+  tlscert, ldap, redis, sshexec, sshfile, grpc, sql, smtp, imap, pop3, ftp,
+  modbus, mqtt, websocket, amqp, kafka, mongodb, nats, sip, whois or dns
+  request there MUST be
   INTERNAL `connection.dns`, `connection.connect` and `connection.tls`
   spans, `connection.handshake` for an SSH handshake or a database
   driver's TLS handshake and login, for the connection
@@ -581,7 +583,12 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   `connection.dns`, the name's lookup being grpc-go's resolver's, and none
   on a connection kept or behind a proxy for `connection.connect`; of the
   first statement sent on a sql connection made for the scrape, none on
-  one kept. A
+  one kept; of the `CONNECT` or `GET` request a connection made through
+  the shared dialer was made for, a later STARTTLS's `connection.tls` of
+  the request that asked for it, the first request sent on a sip or snmp
+  connection, and a dns question's connection over TCP or TLS, none over
+  UDP to an address. Of an ipmi, ntp, radius or snmp request, and a sip one
+  over UDP, there MUST be `connection.dns` alone, for a name looked up. A
   request's span MUST begin no later than the phases under it. Trace and span ids MUST come from `crypto/rand` and be written in
   lowercase hex; times MUST be decimal nanoseconds.
 - A probe whose request carries a readable W3C `traceparent` MUST continue

@@ -179,7 +179,7 @@ func TestAKubernetesCollectorsNamespacesAreListedAtOnce(t *testing.T) {
 }
 
 // Each request names the exporter in its User-Agent (kubeapi.UserAgent);
-// and of an exported trace, each records its phases, its own though the
+// and of an exported trace, as of a debug run, each records its phases, its own though the
 // namespaces are listed at once: the first request on a connection its
 // connection, handshake and first byte.
 func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
@@ -221,6 +221,23 @@ func TestAKubernetesListingNamesItselfAndIsTimed(t *testing.T) {
 	}
 	if !slices.ContainsFunc(requests, func(r fetch.TracedRequest) bool { return len(r.Phases) == 3 }) {
 		t.Errorf("no request made its connection: %+v", requests)
+	}
+}
+
+// A debug run's requests are timed too, for the debug page's timeline.
+func TestAKubernetesDebugRunIsTimed(t *testing.T) {
+	s := kubeAPI(t)
+	s.Serve("/apis/apps/v1/namespaces/a/deployments", kubetest.List{Kind: "DeploymentList", APIVersion: "apps/v1", Items: deployments("a", 1)})
+	c := kubernetesCollector(t, "apps", "deployments", func(c *model.Collector) {
+		testutil.EditCollectorOwn(c, func(r *KubernetesConfig) { r.Namespaces = []string{"a"} })
+	})
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, "", c, fetch.RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	requests := trace.Requests()
+	if len(requests) != 1 || !slices.ContainsFunc(requests[0].Phases, func(p fetch.TracedPhase) bool { return p.Name == "first_byte" }) {
+		t.Errorf("traced %+v", requests)
 	}
 }
 

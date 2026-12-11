@@ -109,6 +109,18 @@ func (t *ConnTiming) HandshakeSinceConnect(name string) {
 	}
 }
 
+// LookupPhases are the phases of a datagram socket's dial: its name's
+// lookup alone (connection.dns), since connecting one sends nothing.
+func (t *ConnTiming) LookupPhases() []TracedPhase {
+	var lookup []TracedPhase
+	for _, phase := range t.Phases() {
+		if phase.Name == "connection.dns" {
+			lookup = append(lookup, phase)
+		}
+	}
+	return lookup
+}
+
 // Phases are the phases timed that ended, in the order they began, each
 // named connection.<phase>, the name of its span.
 func (t *ConnTiming) Phases() []TracedPhase {

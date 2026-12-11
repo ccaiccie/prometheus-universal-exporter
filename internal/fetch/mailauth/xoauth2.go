@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
@@ -261,8 +262,16 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	fetch.TraceRequest(ctx, http.MethodPost, shown, http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}, "", false)
+	// Its phases are timed as an http request's are, when the trip records
+	// its requests.
+	var trip *fetch.TripTrace
+	if fetch.Tracing(ctx) {
+		trip = fetch.NewTripTrace(ctx, time.Now())
+		req = req.WithContext(httptrace.WithClientTrace(ctx, trip.Hooks()))
+	}
 	resp, err := OAuthClient.Get().Do(req) // #nosec G704 -- the configuration's token endpoint
 	if err != nil {
+		trip.RecordPhases()
 		err = fmt.Errorf("asking %s for an access token: %w", shown, fetch.NetFailure(ctx, fetch.RedactURLErrors(err)))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		return "", err

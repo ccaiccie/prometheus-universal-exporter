@@ -431,20 +431,23 @@ type sipLink struct {
 // sipConnect makes the connection to address through the target policy.
 func sipConnect(ctx context.Context, address fetch.NetAddress, transport string, tlsSettings *tls.Config, limit int64) (*sipLink, error) {
 	if transport != sipUDP {
-		conn, err := fetch.NetDial(ctx, address, tlsSettings)
+		// The connection's phases are the first request's, sent on it next.
+		conn, err := fetch.NetDialFor(ctx, address, tlsSettings)
 		if err != nil {
 			return nil, err
 		}
 		return &sipLink{conn: conn.Conn, r: conn.Reader, limit: limit, close: conn.End}, nil
 	}
 	dialer := &net.Dialer{}
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, "udp", address.HostPort)
+	timed, timing := fetch.WithConnTiming(ctx)
+	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.HostPort)
 	if err != nil {
 		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = fetch.NetFailure(ctx, fmt.Errorf("connecting to %s: %w", address.HostPort, err))
 		}
 		return nil, err
 	}
+	fetch.TraceNextPhases(ctx, timing.LookupPhases())
 	stop := fetch.EndOnDone(ctx, conn.SetDeadline)
 	return &sipLink{conn: conn, datagram: true, limit: limit, close: func() {
 		stop()

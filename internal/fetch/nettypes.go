@@ -142,6 +142,13 @@ type NetConn struct {
 	net.Conn
 	Reader *bufio.Reader
 	Stop   func() bool
+	// Phases are the phases of making the connection, timed when the trip
+	// records its requests (WithConnTiming): its name's lookup, the
+	// connection and the TLS handshake made at once. NetDialGreeted gives
+	// them to the last request recorded; a type that records the first
+	// request sent on the connection after it gives them to that one
+	// (TraceNextPhases).
+	Phases []TracedPhase
 }
 
 // End ends the connection.
@@ -155,7 +162,20 @@ func (c *NetConn) End() {
 // handshake came in plaintext, where anyone on the way could have written
 // them, and would be read as the server's (CVE-2011-0411 is the server's
 // side of the same).
+//
+// The handshake is a phase of the last request recorded, connection.tls:
+// the one that asked for it, as STARTTLS (TraceAddPhases).
 func (c *NetConn) Secure(ctx context.Context, cfg *tls.Config, host, hostPort string) error {
+	start := time.Now()
+	if err := c.secure(ctx, cfg, host, hostPort); err != nil {
+		return err
+	}
+	TraceAddPhases(ctx, []TracedPhase{{Name: "connection.tls", Start: start, End: time.Now()}})
+	return nil
+}
+
+// secure starts TLS on the connection, as Secure does, recording nothing.
+func (c *NetConn) secure(ctx context.Context, cfg *tls.Config, host, hostPort string) error {
 	if n := c.Reader.Buffered(); n > 0 {
 		return fmt.Errorf("the server %s wrote %d bytes after it said to begin TLS and before the handshake; they came in plaintext, where anyone on the way could have written them, so the scrape does not read them as the server's", hostPort, n)
 	}
@@ -177,6 +197,13 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 	return NetDialGreeted(ctx, address, cfg, nil)
 }
 
+// NetDialFor is NetDial for a type that records the first request sent on
+// the connection after making it: that request begins with the
+// connection's phases (TraceNextPhases), not the last one recorded.
+func NetDialFor(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn, error) {
+	return netDial(ctx, address, cfg, nil, TraceNextPhases)
+}
+
 // NetDialGreeted connects to address through the target policy, makes the
 // TLS handshake at once when cfg is given, and reads the server's greeting
 // with greet, when given, before the client sends anything. Under the
@@ -184,10 +211,20 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 // closed or reset before it greeted, is made again (ConnectRetried), each
 // attempt, its greeting included, within retry.attempt_timeout. The
 // connection's reads and writes end at ctx's deadline.
+//
+// The connection's phases (NetConn.Phases), timed when the trip records
+// its requests, are given to the last request recorded, the one it was
+// made for, as a CONNECT, unless it has phases already.
 func NetDialGreeted(ctx context.Context, address NetAddress, cfg *tls.Config, greet func(*NetConn) error) (*NetConn, error) {
-	return ConnectRetried(ctx, func(attempt context.Context) (*NetConn, error) {
+	return netDial(ctx, address, cfg, greet, TracePhases)
+}
+
+// netDial is NetDialGreeted, giving the connection's phases with record.
+func netDial(ctx context.Context, address NetAddress, cfg *tls.Config, greet func(*NetConn) error, record func(context.Context, []TracedPhase)) (*NetConn, error) {
+	conn, err := ConnectRetried(ctx, func(attempt context.Context) (*NetConn, error) {
+		timed, timing := WithConnTiming(attempt)
 		dialer := &net.Dialer{}
-		conn, err := PolicyDialer(dialer.DialContext)(attempt, "tcp", address.HostPort)
+		conn, err := PolicyDialer(dialer.DialContext)(timed, "tcp", address.HostPort)
 		if err != nil {
 			if !errors.Is(err, ErrTargetRefused) {
 				err = NetFailure(attempt, fmt.Errorf("connecting to %s: %w", address.HostPort, err))
@@ -196,11 +233,12 @@ func NetDialGreeted(ctx context.Context, address NetAddress, cfg *tls.Config, gr
 		}
 		c := &NetConn{Conn: conn, Reader: bufio.NewReader(conn), Stop: BindDeadline(ctx, conn)}
 		if cfg != nil {
-			if err := c.Secure(attempt, cfg, address.Host, address.HostPort); err != nil {
+			if err := timing.Handshake("tls", func() error { return c.secure(attempt, cfg, address.Host, address.HostPort) }); err != nil {
 				c.End()
 				return nil, err
 			}
 		}
+		c.Phases = timing.Phases()
 		if greet != nil {
 			if err := greetWithin(ctx, attempt, c, greet); err != nil {
 				c.End()
@@ -209,6 +247,10 @@ func NetDialGreeted(ctx context.Context, address NetAddress, cfg *tls.Config, gr
 		}
 		return c, nil
 	})
+	if err == nil {
+		record(ctx, conn.Phases)
+	}
+	return conn, err
 }
 
 // greetWithin reads c's greeting with greet within attempt, the attempt's

@@ -175,11 +175,20 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
-- A `sql` collector's new connection was not timed: in a debug run's
-  timeline and an exported trace, its first statement began after the
-  connection was made, the time it took shown as nothing. The statement now
-  begins with the connection and the driver's TLS handshake and login, as
-  `connection.connect` and `connection.handshake`.
+- A new connection of most request types was not timed: in a debug run's
+  timeline and an exported trace, the time it took to make was shown as
+  nothing, or as part of the request's bar without a phase.
+  - `sql`: the first statement on a connection made for the scrape now
+    begins with it: `connection.connect`, and `connection.handshake` for the
+    driver's TLS handshake and login.
+  - `smtp`, `imap`, `pop3`, `ftp`, `modbus`, `mqtt`, `websocket`, `amqp`,
+    `kafka`, `mongodb`, `nats`, `sip`, `whois` and `dns` over TCP or TLS:
+    the name's lookup, the connection and the TLS handshake, and STARTTLS's
+    handshake on the request that asked for it.
+  - `ipmi`, `ntp`, `radius`, `snmp` and `sip` over UDP: the name's lookup.
+  - `kubernetes` timed its requests for an exported trace alone, and now
+    for a debug run too; the `xoauth2` token request of `smtp`, `imap` and
+    `pop3` is timed as an `http` request is.
 - A `gcpmonitoring` collector's reads made at once (`concurrency`, and
   `promql` queries) were traced as one: in a debug run every read but the
   last was listed as not sent, its outcome and timings given to another,
