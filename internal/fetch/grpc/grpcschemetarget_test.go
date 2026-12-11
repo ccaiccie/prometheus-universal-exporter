@@ -5,9 +5,12 @@ package grpc
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +22,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // grpcSchemeTargetEnv makes TestGRPCSchemeTargetHelperProcess probe the
@@ -107,6 +111,10 @@ func TestGRPCSchemeTargetHelperProcess(t *testing.T) {
 		t.Skip("only runs as the helper process of another test")
 	}
 	c := grpcCollector()
+	// The proxy is asked for the name, which grpc-go hands it: the
+	// exporter would otherwise refuse a name it cannot look up before
+	// anything is dialled (request.proxy_resolve: exporter).
+	c.Request.ProxyResolve = model.ProxyResolveProxy
 	if os.Getenv(grpcSchemeTargetPolicyEnv) == "true" {
 		host, _, _ := strings.Cut(target, ":")
 		c.Request.AllowedTargets = []string{host}
@@ -204,4 +212,32 @@ func (r *connectRecorder) lines() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.received...)
+}
+
+// Behind a proxy, with request.proxy_resolve: exporter, the default, a gRPC
+// connection is made to an address grpc-go looked the server's name up at:
+// the policy checks it, and the proxy is asked to CONNECT to it rather than
+// to the name. A cloud metadata address is refused before the proxy is
+// asked anything.
+func TestGRPCBehindAProxyIsSentTheAddressItChecked(t *testing.T) {
+	recorder := startConnectRecorder(t)
+	proxy := http.ProxyURL(&url.URL{Scheme: "http", Host: recorder.addr})
+	policy, err := fetch.CompileTargetPolicy(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := &atomic.Pointer[fetch.TargetRefusedError]{}
+	dial := grpcProxyDialer(policy, "api.example:443", proxy, refused)
+	if _, err := dial(context.Background(), "192.0.2.10:443"); err == nil {
+		t.Fatal("the recorder's refusal was taken for a tunnel")
+	}
+	if got := recorder.lines(); len(got) != 1 || !strings.HasPrefix(got[0], "CONNECT 192.0.2.10:443 ") {
+		t.Fatalf("the proxy was asked %q, want a CONNECT to the address", got)
+	}
+	if _, err := dial(context.Background(), "169.254.169.254:443"); !errors.Is(err, fetch.ErrTargetRefused) || refused.Load() == nil {
+		t.Fatalf("the metadata address: %v", err)
+	}
+	if got := recorder.lines(); len(got) != 1 {
+		t.Fatalf("the proxy was asked %q for the metadata address", got)
+	}
 }

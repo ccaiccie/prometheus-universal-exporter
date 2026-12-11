@@ -233,6 +233,10 @@ type requestPolicy struct {
 	// proxy's credentials are read from, never what they hold, as a
 	// login's are shown.
 	ProxyBasicAuthFile *model.ProxyBasicAuthFile `json:"proxy_basic_auth_file,omitempty"`
+	// ProxyResolve is request.proxy_resolve, its own or from its file's
+	// defaults, of a collector that goes through a proxy: who looks its
+	// targets' names up. Left out, it is exporter, the default.
+	ProxyResolve string `json:"proxy_resolve,omitempty"`
 }
 
 // proxyFromEnvironment is requestPolicy.Proxy for a collector that names no
@@ -329,6 +333,9 @@ func requestPolicies(conf *model.Config) map[string]requestPolicy {
 		}
 		p.RetryAfter = c.Request.Retry.RetryAfter
 		p.UnixSocket, p.Proxy, p.ProxyBasicAuthFile = own.UnixSocket, requestProxy(c, own.UnixSocket), c.Request.ProxyBasicAuthFile
+		if p.Proxy != "" && p.Proxy != model.ProxyDirect {
+			p.ProxyResolve = c.Request.ProxyResolve
+		}
 		p.Chain = chainPlanOf(c, own.Chain)
 		if len(p.AllowedTargets)+len(p.DeniedTargets)+len(p.AcceptStatus)+len(p.AcceptCodes) > 0 || p.Pagination != nil || p.Chain != nil || p.RetryStatuses != nil || p.RetryAfter || p.Login != nil || p.RateLimit != nil || p.UnixSocket != "" || p.Proxy != "" {
 			out[c.Name] = p

@@ -177,7 +177,7 @@ func init() {
 			"tls", "retry", "max_response_bytes",
 			"follow_redirects", "enable_http2", "new_connection", "ip_family",
 			"allowed_targets", "denied_targets", "rate_limit",
-			"proxy_url", "proxy_basic_auth_file",
+			"proxy_url", "proxy_basic_auth_file", "proxy_resolve",
 		},
 		Config:   JMXConfig{},
 		KeyRules: jmxKeyRules,

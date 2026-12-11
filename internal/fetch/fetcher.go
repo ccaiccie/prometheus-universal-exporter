@@ -155,7 +155,7 @@ func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overr
 	// every redirect and on every connection the request makes, with the
 	// transport's own idea of what goes through a proxy.
 	var proxy func(*http.Request) (*url.URL, error)
-	if transport, ok := client.Transport.(*http.Transport); ok {
+	if transport := baseTransport(client.Transport); transport != nil {
 		proxy = transport.Proxy
 	}
 	ctx, err = withTargetPolicy(ctx, c, u, proxy, overrides.TLS != nil, transport.ipFamily)
@@ -377,9 +377,15 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	}
 	trip := timing.trip(resp, attemptStart, time.Now())
 	// A connection through a proxy is to the proxy, whose address is
-	// not the target's: $remote_ip is null then.
+	// not the target's: $remote_ip is then the address the proxy was asked
+	// for (proxypin.go), or null when it was asked for the name.
 	if trip.RemoteIP.IsValid() && resp.Request != nil && ViaProxy(t.proxy, resp.Request.URL) {
 		trip.RemoteIP = netip.Addr{}
+		if guard, ok := t.ctx.Value(PolicyGuardKey{}).(*PolicyGuard); ok {
+			if pin, pinned := guard.pinOf(resp.Request.URL.Hostname()); pinned {
+				trip.RemoteIP = pin
+			}
+		}
 	}
 	if readErr != nil {
 		readErr = attemptTimedOut(attemptContext, t.ctx, t.retry, RedactURLErrors(readErr))

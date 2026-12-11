@@ -286,6 +286,15 @@ exporter runs as to whoever can name them as a probe's target. A collector
 that must reach one lists its address, or a network that contains it, in
 `allowed_targets`; a name that resolves to it is not enough.
 
+Their names are refused too, whatever they resolve to and whether or not
+the exporter looks them up: GCP's `metadata.google.internal`,
+`metadata.goog` and `metadata`, and AWS's `instance-data` and
+`instance-data.ec2.internal`. A collector that must reach one by name lists
+that exact name in `allowed_targets`, besides its address; a glob such as
+`*.internal` that matches it does not lift the refusal. A `dns` collector
+may still look the names up, and an `s3file` collector read a bucket so
+named: neither connects to them.
+
 **For every collector.** The configuration's own top-level
 `denied_targets` is added to the `denied_targets` of every collector whose
 target is a host, and of a collector run on the
@@ -414,7 +423,9 @@ resolvers and proxies still read is checked as the address it is
 (`127.0.0.1` in these examples), not as a name, before anything is sent: one
 number (`2130706433`), fewer than four parts (`127.1`), or parts in
 hexadecimal or octal (`0x7f.0.0.1`, `0177.0.0.1`). A connection to a host
-that the request did not check, when no proxy is in between, is refused too.
+that the request did not check, when no proxy is in between, is refused too,
+and so is a request through a proxy to such a host unless the collector
+sets [`proxy_resolve: proxy`](#who-looks-the-name-up).
 
 **Addresses.** Addresses are checked against the address that each
 connection is actually made to. The name is therefore looked up once, by the
@@ -422,12 +433,23 @@ connection, and a name that resolves differently from one lookup to the next
 cannot bypass the check.
 
 Behind a [proxy](#proxies) the exporter connects to the proxy, so it looks
-up the target's name itself before the request and checks those addresses.
+up the target's name itself before the request, checks those addresses, and
+asks the proxy for a connection to the address it checked rather than to
+the name ([Who looks the name up](#who-looks-the-name-up)). What the proxy's
+own resolver would make of the name, the metadata service of the proxy's
+machine among it, is never reached. A name that the exporter cannot look up
+is not sent at all: `the request goes through a proxy, which is asked for
+the address of metrics.partner.example that the exporter looked up and
+checked (request.proxy_resolve: exporter), and the lookup failed`.
 
-- A name that it cannot look up is left to the proxy to resolve, as for curl
-  or any other client behind a proxy. An exporter with no outside DNS of its
-  own therefore still reaches what its proxy reaches, and the name rules of
-  both lists still apply.
+A collector whose proxy must look the names up itself, because the
+exporter has no outside DNS of its own or the proxy allows targets by name
+alone, sets `request.proxy_resolve: proxy`. The proxy is then asked for the
+name, as curl asks it:
+
+- A name that the exporter cannot look up is left to the proxy to resolve.
+  The name rules of both lists, and the refusal of the metadata services'
+  names, still apply.
 - Only a collector whose lists hold an address or a network, its own or the
   configuration's `denied_targets`, fails then, because its rules could not
   be applied to an address that is unknown here: `the request goes through
@@ -436,17 +458,11 @@ up the target's name itself before the request and checks those addresses.
   denied_targets, or the configuration's denied_targets, and the lookup
   failed`. List names instead, or give the exporter a resolver that knows
   the targets.
-
-This limits the protection behind a proxy, including the default refusal of
-the cloud metadata service. The exporter checks the name, the address when
-the target is written as one, and the addresses that its own lookup returns.
-It does not see the address that the proxy resolves the name to. A name that
-the exporter cannot resolve, or resolves differently from the proxy, reaches
-whatever the proxy reaches for it, which is the metadata service of the
-proxy's machine if a name there leads to it. Where that matters, set the
-configuration's `denied_targets`, so that a name the exporter cannot look
-up is refused, restrict the collector by name with `allowed_targets`, and
-deny the metadata addresses at the proxy.
+- The exporter checks the name, the address when the target is written as
+  one, and the addresses that its own lookup returns. It does not see the
+  address that the proxy resolves the name to, which may differ. Where that
+  matters, restrict the collector by name with `allowed_targets`, and deny
+  the metadata addresses at the proxy.
 
 Whether a request goes through a proxy is decided in the same way as the
 connection pool that sends it decides: from the collector's
@@ -573,9 +589,13 @@ names, as with curl:
   everything.
 
 The lower-case spellings work too. Requests to `localhost` and loopback
-addresses always go direct. For an `https` URL the proxy is asked to tunnel
-the connection (`CONNECT`), so TLS still runs end to end with the target,
-and its [TLS settings](REQUESTS-PAGINATION.md#tls) apply unchanged.
+addresses always go direct. The proxy is asked to tunnel the connection
+(`CONNECT`) to the address that the exporter looked the target's name up at
+and checked ([Who looks the name up](#who-looks-the-name-up)), so TLS still
+runs end to end with the target, and its
+[TLS settings](REQUESTS-PAGINATION.md#tls) apply unchanged. An `https://`
+proxy is verified against the system's roots, without the target's client
+certificate, CA or `server_name`.
 
 ```sh
 HTTPS_PROXY=http://proxy.corp.example:3128 \
@@ -612,9 +632,10 @@ handshake said, such as `username/password authentication failed`) beyond
 where the exporter runs, not what the caller asked for. The log and a debug
 report have the whole error.
 
-A plain `http` target's request is sent to the proxy whole. What the proxy
-answers it with, such as its own `407` or `502`, is therefore the answer, as
-if it came from the target.
+With `proxy_resolve: proxy`, a plain `http` target's request is sent to the
+proxy whole, and an `https` target's tunnel is asked for by name. What the
+proxy answers the whole request with, such as its own `407` or `502`, is
+therefore the answer, as if it came from the target.
 
 ### A collector's own proxy
 
@@ -648,16 +669,21 @@ collectors:
   their retries, pages and followed redirects, and its
   [login](AUTHENTICATION.md#logging-in-to-a-target). A collector has no
   `NO_PROXY`: `localhost` goes through the proxy too.
-- **`http://`** is contacted in plain text. An `http` target's request is
-  sent whole, and an `https` target's through a `CONNECT` tunnel, with TLS
-  end to end with the target and its [TLS settings](REQUESTS-PAGINATION.md#tls) unchanged.
+- **`http://`** is contacted in plain text, and asked for a `CONNECT`
+  tunnel to the address the exporter checked, for an `http` target as for
+  an `https` one, with TLS end to end with an `https` target and its
+  [TLS settings](REQUESTS-PAGINATION.md#tls) unchanged. With
+  [`proxy_resolve: proxy`](#who-looks-the-name-up) an `http` target's
+  request is sent whole instead, and an `https` target's tunnel asked for
+  by name.
 - **`https://`** is the same over TLS to the proxy. The proxy is verified
   against the system's roots (on Linux those that `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, when set), without a client certificate. The
   collector's `tls` block belongs to the target, and its client certificate,
   CA and `server_name` are not used with the proxy.
-- **`socks5://`** is asked to connect to the target by name, which the proxy
-  resolves.
+- **`socks5://`** is asked to connect to the address the exporter checked,
+  or with [`proxy_resolve: proxy`](#who-looks-the-name-up) to the name,
+  which the proxy resolves.
 - **Credentials** come from the files of `proxy_basic_auth_file`, its
   `username` and `password`. They are read at every request, so a rotated
   Secret is picked up, and sent as `Proxy-Authorization` (`http` and
@@ -668,8 +694,8 @@ collectors:
   immediately, without its retries, as a
   [`basic_auth_file`](AUTHENTICATION.md) does.
 - **Target lists** apply to the target, as behind the environment's proxy:
-  to its name, and to the addresses that the exporter resolves it to
-  ([Restricting targets](#restricting-targets)). The proxy's own address
+  to its name, and to the addresses that the exporter resolves it to and
+  asks the proxy for ([Restricting targets](#restricting-targets)). The proxy's own address
   comes from the configuration and is not held to `allowed_targets` and
   `denied_targets`.
 - **Connections.** Collectors with different proxies, or with different
@@ -719,6 +745,56 @@ collectors:
           username: /run/secrets/egress/username
           password: /run/secrets/egress/password
   ```
+
+### Who looks the name up
+
+Behind a proxy, the environment's or the collector's own, the exporter looks
+the target's name up itself, holds every address to the
+[target lists](#restricting-targets) and the cloud metadata addresses, and
+asks the proxy for a connection to the address it checked, never for the
+name. The proxy would otherwise look the name up again, and reach whatever
+its own resolver says: the metadata service of the proxy's machine under a
+name that leads there, or an address the name changed to since the check.
+
+```yaml
+collectors:
+  - name: partner_api
+    request:
+      type: http
+      proxy_url: http://egress.corp.example:3128
+      proxy_resolve: exporter   # the default; proxy lets the proxy look names up
+```
+
+- **`exporter`**, the default. The proxy is asked for a `CONNECT` tunnel to
+  the address, for an `http` target as for an `https` one; a `socks5://`
+  proxy is asked to connect to the address. The request then goes through
+  the tunnel as it would go to the target directly: an `http` request with
+  the target's name in its `Host` header, an `https` one's TLS handshake
+  naming the target and verifying its certificate against the name, as
+  without a proxy. An IPv4 address of the name is asked for before an IPv6
+  one. [`$remote_ip`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url) is that address. A name that the
+  exporter cannot look up is not sent, and fails the request.
+- **`proxy`**. The proxy is asked for the name and looks it up itself, as
+  curl asks it: an `http` target's request is sent to it whole, an `https`
+  target's tunnel is asked for by name, and a `socks5://` proxy is given the
+  name. It is for a proxy that allows targets by name alone, one that
+  tunnels to port 443 alone, or a network whose names only the proxy can
+  look up. The name is still checked, and the addresses whenever the
+  exporter can look them up ([Restricting targets](#restricting-targets)).
+  `$remote_ip` is null.
+
+A proxy that refuses the tunnel to an address fails the request with `the
+proxy refused the tunnel to 203.0.113.7:443, the address of api.example the
+exporter checked (request.proxy_resolve: exporter): 403 Forbidden; a proxy
+that allows targets by name alone takes request.proxy_resolve: proxy`.
+
+`proxy_resolve` applies to the `http`, `graphite`, `jmx`, `gcpmonitoring`
+and `grpc` collectors, to their logins, redirects and pages, and to nothing
+that goes direct. A `grpc` collector behind the environment's proxy is
+connected to each address gRPC looks the name up at, once it is checked. A
+file's [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file)
+may set it for its collectors. No probe parameter or static target sets it,
+and it is refused beside `unix_socket` and `fastcgi`, which use no proxy.
 
 ### Over a Unix socket
 

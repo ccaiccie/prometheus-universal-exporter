@@ -469,6 +469,7 @@ and `method` defaults to `GET`:
 | `rate_limit` | none | The most requests a second sent to one origin of its targets, `requests_per_second`, greater than 0, and how many at once after a pause, `burst`, 1 by default; every attempt, page, redirect and login request counts, and a request whose turn would come past its deadline fails at once. Each collector has its own limit for an origin; the top-level [`rate_limits`](REQUESTS-PAGINATION.md#rate-limits-per-host) limit a host for every collector together, in addition. See [Rate limiting](REQUESTS-PAGINATION.md#rate-limiting). |
 | `proxy_url` | the environment's | The proxy every request of the collector, its login's included, goes through instead of the one `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` name: `http://host:port`, `https://host:port` or `socks5://host:port`, without credentials; `direct` for none. See [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy). |
 | `proxy_basic_auth_file` | none | With `proxy_url`: the files the `username` and the `password` sent to the proxy are read from, at every request. |
+| `proxy_resolve` | `exporter` | Behind a proxy, the collector's or the environment's: `exporter` looks the target's name up, checks the addresses and asks the proxy for the address; `proxy` asks the proxy for the name. See [Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up). |
 | `fastcgi` | none | Send the requests to a FastCGI application, such as PHP-FPM's status page, in place of an HTTP server, `{}` or with `document_root` and `params`. Not with `proxy_url`, `login` or `tls`. See [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi). |
 | `unix_socket` | none | The absolute path of a Unix domain socket every request of the collector, its login's included, is sent over in place of a TCP connection to the URL's host, as `curl --unix-socket` does, such as `/var/run/docker.sock`; the URL's host is still the `Host` header and its path and query the request's. Not with `proxy_url`; no probe parameter, static target or `defaults` sets it. See [Over a Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket). |
 
@@ -484,8 +485,8 @@ defaults to `/render`. Every `http` key about the connection applies:
 `query`, `headers`, credentials, `tls`, `retry`, `max_response_bytes`,
 `follow_redirects`, `redirect_trusted_hosts`, `enable_http2`,
 `new_connection`, `ip_family`, `allowed_schemes`, `accept_status`,
-`allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url` and
-`proxy_basic_auth_file`. `method` and `body` do not apply. Its table is in
+`allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url`,
+`proxy_basic_auth_file` and `proxy_resolve`. `method` and `body` do not apply. Its table is in
 [Graphite](GRAPHITE.md#a-collector).
 
 For `grpc`, `rpc` is required: the method as `package.Service/Method`.

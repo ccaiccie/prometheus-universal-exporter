@@ -814,6 +814,9 @@ func ValidateRequest(c *model.Collector) error {
 	if err := validateTargetPolicy(c); err != nil {
 		return err
 	}
+	if err := CheckProxyResolve(c.Request.ProxyResolve); err != nil {
+		return fmt.Errorf("collector %q %w", c.Name, err)
+	}
 	if err := validateAcceptStatus(c); err != nil {
 		return err
 	}

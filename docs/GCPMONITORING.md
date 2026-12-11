@@ -128,8 +128,8 @@ collectors:
 | `api_url` | `https://monitoring.googleapis.com` | The API's URL, such as a private endpoint. |
 
 The connection's keys are `http`'s: `tls`, `retry`, `max_response_bytes`,
-`enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
-`proxy_basic_auth_file`. They apply to every call, and `max_response_bytes`
+`enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`,
+`proxy_basic_auth_file` and `proxy_resolve`. They apply to every call, and `max_response_bytes`
 to each page. Unlike `http`'s, `retry` is on when the collector writes
 none: `{attempts: 2, backoff: 2s, retry_after: true}`, so a call answered
 `429` or `503` is sent again, after what Google's `Retry-After` asks, within
@@ -711,8 +711,8 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
 
 - The connection's keys MUST be `http`'s, checked as `http` checks them:
   `format`, `tls`, `retry`, `max_response_bytes`, `enable_http2`,
-  `new_connection`, `ip_family`, `rate_limit`, `proxy_url` and
-  `proxy_basic_auth_file`. Any other request key MUST be refused at load. A
+  `new_connection`, `ip_family`, `rate_limit`, `proxy_url`,
+  `proxy_basic_auth_file` and `proxy_resolve`. Any other request key MUST be refused at load. A
   collector that writes no `retry` block MUST retry as `{attempts: 2, backoff:
   2s, retry_after: true}`, and one that writes `retry: {}` MUST retry as the
   file's defaults' retry keys say, none without them. A

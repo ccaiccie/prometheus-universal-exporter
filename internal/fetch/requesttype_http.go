@@ -63,7 +63,7 @@ func init() {
 			"tls", "retry", "max_response_bytes",
 			"follow_redirects", "redirect_trusted_hosts", "enable_http2", "new_connection", "ip_family", "allowed_schemes",
 			"allowed_targets", "denied_targets", "accept_status", "login", "rate_limit",
-			"proxy_url", "proxy_basic_auth_file", "unix_socket",
+			"proxy_url", "proxy_basic_auth_file", "proxy_resolve", "unix_socket",
 		},
 		Config:   HTTPConfig{},
 		KeyRules: httpKeyRules,

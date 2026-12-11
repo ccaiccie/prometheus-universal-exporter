@@ -6,6 +6,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A graphite collector's request.proxy_url carries its render requests, as
@@ -16,6 +18,7 @@ func TestAGraphiteCollectorsProxyCarriesItsRequests(t *testing.T) {
 	proxy := newTestProxy(t)
 	c := graphiteCollector("app.requests")
 	c.Request.ProxyURL = proxy.URL
+	c.Request.ProxyResolve = model.ProxyResolveProxy
 	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)

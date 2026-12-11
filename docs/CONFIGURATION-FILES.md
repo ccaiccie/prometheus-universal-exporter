@@ -217,8 +217,9 @@ collectors:
 - **The keys.** `defaults` sets the keys of `request.tls`, `request.retry`,
   `request.max_response_bytes`, `request.allowed_targets`,
   `request.denied_targets`, `request.proxy_url`,
-  `request.proxy_basic_auth_file`, `limits`, `error_handling`,
-  `failure_backoff` and `cache`, each written as a collector writes it.
+  `request.proxy_basic_auth_file`, `request.proxy_resolve`, `limits`,
+  `error_handling`, `failure_backoff` and `cache`, each written as a
+  collector writes it.
   These are settings that are the same for collectors of different request
   types and decoders or, for the proxy, that depend on where the exporter
   runs. Any other key, whether a collector's (`metrics`, `request.path`,
@@ -233,7 +234,10 @@ collectors:
   does not take them
   ([A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)). A
   collector that sends its requests to a
-  [`unix_socket`](REQUESTS-CONNECTIONS.md#over-a-unix-socket) takes neither.
+  [`unix_socket`](REQUESTS-CONNECTIONS.md#over-a-unix-socket) or a
+  [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi) application takes none of
+  the proxy keys, nor
+  [`proxy_resolve`](REQUESTS-CONNECTIONS.md#who-looks-the-name-up).
 - **Key by key.** A collector takes every key of the block that it does not
   write itself, at every depth. One that writes `limits.max_metrics` keeps
   the block's other limits, and one that writes `retry.attempts` keeps the

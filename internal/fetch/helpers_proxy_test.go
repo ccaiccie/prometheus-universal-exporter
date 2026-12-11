@@ -109,11 +109,19 @@ func proxyEnvironment(t *testing.T) *testProxy {
 	return environment
 }
 
+// namesBehindProxy has httpCollector's collectors ask their proxy for the
+// targets' names (request.proxy_resolve: proxy). behindProxy and
+// unresolvable set it for their test: their names resolve nowhere but at
+// the proxy.
+var namesBehindProxy bool
+
 // unresolvable makes every name but localhost fail to resolve here, as on a
 // host whose proxy alone resolves names, and the names in addrs resolve to
 // those addresses.
 func unresolvable(t *testing.T, addrs map[string]string) {
 	t.Helper()
+	namesBehindProxy = true
+	t.Cleanup(func() { namesBehindProxy = false })
 	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	HostLookup.Set(func(ctx context.Context, host string) ([]netip.Addr, error) {
 		if addr, ok := addrs[host]; ok {

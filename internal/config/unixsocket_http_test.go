@@ -42,18 +42,21 @@ func TestAUnixSocketIsRefusedWhenTheConfigurationLoads(t *testing.T) {
 	}
 }
 
-// A collector whose requests go to a socket takes neither the proxy of its
-// file's defaults nor its credentials, which the others take; a defaults
-// proxy that only such collectors would take is refused, saying why.
+// A collector whose requests go to a socket, or to a FastCGI application,
+// takes neither the proxy of its file's defaults, its credentials nor its
+// proxy_resolve, which the others take; a defaults proxy that only such
+// collectors would take is refused, saying why.
 func TestACollectorOnAUnixSocketTakesNoProxyFromTheDefaults(t *testing.T) {
-	proxy := "defaults:\n  request:\n    proxy_url: http://proxy.corp.example:3128\n    proxy_basic_auth_file: {username: /run/secrets/u, password: /run/secrets/p}\ncollectors:\n"
-	c, err := Load(testutil.WriteFile(t, "config.yaml", proxy+defaultsCollector("web", "http")+socketCollector("docker", "unix_socket: /var/run/docker.sock")))
+	proxy := "defaults:\n  request:\n    proxy_url: http://proxy.corp.example:3128\n    proxy_resolve: proxy\n    proxy_basic_auth_file: {username: /run/secrets/u, password: /run/secrets/p}\ncollectors:\n"
+	c, err := Load(testutil.WriteFile(t, "config.yaml", proxy+defaultsCollector("web", "http")+socketCollector("docker", "unix_socket: /var/run/docker.sock")+socketCollector("php", "fastcgi: {}")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	docker := collectorNamed(t, c, "docker")
-	if docker.Request.ProxyURL != "" || docker.Request.ProxyBasicAuthFile != nil || slices.Contains(docker.FromDefaults, "request.proxy_url") {
-		t.Errorf("docker request = %+v, took %q; want no proxy", docker.Request, docker.FromDefaults)
+	for _, name := range []string{"docker", "php"} {
+		x := collectorNamed(t, c, name)
+		if x.Request.ProxyURL != "" || x.Request.ProxyBasicAuthFile != nil || x.Request.ProxyResolve != "" || slices.Contains(x.FromDefaults, "request.proxy_url") {
+			t.Errorf("%s request = %+v, took %q; want no proxy", name, x.Request, x.FromDefaults)
+		}
 	}
 	if web := collectorNamed(t, c, "web"); web.Request.ProxyURL != "http://proxy.corp.example:3128" {
 		t.Errorf("web request = %+v, want the defaults' proxy", web.Request)

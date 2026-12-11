@@ -143,19 +143,28 @@ func (call *grpcCall) connectTo(ctx context.Context) error {
 	// The collector's allowed_targets and denied_targets: the server's name
 	// and addresses now, and each connection's address when it is made.
 	policy := fetch.PolicyOf(c)
-	proxied := false
+	proxied, pinned := false, false
 	if policy != nil {
 		// grpc-go uses HTTPS_PROXY the same way an https request does. As
 		// for http, the server's name is looked up here only behind a
 		// proxy. Otherwise its connections are checked as they are made,
 		// and a refused one is reported as the refusal (refusal below).
+		// Behind a proxy the proxy is asked for the addresses checked, as
+		// an http request's is (request.proxy_resolve: exporter), so a
+		// name that cannot be looked up here is refused.
 		proxied = fetch.ViaProxy(http.ProxyFromEnvironment, &url.URL{Scheme: "https", Host: call.address.hostPort})
+		pinned = proxied && c.Request.ProxyResolve != model.ProxyResolveProxy
 		host, _, _ := net.SplitHostPort(call.address.hostPort)
-		if _, err := policy.Check(ctx, host, proxied); err != nil {
+		if pinned {
+			_, _, err = policy.CheckPinned(ctx, host)
+		} else {
+			_, err = policy.Check(ctx, host, proxied)
+		}
+		if err != nil {
 			return err
 		}
 	}
-	call.key = grpcConnKey{dial: call.address.hostPort, tls: call.secure, policy: policy, proxied: proxied}
+	call.key = grpcConnKey{dial: call.address.hostPort, tls: call.secure, policy: policy, proxied: proxied, pinned: pinned}
 	if call.secure {
 		call.key.settings = c.Request.TLS
 		if call.overrides.InsecureSkipVerify != nil {

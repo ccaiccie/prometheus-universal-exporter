@@ -136,6 +136,8 @@ func behindProxy(t *testing.T, proxy string) {
 	// Transports read the environment when they are built.
 	transports.reset()
 	t.Cleanup(transports.reset)
+	namesBehindProxy = true
+	t.Cleanup(func() { namesBehindProxy = false })
 	t.Cleanup(HostLookup.Set(SystemResolveHost))
 	HostLookup.Set(func(_ context.Context, host string) ([]netip.Addr, error) {
 		if addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")); err == nil {

@@ -129,6 +129,12 @@ type RequestConfig struct {
 	// from YAML when unset.
 	ProxyURL           string              `yaml:"proxy_url,omitempty"`
 	ProxyBasicAuthFile *ProxyBasicAuthFile `yaml:"proxy_basic_auth_file,omitempty"`
+	// ProxyResolve belongs to http, graphite and the other types that
+	// reach their targets through a proxy: who looks a target's name up
+	// behind one. ProxyResolveExporter, or "", has the exporter look it
+	// up, check the address and ask the proxy for that address;
+	// ProxyResolveProxy leaves the name to the proxy (fetch/proxypin.go).
+	ProxyResolve string `yaml:"proxy_resolve,omitempty"`
 
 	// Own holds the keys that only the collector's request type takes, in
 	// a value of the struct that its registration declares
@@ -558,6 +564,14 @@ type ProxyBasicAuthFile struct {
 // ProxyDirect is the request.proxy_url that sends a collector's requests to
 // their targets directly, whatever proxy the environment names.
 const ProxyDirect = "direct"
+
+// The values of request.proxy_resolve: the exporter looks a proxied
+// target's name up and asks the proxy for the address it checked, the
+// default, or the proxy is asked for the name and looks it up itself.
+const (
+	ProxyResolveExporter = "exporter"
+	ProxyResolveProxy    = "proxy"
+)
 
 // TLSConfig is a tls block: the CA to verify the server with, a client
 // certificate and key, and whether verification is skipped.

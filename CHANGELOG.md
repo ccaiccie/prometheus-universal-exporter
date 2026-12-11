@@ -68,6 +68,23 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A `gcpmonitoring` collector's `api_url` with credentials in it, and a
   `gcp_projects` source's `api_url` with a query or a fragment, are refused
   at load, as `gcpmonitoring` refused a query or a fragment already.
+- Behind a proxy, the environment's or a collector's `proxy_url`, the
+  exporter asks the proxy to connect to the address it looked the target up
+  at and checked, never to the name: a `CONNECT` tunnel for an `http`
+  target as for an `https` one, a SOCKS5 connection to the address. A
+  proxy's own resolver can no longer lead a name to the metadata service of
+  its machine. A name the exporter cannot look up now fails the request
+  (`the lookup failed; with request.proxy_resolve: proxy the proxy looks the
+  name up itself`), where it was left to the proxy. A collector behind a
+  proxy that must look the names up itself, that allows targets by name
+  alone, or that tunnels to port 443 alone, sets the new
+  `request.proxy_resolve: proxy`, in the collector or in its file's
+  `defaults`; `http`, `graphite`, `jmx`, `gcpmonitoring` and `grpc` take it.
+  `$remote_ip` is the address the proxy was asked for, where it was `null`.
+- The names of the cloud metadata services, `metadata.google.internal`,
+  `metadata.goog`, `metadata`, `instance-data` and
+  `instance-data.ec2.internal`, are refused by name, whatever they resolve
+  to, unless `allowed_targets` lists the name itself.
 
 ### New
 
@@ -138,6 +155,13 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- An `http` collector with `request.fastcgi` was refused at load when its
+  file's `defaults` named a proxy, which it took and cannot use. It takes
+  none of the proxy keys from `defaults`, as one with `unix_socket` does.
+- An `https://` proxy that `HTTPS_PROXY` or `HTTP_PROXY` names was greeted
+  with the target's TLS settings, its client certificate shown to the
+  proxy. It is greeted as a collector's `https://` `proxy_url` is: verified
+  against the system's roots, without a client certificate.
 - A `dns` question over UDP that no server answered was sent again and
   again, as fast as the exporter could, in the moments before the probe's
   deadline; it is now sent every 2 seconds up to the deadline, and no more.

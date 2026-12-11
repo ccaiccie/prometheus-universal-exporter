@@ -100,7 +100,7 @@ curl 'http://localhost:8080/probe?collector=jvm&target=http://app1:8778'
 | `format` | `document` | `document`, the JSON document below, or `jmx_exporter`, Prometheus text in [jmx_exporter's names](#jmx_exporters-names). |
 | `path` | `/jolokia/` | Added to the target, as for [`http`](REQUESTS.md). An agent served elsewhere, such as ActiveMQ's at `/api/jolokia/`, sets it. |
 | `basic_auth`, `basic_auth_file`, `bearer_token`, `bearer_token_file` | — | The agent's account, as for [`http`](AUTHENTICATION.md). |
-| `headers`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file`, `allowed_targets`, `denied_targets` | — | As for `http`: the request is an `http` request. |
+| `headers`, `tls`, `retry`, `max_response_bytes`, `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`, `rate_limit`, `proxy_url`, `proxy_basic_auth_file`, `proxy_resolve`, `allowed_targets`, `denied_targets` | — | As for `http`: the request is an `http` request. |
 
 With `document`, the decoder is `json`, and the transform `jq`, `yq` or
 `python`. With `jmx_exporter`, it is `prometheus`, which `decoder.type`
@@ -351,8 +351,8 @@ MUST ask for nothing but `version` and `read`.
   `path`, `headers`, `basic_auth`, `basic_auth_file`, `bearer_token`,
   `bearer_token_file`, `tls`, `retry`, `max_response_bytes`,
   `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
-  `allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url` and
-  `proxy_basic_auth_file`. Any other request key MUST be refused at load. A
+  `allowed_targets`, `denied_targets`, `rate_limit`, `proxy_url`,
+  `proxy_basic_auth_file` and `proxy_resolve`. Any other request key MUST be refused at load. A
   probe MUST take `path`, `timeout`, `insecure_skip_verify`,
   `follow_redirects`, `enable_http2`, `new_connection`, `ip_family`,
   `header_<name>` and `param_<name>`.

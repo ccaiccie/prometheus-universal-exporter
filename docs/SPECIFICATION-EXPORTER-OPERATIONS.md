@@ -1453,7 +1453,12 @@ whether or not a proxy is in between.
   `fd00:ec2::23` and `100.100.100.200`, even with neither list set, unless
   `allowed_targets` lists the address or a network holding it; a name
   allowed by name that resolves to one MUST still be refused, and the
-  refusal MUST say it is a cloud metadata service.
+  refusal MUST say it is a cloud metadata service. Their names,
+  `metadata.google.internal`, `metadata.goog`, `metadata`, `instance-data`
+  and `instance-data.ec2.internal`, MUST be refused by name too, looked up
+  or not, unless `allowed_targets` lists that exact name, a glob matching it
+  not lifting the refusal; a `dns` collector's question and an `s3file`
+  collector's bucket, which nothing connects to, MUST NOT be refused so.
 - A target MUST be refused when its host matches `denied_targets` by name, or
   any address it resolves to is in a denied network.
 - With `allowed_targets` set, a target MUST be refused unless its host
@@ -1482,31 +1487,47 @@ whether or not a proxy is in between.
   `request.proxy_url`, the connection is the proxy's and MUST NOT be
   checked as the target's, nor the proxy's address held to the lists, which
   the configuration names; the exporter MUST resolve the target's name itself
-  before the request and check those addresses. When that lookup fails, the
-  request MUST go on to the proxy, which resolves the name, unless the
-  collector's lists hold an address or a network, its own or the
-  configuration's `denied_targets`, in which case it MUST
-  fail with an error naming the lists and the failed lookup; the name rules
-  MUST apply either way, and a name `allowed_targets` does not match, when it
-  holds names only, MUST be refused. The same holds for `grpc`. For an
+  before the request and check those addresses. With
+  `request.proxy_resolve: exporter`, the default (`http`, `graphite`, `jmx`,
+  `gcpmonitoring` and `grpc`, settable by `defaults`, refused beside
+  `unix_socket` and `fastcgi`), the proxy MUST be asked for a connection to
+  an address so checked, never for the name: a `CONNECT` tunnel from an
+  `http://` or `https://` proxy, for an `http` target as for an `https`
+  one, or a SOCKS5 connection, an IPv4 address before an IPv6 one, the
+  request going through it as it would go to the target directly, with the
+  name in the `Host` header and the TLS server name and verified against the
+  certificate; a name that cannot be looked up MUST fail the request without
+  the proxy being asked, the error naming `proxy_resolve: proxy`, and a
+  refused tunnel MUST name the address, the name and that opt-out. A `grpc`
+  connection behind the environment's proxy MUST be made by the exporter's
+  dialer to each address grpc-go resolves, checked, through a tunnel to it.
+  With `proxy_resolve: proxy` the proxy MUST be asked for the name, and when
+  the lookup fails the request MUST go on to the proxy, which resolves the
+  name, unless the collector's lists hold an address or a network, its own
+  or the configuration's `denied_targets`, in which case it MUST fail with
+  an error naming the lists and the failed lookup; the name rules MUST apply
+  either way, and a name `allowed_targets` does not match, when it holds
+  names only, MUST be refused. The same holds for `grpc`. For an
   `http` collector with a `request.unix_socket` (§ 42.15b) no connection is
   made to an address of the host: the name rules and, for a host written as
   an address, the address rules MUST apply before the request and on every
   redirect, the name MUST NOT be looked up, and a name `allowed_targets`
   does not match by name MUST be refused, whatever networks the list holds.
   The
-  documentation MUST say what this leaves unchecked: the address a proxy
-  resolves a name to, the cloud metadata addresses included. Whether a request goes
+  documentation MUST say what `proxy_resolve: proxy` leaves unchecked: the
+  address a proxy resolves a name to, the cloud metadata addresses included. Whether a request goes
   through a proxy MUST be decided by the proxy function of the transport that
   sends it, and for `grpc` as grpc-go decides, so the check and the
   connection never disagree. A `grpc` call MUST check its connections as
   they are made, looking the server up before the call only behind a proxy,
-  and a connection through a proxy MUST keep grpc-go's own proxy dialing. A
+  and a connection through a proxy asked for the name MUST keep grpc-go's
+  own proxy dialing. A
   connection the policy refuses MUST be reported as the refusal, not as the
   `UNAVAILABLE` grpc-go makes of a dialer's error, whether the call or the
   reflection question before it made it. A refused request MUST NOT be
   retried. A connection to a host the request did not check, when nothing it
-  checked goes through a proxy, MUST be refused. A UDP socket, an `ntp`
+  checked goes through a proxy, MUST be refused, and so MUST a request
+  through a proxy to such a host under `proxy_resolve: exporter`. A UDP socket, an `ntp`
   request's, MUST be checked as a connection is, against the address it is
   connected to, before anything is sent.
 - An idle connection MUST NOT carry a request of a collector whose lists

@@ -234,9 +234,11 @@ func TestBehindAProxyANameTheExporterCannotResolveIsTheProxys(t *testing.T) {
 }
 
 // Behind HTTP_PROXY a target only the proxy can resolve — a host with no
-// outside DNS of its own — is requested through the proxy; with an address
-// rule of the collector's own it fails, saying which lists need the lookup,
-// and the proxy is not asked.
+// outside DNS of its own — fails by default, the exporter looking the name
+// up to ask the proxy for its address (request.proxy_resolve: exporter),
+// and the proxy is not asked. With proxy_resolve: proxy it is requested
+// through the proxy; with an address rule of the collector's own it fails,
+// saying which lists need the lookup, and the proxy is not asked.
 func TestATargetOnlyTheProxyResolvesIsRequestedThroughIt(t *testing.T) {
 	proxy := newRequestRecorder(t)
 	t.Setenv("HTTP_PROXY", proxy.URL)
@@ -256,6 +258,14 @@ func TestATargetOnlyTheProxyResolvesIsRequestedThroughIt(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
+	if _, err := FetchCollector(ctx, "http://metrics.partner.invalid/metrics?x=1", httpCollector(t, nil), RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "with request.proxy_resolve: proxy the proxy looks the name up itself") {
+		t.Fatalf("by default: %v, want the lookup's failure", err)
+	}
+	if got := proxy.requested(); len(got) != 0 {
+		t.Fatalf("by default the proxy was asked for %q", got)
+	}
+	namesBehindProxy = true
+	t.Cleanup(func() { namesBehindProxy = false })
 	resp, err := FetchCollector(ctx, "http://metrics.partner.invalid/metrics?x=1", httpCollector(t, nil), RequestOverrides{}, nil)
 	if err != nil || string(resp.Body) != "ok" {
 		t.Fatalf("resp=%+v err=%v, want the proxy's answer", resp, err)

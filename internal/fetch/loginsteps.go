@@ -557,7 +557,7 @@ func runLoginSteps(ctx context.Context, base *http.Client, c *model.Collector, s
 	client := *base
 	client.Jar = jar
 	var proxy func(*http.Request) (*url.URL, error)
-	if transport, ok := innerTransport(base.Transport).(*http.Transport); ok {
+	if transport := baseTransport(base.Transport); transport != nil {
 		proxy = transport.Proxy
 	}
 	for i := range steps {
@@ -567,14 +567,6 @@ func runLoginSteps(ctx context.Context, base *http.Client, c *model.Collector, s
 		}
 	}
 	return values, nil
-}
-
-// innerTransport is the transport a login's tracer wraps.
-func innerTransport(rt http.RoundTripper) http.RoundTripper {
-	if t, ok := rt.(loginTracer); ok {
-		return t.next
-	}
-	return rt
 }
 
 // fillLoginValues is text with each {{login.<name>}} replaced by the

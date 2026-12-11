@@ -486,7 +486,8 @@ The steps MUST be:
   socket's path, when it sets one, and else `proxy`, the proxy in force —
   its `proxy_url`, its own or from its file's `defaults`, `direct`, or
   `environment` when it names none — with `proxy_basic_auth_file`'s paths
-  and never the contents of its files; the environment's proxy settings
+  and never the contents of its files, and, beside a proxy other than
+  `direct`, the `proxy_resolve` it sets; the environment's proxy settings
   MUST NOT be printed, since a proxy URL there may hold credentials;
   deprecated spellings accepted during validation are listed under
   `details.deprecations` and logged, and do not fail the check; the metric

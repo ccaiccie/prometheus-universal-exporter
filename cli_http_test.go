@@ -583,8 +583,12 @@ func TestDryRunReportsHowACollectorConnects(t *testing.T) {
     request: {type: http}
     transform: {type: regex}
     metrics: [{name: v, expression: 'v=(\d+)'}]
+  - name: by_name
+    request: {type: http, proxy_resolve: proxy}
+    transform: {type: regex}
+    metrics: [{name: v, expression: 'v=(\d+)'}]
 collector_files: [`+testutil.WriteIn(t, dir, "defaulted.yaml", `defaults:
-  request: {proxy_url: socks5://defaults-proxy.example:1080}
+  request: {proxy_url: socks5://defaults-proxy.example:1080, proxy_resolve: exporter}
 collectors:
   - name: defaulted
     request: {type: http}
@@ -599,7 +603,8 @@ collectors:
 		"proxied":     map[string]any{"proxy": "http://proxy.example:3128", "proxy_basic_auth_file": map[string]any{"username": username, "password": password}},
 		"direct":      map[string]any{"proxy": "direct"},
 		"environment": map[string]any{"proxy": "environment"},
-		"defaulted":   map[string]any{"proxy": "socks5://defaults-proxy.example:1080"},
+		"by_name":     map[string]any{"proxy": "environment", "proxy_resolve": "proxy"},
+		"defaulted":   map[string]any{"proxy": "socks5://defaults-proxy.example:1080", "proxy_resolve": "exporter"},
 	}
 	if check.code != 0 || !reflect.DeepEqual(policies, want) {
 		t.Fatalf("exit=%d, request_policies %v, want %v\n%s", check.code, policies, want, check.stdout)

@@ -64,8 +64,11 @@ type TargetPolicy struct {
 	AllowNames, denyNames []string
 	AllowNets, DenyNets   []netip.Prefix
 	// implicitDeny is the cloud metadata addresses the allowed networks do
-	// not list: refused whatever the lists say otherwise.
-	implicitDeny []netip.Prefix
+	// not list: refused whatever the lists say otherwise. implicitDenyNames
+	// is the same of their names, metadataNames that allowed_targets does
+	// not list as they are written.
+	implicitDeny      []netip.Prefix
+	implicitDenyNames []string
 }
 
 // metadataAddrs are the cloud metadata services, and the agents beside them,
@@ -85,6 +88,16 @@ var metadataAddrs = []netip.Prefix{
 	netip.MustParsePrefix("fd00:ec2::23/128"),
 	netip.MustParsePrefix("100.100.100.200/32"),
 }
+
+// metadataNames are the names the cloud metadata services answer at, which
+// resolve to metadataAddrs where they run: GCP's metadata.google.internal,
+// metadata.goog and metadata, and AWS's instance-data and
+// instance-data.ec2.internal. They are refused by name too, unless
+// allowed_targets lists the name itself, not a glob that matches it. A
+// name is otherwise checked by its addresses only where the exporter looks
+// it up, and a proxy that looks a name up itself (request.proxy_resolve:
+// proxy) could reach the service under it.
+var metadataNames = []string{"metadata.google.internal", "metadata.goog", "metadata", "instance-data", "instance-data.ec2.internal"}
 
 // hostGlob is what an entry that is a name, or a glob of one, is made of. It
 // takes what a host a request can reach may be written with, which is more
@@ -177,6 +190,11 @@ func compileTargetPolicy(keyPrefix string, allowed, denied []string) (*TargetPol
 	for _, metadata := range metadataAddrs {
 		if _, listed := matchesAddr(p.AllowNets, metadata.Addr()); !listed {
 			p.implicitDeny = append(p.implicitDeny, metadata)
+		}
+	}
+	for _, name := range metadataNames {
+		if !slices.Contains(p.AllowNames, name) {
+			p.implicitDenyNames = append(p.implicitDenyNames, name)
 		}
 	}
 	return p, nil
@@ -275,6 +293,17 @@ func (p *TargetPolicy) CheckName(host string) (nameAllowed bool, err error) {
 	return allowed, nil
 }
 
+// checkHostName is CheckName for a host a request is about to reach, whose
+// name is refused too when it is a cloud metadata service's (metadataNames).
+// A dns collector's question and an s3file collector's bucket are names
+// nothing connects to, held to CheckName alone.
+func (p *TargetPolicy) checkHostName(host string) (bool, error) {
+	if slices.Contains(p.implicitDenyNames, host) {
+		return false, &TargetRefusedError{Host: host, Reason: "it is a cloud metadata service's name, refused unless request.allowed_targets lists it"}
+	}
+	return p.CheckName(host)
+}
+
 // CheckAddr applies the address rules to one address host resolves to.
 func (p *TargetPolicy) CheckAddr(host string, addr netip.Addr, nameAllowed bool) error {
 	if prefix, denied := refusedBy(p.DenyNets, addr); denied {
@@ -319,7 +348,7 @@ func (p *TargetPolicy) CheckHost(ctx context.Context, host string, resolve, ownD
 	if err != nil {
 		return false, err
 	}
-	nameAllowed, err := p.CheckName(host)
+	nameAllowed, err := p.checkHostName(host)
 	if err != nil || !p.NeedsAddrs(nameAllowed) {
 		return nameAllowed, err
 	}
@@ -346,8 +375,47 @@ func (p *TargetPolicy) CheckHost(ctx context.Context, host string, resolve, ownD
 	return nameAllowed, nil
 }
 
-// Unresolved decides for a host behind a proxy when the exporter could not
-// look up its name itself. That is normal for a host with no outside DNS,
+// CheckPinned is Check for a host whose request goes through a proxy that
+// is asked for an address rather than the name (request.proxy_resolve:
+// exporter, proxypin.go). The name is always looked up here, and a name that
+// cannot be is not sent: the proxy would otherwise look it up itself, and
+// reach whatever its own resolver says, a metadata service's address
+// included. It returns the address the proxy is asked for, one the host was
+// found at and checked. An IPv4 one comes first, as a proxy is likelier to
+// reach it, and a host written as an address is that address.
+func (p *TargetPolicy) CheckPinned(ctx context.Context, host string) (bool, netip.Addr, error) {
+	host, err := CanonicalHost(host)
+	if err != nil {
+		return false, netip.Addr{}, err
+	}
+	nameAllowed, err := p.checkHostName(host)
+	if err != nil {
+		return false, netip.Addr{}, err
+	}
+	addrs := []netip.Addr{}
+	if addr, literal := LiteralAddr(host); literal {
+		addrs = append(addrs, addr)
+	} else if addrs, err = ResolveHost(ctx, host); err == nil && len(addrs) == 0 {
+		err = errors.New("no address")
+	}
+	if err != nil {
+		return nameAllowed, netip.Addr{}, fmt.Errorf("the request goes through a proxy, which is asked for the address of %s that the exporter looked up and checked (request.proxy_resolve: exporter), and the lookup failed: %w; with request.proxy_resolve: proxy the proxy looks the name up itself", host, err)
+	}
+	pin := addrs[0].Unmap()
+	for _, addr := range addrs {
+		if err := p.CheckAddr(host, addr, nameAllowed); err != nil {
+			return nameAllowed, netip.Addr{}, err
+		}
+		if addr = addr.Unmap(); addr.Is4() && !pin.Is4() {
+			pin = addr
+		}
+	}
+	return nameAllowed, pin.WithZone(""), nil
+}
+
+// Unresolved decides for a host behind a proxy that looks names up itself
+// (request.proxy_resolve: proxy) when the exporter could not look up its
+// name itself. That is normal for a host with no outside DNS,
 // whose proxy resolves every name it is given. So it fails the request only
 // when the collector's own lists name addresses or networks, because those
 // rules cannot be applied to an address nobody here knows. Otherwise the
@@ -469,6 +537,14 @@ type PolicyGuard struct {
 	// (unixsocket.go), so no connection is made to an address of the hosts
 	// it checks.
 	Socket bool
+	// pinning says a host reached through a proxy is reached at the address
+	// checked here (request.proxy_resolve: exporter), which pins holds for
+	// each such host (proxypin.go).
+	pinning bool
+	pins    map[string]netip.Addr
+	// tunnels are the tunnels through a proxy that the request's
+	// connections to a host and port are made as (pinnedProxy).
+	tunnels map[string]*proxyPin
 	// ipFamily is the request's ip_family, "" for none (ipfamily.go). A host
 	// reached through a proxy or over the socket is connected to by
 	// something that chooses the family itself. Such a host is refused
@@ -501,7 +577,7 @@ type PolicyGuardKey struct{}
 // the client certificate the request actually presents. ownTLS says that
 // block is the target's. ipFamily is the request's ip_family, "" for none.
 func withTargetPolicy(ctx context.Context, c *model.Collector, u *url.URL, proxy func(*http.Request) (*url.URL, error), ownTLS bool, ipFamily string) (context.Context, error) {
-	guard := &PolicyGuard{Policy: PolicyOf(c), proxy: proxy, Hosts: map[string]bool{}, schemes: c.Request.AllowedSchemes, trusted: c.Request.RedirectTrustedHosts, clientCertificate: c.Request.TLS.CertFile != "", targetCertificate: ownTLS, Socket: CollectorPolicy(c).UnixSocket != "", ipFamily: ipFamily}
+	guard := &PolicyGuard{Policy: PolicyOf(c), proxy: proxy, Hosts: map[string]bool{}, schemes: c.Request.AllowedSchemes, trusted: c.Request.RedirectTrustedHosts, clientCertificate: c.Request.TLS.CertFile != "", targetCertificate: ownTLS, Socket: CollectorPolicy(c).UnixSocket != "", ipFamily: ipFamily, pinning: c.Request.ProxyResolve != model.ProxyResolveProxy}
 	if err := guard.Check(ctx, u); err != nil {
 		return ctx, err
 	}
@@ -511,7 +587,8 @@ func withTargetPolicy(ctx context.Context, c *model.Collector, u *url.URL, proxy
 // Check applies the policy to the host of u, which the request is about to
 // reach (the first host, or one a redirect names), and remembers it for the
 // connections. Its addresses are resolved here only when a proxy is in
-// between. Otherwise the connection checks the address it is made to.
+// between, and the one the proxy is then asked for kept (pinOf). Otherwise
+// the connection checks the address it is made to.
 func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
 	if g.Policy == nil {
 		// The lists were refused at load, so this cannot happen.
@@ -525,7 +602,13 @@ func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
 	if g.ipFamily != "" && (proxied || g.Socket) {
 		return fmt.Errorf("request.ip_family is %s, and the request to %s goes through a proxy, which looks the name up and chooses the family it connects over itself; leave ip_family out, or reach the target without a proxy (NO_PROXY, or proxy_url: direct)", g.ipFamily, host)
 	}
-	nameAllowed, err := g.Policy.Check(ctx, host, proxied)
+	var nameAllowed bool
+	var pin netip.Addr
+	if proxied && g.pinning {
+		nameAllowed, pin, err = g.Policy.CheckPinned(ctx, host)
+	} else {
+		nameAllowed, err = g.Policy.Check(ctx, host, proxied)
+	}
 	if err != nil {
 		return err
 	}
@@ -537,8 +620,27 @@ func (g *PolicyGuard) Check(ctx context.Context, u *url.URL) error {
 	g.mu.Lock()
 	g.Hosts[host] = nameAllowed
 	g.proxied = g.proxied || proxied
+	if pin.IsValid() {
+		if g.pins == nil {
+			g.pins = map[string]netip.Addr{}
+		}
+		g.pins[host] = pin
+	}
 	g.mu.Unlock()
 	return nil
+}
+
+// pinOf is the address the proxy is asked for in place of host, the name of
+// a URL the guard checked, if it is to be (proxypin.go).
+func (g *PolicyGuard) pinOf(host string) (netip.Addr, bool) {
+	host, err := CanonicalHost(host)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	pin, ok := g.pins[host]
+	return pin, ok
 }
 
 // overSocket decides for a host whose request goes to a Unix socket. The

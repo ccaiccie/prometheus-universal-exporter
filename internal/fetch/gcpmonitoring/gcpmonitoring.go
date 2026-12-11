@@ -164,7 +164,7 @@ func init() {
 		Fields: []string{
 			"format", "tls", "retry", "max_response_bytes",
 			"enable_http2", "new_connection", "ip_family", "rate_limit",
-			"proxy_url", "proxy_basic_auth_file",
+			"proxy_url", "proxy_basic_auth_file", "proxy_resolve",
 		},
 		Config:   GCPMonitoringConfig{},
 		KeyRules: gcpKeyRules,

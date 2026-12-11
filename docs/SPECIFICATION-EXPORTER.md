@@ -614,8 +614,9 @@ the keys of it they do not set themselves:
 - `defaults` MUST take exactly the keys of `request.tls`, `request.retry`,
   `request.max_response_bytes`, `request.allowed_targets`,
   `request.denied_targets`, `request.proxy_url`,
-  `request.proxy_basic_auth_file`, `limits`, `error_handling`,
-  `failure_backoff` and `cache`, each of the kind a collector's takes. A
+  `request.proxy_basic_auth_file`, `request.proxy_resolve`, `limits`,
+  `error_handling`, `failure_backoff` and `cache`, each of the kind a
+  collector's takes. A
   collector that writes a `proxy_url` of its own MUST leave out the
   `proxy_basic_auth_file` the block gives it when the block sets
   `proxy_url` too, whatever proxy it names or `direct`: those credentials
@@ -627,8 +628,8 @@ the keys of it they do not set themselves:
   `details.collector_defaults`, and credentials no collector takes MUST be
   refused as a key that applies to no collector, saying that each collector
   names its own proxy or goes direct. A collector with a `request.unix_socket`
-  (§ 42.15b) MUST take neither `proxy_url` nor `proxy_basic_auth_file` from
-  the block, and a block's proxy key that only such collectors would take
+  or a `request.fastcgi` (§ 42.15b) MUST take none of `proxy_url`, `proxy_basic_auth_file` and
+  `proxy_resolve` from the block, and a block's proxy key that only such collectors would take
   MUST be refused as one that applies to no collector, saying so. One that writes the credentials itself
   beside `direct` MUST be refused. Any other key — of a
   collector, of a request type's own, `request.type`, or of nothing — and a
@@ -1110,6 +1111,7 @@ list the opt-in types.
 | `rate_limit` | none | The most requests a second sent to one origin of the collector's targets (below). |
 | `proxy_url` | the environment's | The proxy every request of the collector goes through, or `direct` (§ 42.15b). |
 | `proxy_basic_auth_file` | none | The files of the username and the password sent to `proxy_url` (§ 42.15b). |
+| `proxy_resolve` | `exporter` | Behind a proxy, whether the proxy is asked for the address the exporter looked the target up at and checked, `exporter`, or for the name, `proxy` (§ 26.1). |
 | `fastcgi` | none | Send the requests as FastCGI requests to the URL's host and port, or `unix_socket`, in place of HTTP (§ 42.15b). |
 | `unix_socket` | none | The absolute path of the Unix domain socket every request of the collector is sent over in place of a TCP connection to the URL's host (§ 42.15b). The `http` type's and `tcp`'s (§ 5, `tcp`), and of the request's common part. |
 
@@ -1121,8 +1123,8 @@ target using an `http` collector MAY set `method`, `path`, `body`, `timeout`,
 `ip_family`, `retry`, `headers`,
 the basic and bearer credential keys, `accept_status`, `login` and
 `rate_limit`. No probe parameter MAY set or change `login` or `rate_limit`.
-Neither a probe parameter nor a static target MAY set `proxy_url` or
-`proxy_basic_auth_file`, nor `unix_socket`, which `defaults` MUST NOT set
+Neither a probe parameter nor a static target MAY set `proxy_url`,
+`proxy_basic_auth_file` or `proxy_resolve`, nor `unix_socket`, which `defaults` MUST NOT set
 either.
 
 ##### Pagination

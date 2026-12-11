@@ -40,6 +40,7 @@ of them, in order.
   - [Address families](REQUESTS-CONNECTIONS.md#address-families)
   - [Proxies](REQUESTS-CONNECTIONS.md#proxies)
   - [A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)
+  - [Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up)
   - [Over a Unix socket](REQUESTS-CONNECTIONS.md#over-a-unix-socket)
   - [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi)
 - [Retries](REQUESTS-RETRIES.md#retries)

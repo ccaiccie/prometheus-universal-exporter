@@ -23,6 +23,9 @@ import (
 func httpCollector(t *testing.T, edit func(*model.Collector)) *model.Collector {
 	t.Helper()
 	c := model.Collector{Name: "web", Request: model.RequestConfig{Type: RequestTypeHTTP}}
+	if namesBehindProxy {
+		c.Request.ProxyResolve = model.ProxyResolveProxy
+	}
 	if edit != nil {
 		edit(&c)
 	}
