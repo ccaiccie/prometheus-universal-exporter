@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -230,5 +231,40 @@ func TestASOCKS5ProxyConnectsToTheCheckedAddress(t *testing.T) {
 				t.Fatalf("proxy_resolve %q, %s: the SOCKS proxy saw %q, want %q", c.resolve, target, got, want)
 			}
 		}
+	}
+}
+
+// A request behind a proxy to a host the guard never checked is refused
+// rather than sent to the proxy by name: every host it checks there has the
+// address the proxy is asked for.
+func TestAnUncheckedHostIsNotSentToTheProxy(t *testing.T) {
+	environment := proxyEnvironment(t)
+	pinnedNames(t)
+	c := testutil.Collector("api", "text")
+	if err := ValidateRequest(&c); err != nil {
+		t.Fatal(err)
+	}
+	client, err := HTTPClient(withProxy(TransportSettings{policy: PolicyOf(&c)}, &c), false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked, _ := url.Parse("http://api.example/")
+	ctx, err := withTargetPolicy(context.Background(), &c, checked, baseTransport(client.Transport).Proxy, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://other.example/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+	if !errors.Is(err, ErrTargetRefused) || !strings.Contains(err.Error(), "its host was not checked") {
+		t.Fatalf("err = %v, want the unchecked host refused", err)
+	}
+	if asked, _ := environment.seen(); len(asked) != 0 {
+		t.Fatalf("the proxy was asked %q", asked)
 	}
 }

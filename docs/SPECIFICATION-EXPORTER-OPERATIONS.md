@@ -1457,7 +1457,8 @@ whether or not a proxy is in between.
   `metadata.google.internal`, `metadata.goog`, `metadata`, `instance-data`
   and `instance-data.ec2.internal`, MUST be refused by name too, looked up
   or not, unless `allowed_targets` lists that exact name, a glob matching it
-  not lifting the refusal.
+  not lifting the refusal; a `dns` collector's question and an `s3file`
+  collector's bucket, which nothing connects to, MUST NOT be refused so.
 - A target MUST be refused when its host matches `denied_targets` by name, or
   any address it resolves to is in a denied network.
 - With `allowed_targets` set, a target MUST be refused unless its host
@@ -1525,7 +1526,8 @@ whether or not a proxy is in between.
   `UNAVAILABLE` grpc-go makes of a dialer's error, whether the call or the
   reflection question before it made it. A refused request MUST NOT be
   retried. A connection to a host the request did not check, when nothing it
-  checked goes through a proxy, MUST be refused. A UDP socket, an `ntp`
+  checked goes through a proxy, MUST be refused, and so MUST a request
+  through a proxy to such a host under `proxy_resolve: exporter`. A UDP socket, an `ntp`
   request's, MUST be checked as a connection is, against the address it is
   connected to, before anything is sent.
 - An idle connection MUST NOT carry a request of a collector whose lists

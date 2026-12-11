@@ -289,11 +289,19 @@ func (p *TargetPolicy) CheckName(host string) (nameAllowed bool, err error) {
 	if glob, denied := matchesName(p.denyNames, host); denied {
 		return false, &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it matches %q in request.denied_targets", glob)}
 	}
+	_, allowed := matchesName(p.AllowNames, host)
+	return allowed, nil
+}
+
+// checkHostName is CheckName for a host a request is about to reach, whose
+// name is refused too when it is a cloud metadata service's (metadataNames).
+// A dns collector's question and an s3file collector's bucket are names
+// nothing connects to, held to CheckName alone.
+func (p *TargetPolicy) checkHostName(host string) (bool, error) {
 	if slices.Contains(p.implicitDenyNames, host) {
 		return false, &TargetRefusedError{Host: host, Reason: "it is a cloud metadata service's name, refused unless request.allowed_targets lists it"}
 	}
-	_, allowed := matchesName(p.AllowNames, host)
-	return allowed, nil
+	return p.CheckName(host)
 }
 
 // CheckAddr applies the address rules to one address host resolves to.
@@ -340,7 +348,7 @@ func (p *TargetPolicy) CheckHost(ctx context.Context, host string, resolve, ownD
 	if err != nil {
 		return false, err
 	}
-	nameAllowed, err := p.CheckName(host)
+	nameAllowed, err := p.checkHostName(host)
 	if err != nil || !p.NeedsAddrs(nameAllowed) {
 		return nameAllowed, err
 	}
@@ -380,7 +388,7 @@ func (p *TargetPolicy) CheckPinned(ctx context.Context, host string) (bool, neti
 	if err != nil {
 		return false, netip.Addr{}, err
 	}
-	nameAllowed, err := p.CheckName(host)
+	nameAllowed, err := p.checkHostName(host)
 	if err != nil {
 		return false, netip.Addr{}, err
 	}
@@ -534,6 +542,9 @@ type PolicyGuard struct {
 	// each such host (proxypin.go).
 	pinning bool
 	pins    map[string]netip.Addr
+	// tunnels are the tunnels through a proxy that the request's
+	// connections to a host and port are made as (pinnedProxy).
+	tunnels map[string]*proxyPin
 	// ipFamily is the request's ip_family, "" for none (ipfamily.go). A host
 	// reached through a proxy or over the socket is connected to by
 	// something that chooses the family itself. Such a host is refused

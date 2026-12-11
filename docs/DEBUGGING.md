@@ -1223,6 +1223,9 @@ The `config` entry's `details` also list:
   `NO_PROXY`. The files of `proxy_basic_auth_file` are shown, never their
   content, and never what the environment names, which may hold a password
   ([A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)).
+  Beside a proxy other than `direct`, `proxy_resolve` is shown when the
+  collector sets it, its own or from `defaults`
+  ([Who looks the name up](REQUESTS-CONNECTIONS.md#who-looks-the-name-up)).
 
 **Files read at a scrape.** The dry run also reads the files that an
 [`sshfile`](SSHFILE.md#a-collector) collector, and a static target of one,

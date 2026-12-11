@@ -291,7 +291,9 @@ the exporter looks them up: GCP's `metadata.google.internal`,
 `metadata.goog` and `metadata`, and AWS's `instance-data` and
 `instance-data.ec2.internal`. A collector that must reach one by name lists
 that exact name in `allowed_targets`, besides its address; a glob such as
-`*.internal` that matches it does not lift the refusal.
+`*.internal` that matches it does not lift the refusal. A `dns` collector
+may still look the names up, and an `s3file` collector read a bucket so
+named: neither connects to them.
 
 **For every collector.** The configuration's own top-level
 `denied_targets` is added to the `denied_targets` of every collector whose
@@ -421,7 +423,9 @@ resolvers and proxies still read is checked as the address it is
 (`127.0.0.1` in these examples), not as a name, before anything is sent: one
 number (`2130706433`), fewer than four parts (`127.1`), or parts in
 hexadecimal or octal (`0x7f.0.0.1`, `0177.0.0.1`). A connection to a host
-that the request did not check, when no proxy is in between, is refused too.
+that the request did not check, when no proxy is in between, is refused too,
+and so is a request through a proxy to such a host unless the collector
+sets [`proxy_resolve: proxy`](#who-looks-the-name-up).
 
 **Addresses.** Addresses are checked against the address that each
 connection is actually made to. The name is therefore looked up once, by the

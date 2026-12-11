@@ -76,9 +76,10 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 		if slices.Contains(written, "request.proxy_url") && (x.Request.ProxyURL == model.ProxyDirect || slices.Contains(defaults.Keys, "request.proxy_url")) {
 			written = append(written, "request.proxy_basic_auth_file")
 		}
-		// A collector whose requests go to a Unix socket takes no proxy,
-		// which the socket stands in place of (fetch/unixsocket.go).
-		if fetch.CollectorPolicy(x).UnixSocket != "" {
+		// A collector whose requests go to a Unix socket or a FastCGI
+		// application takes no proxy, which they stand in place of
+		// (fetch/unixsocket.go, fetch/fastcgi.go).
+		if fetch.TakesNoProxy(x) {
 			written = append(written, "request.proxy_url", "request.proxy_basic_auth_file", "request.proxy_resolve")
 			socketed = true
 		}
@@ -110,7 +111,7 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 				how += ", or turns the backoff off"
 			}
 			if socketed && strings.HasPrefix(key, "request.proxy_") {
-				how += ", or sends its requests to its request.unix_socket"
+				how += ", or sends its requests to its request.unix_socket or a FastCGI application"
 			}
 			if key == "request.proxy_basic_auth_file" {
 				how += ", or goes direct with request.proxy_url: " + model.ProxyDirect

@@ -403,9 +403,19 @@ func TestCloudMetadataIsRefusedByDefault(t *testing.T) {
 			}
 		})
 	}
+	// A dns collector's question and an s3file collector's bucket, which
+	// nothing connects to, are held to the lists alone: a metadata
+	// service's name is no refusal there.
+	policy, err := CompileTargetPolicy(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := policy.CheckName("metadata.google.internal"); err != nil {
+		t.Fatalf("a name nothing connects to: %v", err)
+	}
 	// A probe of the address is refused, without a connection: the refusal
 	// is the error, where a connection tried would fail with its own.
-	err := fetchRefused(t, "http://169.254.169.254/latest/meta-data/", httpCollector(t, nil))
+	err = fetchRefused(t, "http://169.254.169.254/latest/meta-data/", httpCollector(t, nil))
 	if !errors.Is(err, ErrTargetRefused) {
 		t.Fatalf("err=%v", err)
 	}

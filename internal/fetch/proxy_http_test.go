@@ -467,17 +467,22 @@ func TestASOCKSProxysFailureIsWithheldFromTheCaller(t *testing.T) {
 	proxyEnvironment(t)
 	socks, _ := socks5Proxy(t)
 	_, port, _ := net.SplitHostPort(testutil.FreeTCPAddress(t))
-	c := proxiedCollector(t, "api", "socks5://"+socks)
-	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
-	if err := ValidateRequest(c); err != nil {
-		t.Fatal(err)
-	}
-	_, err := FetchCollector(context.Background(), "http://localhost:"+port+"/status", c, RequestOverrides{}, nil)
-	if err == nil || !strings.Contains(err.Error(), "socks connect tcp "+socks+"->localhost:") {
-		t.Fatalf("err = %v, want the SOCKS proxy's failure", err)
-	}
-	told := model.CallerText(err)
-	if !strings.Contains(told, "socks connect tcp: "+model.WithheldMark) || strings.Contains(told, socks) || strings.Contains(told, "refused") {
-		t.Fatalf("the caller is told %q", told)
+	// Asked for the name, and for the address the exporter checked
+	// (proxypin.go), which the exporter dials the proxy for itself.
+	for resolve, asked := range map[string]string{model.ProxyResolveProxy: "localhost", "": "127.0.0.1"} {
+		c := proxiedCollector(t, "api", "socks5://"+socks)
+		c.Request.ProxyResolve = resolve
+		c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+		if err := ValidateRequest(c); err != nil {
+			t.Fatal(err)
+		}
+		_, err := FetchCollector(context.Background(), "http://localhost:"+port+"/status", c, RequestOverrides{}, nil)
+		if err == nil || !strings.Contains(err.Error(), "socks connect tcp "+socks+"->"+asked+":") {
+			t.Fatalf("proxy_resolve %q: err = %v, want the SOCKS proxy's failure", resolve, err)
+		}
+		told := model.CallerText(err)
+		if !strings.Contains(told, "socks connect tcp: "+model.WithheldMark) || strings.Contains(told, socks) || strings.Contains(told, "refused") {
+			t.Fatalf("proxy_resolve %q: the caller is told %q", resolve, told)
+		}
 	}
 }

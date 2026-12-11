@@ -234,7 +234,8 @@ collectors:
   does not take them
   ([A collector's own proxy](REQUESTS-CONNECTIONS.md#a-collectors-own-proxy)). A
   collector that sends its requests to a
-  [`unix_socket`](REQUESTS-CONNECTIONS.md#over-a-unix-socket) takes none of
+  [`unix_socket`](REQUESTS-CONNECTIONS.md#over-a-unix-socket) or a
+  [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi) application takes none of
   the proxy keys, nor
   [`proxy_resolve`](REQUESTS-CONNECTIONS.md#who-looks-the-name-up).
 - **Key by key.** A collector takes every key of the block that it does not

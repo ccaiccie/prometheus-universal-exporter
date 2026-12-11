@@ -368,7 +368,7 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Transport: pinningTransport{transport}, Timeout: timeout}
+	client := &http.Client{Transport: transport, Timeout: timeout}
 	if followRedirects {
 		// This applies Go's own limit, and the collector's allowed_schemes,
 		// allowed_targets and denied_targets, to the URL each redirect leads
@@ -431,7 +431,7 @@ func onOwnConnection(client *http.Client) *http.Client {
 	transport := shared.Clone()
 	transport.DisableKeepAlives = true
 	own := *client
-	own.Transport = pinningTransport{transport}
+	own.Transport = transport
 	return &own
 }
 

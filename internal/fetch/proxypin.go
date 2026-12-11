@@ -41,54 +41,45 @@ import (
 // look them up (TargetPolicy.Unresolved).
 //
 // The guard of the request (PolicyGuard.check) holds the address it checked
-// for each name. pinningTransport puts it in the request as a proxyPin,
-// which the transport's proxy function and dialers act on.
+// for each name. The transport's proxy function (pinnedProxy) sends such a
+// request direct as far as the transport knows, and leaves the guard the
+// tunnel to make for the request's host and port, which the transport's
+// dialers make when it dials them (pinnedDialer, tlsDialer). It all stays
+// in the *http.Transport, so http.Client's timeout and every reader of the
+// client's transport see Go's own.
 
-// proxyPin is what a request through a proxy is sent with: the proxy, with
-// its credentials, and target, the checked address with the URL's port,
-// which the dialer makes a tunnel to through the proxy. name is the host's
-// name, for the refusal of a tunnel.
+// proxyPin is a tunnel to make in place of a connection to a host and port:
+// through proxy, with its credentials, to target, the checked address with
+// the URL's port. name is the host's name, for the refusal of the tunnel.
 type proxyPin struct {
 	proxy  *url.URL
 	target string
 	name   string
 }
 
-// proxyPinKey is the context key of a request's proxyPin.
-type proxyPinKey struct{}
-
-// pinOfContext is the proxyPin of the request whose context ctx is.
-func pinOfContext(ctx context.Context) *proxyPin {
-	pin, _ := ctx.Value(proxyPinKey{}).(*proxyPin)
-	return pin
+// pinKey is the key a guard holds the tunnel to a host and port under, as
+// both the proxy function and the dialers can write it.
+func pinKey(host, port string) string {
+	if canonical, err := CanonicalHost(host); err == nil {
+		host = canonical
+	}
+	return net.JoinHostPort(host, port)
 }
 
-// pinningTransport is the transport of every client (HTTPClient). It sends
-// a request through a proxy to the address its guard checked (proxyPin), and
-// every other request as it is.
-type pinningTransport struct{ *http.Transport }
-
-func (t pinningTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	guard, ok := req.Context().Value(PolicyGuardKey{}).(*PolicyGuard)
-	if !ok || t.Proxy == nil {
-		return t.Transport.RoundTrip(req)
-	}
-	addr, ok := guard.pinOf(req.URL.Hostname())
+// pinOfDial is the tunnel the request whose context ctx is makes in place
+// of a connection to address, nil for none.
+func pinOfDial(ctx context.Context, address string) *proxyPin {
+	guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard)
 	if !ok {
-		return t.Transport.RoundTrip(req)
+		return nil
 	}
-	through, err := t.Proxy(req)
-	if err != nil || through == nil {
-		// The transport asks the proxy function again, and fails or
-		// goes direct as it says.
-		return t.Transport.RoundTrip(req)
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil
 	}
-	pin := &proxyPin{proxy: through, target: net.JoinHostPort(addr.String(), urlPort(req.URL)), name: req.URL.Hostname()}
-	resp, err := t.Transport.RoundTrip(req.WithContext(context.WithValue(req.Context(), proxyPinKey{}, pin)))
-	if resp != nil {
-		resp.Request = req
-	}
-	return resp, err
+	guard.mu.Lock()
+	defer guard.mu.Unlock()
+	return guard.tunnels[pinKey(host, port)]
 }
 
 // urlPort is the port of u, its scheme's when it names none.
@@ -112,26 +103,43 @@ func baseTransport(rt http.RoundTripper) *http.Transport {
 	switch t := rt.(type) {
 	case wrappingTransport:
 		return baseTransport(t.wrapped())
-	case pinningTransport:
-		return t.Transport
 	case *http.Transport:
 		return t
 	}
 	return nil
 }
 
-// pinnedProxy is the proxy function of a transport whose requests may carry
-// a proxyPin: none for such a request, whose dialer makes the tunnel
-// through the proxy itself, and proxy's answer for the rest.
+// pinnedProxy is the proxy function of a transport: proxy's answer, but
+// for a request whose guard asks the proxy for addresses
+// (request.proxy_resolve: exporter). Such a request goes direct as far as
+// the transport knows, and its guard holds the tunnel through the proxy to
+// the address it checked, which the dialers make. One to a host the guard
+// never checked is refused rather than sent to the proxy by name.
 func pinnedProxy(proxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
 	if proxy == nil {
 		return nil
 	}
 	return func(req *http.Request) (*url.URL, error) {
-		if pinOfContext(req.Context()) != nil {
-			return nil, nil
+		through, err := proxy(req)
+		if err != nil || through == nil {
+			return through, err
 		}
-		return proxy(req)
+		guard, ok := req.Context().Value(PolicyGuardKey{}).(*PolicyGuard)
+		if !ok || !guard.pinning || guard.Policy == nil {
+			return through, nil
+		}
+		addr, pinned := guard.pinOf(req.URL.Hostname())
+		if !pinned {
+			return nil, &TargetRefusedError{Host: req.URL.Hostname(), Reason: "the request goes through a proxy, and its host was not checked"}
+		}
+		port := urlPort(req.URL)
+		guard.mu.Lock()
+		if guard.tunnels == nil {
+			guard.tunnels = map[string]*proxyPin{}
+		}
+		guard.tunnels[pinKey(req.URL.Hostname(), port)] = &proxyPin{proxy: through, target: net.JoinHostPort(addr.String(), port), name: req.URL.Hostname()}
+		guard.mu.Unlock()
+		return nil, nil
 	}
 }
 
@@ -142,7 +150,7 @@ type dialFunc func(ctx context.Context, network, address string) (net.Conn, erro
 // target (proxyPin), and dial's connection for everything else.
 func pinnedDialer(dial dialFunc) dialFunc {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		if pin := pinOfContext(ctx); pin != nil {
+		if pin := pinOfDial(ctx, address); pin != nil {
 			return dialThroughProxy(ctx, dial, pin)
 		}
 		return dial(ctx, network, address)
@@ -153,7 +161,8 @@ func pinnedDialer(dial dialFunc) dialFunc {
 // collector's or one the environment names, is reached over TLS, at one of
 // the addresses proxies. Go's transport makes its first TLS connection with
 // this dialer: to the proxy itself, when a request goes through it, or to
-// the target, when it does not or when it is pinned (proxyPin). The proxy
+// the target, when it does not or when its request's guard holds the
+// tunnel to it (proxyPin). The proxy
 // is greeted as proxyTLSDialer says. The target is greeted with the
 // transport's TLS settings, request.tls, as Go would: the connection is
 // handed over before its handshake, which the transport makes, and times
@@ -164,7 +173,7 @@ func tlsDialer(dial dialFunc, transport *http.Transport, proxies []string) dialF
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		var conn net.Conn
 		var err error
-		switch pin := pinOfContext(ctx); {
+		switch pin := pinOfDial(ctx, address); {
 		case pin != nil:
 			conn, err = dialThroughProxy(ctx, dial, pin)
 		case slices.Contains(proxies, address):
@@ -263,9 +272,12 @@ func (d contextDialer) DialContext(ctx context.Context, network, address string)
 
 // connectTunnel asks the proxy at the other end of conn for a tunnel to the
 // pin's target, as Go's transport asks for one to a name: with the proxy's
-// credentials, and the answer's headers held to MaxResponseHeaderBytes. An
-// answer other than 200 is the proxy's refusal.
+// credentials, the answer's headers held to MaxResponseHeaderBytes, and a
+// minute at most for the answer whatever the request's time. An answer
+// other than 200 is the proxy's refusal.
 func connectTunnel(ctx context.Context, conn net.Conn, pin *proxyPin) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	connect := &http.Request{Method: http.MethodConnect, URL: &url.URL{Opaque: pin.target}, Host: pin.target, Header: http.Header{}}
 	if user := pin.proxy.User; user != nil {
 		password, _ := user.Password()

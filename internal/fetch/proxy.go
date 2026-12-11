@@ -57,6 +57,15 @@ func withProxy(settings TransportSettings, c *model.Collector) TransportSettings
 	return settings
 }
 
+// TakesNoProxy says c's requests never go through a proxy: they go to its
+// request.unix_socket, or to a FastCGI application (fastcgi.go).
+func TakesNoProxy(c *model.Collector) bool {
+	if CollectorPolicy(c).UnixSocket != "" {
+		return true
+	}
+	return collectorFastCGI != nil && c.Request.Type == RequestTypeHTTP && collectorFastCGI(c) != ""
+}
+
 // transportProxy returns the proxy function of a transport built for
 // settings: the environment's when the collector names none; nil (no
 // proxy) for model.ProxyDirect; otherwise the collector's, with the

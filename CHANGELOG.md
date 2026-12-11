@@ -155,6 +155,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- An `http` collector with `request.fastcgi` was refused at load when its
+  file's `defaults` named a proxy, which it took and cannot use. It takes
+  none of the proxy keys from `defaults`, as one with `unix_socket` does.
 - An `https://` proxy that `HTTPS_PROXY` or `HTTP_PROXY` names was greeted
   with the target's TLS settings, its client certificate shown to the
   proxy. It is greeted as a collector's `https://` `proxy_url` is: verified
