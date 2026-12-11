@@ -49,7 +49,7 @@ func TestASIPCollectorProbe(t *testing.T) {
 	up, missing := sipTestServer(t, "200 OK"), sipTestServer(t, "404 Not Found")
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: pbx
     request:

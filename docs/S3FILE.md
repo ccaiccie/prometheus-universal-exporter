@@ -350,7 +350,7 @@ Requests
   1. READ s3://acme-backups/reports/backup/last-run.json -> read in 38ms
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a read is labelled with that `s3://` URL, path parameters kept as their
 placeholders, or the prefix's ending in `/`, and `http_method="READ"`.
 
@@ -463,7 +463,7 @@ file and of a directory (§ 5.1a), the same response. Its keys:
   entity tag, among its headers. A debug probe's request section MUST show
   `READ` and the object's `s3://bucket/key` URL, the key escaped as a URL's
   path is, as `localfile`'s file is, or the prefix's ending in
-  `/`, and never a credential; the verbose `url` label MUST be that URL,
+  `/`, and never a credential; the per-request `url` label MUST be that URL,
   path parameters as their placeholders, and `http_method` MUST be `READ`.
 - A static target MAY set `path` and `timeout`, the path held to the rules
   of a file's.

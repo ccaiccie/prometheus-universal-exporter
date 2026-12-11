@@ -464,7 +464,7 @@ Requests
      Redis-Command: XINFO GROUPS events
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics),
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics),
 a scrape is labelled `url="redis://host:port/db"` (`rediss://` over TLS) and:
 
 - `http_method="INFO"` when it sends `INFO` alone;
@@ -632,7 +632,7 @@ lists, handed to the transforms as one JSON document. Its keys:
   `SELECT` among them, by its name and `redis://host:port/db` (`rediss://`
   over TLS), with the command's words in a `Redis-Command` header,
   `AUTH`'s password as `***`, and the reply's kind, or the error, as its
-  outcome. The verbose `url` label MUST be `redis://host:port/db` or
+  outcome. The per-request `url` label MUST be `redis://host:port/db` or
   `rediss://host:port/db`, and `http_method` MUST be `INFO` for a
   collector without `commands`, `COMMANDS` for one with `commands` and no
   `info_sections`, and `INFO+COMMANDS` for one with both.

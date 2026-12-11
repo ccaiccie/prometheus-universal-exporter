@@ -30,6 +30,8 @@ var yamlPlaces = map[string]string{
 	"staticTargetDocument":       "the static target file",
 	"WebConfig":                  "web",
 	"SelfMetricsConfig":          "web.self_metrics",
+	"SelfMetricGroups":           "web.self_metrics.groups",
+	"SelfMetricIntegrations":     "web.self_metrics.groups.integrations",
 	"ExporterBasicAuth":          "web.basic_auth",
 	"Collector":                  "a collector",
 	"CollectorDefaults":          "defaults",

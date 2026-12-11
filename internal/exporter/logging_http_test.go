@@ -34,7 +34,8 @@ func TestWatchIntervalIsReported(t *testing.T) {
 // documents something that does not exist.
 func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
 	target := testutil.Serving(t, "text/plain", "value=42\n")
-	server := verboseServer(t, false, testutil.Collector("described", "text"))
+	server := verboseServer(t, false, featuresCollector("described"))
+	server.manager.Get().Web.SelfMetrics.Groups.Details = new(true)
 	probeOnce(t, server, "/probe?target="+target.URL+"&collector=described", nil)
 	exposition := selfMetrics(t, server)
 
@@ -72,7 +73,8 @@ func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
 // The self-metrics delivered over OTLP carry the same descriptions as the text
 // exposition, so a dashboard built on either reads the same.
 func TestSelfMetricSetCarriesTheSameDescriptions(t *testing.T) {
-	server := verboseServer(t, false, testutil.Collector("described", "text"))
+	server := verboseServer(t, false, featuresCollector("described"))
+	server.manager.Get().Web.SelfMetrics.Groups.Details = new(true)
 	set := server.selfMetricSet()
 	found := map[string]bool{}
 	for _, metric := range set.Metrics {

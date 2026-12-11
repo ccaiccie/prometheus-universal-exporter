@@ -910,7 +910,7 @@ requires a `target`, a project, a folder or an organization, such as
   names the parameter and the limit. What a probe names is kept after the
   probe is answered, in the
   [log of repeated failures](LOGGING.md#repeated-failures) and the
-  [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics),
+  [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics),
   and this limit is what bounds it there.
 - A `header_<name>` value for a header the collector forwards must not
   contain a control character other than tab (including CR and LF), which Go

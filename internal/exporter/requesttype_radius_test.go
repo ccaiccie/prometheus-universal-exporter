@@ -52,7 +52,7 @@ func TestARADIUSCollectorProbe(t *testing.T) {
 	password := testutil.WriteFile(t, "password", "hunter2\n")
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: login
     request:

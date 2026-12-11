@@ -346,9 +346,9 @@ func (t *requestTracker) Reset() {
 }
 
 // verboseSelfMetrics reports whether the running configuration asks for the
-// per-request series.
+// per-request series (web.self_metrics.groups.per_request).
 func (s *Server) verboseSelfMetrics() bool {
-	return s.manager.Get().Web.SelfMetrics.Verbose
+	return s.selfMetricGroupOn(model.SelfMetricsPerRequest)
 }
 
 // statsRecorder applies one update to a collector's own statistics and, when

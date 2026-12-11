@@ -244,7 +244,7 @@ such as the graphite decoder or `tcp` as a network.
   - `Fetch` performs one request.
   - `CheckTarget` checks a target.
   - `Label` and `Method` give the `url` and `http_method` labels of the
-    verbose self-metrics.
+    per-request self-metrics.
   - `Display` renders a target for logs.
   - A type whose target is a URL embeds `fetch.URLTarget` (http's label,
     method and display) and overrides what differs, as graphite does with

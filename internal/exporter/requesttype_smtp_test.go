@@ -40,7 +40,7 @@ func TestAnSMTPCollectorProbe(t *testing.T) {
 	})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: mail
     request:

@@ -295,7 +295,7 @@ others shows:
         expression: .offset_spread_seconds
 ```
 
-The verbose `url` label names every server, `ntp://time1.example.com:123,time2.example.com:123`.
+The per-request `url` label names every server, `ntp://time1.example.com:123,time2.example.com:123`.
 
 ## Examples
 
@@ -355,7 +355,7 @@ Requests
      Ntp-Version: 4
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="ntp://time.example.com:123"` and
 `http_method="QUERY"`.
 
@@ -469,6 +469,6 @@ socket is connected to before anything is sent (§ 26.1).
   transform other than `jq`, `yq` and `python`, MUST be refused at load.
 - A debug probe's request section MUST show `QUERY`, `ntp://host:port` and
   the version sent, with the stratum, offset and delay, or the error, as
-  its outcome. The verbose `url` label MUST be `ntp://host:port`, of several
+  its outcome. The per-request `url` label MUST be `ntp://host:port`, of several
   servers each `host:port` by commas after `ntp://`, and `http_method` MUST
   be `QUERY`.

@@ -253,7 +253,7 @@ Requests
      Authorization: Digest
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="sip://pbx.example.com:5060"`, `sips://` over
 TLS, and `http_method="OPTIONS"`.
 
@@ -375,5 +375,5 @@ opt-in, built only under the tag `request_type_sip`.
   request of a debug report and of an exported trace, shown as `OPTIONS`
   and `sip://host:port`, `sips://` over TLS, with the status and how often
   it was sent, or the error, as its outcome, and never its credentials.
-  The verbose `url` label MUST be the same URL, and `http_method`
+  The per-request `url` label MUST be the same URL, and `http_method`
   `OPTIONS`.

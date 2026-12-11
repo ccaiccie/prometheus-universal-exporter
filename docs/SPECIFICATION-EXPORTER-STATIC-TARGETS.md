@@ -705,7 +705,7 @@ counted in `http_exporter_scrapes_total` took until its answer was ready, a
 cache hit, a shared probe and one a limit turned away included, but not a
 debug probe or a request refused before it was counted. Each MUST add the
 same duration as its collector's `http_exporter_scrape_duration_seconds`,
-MUST be one series without labels, also without verbose self-metrics, and
+MUST be one series without labels, also without per-request self-metrics, and
 MUST be exposed from the start at `0`, so that their rate, the average number
 in progress, can be added up per pod. The document's reloads MUST be reported under
 `file="static_targets"` (§ 22.0b).

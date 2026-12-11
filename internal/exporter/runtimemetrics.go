@@ -31,7 +31,7 @@ import (
 
 // resourceMetrics reports whether the running configuration asks for them.
 func (s *Server) resourceMetrics() bool {
-	return s.manager.Get().Web.SelfMetrics.ResourceMetricsEnabled()
+	return s.selfMetricGroupOn(model.SelfMetricsRuntime)
 }
 
 // runtimeMetrics returns the go_ and process_ series, or nothing when they are

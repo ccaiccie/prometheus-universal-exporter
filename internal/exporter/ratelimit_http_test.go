@@ -45,11 +45,14 @@ func TestAProbeRefusedByTheRateLimitIsCounted(t *testing.T) {
 	for _, want := range []string{
 		`http_exporter_rate_limit_refused_total{collector="legacy"} 1`,
 		`http_exporter_rate_limit_waits_total{collector="legacy"} 0`,
-		`http_exporter_rate_limit_refused_total{collector="plain"} 0`,
 	} {
 		if !strings.Contains(metrics, want+"\n") {
 			t.Errorf("no %s in the self-metrics:\n%s", want, metrics)
 		}
+	}
+	// A collector without request.rate_limit has no series of it.
+	if strings.Contains(metrics, `rate_limit_refused_total{collector="plain"}`) {
+		t.Errorf("a rate limit series of a collector without request.rate_limit:\n%s", metrics)
 	}
 }
 
@@ -89,7 +92,6 @@ func TestHostRateLimitsAreSharedAndFollowReloads(t *testing.T) {
 	for _, want := range []string{
 		`http_exporter_host_rate_limit_refused_total{rule="api"} 2`,
 		`http_exporter_host_rate_limit_waits_total{rule="api"} 0`,
-		`http_exporter_rate_limit_refused_total{collector="second"} 0`,
 	} {
 		if !strings.Contains(metrics, want+"\n") {
 			t.Errorf("no %s in the self-metrics:\n%s", want, metrics)

@@ -556,11 +556,10 @@ probes: []
 #       type: bearer # bearer or basic
 #       secretName: ""
 # The self-metrics ServiceMonitor/PodMonitor. What that endpoint publishes is
-# configured in the exporter configuration rather than here: set
-# web.self_metrics.verbose for the per-request series, the per-collector
-# scrape-time histograms and the Python worker metrics, and
-# web.self_metrics.resource_metrics_enabled: false to leave out the go_ and
-# process_ series describing the exporter's own CPU and memory.
+# configured in the exporter configuration rather than here, by the groups
+# of web.self_metrics.groups: details, python, histograms, answers and
+# per_request on, runtime off to leave out the go_ and process_ series of the
+# exporter's own CPU and memory, and others (docs/SELF-METRICS.md#groups).
 # The monitor for the exporter's own metrics: one ServiceMonitor, or a
 # PodMonitor with type pod. It is rendered with enabled when the chart renders
 # another monitor (a probe monitor, a Probe or the static targets monitor), or when the

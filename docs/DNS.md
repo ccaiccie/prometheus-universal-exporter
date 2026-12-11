@@ -415,7 +415,7 @@ Requests
      Dns-Type: MX
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a lookup is labelled with its DNS URI, as RFC 4501 writes one —
 `url="dns://10.0.0.53:53/example.com?type=MX"`, or
 `url="dns:example.com?type=MX"` with the system's resolver — and
@@ -520,7 +520,7 @@ flags are known. Its keys:
 - A debug probe's request section MUST show `QUERY`, the DNS URI without
   its query, and the record type, server and transport, with the number of
   records, `not found`, a response code other than `NOERROR` and
-  `NXDOMAIN`, or the error as its outcome. The verbose `url` label
+  `NXDOMAIN`, or the error as its outcome. The per-request `url` label
   MUST be the DNS URI of RFC 4501, `dns:name?type=T` with the system's
   resolver and `dns://host:port/name?type=T` with `server`, and
   `http_method` MUST be `QUERY`.

@@ -482,7 +482,7 @@ Requests
      Ssh-User: metrics
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a read is labelled with that `sftp://` URL, path parameters kept as their
 placeholders, and `http_method="READ"`.
 
@@ -743,6 +743,6 @@ the same response. Its keys:
   the file or directory as `sftp://host:port/path`, the path escaped as a
   URL's path is, as `localfile`'s is, the user, and whether the
   connection was made for the probe or kept from an earlier scrape, and no
-  credential. The verbose `url` label MUST be that URL, with path parameters
+  credential. The per-request `url` label MUST be that URL, with path parameters
   as their placeholders, ending in `/` for a directory, and `http_method`
   MUST be `READ`.

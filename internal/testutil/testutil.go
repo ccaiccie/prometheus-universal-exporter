@@ -203,3 +203,15 @@ func WaitFor(t *testing.T, what string, done func() bool) {
 		time.Sleep(2 * time.Millisecond)
 	}
 }
+
+// AllSelfMetricGroups is a web.self_metrics block that publishes every
+// group, those off by default included, as a test of the self-metrics
+// reads them.
+const AllSelfMetricGroups = "groups: {details: true, python: true, histograms: true, answers: true, per_request: true}"
+
+// EverySelfMetric is web.self_metrics with every group on
+// (AllSelfMetricGroups).
+func EverySelfMetric() model.SelfMetricsConfig {
+	on := true
+	return model.SelfMetricsConfig{Groups: model.SelfMetricGroups{Details: &on, Python: &on, Histograms: &on, Answers: &on, PerRequest: &on}}
+}

@@ -118,7 +118,7 @@ func TestAnS3FileCollectorProbe(t *testing.T) {
 	s := newS3Store(t, map[string]string{"exports/app.prom": "# TYPE app_jobs_total counter\napp_jobs_total 7\n"})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: objects
     request: `+s.s3Request("path: app.prom")+`

@@ -218,7 +218,7 @@ jmx_exporter's names.
 A probe's target is the agent's base URL, `http://host:8778` or
 `https://host:8778`, as an [`http`](REQUESTS.md) target is, and `path` is
 added to it. A target that is not an absolute URL is refused, a probe's
-with `400` and a static target's when it loads. Logs and the verbose
+with `400` and a static target's when it loads. Logs and the per-request
 self-metrics show the URL the request went to, credentials left out, and
 `http_method="POST"`.
 

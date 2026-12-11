@@ -248,7 +248,7 @@ func TestLocalDirectoryRefusesWhatIsNotARegularFileUnderRoot(t *testing.T) {
 func TestLocalDirectoryVerboseLabel(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "a.prom", "# TYPE v gauge\nv 1\n")
-	cfg := &model.Config{Collectors: []model.Collector{dirCollector("dir", root, "*.prom")}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	cfg := &model.Config{Collectors: []model.Collector{dirCollector("dir", root, "*.prom")}, Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}

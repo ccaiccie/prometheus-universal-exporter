@@ -37,7 +37,7 @@ func ldapExporter(t *testing.T) (*Server, *ldaptest.Server) {
 	}
 	path := testutil.WriteIn(t, dir, "config.yaml", `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: directory
     request:

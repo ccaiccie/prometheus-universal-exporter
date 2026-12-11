@@ -91,8 +91,8 @@ func TestAProbeLogsInAndCountsItsLogins(t *testing.T) {
 	}
 }
 
-// A collector without request.login has the login families at 0, and a
-// collector of a type that does not log in has none.
+// A collector without request.login, as one of a type that does not log
+// in, has no series of the login families.
 func TestTheLoginFamiliesAreThoseOfTheTypesThatLogIn(t *testing.T) {
 	if only := familyTypes(t, "http_exporter_logins_total"); !slices.Equal(only, builtOf("graphite", "http")) {
 		t.Errorf("http_exporter_logins_total is of %v, want http and graphite", only)
@@ -101,8 +101,8 @@ func TestTheLoginFamiliesAreThoseOfTheTypesThatLogIn(t *testing.T) {
 		t.Errorf("http_exporter_login_failures_total is of %v, want http and graphite", only)
 	}
 	server := modeServer(t, testutil.Collector("plain", "text"))
-	if metrics := selfMetrics(t, server); !strings.Contains(metrics, `http_exporter_logins_total{collector="plain"} 0`+"\n") {
-		t.Errorf("no login series at 0 for an http collector without a login:\n%s", metrics)
+	if metrics := selfMetrics(t, server); strings.Contains(metrics, `http_exporter_login`) {
+		t.Errorf("login series of an http collector without a login:\n%s", metrics)
 	}
 }
 

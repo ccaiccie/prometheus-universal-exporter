@@ -42,7 +42,7 @@ func pythonScripted(name, script, more string) string {
 // pythonDocument is a configuration file with verbose self-metrics, created
 // timestamps and the collectors given, each an item of the list.
 func pythonDocument(collectors ...string) string {
-	return "web:\n  self_metrics:\n    verbose: true\n    created_timestamps: true\ncollectors:\n" + strings.Join(collectors, "")
+	return "web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n    created_timestamps: true\ncollectors:\n" + strings.Join(collectors, "")
 }
 
 // pythonSeriesOf is the lines of a self-metrics answer that are of the

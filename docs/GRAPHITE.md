@@ -75,7 +75,7 @@ The request is a `GET`; `method` and `body` are refused, as is any key of
 another request type. When the expressions together are too long for a URL
 that every proxy passes (over 2 KiB encoded), the same parameters go as a
 form with `POST` instead, which graphite-web and carbonapi read alike. The
-`POST` is retried as a `GET` would be, because it only reads, and the verbose
+`POST` is retried as a `GET` would be, because it only reads, and the per-request
 `http_method` label says `POST`. Which method a collector uses depends only
 on its expressions, so it never changes from one scrape to the next.
 

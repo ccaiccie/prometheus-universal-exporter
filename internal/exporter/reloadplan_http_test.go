@@ -91,7 +91,7 @@ type followCase struct {
 func (c followCase) document(verbose bool) string {
 	var b strings.Builder
 	if verbose {
-		b.WriteString("web:\n  self_metrics:\n    verbose: true\n")
+		b.WriteString("web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n")
 	}
 	b.WriteString("collectors:\n")
 	for _, name := range followCollectors {

@@ -199,7 +199,7 @@ Requests
   1. PING nats://nats1.example.com:4222 -> PONG after 600µs in 9ms
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="nats://nats1.example.com:4222"`, `tls://` for a
 target written so, and `http_method="PING"`.
 
@@ -314,7 +314,7 @@ MUST be opt-in, built only under the tag `request_type_nats`.
 - A failure MUST be reported in the `nats` stage. The scrape MUST be one
   request of a debug report and of an exported trace, shown as `PING` and
   `nats://host:port`, `tls://` for a target written so, never with the
-  password or the token. The verbose `url` label MUST be the same address,
+  password or the token. The per-request `url` label MUST be the same address,
   and `http_method` MUST be `PING`.
 - `--dry-run` MUST warn of a password file, a token file, and the tls
   files of a collector that names any, that cannot be read, and MUST NOT

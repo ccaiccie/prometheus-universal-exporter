@@ -31,7 +31,7 @@ func redisExporter(t *testing.T) (*Server, *redistest.Server) {
 	}
 	path := testutil.WriteIn(t, dir, "config.yaml", `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: memory
     request:

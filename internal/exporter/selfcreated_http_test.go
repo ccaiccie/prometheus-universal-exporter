@@ -31,7 +31,7 @@ func createdServer(t *testing.T, created, resource bool) *Server {
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("kept", "text"), testutil.Collector("gone", "text"), pythonCollector("py", `metric(name="v", value=1)`)},
 		OTLP:       otlpConfig("http://collector.invalid/v1/metrics"),
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true, ResourceMetrics: new(resource), CreatedTimestamps: created}},
+		Web:        model.WebConfig{SelfMetrics: selfMetricsWith(new(resource), created)},
 	}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "kept", Target: "http://static.example"}}}
 	server := newStaticServer(t, cfg, file)
@@ -455,11 +455,11 @@ func TestARequestTrackedAgainHasALaterCreated(t *testing.T) {
 
 	// Verbose mode switched off forgets the requests; switched on again, the
 	// request starts once more.
-	server.manager.Get().Web.SelfMetrics.Verbose = false
+	server.manager.Get().Web.SelfMetrics.Groups.PerRequest = new(false)
 	if body, _ := read(); strings.Contains(body, target.URL) {
 		t.Fatalf("without verbose mode the request is still shown:\n%s", body)
 	}
-	server.manager.Get().Web.SelfMetrics.Verbose = true
+	server.manager.Get().Web.SelfMetrics.Groups.PerRequest = new(true)
 	now = now.Add(time.Minute)
 	probeOnce(t, server, probePath("kept", target.URL, ""), nil)
 	body, times = read()
@@ -474,7 +474,7 @@ func TestAStaticTargetsRequestCountsSinceItsFirstScrape(t *testing.T) {
 	target := testutil.Serving(t, "text/plain", "value=42\n")
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text")},
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true, CreatedTimestamps: true}},
+		Web:        model.WebConfig{SelfMetrics: selfMetricsWith(nil, true)},
 	}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -493,7 +493,8 @@ func TestAStaticTargetsRequestCountsSinceItsFirstScrape(t *testing.T) {
 // createdDocument is a configuration file with created timestamps, verbose
 // self-metrics or not, and the named collectors.
 func createdDocument(verbose bool, collectors ...string) string {
-	return "web:\n  self_metrics:\n    verbose: " + strconv.FormatBool(verbose) + "\n    created_timestamps: true\n" + testutil.CollectorsDocument(collectors...)
+	on := strconv.FormatBool(verbose)
+	return "web:\n  self_metrics:\n    groups: {details: true, per_request: " + on + ", histograms: " + on + ", python: " + on + "}\n    created_timestamps: true\n" + testutil.CollectorsDocument(collectors...)
 }
 
 // reloadTo reloads the server with document as its configuration file.
@@ -943,4 +944,12 @@ func TestOTLPStartsTheExportersOwnSeriesAtTheirCreation(t *testing.T) {
 	if len(starts.series) != 1 {
 		t.Errorf("%d series' start times are remembered, want only the target's", len(starts.series))
 	}
+}
+
+// selfMetricsWith is web.self_metrics with every group on, the runtime
+// group as runtime says unless nil, and created as created_timestamps.
+func selfMetricsWith(runtime *bool, created bool) model.SelfMetricsConfig {
+	cfg := testutil.EverySelfMetric()
+	cfg.Groups.Runtime, cfg.CreatedTimestamps = runtime, created
+	return cfg
 }

@@ -29,7 +29,7 @@ func TestRemovedCollectorsStopBeingExposed(t *testing.T) {
 	target, _ := countingTarget(func(*http.Request) string { return "value=42\n" })
 	defer target.Close()
 	kept, gone := cachingCollector("kept", time.Minute), cachingCollector("gone", time.Minute)
-	cfg := &model.Config{Collectors: []model.Collector{kept, gone}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	cfg := &model.Config{Collectors: []model.Collector{kept, gone}, Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}

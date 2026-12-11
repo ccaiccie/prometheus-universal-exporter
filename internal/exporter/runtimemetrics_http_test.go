@@ -24,7 +24,7 @@ func resourceServer(t *testing.T, enabled bool) *Server {
 	t.Helper()
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("example", "text")},
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{ResourceMetrics: new(enabled)}},
+		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Groups: model.SelfMetricGroups{Runtime: new(enabled)}}},
 	}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -60,14 +60,14 @@ var goFamilies = []string{
 	"go_gc_duration_seconds_sum",
 }
 
-// They are on without being asked for, and resource_metrics_enabled: false
+// They are on without being asked for, and groups: {runtime: false}
 // takes every one of them away.
 func TestResourceMetricsArePublishedByDefault(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("example", "text")}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.Web.SelfMetrics.ResourceMetricsEnabled() {
+	if !cfg.Web.SelfMetrics.On(model.SelfMetricsRuntime) {
 		t.Fatal("resource metrics must be on unless switched off")
 	}
 	server := NewServer(config.NewManager(cfg, "", slog.Default()), "python3", slog.Default())
@@ -332,10 +332,7 @@ func TestProcessMetricsFollowTheOperatingSystem(t *testing.T) {
 func TestResourceMetricsDeclareEachFamilyOnce(t *testing.T) {
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("example", "text")},
-		Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{
-			Verbose:         true,
-			ResourceMetrics: new(true),
-		}},
+		Web:        model.WebConfig{SelfMetrics: testutil.EverySelfMetric()},
 	}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
@@ -362,7 +359,7 @@ func TestResourceMetricsDeclareEachFamilyOnce(t *testing.T) {
 func TestResourceMetricsFollowTheConfiguration(t *testing.T) {
 	quiet := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("toggled", "text")},
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{ResourceMetrics: new(false)}},
+		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Groups: model.SelfMetricGroups{Runtime: new(false)}}},
 	}
 	if err := config.Validate(quiet); err != nil {
 		t.Fatal(err)
@@ -375,7 +372,7 @@ func TestResourceMetricsFollowTheConfiguration(t *testing.T) {
 
 	loud := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("toggled", "text")},
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{ResourceMetrics: new(true)}},
+		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Groups: model.SelfMetricGroups{Runtime: new(true)}}},
 	}
 	if err := config.Validate(loud); err != nil {
 		t.Fatal(err)

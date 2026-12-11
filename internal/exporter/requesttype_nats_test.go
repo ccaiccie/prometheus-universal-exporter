@@ -56,7 +56,7 @@ func TestANATSCollectorProbe(t *testing.T) {
 	addr := natsTestServer(t)
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: bus
     request:

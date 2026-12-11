@@ -168,7 +168,7 @@ default may be an environment reference expanded at load time:
 Every path parameter is part of the response cache key (§ 42.13), so two probes
 differing only in a path parameter MUST NOT share a cache entry.
 
-The verbose self-metrics `url` label (§ 22.1) MUST show a bound placeholder as
+The per-request self-metrics `url` label (§ 22.1) MUST show a bound placeholder as
 written, not its value. A value is typically a tenant or an account, which the
 label already keeps out of the query string, and one series per value would be
 unbounded.

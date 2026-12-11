@@ -21,7 +21,7 @@ func TestAnIPMICollectorProbe(t *testing.T) {
 	password := testutil.WriteFile(t, "password", "secret\n")
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: bmc
     request:

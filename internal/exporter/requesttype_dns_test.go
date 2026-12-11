@@ -17,7 +17,7 @@ import (
 // telling whether the name exists, both asking the server SERVER.
 const dnsCollectors = `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: records
     request:

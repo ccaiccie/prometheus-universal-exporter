@@ -45,7 +45,7 @@ var staticLookupSizes = []int{100, 2000, 10000}
 // would have read and checked them, with what it follows.
 func staticLookupServer(tb testing.TB, n int, address string) (*Server, *followedConfig) {
 	tb.Helper()
-	manager := followBenchManager(tb, "web:\n  self_metrics:\n    verbose: true\n"+cachedDocument(followBenchNames(0, n)...), false)
+	manager := followBenchManager(tb, "web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n"+cachedDocument(followBenchNames(0, n)...), false)
 	cfg := manager.Get()
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Hour)}
 	for i := range cfg.Collectors {

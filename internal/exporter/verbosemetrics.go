@@ -143,7 +143,7 @@ func (s *serverStats) tripHistogram() *model.Histogram {
 // the trip becomes its bucket's exemplar. A trip shared by several probes
 // is the trace of the probe that started it, whose context it runs in.
 func (s *Server) observeTargetScrape(stats *serverStats, elapsed time.Duration, link *traceLink) {
-	if !s.verboseSelfMetrics() {
+	if !s.selfMetricGroupOn(model.SelfMetricsHistograms) {
 		return
 	}
 	observeDuration(stats, tripDurations, elapsed, link)
@@ -200,9 +200,6 @@ func pythonPoolMetrics() []model.Metric {
 // dropped when those are. It returns nothing unless verbose self-metrics
 // are on.
 func (s *Server) verboseCollectorMetrics(stats map[string]*serverStats) []model.Metric {
-	if !s.verboseSelfMetrics() {
-		return nil
-	}
 	collectors := s.manager.Get().Collectors
 	names := make([]string, 0, len(collectors))
 	python := map[string]bool{}

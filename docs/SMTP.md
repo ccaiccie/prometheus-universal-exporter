@@ -291,7 +291,7 @@ and `[withheld; in the exporter's log]` for the server's words, as for
 [debug probe](DEBUGGING.md#debug-probes) shows each command and its reply, with
 `AUTH PLAIN ***` for the ones that carry a credential.
 
-With `web.self_metrics.verbose`, a scrape is labelled with
+With `web.self_metrics.groups.per_request`, a scrape is labelled with
 `smtp://host:port` and, as `http_method`, how far the session goes: `EHLO`,
 `AUTH`, `MAIL` or `RCPT`.
 
@@ -419,6 +419,6 @@ to with the collector's token.
   are the answer's (§ 19.4).
 - A password, a token and the line that carries one MUST be in no error,
   log line, trace or debug report, which MUST show the command masked. The
-  verbose `url` label MUST be `smtp://host:port` or `smtps://host:port`,
+  per-request `url` label MUST be `smtp://host:port` or `smtps://host:port`,
   and `http_method` `EHLO`, `AUTH`, `MAIL` or `RCPT`, the furthest the
   collector goes.

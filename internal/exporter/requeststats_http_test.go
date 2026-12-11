@@ -17,35 +17,31 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
+// verboseServer is a server of collectors that publishes every group of
+// self-metrics when verbose, and the defaults otherwise, which the package's
+// tests do not widen there (selfMetricsHook): it writes a group, errors, at
+// its default.
 func verboseServer(t *testing.T, verbose bool, collectors ...model.Collector) *Server {
 	t.Helper()
-	cfg := &model.Config{Collectors: collectors, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: verbose}}}
+	cfg := &model.Config{Collectors: collectors}
+	cfg.Web.SelfMetrics.Groups.Errors = new(true)
+	if verbose {
+		cfg.Web.SelfMetrics = testutil.EverySelfMetric()
+	}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
 	return NewServer(config.NewManager(cfg, "", slog.Default()), "python3", slog.Default())
 }
 
-// verboseOnlyNames are the series that exist only while verbose self-metrics
-// are configured. The self-metric families themselves are always exported; what
-// verbose adds is a second, labelled copy of them per request.
+// verboseOnlyNames are families of the groups that are off by default:
+// details, python, histograms and answers. per_request adds a second,
+// labelled copy of the per-collector families.
 var verboseOnlyNames = []string{
-	"http_exporter_request_series_capped",
-	"http_exporter_request_series_tracked",
-	"http_exporter_request_last_scrape_timestamp_seconds",
-	"http_exporter_collector_scrape_duration_seconds",
-	"http_exporter_python_workers",
-	"http_exporter_python_worker_starts_total",
-	"http_exporter_python_worker_start_failures_total",
-	"http_exporter_python_worker_stops_total",
-	"http_exporter_python_runs_total",
+	"http_exporter_scrape_http_status_code",
 	"http_exporter_python_pool_workers",
-	"http_exporter_python_pool_worker_starts_total",
-	"http_exporter_python_pool_worker_start_failures_total",
-	"http_exporter_python_pool_worker_stops_total",
-	"http_exporter_python_pool_runs_total",
-	"http_exporter_python_pool_runs_waiting",
-	"http_exporter_trips_waiting",
+	"http_exporter_collector_scrape_duration_seconds",
+	"http_exporter_answer_gzip_level",
 }
 
 func TestVerboseRequestMetricsAreAbsentByDefault(t *testing.T) {
@@ -74,7 +70,7 @@ func TestVerboseRequestMetricsAreAbsentByDefault(t *testing.T) {
 // families a second time, broken down by the request that produced them.
 func TestVerboseRepublishesEverySelfMetricPerRequest(t *testing.T) {
 	target := testutil.Serving(t, "text/plain", "value=42\n")
-	collector := testutil.Collector("verbose", "text")
+	collector := featuresCollector("verbose")
 	collector.Request.Path = "/v1/status"
 	server := verboseServer(t, true, collector)
 
@@ -308,7 +304,7 @@ func TestVerboseRequestMetricsCoverStaticTargets(t *testing.T) {
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text")},
 		OTLP:       otlpConfig("http://collector.invalid/v1/metrics"),
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}},
+		Web:        model.WebConfig{SelfMetrics: testutil.EverySelfMetric()},
 	}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "text", Target: target.URL}}}
 	server := newStaticServer(t, cfg, file)
@@ -331,7 +327,7 @@ func TestStaticTargetsAreVisibleBeforeTheirFirstCollection(t *testing.T) {
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text")},
 		OTLP:       otlpConfig("http://collector.invalid/v1/metrics"),
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}},
+		Web:        model.WebConfig{SelfMetrics: testutil.EverySelfMetric()},
 	}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "text", Target: "http://api.example:8080"}}}
 	server := newStaticServer(t, cfg, file)
@@ -429,7 +425,7 @@ func TestVerbosityFollowsTheConfiguration(t *testing.T) {
 		t.Fatal("verbose series appeared while verbose was off")
 	}
 
-	loud := &model.Config{Collectors: []model.Collector{testutil.Collector("toggled", "text")}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	loud := &model.Config{Collectors: []model.Collector{testutil.Collector("toggled", "text")}, Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	if err := config.Validate(loud); err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +451,7 @@ func TestSelfMetricsConfigDefaultsToQuiet(t *testing.T) {
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Web.SelfMetrics.Verbose {
+	if cfg.Web.SelfMetrics.On(model.SelfMetricsPerRequest) {
 		t.Fatal("verbose self-metrics must be opt-in")
 	}
 }
@@ -525,7 +521,7 @@ func TestAReloadDropsTheRequestsOfRemovedStaticTargets(t *testing.T) {
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.Collector("text", "text")},
 		OTLP:       otlpConfig("http://collector.invalid/v1/metrics"),
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}},
+		Web:        model.WebConfig{SelfMetrics: testutil.EverySelfMetric()},
 	}
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "one", Collector: "text", Target: "http://old.example"}}}
 	server := newStaticServer(t, cfg, file)

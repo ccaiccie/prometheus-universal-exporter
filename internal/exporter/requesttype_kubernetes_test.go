@@ -21,7 +21,7 @@ import (
 // API server SERVER with its CA and token files.
 const kubernetesCollectors = `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: deployments
     request:

@@ -194,11 +194,13 @@ func TestAProbeThatCarriesOnIsAnsweredWithAnEmptyExposition(t *testing.T) {
 
 				stats := selfMetrics(t, server)
 				counted := map[string]float64{
-					`http_exporter_scrapes_total{collector="carried"}`:            float64(probes),
-					`http_exporter_scrape_success_total{collector="carried"}`:     float64(probes),
-					`http_exporter_metrics_emitted_total{collector="carried"}`:    0,
-					`http_exporter_cache_stale_served_total{collector="carried"}`: 0,
-					`http_exporter_cache_entries{collector="carried"}`:            0,
+					`http_exporter_scrapes_total{collector="carried"}`:         float64(probes),
+					`http_exporter_scrape_success_total{collector="carried"}`:  float64(probes),
+					`http_exporter_metrics_emitted_total{collector="carried"}`: 0,
+				}
+				// The collector has no cache, and no series of its families.
+				if strings.Contains(stats, `http_exporter_cache_`) {
+					t.Errorf("the cache families have series of a collector without a cache:\n%s", stats)
 				}
 				if tc.counter != "" {
 					counted[tc.counter+`{collector="carried"}`] = float64(probes)

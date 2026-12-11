@@ -257,8 +257,7 @@ Each trip that revalidated MUST be counted in
 `http_exporter_cache_revalidations_total{collector,result}`, a counter with a
 series from zero for each `result` of every `http` and `graphite` collector:
 `not_modified` for a 304 the kept response answered, `modified` for a new
-response the collector accepted. It has no per-request series in verbose
-mode, and is exported over OTLP with the other self-metrics. After a 304,
+response the collector accepted. It has no per-request series, and is exported over OTLP with the other self-metrics. After a 304,
 `http_exporter_scrape_http_status_code` MUST be `304` and
 `http_exporter_scrape_response_bytes` `0`, which describe what the target
 sent. A debug probe's report (§ 42.17) MUST show the conditional headers

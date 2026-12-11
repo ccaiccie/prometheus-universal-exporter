@@ -313,7 +313,7 @@ through the collectors of that configuration: where each is MUST be noted
 once for the configuration, by the reload that works out its fingerprints,
 before it is in force, or, for the configuration the exporter started with,
 by the first to ask, and the collector found MUST be the one going through
-them finds, the first of that name. A read of the verbose self-metrics, which finds the collector of
+them finds, the first of that name. A read of the per-request self-metrics, which finds the collector of
 every static target in force to name the target's request (§ 22.1), MUST
 find each so too, while the configuration it read is the one followed, and
 MUST track the requests it tracked while it went through the collectors for

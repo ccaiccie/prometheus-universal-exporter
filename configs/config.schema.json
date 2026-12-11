@@ -10501,15 +10501,123 @@
             "created_timestamps": {
               "type": "boolean"
             },
+            "groups": {
+              "additionalProperties": false,
+              "description": "Which groups of the exporter's own families are published, on the self-metrics endpoint and over OTLP; a group left out keeps its default. core is always published. See docs/SELF-METRICS.md#groups.",
+              "properties": {
+                "answers": {
+                  "description": "Bytes of the exporter's answers before and after compression, and the gzip level. Defaults to false.",
+                  "type": "boolean"
+                },
+                "capacity": {
+                  "description": "Probes and trips in progress, rejected, shared and waiting, and the seconds spent on them. Defaults to true.",
+                  "type": "boolean"
+                },
+                "details": {
+                  "description": "The last scrape's duration, status code and response size, decodes and metrics emitted, script duration and sql rows. Defaults to false.",
+                  "type": "boolean"
+                },
+                "errors": {
+                  "description": "Where probes fail: parse, transform, script, missing-key, rule and limit errors and refused targets. Defaults to true.",
+                  "type": "boolean"
+                },
+                "features": {
+                  "description": "The response cache, retries, failure_backoff, rate limits, logins, pagination, chains and Python state, each for the collectors that use it. Defaults to true.",
+                  "type": "boolean"
+                },
+                "histograms": {
+                  "description": "Histograms of each collector's trips to its target and of each chain step. Defaults to false.",
+                  "type": "boolean"
+                },
+                "integrations": {
+                  "additionalProperties": false,
+                  "description": "The families of each integration, each published only while it is in use. Each defaults to true.",
+                  "properties": {
+                    "allocator": {
+                      "description": "The target allocator's bundles and syncs. Defaults to true.",
+                      "type": "boolean"
+                    },
+                    "debug": {
+                      "description": "The runs of the debugging engine, with --web.debug on. Defaults to true.",
+                      "type": "boolean"
+                    },
+                    "discovery": {
+                      "description": "The sources and observers of discovered static targets. Defaults to true.",
+                      "type": "boolean"
+                    },
+                    "otlp": {
+                      "description": "The OTLP export's own status: its exports, retries and drops of metrics, logs and traces. Defaults to true.",
+                      "type": "boolean"
+                    },
+                    "secret_stores": {
+                      "description": "The requests, failures and secrets of each secret store. Defaults to true.",
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "per_request": {
+                  "description": "Every per-collector family again per request, labelled url and http_method, at most 1000 requests tracked. Defaults to false.",
+                  "type": "boolean"
+                },
+                "python": {
+                  "description": "The Python workers of each collector and of the pool, and how their runs ended. Defaults to false.",
+                  "type": "boolean"
+                },
+                "runtime": {
+                  "description": "The go_ and process_ series of the exporter's own CPU and memory; reading them does not stop the world. Defaults to true.",
+                  "type": "boolean"
+                },
+                "types": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "description": "The families of a request type of its own, by its name, such as sql: false; a type left out is published. Its families appear for its collectors alone.",
+                  "propertyNames": {
+                    "enum": [
+                      "http",
+                      "localfile",
+                      "graphite",
+                      "grpc",
+                      "sshfile",
+                      "sql",
+                      "dns",
+                      "tlscert",
+                      "s3file",
+                      "kubernetes",
+                      "redis",
+                      "tcp",
+                      "ldap",
+                      "sshexec",
+                      "ntp",
+                      "icmp",
+                      "snmp",
+                      "smtp",
+                      "modbus",
+                      "mqtt",
+                      "websocket",
+                      "ftp",
+                      "imap",
+                      "pop3",
+                      "radius",
+                      "whois",
+                      "sip",
+                      "amqp",
+                      "nats",
+                      "kafka",
+                      "ipmi",
+                      "mongodb",
+                      "jmx",
+                      "gcpmonitoring"
+                    ]
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
             "native_histograms": {
               "description": "Answer a scraper that asks for Prometheus's protobuf format with it, the exporter's own duration histograms carrying native (exponential) buckets beside their classic ones. Defaults to true; the text formats are unchanged either way. See docs/SELF-METRICS.md#native-histograms.",
-              "type": "boolean"
-            },
-            "resource_metrics_enabled": {
-              "description": "Publish the go_ and process_ series describing the exporter's own CPU and memory on the self-metrics endpoint. Reading them does not stop the world. Defaults to true. See docs/SELF-METRICS.md#resource-metrics.",
-              "type": "boolean"
-            },
-            "verbose": {
               "type": "boolean"
             }
           },

@@ -234,7 +234,7 @@ entries.
 A probe's target is the BMC: `host`, `host:port` or `[v6]:port`, port 623
 when left out. A scheme, a path or a user is refused with `400` before
 anything is sent, and a static target's when it loads: the user is
-`username`. Logs and the verbose self-metrics
+`username`. Logs and the per-request self-metrics
 show it as `ipmi://host:port`.
 
 ## Static targets
@@ -299,7 +299,7 @@ Requests
      Ipmi-Reads: sensors,chassis,sel,power
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a scrape is labelled `url="ipmi://bmc1.example.com:623"` and
 `http_method="RMCP+"`.
 
@@ -493,7 +493,7 @@ the BMC.
   transform other than `jq`, `yq` and `python`, MUST be refused at load.
 - A failure MUST be reported in the `ipmi` stage. A debug probe's request
   section MUST show `RMCP+`, `ipmi://host:port` and the reads, with the
-  number of sensors and errors, or the error, as its outcome. The verbose
+  number of sensors and errors, or the error, as its outcome. The per-request
   `url` label MUST be `ipmi://host:port`, and `http_method` MUST be
   `RMCP+`.
 - `--dry-run` MUST warn of a password or key file a scrape would fail on.

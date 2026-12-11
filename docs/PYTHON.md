@@ -844,7 +844,7 @@ start once and then serves scrape after scrape.
   - Both are set for the whole exporter, as `--python.max-workers` is, with
     no `limits` key in a collector: they are about what the exporter's
     machine spends on interpreters, not about what a script needs.
-- **Metrics.** With `web.self_metrics.verbose`, the exporter publishes each
+- **Metrics.** With `web.self_metrics.groups.python`, the exporter publishes each
   collector's workers by state (starting, idle, busy), how many started or
   failed to, why they stopped, and how script runs ended, and the same for
   the execution pool as a whole. See

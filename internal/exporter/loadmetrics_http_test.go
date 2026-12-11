@@ -18,7 +18,7 @@ import (
 // series each for the whole exporter.
 func TestLoadCountersAreDefaultSelfMetrics(t *testing.T) {
 	server := flightServer(t, testutil.Collector("text", "text"))
-	if server.manager.Get().Web.SelfMetrics.Verbose {
+	if server.manager.Get().Web.SelfMetrics.On(model.SelfMetricsPerRequest) {
 		t.Fatal("the test server is in verbose mode")
 	}
 	metrics := selfMetrics(t, server)

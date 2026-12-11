@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -47,12 +48,12 @@ func TestCollectorFilesAreMergedInOrder(t *testing.T) {
 func TestAConfigurationCanHaveOnlyCollectorFiles(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteIn(t, dir, "collectors.d/app.yaml", testutil.CollectorsDocument("app"))
-	c, err := Load(testutil.WriteIn(t, dir, "config.yaml", "collector_files: [collectors.d/*.yaml]\nweb:\n  self_metrics:\n    verbose: true\n"))
+	c, err := Load(testutil.WriteIn(t, dir, "config.yaml", "collector_files: [collectors.d/*.yaml]\nweb:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := testutil.CollectorNames(c); !reflect.DeepEqual(got, []string{"app"}) || !c.Web.SelfMetrics.Verbose {
-		t.Fatalf("collectors=%v verbose=%v", got, c.Web.SelfMetrics.Verbose)
+	if got := testutil.CollectorNames(c); !reflect.DeepEqual(got, []string{"app"}) || !c.Web.SelfMetrics.On(model.SelfMetricsPerRequest) {
+		t.Fatalf("collectors=%v per_request=%v", got, c.Web.SelfMetrics.On(model.SelfMetricsPerRequest))
 	}
 }
 

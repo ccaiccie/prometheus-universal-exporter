@@ -313,7 +313,7 @@ password is in no error, log line or debug report. A
 answer, with `AUTHENTICATE PLAIN ***` and `LOGIN "name" ***` for the ones
 that carry it, and a token is shown the same way.
 
-With `web.self_metrics.verbose`, a scrape is labelled with
+With `web.self_metrics.groups.per_request`, a scrape is labelled with
 `imap://host:port` and, as `http_method`, how far the session goes:
 `CAPABILITY`, or `STATUS` with an account.
 
@@ -475,6 +475,6 @@ target's request block takes `timeout`, `username`, `password_file` and
 - What the server said MUST NOT reach a failed probe's caller (§ 19.4), and
   a password and a token MUST be in no error, log line or debug report: a traced
   command that carries one MUST show `***` in its place.
-- The verbose self-metrics MUST label a scrape `imap://host:port` or
+- The per-request self-metrics MUST label a scrape `imap://host:port` or
   `imaps://host:port`, and its `http_method` `STATUS` with an account and
   `CAPABILITY` without.

@@ -19,7 +19,7 @@ import (
 // server, the round trip's delay and the server's stratum.
 const ntpCollectors = `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: clock
     request:

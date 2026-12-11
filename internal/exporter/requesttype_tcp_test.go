@@ -33,7 +33,7 @@ func tcpExporter(t *testing.T) (*Server, *testutil.TCPStub) {
 	})
 	path := testutil.WriteIn(t, t.TempDir(), "config.yaml", `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: memcached
     request:

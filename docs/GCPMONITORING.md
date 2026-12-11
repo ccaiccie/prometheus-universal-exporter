@@ -467,7 +467,7 @@ describes a project's types alone. A custom type that only a project under
 the folder defines is then not listed: read that project as a target of
 its own. A
 target that is none of these is refused, a probe's with `400` and a static
-target's when it loads. Logs and the verbose self-metrics show the
+target's when it loads. Logs and the per-request self-metrics show the
 target's name and `http_method="READ"`.
 
 ## Static targets

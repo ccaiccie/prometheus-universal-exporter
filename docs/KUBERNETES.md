@@ -771,7 +771,7 @@ is not installed, or a cluster-scoped resource listed in a namespace, which
 server that does not answer the metadata alone. Transforms see no status (`$status` is `null`,
 Python's `response.status_code` `None`).
 
-The verbose self-metrics label a listing `url="kubernetes:/apis/apps/v1/deployments"`,
+The per-request self-metrics label a listing `url="kubernetes:/apis/apps/v1/deployments"`,
 the path of the listing across the cluster, or with `api_server` its URL
 before the path, and `http_method="LIST"`; which namespaces are listed is the
 collector's. A collector has no target to refuse, so no
@@ -927,7 +927,7 @@ keys:
   query's values masked, its `Authorization` masked, and its status, a
   page asked for again included; a page larger than the response limit
   MUST show after its status its limit and the response limit. The
-  verbose `url` label MUST be `kubernetes:` and the path of the listing
+  per-request `url` label MUST be `kubernetes:` and the path of the listing
   across the cluster, or with `api_server` its URL before that path, and
   `http_method` MUST be `LIST`.
 - With `kubelet`, after the nodes are listed, the kubelet of each MUST be

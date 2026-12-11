@@ -82,15 +82,9 @@ type WebConfig struct {
 
 // SelfMetricsConfig controls how much the exporter reports about itself.
 type SelfMetricsConfig struct {
-	// Verbose adds a series per collector, request URL and method. Section 22
-	// warns against unbounded self-metric labels, so it is opt-in and the
-	// number of tracked requests is capped.
-	Verbose bool `yaml:"verbose"`
-	// ResourceMetrics publishes the go_ and process_ series for the
-	// exporter's own CPU and memory. Unset means true: they are read from
-	// runtime/metrics, runtime/debug and /proc without stopping the world,
-	// so they are cheap; false leaves them out. See ResourceMetricsEnabled.
-	ResourceMetrics *bool `yaml:"resource_metrics_enabled"`
+	// Groups chooses the groups of families published, each on or off, a
+	// group left out at its default (SelfMetricGroupOn).
+	Groups SelfMetricGroups `yaml:"groups"`
 	// CreatedTimestamps writes a _created sample, the time the series began
 	// counting, after each of the exporter's own counters, histograms and
 	// summaries in an OpenMetrics answer. Opt-in, as in Prometheus' Go
@@ -112,10 +106,102 @@ func (c SelfMetricsConfig) NativeHistogramsEnabled() bool {
 	return c.NativeHistograms == nil || *c.NativeHistograms
 }
 
-// ResourceMetricsEnabled reports whether the go_ and process_ series are
-// published: unless resource_metrics_enabled is false.
-func (c SelfMetricsConfig) ResourceMetricsEnabled() bool {
-	return c.ResourceMetrics == nil || *c.ResourceMetrics
+// SelfMetricGroups is web.self_metrics.groups: each group of the
+// self-metric families on or off, nil for its default. The core group,
+// whether the exporter and its collectors work, is always on and has no
+// switch.
+type SelfMetricGroups struct {
+	Errors     *bool `yaml:"errors"`
+	Capacity   *bool `yaml:"capacity"`
+	Features   *bool `yaml:"features"`
+	Runtime    *bool `yaml:"runtime"`
+	Details    *bool `yaml:"details"`
+	Python     *bool `yaml:"python"`
+	Histograms *bool `yaml:"histograms"`
+	Answers    *bool `yaml:"answers"`
+	// PerRequest copies every per-collector family per collector, request
+	// URL and method. Section 22 warns against unbounded self-metric
+	// labels, so it is off by default and the requests tracked are capped.
+	PerRequest   *bool                  `yaml:"per_request"`
+	Integrations SelfMetricIntegrations `yaml:"integrations"`
+	// Types switches the families of one request type, by its name, such
+	// as sql: true; a type left out is on.
+	Types map[string]bool `yaml:"types"`
+}
+
+// SelfMetricIntegrations is web.self_metrics.groups.integrations: the
+// families of each integration on or off, nil for its default. Each is
+// published only while its integration is in use.
+type SelfMetricIntegrations struct {
+	OTLP         *bool `yaml:"otlp"`
+	Allocator    *bool `yaml:"allocator"`
+	Discovery    *bool `yaml:"discovery"`
+	SecretStores *bool `yaml:"secret_stores"`
+	Debug        *bool `yaml:"debug"`
+}
+
+// SelfMetricGroup names a group of self-metric families, an integration's
+// as integrations.<name>.
+type SelfMetricGroup string
+
+// The groups of the self-metric families.
+const (
+	SelfMetricsCore         SelfMetricGroup = "core"
+	SelfMetricsErrors       SelfMetricGroup = "errors"
+	SelfMetricsCapacity     SelfMetricGroup = "capacity"
+	SelfMetricsFeatures     SelfMetricGroup = "features"
+	SelfMetricsRuntime      SelfMetricGroup = "runtime"
+	SelfMetricsDetails      SelfMetricGroup = "details"
+	SelfMetricsPython       SelfMetricGroup = "python"
+	SelfMetricsHistograms   SelfMetricGroup = "histograms"
+	SelfMetricsAnswers      SelfMetricGroup = "answers"
+	SelfMetricsPerRequest   SelfMetricGroup = "per_request"
+	SelfMetricsOTLP         SelfMetricGroup = "integrations.otlp"
+	SelfMetricsAllocator    SelfMetricGroup = "integrations.allocator"
+	SelfMetricsDiscovery    SelfMetricGroup = "integrations.discovery"
+	SelfMetricsSecretStores SelfMetricGroup = "integrations.secret_stores"
+	SelfMetricsDebug        SelfMetricGroup = "integrations.debug"
+)
+
+// SelfMetricsType is the group of a request type's own families,
+// types.<type>, which is on unless web.self_metrics.groups.types switches
+// it off.
+func SelfMetricsType(requestType string) SelfMetricGroup {
+	return SelfMetricGroup(selfMetricsTypePrefix + requestType)
+}
+
+const selfMetricsTypePrefix = "types."
+
+// SelfMetricGroupDefaults is whether each group is on when the
+// configuration leaves it out: those an operator alerts on are, the details
+// and what costs many series are not. A request type's group, not listed,
+// is on (SelfMetricsType).
+var SelfMetricGroupDefaults = map[SelfMetricGroup]bool{
+	SelfMetricsCore: true, SelfMetricsErrors: true, SelfMetricsCapacity: true, SelfMetricsFeatures: true, SelfMetricsRuntime: true,
+	SelfMetricsDetails: false, SelfMetricsPython: false, SelfMetricsHistograms: false, SelfMetricsAnswers: false, SelfMetricsPerRequest: false,
+	SelfMetricsOTLP: true, SelfMetricsAllocator: true, SelfMetricsDiscovery: true, SelfMetricsSecretStores: true, SelfMetricsDebug: true,
+}
+
+// On reports whether group is published: as written, or its default. The
+// core group is always on.
+func (c SelfMetricsConfig) On(group SelfMetricGroup) bool {
+	if group == SelfMetricsCore {
+		return true
+	}
+	if requestType, ok := strings.CutPrefix(string(group), selfMetricsTypePrefix); ok {
+		on, set := c.Groups.Types[requestType]
+		return on || !set
+	}
+	g, i := c.Groups, c.Groups.Integrations
+	set := map[SelfMetricGroup]*bool{
+		SelfMetricsErrors: g.Errors, SelfMetricsCapacity: g.Capacity, SelfMetricsFeatures: g.Features, SelfMetricsRuntime: g.Runtime,
+		SelfMetricsDetails: g.Details, SelfMetricsPython: g.Python, SelfMetricsHistograms: g.Histograms, SelfMetricsAnswers: g.Answers, SelfMetricsPerRequest: g.PerRequest,
+		SelfMetricsOTLP: i.OTLP, SelfMetricsAllocator: i.Allocator, SelfMetricsDiscovery: i.Discovery, SelfMetricsSecretStores: i.SecretStores, SelfMetricsDebug: i.Debug,
+	}[group]
+	if set != nil {
+		return *set
+	}
+	return SelfMetricGroupDefaults[group]
 }
 
 // ExporterBasicAuth is web.basic_auth, the credentials a client must present

@@ -65,8 +65,8 @@ func TestAValueOfAnotherKindThanItsKeyTakesIsRefused(t *testing.T) {
 			noBoolean(3, "coalesce", "yes", true), noBoolean(5, "follow_redirects", "On", true), noBoolean(6, "insecure_skip_verify", "n", false), noBoolean(8, "header", "NO", false), noBoolean(8, "trim_space", "y", true),
 			noBoolean(11, "required", "off", false), noBoolean(14, "truncate", "Yes", true),
 		}},
-		"the switch of a block": {"otlp:\n  enabled: yes\n  endpoint: http://collector:4318/v1/metrics\nweb:\n  basic_auth:\n    enabled: off\n  self_metrics: {verbose: on}\n", []string{
-			noBoolean(2, "enabled", "yes", true), noBoolean(6, "enabled", "off", false), noBoolean(7, "verbose", "on", true),
+		"the switch of a block": {"otlp:\n  enabled: yes\n  endpoint: http://collector:4318/v1/metrics\nweb:\n  basic_auth:\n    enabled: off\n  self_metrics: {created_timestamps: on}\n", []string{
+			noBoolean(2, "enabled", "yes", true), noBoolean(6, "enabled", "off", false), noBoolean(7, "created_timestamps", "on", true),
 		}},
 		"beside what the decoder refuses": {"collectors:\n  - name: true\n    requst: {}\n    coalesce: maybe\n    limits:\n      max_metrics: 0.5\n      max_help_length:\n    request:\n      enable_http2: yes\n", []string{
 			`line 3: unknown key "requst" in a collector`, "line 4: expected true or false, not a string", notText(2, "name", "true", "a boolean"), "line 6: max_metrics is 0.5, which is not a whole number",

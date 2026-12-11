@@ -1235,7 +1235,7 @@ Requests
      Tcp-Send: "stats\r\n"
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics),
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics),
 a scrape is labelled:
 
 - `url="tcp://host:port"`, `tls://` over TLS, `udp://` over UDP, and
@@ -1498,7 +1498,7 @@ body is handed to them. Its keys:
   the commands and answers as a success's outcome does. A report MUST write a
   control character of a header's value, other than a tab, escaped as Go
   writes it in a quoted string (`\r`, `\x1b`), and every other character
-  of a value as it is. The verbose `url` label MUST be `tcp://host:port` or
+  of a value as it is. The per-request `url` label MUST be `tcp://host:port` or
   `tls://host:port`, and `http_method` MUST be `SEND` for a collector with
   `send` and `READ` without.
 - `--dry-run` MUST read the `tls` block's files when the block is set and

@@ -1099,7 +1099,8 @@ config:
         - collectors-*.yaml
       web:
         self_metrics:
-          verbose: true
+          groups:
+            per_request: true
     collectors-payments.yaml: |
       collectors:
         - name: payments_api
@@ -1548,7 +1549,7 @@ With the allocator, a static target that moves to another replica continues unde
 
 ### Exporter resource metrics
 
-The exporter publishes the standard `go_` and `process_` series for its own CPU and memory, under the names existing Go dashboards use. They are on by default. To leave them out, set `web.self_metrics.resource_metrics_enabled: false` inside `config.data.config.yaml`:
+The exporter publishes the standard `go_` and `process_` series for its own CPU and memory, under the names existing Go dashboards use. They are on by default, as the `runtime` group of the [self-metric groups](../../docs/SELF-METRICS.md#groups). To leave them out, set `web.self_metrics.groups.runtime: false` inside `config.data.config.yaml`:
 
 ```yaml
 config:
@@ -1556,7 +1557,8 @@ config:
     config.yaml: |
       web:
         self_metrics:
-          resource_metrics_enabled: false
+          groups:
+            runtime: false
       collectors:
         - name: example
           request:

@@ -826,7 +826,7 @@ Each type MUST own, and the implementation MUST keep in one registry:
   `target` out, how a target is checked — a probe's failing check answered with
   `400` before anything is fetched, a static target's at load — how a target
   is shown in logs, error bodies and the `target` label of static target health
-  series, the `url` and `http_method` labels of its verbose self-metrics
+  series, the `url` and `http_method` labels of its per-request self-metrics
   (§ 22.1), and the name of the stage a failed fetch is reported under.
 
 Every key of the request block, and of a static target's request block, MUST
@@ -1290,7 +1290,7 @@ one trip to the cache, shared probes and `failure_backoff`, and its result
 MUST NOT be revalidated. Each step MUST be counted by `collector` and `step`
 in `http_exporter_chain_requests_total`,
 `http_exporter_chain_step_failures_total` and, for a fan-out,
-`http_exporter_chain_items` (§ 22), and in verbose mode
+`http_exporter_chain_items` (§ 22), and with the per-request self-metrics
 `http_exporter_chain_step_duration_seconds`. The debug report, the debug
 page and the status page MUST show the chain step by step, the page as a
 workflow diagram in which each state has its word as well as its colour.

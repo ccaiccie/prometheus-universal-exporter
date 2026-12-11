@@ -177,7 +177,7 @@ func TestLocalFileVerboseLabels(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "billing.prom", promFile)
 	c := testutil.FileCollector("apps", root, "{{param_app}}.prom")
-	cfg := &model.Config{Collectors: []model.Collector{c}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	cfg := &model.Config{Collectors: []model.Collector{c}, Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}

@@ -57,7 +57,7 @@ func TestAScrapeAndAVerboseReadGoThroughNeitherTheTargetsNorTheCollectors(t *tes
 	for _, size := range []struct{ collectors, each int }{{n, 1}, {4 * n, 1}, {n, 5}} {
 		what := fmt.Sprintf("%d collectors with %d static targets each", size.collectors, size.each)
 		names := [2][]string{followBenchNames(0, size.collectors), followBenchNames(size.collectors/2, size.collectors)}
-		const verbose = "web:\n  self_metrics:\n    verbose: true\n"
+		const verbose = "web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n"
 		documents := [2]string{verbose + cachedDocument(names[0]...), verbose + cachedDocument(names[1]...)}
 		files := [2]string{targetsOfEach(names[0], size.each, target.URL), targetsOfEach(names[1], size.each, target.URL)}
 		r := newReloadable(t, documents[0], files[0])

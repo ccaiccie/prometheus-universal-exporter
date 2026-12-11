@@ -571,7 +571,7 @@ exported, and the other is left out and logged.
 
 The exporter's own duration histograms,
 `http_exporter_probe_duration_seconds` (see
-[Probe durations](SELF-METRICS.md#probe-durations)) and, in verbose mode,
+[Probe durations](SELF-METRICS.md#probe-durations)) and, with the per-request self-metrics,
 `http_exporter_collector_scrape_duration_seconds` (see
 [Scrape-time histograms](SELF-METRICS.md#scrape-time-histograms)), are kept in
 fixed buckets and in exponential ones. They are exported with their fixed
@@ -1339,7 +1339,7 @@ exported. It has the trace id and the probe's or the scrape's own span id,
 its duration, and the time it was observed, as Prometheus' Go client keeps
 the latest exemplar of each bucket.
 
-With verbose self-metrics (`web.self_metrics.verbose`), each bucket of
+With the histograms group (`web.self_metrics.groups.histograms`), each bucket of
 `http_exporter_collector_scrape_duration_seconds` has one too, of the latest
 trip observed in it. A trip shared by several probes belongs to the trace of
 the probe that started it. A bucket whose observations' traces were all

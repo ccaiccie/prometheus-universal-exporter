@@ -91,15 +91,10 @@ func TestCollectorCacheIsDisabledByDefault(t *testing.T) {
 	if got := requests.Load(); got != 2 {
 		t.Fatalf("target requests=%d, want 2", got)
 	}
+	// A collector without a cache has no series of the cache's families.
 	exposition := selfMetrics(t, server)
-	for _, want := range []string{
-		`http_exporter_cache_hits_total{collector="uncached"} 0`,
-		`http_exporter_cache_misses_total{collector="uncached"} 0`,
-		`http_exporter_cache_entries{collector="uncached"} 0`,
-	} {
-		if !strings.Contains(exposition, want) {
-			t.Fatalf("self-metrics missing %q:\n%s", want, exposition)
-		}
+	if strings.Contains(exposition, `http_exporter_cache_`) {
+		t.Fatalf("the cache families have series of a collector without a cache:\n%s", exposition)
 	}
 }
 
