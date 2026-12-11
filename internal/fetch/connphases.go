@@ -94,6 +94,21 @@ func (t *ConnTiming) Handshake(name string, run func() error) error {
 	return err
 }
 
+// HandshakeSinceConnect times, as name, the handshake a library made on a
+// connection it dialed itself, from the connection's end until now: a
+// database driver's TLS handshake and login (sql). Without a connection
+// timed, or with a handshake timed already, it times nothing.
+func (t *ConnTiming) HandshakeSinceConnect(name string) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.dialEnd.IsZero() && t.handshakeName == "" {
+		t.handshakeName, t.handshakeStart, t.handshakeEnd = name, t.dialEnd, time.Now()
+	}
+}
+
 // Phases are the phases timed that ended, in the order they began, each
 // named connection.<phase>, the name of its span.
 func (t *ConnTiming) Phases() []TracedPhase {

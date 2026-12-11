@@ -66,7 +66,13 @@ func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Col
 	// are used up, rather than fail for a connection it only found.
 	for attempt := 0; ; attempt++ {
 		before := p.made.Load()
-		conn, err := p.db.Conn(ctx)
+		// A connection made for the scrape is timed: its lookup, its
+		// connection, and the driver's TLS handshake and login after it,
+		// which the first statement sent on it begins with.
+		connCtx, timing := fetch.WithConnTiming(ctx)
+		conn, err := p.db.Conn(connCtx)
+		timing.HandshakeSinceConnect("handshake")
+		fetch.TraceNextPhases(ctx, timing.Phases())
 		if err != nil {
 			giveUp()
 			err = sqlDeadline(ctx, "connecting", err)

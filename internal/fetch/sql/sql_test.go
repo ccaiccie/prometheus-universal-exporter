@@ -1050,6 +1050,57 @@ func TestASQLStatementsSpanTellsItsFacts(t *testing.T) {
 	}
 }
 
+// A connection made for a debug run is timed: the first statement sent on
+// it begins with its connection and the driver's handshake after it (TLS
+// and login), and a statement on a connection kept from before has no
+// phase.
+func TestASQLConnectionMadeForARunIsTimed(t *testing.T) {
+	f := newSQLFixture(t)
+	f.db.Results["q"] = sqltest.Result{Columns: []string{"n"}, Rows: [][]driver.Value{{int64(1)}}}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	hook := func(ctx context.Context, _ string, spec *sqlConnectSpec) (driver.Conn, error) {
+		conn, err := spec.dial(ctx, "tcp", spec.hostPort)
+		if err != nil {
+			return nil, err
+		}
+		_ = conn.Close()
+		time.Sleep(20 * time.Millisecond) // the login
+		return f.db.Connect(ctx)
+	}
+	sqlConnectHook.Store(&hook)
+	c := f.collector(t, "db", fetch.SQLDriverPostgres, "q")
+	for _, want := range [][]string{{"connection.connect", "connection.handshake"}, nil} {
+		ctx, trace := fetch.WithRequestTrace(context.Background())
+		if _, err := fetch.FetchCollector(ctx, listener.Addr().String(), c, fetch.RequestOverrides{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		r := trace.Requests()[0]
+		var names []string
+		for _, phase := range r.Phases {
+			names = append(names, phase.Name)
+		}
+		if !slices.Equal(names, want) {
+			t.Fatalf("phases %q, want %q", names, want)
+		}
+		if want != nil && (r.Phases[1].End.Sub(r.Phases[1].Start) < 20*time.Millisecond || r.Start() != r.Phases[0].Start || r.Duration < 20*time.Millisecond) {
+			t.Errorf("the statement began at %v and took %v, with the phases %+v", r.Start(), r.Duration, r.Phases)
+		}
+	}
+}
+
 // sqlArgsCollector is a postgres collector of args typed as types, not
 // validated.
 func sqlArgsCollector(args, types []string) *model.Collector {

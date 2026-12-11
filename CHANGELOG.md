@@ -175,6 +175,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `sql` collector's new connection was not timed: in a debug run's
+  timeline and an exported trace, its first statement began after the
+  connection was made, the time it took shown as nothing. The statement now
+  begins with the connection and the driver's TLS handshake and login, as
+  `connection.connect` and `connection.handshake`.
 - A `gcpmonitoring` collector's reads made at once (`concurrency`, and
   `promql` queries) were traced as one: in a debug run every read but the
   last was listed as not sent, its outcome and timings given to another,

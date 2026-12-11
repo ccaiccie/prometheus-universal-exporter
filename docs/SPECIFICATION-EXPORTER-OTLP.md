@@ -566,9 +566,10 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   not a rule reads `$timings`, and each request's MUST be its own, a
   redirect's not the request's before it, and a redirect the trip refused
   to follow, never sent, MUST have none. Under the CLIENT span of a tcp,
-  tlscert, ldap, redis, sshexec, sshfile or grpc request there MUST be
+  tlscert, ldap, redis, sshexec, sshfile, grpc or sql request there MUST be
   INTERNAL `connection.dns`, `connection.connect` and `connection.tls`
-  spans, `connection.handshake` for an SSH handshake, for the connection
+  spans, `connection.handshake` for an SSH handshake or a database
+  driver's TLS handshake and login, for the connection
   made for it, each only when it was made: of tcp's and tlscert's request,
   whose connection is made for it; of the first command, operation or
   call sent on an ldap or redis connection, a redis Sentinel's and its
@@ -578,7 +579,9 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   that came to wait for it, and none on one kept; of the grpc call during
   which grpc-go made its connection, not one it made before the call, without
   `connection.dns`, the name's lookup being grpc-go's resolver's, and none
-  on a connection kept or behind a proxy for `connection.connect`. A
+  on a connection kept or behind a proxy for `connection.connect`; of the
+  first statement sent on a sql connection made for the scrape, none on
+  one kept. A
   request's span MUST begin no later than the phases under it. Trace and span ids MUST come from `crypto/rand` and be written in
   lowercase hex; times MUST be decimal nanoseconds.
 - A probe whose request carries a readable W3C `traceparent` MUST continue

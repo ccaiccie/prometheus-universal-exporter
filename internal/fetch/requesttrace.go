@@ -115,7 +115,7 @@ func (r TracedRequest) Started() time.Time { return r.started }
 // is an http request's dns, connect, tls or first_byte, or a phase of a
 // connection another type made for its request: connection.dns,
 // connection.connect, connection.tls or connection.handshake (an SSH
-// connection's).
+// connection's, or a database's TLS handshake and login).
 type TracedPhase struct {
 	Name       string
 	Start, End time.Time
