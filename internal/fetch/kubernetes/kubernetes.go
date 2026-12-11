@@ -699,8 +699,8 @@ func (l *kubernetesListing) document() ([]byte, error) {
 // kubernetesPrepare records each request of a scrape in its trace, if it has
 // one, at its own place (TracedAt), since a scrape's requests are sent at
 // once. Under otlp.traces.propagate it sends the trace context with the
-// request. For an exported trace it times the request's phases for its span
-// (TracedRequest.Phases).
+// request. For a debug run's timeline and an exported trace's spans it times
+// the request's phases (TracedRequest.Phases).
 func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Request, kubeapi.Sent) {
 	return func(req *http.Request) (*http.Request, kubeapi.Sent) {
 		// With otlp.traces.propagate, each request carries the trace context
@@ -712,7 +712,7 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 		at := fetch.TraceRequestAt(ctx, req.Method, req.URL.String(), req.Header, "", false)
 		at.RecordSpanID(span)
 		var trip *fetch.TripTrace
-		if at.Traced() && fetch.SpanTraced(ctx) {
+		if at.Traced() {
 			trip = fetch.NewTripTrace(ctx, time.Now())
 			trip.At = &at
 			req = req.WithContext(httptrace.WithClientTrace(req.Context(), trip.Hooks()))

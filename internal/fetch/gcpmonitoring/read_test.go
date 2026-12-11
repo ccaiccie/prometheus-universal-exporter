@@ -1,6 +1,7 @@
 package gcpmonitoring
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -271,6 +272,37 @@ func TestAScrapeReadsConcurrencyTypesAtOnce(t *testing.T) {
 	scrapeDoc(t, gcpCollector(t, api, func(c *model.Collector, _ *GCPMonitoringConfig) { c.Name = "four" }), "prod-a", nil)
 	if api.MaxInFlight != 2 {
 		t.Errorf("%d reads at once, want both types", api.MaxInFlight)
+	}
+}
+
+// Reads made at once each keep their own outcome and timings in a debug
+// run's trace, in the order of the types read, rather than every one's
+// landing on whichever was recorded last.
+func TestReadsAtOnceAreEachTraced(t *testing.T) {
+	freshState(t)
+	api := computeAPI(t)
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 50 * time.Millisecond })
+	c := gcpCollector(t, api, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, "prod-a", c, fetch.RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if api.MaxInFlight != 2 {
+		t.Fatalf("%d reads at once, want both types", api.MaxInFlight)
+	}
+	var reads []string
+	for _, r := range trace.Requests() {
+		if r.Outcome != "200 OK" || r.Duration < 50*time.Millisecond || r.Phases == nil {
+			t.Errorf("%s was traced with outcome %q in %v and phases %v", r.URL, r.Outcome, r.Duration, r.Phases)
+		}
+		if strings.Contains(r.URL, "/timeSeries") {
+			reads = append(reads, r.URL)
+		}
+	}
+	if len(reads) != 2 || !strings.Contains(reads[0], "cpu%2Futilization") || !strings.Contains(reads[1], "read_ops_count") {
+		t.Errorf("the reads traced are %q, want cpu/utilization's then read_ops_count's", reads)
 	}
 }
 

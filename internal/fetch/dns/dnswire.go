@@ -391,7 +391,11 @@ func exchangeDNSTLS(ctx context.Context, server string, query []byte, cfg *tls.C
 // cfg, TLS, after its length, and reads the answer the same way.
 func exchangeDNSStream(ctx context.Context, server string, query []byte, cfg *tls.Config) ([]byte, error) {
 	var dialer net.Dialer
-	raw, err := dialer.DialContext(ctx, "tcp", server)
+	timed, timing := fetch.WithConnTiming(ctx)
+	// The connection and its handshake are phases of the question's
+	// request; a UDP question to the server's address has none.
+	defer func() { fetch.TracePhases(ctx, timing.Phases()) }()
+	raw, err := dialer.DialContext(timed, "tcp", server)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +407,7 @@ func exchangeDNSStream(ctx context.Context, server string, query []byte, cfg *tl
 			own.ServerName, _, _ = net.SplitHostPort(server)
 		}
 		tlsConn := tls.Client(raw, own)
-		if err := tlsConn.HandshakeContext(ctx); err != nil {
+		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(ctx) }); err != nil {
 			return nil, fmt.Errorf("TLS handshake: %w", err)
 		}
 		conn = tlsConn

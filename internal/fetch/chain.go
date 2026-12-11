@@ -828,7 +828,7 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 	params := r.params()
 	chainEachParams(params, entry, i)
 	state := &chainStepState{name: step.Name, item: i + 1, requests: requests}
-	ctx, item.merge = withItemTrace(ctx)
+	ctx, item.merge = WithItemTrace(ctx)
 	start := time.Now()
 	response, shown, err := r.send(withChainStep(ctx, state), step, params)
 	item.report.Duration, item.report.URL = time.Since(start), shown

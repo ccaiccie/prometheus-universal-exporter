@@ -175,6 +175,25 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A new connection of most request types was not timed: in a debug run's
+  timeline and an exported trace, the time it took to make was shown as
+  nothing, or as part of the request's bar without a phase.
+  - `sql`: the first statement on a connection made for the scrape now
+    begins with it: `connection.connect`, and `connection.handshake` for the
+    driver's TLS handshake and login.
+  - `smtp`, `imap`, `pop3`, `ftp`, `modbus`, `mqtt`, `websocket`, `amqp`,
+    `kafka`, `mongodb`, `nats`, `sip`, `whois` and `dns` over TCP or TLS:
+    the name's lookup, the connection and the TLS handshake, and STARTTLS's
+    handshake on the request that asked for it.
+  - `ipmi`, `ntp`, `radius`, `snmp` and `sip` over UDP: the name's lookup.
+  - `kubernetes` timed its requests for an exported trace alone, and now
+    for a debug run too; the `xoauth2` token request of `smtp`, `imap` and
+    `pop3` is timed as an `http` request is.
+- A `gcpmonitoring` collector's reads made at once (`concurrency`, and
+  `promql` queries) were traced as one: in a debug run every read but the
+  last was listed as not sent, its outcome and timings given to another,
+  and an exported trace's spans had the same fault. Each read now keeps its
+  own, in the order of the types read.
 - The Timeout field of the debug and collectors pages took up to 600
   seconds, though a probe is given no longer than `--probe.max-timeout`, 5
   minutes by default, which cut a longer run short without a word. The

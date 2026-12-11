@@ -645,7 +645,8 @@ the run's start, a row each:
 - a bar from the request's start to its end, red for a request that failed
   or was answered with a status of 400 or more;
 - the phases it timed drawn in it, `dns`, `connect` and `tls` (for another
-  type, its connection's lookup, connection and TLS or SSH handshake), and
+  type, its connection's lookup, connection and TLS or SSH handshake, or a
+  database's TLS handshake and login; a datagram type's lookup alone), and
   its first byte as a mark;
 - beside it, its outcome, its time, when it began, each phase's time, and
   the phases that were not timed, as on a connection kept from before or

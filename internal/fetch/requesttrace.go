@@ -115,7 +115,7 @@ func (r TracedRequest) Started() time.Time { return r.started }
 // is an http request's dns, connect, tls or first_byte, or a phase of a
 // connection another type made for its request: connection.dns,
 // connection.connect, connection.tls or connection.handshake (an SSH
-// connection's).
+// connection's, or a database's TLS handshake and login).
 type TracedPhase struct {
 	Name       string
 	Start, End time.Time
@@ -178,6 +178,28 @@ func WithSpanTrace(ctx context.Context) (context.Context, *RequestTrace) {
 func SpanTraced(ctx context.Context) bool {
 	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
 	return ok && t.spans
+}
+
+// WithItemTrace returns ctx for a request sent at once with others, as the
+// items of a chain's fan-out (chain.go) and a gcpmonitoring collector's
+// reads are. Its requests are recorded in a trace of their own, since what
+// is learned of a request is recorded on the last one recorded. merge adds
+// them to the trip's trace, after the request ended. Without a trace, ctx is
+// returned as it is.
+func WithItemTrace(ctx context.Context) (_ context.Context, merge func()) {
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
+	if !ok {
+		return ctx, func() {}
+	}
+	item := &RequestTrace{spans: t.spans}
+	return context.WithValue(ctx, RequestTraceKey{}, item), func() {
+		item.mu.Lock()
+		requests := item.requests
+		item.mu.Unlock()
+		t.mu.Lock()
+		t.requests = append(t.requests, requests...)
+		t.mu.Unlock()
+	}
 }
 
 // TracePhases records phases on the last request recorded, the one being
