@@ -593,7 +593,9 @@ row has (in alphabetical order), `value` as the text writes it (`NaN`,
   *Export the series as CSV* and *Copy the report* load the rest first. The
   exporter holds a run's further series for 10 minutes, the most recent
   64 MiB of them; a run whose series are more than that shows its first
-  megabyte alone, and a [debug probe](#debug-probes) has them all.
+  megabyte alone, and a [debug probe](#debug-probes) has them all. Once it
+  no longer holds them, the page says so, and the CSV and the report have
+  the series the page has.
 
 What a target sent is put in the table as text, never as HTML. On a narrow
 screen the table scrolls sideways in its own box, and the page itself never

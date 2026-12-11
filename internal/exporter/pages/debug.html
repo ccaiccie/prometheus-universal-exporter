@@ -2057,7 +2057,10 @@ function adviceOf(findings) {
   return details;
 }
 function fillTable(answer) {
-  samples = (answer.samples || []).map((sample) => ({ ...sample, haystack: haystackOf(sample) }));
+  // A sample's text to filter by is made once, not again for each page of
+  // a large run's series that is added.
+  samples = answer.samples || [];
+  for (const sample of samples) sample.haystack ??= haystackOf(sample);
   const names = new Set();
   for (const sample of samples) for (const name of Object.keys(sample.labels || {})) names.add(name);
   labelNames = [...names].sort();
@@ -2678,43 +2681,54 @@ function showMore() {
   $("series-more").hidden = !more;
   if (!more) return;
   const has = sizeText(more.next) + " of the run's " + sizeText(more.bytes) + " of series, " + result.samples.length + " series";
+  const offered = more.id !== undefined && !more.gone;
   $("series-more-note").textContent = result.loading ? "Loading the run's further series… The page has " + has + "."
-    : !more.id ? "The page has " + has + ": the run's series are more than the exporter holds for the page, so the rest are not shown. A debug probe (/probe?debug=true) or the target itself has them all."
+    : more.gone ? "The page has " + has + ": the exporter no longer holds the rest, which it holds for 10 minutes after the run. Run it again to see them."
+    : !offered ? "The page has " + has + ": the run's series are more than the exporter holds for the page, so the rest are not shown. A debug probe (/probe?debug=true) or the target itself has them all."
     : "The page has " + has + ": the table, its filter and the text have those, and the CSV and the copied report load the rest first. The exporter holds the rest for 10 minutes after the run." + (result.failed ? " " + result.failed : "");
   for (const id of ["series-next", "series-all"]) {
-    $(id).hidden = !more.id;
-    $(id).disabled = result.loading;
+    $(id).hidden = !offered;
+    $(id).disabled = !!result.loading;
   }
 }
 // loadSeries asks the exporter for the next page of the result's series,
 // or with all for every page left, and adds them to the table and the
-// text. It says whether the page then has them all. A result another run
-// has replaced meanwhile is left as it is.
+// text. It says whether the page then has them all. One load runs at a
+// time: one asked for meanwhile, as the CSV's or the report's, waits for
+// it and goes on from where it ended. A result another run has replaced
+// meanwhile is left as it is.
 async function loadSeries(all) {
   const mine = result;
-  if (!mine || !mine.more) return true;
-  if (!mine.more.id || mine.loading) return false;
-  mine.loading = true;
-  mine.failed = "";
+  if (!mine) return true;
+  while (mine.loading) await mine.loading;
+  if (!mine.more) return true;
+  if (mine.more.id === undefined || mine.more.gone) return false;
+  mine.loading = (async () => {
+    mine.failed = "";
+    try {
+      do {
+        const url = new URL("debug/series", document.baseURI);
+        url.searchParams.set("id", mine.more.id);
+        url.searchParams.set("from", String(mine.more.next));
+        const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { "X-Debug-Run": "series" } });
+        const page = await answerOf(response, "Reading the run's further series");
+        if (page.error) {
+          // Let go of, or expired: no page of them comes any more.
+          if (response.status === 410) mine.more = { ...mine.more, gone: true };
+          throw new Error(page.error);
+        }
+        if (result !== mine) return;
+        mine.series += page.series;
+        for (const sample of samplesOf(page.series, mine.parse)) mine.samples.push(sample);
+        mine.more = page.next ? { ...mine.more, next: page.next } : null;
+      } while (all && mine.more);
+    } catch (error) {
+      mine.failed = error.message.endsWith(".") ? error.message : error.message + ".";
+    }
+  })();
   showMore();
-  try {
-    do {
-      const url = new URL("debug/series", document.baseURI);
-      url.searchParams.set("id", mine.more.id);
-      url.searchParams.set("from", String(mine.more.next));
-      const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { "X-Debug-Run": "series" } });
-      const page = await answerOf(response, "Reading the run's further series");
-      if (page.error) throw new Error(page.error);
-      if (result !== mine) return false;
-      mine.series += page.series;
-      for (const sample of samplesOf(page.series, mine.parse)) mine.samples.push(sample);
-      mine.more = page.next ? { ...mine.more, next: page.next } : null;
-    } while (all && mine.more);
-  } catch (error) {
-    mine.failed = error.message.endsWith(".") ? error.message : error.message + ".";
-  } finally {
-    mine.loading = false;
-  }
+  await mine.loading;
+  mine.loading = null;
   if (result === mine) {
     $("series").textContent = mine.series;
     $("report").textContent = reportOf(mine);
@@ -2761,8 +2775,7 @@ $("copy-yaml").addEventListener("click", () => { if (result) copyResult(result.i
 let csvURL = "";
 $("export-csv").addEventListener("click", async () => {
   if (!result || result.samples.length === 0) return;
-  const mine = result;
-  await loadSeries(true);
+  const mine = result, whole = await loadSeries(true);
   if (result !== mine) return;
   const rows = rowsShown();
   const link = document.createElement("a");
@@ -2777,7 +2790,7 @@ $("export-csv").addEventListener("click", async () => {
   if (csvURL) URL.revokeObjectURL(csvURL);
   csvURL = link.href;
   $("result-copied").classList.remove("copied");
-  $("result-copied").textContent = "Exported " + rows.length + (rows.length === 1 ? " row." : " rows.");
+  $("result-copied").textContent = "Exported " + rows.length + (rows.length === 1 ? " row" : " rows") + (whole ? "." : ", of the series the page has.");
 });
 // The timeline of the run's requests (waterfallOf), and what the answered
 // request's trip says of its connection: $timings, which say of each phase
@@ -2875,7 +2888,7 @@ function show(answer, response, took, sent, made) {
   // The series the page has of the result: all of them, or the first pages
   // of a large run's, more of which loadSeries asks for (debugseries.go).
   const parse = { metric: "", type: "untyped" };
-  result = { answer, inputs: made.inputs, at: made.at, series: answer.error ? "" : answer.series, more: answer.series_more || null, parse, loading: false, failed: "" };
+  result = { answer, inputs: made.inputs, at: made.at, series: answer.error ? "" : answer.series, more: answer.series_more || null, parse, loading: null, failed: "" };
   result.samples = samplesOf(result.series, parse);
   showMore();
   $("result-context").textContent = contextOf(made.inputs, made.at);

@@ -174,7 +174,7 @@ func TestTheDebugPageShowsTheSeriesAsATable(t *testing.T) {
 		`.table-box { max-height: 520px; overflow: auto;`)
 	script := debugPageScript(page)
 	requireContains(t, script,
-		`samples = (answer.samples || [])`,
+		`samples = answer.samples || [];`,
 		`labelNames = [...names].sort();`,
 		`sortDown = sortBy === column ? !sortDown : false;`,
 		`const numberOf = (text) => text === "+Inf" ? Infinity : text === "-Inf" ? -Infinity : Number(text);`,

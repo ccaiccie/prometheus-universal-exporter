@@ -1,12 +1,12 @@
 package exporter
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,15 +28,15 @@ const debugSeriesPath = "/debug/series"
 
 // debugSeriesPage is the most bytes of series an answer carries: about ten
 // thousand series of a few labels each. A line longer than that is sent
-// whole, alone. It is a hook so that a test can make small pages.
-var debugSeriesPage = hook.New(1 << 20)
-
-const (
-	// debugSeriesHeld bounds what the runs' series held take at once.
-	debugSeriesHeld = 64 << 20
-	// debugSeriesTTL is how long a run's series are held after the run.
-	debugSeriesTTL = 10 * time.Minute
+// whole, alone. debugSeriesHeld bounds what the runs' series held take at
+// once. Both are hooks so that a test can make them small.
+var (
+	debugSeriesPage = hook.New(1 << 20)
+	debugSeriesHeld = hook.New(64 << 20)
 )
+
+// debugSeriesTTL is how long a run's series are held after the run.
+const debugSeriesTTL = 10 * time.Minute
 
 // debugSeriesMore is what an answer says of the series it does not carry:
 // how many bytes they come to in all, where the next page begins, and the
@@ -50,19 +50,16 @@ type debugSeriesMore struct {
 // debugSeriesPageOf is the page of text that begins at from: whole lines,
 // as many as debugSeriesPage holds, or one longer line alone. next is
 // where the page after it begins, 0 when it is the last.
-func debugSeriesPageOf(text []byte, from int) (page []byte, next int) {
+func debugSeriesPageOf(text string, from int) (page string, next int) {
 	end := from + debugSeriesPage.Get()
 	if end >= len(text) {
 		return text[from:], 0
 	}
-	if cut := bytes.LastIndexByte(text[from:end], '\n'); cut >= 0 {
+	if cut := strings.LastIndexByte(text[from:end], '\n'); cut >= 0 {
 		end = from + cut + 1
-	} else if cut := bytes.IndexByte(text[end:], '\n'); cut >= 0 {
+	} else if cut := strings.IndexByte(text[end:], '\n'); cut >= 0 && end+cut+1 < len(text) {
 		end += cut + 1
 	} else {
-		return text[from:], 0
-	}
-	if end == len(text) {
 		return text[from:], 0
 	}
 	return text[from:end], end
@@ -78,15 +75,16 @@ type debugSeriesStore struct {
 }
 
 type debugHeldSeries struct {
-	text    []byte
+	text    string
 	expires time.Time
 }
 
 // hold keeps text until debugSeriesTTL after now, letting go of the oldest
 // held until it fits, and returns its id; "" when text alone is more than
-// the store holds.
-func (st *debugSeriesStore) hold(text []byte, now time.Time) string {
-	if len(text) > debugSeriesHeld {
+// the store holds. What has expired is let go then, or debugSeriesTTL
+// later, though no other run comes to hold more.
+func (st *debugSeriesStore) hold(text string, now time.Time) string {
+	if len(text) > debugSeriesHeld.Get() {
 		return ""
 	}
 	var raw [16]byte
@@ -97,40 +95,52 @@ func (st *debugSeriesStore) hold(text []byte, now time.Time) string {
 	if st.held == nil {
 		st.held = map[string]debugHeldSeries{}
 	}
-	for len(st.order) > 0 && (st.bytes+len(text) > debugSeriesHeld || !st.held[st.order[0]].expires.After(now)) {
-		st.bytes -= len(st.held[st.order[0]].text)
-		delete(st.held, st.order[0])
-		st.order = st.order[1:]
-	}
+	st.dropLocked(now, len(text))
 	st.held[id] = debugHeldSeries{text: text, expires: now.Add(debugSeriesTTL)}
 	st.order = append(st.order, id)
 	st.bytes += len(text)
+	time.AfterFunc(debugSeriesTTL, func() {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		st.dropLocked(time.Now(), 0)
+	})
 	return id
 }
 
-// get is the text held under id, nil when none is or it has expired.
-func (st *debugSeriesStore) get(id string, now time.Time) []byte {
+// dropLocked lets go of the series held, oldest first, that have expired
+// by now, and of more until room bytes more fit.
+func (st *debugSeriesStore) dropLocked(now time.Time, room int) {
+	for len(st.order) > 0 {
+		oldest := st.order[0]
+		if held := st.held[oldest]; st.bytes+room <= debugSeriesHeld.Get() && held.expires.After(now) {
+			return
+		}
+		st.bytes -= len(st.held[oldest].text)
+		delete(st.held, oldest)
+		st.order = st.order[1:]
+	}
+}
+
+// get is the text held under id, and false when none is or it has expired.
+func (st *debugSeriesStore) get(id string, now time.Time) (string, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	held, ok := st.held[id]
 	if !ok || !held.expires.After(now) {
-		return nil
+		return "", false
 	}
-	return held.text
+	return held.text, true
 }
 
 // pageSeries makes answer carry the first page of its series alone, and
 // holds the rest, when they are more than one page.
 func (s *Server) pageSeries(answer *debugAnswer, now time.Time) {
-	if len(answer.Series) <= debugSeriesPage.Get() {
-		return
-	}
-	text := []byte(answer.Series)
+	text := answer.Series
 	first, next := debugSeriesPageOf(text, 0)
 	if next == 0 {
 		return
 	}
-	answer.Series = string(first)
+	answer.Series = first
 	answer.SeriesMore = &debugSeriesMore{ID: s.debugSeries.hold(text, now), Bytes: len(text), Next: next}
 }
 
@@ -156,9 +166,9 @@ func (s *Server) debugSeriesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	text := s.debugSeries.get(query.Get("id"), time.Now())
-	if text == nil {
-		writeDebugJSON(w, http.StatusGone, debugSeriesAnswer{Error: fmt.Sprintf("the series of that run are no longer held: a run's are held for %s, the most recent %d MiB of them; run it again", debugSeriesTTL, debugSeriesHeld>>20)})
+	text, held := s.debugSeries.get(query.Get("id"), time.Now())
+	if !held {
+		writeDebugJSON(w, http.StatusGone, debugSeriesAnswer{Error: fmt.Sprintf("the series of that run are no longer held: a run's are held for %s, the most recent %d MiB of them; run it again", debugSeriesTTL, debugSeriesHeld.Get()>>20)})
 		return
 	}
 	from, err := strconv.Atoi(query.Get("from"))
@@ -167,5 +177,5 @@ func (s *Server) debugSeriesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, next := debugSeriesPageOf(text, from)
-	writeDebugJSON(w, http.StatusOK, debugSeriesAnswer{Series: string(page), Next: next})
+	writeDebugJSON(w, http.StatusOK, debugSeriesAnswer{Series: page, Next: next})
 }

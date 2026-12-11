@@ -96,18 +96,23 @@ func TestALargeRunsSeriesComeAPageAtATime(t *testing.T) {
 // last page says there is none after it.
 func TestASeriesPageIsWholeLines(t *testing.T) {
 	t.Cleanup(debugSeriesPage.Set(10))
-	text := []byte("a 1\nb 2\nlong_line_of_a_series 3\nc 4\n")
-	var pages []string
-	for from := 0; ; {
-		page, next := debugSeriesPageOf(text, from)
-		pages = append(pages, string(page))
-		if next == 0 {
-			break
+	for text, want := range map[string][]string{
+		"a 1\nb 2\nlong_line_of_a_series 3\nc 4\n": {"a 1\nb 2\n", "long_line_of_a_series 3\n", "c 4\n"},
+		"a 1\nlong_line_of_a_series 3\n":           {"a 1\n", "long_line_of_a_series 3\n"},
+		"a 1\nb 2\n":                               {"a 1\nb 2\n"},
+	} {
+		var pages []string
+		for from := 0; ; {
+			page, next := debugSeriesPageOf(text, from)
+			pages = append(pages, page)
+			if next == 0 {
+				break
+			}
+			from = next
 		}
-		from = next
-	}
-	if want := []string{"a 1\nb 2\n", "long_line_of_a_series 3\n", "c 4\n"}; strings.Join(pages, "|") != strings.Join(want, "|") {
-		t.Errorf("pages %q, want %q", pages, want)
+		if strings.Join(pages, "|") != strings.Join(want, "|") {
+			t.Errorf("%q: pages %q, want %q", text, pages, want)
+		}
 	}
 }
 
@@ -115,26 +120,27 @@ func TestASeriesPageIsWholeLines(t *testing.T) {
 // would not fit, every one after its time, and a run's series larger than
 // the bound are not held at all.
 func TestTheRunsSeriesHeldAreBounded(t *testing.T) {
+	t.Cleanup(debugSeriesHeld.Set(10))
 	var store debugSeriesStore
 	now := time.Now()
-	half := make([]byte, debugSeriesHeld/2)
-	first := store.hold(half, now)
-	second := store.hold(half, now)
-	if first == "" || second == "" || first == second || store.get(first, now) == nil {
+	held := func(id string, at time.Time) bool { _, ok := store.get(id, at); return ok }
+	first := store.hold("01234", now)
+	second := store.hold("56789", now)
+	if first == "" || second == "" || first == second || !held(first, now) {
 		t.Fatalf("two halves: %q %q", first, second)
 	}
-	third := store.hold(make([]byte, 1), now)
-	if store.get(first, now) != nil || store.get(second, now) == nil || store.get(third, now) == nil {
+	third := store.hold("x", now)
+	if held(first, now) || !held(second, now) || !held(third, now) {
 		t.Errorf("the oldest was not let go for the newest")
 	}
-	if store.get(second, now.Add(debugSeriesTTL)) != nil {
+	if held(second, now.Add(debugSeriesTTL)) {
 		t.Errorf("series were held past their time")
 	}
-	if id := store.hold(make([]byte, debugSeriesHeld+1), now); id != "" {
+	if id := store.hold("0123456789a", now); id != "" {
 		t.Errorf("series larger than the bound were held as %q", id)
 	}
 	later := now.Add(debugSeriesTTL + time.Second)
-	store.hold([]byte("x"), later)
+	store.hold("y", later)
 	if store.bytes != 1 || len(store.order) != 1 {
 		t.Errorf("the expired series were kept: %d bytes, %d held", store.bytes, len(store.order))
 	}
