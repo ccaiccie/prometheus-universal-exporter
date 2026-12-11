@@ -376,8 +376,10 @@ func (s *Server) Handler() http.Handler {
 	// With --web.debug off the debug page's paths are not found, as any
 	// other path the exporter does not serve.
 	if s.debug != DebugOff {
-		mux.HandleFunc("GET "+debugPagePath, protected(s.debugPageHandler))
-		mux.HandleFunc(debugRunPath, protected(s.debugRunHandler))
+		// The page and a run's report, which can be megabytes, are gzipped
+		// for a browser that asks, and counted in no answer metric.
+		mux.HandleFunc("GET "+debugPagePath, s.compression.wrap(nil, protected(s.debugPageHandler)))
+		mux.HandleFunc(debugRunPath, s.compression.wrap(nil, protected(s.debugRunHandler)))
 		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))
 		mux.HandleFunc(debugOTLPTestPath, protected(s.debugOTLPTestHandler))
 	}

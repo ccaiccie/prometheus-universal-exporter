@@ -12,7 +12,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The debug page's table of a run's series (debugSamples) and the rename of
+// The debug page's table of a run's series (samplesOf) and the rename of
 // its Probe a target radio.
 
 // sampleLine is s written as the text format writes a sample line, its
@@ -41,7 +41,7 @@ func sampleLine(s debugSample) string {
 	return b.String() + " " + s.Value
 }
 
-// A run answers its series one sample at a time beside the text: each with
+// The page reads a run's series one sample at a time from the text: each with
 // its name, the metric it is of, the metric's type, its labels and its value
 // as the text writes it, a histogram's buckets, +Inf, _sum and _count and a
 // summary's quantiles, _sum and _count each a sample, in the text's order.
@@ -72,7 +72,7 @@ big +Inf
 	}
 	type row struct{ line, metric, typ string }
 	var got []row
-	for _, s := range answer.Samples {
+	for _, s := range pageSamples(t, answer.Series) {
 		got = append(got, row{sampleLine(s), s.Metric, s.Type})
 	}
 	want := []row{
@@ -107,8 +107,8 @@ big +Inf
 		t.Errorf("the samples are not the text's lines:\n%q\n%q", fromSamples, lines)
 	}
 	// A refused run has none.
-	if refused := postRun(t, server, pasted("name: x\n", "{}"), http.StatusUnprocessableEntity); refused.Samples != nil {
-		t.Errorf("a refused run has samples %+v", refused.Samples)
+	if refused := postRun(t, server, pasted("name: x\n", "{}"), http.StatusUnprocessableEntity); refused.Series != "" {
+		t.Errorf("a refused run has series %q", refused.Series)
 	}
 }
 
@@ -129,11 +129,12 @@ metrics:
 `
 	answer := postRun(t, server, pasted(written, `{"jobs": 3, "queue": 2}`), http.StatusOK)
 	of := map[string]bool{}
-	for _, s := range answer.Samples {
+	samples := pageSamples(t, answer.Series)
+	for _, s := range samples {
 		of[s.Metric] = true
 	}
-	if !of["jobs"] || !of["queue_length"] || of["idle"] || len(answer.Samples) != 2 {
-		t.Fatalf("samples %+v", answer.Samples)
+	if !of["jobs"] || !of["queue_length"] || of["idle"] || len(samples) != 2 {
+		t.Fatalf("samples %+v", samples)
 	}
 	byMetric := map[string]string{}
 	for _, f := range answer.Lint {

@@ -79,7 +79,7 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 		`button.addEventListener("click", () => jumpTo(Number(m[1])));`,
 		"editorArea.setSelectionRange(start, start + lines[n - 1].length);",
 		"marked = [];\n  drawSoon();\n  if ($(\"collector\").readOnly) return;",
-		"show(answer, response, Math.round(performance.now() - started), request.collector);",
+		"show(answer, response, Math.round(performance.now() - started), request.collector, runs.shown);",
 	)
 	if strings.Contains(script, "innerHTML") || strings.Contains(script, "insertAdjacentHTML") {
 		t.Error("the script writes HTML")

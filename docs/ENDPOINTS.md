@@ -21,7 +21,8 @@ the [command-line flags](FLAGS.md).
 
 `/probe`, the self-metrics path and the static targets path answer
 gzip-compressed when the client accepts it, as Prometheus does on every
-scrape.
+scrape. So do the debug page and its runs (`/debug` and `/debug/run`), for
+the browser, which accepts it too.
 
 - They are compressed at `--web.gzip-level`, by default `1`, the fastest. An
   answer is compressed on every scrape and read once, and level `1`
@@ -32,7 +33,8 @@ scrape.
   that as well), for when the network is cheaper than the exporter's CPU.
 
 The self-metrics count the bytes of these answers before and after
-compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)).
+compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)), the
+debug page's apart: they are no scrape's.
 
 The HTML pages (`/`, `/collectors`, `/debug` and the status page) share one
 bar at the top: the way back to the landing page, a link to each of the

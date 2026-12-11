@@ -111,8 +111,8 @@ func TestTheDebugPageEditsHeadersAndParametersAsRows(t *testing.T) {
 		// list; a header's name in any case, a parameter's as written.
 		`if (name === "") continue;`, `(out[key] ||= []).push(row.value.value);`,
 		`for (const name of Object.keys(out)) if (out[name].length === 1) out[name] = out[name][0];`,
-		`request.headers = reads.http_answer ? filled(headers, "header", (name) => name.toLowerCase()) : {};`,
-		`request.params = $("params-part").hidden ? {} : filled(params, "probe parameter", (name) => name);`,
+		`request.headers = reads.http_answer ? take(headers, "header", (name) => name.toLowerCase()) : {};`,
+		`request.params = $("params-part").hidden ? {} : take(params, "probe parameter", (name) => name);`,
 		// The rows of a collector's parameters, and what is kept of them.
 		`paramDefaults = new Map(own.map((param) => [param.name, param.default]));`,
 		`const typed = params.rows.map((row) => ({ name: row.name.value.trim(), value: row.value.value })).filter((row) => takes.has(row.name));`,
