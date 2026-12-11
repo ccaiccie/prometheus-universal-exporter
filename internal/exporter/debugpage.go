@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -241,25 +239,36 @@ func (req debugRunRequest) sources() (debugSource, int) {
 // debugAnswer is what /debug/run answers: the run's report as JSON. Error
 // alone means the run was refused before it ran. Otherwise:
 //
-//   - Series is what a probe would have served, as Prometheus text;
-//   - Samples is the same series one by one, for the page's table (debugSamples);
+//   - Series is what a probe would have served, as Prometheus text, which
+//     the page's table reads its rows from too (samplesOf in
+//     pages/debug-lib.js), so the series are sent once; series beyond a
+//     page are left to /debug/series, and SeriesMore says so;
 //   - Verdict is what the probe would have answered;
-//   - Requests and Response are what was sent and what came back;
+//   - Requests and Response are what was sent and what came back, each
+//     request with when it began and its timed phases, from the run's start;
 //   - Stages and Notes are the stages and the log lines;
 //   - Lint is the metric lint's advice;
-//   - Report is the whole report as /probe?debug=true writes it.
+//   - Report is the whole report as /probe?debug=true writes it. Its last
+//     section, the series, is Series to the byte unless a line of it is
+//     cut; it is then left out of Report, and ReportSeries says to put
+//     Series after it, so the series are not sent twice.
 type debugAnswer struct {
-	OK       bool                    `json:"ok"`
-	Verdict  string                  `json:"verdict,omitempty"`
-	Series   string                  `json:"series"`
-	Samples  []debugSample           `json:"samples,omitempty"`
-	Requests []debugShownRequest     `json:"requests,omitempty"`
-	Response *debugShownResponse     `json:"response,omitempty"`
-	Stages   []debugStage            `json:"stages,omitempty"`
-	Notes    []string                `json:"notes,omitempty"`
-	Lint     []transform.LintFinding `json:"lint,omitempty"`
-	Report   string                  `json:"report,omitempty"`
-	Error    string                  `json:"error,omitempty"`
+	OK      bool   `json:"ok"`
+	Verdict string `json:"verdict,omitempty"`
+	Series  string `json:"series"`
+	// SeriesMore says what of the series Series does not carry, when they
+	// are more than a page (debugseries.go).
+	SeriesMore *debugSeriesMore        `json:"series_more,omitempty"`
+	Requests   []debugShownRequest     `json:"requests,omitempty"`
+	Response   *debugShownResponse     `json:"response,omitempty"`
+	Stages     []debugStage            `json:"stages,omitempty"`
+	Notes      []string                `json:"notes,omitempty"`
+	Lint       []transform.LintFinding `json:"lint,omitempty"`
+	Report     string                  `json:"report,omitempty"`
+	// ReportSeries says Report ends where Series begins: the whole report
+	// is Report and Series one after the other.
+	ReportSeries bool   `json:"report_series,omitempty"`
+	Error        string `json:"error,omitempty"`
 	// Dangerous says the run was made with --web.debug.dangerous, whose
 	// playground runs Python, names the server's files and makes its own
 	// request.
@@ -304,6 +313,32 @@ type debugShownRequest struct {
 	Withheld    []string `json:"withheld,omitempty"`
 	WithheldWhy string   `json:"withheld_why,omitempty"`
 	Wait        string   `json:"wait,omitempty"`
+	// Failed says the request got no answer, or one its type takes for a
+	// failure, an HTTP status of 400 or more among them. Attempt is which
+	// attempt of the request it is under request.retry, from 0. StartMS is
+	// when the request began, and DurationMS how long it took, in
+	// milliseconds from the run's start; both are left out for a request
+	// that was never sent. Phases are its timed phases (dns, connect, tls
+	// and first_byte, or a connection's of another type), each left out
+	// when it was not timed, as on a connection kept from before.
+	Failed     bool              `json:"failed,omitempty"`
+	Attempt    int               `json:"attempt,omitempty"`
+	StartMS    *float64          `json:"start_ms,omitempty"`
+	DurationMS *float64          `json:"duration_ms,omitempty"`
+	Phases     []debugShownPhase `json:"phases,omitempty"`
+}
+
+// debugShownPhase is one timed phase of a request, its start and end in
+// milliseconds from the run's start.
+type debugShownPhase struct {
+	Name    string  `json:"name"`
+	StartMS float64 `json:"start_ms"`
+	EndMS   float64 `json:"end_ms"`
+}
+
+// milliseconds is d in milliseconds, to the microsecond.
+func milliseconds(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 type debugShownResponse struct {
@@ -324,7 +359,9 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	out := debugAnswer{OK: report.ok, Verdict: report.verdict, Lint: report.lint, Report: string(report.text())}
 	if report.answer != nil {
 		out.Series = string(debugExposition(report.answer))
-		out.Samples = debugSamples(report.answer)
+	}
+	if head, found := strings.CutSuffix(out.Report, out.Series); found && out.Series != "" {
+		out.Report, out.ReportSeries = head, true
 	}
 	t, p := report.trace, report.probe
 	t.mu.Lock()
@@ -334,10 +371,15 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 		shown := debugShownRequest{
 			Method: req.Method, URL: shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit),
 			Page: req.Page, Step: req.Step, Item: req.Item, Redirect: req.Redirect, Login: req.Login, Outcome: req.Outcome, Headers: headerLines(req.Header),
-			Withheld: req.Withheld, WithheldWhy: req.WithheldWhy, Wait: req.Wait,
+			Withheld: req.Withheld, WithheldWhy: req.WithheldWhy, Wait: req.Wait, Attempt: req.Attempt, Failed: req.Failed || req.Status >= 400,
 		}
 		if req.Outcome != "" {
 			shown.Took = req.Duration.Round(time.Millisecond).String()
+			start, took := milliseconds(req.Started().Sub(report.started)), milliseconds(req.Duration)
+			shown.StartMS, shown.DurationMS = &start, &took
+		}
+		for _, phase := range req.Phases {
+			shown.Phases = append(shown.Phases, debugShownPhase{Name: phase.Name, StartMS: milliseconds(phase.Start.Sub(report.started)), EndMS: milliseconds(phase.End.Sub(report.started))})
 		}
 		out.Requests = append(out.Requests, shown)
 	}
@@ -377,85 +419,6 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	for _, line := range strings.Split(strings.TrimRight(t.logs.String(), "\n"), "\n") {
 		if line != "" {
 			out.Notes = append(out.Notes, shownStart(line, debugLineLimit))
-		}
-	}
-	return out
-}
-
-// debugSample is one line of a probe's answer as the page's table shows it:
-//
-//   - Name: the sample's name, with its suffix for a histogram or summary;
-//   - Metric: the name of its metric, which the metric lint's findings name
-//     (transform.LintFinding.Metric), so the page puts a finding beside the
-//     series it is about;
-//   - Type: the metric's type, as its TYPE line says;
-//   - Labels: including a bucket's le and a quantile's quantile;
-//   - Value: as the text format writes it, including NaN, +Inf and a count's
-//     whole number.
-//
-// A series does not carry the rule that made it, so the page can tie a
-// finding to a series only by the metric's name.
-type debugSample struct {
-	Name   string            `json:"name"`
-	Metric string            `json:"metric"`
-	Type   string            `json:"type"`
-	Labels map[string]string `json:"labels,omitempty"`
-	Value  string            `json:"value"`
-}
-
-// debugSamples returns the samples of set in the order appendMetricSet
-// writes them: metric by metric; a histogram's buckets ascending, then its
-// +Inf bucket, _sum and _count; a summary's quantiles ascending, then _sum
-// and _count. They are built from the set itself, as the text is, never by
-// parsing the text again.
-func debugSamples(set *model.MetricSet) []debugSample {
-	var e expositionWriter
-	var out []debugSample
-	add := func(m model.Metric, suffix, own, ownValue, value string) {
-		labels := make(map[string]string, len(m.Labels)+1)
-		for k, v := range m.Labels {
-			labels[k] = v
-		}
-		if own != "" {
-			labels[own] = ownValue
-		}
-		if len(labels) == 0 {
-			labels = nil
-		}
-		out = append(out, debugSample{Name: m.Name + suffix, Metric: m.Name, Type: string(m.Type), Labels: labels, Value: value})
-	}
-	float := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
-	count := func(n uint64) string { return strconv.FormatUint(n, 10) }
-	for _, i := range seriesByFamily(set) {
-		m := set.Metrics[i]
-		switch {
-		case m.Histogram != nil:
-			for _, x := range e.ascendingBuckets(m.Histogram.Buckets) {
-				if !math.IsInf(x.UpperBound, 1) {
-					add(m, "_bucket", "le", float(x.UpperBound), count(x.CumulativeCount))
-				}
-			}
-			if inf, has := m.Histogram.InfBucket(); has {
-				add(m, "_bucket", "le", "+Inf", count(inf))
-			}
-			if !m.Histogram.NoSum {
-				add(m, "_sum", "", "", float(m.Histogram.Sum))
-			}
-			if !m.Histogram.NoCount {
-				add(m, "_count", "", "", count(m.Histogram.Count))
-			}
-		case m.Summary != nil:
-			for _, x := range e.ascendingQuantiles(m.Summary.Quantiles) {
-				add(m, "", "quantile", float(x.Quantile), float(x.Value))
-			}
-			if !m.Summary.NoSum {
-				add(m, "_sum", "", "", float(m.Summary.Sum))
-			}
-			if !m.Summary.NoCount {
-				add(m, "_count", "", "", count(m.Summary.Count))
-			}
-		default:
-			add(m, "", "", "", float(m.Value))
 		}
 	}
 	return out
@@ -765,6 +728,7 @@ func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 	answer.Notes = append(notes, answer.Notes...)
 	answer.Dangerous = s.playgroundUnbound()
 	answer.OTLP = s.debugOTLPOf(report, time.Now())
+	s.pageSeries(&answer, time.Now())
 	s.countDebugRun(debugKindPage, report.result())
 	s.unexportedLogger().Info("debug run served", "collector", p.collector.Name, "edited", p.edited, "on", p.source)
 	writeDebugAnswer(w, http.StatusOK, answer)

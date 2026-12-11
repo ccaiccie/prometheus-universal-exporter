@@ -107,6 +107,10 @@ type TracedRequest struct {
 	started time.Time
 }
 
+// Started is when the request began: when it asked for a connection, or
+// when the connection timed for it began, whichever was first.
+func (r TracedRequest) Started() time.Time { return r.started }
+
 // TracedPhase is one phase of a request, with when it began and ended. It
 // is an http request's dns, connect, tls or first_byte, or a phase of a
 // connection another type made for its request: connection.dns,

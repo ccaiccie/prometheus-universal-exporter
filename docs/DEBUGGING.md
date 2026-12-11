@@ -584,10 +584,88 @@ row has (in alphabetical order), `value` as the text writes it (`NaN`,
   finding.
 - **Size**: at most 2000 rows are drawn, so that a large answer leaves the
   page responsive. Beyond that the page says so, and the filter narrows the
-  rows. The text has all of them.
+  rows. The text has all of them, and so does the CSV export.
+- **A large run**: a run whose series are more than 1 MB of text, some ten
+  thousand series, brings the first megabyte of them, and the page says
+  how much it has of how much: `The page has 1.0 MB of the run's 7.2 MB of
+  series, 14583 series`. *Load the next page* and *Load them all* bring the
+  rest, a megabyte at a time, into the table, its filter and the text.
+  *Export the series as CSV* and *Copy the report* load the rest first. The
+  exporter holds a run's further series for 10 minutes, the most recent
+  64 MiB of them; a run whose series are more than that shows its first
+  megabyte alone, and a [debug probe](#debug-probes) has them all. Once it
+  no longer holds them, the page says so, and the CSV and the report have
+  the series the page has.
 
 What a target sent is put in the table as text, never as HTML. On a narrow
-screen the table scrolls sideways in its own box.
+screen the table scrolls sideways in its own box, and the page itself never
+does: on a phone the collector's and the response's panels stack.
+
+**Running and cancelling.** *Run* sends the run, and a run started while
+another is in progress replaces it. *Cancel*, beside *Run*, is enabled while
+a run is in progress and stops it; the page then says `Cancelled after 1250
+ms: the run was stopped, not failed`, which is not a failure of the
+collector. A run with no answer within the timeout plus 5 seconds is given
+up on, and says so.
+
+**Whose result it is.** Above the output, a line says what the result shown
+was made of: the collector (configured, the playground, or a copy of one),
+what it ran on (a pasted response and its size, a target and the names of
+its probe parameters, or a static target), and when it ran. Once the
+collector, the response, the target or a parameter changes, the output is
+marked *Stale*: it stays in sight, dimmed, until a run answers again. A run
+that fails, times out or is cancelled leaves the result shown as it was, and
+says so. Changing the inputs back to the result's clears the mark.
+
+**Copy and export.** Below the result's line:
+
+- *Copy the report* copies the whole [debug report](#debug-probes).
+- *Copy the response body* copies the body as the *Response* section shows
+  it, cut at its limit as there, for a body that is text.
+- *Copy the collector's YAML* copies the YAML that the run sent, the
+  playground's, or a configured collector's as the page showed it, with its
+  credentials withheld.
+- *Export the series as CSV* saves the table's rows as the filter, the
+  *Metric* chosen and the sort leave them, every one of them however many
+  the table draws: a header of `name`, each label name and `value` and
+  `type`, then a row a line. The file is RFC 4180 CSV in UTF-8 with a byte
+  order mark, so a spreadsheet reads it as such. A cell with a comma, a
+  quote, a line break or blanks at its ends is quoted. A name, label or
+  type that begins with `=`, `+`, `-`, `@`, a tab or a carriage return is
+  written after a single quote, so that a spreadsheet opening the file runs
+  no formula a target wrote; a value is written as the text writes it.
+
+Each acts on the result shown, not on the page as it stands since: a stale
+result's report, body and YAML are those that made it. What the result has
+none of is disabled.
+
+**Timeline.** For a run that made requests, *Timeline* lays them out from
+the run's start, a row each:
+
+- a bar from the request's start to its end, red for a request that failed
+  or was answered with a status of 400 or more;
+- the phases it timed drawn in it, `dns`, `connect` and `tls` (for another
+  type, its connection's lookup, connection and TLS or SSH handshake), and
+  its first byte as a mark;
+- beside it, its outcome, its time, when it began, each phase's time, and
+  the phases that were not timed, as on a connection kept from before or
+  `dns` for an address: those are said to be not timed, never drawn as 0;
+- between two requests, the time between them, with what the trip waited
+  for when the report says, `then waited 211ms, retry.backoff`.
+
+Retries, redirects, a login's requests, pages and a chain's steps are rows
+of their own, named as the *Requests* section names them. Below the rows,
+the answered request's [`$timings`](REQUESTS-RETRIES.md#timings-tls-and-the-final-url),
+`$http_version`, `$remote_ip`, `$tls`, `$redirects` and `$url`, with
+`not timed` for a phase it did not have.
+
+**When the exporter does not answer.** A run, reading a collector or its
+static targets, and an OTLP endpoint test each read the exporter's answer as
+JSON. What answers instead, such as a proxy's `502` page or a sign-in in
+front of the exporter, is reported as what it is: `The run answered 502 Bad
+Gateway with text/html, not the JSON the page asks for; a proxy in front of
+the exporter may not have reached it: 502 Bad Gateway nginx`, the text of
+the answer cut short.
 
 With [OTLP](OTLP.md) enabled, a third tab, *OTLP*, shows what the next
 export would send of the run's series. It is there for every kind of run: a
@@ -801,20 +879,34 @@ refuses it.
 **What it answers.** The answer is `200` with:
 
 - `ok`, and `verdict` (what a probe would have answered);
-- `series` (Prometheus text);
-- `samples`, the same series one sample at a time as the table shows them,
-  each with its `name` (a histogram's or summary's with its suffix),
-  `metric` (the metric's name, as a lint finding names it), `type`, `labels`
-  and `value` (as the text writes it, so `NaN` and `+Inf` are strings);
+- `series` (Prometheus text), which the page's table reads its rows from.
+  Series of more than 1 MB are answered a page at a time: `series` is the
+  first page, whole lines, and `series_more` has `bytes`, what they come to
+  in all, `next`, where the next page begins, and `id`, under which the
+  exporter holds them for 10 minutes, left out when they are more than its
+  64 MiB. `GET /debug/series?id=<id>&from=<next>`, with `X-Debug-Run`,
+  answers the next page as `series`, whole lines, and `next`, left out
+  after the last; series no longer held are answered `410`, a `from` where
+  no page begins `400`;
 - `requests`, `response`, `stages` and `notes`; a request a chain made has
-  its `step`, and a fan-out item's its `item`;
+  its `step`, and a fan-out item's its `item`. A request sent has its
+  `start_ms` and `duration_ms`, from the run's start, and the `phases` it
+  timed, each a `name` with its `start_ms` and `end_ms`; `failed` when it
+  failed or was answered with a status of 400 or more, and its `attempt`
+  under `request.retry`, from 0;
 - for a chain, `chain`: `diagram`, the workflow diagram as the elements the
   page makes of it (each a `tag`, its `attrs`, `text` and `children`), and
   `steps`, each step's details by its `id`, `title` and `lines`;
 - `lint`, the findings of the [metric lint](#metric-lint), each with its
   `collector`, `rule`, `metric` and `message`;
-- `report`, the text report;
+- `report`, the text report. Its last section, the series, is `series` to
+  the byte unless a line of it is cut; it is then left out of `report`, and
+  `report_series: true` says that the whole report is `report` followed by
+  `series`;
 - `otlp`, only with OTLP enabled: what the *OTLP* tab shows.
+
+The answer, and the page itself, are gzipped for a client that asks
+(`Accept-Encoding: gzip`), as browsers do, at `--web.gzip-level`.
 
 `otlp` has `metric_names`, `resource` (each a `key` and `value`),
 `resource_notes`, `scope`, `points` (each with `prometheus`, `name`, `kind`,

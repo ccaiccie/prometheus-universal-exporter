@@ -1721,7 +1721,8 @@ Recommended behavior:
   followed: a target cleared since the link was last followed MUST NOT be
   carried; no form MUST ask `/probe` for a debug report.
 - `/debug`, with `--web.debug` at `edit` or `full` only, `/debug/run`,
-  which its runs post to, `/debug/collector`, which shows it a
+  which its runs post to, `/debug/series`, which gives it a large run's
+  further series, `/debug/collector`, which shows it a
   configured collector, and `/debug/otlp-test`, its OTLP endpoint test:
   § 42.17. With the flag, `/` and `/collectors` MUST
   link the page; without it, neither path is served (`404`) and neither page

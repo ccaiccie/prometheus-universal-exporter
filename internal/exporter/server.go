@@ -37,6 +37,9 @@ type Server struct {
 	// counts every run of the debug engine.
 	debug      DebugLevel
 	debugSlots chan struct{}
+	// debugSeries holds the series of the page's runs beyond the first page
+	// their answers carry (debugseries.go).
+	debugSeries debugSeriesStore
 	// debugOTLPTesting is set while the debug page's OTLP endpoint test is
 	// in progress, which one at a time may be (debugotlptest.go).
 	debugOTLPTesting atomic.Bool
@@ -251,7 +254,7 @@ func endpointPath(flag, path, example string) (string, error) {
 		return "", fmt.Errorf("%s %q must be a path of letters, digits and . _ ~ - segments, each with a character other than a dot, such as %s", flag, path, example)
 	}
 	switch path {
-	case "/probe", "/health", "/ready", "/collectors", "/-/reload", debugPagePath, debugRunPath, debugCollectorPath, debugOTLPTestPath:
+	case "/probe", "/health", "/ready", "/collectors", "/-/reload", debugPagePath, debugRunPath, debugSeriesPath, debugCollectorPath, debugOTLPTestPath:
 		return "", fmt.Errorf("%s %q is the exporter's %s endpoint; choose another path, such as %s", flag, path, path, example)
 	}
 	return path, nil
@@ -344,7 +347,8 @@ func (s *Server) statsFoundLocked(generation uint64, name string) *serverStats {
 // Handler routes the exporter's endpoints: the landing page at /, the
 // collectors page at /collectors, /probe, the self-metrics path, the static
 // targets path and its status page, /health, /ready and /-/reload. With
-// --web.debug on, it also routes /debug, /debug/run and /debug/collector.
+// --web.debug on, it also routes /debug, /debug/run, /debug/series,
+// /debug/collector and /debug/otlp-test.
 // Whatever answers, its client has AnswerWriteTimeout to read the answer
 // (middleware.go).
 func (s *Server) Handler() http.Handler {
@@ -376,8 +380,11 @@ func (s *Server) Handler() http.Handler {
 	// With --web.debug off the debug page's paths are not found, as any
 	// other path the exporter does not serve.
 	if s.debug != DebugOff {
-		mux.HandleFunc("GET "+debugPagePath, protected(s.debugPageHandler))
-		mux.HandleFunc(debugRunPath, protected(s.debugRunHandler))
+		// The page and a run's report, which can be megabytes, are gzipped
+		// for a browser that asks, and counted in no answer metric.
+		mux.HandleFunc("GET "+debugPagePath, s.compression.wrap(nil, protected(s.debugPageHandler)))
+		mux.HandleFunc(debugRunPath, s.compression.wrap(nil, protected(s.debugRunHandler)))
+		mux.HandleFunc(debugSeriesPath, s.compression.wrap(nil, protected(s.debugSeriesHandler)))
 		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))
 		mux.HandleFunc(debugOTLPTestPath, protected(s.debugOTLPTestHandler))
 	}

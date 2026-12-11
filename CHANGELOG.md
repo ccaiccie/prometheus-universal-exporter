@@ -85,9 +85,29 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `metadata.goog`, `metadata`, `instance-data` and
   `instance-data.ec2.internal`, are refused by name, whatever they resolve
   to, unless `allowed_targets` lists the name itself.
+- `POST /debug/run` no longer answers `samples`: the debug page reads the
+  table's rows from `series`, which it was a copy of. Its `report` leaves
+  out its last section, the series, when it is `series` to the byte, and
+  `report_series: true` says to put `series` after it. A script that read
+  either reads `series` instead. The answer, and the debug page, are
+  gzipped for a client that asks, as a browser does.
 
 ### New
 
+- The debug page: *Cancel* stops the run in progress; a line says what the
+  result shown was made of and when, and the result is marked *Stale* once
+  the collector, the response, the target or a parameter changes; the
+  report, the response body and the collector's YAML can be copied, and
+  the series table exported as CSV; *Timeline* lays out the run's requests,
+  their timed phases and the waits between them; an answer that is not the
+  exporter's JSON, such as a proxy's error page, is reported as what it is;
+  and on a phone the page no longer scrolls sideways. A run's requests in
+  `/debug/run` have `start_ms`, `duration_ms`, `phases`, `failed` and
+  `attempt` for it.
+- A debug page run with more than 1 MB of series answers the first
+  megabyte, and the page loads the rest on demand, a megabyte at a time,
+  from the new `GET /debug/series`; the exporter holds them for 10
+  minutes, up to 64 MiB of runs' series in all.
 - `request.retry.attempt_timeout` bounds each attempt, so a target that
   hangs leaves time for a retry; an attempt that runs out of it is retried.
 - `request.retry.max_backoff` bounds the growing wait between retries.

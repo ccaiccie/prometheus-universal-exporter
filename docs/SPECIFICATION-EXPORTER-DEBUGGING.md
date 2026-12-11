@@ -632,25 +632,43 @@ run past them answered `503`. A run MUST be answered `200` with a JSON
 object of `ok`, true when every stage succeeded and none carried on;
 `verdict`, what a probe or the scrape would have answered, as the text
 report says it; `series`, the exposition a probe would have served, to the
-byte; `samples`, the same series one sample at a time, in the order
-`series` writes them, made from the series and not by reading the text
-again, each an object of `name`, the sample's name with a histogram's or a
-summary's suffix, `metric`, the metric's name, `type`, the metric's type,
-`labels`, a bucket's `le` and a quantile's `quantile` among them, and
-`value`, a string as the exposition writes it (`NaN`, `+Inf`, a count as a
-whole number); `requests` and `response`, what was sent and read, redacted and
-bounded as the text report redacts and bounds them; `stages` and `notes`,
+byte, sent once: no other part of the answer MAY repeat it. Series of more
+than 1 MiB of text MUST be answered a page at a time: `series` the first
+page, whole lines up to 1 MiB or one longer line alone, and `series_more`
+with `bytes`, their length, `next`, where the next page begins, and `id`,
+an unguessable id they are held under for 10 minutes, the most recent
+64 MiB of them, the oldest let go first, `id` left out for series larger
+than that; `GET /debug/series?id=<id>&from=<next>`, held to the run's own
+checks (`X-Debug-Run`, same origin), MUST answer the next page as `series`
+and `next`, left out after the last, `410` for series no longer held and
+`400` for a `from` where no page begins. The page MUST show the pages it
+has, say how much it has of how much, offer the next page and the rest,
+and load the rest before exporting CSV or copying the report; `requests` and
+`response`, what was sent and read, redacted and bounded as the text report
+redacts and bounds them, each request sent with `start_ms` and
+`duration_ms` from the run's start, the `phases` it timed (`name`,
+`start_ms`, `end_ms`), and none it did not time, `failed` for one that got
+no answer or a status of 400 or more, and its `attempt`; `stages` and `notes`,
 the stages and the warnings the load would give with every line the run
 logged; `lint`, the findings of the metric lint (§ 30.1a), each an object of
 `collector`, `rule`, `metric` and `message`, which the page MUST show; and
 `report`, the text report of a debug probe, whose first line names it a
 debug run, the collector, whether it was written on the page, and what it
-read.
+read. When the report's last section, its series, is `series` to the byte,
+`report` MUST leave it out and `report_series` MUST be true, the whole
+report being `report` and `series` one after the other. The page and the
+answer MUST be gzipped for a client that accepts it, at `--web.gzip-level`,
+and counted in no answer metric.
 
 The page MUST show a run's series both as a table, by default, and as
 `series` unchanged, switched between by *Table* and *Text*, MAY keep the
 choice in the browser, and MUST show a refused run's error as text. The
-table MUST have a row for each of `samples` and the columns `name`, one for
+table MUST have a row for each sample of `series`, read from its text, each
+with the sample's name with a histogram's or a summary's suffix, the metric
+its `# TYPE` line names, that line's type, its labels, a bucket's `le` and
+a quantile's `quantile` among them, and its value as the text writes it
+(`NaN`, `+Inf`, a count as a whole number), a name that is not classic read
+in its quoted form; and the columns `name`, one for
 each label name any sample has, in alphabetical order, `value` and `type`,
 and MUST put every text a run answers in it as text, never as HTML.
 Clicking a column's header MUST sort the rows by it, ascending and then
@@ -665,7 +683,35 @@ A lint finding MUST be shown on the rows of the metric it names, by
 `metric`, a series recording no rule, as its rule opening to its advice by
 click or keyboard, not by hover alone; one about a metric no row is of MUST
 be listed above the table. On a narrow screen the table MUST scroll in its
-own box and the page not.
+own box and the page not, at 320 pixels wide as on a desktop; the page's
+panels MUST shrink to its width.
+
+*Cancel* MUST abort the run in progress and be disabled while none is; a
+new run MUST abort the one before it, which then MUST say nothing; a
+cancelled run MUST be said to be cancelled, not to have failed. The page
+MUST say what the result shown was made of — the collector, what it ran
+on, the names of its probe parameters and when it ran — and MUST mark it
+stale, keeping it in sight, while the collector, the response, the target
+or a parameter differ from those; only a run that is answered MUST replace
+the result and its mark, a failed, timed-out or cancelled run leaving both
+as they were. The page MUST offer to copy the result's report, its
+response body when that is text and the collector's YAML the run sent, and
+to export the table's rows, as filtered and sorted, every one of them, as
+CSV (RFC 4180, UTF-8 with a byte order mark, CRLF): a header of `name`,
+each label name, `value` and `type`, a cell quoted where it holds a comma,
+a quote, a line break or blanks at its ends, and a name, label or type that
+begins with `=`, `+`, `-`, `@`, a tab or a carriage return written after a
+single quote. Each MUST act on the result shown, not on the page as it
+stands. A *Timeline* MUST lay out a run's requests from the run's start,
+each a bar of its time with the phases it timed and its first byte, the
+time between two requests a row of its own with what the trip waited for
+when `wait` says, and MUST say of a phase that was not timed that it was
+not, never drawing it as nothing; below it, the answered request's
+`$timings`, `$http_version`, `$remote_ip`, `$tls`, `$redirects` and
+`$url`. An answer of the page's requests to the exporter that is not the
+JSON asked for, or JSON with a failure's status and no `error`, MUST be
+reported with its status, its type and at most 240 characters of its text,
+an HTML page's without its markup, never as a JSON parser's error.
 
 With `otlp.enabled` and an endpoint, and only then, every answer of a run
 that ran MUST carry `otlp`, what the next OTLP export would send of the

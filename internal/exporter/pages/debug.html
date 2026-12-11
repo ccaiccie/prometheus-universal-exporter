@@ -9,7 +9,9 @@
 <style>@@pageStyle@@@@pagekit.SortableStyle@@
 main { max-width: 1200px; }
 .note { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
+/* A column is at most as wide as the page, so a phone's narrow screen gets
+   one column, never one 340px wide that the page scrolls sideways to. */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-top: 16px; }
 section.panel { border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--panel); min-width: 0; }
 section.panel h2 { margin: 0 0 8px; font-size: 17px; }
 label { display: block; font-size: 13px; margin: 8px 0 2px; }
@@ -196,6 +198,42 @@ pre.copy-text { margin-top: 8px; max-height: 260px; white-space: pre; overflow-w
 .copy-done.copied { color: var(--good); }
 p.danger { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--bad); border-left-width: 6px; border-radius: 6px; background: var(--danger-bg); color: var(--fg); font-size: 14px; }
 p.danger strong { color: var(--bad); }
+.actions button.secondary { margin: 0; padding: 7px 16px; font-size: 14px; }
+.actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+.status.cancelled { color: var(--muted); }
+/* Whose result the output is, and whether the inputs have changed since:
+   a stale result stays in sight, marked, until a run answers again. */
+.result-context { margin: 0 0 8px; overflow-wrap: anywhere; }
+p.stale { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--bad); border-left-width: 6px; border-radius: 6px; background: var(--danger-bg); color: var(--fg); font-size: 13px; }
+section.panel.stale-result #output-body { opacity: 0.6; }
+.result-actions { margin: 0 0 8px; }
+.series-more { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--code); }
+.series-more p.note { margin: 0; }
+.series-more .copy-row button { margin-top: 6px; }
+/* The timeline of a run's requests (waterfallOf): a row for each request
+   and each wait between them, a bar of its time on one axis from the
+   run's start, the phases it timed drawn in it and its first byte a mark. */
+.timeline { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 10px; align-items: center; font-size: 12px; }
+.timeline .tl-label { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.timeline .tl-label .tl-facts { display: block; color: var(--muted); font-family: inherit; }
+.timeline .tl-track { position: relative; height: 14px; border-radius: 3px; background: var(--code); }
+.timeline .tl-track span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; }
+.timeline .tl-track .tl-request { background: var(--accent); opacity: 0.35; }
+.timeline .tl-track .tl-request.failed { background: var(--bad); }
+.timeline .tl-track .tl-phase { top: 3px; bottom: 3px; background: var(--accent); }
+.timeline .tl-track .tl-phase.tl-dns, .tl-key .tl-dns { background: var(--json-number); }
+.timeline .tl-track .tl-phase.tl-connect, .tl-key .tl-connect { background: var(--json-key); }
+.timeline .tl-track .tl-phase.tl-tls, .tl-key .tl-tls { background: var(--json-string); }
+.timeline .tl-track .tl-first-byte, .tl-key .tl-first-byte { width: 2px; min-width: 2px; background: var(--fg); }
+.timeline .tl-track .tl-gap { top: 6px; bottom: 6px; background: var(--muted); opacity: 0.5; }
+.timeline .tl-gap-label { color: var(--muted); font-family: inherit; }
+.timeline .tl-axis { display: flex; justify-content: space-between; color: var(--muted); }
+/* On a narrow screen each row's words go above its bar. */
+@media (max-width: 560px) { .timeline { grid-template-columns: minmax(0, 1fr); } .timeline .tl-track { margin-bottom: 6px; } .timeline .tl-axis-label { display: none; } }
+.tl-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.tl-key i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; background: var(--accent); opacity: 0.35; }
+.tl-key i.tl-dns, .tl-key i.tl-connect, .tl-key i.tl-tls, .tl-key i.tl-first-byte { opacity: 1; }
+.tl-key i.tl-gap { background: var(--muted); opacity: 0.5; }
 </style>
 </head>
 <body>
@@ -329,15 +367,26 @@ p.danger strong { color: var(--bad); }
 {{- end}}
 <div class="actions">
 <button type="button" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
+<button type="button" class="secondary" id="cancel" title="Stop waiting for the run in progress; the output stays as it was" disabled>Cancel</button>
 <p class="note run-hint" id="run-hint">Ctrl+Enter runs, ⌘+Enter on a Mac</p>
 <div class="narrow"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" min="1" max="600" step="any" value="{{.ProbeTimeoutSeconds}}"></div>
 </div>
 </section>
 </div>
-<section class="panel" style="margin-top:16px" aria-live="polite">
+<section class="panel" style="margin-top:16px" id="output" aria-live="polite">
 <h2>Output</h2>
 <div class="status" id="status-line">Not run yet.</div>
+<p class="note result-context" id="result-context" hidden></p>
+<p class="stale" id="result-stale" role="status" hidden><strong>Stale:</strong> the collector, the response, the target or a parameter changed since this result was made, so it is not what a run would give now. It stays here until a run answers; press Run to update it.</p>
+<div class="copy-row result-actions" id="result-actions" role="group" aria-label="Copy or export the result" hidden>
+<button type="button" class="secondary" id="copy-report">Copy the report</button>
+<button type="button" class="secondary" id="copy-body">Copy the response body</button>
+<button type="button" class="secondary" id="copy-yaml">Copy the collector's YAML</button>
+<button type="button" class="secondary" id="export-csv">Export the series as CSV</button>
+<span class="copy-done" id="result-copied" role="status"></span>
+</div>
+<div id="output-body">
 <div class="series-head">
 <h3 id="series-heading">Series a probe would answer</h3>
 <div class="views" id="views" role="tablist" aria-labelledby="series-heading">
@@ -347,6 +396,10 @@ p.danger strong { color: var(--bad); }
 <button type="button" role="tab" id="view-otlp" data-view="otlp" aria-controls="series-otlp-part" aria-selected="false">OTLP</button>
 {{- end}}
 </div>
+</div>
+<div class="series-more" id="series-more" role="group" aria-label="The run's further series" hidden>
+<p class="note" id="series-more-note" role="status"></p>
+<div class="copy-row"><button type="button" class="secondary" id="series-next">Load the next page</button><button type="button" class="secondary" id="series-all">Load them all</button></div>
 </div>
 <div id="series-table-part" role="tabpanel" aria-labelledby="view-table">
 <div class="row series-filters">
@@ -433,6 +486,13 @@ p.danger strong { color: var(--bad); }
 <h3>Chain</h3>
 <div id="chain"></div>
 </div>
+<div id="timeline-part" hidden>
+<h3>Timeline</h3>
+<p class="note">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is the time between two requests, with what the trip waited for when it says.</p>
+<div class="timeline" id="timeline"></div>
+<p class="tl-key" aria-hidden="true"><span><i></i>request</span><span><i class="tl-dns"></i>dns</span><span><i class="tl-connect"></i>connect</span><span><i class="tl-tls"></i>tls or handshake</span><span><i class="tl-first-byte"></i>first byte</span><span><i class="tl-gap"></i>between requests</span></p>
+<p class="note" id="answer-facts" hidden></p>
+</div>
 <div id="requests-part" hidden>
 <h3>Requests</h3>
 <pre id="requests"></pre>
@@ -445,6 +505,7 @@ p.danger strong { color: var(--bad); }
 <summary>Debug report</summary>
 <pre id="report"></pre>
 </details>
+</div>
 </section>
 {{- if .OTLP}}
 <section class="panel" style="margin-top:16px" id="otlp-test-panel" aria-labelledby="otlp-test-heading">
@@ -470,6 +531,7 @@ p.danger strong { color: var(--bad); }
 <script type="application/json" id="forms">{{.Forms}}</script>
 <script>
 "use strict";
+@@debugLib@@
 const $ = (id) => document.getElementById(id);
 // The series tables sort and mark as every sortable table of the pages
 // does (pagekit.SortOrderScript).
@@ -868,7 +930,7 @@ async function showStaticTargets() {
       const url = new URL("debug/collector", document.baseURI);
       url.searchParams.set("name", through);
       const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
-      const answer = await response.json();
+      const answer = await answerOf(response, "Reading the static targets");
       if (answer.error) note = answer.error;
       else { targets = answer.static_targets || []; learnForm(through, answer); }
     } catch (error) {
@@ -1601,7 +1663,7 @@ async function showCollector() {
     const url = new URL("debug/collector", document.baseURI);
     url.searchParams.set("name", name);
     const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
-    const answer = await response.json();
+    const answer = await answerOf(response, "Reading the configuration");
     if (answer.error) text = "# " + answer.error;
     else {
       configuredYAML.set(name, { yaml: answer.yaml, copy: answer.copy || answer.yaml, note: answer.copy_note || "" });
@@ -1609,7 +1671,7 @@ async function showCollector() {
       learnForm(name, answer);
     }
   } catch (error) {
-    text = "# The configuration could not be read: " + error.message;
+    text = "# The configuration could not be read: " + error.message.replaceAll("\n", " ");
   }
   if ($("configured").value !== name) return;
   setEditor(text);
@@ -1792,68 +1854,132 @@ const filled = (list, what, same) => {
   if (wrong) { wrong.focus(); throw new Error("A " + what + " row is wrong; it says why below it."); }
   return list.values(same);
 };
-let running = null;
-async function run() {
-  if (running) running.abort();
-  const controller = new AbortController();
-  running = controller;
-  const statusLine = $("status-line");
+// requestOf is what a run sends of the page as it stands: the collector,
+// and the response it runs on as the mode chosen asks. With check, a list
+// with a wrong row throws, its first wrong row focused; without, the rows
+// are taken as they are, for the inputs a result is compared with.
+function requestOf(check) {
+  const take = (list, what, same) => check ? filled(list, what, same) : list.values(same);
   const request = {};
   if ($("configured").value !== "") request.configured = $("configured").value;
   else request.collector = $("collector").value;
+  if (mode() === "fetch") {
+    // A field the collector's form leaves out is sent empty: a collector
+    // that names its own target is probed with none.
+    const through = throughForm();
+    // An empty request_from, with --web.debug.dangerous, is the
+    // playground's own request.
+    if (request.collector !== undefined) request.request_from = copiedFrom;
+    request.target = through.no_target ? "" : $("target").value;
+    // A parameter's name is the same in one case only, as /probe reads
+    // it.
+    request.params = $("params-part").hidden ? {} : take(params, "probe parameter", (name) => name);
+  } else if (mode() === "static") {
+    request.static_target = $("static-target").value;
+  } else {
+    const reads = readerForm();
+    request.body = $("body").value;
+    request.content_type = reads.content_type ? $("content-type").value : "";
+    request.status = reads.http_answer ? Number($("status").value) || 0 : 0;
+    request.headers = reads.http_answer ? take(headers, "header", (name) => name.toLowerCase()) : {};
+    const steps = {};
+    for (const area of $("steps-rows").querySelectorAll("textarea")) if (area.value !== "") steps[area.dataset.step] = area.value;
+    if (Object.keys(steps).length > 0) request.steps = steps;
+  }
+  return request;
+}
+// inputsKey is the inputs of a run as they stand, as one text: a result
+// made of other inputs is stale.
+const inputsKey = () => stableKey({ mode: mode(), request: requestOf(false) });
+// contextOf says what a run was made of, from what its request sent: the
+// collector, what it ran on, the parameters' names (their values may be
+// credentials) and when it began.
+function contextOf(inputs, at) {
+  const request = inputs.request, parts = [];
+  if (request.configured !== undefined) parts.push("collector " + request.configured + ", as configured");
+  else parts.push(inputs.copiedFrom !== "" ? "the playground, a copy of " + inputs.copiedFrom : "the playground");
+  if (request.static_target !== undefined) parts.push("static target " + request.static_target);
+  else if (request.target !== undefined) {
+    parts.push(request.target === "" ? "the collector's own target" : "target " + request.target);
+    const names = Object.keys(request.params || {});
+    if (names.length > 0) parts.push("parameters " + names.join(", "));
+  } else {
+    parts.push("a pasted response of " + new Blob([request.body || ""]).size + " bytes" + (request.status ? ", status " + request.status : ""));
+  }
+  return "Result of " + parts.join(", ") + "; run at " + at.toLocaleString() + ".";
+}
+const runs = new RunState();
+// result is the result shown: the answer and what it was made of, which
+// Copy and Export act on, whatever the page has changed to since.
+let result = null;
+let staleFrame = 0;
+// The result is compared with the inputs once a frame after any of them
+// changes: an edit, a field, a row added or removed, a mode or collector
+// chosen.
+function checkStale() {
+  if (staleFrame) return;
+  staleFrame = requestAnimationFrame(() => {
+    staleFrame = 0;
+    const stale = runs.stale(inputsKey());
+    $("result-stale").hidden = !stale;
+    $("output").classList.toggle("stale-result", stale);
+  });
+}
+for (const event of ["input", "change", "click"]) document.querySelector(".grid").addEventListener(event, checkStale);
+async function run() {
+  const statusLine = $("status-line");
+  let request;
   try {
-    if (mode() === "fetch") {
-      // A field the collector's form leaves out is sent empty: a collector
-      // that names its own target is probed with none.
-      const through = throughForm();
-      // An empty request_from, with --web.debug.dangerous, is the
-      // playground's own request.
-      if (request.collector !== undefined) request.request_from = copiedFrom;
-      request.target = through.no_target ? "" : $("target").value;
-      // A parameter's name is the same in one case only, as /probe reads
-      // it.
-      request.params = $("params-part").hidden ? {} : filled(params, "probe parameter", (name) => name);
-    } else if (mode() === "static") {
-      request.static_target = $("static-target").value;
-    } else {
-      const reads = readerForm();
-      request.body = $("body").value;
-      request.content_type = reads.content_type ? $("content-type").value : "";
-      request.status = reads.http_answer ? Number($("status").value) || 0 : 0;
-      request.headers = reads.http_answer ? filled(headers, "header", (name) => name.toLowerCase()) : {};
-      const steps = {};
-      for (const area of $("steps-rows").querySelectorAll("textarea")) if (area.value !== "") steps[area.dataset.step] = area.value;
-      if (Object.keys(steps).length > 0) request.steps = steps;
-    }
+    request = requestOf(true);
   } catch (error) {
     statusLine.className = "status failed";
     statusLine.textContent = error.message;
     return;
   }
+  // What the result will have been made of: the inputs, and the YAML that
+  // Copy gives, the playground's or the configured collector's as shown.
+  const current = runs.start(stableKey({ mode: mode(), request }), { request, yaml: $("collector").value, copiedFrom });
+  $("cancel").disabled = false;
   const timeout = Number($("timeout").value) || {{.ProbeTimeoutSeconds}};
   statusLine.className = "status";
   statusLine.textContent = "Running…";
   const started = performance.now();
+  let response, answer;
   try {
     // Relative, so the page works under a proxy's path prefix. The header
     // and the JSON body are what another site's page cannot send.
-    const response = await fetch(new URL("debug/run", document.baseURI), {
+    response = await fetch(new URL("debug/run", document.baseURI), {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Debug-Run": "run", "X-Prometheus-Scrape-Timeout-Seconds": String(timeout) },
       body: JSON.stringify(request),
       cache: "no-store", credentials: "same-origin",
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout((timeout + 5) * 1000)]),
+      signal: AbortSignal.any([current.controller.signal, AbortSignal.timeout((timeout + 5) * 1000)]),
     });
-    const answer = await response.json();
-    show(answer, response, Math.round(performance.now() - started), request.collector);
+    answer = await answerOf(response, "The run");
   } catch (error) {
-    if (controller.signal.aborted) return;
-    statusLine.className = "status failed";
-    statusLine.textContent = error.name === "TimeoutError" ? "No answer within " + (timeout + 5) + " s; the page stopped waiting" : "The run could not be sent: " + error.message;
-  } finally {
-    if (running === controller) running = null;
+    // A run a newer one took the place of says nothing: the newer one does.
+    const how = runs.end(current, error);
+    if (how === "superseded") return;
+    $("cancel").disabled = true;
+    const took = Math.round(performance.now() - started);
+    const kept = result ? " The output below is still the last result's." : "";
+    if (how === "cancelled") {
+      statusLine.className = "status cancelled";
+      statusLine.textContent = "Cancelled after " + took + " ms: the run was stopped, not failed." + kept;
+    } else {
+      statusLine.className = "status failed";
+      statusLine.textContent = (error.name === "TimeoutError" ? "No answer within " + (timeout + 5) + " s; the page stopped waiting."
+        : error.name === "AnswerError" ? error.message + "."
+        : "The run could not be sent: " + error.message + ".") + kept;
+    }
+    checkStale();
+    return;
   }
+  if (runs.end(current, null) === "superseded") return;
+  $("cancel").disabled = true;
+  show(answer, response, Math.round(performance.now() - started), request.collector, runs.shown);
 }
+$("cancel").addEventListener("click", () => runs.cancel());
 // The series are shown as a table, by default, or as the text a probe
 // answers, which stays whole whatever the table shows; the choice is kept
 // in this browser. A refused run's error is text, and shown as text.
@@ -1931,7 +2057,10 @@ function adviceOf(findings) {
   return details;
 }
 function fillTable(answer) {
-  samples = (answer.samples || []).map((sample) => ({ ...sample, haystack: haystackOf(sample) }));
+  // A sample's text to filter by is made once, not again for each page of
+  // a large run's series that is added.
+  samples = answer.samples || [];
+  for (const sample of samples) sample.haystack ??= haystackOf(sample);
   const names = new Set();
   for (const sample of samples) for (const name of Object.keys(sample.labels || {})) names.add(name);
   labelNames = [...names].sort();
@@ -1979,10 +2108,16 @@ function fillTable(answer) {
   }
   drawRows();
 }
-function drawRows() {
+// rowsShown are the rows the filter and the metric chosen leave, in the
+// order the table is sorted by: all of them, which the CSV exports, though
+// the table draws tableRows at most.
+function rowsShown() {
   const needle = $("series-filter").value.trim().toLowerCase(), metric = $("series-metric").value;
-  let rows = samples.filter((sample) => (metric === "" || sample.metric === metric) && (needle === "" || sample.haystack.includes(needle)));
-  if (sortBy !== null) rows = rows.slice().sort(compareBy(sortBy, sortDown));
+  const rows = samples.filter((sample) => (metric === "" || sample.metric === metric) && (needle === "" || sample.haystack.includes(needle)));
+  return sortBy === null ? rows : rows.slice().sort(compareBy(sortBy, sortDown));
+}
+function drawRows() {
+  const rows = rowsShown();
   const heads = [...$("series-columns").children].filter((th) => th.dataset.column);
   markSorted(heads, heads.find((th) => th.dataset.column === sortBy) || null, sortDown);
   const drawn = rows.slice(0, tableRows);
@@ -2469,7 +2604,7 @@ for (const button of document.querySelectorAll(".otlp-test button")) {
         body: JSON.stringify({ signal: button.dataset.signal }),
         cache: "no-store", credentials: "same-origin",
       });
-      const t = await response.json();
+      const t = await answerOf(response, "The endpoint test");
       const lines = [];
       if (t.error) {
         lines.push(response.status + ": " + t.error);
@@ -2488,7 +2623,7 @@ for (const button of document.querySelectorAll(".otlp-test button")) {
       result.textContent = lines.join("\n");
     } catch (error) {
       result.className = "error";
-      result.textContent = "The test could not be sent: " + error.message;
+      result.textContent = error.name === "AnswerError" ? error.message : "The test could not be sent: " + error.message;
     } finally {
       for (const b of buttons) b.disabled = false;
     }
@@ -2528,13 +2663,240 @@ function showChain(chain) {
     box.append(section);
   }
 }
-function show(answer, response, took, sent) {
+// reportOf is the whole debug report of answer: its last section, the
+// series, is sent once, in answer.series, when it is the same text.
+const reportOf = (shown) => (shown.answer.report || "") + (shown.answer.report_series ? shown.series : "");
+// The result's Copy and Export act on the result shown (result), not on the
+// page as it now stands: a stale result's report, body and YAML are what
+// made it. What there is none of is disabled: a body that is not text, or
+// a refused run's report.
+const bodyOf = (answer) => {
+  const shown = answer.response;
+  return shown && !shown.files && !shown.body_not_text ? shown.body : null;
+};
+// showMore says how much of a large run's series the page has, and offers
+// the rest, a page at a time or all at once, while the exporter holds them.
+function showMore() {
+  const more = result && result.more;
+  $("series-more").hidden = !more;
+  if (!more) return;
+  const has = sizeText(more.next) + " of the run's " + sizeText(more.bytes) + " of series, " + result.samples.length + " series";
+  const offered = more.id !== undefined && !more.gone;
+  $("series-more-note").textContent = result.loading ? "Loading the run's further series… The page has " + has + "."
+    : more.gone ? "The page has " + has + ": the exporter no longer holds the rest, which it holds for 10 minutes after the run. Run it again to see them."
+    : !offered ? "The page has " + has + ": the run's series are more than the exporter holds for the page, so the rest are not shown. A debug probe (/probe?debug=true) or the target itself has them all."
+    : "The page has " + has + ": the table, its filter and the text have those, and the CSV and the copied report load the rest first. The exporter holds the rest for 10 minutes after the run." + (result.failed ? " " + result.failed : "");
+  for (const id of ["series-next", "series-all"]) {
+    $(id).hidden = !offered;
+    $(id).disabled = !!result.loading;
+  }
+}
+// loadSeries asks the exporter for the next page of the result's series,
+// or with all for every page left, and adds them to the table and the
+// text. It says whether the page then has them all. One load runs at a
+// time: one asked for meanwhile, as the CSV's or the report's, waits for
+// it and goes on from where it ended. A result another run has replaced
+// meanwhile is left as it is.
+async function loadSeries(all) {
+  const mine = result;
+  if (!mine) return true;
+  while (mine.loading) await mine.loading;
+  if (!mine.more) return true;
+  if (mine.more.id === undefined || mine.more.gone) return false;
+  mine.loading = (async () => {
+    mine.failed = "";
+    try {
+      do {
+        const url = new URL("debug/series", document.baseURI);
+        url.searchParams.set("id", mine.more.id);
+        url.searchParams.set("from", String(mine.more.next));
+        const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { "X-Debug-Run": "series" } });
+        const page = await answerOf(response, "Reading the run's further series");
+        if (page.error) {
+          // Let go of, or expired: no page of them comes any more.
+          if (response.status === 410) mine.more = { ...mine.more, gone: true };
+          throw new Error(page.error);
+        }
+        if (result !== mine) return;
+        mine.series += page.series;
+        for (const sample of samplesOf(page.series, mine.parse)) mine.samples.push(sample);
+        mine.more = page.next ? { ...mine.more, next: page.next } : null;
+      } while (all && mine.more);
+    } catch (error) {
+      mine.failed = error.message.endsWith(".") ? error.message : error.message + ".";
+    }
+  })();
+  showMore();
+  await mine.loading;
+  mine.loading = null;
+  if (result === mine) {
+    $("series").textContent = mine.series;
+    $("report").textContent = reportOf(mine);
+    fillTable({ samples: mine.samples, lint: mine.answer.lint });
+    showMore();
+  }
+  return mine.more === null;
+}
+$("series-next").addEventListener("click", () => loadSeries(false));
+$("series-all").addEventListener("click", () => loadSeries(true));
+function showResultActions() {
+  $("result-actions").hidden = result === null;
+  if (result === null) return;
+  $("copy-report").disabled = reportOf(result) === "";
+  $("copy-body").disabled = bodyOf(result.answer) === null;
+  $("copy-yaml").disabled = result.inputs.yaml === "";
+  $("export-csv").disabled = result.samples.length === 0;
+  $("result-copied").textContent = "";
+}
+async function copyResult(text, what) {
+  const said = $("result-copied");
+  said.classList.remove("copied");
+  if (!navigator.clipboard || !navigator.clipboard.writeText) { said.textContent = "The browser does not let the page copy; select the text in the output instead."; return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    said.textContent = "Copied " + what + ".";
+    said.classList.add("copied");
+  } catch (error) {
+    said.textContent = "The browser did not let the page copy " + what + "; select it in the output instead.";
+  }
+}
+// The report and the CSV are of every series: those the page has not
+// loaded yet are loaded first, where the exporter still holds them.
+$("copy-report").addEventListener("click", async () => {
+  if (!result) return;
+  const mine = result, whole = await loadSeries(true);
+  if (result === mine) copyResult(reportOf(mine), whole ? "the report" : "the report, with the series the page has");
+});
+$("copy-body").addEventListener("click", () => { if (result && bodyOf(result.answer) !== null) copyResult(bodyOf(result.answer), "the response body" + (result.answer.response.body_cut ? ", as far as it is shown" : "")); });
+$("copy-yaml").addEventListener("click", () => { if (result) copyResult(result.inputs.yaml, "the collector's YAML"); });
+// The CSV is the table's rows as the filter, the metric chosen and the sort
+// leave them, every one of them, of the result shown, with a column for
+// each label name the result has.
+let csvURL = "";
+$("export-csv").addEventListener("click", async () => {
+  if (!result || result.samples.length === 0) return;
+  const mine = result, whole = await loadSeries(true);
+  if (result !== mine) return;
+  const rows = rowsShown();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csvOf(rows, labelNames)], { type: "text/csv;charset=utf-8" }));
+  const who = (result.inputs.request.configured || result.inputs.copiedFrom || "playground").replace(/[^\w.-]+/g, "_");
+  link.download = "series-" + who + "-" + result.at.toISOString().replace(/[:.]/g, "-") + ".csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // The file's address is let go when the next is made, the browser having
+  // saved this one by then.
+  if (csvURL) URL.revokeObjectURL(csvURL);
+  csvURL = link.href;
+  $("result-copied").classList.remove("copied");
+  $("result-copied").textContent = "Exported " + rows.length + (rows.length === 1 ? " row" : " rows") + (whole ? "." : ", of the series the page has.");
+});
+// The timeline of the run's requests (waterfallOf), and what the answered
+// request's trip says of its connection: $timings, which say of each phase
+// whether it was timed, $http_version, $remote_ip, $tls, $redirects and
+// $url, as the response's variables have them.
+const msText = (ms) => (ms < 10 ? ms.toFixed(2) : ms < 100 ? ms.toFixed(1) : ms.toFixed(0)) + " ms";
+const phaseNames = { dns: "dns", connect: "connect", tls: "tls", first_byte: "first byte" };
+function variablesOf(lines) {
+  const out = {};
+  for (const line of lines || []) {
+    const space = line.indexOf(" ");
+    if (!line.startsWith("$") || space < 0) continue;
+    try { out[line.slice(1, space)] = JSON.parse(line.slice(space + 1)); } catch (error) { /* not one of the trip's */ }
+  }
+  return out;
+}
+function showTimeline(answer) {
+  const box = $("timeline"), model = waterfallOf(answer.requests);
+  const drawn = model.rows.some((row) => row.kind === "gap" || row.sent);
+  $("timeline-part").hidden = answer.error !== undefined || !drawn;
+  box.replaceChildren();
+  const at = (ms) => (100 * ms / Math.max(model.end, 0.001)).toFixed(3) + "%";
+  // The axis: from the run's start to the last moment a row reaches.
+  const axisLabel = document.createElement("div");
+  axisLabel.className = "tl-label tl-axis-label tl-gap-label";
+  axisLabel.textContent = "From the run's start";
+  const axis = document.createElement("div");
+  axis.className = "tl-axis";
+  const from = document.createElement("span"), to = document.createElement("span");
+  from.textContent = "0 ms";
+  to.textContent = msText(model.end);
+  axis.append(from, to);
+  box.append(axisLabel, axis);
+  const span = (className, start, end, title) => {
+    const mark = document.createElement("span");
+    mark.className = className;
+    mark.style.left = at(start);
+    mark.style.width = end === null ? "" : at(Math.max(end - start, 0));
+    mark.title = title;
+    return mark;
+  };
+  for (const row of model.rows) {
+    const label = document.createElement("div");
+    label.className = "tl-label";
+    const track = document.createElement("div");
+    track.className = "tl-track";
+    if (row.kind === "gap") {
+      label.className += " tl-gap-label";
+      label.textContent = (row.wait || "between requests") + " (" + msText(row.end - row.start) + ")";
+      track.append(span("tl-gap", row.start, row.end, label.textContent));
+    } else {
+      const r = row.request;
+      label.textContent = r.method + " " + r.url + (r.attempt ? " (retry " + r.attempt + ")" : "") + (r.redirect ? " (redirect)" : "") + (r.login ? " (login)" : "") + (r.page ? " (page " + r.page + ")" : "") + (r.step ? " (step " + r.step + (r.item ? ", item " + r.item : "") + ")" : "");
+      const facts = document.createElement("span");
+      facts.className = "tl-facts";
+      const said = [];
+      if (!row.sent) said.push("not sent" + (r.outcome ? ": " + r.outcome : ""));
+      else said.push((r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
+      for (const phase of row.phases) said.push(phase.name.replace(/^connection\./, "") + " " + msText(phase.end - phase.start));
+      if (row.firstByte !== null) said.push("first byte at " + msText(row.firstByte - row.start));
+      if (row.sent && row.untimed.length > 0) said.push((row.phases.length === 0 && row.firstByte === null ? "no phase timed, as on a connection kept from before: " : "not timed: ") + row.untimed.map((name) => phaseNames[name]).join(", "));
+      facts.textContent = said.join(" · ");
+      label.append(facts);
+      if (row.sent) {
+        track.append(span("tl-request" + (r.failed ? " failed" : ""), row.start, row.end, label.textContent));
+        for (const phase of row.phases) {
+          const name = phase.name.replace(/^connection\./, "");
+          track.append(span("tl-phase tl-" + (name === "handshake" ? "tls" : name), phase.start, phase.end, name + " " + msText(phase.end - phase.start)));
+        }
+        if (row.firstByte !== null) track.append(span("tl-first-byte", row.firstByte, null, "first byte at " + msText(row.firstByte - row.start)));
+      }
+    }
+    box.append(label, track);
+  }
+  const trip = variablesOf(answer.response && answer.response.variables);
+  const facts = [];
+  if (trip.timings) {
+    facts.push(["dns", "connect", "tls", "first_byte", "total"].map((name) => (phaseNames[name] || name) + " " + (typeof trip.timings[name] === "number" ? msText(trip.timings[name] * 1000) : "not timed")).join(", "));
+  }
+  if (trip.http_version) facts.push("HTTP/" + trip.http_version);
+  if (trip.remote_ip) facts.push("from " + trip.remote_ip);
+  if (trip.tls) facts.push(trip.tls.tls_version + ", " + trip.tls.cipher_suite + (trip.tls.verified ? ", verified" : ", not verified"));
+  if (typeof trip.redirects === "number") facts.push(trip.redirects + (trip.redirects === 1 ? " redirect" : " redirects"));
+  if (trip.url) facts.push(trip.url);
+  $("answer-facts").textContent = facts.length === 0 ? "" : "The answered request: " + facts.join(" · ") + ".";
+  $("answer-facts").hidden = facts.length === 0;
+}
+function show(answer, response, took, sent, made) {
   const statusLine = $("status-line");
   const series = $("series");
   const stages = $("stages");
   stages.replaceChildren();
   refused = !!answer.error;
   showView();
+  // The series the page has of the result: all of them, or the first pages
+  // of a large run's, more of which loadSeries asks for (debugseries.go).
+  const parse = { metric: "", type: "untyped" };
+  result = { answer, inputs: made.inputs, at: made.at, series: answer.error ? "" : answer.series, more: answer.series_more || null, parse, loading: null, failed: "" };
+  result.samples = samplesOf(result.series, parse);
+  showMore();
+  $("result-context").textContent = contextOf(made.inputs, made.at);
+  $("result-context").hidden = false;
+  $("result-stale").hidden = true;
+  $("output").classList.remove("stale-result");
+  showResultActions();
+  showTimeline(answer);
   if (answer.error) {
     statusLine.className = "status failed";
     statusLine.textContent = response.status + ": refused in " + took + " ms";
@@ -2544,7 +2906,7 @@ function show(answer, response, took, sent) {
     markLines(ours ? linesNamed(answer.error) : []);
     fillTable({});
     showOTLP(null, false);
-    for (const part of ["lint-part", "notes-part", "requests-part", "response-part", "chain-part"]) $(part).hidden = true;
+    for (const part of ["lint-part", "notes-part", "requests-part", "response-part", "chain-part", "timeline-part"]) $(part).hidden = true;
     $("report").textContent = "";
     return;
   }
@@ -2553,7 +2915,7 @@ function show(answer, response, took, sent) {
   statusLine.textContent = "Ran in " + took + " ms: " + answer.verdict;
   series.className = "";
   series.textContent = answer.series === "" ? "(no series)" : answer.series;
-  fillTable(answer);
+  fillTable({ samples: result.samples, lint: answer.lint });
   showOTLP(answer.otlp, true);
   for (const stage of answer.stages || []) {
     const item = document.createElement("li");
@@ -2592,7 +2954,7 @@ function show(answer, response, took, sent) {
     }
     $("response").textContent = parts.join("\n");
   }
-  $("report").textContent = answer.report || "";
+  $("report").textContent = reportOf(result);
 }
 $("run").addEventListener("click", run);
 // Ctrl+Enter, or Cmd+Enter, runs as Run does, from anywhere on the page, the

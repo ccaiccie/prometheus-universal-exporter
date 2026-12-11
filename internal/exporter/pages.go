@@ -20,7 +20,7 @@ var pageParts = map[string]string{
 	"pageIcon": pageIcon, "themeHead": themeHead, "pageStyle": pageStyle, "landingStyle": landingStyle,
 	"pagekit.SortOrderScript": pagekit.SortOrderScript, "pagekit.SortableStyle": pagekit.SortableStyle,
 	"pagekit.SortableScript": pagekit.SortableScript, "pagekit.RefreshStyle": pagekit.RefreshStyle,
-	"pagekit.LocalTimesScript": pagekit.LocalTimesScript,
+	"pagekit.LocalTimesScript": pagekit.LocalTimesScript, "debugLib": pageFile("debug-lib.js"),
 }
 
 // pageFile is the file name of pages/ as it is written: a part of the

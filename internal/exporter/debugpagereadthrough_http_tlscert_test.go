@@ -94,5 +94,5 @@ func TestTheDebugPageHoldsTheFormOfAPlaygroundOfEachType(t *testing.T) {
 		`$("headers-part").hidden = !reads.http_answer;`,
 		`$("body").placeholder = reads.answer;`,
 		`request.status = reads.http_answer ? Number($("status").value) || 0 : 0;`,
-		`request.headers = reads.http_answer ? filled(headers, "header", (name) => name.toLowerCase()) : {};`)
+		`request.headers = reads.http_answer ? take(headers, "header", (name) => name.toLowerCase()) : {};`)
 }
