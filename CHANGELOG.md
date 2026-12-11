@@ -175,6 +175,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- The Timeout field of the debug and collectors pages took up to 600
+  seconds, though a probe is given no longer than `--probe.max-timeout`, 5
+  minutes by default, which cut a longer run short without a word. The
+  field now takes no more than the flag, and says so.
 - An `http` collector with `request.fastcgi` was refused at load when its
   file's `defaults` named a proxy, which it took and cannot use. It takes
   none of the proxy keys from `defaults`, as one with `unix_socket` does.

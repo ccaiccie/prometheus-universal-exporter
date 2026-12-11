@@ -370,7 +370,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <button type="button" class="secondary" id="cancel" title="Stop waiting for the run in progress; the output stays as it was" disabled>Cancel</button>
 <p class="note run-hint" id="run-hint">Ctrl+Enter runs, ⌘+Enter on a Mac</p>
 <div class="narrow"><label for="timeout">Timeout, seconds</label>
-<input id="timeout" type="number" min="1" max="600" step="any" value="{{.ProbeTimeoutSeconds}}"></div>
+<input id="timeout" type="number" min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>
 </section>
 </div>
@@ -1940,7 +1940,8 @@ async function run() {
   // Copy gives, the playground's or the configured collector's as shown.
   const current = runs.start(stableKey({ mode: mode(), request }), { request, yaml: $("collector").value, copiedFrom });
   $("cancel").disabled = false;
-  const timeout = Number($("timeout").value) || {{.ProbeTimeoutSeconds}};
+  // No longer than --probe.max-timeout, which would cut the run short.
+  const timeout = Math.min(Number($("timeout").value) || {{.ProbeTimeoutSeconds}}, {{.MaxTimeoutSeconds}});
   statusLine.className = "status";
   statusLine.textContent = "Running…";
   const started = performance.now();

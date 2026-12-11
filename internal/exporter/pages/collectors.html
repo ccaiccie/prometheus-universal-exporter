@@ -53,7 +53,7 @@ pre { margin: 0; padding: 10px; max-height: 360px; overflow: auto; background: v
 <div><label for="{{.Name}}-target">{{.TargetLabel}}</label>
 <input id="{{.Name}}-target" type="text" name="target" placeholder="{{.TargetHint}}"{{if .TargetRequired}} required{{end}}{{if .NoTarget}} disabled{{end}}></div>
 <div class="narrow"><label for="{{.Name}}-timeout">Timeout, seconds</label>
-<input id="{{.Name}}-timeout" type="number" data-timeout min="1" max="600" step="any" value="{{$.ProbeTimeoutSeconds}}" required></div>
+<input id="{{.Name}}-timeout" type="number" data-timeout min="1" max="{{$.MaxTimeoutSeconds}}" step="any" value="{{$.ProbeTimeoutSeconds}}" title="At most {{$.MaxTimeoutSeconds}} seconds, --probe.max-timeout" required></div>
 </div>
 {{- if .Params}}
 <fieldset>

@@ -620,7 +620,8 @@ func debugParamsOf(c *model.Collector) ([]debugParam, []string) {
 }
 
 func (s *Server) debugPageHandler(w http.ResponseWriter, r *http.Request) {
-	page := debugPage{Chrome: s.chromeFor(debugPagePath), Full: s.debug == DebugFull, Dangerous: s.playgroundUnbound(), ProbeTimeoutSeconds: pageProbeTimeoutSeconds, Example: debugExample, ExampleBody: debugExampleBody}
+	start, most := s.pageTimeouts()
+	page := debugPage{Chrome: s.chromeFor(debugPagePath), Full: s.debug == DebugFull, Dangerous: s.playgroundUnbound(), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, Example: debugExample, ExampleBody: debugExampleBody}
 	page.Forms = debugForms{Playground: playgroundForm(), Types: typeForms(), Collectors: map[string]debugForm{}}
 	if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {
 		page.OTLP, page.OTLPLogs, page.OTLPTraces = true, otlpLogsOn(otlp), otlpTracesOn(otlp)
