@@ -632,7 +632,18 @@ run past them answered `503`. A run MUST be answered `200` with a JSON
 object of `ok`, true when every stage succeeded and none carried on;
 `verdict`, what a probe or the scrape would have answered, as the text
 report says it; `series`, the exposition a probe would have served, to the
-byte, sent once: no other part of the answer MAY repeat it; `requests` and
+byte, sent once: no other part of the answer MAY repeat it. Series of more
+than 1 MiB of text MUST be answered a page at a time: `series` the first
+page, whole lines up to 1 MiB or one longer line alone, and `series_more`
+with `bytes`, their length, `next`, where the next page begins, and `id`,
+an unguessable id they are held under for 10 minutes, the most recent
+64 MiB of them, the oldest let go first, `id` left out for series larger
+than that; `GET /debug/series?id=<id>&from=<next>`, held to the run's own
+checks (`X-Debug-Run`, same origin), MUST answer the next page as `series`
+and `next`, left out after the last, `410` for series no longer held and
+`400` for a `from` where no page begins. The page MUST show the pages it
+has, say how much it has of how much, offer the next page and the rest,
+and load the rest before exporting CSV or copying the report; `requests` and
 `response`, what was sent and read, redacted and bounded as the text report
 redacts and bounds them, each request sent with `start_ms` and
 `duration_ms` from the run's start, the `phases` it timed (`name`,

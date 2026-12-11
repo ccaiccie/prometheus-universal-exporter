@@ -585,6 +585,15 @@ row has (in alphabetical order), `value` as the text writes it (`NaN`,
 - **Size**: at most 2000 rows are drawn, so that a large answer leaves the
   page responsive. Beyond that the page says so, and the filter narrows the
   rows. The text has all of them, and so does the CSV export.
+- **A large run**: a run whose series are more than 1 MB of text, some ten
+  thousand series, brings the first megabyte of them, and the page says
+  how much it has of how much: `The page has 1.0 MB of the run's 7.2 MB of
+  series, 14583 series`. *Load the next page* and *Load them all* bring the
+  rest, a megabyte at a time, into the table, its filter and the text.
+  *Export the series as CSV* and *Copy the report* load the rest first. The
+  exporter holds a run's further series for 10 minutes, the most recent
+  64 MiB of them; a run whose series are more than that shows its first
+  megabyte alone, and a [debug probe](#debug-probes) has them all.
 
 What a target sent is put in the table as text, never as HTML. On a narrow
 screen the table scrolls sideways in its own box, and the page itself never
@@ -868,7 +877,15 @@ refuses it.
 **What it answers.** The answer is `200` with:
 
 - `ok`, and `verdict` (what a probe would have answered);
-- `series` (Prometheus text), which the page's table reads its rows from;
+- `series` (Prometheus text), which the page's table reads its rows from.
+  Series of more than 1 MB are answered a page at a time: `series` is the
+  first page, whole lines, and `series_more` has `bytes`, what they come to
+  in all, `next`, where the next page begins, and `id`, under which the
+  exporter holds them for 10 minutes, left out when they are more than its
+  64 MiB. `GET /debug/series?id=<id>&from=<next>`, with `X-Debug-Run`,
+  answers the next page as `series`, whole lines, and `next`, left out
+  after the last; series no longer held are answered `410`, a `from` where
+  no page begins `400`;
 - `requests`, `response`, `stages` and `notes`; a request a chain made has
   its `step`, and a fan-out item's its `item`. A request sent has its
   `start_ms` and `duration_ms`, from the run's start, and the `phases` it

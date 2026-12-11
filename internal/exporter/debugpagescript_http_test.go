@@ -28,16 +28,14 @@ func TestTheDebugPagesScriptParses(t *testing.T) {
 	})
 	scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 	dir := t.TempDir()
-	for name, page := range map[string]string{
+	pages := map[string]string{
 		"edit":       getPage(t, plain, "/debug"),
 		"configured": getPage(t, plain, "/debug?collector=rooms"),
 		"otlp":       getPage(t, withOTLP, "/debug?collector=rooms"),
-		"full": func() string {
-			plain.SetDebug(DebugFull)
-			defer plain.SetDebug(DebugEdit)
-			return getPage(t, plain, "/debug?collector=rooms")
-		}(),
-	} {
+	}
+	plain.SetDebug(DebugFull)
+	pages["full"] = getPage(t, plain, "/debug?collector=rooms")
+	for name, page := range pages {
 		found := scripts.FindAllStringSubmatch(page, -1)
 		if len(found) == 0 {
 			t.Fatalf("%s: the page has no script", name)

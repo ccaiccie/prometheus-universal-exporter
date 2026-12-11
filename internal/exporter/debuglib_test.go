@@ -77,6 +77,19 @@ func TestTheDebugPagesTableIsReadFromTheSeriesText(t *testing.T) {
 	if got := pageSamples(t, ""); len(got) != 0 {
 		t.Errorf("no series read as %+v", got)
 	}
+	// Read a page at a time, the pages cut between a metric's samples, the
+	// rows are the same: the metric and type of the TYPE line before carry
+	// over to the next page.
+	text, err := json.Marshal(series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := runDebugLib(t, `const text = `+string(text)+`, at = { metric: "", type: "untyped" }, lines = text.split("\n"), rows = [];
+for (let i = 0; i < lines.length; i += 3) for (const row of samplesOf(lines.slice(i, i + 3).join("\n") + "\n", at)) rows.push(row);
+process.stdout.write(JSON.stringify(rows));`)
+	if out != string(wantJSON) {
+		t.Errorf("read a page at a time:\n%s\nwant\n%s", out, wantJSON)
+	}
 }
 
 // Whatever an endpoint the page asks answers, the page says what it was:
@@ -95,6 +108,7 @@ const cases = [
   ["sign-in", new Response("Unauthorized", { status: 401, statusText: "Unauthorized", headers: { "Content-Type": "text/plain" } })],
   ["broken json", new Response('{"ok":', { status: 200, headers: { "Content-Type": "application/json" } })],
   ["no type", new Response(null, { status: 404, statusText: "Not Found" })],
+  ["array", new Response("[1]", { status: 200, headers: { "Content-Type": "application/json" } })],
 ];
 (async () => {
   const out = {};
@@ -127,6 +141,7 @@ const cases = [
 		"sign-in":     {"The run answered 401 Unauthorized with text/plain", "web.basic_auth", ": Unauthorized"},
 		"broken json": {"The run answered 200 with JSON that could not be read"},
 		"no type":     {"The run answered 404 Not Found with no Content-Type", "--web.debug"},
+		"array":       {"The run answered 200 with JSON that is no object"},
 	} {
 		r := got[name]
 		if r.Kind != "AnswerError" || r.Answer != nil {

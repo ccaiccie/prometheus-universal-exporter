@@ -207,6 +207,9 @@ p.danger strong { color: var(--bad); }
 p.stale { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--bad); border-left-width: 6px; border-radius: 6px; background: var(--danger-bg); color: var(--fg); font-size: 13px; }
 section.panel.stale-result #output-body { opacity: 0.6; }
 .result-actions { margin: 0 0 8px; }
+.series-more { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--code); }
+.series-more p.note { margin: 0; }
+.series-more .copy-row button { margin-top: 6px; }
 /* The timeline of a run's requests (waterfallOf): a row for each request
    and each wait between them, a bar of its time on one axis from the
    run's start, the phases it timed drawn in it and its first byte a mark. */
@@ -393,6 +396,10 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <button type="button" role="tab" id="view-otlp" data-view="otlp" aria-controls="series-otlp-part" aria-selected="false">OTLP</button>
 {{- end}}
 </div>
+</div>
+<div class="series-more" id="series-more" role="group" aria-label="The run's further series" hidden>
+<p class="note" id="series-more-note" role="status"></p>
+<div class="copy-row"><button type="button" class="secondary" id="series-next">Load the next page</button><button type="button" class="secondary" id="series-all">Load them all</button></div>
 </div>
 <div id="series-table-part" role="tabpanel" aria-labelledby="view-table">
 <div class="row series-filters">
@@ -2655,7 +2662,7 @@ function showChain(chain) {
 }
 // reportOf is the whole debug report of answer: its last section, the
 // series, is sent once, in answer.series, when it is the same text.
-const reportOf = (answer) => (answer.report || "") + (answer.report_series ? answer.series : "");
+const reportOf = (shown) => (shown.answer.report || "") + (shown.answer.report_series ? shown.series : "");
 // The result's Copy and Export act on the result shown (result), not on the
 // page as it now stands: a stale result's report, body and YAML are what
 // made it. What there is none of is disabled: a body that is not text, or
@@ -2664,10 +2671,64 @@ const bodyOf = (answer) => {
   const shown = answer.response;
   return shown && !shown.files && !shown.body_not_text ? shown.body : null;
 };
+// showMore says how much of a large run's series the page has, and offers
+// the rest, a page at a time or all at once, while the exporter holds them.
+function showMore() {
+  const more = result && result.more;
+  $("series-more").hidden = !more;
+  if (!more) return;
+  const has = sizeText(more.next) + " of the run's " + sizeText(more.bytes) + " of series, " + result.samples.length + " series";
+  $("series-more-note").textContent = result.loading ? "Loading the run's further series… The page has " + has + "."
+    : !more.id ? "The page has " + has + ": the run's series are more than the exporter holds for the page, so the rest are not shown. A debug probe (/probe?debug=true) or the target itself has them all."
+    : "The page has " + has + ": the table, its filter and the text have those, and the CSV and the copied report load the rest first. The exporter holds the rest for 10 minutes after the run." + (result.failed ? " " + result.failed : "");
+  for (const id of ["series-next", "series-all"]) {
+    $(id).hidden = !more.id;
+    $(id).disabled = result.loading;
+  }
+}
+// loadSeries asks the exporter for the next page of the result's series,
+// or with all for every page left, and adds them to the table and the
+// text. It says whether the page then has them all. A result another run
+// has replaced meanwhile is left as it is.
+async function loadSeries(all) {
+  const mine = result;
+  if (!mine || !mine.more) return true;
+  if (!mine.more.id || mine.loading) return false;
+  mine.loading = true;
+  mine.failed = "";
+  showMore();
+  try {
+    do {
+      const url = new URL("debug/series", document.baseURI);
+      url.searchParams.set("id", mine.more.id);
+      url.searchParams.set("from", String(mine.more.next));
+      const response = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: { "X-Debug-Run": "series" } });
+      const page = await answerOf(response, "Reading the run's further series");
+      if (page.error) throw new Error(page.error);
+      if (result !== mine) return false;
+      mine.series += page.series;
+      for (const sample of samplesOf(page.series, mine.parse)) mine.samples.push(sample);
+      mine.more = page.next ? { ...mine.more, next: page.next } : null;
+    } while (all && mine.more);
+  } catch (error) {
+    mine.failed = error.message.endsWith(".") ? error.message : error.message + ".";
+  } finally {
+    mine.loading = false;
+  }
+  if (result === mine) {
+    $("series").textContent = mine.series;
+    $("report").textContent = reportOf(mine);
+    fillTable({ samples: mine.samples, lint: mine.answer.lint });
+    showMore();
+  }
+  return mine.more === null;
+}
+$("series-next").addEventListener("click", () => loadSeries(false));
+$("series-all").addEventListener("click", () => loadSeries(true));
 function showResultActions() {
   $("result-actions").hidden = result === null;
   if (result === null) return;
-  $("copy-report").disabled = reportOf(result.answer) === "";
+  $("copy-report").disabled = reportOf(result) === "";
   $("copy-body").disabled = bodyOf(result.answer) === null;
   $("copy-yaml").disabled = result.inputs.yaml === "";
   $("export-csv").disabled = result.samples.length === 0;
@@ -2685,15 +2746,24 @@ async function copyResult(text, what) {
     said.textContent = "The browser did not let the page copy " + what + "; select it in the output instead.";
   }
 }
-$("copy-report").addEventListener("click", () => { if (result) copyResult(reportOf(result.answer), "the report"); });
+// The report and the CSV are of every series: those the page has not
+// loaded yet are loaded first, where the exporter still holds them.
+$("copy-report").addEventListener("click", async () => {
+  if (!result) return;
+  const mine = result, whole = await loadSeries(true);
+  if (result === mine) copyResult(reportOf(mine), whole ? "the report" : "the report, with the series the page has");
+});
 $("copy-body").addEventListener("click", () => { if (result && bodyOf(result.answer) !== null) copyResult(bodyOf(result.answer), "the response body" + (result.answer.response.body_cut ? ", as far as it is shown" : "")); });
 $("copy-yaml").addEventListener("click", () => { if (result) copyResult(result.inputs.yaml, "the collector's YAML"); });
 // The CSV is the table's rows as the filter, the metric chosen and the sort
 // leave them, every one of them, of the result shown, with a column for
 // each label name the result has.
 let csvURL = "";
-$("export-csv").addEventListener("click", () => {
+$("export-csv").addEventListener("click", async () => {
   if (!result || result.samples.length === 0) return;
+  const mine = result;
+  await loadSeries(true);
+  if (result !== mine) return;
   const rows = rowsShown();
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([csvOf(rows, labelNames)], { type: "text/csv;charset=utf-8" }));
@@ -2760,7 +2830,7 @@ function showTimeline(answer) {
       track.append(span("tl-gap", row.start, row.end, label.textContent));
     } else {
       const r = row.request;
-      label.textContent = r.method + " " + r.url + (r.attempt ? " (retry " + r.attempt + ")" : "") + (r.redirect ? " (redirect)" : "") + (r.login ? " (login)" : "") + (r.page ? " (page " + r.page + ")" : "") + (r.step ? " (step " + r.step + ")" : "");
+      label.textContent = r.method + " " + r.url + (r.attempt ? " (retry " + r.attempt + ")" : "") + (r.redirect ? " (redirect)" : "") + (r.login ? " (login)" : "") + (r.page ? " (page " + r.page + ")" : "") + (r.step ? " (step " + r.step + (r.item ? ", item " + r.item : "") + ")" : "");
       const facts = document.createElement("span");
       facts.className = "tl-facts";
       const said = [];
@@ -2768,7 +2838,7 @@ function showTimeline(answer) {
       else said.push((r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
       for (const phase of row.phases) said.push(phase.name.replace(/^connection\./, "") + " " + msText(phase.end - phase.start));
       if (row.firstByte !== null) said.push("first byte at " + msText(row.firstByte - row.start));
-      if (row.sent && row.untimed.length > 0) said.push((row.untimed.length === 4 || (row.untimed.length === 3 && !row.untimed.includes("tls")) ? "no phase timed, as on a connection kept from before: " : "not timed: ") + row.untimed.map((name) => phaseNames[name]).join(", "));
+      if (row.sent && row.untimed.length > 0) said.push((row.phases.length === 0 && row.firstByte === null ? "no phase timed, as on a connection kept from before: " : "not timed: ") + row.untimed.map((name) => phaseNames[name]).join(", "));
       facts.textContent = said.join(" · ");
       label.append(facts);
       if (row.sent) {
@@ -2802,7 +2872,12 @@ function show(answer, response, took, sent, made) {
   stages.replaceChildren();
   refused = !!answer.error;
   showView();
-  result = { answer, inputs: made.inputs, at: made.at, samples: answer.error ? [] : samplesOf(answer.series) };
+  // The series the page has of the result: all of them, or the first pages
+  // of a large run's, more of which loadSeries asks for (debugseries.go).
+  const parse = { metric: "", type: "untyped" };
+  result = { answer, inputs: made.inputs, at: made.at, series: answer.error ? "" : answer.series, more: answer.series_more || null, parse, loading: false, failed: "" };
+  result.samples = samplesOf(result.series, parse);
+  showMore();
   $("result-context").textContent = contextOf(made.inputs, made.at);
   $("result-context").hidden = false;
   $("result-stale").hidden = true;
@@ -2866,7 +2941,7 @@ function show(answer, response, took, sent, made) {
     }
     $("response").textContent = parts.join("\n");
   }
-  $("report").textContent = reportOf(answer);
+  $("report").textContent = reportOf(result);
 }
 $("run").addEventListener("click", run);
 // Ctrl+Enter, or Cmd+Enter, runs as Run does, from anywhere on the page, the

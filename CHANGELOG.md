@@ -104,6 +104,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   and on a phone the page no longer scrolls sideways. A run's requests in
   `/debug/run` have `start_ms`, `duration_ms`, `phases`, `failed` and
   `attempt` for it.
+- A debug page run with more than 1 MB of series answers the first
+  megabyte, and the page loads the rest on demand, a megabyte at a time,
+  from the new `GET /debug/series`; the exporter holds them for 10
+  minutes, up to 64 MiB of runs' series in all.
 - `request.retry.attempt_timeout` bounds each attempt, so a target that
   hangs leaves time for a retry; an attempt that runs out of it is retried.
 - `request.retry.max_backoff` bounds the growing wait between retries.

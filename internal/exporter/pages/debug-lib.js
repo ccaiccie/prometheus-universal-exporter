@@ -46,8 +46,8 @@ function answerHint(status) {
 }
 
 // answerOf reads response, an answer of the exporter's endpoint what, as
-// the JSON the page asked for. JSON with a status that is no success is
-// returned too when it carries the exporter's own error, which the page
+// the JSON object the page asked for. One with a status that is no success
+// is returned too when it carries the exporter's own error, which the page
 // shows. Anything else is an AnswerError that says the status, the type and
 // a bounded excerpt of the text, never a parser's complaint about the
 // first character of an HTML page.
@@ -69,8 +69,9 @@ async function answerOf(response, what) {
       const excerpt = excerptOf(text, type);
       throw new AnswerError(what + " answered " + said + " with JSON that could not be read (" + error.message + ")" + (excerpt ? ": " + excerpt : ""), response.status);
     }
-    if (response.ok || (answer && typeof answer === "object" && typeof answer.error === "string" && answer.error !== "")) return answer;
-    throw new AnswerError(what + " answered " + said + answerHint(response.status), response.status);
+    const object = answer !== null && typeof answer === "object" && !Array.isArray(answer);
+    if (object && (response.ok || (typeof answer.error === "string" && answer.error !== ""))) return answer;
+    throw new AnswerError(what + " answered " + said + (object ? "" : " with JSON that is no object") + answerHint(response.status), response.status);
   }
   const excerpt = excerptOf(text, type);
   const kind = type === "" ? "no Content-Type" : type.split(";")[0].trim();
@@ -111,9 +112,14 @@ function readQuoted(line, at) {
 // A name that is not classic is read in Prometheus 3's quoted syntax, as
 // the text writes it, inside the braces: {"http.server.duration",le="1"}.
 // A timestamp after the value is left out, as the table shows none.
-function samplesOf(text) {
+//
+// The series of a large run come a page at a time, each page whole lines
+// (debugseries.go). at carries the metric and type of the last TYPE line
+// read from one page to the next, so a page that begins among a metric's
+// samples reads them as the metric's; it is left as the text leaves it.
+function samplesOf(text, at = { metric: "", type: "untyped" }) {
   const out = [];
-  let metric = "", type = "untyped";
+  let { metric, type } = at;
   for (const line of String(text || "").split("\n")) {
     if (line === "") continue;
     if (line.startsWith("#")) {
@@ -163,7 +169,17 @@ function samplesOf(text) {
     const value = line.slice(i).trim().split(" ")[0];
     out.push({ name, metric, type, labels, value });
   }
+  at.metric = metric;
+  at.type = type;
   return out;
+}
+
+// sizeText is a number of bytes as the page says it: 512 bytes, 1.4 kB,
+// 23.4 MB.
+function sizeText(bytes) {
+  if (bytes < 1000) return bytes + (bytes === 1 ? " byte" : " bytes");
+  if (bytes < 1e6) return (bytes / 1e3).toFixed(1) + " kB";
+  return (bytes / 1e6).toFixed(1) + " MB";
 }
 
 // csvCell is one cell of the CSV, as RFC 4180 writes it: in double quotes,

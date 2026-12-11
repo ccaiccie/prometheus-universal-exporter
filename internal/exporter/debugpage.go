@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -242,7 +241,8 @@ func (req debugRunRequest) sources() (debugSource, int) {
 //
 //   - Series is what a probe would have served, as Prometheus text, which
 //     the page's table reads its rows from too (samplesOf in
-//     pages/debug-lib.js), so the series are sent once;
+//     pages/debug-lib.js), so the series are sent once; series beyond a
+//     page are left to /debug/series, and SeriesMore says so;
 //   - Verdict is what the probe would have answered;
 //   - Requests and Response are what was sent and what came back, each
 //     request with when it began and its timed phases, from the run's start;
@@ -253,15 +253,18 @@ func (req debugRunRequest) sources() (debugSource, int) {
 //     cut; it is then left out of Report, and ReportSeries says to put
 //     Series after it, so the series are not sent twice.
 type debugAnswer struct {
-	OK       bool                    `json:"ok"`
-	Verdict  string                  `json:"verdict,omitempty"`
-	Series   string                  `json:"series"`
-	Requests []debugShownRequest     `json:"requests,omitempty"`
-	Response *debugShownResponse     `json:"response,omitempty"`
-	Stages   []debugStage            `json:"stages,omitempty"`
-	Notes    []string                `json:"notes,omitempty"`
-	Lint     []transform.LintFinding `json:"lint,omitempty"`
-	Report   string                  `json:"report,omitempty"`
+	OK      bool   `json:"ok"`
+	Verdict string `json:"verdict,omitempty"`
+	Series  string `json:"series"`
+	// SeriesMore says what of the series Series does not carry, when they
+	// are more than a page (debugseries.go).
+	SeriesMore *debugSeriesMore        `json:"series_more,omitempty"`
+	Requests   []debugShownRequest     `json:"requests,omitempty"`
+	Response   *debugShownResponse     `json:"response,omitempty"`
+	Stages     []debugStage            `json:"stages,omitempty"`
+	Notes      []string                `json:"notes,omitempty"`
+	Lint       []transform.LintFinding `json:"lint,omitempty"`
+	Report     string                  `json:"report,omitempty"`
 	// ReportSeries says Report ends where Series begins: the whole report
 	// is Report and Series one after the other.
 	ReportSeries bool   `json:"report_series,omitempty"`
@@ -333,9 +336,9 @@ type debugShownPhase struct {
 	EndMS   float64 `json:"end_ms"`
 }
 
-// sinceRun is t in milliseconds from the run's start, to the microsecond.
-func sinceRun(start, t time.Time) float64 {
-	return math.Round(float64(t.Sub(start).Microseconds())) / 1000
+// milliseconds is d in milliseconds, to the microsecond.
+func milliseconds(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 type debugShownResponse struct {
@@ -372,11 +375,11 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 		}
 		if req.Outcome != "" {
 			shown.Took = req.Duration.Round(time.Millisecond).String()
-			start, took := sinceRun(report.started, req.Started()), math.Round(float64(req.Duration.Microseconds()))/1000
+			start, took := milliseconds(req.Started().Sub(report.started)), milliseconds(req.Duration)
 			shown.StartMS, shown.DurationMS = &start, &took
 		}
 		for _, phase := range req.Phases {
-			shown.Phases = append(shown.Phases, debugShownPhase{Name: phase.Name, StartMS: sinceRun(report.started, phase.Start), EndMS: sinceRun(report.started, phase.End)})
+			shown.Phases = append(shown.Phases, debugShownPhase{Name: phase.Name, StartMS: milliseconds(phase.Start.Sub(report.started)), EndMS: milliseconds(phase.End.Sub(report.started))})
 		}
 		out.Requests = append(out.Requests, shown)
 	}
@@ -725,6 +728,7 @@ func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 	answer.Notes = append(notes, answer.Notes...)
 	answer.Dangerous = s.playgroundUnbound()
 	answer.OTLP = s.debugOTLPOf(report, time.Now())
+	s.pageSeries(&answer, time.Now())
 	s.countDebugRun(debugKindPage, report.result())
 	s.unexportedLogger().Info("debug run served", "collector", p.collector.Name, "edited", p.edited, "on", p.source)
 	writeDebugAnswer(w, http.StatusOK, answer)

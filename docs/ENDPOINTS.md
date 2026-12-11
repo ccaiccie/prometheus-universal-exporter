@@ -10,6 +10,7 @@ the [command-line flags](FLAGS.md).
 | `/collectors` | Each collector with a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential; with `--web.debug`, a link into the debug page. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). |
 | `/debug` | With `--web.debug`: run a collector, configured or written there in the playground, and see each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
 | `/debug/run` | With `--web.debug`: where the debug page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
+| `/debug/series` | With `--web.debug`: the further series of a debug page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [The debug page](DEBUGGING.md#the-debug-page). |
 | `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the debug page's endpoint test, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
 | `/debug/collector` | With `--web.debug`: a configured collector as the debug page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
 | `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
@@ -21,7 +22,8 @@ the [command-line flags](FLAGS.md).
 
 `/probe`, the self-metrics path and the static targets path answer
 gzip-compressed when the client accepts it, as Prometheus does on every
-scrape. So do the debug page and its runs (`/debug` and `/debug/run`), for
+scrape. So do the debug page and its runs (`/debug`, `/debug/run` and
+`/debug/series`), for
 the browser, which accepts it too.
 
 - They are compressed at `--web.gzip-level`, by default `1`, the fastest. An
