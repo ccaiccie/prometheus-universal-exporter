@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // TCPStub is a stand-in server of a text protocol over TCP, plain or TLS,
@@ -48,7 +49,11 @@ func NewTCPStub(t testing.TB, answer func(conn net.Conn)) *TCPStub {
 }
 
 // NewTLSTCPStub starts a stub that speaks TLS with a certificate for
-// 127.0.0.1, whose file is CAFile.
+// 127.0.0.1, whose file is CAFile. answer is given each connection once its
+// handshake is done, so a read deadline it sets, as a short wait for bytes
+// a client sent early, bounds that read alone and not the handshake, which
+// is slower under the race detector. A connection whose handshake fails
+// within tlsStubHandshake is closed without an answer.
 func NewTLSTCPStub(t testing.TB, answer func(conn net.Conn)) *TCPStub {
 	t.Helper()
 	config, caFile := stubTLS(t)
@@ -57,8 +62,18 @@ func NewTLSTCPStub(t testing.TB, answer func(conn net.Conn)) *TCPStub {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return startTCPStub(t, tls.NewListener(listener, config), caFile, answer)
+	return startTCPStub(t, tls.NewListener(listener, config), caFile, func(conn net.Conn) {
+		ctx, cancel := context.WithTimeout(context.Background(), tlsStubHandshake)
+		defer cancel()
+		if err := conn.(*tls.Conn).HandshakeContext(ctx); err != nil {
+			return
+		}
+		answer(conn)
+	})
 }
+
+// tlsStubHandshake bounds a TLS stub's side of a handshake.
+const tlsStubHandshake = 10 * time.Second
 
 // NewStartTLSStub starts a plain stub whose answer may switch a connection
 // to TLS, as a STARTTLS server does once it has said to begin. upgrade runs
