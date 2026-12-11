@@ -813,7 +813,9 @@ lifts these restrictions:
 
 **Limits.** A run may take as long as a probe: the timeout on the page, sent
 as Prometheus's scrape timeout, within `--probe.default-timeout`, or a
-static target's interval. At most 4 runs of the page are in progress at
+static target's interval. The page takes no timeout longer than
+`--probe.max-timeout`, 5 minutes by default, since a probe is given no
+longer. At most 4 runs of the page are in progress at
 once; one more is answered `503`.
 
 **Side effects.** A run fills no cache and is answered from none. It reads

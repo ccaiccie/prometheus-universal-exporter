@@ -174,7 +174,7 @@ func TestTheCollectorsPageNeverShowsAConfiguredCredential(t *testing.T) {
 func TestTheCollectorsPageSendsATimeout(t *testing.T) {
 	page := getPage(t, landingServer(t, weatherConfig()), "/collectors")
 	requireContains(t, page,
-		`type="number" data-timeout min="1" max="600" step="any" value="10" required>`,
+		`type="number" data-timeout min="1" max="300" step="any" value="10" title="At most 300 seconds, --probe.max-timeout" required>`,
 		`"X-Prometheus-Scrape-Timeout-Seconds": String(timeout)`,
 		`AbortSignal.timeout(`,
 	)

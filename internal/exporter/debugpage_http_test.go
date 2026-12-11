@@ -677,3 +677,25 @@ func TestTheDebugPageNeverRunsOnOpening(t *testing.T) {
 	}
 	requireContains(t, script, "event.preventDefault();\n  run();\n});")
 }
+
+// The page takes no timeout longer than --probe.max-timeout, which would cut
+// a run short without a word: the field's maximum is the flag's, the run is
+// sent no more, and a flag shorter than the page's usual start is where the
+// field starts.
+func TestTheDebugPageTimeoutIsHeldToTheProbeMaximum(t *testing.T) {
+	for _, tc := range []struct {
+		most        time.Duration
+		field, sent string
+	}{
+		{90 * time.Second, `min="1" max="90" step="any" value="10" title="At most 90 seconds, --probe.max-timeout"`, `Math.min(Number($("timeout").value) ||  10 ,  90 )`},
+		{2500 * time.Millisecond, `min="1" max="2.5" step="any" value="2.5" title="At most 2.5 seconds, --probe.max-timeout"`, `Math.min(Number($("timeout").value) ||  2.5 ,  2.5 )`},
+		{100 * time.Millisecond, `min="1" max="1" step="any" value="1"`, `Math.min(Number($("timeout").value) ||  1 ,  1 )`},
+	} {
+		server := debugPageServer(t, weatherConfig())
+		server.SetMaxProbeTimeout(tc.most)
+		requireContains(t, getPage(t, server, "/debug"), tc.field, tc.sent)
+		collectors := landingServer(t, weatherConfig())
+		collectors.SetMaxProbeTimeout(tc.most)
+		requireContains(t, getPage(t, collectors, "/collectors"), `data-timeout `+tc.field)
+	}
+}

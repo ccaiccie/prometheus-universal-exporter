@@ -52,8 +52,9 @@ type collectorsPage struct {
 	Chrome     pageChrome
 	Collectors []collectorEntry
 	// ProbeTimeoutSeconds is the timeout a form starts with, sent as the
-	// scrape timeout Prometheus would send.
-	ProbeTimeoutSeconds int
+	// scrape timeout Prometheus would send, and MaxTimeoutSeconds the most
+	// it may be (pageTimeouts).
+	ProbeTimeoutSeconds, MaxTimeoutSeconds float64
 	// Debug links each collector into the debug page, --web.debug at edit or
 	// full (debugpage.go); DebugTarget, at full, carries the form's target
 	// with the link.
@@ -65,6 +66,15 @@ type collectorsPage struct {
 // --probe.default-timeout, which bounds a probe sent without the page's
 // script.
 const pageProbeTimeoutSeconds = 10
+
+// pageTimeouts is what a page's timeout starts with and the most it may be,
+// in seconds: a probe is given no longer than --probe.max-timeout, so a
+// longer one would be cut short without a word. It is never below the
+// field's minimum of a second.
+func (s *Server) pageTimeouts() (start, most float64) {
+	most = max(s.maxProbeTimeout.Seconds(), 1)
+	return min(pageProbeTimeoutSeconds, most), most
+}
 
 // configuredCredentials names the credentials c's configuration sends its
 // target.
@@ -108,7 +118,8 @@ func targetHint(c *model.Collector, required bool) (label, hint string) {
 
 func (s *Server) collectorsHandler(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.manager.Get()
-	page := collectorsPage{Chrome: s.chromeFor(pageCollectors), ProbeTimeoutSeconds: pageProbeTimeoutSeconds, Debug: s.debug != DebugOff, DebugTarget: s.debug == DebugFull}
+	start, most := s.pageTimeouts()
+	page := collectorsPage{Chrome: s.chromeFor(pageCollectors), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, Debug: s.debug != DebugOff, DebugTarget: s.debug == DebugFull}
 	for i := range cfg.Collectors {
 		c := &cfg.Collectors[i]
 		required := errors.Is(fetch.CheckTarget(c, "", false), fetch.ErrMissingTarget)

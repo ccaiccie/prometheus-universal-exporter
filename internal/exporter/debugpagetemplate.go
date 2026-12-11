@@ -26,9 +26,10 @@ type debugPage struct {
 	// Collectors are the configured collectors, which can be run by name.
 	Collectors []debugPageCollector
 	// ProbeTimeoutSeconds is the timeout a run starts with, sent as the
-	// scrape timeout Prometheus would send.
-	ProbeTimeoutSeconds  int
-	Example, ExampleBody string
+	// scrape timeout Prometheus would send, and MaxTimeoutSeconds the most
+	// it may be (pageTimeouts).
+	ProbeTimeoutSeconds, MaxTimeoutSeconds float64
+	Example, ExampleBody                   string
 	// Chosen is the configured collector named in the page's address, which
 	// the page opens with. ChosenYAML is that collector as the page shows it
 	// (debugcollector.go). ChosenCopy is what Edit a copy puts in the
