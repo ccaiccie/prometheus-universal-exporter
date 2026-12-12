@@ -87,7 +87,7 @@ func writeMetricSet(w http.ResponseWriter, r *http.Request, s *model.MetricSet, 
 }
 
 // appendMetricSet appends the exposition text of a metric set to b, so the
-// verbose self-metrics are rendered by the same code as collector output. It
+// per-request self-metrics are rendered by the same code as collector output. It
 // writes with strconv's append functions instead of fmt, and keeps one slice
 // for sorting the label names of every series, so rendering allocates little
 // beyond the text itself.

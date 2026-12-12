@@ -100,6 +100,7 @@ var webSocketToken = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeWebSocket,
+		Counters:          []fetch.TypeCounter{{Suffix: "messages_total", Help: "Messages this collector read from its endpoints."}},
 		Fields:            []string{"retry", "headers", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            WebSocketConfig{},
 		KeyRules:          webSocketKeyRules,
@@ -397,6 +398,7 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 	}
 	fetch.TraceOutcome(ctx, fmt.Sprintf("%d messages", len(messages)))
 	fetch.TraceFacts(ctx, fetch.IntFact("websocket.messages", len(messages)))
+	fetch.CountType(ctx, "messages_total", "", uint64(len(messages)))
 	resp.Duration = time.Since(start)
 	if state := conn.TLSState(); state != nil {
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}

@@ -21,7 +21,7 @@ import (
 // API server SERVER with its CA and token files.
 const kubernetesCollectors = `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: deployments
     request:
@@ -115,6 +115,7 @@ func TestAKubernetesCollectorProbe(t *testing.T) {
 		t.Errorf("%d %v, want %v", recorder.Code, got, want)
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_kubernetes_responses_total{class="2xx",collector="deployments"}`}, []string{`http_exporter_kubernetes_throttled_total{collector="deployments"}`})
 	if want := `http_exporter_scrapes_total{collector="deployments",http_method="LIST",url="` + api.URL + `/apis/apps/v1/deployments"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}

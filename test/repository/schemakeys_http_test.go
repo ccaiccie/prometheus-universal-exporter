@@ -177,6 +177,10 @@ func httpSchemaKeys() []schemaKey {
 		{key: "collectors[].error_handling.on_transform_error", document: jqCollector, at: collector, setting: "    error_handling:\n      on_transform_error: %s\n", valid: "fail", invalid: "panic", absent: true, empty: true},
 		{key: "collectors[].metrics[].error_mode", document: jqCollector, at: metric, setting: "        error_mode: %s\n", valid: "fail", invalid: "panic", absent: true, empty: true},
 		{key: "collectors[].metrics[].type", document: jqCollector, at: metric, setting: "        type: %s\n", valid: "counter", invalid: "timer", absent: true, empty: true},
+		// A request type's self-metric group, by its name: the key is held to
+		// the source tree's request types, left out or written "" the type's
+		// families are on.
+		{key: "web.self_metrics.groups.types{}", document: "web:\n  self_metrics:\n    groups:\n      errors: true\n      # types\n" + testutil.MinimalConfig, at: "      # types\n", setting: "      types: {%s: false}\n", valid: "sql", invalid: "gopher", absent: true},
 		{key: "otlp.compression", document: switchedOnOTLP, at: "  # otlp\n", setting: "  compression: %s\n", valid: "none", invalid: "zstd", absent: true, empty: true},
 		// Switched off, the block is unchecked by both: the schema held
 		// its compression to the values all the same.

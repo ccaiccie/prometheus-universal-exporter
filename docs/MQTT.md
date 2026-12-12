@@ -203,7 +203,7 @@ A scrape in which no message came succeeds, with `messages` empty: make
 the metric a required one, or alert on its absence. The password is in no
 error, log line or debug report.
 
-With `web.self_metrics.verbose`, a scrape is labelled with
+With `web.self_metrics.groups.per_request`, a scrape is labelled with
 `mqtt://host:port` or `mqtts://host:port` and `SUBSCRIBE`. A collector's
 kept connections are `http_exporter_mqtt_connections`, and those it made
 `http_exporter_mqtt_connects_total`; a counter that keeps rising is a
@@ -317,7 +317,7 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   the scrape as a limit exceeded. The deadline MUST bound a scrape, 30
   seconds when none is set.
 - The password MUST be in no error, log line, trace or debug report. The
-  verbose `url` label MUST be `mqtt://host:port` or `mqtts://host:port`
+  per-request `url` label MUST be `mqtt://host:port` or `mqtts://host:port`
   and `http_method` `SUBSCRIBE`. The connections kept and made MUST be the
   collector's `http_exporter_mqtt_connections` and
   `http_exporter_mqtt_connects_total` (§ 22).

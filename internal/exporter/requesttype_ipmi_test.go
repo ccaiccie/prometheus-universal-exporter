@@ -21,7 +21,7 @@ func TestAnIPMICollectorProbe(t *testing.T) {
 	password := testutil.WriteFile(t, "password", "secret\n")
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: bmc
     request:
@@ -62,6 +62,7 @@ collectors:
 		refused:   "/probe?collector=bmc&param_rack=r1&target=ipmi://" + bmc.Addr,
 		refusedAs: "a target with a scheme",
 		scrape:    `http_exporter_scrapes_total{collector="bmc",http_method="RMCP+",url="ipmi://` + bmc.Addr + `"} 1`,
+		present:   []string{`http_exporter_ipmi_session_failures_total{collector="bmc"}`, `http_exporter_ipmi_sensor_read_errors_total{collector="bmc"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=device&target="+bmc.Addr, `ipmi_sel_entries{ipmi="2.0"} 12`)
 }

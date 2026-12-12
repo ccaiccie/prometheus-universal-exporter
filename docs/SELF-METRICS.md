@@ -21,10 +21,44 @@ ServiceMonitor) or `type: pod` (a PodMonitor), `path`, `interval`,
 `relabelings` and `metricRelabelings` (see the
 [chart README](../charts/prometheus-universal-exporter/README.md#4-configure-prometheus)).
 
+## Groups
+
+The families are published in groups, which `web.self_metrics.groups`
+switches on and off, on the self-metrics path and over OTLP alike. A group
+left out keeps its default: those an operator alerts on are on, the details
+and what costs many series are off.
+
+```yaml
+web:
+  self_metrics:
+    groups:
+      details: true          # the last scrape's status code, size and duration
+      runtime: false         # no go_ and process_ series
+      integrations:
+        allocator: false
+      types:
+        sql: false           # no sql_ families
+```
+
+| Group | Default | Families |
+| --- | --- | --- |
+| `core` | always | `scrapes_total`, `scrape_success_total`, `probe_duration_seconds`, `collector_config_valid`, `build_info`, the [configuration reloads](#configuration-reloads) and the [static target counts](#static-targets). It has no switch: `core: false` is refused. |
+| `errors` | on | Where probes fail: `parse_errors_total`, `transform_errors_total`, `script_errors_total`, `missing_keys_total`, `rule_failures_total`, `series_limit_exceeded_total`, `expression_memory_exceeded_total`, `invalid_utf8_total`, `targets_refused_total`, `decoder_series_left_out_total`, `decoder_lines_skipped_total`. |
+| `capacity` | on | `probes_in_flight`, `probes_rejected_total`, `probes_rejected_exporter_limit_total`, `probes_coalesced_total`, `trips_in_flight`, `trips_max_concurrent`, the [queues](#queues) and the [autoscaling](#autoscaling) counters. |
+| `features` | on | The [response cache](RUNNING.md#response-caching), retries and the retry budget, `failure_backoff`, rate limits, logins, pagination, [chains](#chained-requests) and Python `transform.state`. A collector has the families of a feature only while it uses it: one without a cache has no `cache_` series. Retries are a collector's whose type retries. |
+| `types` | each on | A request type's own families, such as `sql_connections`, `gcpmonitoring_calls_total` and the [request types' own counters](#request-types-own-counters), by the type's name: `types: {sql: false}`. A name that is no request type is refused, and so is a type switched on that the build leaves out, such as `kafka: true` in the default build, whose families it could never publish: the error says how to build with it. |
+| `integrations` | each on | `otlp`: the [OTLP export status](#otlp-export-status). `allocator`: the [target allocator](#target-allocator). `discovery`: the [discovered static targets](#discovered-static-targets). `secret_stores`: the [secret stores](#secret-stores). `debug`: the [debug runs](#debug-runs). Each is there only while its integration is in use. |
+| `runtime` | on | The [resource metrics](#resource-metrics), `go_` and `process_`. |
+| `details` | off | The last scrape's `scrape_duration_seconds`, `scrape_http_status_code`, `scrape_grpc_status_code` and `scrape_response_bytes`; `decode_success_total`, `metrics_emitted_total`, `script_duration_seconds` and `sql_rows`. A gauge of the last scrape misses what happened between two reads of the self-metrics; `probe_duration_seconds` has every probe. |
+| `python` | off | The [Python workers](#python-workers) of each collector and of the pool. |
+| `histograms` | off | The [scrape-time histograms](#scrape-time-histograms) and the chain steps' `chain_step_duration_seconds`. |
+| `answers` | off | The [answer sizes](#answer-sizes) and the [gzip level](#answer-compression). |
+| `per_request` | off | Every per-collector family again per request, the [per-request self-metrics](#per-request-self-metrics). |
+
 ## Collector metrics
 
 Every collector has these series, labelled `collector`, from the moment it is
-configured:
+configured, each as its [group](#groups) says:
 
 | Metric | Type | Meaning |
 | --- | --- | --- |
@@ -47,23 +81,23 @@ configured:
 | `http_exporter_invalid_utf8_total` | counter | Label values and help texts that were not valid UTF-8, whose invalid bytes were replaced with `�`. See [Character encodings](DECODERS.md#character-encodings). |
 | `http_exporter_decoder_series_left_out_total` | counter | Series the [`graphite` decoder](GRAPHITE.md#the-series-document) left out before the metric rules saw them: with no point that has a value, older than `response.graphite.max_age`, or answered twice. `0` for other decoders. |
 | `http_exporter_decoder_lines_skipped_total` | counter | Lines a decoder left out and read on: carbon lines the `graphite` decoder could not read, under [`response.graphite.invalid_lines: skip`](GRAPHITE.md#carbon-lines-from-a-file), and sample lines the `prometheus` decoder found to be [no part of their histogram or summary family](CONFIGURATION.md#collectors), such as Micrometer's `x{quantile="0.95"}` under `# TYPE x histogram`. |
-| `http_exporter_pages_fetched_total` | counter | `http` collectors only, `0` for one without [`request.pagination`](REQUESTS-PAGINATION.md#pagination): the pages its pagination fetched, the first page of each trip included, in trips that ended with an answer — merged, or a page whose status failed the trip. Divided by `http_exporter_scrapes_total` less the cache hits, the pages a trip takes. |
+| `http_exporter_pages_fetched_total` | counter | `http` collectors with [`request.pagination`](REQUESTS-PAGINATION.md#pagination) only: the pages its pagination fetched, the first page of each trip included, in trips that ended with an answer — merged, or a page whose status failed the trip. Divided by `http_exporter_scrapes_total` less the cache hits, the pages a trip takes. |
 | `http_exporter_pagination_max_pages_reached_total` | counter | `http` collectors only: the trips that stopped at `request.pagination.max_pages` with another page to come, answered with the pages they fetched, whose series then describe part of what the target holds. Each is logged at warn level, once and then sparingly while it repeats. |
-| `http_exporter_logins_total` | counter | `http` and `graphite` collectors only, `0` for one without [`request.login`](AUTHENTICATION.md#logging-in-to-a-target): the logins its login, or a static target's own, made for a token — the first, each made again before the token expired, and each after the target refused a token with `401`, or a status of `relogin_on` — but not those of a debug run, nor a token a `steps` login read from its `keep_file`, which is no login. A token kept answers the probes between them, so the rate is far below that of the scrapes; one near it is a token not kept, its lifetime too short or the target refusing it. |
+| `http_exporter_logins_total` | counter | `http` and `graphite` collectors with [`request.login`](AUTHENTICATION.md#logging-in-to-a-target), theirs or a static target's, only: the logins its login, or a static target's own, made for a token — the first, each made again before the token expired, and each after the target refused a token with `401`, or a status of `relogin_on` — but not those of a debug run, nor a token a `steps` login read from its `keep_file`, which is no login. A token kept answers the probes between them, so the rate is far below that of the scrapes; one near it is a token not kept, its lifetime too short or the target refusing it. |
 | `http_exporter_login_failures_total` | counter | `http` and `graphite` collectors only: those logins that failed. A scrape that needed the token failed in the `login` stage, unless the token kept had not expired and was used instead. |
-| `http_exporter_login_refreshes_total` | counter | `http` and `graphite` collectors only, `0` for one without a [`steps` login's `refresh_steps`](AUTHENTICATION.md#refreshing-with-values-kept): those logins, of `http_exporter_logins_total`, that `refresh_steps` made with the values kept, in place of the whole `steps`. Logins less refreshes are the sign-ins a site sees. |
-| `http_exporter_rate_limit_waits_total` | counter | `http`, `graphite`, `jmx` and `gcpmonitoring` collectors only, `0` for one without [`request.rate_limit`](REQUESTS-PAGINATION.md#rate-limiting): the requests its rate limit, or a static target's own, made wait for their turn before they were sent — each attempt, page, redirect and login request counted — but not those of a debug run's. By collector alone, never by target or origin. A rate near that of the requests sent is a limit the collector's probes keep reaching. |
+| `http_exporter_login_refreshes_total` | counter | `http` and `graphite` collectors with `request.login` only, `0` for one without a [`steps` login's `refresh_steps`](AUTHENTICATION.md#refreshing-with-values-kept): those logins, of `http_exporter_logins_total`, that `refresh_steps` made with the values kept, in place of the whole `steps`. Logins less refreshes are the sign-ins a site sees. |
+| `http_exporter_rate_limit_waits_total` | counter | `http`, `graphite`, `jmx` and `gcpmonitoring` collectors with [`request.rate_limit`](REQUESTS-PAGINATION.md#rate-limiting), theirs or a static target's, only: the requests its rate limit, or a static target's own, made wait for their turn before they were sent — each attempt, page, redirect and login request counted — but not those of a debug run's. By collector alone, never by target or origin. A rate near that of the requests sent is a limit the collector's probes keep reaching. |
 | `http_exporter_rate_limit_refused_total` | counter | `http`, `graphite`, `jmx` and `gcpmonitoring` collectors only: the requests its rate limit refused before they were sent, their turn coming at or past their deadline; each failed its scrape. |
 | `http_exporter_series_limit_exceeded_total` | counter | Scrapes rejected by a size or series limit. |
 | `http_exporter_expression_memory_exceeded_total` | counter | Those of them stopped at [`limits.max_expression_memory`](RUNNING.md#memory), for what a jq or yq expression of the transform, the pagination or the login held. One that rises is a collector whose expressions build too much at once, or whose limit is too low for its answers. |
-| `http_exporter_cache_hits_total`, `http_exporter_cache_misses_total` | counter | [Response cache](RUNNING.md#response-caching) lookups: a probe answered from the cache is a hit, including one that found it filled while it waited to start; a probe that went to the target is a miss. A probe that [shared](#shared-probes) another's trip is neither, and is counted in `http_exporter_probes_coalesced_total`; nor is one that [`max_concurrent_probes`](RUNNING.md#limiting-concurrent-probes) or `--probe.max-concurrent` turned away, which is counted only as rejected, in `http_exporter_probes_rejected_total` or `http_exporter_probes_rejected_exporter_limit_total`. |
+| `http_exporter_cache_hits_total`, `http_exporter_cache_misses_total` | counter | Collectors with a [response cache](RUNNING.md#response-caching) only: its lookups: a probe answered from the cache is a hit, including one that found it filled while it waited to start; a probe that went to the target is a miss. A probe that [shared](#shared-probes) another's trip is neither, and is counted in `http_exporter_probes_coalesced_total`; nor is one that [`max_concurrent_probes`](RUNNING.md#limiting-concurrent-probes) or `--probe.max-concurrent` turned away, which is counted only as rejected, in `http_exporter_probes_rejected_total` or `http_exporter_probes_rejected_exporter_limit_total`. |
 | `http_exporter_cache_entries` | gauge | Entries the collector's cache holds, stale ones kept for `stale_if_error` included, and expired ones kept to be [revalidated](RUNNING.md#revalidating-expired-responses). |
 | `http_exporter_cache_stale_served_total` | counter | Failed trips answered with the last good result under [`stale_if_error`](RUNNING.md#serving-the-last-good-result-when-the-target-fails), probes and static target scrapes alike. |
-| `http_exporter_cache_revalidations_total` | counter | `http` and `graphite` collectors only, labelled `collector` and `result`, each series from zero: the trips that [revalidated](RUNNING.md#revalidating-expired-responses) an expired cached response with `If-None-Match` or `If-Modified-Since`, with `result="not_modified"` when the target answered `304` and the kept body was decoded and transformed again, and `result="modified"` when it sent a new response the collector accepted. A conditional request whose answer failed the trip counts in neither. By collector alone: verbose mode adds no per-request series. Divided by the cache misses, the share of trips a validator spared the download of. |
+| `http_exporter_cache_revalidations_total` | counter | `http` and `graphite` collectors only, labelled `collector` and `result`, each series from zero: the trips that [revalidated](RUNNING.md#revalidating-expired-responses) an expired cached response with `If-None-Match` or `If-Modified-Since`, with `result="not_modified"` when the target answered `304` and the kept body was decoded and transformed again, and `result="modified"` when it sent a new response the collector accepted. A conditional request whose answer failed the trip counts in neither. By collector alone: the per-request series have none. Divided by the cache misses, the share of trips a validator spared the download of. |
 | `http_exporter_retries_total` | counter | Collectors of the types with [`request.retry`](REQUESTS-RETRIES.md#retries) only, labelled `collector` and `reason`, each series from zero: the retries sent, by why — `status` (an answer, or a gRPC status code, the collector retries), `timeout` (an attempt that ran out of its `attempt_timeout` or of the connection's time), `connection` (a connection that could not be made or broke), `protocol` (an HTTP/2 connection closed for a protocol error) and `dns` (a host name the resolver could not look up for now). A retry the probe's deadline could not hold, or the retry budget refused, is not made, and not counted. One that rises against a flat `http_exporter_scrape_success_total` is a target whose retries do not help. |
 | `http_exporter_retries_refused_total` | counter | The same collectors, labelled `collector`, from zero: the retries their [retry budget](REQUESTS-RETRIES.md#retries) refused, each request ending with what its last attempt got. One that rises is a collector most of whose targets fail at once. |
-| `http_exporter_backoff_skipped_total` | counter | `0` for a collector without [`failure_backoff`](FAILURES.md#backing-off-from-failing-targets): the probes and static target scrapes that failed at once without contacting their target, because the collector was backing off from it after its consecutive failed scrapes. Each failed as its fetch would have, so it counts as a failure, and in `http_exporter_cache_stale_served_total` when the last good result answered it. Per request too in verbose mode; a debug run is never counted. |
-| `http_exporter_targets_backing_off` | gauge | `0` for a collector without `failure_backoff`: the targets the collector is keeping its probes and scrapes from now, within their wait or with the one scrape after it in progress. A target is told apart as the response cache tells probes apart, so probes of one address with different parameters are as many targets. |
+| `http_exporter_backoff_skipped_total` | counter | Collectors with [`failure_backoff`](FAILURES.md#backing-off-from-failing-targets) only: the probes and static target scrapes that failed at once without contacting their target, because the collector was backing off from it after its consecutive failed scrapes. Each failed as its fetch would have, so it counts as a failure, and in `http_exporter_cache_stale_served_total` when the last good result answered it. Per request too in the per-request series; a debug run is never counted. |
+| `http_exporter_targets_backing_off` | gauge | Collectors with `failure_backoff` only: the targets the collector is keeping its probes and scrapes from now, within their wait or with the one scrape after it in progress. A target is told apart as the response cache tells probes apart, so probes of one address with different parameters are as many targets. |
 | `http_exporter_probes_coalesced_total` | counter | Probes that [shared a request](#shared-probes). |
 | `http_exporter_probes_in_flight` | gauge | Trips to the collector's targets in progress, which [`max_concurrent_probes`](RUNNING.md#limiting-concurrent-probes) bounds. |
 | `http_exporter_probes_rejected_total` | counter | Probes answered `503`, and static target scrapes that found no slot in time, because the collector was at [`max_concurrent_probes`](RUNNING.md#limiting-concurrent-probes). |
@@ -117,6 +151,87 @@ Every counter ends in `_total` and nothing else does. The self-metrics path
 and OTLP are built from the same definitions, so a family has the same type,
 help and value in both.
 
+## Request types' own counters
+
+Each request type counts what its requests did in families of its own,
+`http_exporter_<type>_<what>`, counters labelled `collector`, a series of
+each label value for each collector of the type from zero. They are in the
+type's [group](#groups), `types.<type>`, on by default, and a type the build
+leaves out has none. A trip counts in them where it counts in the other
+families: a debug run counts in none. They count what went over the wire,
+each attempt of a retried scrape's, and a scrape that fails, runs out of
+time or is cancelled keeps what it counted before.
+
+| Type | Metric | Meaning |
+| --- | --- | --- |
+| `amqp` | `http_exporter_amqp_queues_asked_total` | Queues this collector asked the broker about. |
+| `amqp` | `http_exporter_amqp_queue_errors_total` | Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's. |
+| `dns` | `http_exporter_dns_responses_total` | Questions this collector asked, by the response code of their answer, other for a code it does not name, none for one that got no answer. By `rcode`: `NOERROR`, `FORMERR`, `SERVFAIL`, `NXDOMAIN`, `NOTIMP`, `REFUSED`, `YXDOMAIN`, `YXRRSET`, `NXRRSET`, `NOTAUTH`, `NOTZONE`, `other`, `none`. |
+| `dns` | `http_exporter_dns_tcp_fallbacks_total` | Answers that came truncated over UDP, which the question was asked again over TCP for. |
+| `ftp` | `http_exporter_ftp_files_read_total` | Files this collector downloaded whole. |
+| `ftp` | `http_exporter_ftp_bytes_read_total` | Bytes of the files this collector downloaded. |
+| `gcpmonitoring` | `http_exporter_gcpmonitoring_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `graphite` | `http_exporter_graphite_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `grpc` | `http_exporter_grpc_calls_total` | Calls this collector made, each attempt counted, by the gRPC status code they ended with, such as OK or UNAVAILABLE. By `code`: `OK`, `CANCELLED`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, `UNAUTHENTICATED`. |
+| `http` | `http_exporter_http_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `http` | `http_exporter_http_redirects_followed_total` | Redirects this collector's requests followed, each hop counted. |
+| `icmp` | `http_exporter_icmp_packets_sent_total` | Echo requests this collector sent. |
+| `icmp` | `http_exporter_icmp_packets_received_total` | Echo replies this collector received to them. |
+| `imap` | `http_exporter_imap_commands_total` | Commands this collector sent, its login's included. |
+| `imap` | `http_exporter_imap_refused_total` | Those of them the server answered NO or BAD. |
+| `ipmi` | `http_exporter_ipmi_sensor_read_errors_total` | Sensors whose reading the BMC failed to give this collector, each in its document's errors. |
+| `ipmi` | `http_exporter_ipmi_session_failures_total` | Sessions this collector could not open with the BMC, which failed their scrape. |
+| `jmx` | `http_exporter_jmx_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `jmx` | `http_exporter_jmx_mbeans_read_total` | MBeans the agent answered for this collector's reads. |
+| `jmx` | `http_exporter_jmx_unread_attributes_total` | Attributes of those MBeans the agent could not read, left out of the document. |
+| `kafka` | `http_exporter_kafka_broker_connects_total` | Connections this collector made to brokers, the bootstrap broker's and each broker it asked. |
+| `kafka` | `http_exporter_kafka_requests_total` | Requests this collector sent to brokers, its login's included. |
+| `kubernetes` | `http_exporter_kubernetes_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `kubernetes` | `http_exporter_kubernetes_throttled_total` | Requests of this collector the API server answered 429 Too Many Requests, its priority and fairness throttling them; each was asked again after the wait its Retry-After asked. |
+| `ldap` | `http_exporter_ldap_searches_total` | Searches this collector sent, each page of a paged search counted. |
+| `ldap` | `http_exporter_ldap_entries_total` | Entries those searches returned. |
+| `ldap` | `http_exporter_ldap_result_errors_total` | Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success. |
+| `localfile` | `http_exporter_localfile_files_read_total` | Files this collector read, of a directory each one read. |
+| `localfile` | `http_exporter_localfile_bytes_read_total` | Bytes of the files this collector read. |
+| `modbus` | `http_exporter_modbus_reads_total` | Reads this collector sent to its devices. |
+| `modbus` | `http_exporter_modbus_exceptions_total` | Those of them a device answered with an exception. |
+| `mongodb` | `http_exporter_mongodb_commands_total` | Commands this collector sent, its login's included. |
+| `mongodb` | `http_exporter_mongodb_command_errors_total` | Those of them answered with an error, or that got no answer. |
+| `mqtt` | `http_exporter_mqtt_messages_total` | Messages this collector's answers held, each scrape's counted. |
+| `nats` | `http_exporter_nats_jetstream_requests_total` | Requests this collector sent to the JetStream API, of the account, its streams and its consumers. |
+| `ntp` | `http_exporter_ntp_samples_total` | Requests this collector sent to its servers, each sample counted. |
+| `ntp` | `http_exporter_ntp_unanswered_total` | Those of them no reply came to within their time. |
+| `pop3` | `http_exporter_pop3_commands_total` | Commands this collector sent, its login's included, each answer to a challenge counted. |
+| `pop3` | `http_exporter_pop3_refused_total` | Those of them the server answered -ERR. |
+| `radius` | `http_exporter_radius_replies_total` | Replies this collector's requests got, by their code. By `reply`: `access-accept`, `access-reject`, `access-challenge`, `accounting-response`. |
+| `radius` | `http_exporter_radius_resends_total` | Requests this collector sent again before a reply came. |
+| `redis` | `http_exporter_redis_commands_total` | Commands this collector sent, logins and the Sentinel's included. |
+| `redis` | `http_exporter_redis_command_errors_total` | Those of them answered with an error reply, or that got no reply. |
+| `s3file` | `http_exporter_s3file_objects_read_total` | Objects this collector read from its bucket, of a prefix each one read. |
+| `s3file` | `http_exporter_s3file_bytes_read_total` | Bytes of the objects this collector read. |
+| `sip` | `http_exporter_sip_responses_total` | Final responses this collector's requests got, by the class of their status, none for a request that got no response. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `6xx`, `none`. |
+| `sip` | `http_exporter_sip_resends_total` | Requests this collector sent again over UDP before a response came. |
+| `smtp` | `http_exporter_smtp_commands_total` | Commands this collector sent, its login's included. |
+| `smtp` | `http_exporter_smtp_refused_total` | Those of them the server answered with a 4xx or 5xx reply. |
+| `snmp` | `http_exporter_snmp_requests_total` | Requests this collector sent to its agents, each one sent again counted. |
+| `snmp` | `http_exporter_snmp_resends_total` | Those of them sent again, the one before unanswered within request_timeout. |
+| `snmp` | `http_exporter_snmp_varbinds_total` | Variable bindings the agents answered this collector's requests with. |
+| `tcp` | `http_exporter_tcp_greeting_mismatches_total` | Greetings that did not match this collector's request.greeting, which failed their scrape. |
+| `tcp` | `http_exporter_tcp_closed_before_answer_total` | Connections the server closed before this collector's whole answer came: before request.terminator or request.answer_bytes. |
+| `tlscert` | `http_exporter_tlscert_unverified_total` | Handshakes of this collector whose certificate chain did not verify, which the document tells and the collector may accept. |
+| `tlscert` | `http_exporter_tlscert_ocsp_stapled_total` | Handshakes of this collector in which the server stapled an OCSP response. |
+| `websocket` | `http_exporter_websocket_messages_total` | Messages this collector read from its endpoints. |
+| `whois` | `http_exporter_whois_referrals_followed_total` | Questions this collector asked of the root server for a top-level domain's WHOIS server; one it asked within the day is answered from memory and not counted. |
+
+`http_exporter_<type>_responses_total` counts every answer, a redirect's
+included, so its `3xx` is not a failure; a rising share of `5xx` or `none`
+is:
+
+```promql
+sum by (collector) (rate(http_exporter_http_responses_total{class=~"5xx|none"}[5m]))
+  / sum by (collector) (rate(http_exporter_http_responses_total[5m])) > 0.1
+```
+
 ## Chained requests
 
 An `http` collector with [`request.then`](REQUESTS-PAGINATION.md#chained-requests)
@@ -136,7 +251,7 @@ document.
 | `http_exporter_chain_items` | gauge | A fan-out step only: the entries its last fan-out had, before `max_items` cut them. |
 | `http_exporter_chain_items_cut_total` | counter | A fan-out step only: the fan-outs that `max_items` cut. Each is logged at warn level, once and then sparingly while it repeats. |
 
-[Verbose mode](#verbose-per-request-self-metrics) adds
+The [histograms group](#groups) adds
 `http_exporter_chain_step_duration_seconds`, a histogram of each step's
 duration, its fan-out items together, by `collector` and `step`. A debug run
 counts in none of them.
@@ -145,8 +260,7 @@ counts in none of them.
 
 `http_exporter_scrape_duration_seconds` only holds the last probe's
 duration, so a slow probe between two scrapes of the self-metrics is lost.
-Every collector also has a histogram of all of them, whatever
-`web.self_metrics.verbose` says:
+Every collector also has a histogram of all of them, in the core group:
 
 ```text
 http_exporter_probe_duration_seconds_bucket{collector="app_json",kind="probe",le="0.005"} 0
@@ -616,7 +730,7 @@ With several Prometheus replicas, it is normal for it to be roughly
 
 The trip to the target itself (its status, bytes, decode and transform
 counters) is counted once. It belongs to none of the probes sharing it: in
-the [verbose per-request series](#verbose-per-request-self-metrics), it is
+the [per-request series](#per-request-self-metrics), it is
 counted on the request whichever probe started it, even when that probe's
 caller went away and the trip answered the others.
 
@@ -639,7 +753,7 @@ it runs, as a [debug probe](DEBUGGING.md#debug-probes) does, which
 The answers of `/probe`, the self-metrics path and the static targets path are
 gzipped for a client that accepts it, at `--web.gzip-level`
 ([Endpoints](ENDPOINTS.md)). Two counters, labelled `endpoint`, add up their
-bytes, before and after compression:
+bytes, before and after compression, in the `answers` [group](#groups), off by default:
 
 ```text
 http_exporter_answer_bytes_total{endpoint="probe"} 1.2741984e+07
@@ -674,19 +788,20 @@ What compression saves, by endpoint:
 1 - rate(http_exporter_answer_sent_bytes_total[5m]) / rate(http_exporter_answer_bytes_total[5m])
 ```
 
-With [verbose self-metrics](#answer-compression) the level they were
-compressed at is published too.
+The level they were compressed at is published with them
+([answer compression](#answer-compression)).
 
 ## Resource metrics
 
 The exporter publishes the familiar `go_` and `process_` series describing its
 own CPU and memory, under the names every Go dashboard already uses. They are
-on by default; this switches them off:
+on by default, the `runtime` [group](#groups); this switches them off:
 
 ```yaml
 web:
   self_metrics:
-    resource_metrics_enabled: false
+    groups:
+      runtime: false
 ```
 
 ```text
@@ -783,19 +898,20 @@ They are deliberately not synthesised from runtime numbers on other platforms:
 and includes idle. Publishing one under the other's name would be wrong in a way
 that only shows up when somebody trusts the graph.
 
-Like verbosity, this is configuration rather than a flag, so a reload turns it
-on and off.
+Like every group, this is configuration rather than a flag, so a reload turns
+it on and off.
 
-## Verbose per-request self-metrics
+## Per-request self-metrics
 
-By default the exporter's own metrics are per collector. Setting
-`web.self_metrics.verbose` republishes every one of them broken down by the
-request that produced it, labelled with `collector`, `http_method` and `url`:
+By default the exporter's own metrics are per collector. The `per_request`
+[group](#groups) republishes every one of them broken down by the request
+that produced it, labelled with `collector`, `http_method` and `url`:
 
 ```yaml
 web:
   self_metrics:
-    verbose: true
+    groups:
+      per_request: true
 ```
 
 ```text
@@ -819,7 +935,7 @@ Everything in the self-metric set is republished except
 `http_exporter_cache_entries`, which counts what a collector's response cache
 holds and belongs to no single request, and
 `http_exporter_targets_backing_off`, which counts the collector's targets. `http_exporter_request_last_scrape_timestamp_seconds`
-is the one series that exists only in verbose mode: the per-collector view has
+is the one series that exists only per request: the per-collector view has
 no timestamp of its own. Status codes carry `0` when the request failed before a
 response arrived, so a transport failure is distinguishable from an HTTP error.
 
@@ -940,10 +1056,10 @@ are in use against that limit. Because verbosity is configuration rather than a
 flag, a reload turns it on and off; turning it off drops the labelled series
 instead of leaving stale ones exposed.
 
-### Queues
+## Queues
 
-Verbose mode also publishes how much is waiting for a slot, without a
-`collector` label:
+The `capacity` [group](#groups) also publishes how much is waiting for a
+slot, without a `collector` label:
 
 | Metric | Meaning |
 |---|---|
@@ -959,18 +1075,18 @@ start being skipped for it:
 min_over_time(http_exporter_trips_waiting[10m]) > 0
 ```
 
-### Answer compression
+## Answer compression
 
-Verbose mode also publishes `--web.gzip-level`, without a label, next to the
-[answer sizes](#answer-sizes) it explains:
+The `answers` [group](#groups) also publishes `--web.gzip-level`, without a
+label, next to the [answer sizes](#answer-sizes) it explains:
 
 | Metric | Meaning |
 |---|---|
 | `http_exporter_answer_gzip_level` | The gzip level of the answers of `/probe`, the self-metrics path and the static targets path: `1`, the fastest, to `9`, the smallest, or `0` for answers sent uncompressed whatever the client accepts. |
 
-### Scrape-time histograms
+## Scrape-time histograms
 
-Verbose mode also publishes, per collector, a histogram of how long each trip to
+The `histograms` [group](#groups) publishes, per collector, a histogram of how long each trip to
 the target took, from sending the request to having validated metrics, where
 [`http_exporter_probe_duration_seconds`](#probe-durations) has every probe:
 
@@ -1000,9 +1116,9 @@ counted. The histogram therefore describes the target and the collector's
 processing, not how quickly the exporter could answer, which the probe
 histogram says. Static targets are observed like probes. Every configured
 collector has a histogram, empty until its first trip, and the durations are
-only recorded while verbose mode is on.
+only recorded while the histograms group is on.
 
-#### Native histograms
+### Native histograms
 
 This section and the next cover both histograms, the
 [probe histogram](#probe-durations) and the scrape-time one. Their fixed
@@ -1052,7 +1168,7 @@ and the static targets pass on targets' histograms, which have classic
 buckets alone. The [OTLP export](OTLP.md#exponential-histograms) can send the
 same buckets as exponential histograms.
 
-#### Exemplars
+### Exemplars
 
 With the [trace export](OTLP.md#traces-of-slow-requests) on, each bucket of
 both histograms has an exemplar: the latest probe or scrape observed in it
@@ -1083,9 +1199,10 @@ durations of one probe, `http_exporter_scrape_duration_seconds` and
 OpenMetrics gives no exemplars. A target's series have the exemplars an
 OpenMetrics target wrote on its counters and its histograms' buckets.
 
-### Python workers
+## Python workers
 
-For every collector with a Python transform or pre-script, verbose mode publishes
+For every collector with a Python transform or pre-script, the `python`
+[group](#groups) publishes
 the state of its [Python workers](PYTHON.md#how-scripts-run):
 
 | Metric | Labels | Meaning |
@@ -1145,7 +1262,7 @@ increase(http_exporter_python_worker_start_failures_total[5m]) > 0
 ```
 
 Every label is from a fixed set, and a collector without Python has none of
-these series. The counters are kept whether or not verbose mode is on, so
+these series. The counters are kept whether or not the python group is on, so
 turning it on through a reload shows what was counted before. They count
 what the workers did, whoever asked: the scripts of a
 [debug probe](DEBUGGING.md#debug-probes), or of a configured collector
@@ -1178,7 +1295,7 @@ They belong to the collector, and follow a reload as its
   `reload` stop of the worker of a changed script among them. An unchanged
   collector keeps everything, its idle workers too.
 
-#### The Python execution pool
+### The Python execution pool
 
 The same five families are also published for the pool as a whole, with a
 `python_pool` name and no `collector` label:
@@ -1195,7 +1312,7 @@ http_exporter_python_pool_runs_total{outcome="ok"} 4381
 ...
 ```
 
-These are always there in verbose mode, even when no collector uses Python,
+These are always there with the python group, even when no collector uses Python,
 so a dashboard or alert on the pool works on every exporter without knowing
 which collectors run scripts; on an exporter without Python collectors they
 read zero. They sum every collector that the pool has served, including
@@ -1255,7 +1372,7 @@ the samples:
 - Without its created-timestamp feature, Prometheus stores every `_created`
   line as a series of its own, `http_exporter_scrapes_created{...}`, with the
   time as its value. That is one more series for each counter, histogram and
-  summary series, which with [verbose](#verbose-per-request-self-metrics)
+  summary series, which with the [per-request series](#per-request-self-metrics)
   self-metrics is some twenty per tracked request.
 - With `--enable-feature=created-timestamp-zero-ingestion`, a Prometheus
   that reads created timestamps from the OpenMetrics text format takes the
@@ -1278,7 +1395,7 @@ The time is when the series began to count:
 | The [rate limits per host](#rate-limits-per-host) and the [secret stores](#secret-stores) of an entry the exporter started with | The exporter's start. |
 | The same, of an entry a reload added, or removed and brought back | When the reload put it in force. |
 | The same, of a collector a reload added, or removed and brought back | When the collector's counters were made, from zero: at the first probe or the first read of the self-metrics after the reload. |
-| The [per-request](#verbose-per-request-self-metrics) counters | When the first probe of the request began — of several first probes at once, the one that ended first — or when a static target's request was registered. A request dropped — not asked for within the hour, removed with its collector or static target, or with verbose mode switched off — and asked for again counts from zero, since a later time than it showed before. |
+| The [per-request](#per-request-self-metrics) counters | When the first probe of the request began — of several first probes at once, the one that ended first — or when a static target's request was registered. A request dropped — not asked for within the hour, removed with its collector or static target, or with the per-request group switched off — and asked for again counts from zero, since a later time than it showed before. |
 | `http_exporter_config_reloads_total`, `http_exporter_discovery_refreshes_total`, the [OTLP](#otlp-export-status) counters, the counters of the [Python execution pool](#the-python-execution-pool), and the `go_` and `process_` counters and `go_gc_duration_seconds` | The exporter's start. The pool's counters keep what a collector counted when a reload removes it, so they do not start again. |
 
 The exporter's start is the start of its process, the same time that

@@ -129,7 +129,7 @@ the protocol does not allow.
 the handshake with wss://feed.example.com:443/ws: the server answered HTTP status 401, not 101: it does not serve a WebSocket there, or refuses this client
 ```
 
-With `web.self_metrics.verbose`, a scrape is labelled with the endpoint's
+With `web.self_metrics.groups.per_request`, a scrape is labelled with the endpoint's
 URL without its query, and `SEND` or `READ`.
 
 ## Limitations
@@ -222,7 +222,7 @@ and whose names may not, and which MUST NOT set `Host`, `Upgrade`,
 - The payloads of the messages together, and the list, MUST be at most the
   response limit, more failing as a limit exceeded. The deadline MUST
   bound the whole scrape, 30 seconds when none is set.
-- The verbose `url` label and what a log shows of a target MUST leave the
+- The per-request `url` label and what a log shows of a target MUST leave the
   query out, which may hold a credential; `http_method` MUST be `SEND` for
   a collector with `send_text` and `READ` otherwise. `$tls` MUST describe
   a `wss` connection's certificate.

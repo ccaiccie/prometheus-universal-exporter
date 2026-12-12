@@ -102,6 +102,7 @@ func redisRequest(c *model.Collector) RedisConfig {
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeRedis,
+		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, logins and the Sentinel's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error reply, or that got no reply."}},
 		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            RedisConfig{},
 		KeyRules:          redisKeyRules,
@@ -886,13 +887,16 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 func redisSend(ctx context.Context, session *redisConn, label string, args []string) (any, error) {
 	shown := redisShownCommand(args)
 	fetch.TraceRequest(ctx, args[0], label, http.Header{"Redis-Command": {shown}}, "", false)
+	fetch.CountType(ctx, "commands_total", "", 1)
 	reply, err := session.do(args)
 	if err != nil {
 		err = redisFailure(ctx, fmt.Errorf("%s: %w", shown, err))
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+		fetch.CountType(ctx, "command_errors_total", "", 1)
 		return nil, err
 	}
 	if failed, ok := reply.(*redisError); ok {
+		fetch.CountType(ctx, "command_errors_total", "", 1)
 		err := fmt.Errorf("%s: %w", shown, failed)
 		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
 		fetch.TraceFacts(ctx, fetch.NameFact("redis.reply.type", "error"))

@@ -159,16 +159,23 @@ func TestTheSelfMetricsAndStaticTargetsCountTheirOwnAnswers(t *testing.T) {
 	}
 }
 
-// Both counters are in the default self-metrics, without verbose mode, a
+// Both counters are in the answers group's self-metrics, a
 // series for each endpoint at 0 from the start, static_targets too without
 // static targets, without a collector label, each family with one HELP and
 // TYPE.
 func TestAnswerBytesArePresentFromTheStart(t *testing.T) {
 	server := flightServer(t, testutil.Collector("text", "text"))
-	if server.manager.Get().Web.SelfMetrics.Verbose {
+	if server.manager.Get().Web.SelfMetrics.On(model.SelfMetricsPerRequest) {
 		t.Fatal("the test server is in verbose mode")
 	}
 	metrics := selfMetrics(t, server)
+	if server.selfMetricsConfig().On(model.SelfMetricsAnswers) {
+		gzipLevel := "http_exporter_answer_gzip_level " + strconv.Itoa(DefaultGzipLevel)
+		if !strings.Contains(metrics, gzipLevel) {
+			t.Errorf("no %s with the answers group:\n%s", gzipLevel, metrics)
+		}
+		metrics = strings.ReplaceAll(metrics, "http_exporter_answer_gzip_level", "")
+	}
 	for _, family := range []string{"http_exporter_answer_bytes_total", "http_exporter_answer_sent_bytes_total"} {
 		want := "# HELP " + family + " " + exporterMetricHelp[family] + "\n# TYPE " + family + " counter\n" +
 			family + `{endpoint="probe"} 0` + "\n" +
@@ -184,8 +191,8 @@ func TestAnswerBytesArePresentFromTheStart(t *testing.T) {
 }
 
 // http_exporter_answer_gzip_level is --web.gzip-level, published only with
-// verbose self-metrics.
-func TestTheGzipLevelIsPublishedWithVerboseSelfMetricsOnly(t *testing.T) {
+// the answers group, which is off by default.
+func TestTheGzipLevelIsPublishedWithTheAnswersGroupOnly(t *testing.T) {
 	for _, level := range []int{-1, 0, 6, 9} {
 		for _, verbose := range []bool{false, true} {
 			server := verboseServer(t, verbose, testutil.Collector("text", "text"))
@@ -197,7 +204,7 @@ func TestTheGzipLevelIsPublishedWithVerboseSelfMetricsOnly(t *testing.T) {
 			metrics := selfMetrics(t, server)
 			if !verbose {
 				if strings.Contains(metrics, "http_exporter_answer_gzip_level") {
-					t.Errorf("level %d: published without verbose self-metrics", level)
+					t.Errorf("level %d: published by default", level)
 				}
 				continue
 			}

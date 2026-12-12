@@ -406,7 +406,8 @@ func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
 			fetchCtx = fetch.WithScrapeClock(fetchCtx, t.clock)
 		}
 		var retries fetch.RetryCounts
-		response, err = t.s.fetchCollector(fetch.WithRetryCounts(fetchCtx, &retries), j.target, requester, j.overrides, j.headers)
+		var counted fetch.TypeCounts
+		response, err = t.s.fetchCollector(fetch.WithTypeCounts(fetch.WithRetryCounts(fetchCtx, &retries), &counted), j.target, requester, j.overrides, j.headers)
 		if retries.Any() {
 			t.rec.update(func(x *serverStats) {
 				for i := range retries.Made {
@@ -414,6 +415,9 @@ func (t *collectTrip) fetch() (*fetch.HTTPResponse, *collected) {
 				}
 				x.retriesRefused += retries.Refused.Load()
 			})
+		}
+		if typeCounts := counted.Counted(); typeCounts != nil {
+			t.rec.update(func(x *serverStats) { x.addTypeCounts(typeCounts) })
 		}
 	}
 	if t.chain = chainReportOf(response, err); t.chain != nil {

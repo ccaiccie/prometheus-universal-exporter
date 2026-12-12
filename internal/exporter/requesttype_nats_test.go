@@ -56,7 +56,7 @@ func TestANATSCollectorProbe(t *testing.T) {
 	addr := natsTestServer(t)
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: bus
     request:
@@ -103,6 +103,7 @@ collectors:
 		refused:   "/probe?collector=bus&param_site=lab&target=http://nats.example.com",
 		refusedAs: "a target that is no server",
 		scrape:    `http_exporter_scrapes_total{collector="bus",http_method="PING",url="nats://` + addr + `"} 1`,
+		present:   []string{`http_exporter_nats_jetstream_requests_total{collector="bus"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=buspy&target="+addr, `nats_jetstream_offered{server="n1"} 1`)
 }

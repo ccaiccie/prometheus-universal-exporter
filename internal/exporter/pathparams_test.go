@@ -255,7 +255,7 @@ func TestTheRequestLabelKeepsThePlaceholder(t *testing.T) {
 	target := recorder.serve(t)
 	cfg := &model.Config{
 		Collectors: []model.Collector{testutil.PathCollector(tenantPath)},
-		Web:        model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}},
+		Web:        model.WebConfig{SelfMetrics: testutil.EverySelfMetric()},
 	}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)

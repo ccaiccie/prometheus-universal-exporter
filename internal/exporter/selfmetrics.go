@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -17,7 +18,7 @@ import (
 )
 
 // statsValues are the exporter's own counters for one collector, or for one
-// request when verbose self-metrics are configured. They are separated from the
+// request when per-request self-metrics are configured. They are separated from the
 // mutex so a consistent copy can be taken under the lock and rendered outside
 // it.
 type statsValues struct {
@@ -43,6 +44,10 @@ type statsValues struct {
 	// retriesRefused counts the retries the collector's retry budget
 	// refused.
 	retriesRefused uint64
+	// typeCounts are the counts of the collector's request type's own
+	// counter families (fetch.TypeCounter), by series; nil before the
+	// first.
+	typeCounts map[fetch.TypeCount]uint64
 	// backoffSkipped counts trips failure_backoff kept from their target
 	// (backoff.go).
 	backoffSkipped uint64
@@ -89,8 +94,8 @@ type serverStats struct {
 	// could not produce and carried on without, under error_mode log or
 	// ignore. Only the per-collector statistics keep it.
 	ruleFailures map[string]uint64
-	// durations is the collector's scrape-time histogram of verbose mode
-	// (verbosemetrics.go). Only the per-collector statistics keep it.
+	// durations is the collector's scrape-time histogram of the histograms
+	// group (groupmetrics.go). Only the per-collector statistics keep it.
 	durations durationHistogram
 	// probeDurations and staticDurations are the collector's
 	// http_exporter_probe_duration_seconds, of its probes and of its static
@@ -120,7 +125,9 @@ func (s *serverStats) ruleFailureCount(metric string) uint64 {
 func (s *serverStats) snapshot() statsValues {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.statsValues
+	v := s.statsValues
+	v.typeCounts = maps.Clone(s.typeCounts)
+	return v
 }
 
 // selfMetricDescriptors are the exporter's per-collector metric families, in
@@ -132,48 +139,48 @@ func (s *serverStats) snapshot() statsValues {
 // shared placeholder help would make the endpoint self-documenting in name
 // only: HELP is what a reader sees in Grafana's metric browser or `curl`.
 var selfMetricDescriptors = []selfMetricDescriptor{
-	{Name: "http_exporter_scrapes_total", Type: model.CounterMetricType, Help: "Probes served for this collector, including those answered from the response cache.", Value: func(v statsValues) float64 { return float64(v.probes) }},
-	{Name: "http_exporter_scrape_success_total", Type: model.CounterMetricType, Help: "Probes for this collector that completed without a fatal error.", Value: func(v statsValues) float64 { return float64(v.success) }},
-	{Name: "http_exporter_scrape_duration_seconds", Type: model.GaugeMetricType, Help: "Duration of the most recent probe of this collector, in seconds.", Value: func(v statsValues) float64 { return v.lastDuration }},
-	{Name: "http_exporter_scrape_http_status_code", Type: model.GaugeMetricType, Help: "HTTP status the target returned on the most recent scrape, or 0 when the request failed before a response arrived.", Value: func(v statsValues) float64 { return float64(v.lastStatus) }},
-	{Name: "http_exporter_scrape_grpc_status_code", Type: model.GaugeMetricType, Help: "gRPC status code of the most recent call of this grpc collector: 0 for OK, 14 for UNAVAILABLE; -1 before the first call, or when a scrape made none, as when the message did not encode.", Value: func(v statsValues) float64 {
+	{Name: "http_exporter_scrapes_total", Group: model.SelfMetricsCore, Type: model.CounterMetricType, Help: "Probes served for this collector, including those answered from the response cache.", Value: func(v statsValues) float64 { return float64(v.probes) }},
+	{Name: "http_exporter_scrape_success_total", Group: model.SelfMetricsCore, Type: model.CounterMetricType, Help: "Probes for this collector that completed without a fatal error.", Value: func(v statsValues) float64 { return float64(v.success) }},
+	{Name: "http_exporter_scrape_duration_seconds", Group: model.SelfMetricsDetails, Type: model.GaugeMetricType, Help: "Duration of the most recent probe of this collector, in seconds.", Value: func(v statsValues) float64 { return v.lastDuration }},
+	{Name: "http_exporter_scrape_http_status_code", Group: model.SelfMetricsDetails, Type: model.GaugeMetricType, Help: "HTTP status the target returned on the most recent scrape, or 0 when the request failed before a response arrived.", Value: func(v statsValues) float64 { return float64(v.lastStatus) }},
+	{Name: "http_exporter_scrape_grpc_status_code", Group: model.SelfMetricsDetails, Type: model.GaugeMetricType, Help: "gRPC status code of the most recent call of this grpc collector: 0 for OK, 14 for UNAVAILABLE; -1 before the first call, or when a scrape made none, as when the message did not encode.", Value: func(v statsValues) float64 {
 		if !v.grpcCalled {
 			return -1
 		}
 		return float64(v.grpcCode)
 	}, Has: statusCodes},
-	{Name: "http_exporter_scrape_response_bytes", Type: model.GaugeMetricType, Help: "Size of the most recent response body for this collector, in bytes.", Value: func(v statsValues) float64 { return float64(v.lastBytes) }},
-	{Name: "http_exporter_decode_success_total", Type: model.CounterMetricType, Help: "Responses this collector decoded into its configured format.", Value: func(v statsValues) float64 { return float64(v.decodeOK) }},
-	{Name: "http_exporter_parse_errors_total", Type: model.CounterMetricType, Help: "Responses this collector's decoder could not parse.", Value: func(v statsValues) float64 { return float64(v.parseErrors) }},
-	{Name: "http_exporter_transform_errors_total", Type: model.CounterMetricType, Help: "Transforms that failed for this collector.", Value: func(v statsValues) float64 { return float64(v.transformErrors) }},
-	{Name: "http_exporter_missing_keys_total", Type: model.CounterMetricType, Help: "Values the response did not contain: a failed transform's, and each series a metric rule carried on without.", Value: func(v statsValues) float64 { return float64(v.missing) }},
-	{Name: "http_exporter_script_errors_total", Type: model.CounterMetricType, Help: "Python script failures during this collector's transform.", Value: func(v statsValues) float64 { return float64(v.scriptErrors) }},
-	{Name: "http_exporter_script_duration_seconds", Type: model.GaugeMetricType, Help: "Duration of the most recent Python script run for this collector, in seconds.", Value: func(v statsValues) float64 { return v.lastScriptDuration }},
-	{Name: "http_exporter_metrics_emitted_total", Type: model.CounterMetricType, Help: "Metrics this collector has produced across its scrapes.", Value: func(v statsValues) float64 { return float64(v.emitted) }},
-	{Name: "http_exporter_invalid_utf8_total", Type: model.CounterMetricType, Help: "Label values and help texts this collector produced that were not valid UTF-8, whose invalid bytes were replaced with U+FFFD.", Value: func(v statsValues) float64 { return float64(v.invalidUTF8) }},
-	{Name: "http_exporter_decoder_series_left_out_total", Type: model.CounterMetricType, Help: "Series the graphite decoder left out before the metric rules saw them: with no point that has a value, with the newest point older than response.graphite.max_age, or answered twice.", Value: func(v statsValues) float64 { return float64(v.seriesLeftOut) }},
-	{Name: "http_exporter_decoder_lines_skipped_total", Type: model.CounterMetricType, Help: "Lines a decoder left out and read on: carbon lines the graphite decoder could not read, under response.graphite.invalid_lines: skip, and sample lines the prometheus decoder found to be no part of their histogram or summary family.", Value: func(v statsValues) float64 { return float64(v.linesSkipped) }},
-	{Name: "http_exporter_pages_fetched_total", Type: model.CounterMetricType, Help: "Pages this http collector's request.pagination fetched, the first of each trip included, in trips that ended with an answer; 0 without request.pagination.", Value: func(v statsValues) float64 { return float64(v.pagesFetched) }, Has: takesKey("pagination")},
-	{Name: "http_exporter_pagination_max_pages_reached_total", Type: model.CounterMetricType, Help: "Trips of this http collector that stopped at request.pagination.max_pages with another page to come; their series are of the pages fetched.", Value: func(v statsValues) float64 { return float64(v.pagesStopped) }, Has: takesKey("pagination")},
-	{Name: "http_exporter_series_limit_exceeded_total", Type: model.CounterMetricType, Help: "Scrapes rejected for exceeding this collector's response size or series limits.", Value: func(v statsValues) float64 { return float64(v.limitErrors) }},
-	{Name: "http_exporter_expression_memory_exceeded_total", Type: model.CounterMetricType, Help: "Scrapes of this collector stopped at limits.max_expression_memory, for what a jq or yq expression of its transform, its pagination or its login held; each is counted in http_exporter_series_limit_exceeded_total too.", Value: func(v statsValues) float64 { return float64(v.memoryStops) }},
-	{Name: "http_exporter_cache_hits_total", Type: model.CounterMetricType, Help: "Probes answered from this collector's response cache.", Value: func(v statsValues) float64 { return float64(v.cacheHits) }},
-	{Name: "http_exporter_cache_misses_total", Type: model.CounterMetricType, Help: "Probes that found no usable cache entry and went to the target; a probe that shared another's trip is counted in http_exporter_probes_coalesced_total instead, and one a concurrency limit turned away only as rejected.", Value: func(v statsValues) float64 { return float64(v.cacheMisses) }},
-	{Name: "http_exporter_cache_stale_served_total", Type: model.CounterMetricType, Help: "Probes and static target scrapes whose trip to the target failed and that were answered with the last successful result instead, under cache.stale_if_error.", Value: func(v statsValues) float64 { return float64(v.staleServed) }},
+	{Name: "http_exporter_scrape_response_bytes", Group: model.SelfMetricsDetails, Type: model.GaugeMetricType, Help: "Size of the most recent response body for this collector, in bytes.", Value: func(v statsValues) float64 { return float64(v.lastBytes) }},
+	{Name: "http_exporter_decode_success_total", Group: model.SelfMetricsDetails, Type: model.CounterMetricType, Help: "Responses this collector decoded into its configured format.", Value: func(v statsValues) float64 { return float64(v.decodeOK) }},
+	{Name: "http_exporter_parse_errors_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Responses this collector's decoder could not parse.", Value: func(v statsValues) float64 { return float64(v.parseErrors) }},
+	{Name: "http_exporter_transform_errors_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Transforms that failed for this collector.", Value: func(v statsValues) float64 { return float64(v.transformErrors) }},
+	{Name: "http_exporter_missing_keys_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Values the response did not contain: a failed transform's, and each series a metric rule carried on without.", Value: func(v statsValues) float64 { return float64(v.missing) }},
+	{Name: "http_exporter_script_errors_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Python script failures during this collector's transform.", Value: func(v statsValues) float64 { return float64(v.scriptErrors) }},
+	{Name: "http_exporter_script_duration_seconds", Group: model.SelfMetricsDetails, Type: model.GaugeMetricType, Help: "Duration of the most recent Python script run for this collector, in seconds.", Value: func(v statsValues) float64 { return v.lastScriptDuration }},
+	{Name: "http_exporter_metrics_emitted_total", Group: model.SelfMetricsDetails, Type: model.CounterMetricType, Help: "Metrics this collector has produced across its scrapes.", Value: func(v statsValues) float64 { return float64(v.emitted) }},
+	{Name: "http_exporter_invalid_utf8_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Label values and help texts this collector produced that were not valid UTF-8, whose invalid bytes were replaced with U+FFFD.", Value: func(v statsValues) float64 { return float64(v.invalidUTF8) }},
+	{Name: "http_exporter_decoder_series_left_out_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Series the graphite decoder left out before the metric rules saw them: with no point that has a value, with the newest point older than response.graphite.max_age, or answered twice.", Value: func(v statsValues) float64 { return float64(v.seriesLeftOut) }},
+	{Name: "http_exporter_decoder_lines_skipped_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Lines a decoder left out and read on: carbon lines the graphite decoder could not read, under response.graphite.invalid_lines: skip, and sample lines the prometheus decoder found to be no part of their histogram or summary family.", Value: func(v statsValues) float64 { return float64(v.linesSkipped) }},
+	{Name: "http_exporter_pages_fetched_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.pagination }, Type: model.CounterMetricType, Help: "Pages this http collector's request.pagination fetched, the first of each trip included, in trips that ended with an answer.", Value: func(v statsValues) float64 { return float64(v.pagesFetched) }, Has: takesKey("pagination")},
+	{Name: "http_exporter_pagination_max_pages_reached_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.pagination }, Type: model.CounterMetricType, Help: "Trips of this http collector that stopped at request.pagination.max_pages with another page to come; their series are of the pages fetched.", Value: func(v statsValues) float64 { return float64(v.pagesStopped) }, Has: takesKey("pagination")},
+	{Name: "http_exporter_series_limit_exceeded_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Scrapes rejected for exceeding this collector's response size or series limits.", Value: func(v statsValues) float64 { return float64(v.limitErrors) }},
+	{Name: "http_exporter_expression_memory_exceeded_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Scrapes of this collector stopped at limits.max_expression_memory, for what a jq or yq expression of its transform, its pagination or its login held; each is counted in http_exporter_series_limit_exceeded_total too.", Value: func(v statsValues) float64 { return float64(v.memoryStops) }},
+	{Name: "http_exporter_cache_hits_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.cache }, Type: model.CounterMetricType, Help: "Probes answered from this collector's response cache.", Value: func(v statsValues) float64 { return float64(v.cacheHits) }},
+	{Name: "http_exporter_cache_misses_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.cache }, Type: model.CounterMetricType, Help: "Probes that found no usable cache entry and went to the target; a probe that shared another's trip is counted in http_exporter_probes_coalesced_total instead, and one a concurrency limit turned away only as rejected.", Value: func(v statsValues) float64 { return float64(v.cacheMisses) }},
+	{Name: "http_exporter_cache_stale_served_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.cache }, Type: model.CounterMetricType, Help: "Probes and static target scrapes whose trip to the target failed and that were answered with the last successful result instead, under cache.stale_if_error.", Value: func(v statsValues) float64 { return float64(v.staleServed) }},
 	// What a collector's cache holds belongs to the collector, not to any one
 	// request, so it has no per-request value.
-	{Name: "http_exporter_cache_entries", Type: model.GaugeMetricType, Help: "Entries currently held in this collector's response cache, including stale ones kept for cache.stale_if_error and expired ones kept to be revalidated (cache.revalidate).", Of: cacheEntriesOf},
-	{Name: "http_exporter_probes_in_flight", Type: model.GaugeMetricType, Help: "Trips to this collector's targets in progress, which max_concurrent_probes bounds.", Of: probesInFlight},
-	{Name: "http_exporter_probes_rejected_total", Type: model.CounterMetricType, Help: "Probes answered 503, and static target scrapes that found no slot in time, because this collector already had max_concurrent_probes trips to its targets in progress.", Value: func(v statsValues) float64 { return float64(v.rejected) }},
-	{Name: "http_exporter_probes_rejected_exporter_limit_total", Type: model.CounterMetricType, Help: "Probes of this collector answered 503, and static target scrapes that found no slot in time, because the exporter already had --probe.max-concurrent trips to targets in progress.", Value: func(v statsValues) float64 { return float64(v.rejectedByExporter) }},
+	{Name: "http_exporter_cache_entries", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.cache }, Type: model.GaugeMetricType, Help: "Entries currently held in this collector's response cache, including stale ones kept for cache.stale_if_error and expired ones kept to be revalidated (cache.revalidate).", Of: cacheEntriesOf},
+	{Name: "http_exporter_probes_in_flight", Group: model.SelfMetricsCapacity, Type: model.GaugeMetricType, Help: "Trips to this collector's targets in progress, which max_concurrent_probes bounds.", Of: probesInFlight},
+	{Name: "http_exporter_probes_rejected_total", Group: model.SelfMetricsCapacity, Type: model.CounterMetricType, Help: "Probes answered 503, and static target scrapes that found no slot in time, because this collector already had max_concurrent_probes trips to its targets in progress.", Value: func(v statsValues) float64 { return float64(v.rejected) }},
+	{Name: "http_exporter_probes_rejected_exporter_limit_total", Group: model.SelfMetricsCapacity, Type: model.CounterMetricType, Help: "Probes of this collector answered 503, and static target scrapes that found no slot in time, because the exporter already had --probe.max-concurrent trips to targets in progress.", Value: func(v statsValues) float64 { return float64(v.rejectedByExporter) }},
 	// A collector that reads files, or lists what its configuration names,
 	// takes no target lists, and has no target to refuse.
-	{Name: "http_exporter_targets_refused_total", Type: model.CounterMetricType, Help: "Probes and static target scrapes whose target, or a redirect's, this collector's request.allowed_targets or denied_targets refused; a probe is answered 403.", Value: func(v statsValues) float64 { return float64(v.refused) }, Has: takesKey("allowed_targets")},
-	{Name: "http_exporter_backoff_skipped_total", Type: model.CounterMetricType, Help: "Probes and static target scrapes of this collector that failed at once without contacting their target, because failure_backoff was backing off from it after its consecutive failed scrapes; 0 without failure_backoff.", Value: func(v statsValues) float64 { return float64(v.backoffSkipped) }},
+	{Name: "http_exporter_targets_refused_total", Group: model.SelfMetricsErrors, Type: model.CounterMetricType, Help: "Probes and static target scrapes whose target, or a redirect's, this collector's request.allowed_targets or denied_targets refused; a probe is answered 403.", Value: func(v statsValues) float64 { return float64(v.refused) }, Has: takesKey("allowed_targets")},
+	{Name: "http_exporter_backoff_skipped_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.backoff }, Type: model.CounterMetricType, Help: "Probes and static target scrapes of this collector that failed at once without contacting their target, because failure_backoff was backing off from it after its consecutive failed scrapes.", Value: func(v statsValues) float64 { return float64(v.backoffSkipped) }},
 	// Which targets are backing off is the collector's to know, not any
 	// one request's.
-	{Name: "http_exporter_targets_backing_off", Type: model.GaugeMetricType, Help: "Targets of this collector whose probes and static target scrapes failure_backoff keeps from them now, within their wait or with the one trip after it in progress; 0 without failure_backoff.", Of: targetsBackingOff},
-	{Name: "http_exporter_probes_coalesced_total", Type: model.CounterMetricType, Help: "Probes answered by sharing an identical probe already in flight instead of going to the target.", Value: func(v statsValues) float64 { return float64(v.coalesced) }},
+	{Name: "http_exporter_targets_backing_off", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.backoff }, Type: model.GaugeMetricType, Help: "Targets of this collector whose probes and static target scrapes failure_backoff keeps from them now, within their wait or with the one trip after it in progress.", Of: targetsBackingOff},
+	{Name: "http_exporter_probes_coalesced_total", Group: model.SelfMetricsCapacity, Type: model.CounterMetricType, Help: "Probes answered by sharing an identical probe already in flight instead of going to the target.", Value: func(v statsValues) float64 { return float64(v.coalesced) }},
 	// The connections an sshfile collector keeps belong to the collector,
 	// shared by its requests and those of other collectors with the same
 	// settings, so they have no per-request value.
@@ -207,18 +214,18 @@ var selfMetricDescriptors = []selfMetricDescriptor{
 	{Name: "http_exporter_sql_keepalive_failures_total", Type: model.CounterMetricType, Help: "Pings of an idle connection of this sql collector's pools, with request.connections.keepalive.check ping, that failed; 0 with check tcp.", Of: poolKeepaliveFailures, Has: ownFamily},
 	{Name: "http_exporter_sql_limit_waits_total", Type: model.CounterMetricType, Help: "Scrapes of this sql collector that waited for a connection at request.connections.max_per_target before they had one.", Of: limitWaits, Has: ownFamily},
 	{Name: "http_exporter_sql_limit_failures_total", Type: model.CounterMetricType, Help: "Scrapes of this sql collector that failed at request.connections.max_per_target, no connection having been free before their deadline, or at max_targets, every target being in use.", Of: limitFailures, Has: ownFamily},
-	{Name: "http_exporter_sql_rows", Type: model.GaugeMetricType, Help: "Rows the last statement of this sql collector that succeeded returned, whichever target it ran on; 0 before one has.", Of: poolRows, Has: ownFamily},
+	{Name: "http_exporter_sql_rows", Group: model.SelfMetricsDetails, Type: model.GaugeMetricType, Help: "Rows the last statement of this sql collector that succeeded returned, whichever target it ran on; 0 before one has.", Of: poolRows, Has: ownFamily},
 	// The tokens request.login keeps are the collector's, shared by its
 	// requests, so its logins have no per-request value either.
-	{Name: "http_exporter_logins_total", Type: model.CounterMetricType, Help: "Logins this http or graphite collector's request.login, or a static target's, made for a token: the first, each made again before the token expired or after the target refused it with 401, or a status of relogin_on; 0 without request.login. A token a steps login read from its keep_file is no login.", Of: loginsMade, Has: logsIn},
-	{Name: "http_exporter_login_failures_total", Type: model.CounterMetricType, Help: "Logins of this http or graphite collector that failed: the scrapes that needed their token failed in the login stage, unless the token kept was still valid and was used instead.", Of: loginsFailed, Has: logsIn},
-	{Name: "http_exporter_login_refreshes_total", Type: model.CounterMetricType, Help: "Logins of this http or graphite collector, of those counted in http_exporter_logins_total, that a steps login's refresh_steps made with the values kept, in place of its whole steps; 0 without refresh_steps.", Of: loginRefreshes, Has: logsIn},
+	{Name: "http_exporter_logins_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.login }, Type: model.CounterMetricType, Help: "Logins this http or graphite collector's request.login, or a static target's, made for a token: the first, each made again before the token expired or after the target refused it with 401, or a status of relogin_on. A token a steps login read from its keep_file is no login.", Of: loginsMade, Has: logsIn},
+	{Name: "http_exporter_login_failures_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.login }, Type: model.CounterMetricType, Help: "Logins of this http or graphite collector that failed: the scrapes that needed their token failed in the login stage, unless the token kept was still valid and was used instead.", Of: loginsFailed, Has: logsIn},
+	{Name: "http_exporter_login_refreshes_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.login }, Type: model.CounterMetricType, Help: "Logins of this http or graphite collector, of those counted in http_exporter_logins_total, that a steps login's refresh_steps made with the values kept, in place of its whole steps; 0 without refresh_steps.", Of: loginRefreshes, Has: logsIn},
 	// The buckets of request.rate_limit are the collector's, shared by its
 	// requests to an origin, so their waits have no per-request value
 	// either. They are counted by collector, never by the target or origin
 	// a probe names.
-	{Name: "http_exporter_rate_limit_waits_total", Type: model.CounterMetricType, Help: "Requests of this http or graphite collector, each attempt, page, redirect and login request counted, that waited for their turn under its request.rate_limit, or a static target's, before they were sent; 0 without request.rate_limit.", Of: rateLimitWaits, Has: takesKey("rate_limit")},
-	{Name: "http_exporter_rate_limit_refused_total", Type: model.CounterMetricType, Help: "Requests of this http or graphite collector that its request.rate_limit, or a static target's, refused before they were sent, because their turn would have come at or past their deadline; the scrape failed with them.", Of: rateLimitRefused, Has: takesKey("rate_limit")},
+	{Name: "http_exporter_rate_limit_waits_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.rateLimit }, Type: model.CounterMetricType, Help: "Requests of this http or graphite collector, each attempt, page, redirect and login request counted, that waited for their turn under its request.rate_limit, or a static target's, before they were sent.", Of: rateLimitWaits, Has: takesKey("rate_limit")},
+	{Name: "http_exporter_rate_limit_refused_total", Group: model.SelfMetricsFeatures, Uses: func(f collectorFeatures) bool { return f.rateLimit }, Type: model.CounterMetricType, Help: "Requests of this http or graphite collector that its request.rate_limit, or a static target's, refused before they were sent, because their turn would have come at or past their deadline; the scrape failed with them.", Of: rateLimitRefused, Has: takesKey("rate_limit")},
 }
 
 // takesKey gives a family to the types that take the request key.
@@ -257,6 +264,14 @@ type selfMetricDescriptor struct {
 	// collector rather than to a request, which has no per-request value.
 	Value func(statsValues) float64
 	Of    func(v collectorView, collector string) float64
+	// Group is the group the family is published in (selfmetricgroups.go);
+	// unset for a family of one request type's own (Has: ownFamily), which
+	// is in that type's group.
+	Group model.SelfMetricGroup
+	// Uses, when set, says a collector has the family only while it uses
+	// the feature the family counts, as a response cache: a collector
+	// without one has no series in it.
+	Uses func(collectorFeatures) bool
 	// Has, when set, says which request types' collectors have the family,
 	// from the type's registration (fetch.RequestType). A collector of
 	// another type has no series in it, so an exporter without such
@@ -327,7 +342,8 @@ var exporterMetricHelp = map[string]string{
 }
 
 // selfMetricHelp indexes the help of every family the self-metrics carry
-// outside the verbose and runtime sets.
+// but the runtime's, the per-request group's own and those of
+// groupmetrics.go but its queues and gzip level.
 var selfMetricHelp = func() map[string]string {
 	out := make(map[string]string, len(selfMetricDescriptors)+len(exporterMetricHelp)+len(config.ReloadMetricHelp))
 	for _, d := range selfMetricDescriptors {
@@ -339,6 +355,9 @@ var selfMetricHelp = func() map[string]string {
 	for name, help := range config.ReloadMetricHelp {
 		out[name] = help
 	}
+	out["http_exporter_trips_waiting"] = tripsWaitingHelp
+	out["http_exporter_python_pool_runs_waiting"] = pythonPoolWaitingHelp
+	out["http_exporter_answer_gzip_level"] = answerGzipLevelHelp
 	return out
 }()
 
@@ -455,13 +474,14 @@ func (s *Server) collectorStats() (names []string, values map[string]statsValues
 var statsReadHook atomic.Pointer[func(held bool)]
 
 // selfMetricSet is every self-metric, grouped by family: each per-collector
-// family with the collectors' series and then, in verbose mode, the
-// per-request ones; then the exporter-wide families; then the verbose-only and
-// runtime families.
+// family with the collectors' series and then, with the per-request group,
+// the per-request ones; then the exporter-wide families; then those of
+// groupmetrics.go and the runtime's; and leaves out those of the groups that
+// are off (selfmetricgroups.go).
 func (s *Server) selfMetricSet() model.MetricSet {
 	names, values, stats := s.collectorStats()
 	cacheEntries := s.cache.Stats(time.Now())
-	requests, requestFamilies := s.verboseRequests()
+	requests, requestFamilies := s.perRequestSamples()
 	// The families that belong to a collector rather than to a request.
 	requestTypes := map[string]string{}
 	collectors := s.manager.Get().Collectors
@@ -469,10 +489,14 @@ func (s *Server) selfMetricSet() model.MetricSet {
 		requestTypes[collectors[i].Name] = collectors[i].Request.Type
 	}
 	view := collectorView{s: s, requestTypes: requestTypes, cacheEntries: cacheEntries}
+	features := featuresOf(collectors, s.manager.StaticTargets())
+	has := func(d selfMetricDescriptor, collector string) bool {
+		return typeHasFamily(requestTypes[collector], d) && (d.Uses == nil || d.Uses(features[collector]))
+	}
 	var out []model.Metric
 	for _, d := range selfMetricDescriptors {
 		for _, name := range names {
-			if !typeHasFamily(requestTypes[name], d) {
+			if !has(d, name) {
 				continue
 			}
 			var value float64
@@ -487,7 +511,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 			continue
 		}
 		for _, sample := range requests {
-			if !typeHasFamily(requestTypes[sample.Key.Collector], d) {
+			if !has(d, sample.Key.Collector) {
 				continue
 			}
 			out = append(out, model.Metric{Name: d.Name, Help: d.Help, Type: d.Type, Value: d.Value(sample.Values), Labels: requestLabels(sample.Key), Created: d.created(sample.Values)})
@@ -501,8 +525,9 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	}
 	out = append(out, s.ruleFailureMetrics()...)
 	out = append(out, s.chainMetrics()...)
-	out = append(out, cacheRevalidationMetrics(names, values, requestTypes)...)
+	out = append(out, cacheRevalidationMetrics(names, values, requestTypes, features)...)
 	out = append(out, retryMetrics(names, values, requestTypes)...)
+	out = append(out, typeCounterMetrics(names, values, requestTypes)...)
 	out = append(out, hostRateLimitMetrics()...)
 	out = append(out, secretStoreMetrics()...)
 	out = append(out, s.pythonStateMetrics(values)...)
@@ -523,9 +548,9 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	out = append(out, countingSince(s.allocatorStatusMetrics(), started)...)
 	out = append(out, countingSince(s.debugRunMetrics(), started)...)
 	out = append(out, requestFamilies...)
-	out = append(out, s.verboseCollectorMetrics(stats)...)
+	out = append(out, s.collectorGroupMetrics(stats)...)
 	out = append(out, countingSince(s.runtimeMetrics(), started)...)
-	return model.MetricSet{Metrics: out}
+	return model.MetricSet{Metrics: s.inGroupsOn(out)}
 }
 
 // collectorView is what the families that belong to a collector are read
@@ -632,12 +657,12 @@ var revalidationResults = []struct {
 // a series, from zero, for each result of every http and graphite collector
 // (the types whose responses are revalidated, fetch.Revalidable), so a rate
 // works from the start. Like http_exporter_rule_failures_total, it is by
-// collector only, with no per-request series in verbose mode.
-func cacheRevalidationMetrics(names []string, values map[string]statsValues, requestTypes map[string]string) []model.Metric {
+// collector only, with no per-request series.
+func cacheRevalidationMetrics(names []string, values map[string]statsValues, requestTypes map[string]string, features map[string]collectorFeatures) []model.Metric {
 	const name = "http_exporter_cache_revalidations_total"
 	var out []model.Metric
 	for _, collector := range names {
-		if rt := fetch.RequestTypes[requestTypes[collector]]; rt == nil || !rt.Revalidates {
+		if rt := fetch.RequestTypes[requestTypes[collector]]; rt == nil || !rt.Revalidates || !features[collector].cache {
 			continue
 		}
 		v := values[collector]

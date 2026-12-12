@@ -82,7 +82,7 @@ func TestOnlyTripsToTheTargetAreObserved(t *testing.T) {
 	}
 
 	scheduled := testutil.Collector("static_timed", "text")
-	cfg := &model.Config{Collectors: []model.Collector{scheduled}, OTLP: otlpConfig("http://collector.invalid/v1/metrics"), Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	cfg := &model.Config{Collectors: []model.Collector{scheduled}, OTLP: otlpConfig("http://collector.invalid/v1/metrics"), Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	server = newStaticServer(t, cfg, &model.StaticTargetFile{Interval: model.Duration(time.Minute), Targets: []model.StaticTarget{{Name: "eu", Collector: "static_timed", Target: target.URL}}})
 	server.scrapeStaticTargets(context.Background(), 0)
 	if n := server.statsFor("static_timed").tripHistogram().Count; n != 1 {
@@ -90,7 +90,9 @@ func TestOnlyTripsToTheTargetAreObserved(t *testing.T) {
 	}
 }
 
-// Without verbose, nothing is recorded, so the histogram costs nothing.
+// Without the histograms group, nothing is recorded, so the histogram costs
+// nothing; and without the python group there are no worker series. The
+// runs waiting for a worker are of the capacity group, on by default.
 func TestTheHistogramIsNotRecordedWhenNotVerbose(t *testing.T) {
 	testutil.CaptureLogs(t)
 	target := testutil.Serving(t, "text/plain", "value=42\n")
@@ -100,7 +102,7 @@ func TestTheHistogramIsNotRecordedWhenNotVerbose(t *testing.T) {
 		t.Fatalf("recorded %d observations with verbose off", n)
 	}
 	for _, m := range server.selfMetricSet().Metrics {
-		if strings.HasPrefix(m.Name, "http_exporter_target_scrape_duration") || strings.HasPrefix(m.Name, "http_exporter_python_") {
+		if strings.HasPrefix(m.Name, "http_exporter_collector_scrape_duration") || strings.HasPrefix(m.Name, "http_exporter_python_") && m.Name != "http_exporter_python_pool_runs_waiting" {
 			t.Fatalf("%s is in the OTLP self-metric set with verbose off", m.Name)
 		}
 	}
@@ -223,8 +225,8 @@ func TestPythonPoolMetricsWithoutPythonCollectors(t *testing.T) {
 	if strings.Contains(exposition, "http_exporter_python_workers{") {
 		t.Fatal("a jq-only exporter has per-collector worker series")
 	}
-	if strings.Contains(selfMetrics(t, verboseServer(t, false, testutil.Collector("pool_jq_only", "text"))), "http_exporter_python_pool_") {
-		t.Fatal("pool series without verbose self-metrics")
+	if strings.Contains(selfMetrics(t, verboseServer(t, false, testutil.Collector("pool_jq_only", "text"))), "http_exporter_python_pool_workers") {
+		t.Fatal("pool series without the python group")
 	}
 }
 
@@ -273,7 +275,7 @@ func TestPythonPoolMetricsSumTheCollectors(t *testing.T) {
 func TestVerboseFamiliesDoNotReuseStaticHealthNames(t *testing.T) {
 	server := verboseServer(t, true, pythonCollector("names_python", `metric(name="v", value=1)`))
 	types := map[string]model.MetricType{}
-	for _, m := range server.verboseCollectorMetrics(nil) {
+	for _, m := range server.collectorGroupMetrics(nil) {
 		types[m.Name] = m.Type
 	}
 	c := testutil.Collector("names_text", "text")

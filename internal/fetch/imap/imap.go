@@ -111,6 +111,7 @@ var imapPorts = map[string]int{"": 143, "imap": 143, "imaps": 993}
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeIMAP,
+		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "refused_total", Help: "Those of them the server answered NO or BAD."}},
 		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            IMAPConfig{},
 		KeyRules:          imapKeyRules,
@@ -456,6 +457,7 @@ func (s *imapSession) command(command, shown string) (imapAnswer, error) {
 	tag := "a" + strconv.Itoa(s.tag)
 	verb, _, _ := strings.Cut(shown, " ")
 	fetch.TraceRequest(s.ctx, verb, s.label, http.Header{"Imap-Command": {shown}}, "", false)
+	fetch.CountType(s.ctx, "commands_total", "", 1)
 	failed := func(err error) (imapAnswer, error) {
 		err = fmt.Errorf("%s: %w", verb, err)
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
@@ -497,6 +499,9 @@ func (s *imapSession) answer(tag string, failed func(error) (imapAnswer, error))
 			return failed(model.Errorf("the server answered %s, which is no IMAP response to the command; is the target an IMAP server?", model.Quoted(fetch.NetShown(line))))
 		}
 		fetch.TraceOutcome(s.ctx, answer.status+" "+answer.text)
+		if answer.status != "OK" {
+			fetch.CountType(s.ctx, "refused_total", "", 1)
+		}
 		return answer, nil
 	}
 }

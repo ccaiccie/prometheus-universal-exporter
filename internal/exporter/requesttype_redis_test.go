@@ -31,7 +31,7 @@ func redisExporter(t *testing.T) (*Server, *redistest.Server) {
 	}
 	path := testutil.WriteIn(t, dir, "config.yaml", `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: memory
     request:
@@ -91,6 +91,7 @@ func TestARedisCollectorProbe(t *testing.T) {
 		t.Errorf("a target with a path: %d %s", recorder.Code, recorder.Body)
 	}
 	metrics := probeOnce(t, exp, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_redis_commands_total{collector="memory"}`}, []string{`http_exporter_redis_command_errors_total{collector="memory"}`})
 	for _, want := range []string{
 		`http_exporter_scrapes_total{collector="memory",http_method="INFO",url="redis://` + server.Addr + `/0"} 1`,
 		`http_exporter_scrapes_total{collector="queue",http_method="COMMANDS",url="redis://` + server.Addr + `/1"} 1`,

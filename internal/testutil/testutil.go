@@ -203,3 +203,10 @@ func WaitFor(t *testing.T, what string, done func() bool) {
 		time.Sleep(2 * time.Millisecond)
 	}
 }
+
+// EverySelfMetric is web.self_metrics with every group on, those off by
+// default included, as a test of the self-metrics reads them.
+func EverySelfMetric() model.SelfMetricsConfig {
+	on := true
+	return model.SelfMetricsConfig{Groups: model.SelfMetricGroups{Details: &on, Python: &on, Histograms: &on, Answers: &on, PerRequest: &on}}
+}

@@ -45,7 +45,7 @@ var staticLookupSizes = []int{100, 2000, 10000}
 // would have read and checked them, with what it follows.
 func staticLookupServer(tb testing.TB, n int, address string) (*Server, *followedConfig) {
 	tb.Helper()
-	manager := followBenchManager(tb, "web:\n  self_metrics:\n    verbose: true\n"+cachedDocument(followBenchNames(0, n)...), false)
+	manager := followBenchManager(tb, "web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n"+cachedDocument(followBenchNames(0, n)...), false)
 	cfg := manager.Get()
 	file := &model.StaticTargetFile{Interval: model.Duration(time.Hour)}
 	for i := range cfg.Collectors {
@@ -149,7 +149,7 @@ func BenchmarkSelfMetricsSeedStatic(b *testing.B) {
 var verboseReadSizes = []int{VerboseRequestSeriesLimit, 2 * VerboseRequestSeriesLimit, 10 * VerboseRequestSeriesLimit}
 
 // BenchmarkVerboseSelfMetricsRead is the part of a read of the verbose
-// self-metrics that the tracked requests make (Server.verboseRequests): the
+// self-metrics that the tracked requests make (Server.perRequestSamples): the
 // static targets' requests told to the tracker, the idle ones expired, and
 // the series of every one tracked. With static, the tracker is full of the
 // static targets' requests, as it is after the first read; with probed, it
@@ -162,7 +162,7 @@ func BenchmarkVerboseSelfMetricsRead(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for range b.N {
-			if samples, _ := server.verboseRequests(); len(samples) != VerboseRequestSeriesLimit {
+			if samples, _ := server.perRequestSamples(); len(samples) != VerboseRequestSeriesLimit {
 				b.Fatalf("a read tracks %d requests, want the tracker full", len(samples))
 			}
 		}
@@ -171,7 +171,7 @@ func BenchmarkVerboseSelfMetricsRead(b *testing.B) {
 		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
 			b.Run("static", func(b *testing.B) {
 				server, _ := staticLookupServer(b, n, "http://127.0.0.1:9/status")
-				server.verboseRequests()
+				server.perRequestSamples()
 				read(b, server)
 			})
 			b.Run("probed", func(b *testing.B) {

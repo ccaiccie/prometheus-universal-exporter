@@ -1002,7 +1002,7 @@ have its series there, `0` before a refusal.
 `http_exporter_pages_fetched_total` and
 `http_exporter_pagination_max_pages_reached_total`, counters, MUST exist only
 for `http` collectors, `0` for one without `request.pagination`, per
-collector and per request in verbose mode: the pages `request.pagination`
+collector and per request with the per-request series: the pages `request.pagination`
 fetched in trips that ended with an answer, the first of each included, and
 the trips that stopped at `max_pages` with another page to come (§ 5.1,
 `http`). `http_exporter_logins_total` and
@@ -1064,14 +1064,14 @@ labelled `collector`, from 0: the states kept of its scripts, their bytes
 as JSON together, and the states of its scripts dropped to keep all states
 within their bounds, created as the collector's other counters are (§ 16).
 `http_exporter_backoff_skipped_total`, a counter, per collector and per
-request in verbose mode, and `http_exporter_targets_backing_off`, a gauge,
+request with the per-request series, and `http_exporter_targets_backing_off`, a gauge,
 per collector with no per-request series, MUST exist for every collector,
 `0` for one without `failure_backoff`: the probes and static target scrapes
 that failed without contacting their target because the collector was
 backing off from it, and the targets it keeps its trips from now (§ 42.13c).
 A debug run MUST NOT be counted in either.
 `http_exporter_probe_duration_seconds`, a histogram, MUST be published
-whether or not verbose mode is on, labelled `collector` and `kind` and by
+whatever the groups say, in `core`, labelled `collector` and `kind` and by
 nothing else, never by target: `kind="probe"` MUST observe every probe of
 the collector, one answered from the response cache or by sharing another
 probe's request (§ 42.13a) included, for the duration
@@ -1114,7 +1114,7 @@ both rendered as text on the self-metrics path and exported over
 OTLP, so a family cannot be one type in one place and another type elsewhere.
 In the text, each family MUST be one contiguous block — its `HELP` and `TYPE`
 once, then every series of it, the per-collector ones followed by the
-per-request ones of verbose mode (§ 22.1) — as the exposition format requires.
+per-request ones (§ 22.1) — as the exposition format requires.
 A test MUST check each of these properties on a rendered exposition.
 
 ### 22.0b Configuration reload status
@@ -1253,12 +1253,54 @@ method MUST be answered `405 Method Not Allowed` with `Allow: GET, HEAD`,
 before anything is gathered. Authentication, where configured (§ 42.5), is
 checked first.
 
+### 22.0 Self-metric groups
+
+Every self-metric family MUST belong to exactly one group, and
+`web.self_metrics.groups` MUST switch each group on or off, for the
+self-metrics path and the OTLP export alike; a group the configuration leaves
+out MUST keep its default. The groups and their defaults MUST be:
+
+- `core`, always on and with no switch (`groups.core` MUST be refused):
+  `http_exporter_scrapes_total`, `http_exporter_scrape_success_total`,
+  `http_exporter_probe_duration_seconds`, `http_exporter_collector_config_valid`,
+  `http_exporter_build_info`, the reload families and the static target counts;
+- `errors`, on: the failure counters of the stages of a probe, the rule
+  failures and the targets refused;
+- `capacity`, on: trips and probes in progress, rejected, shared and waiting,
+  and the seconds spent on them;
+- `features`, on: the response cache, retries, `failure_backoff`, rate limits,
+  logins, pagination, chains and Python state. A collector MUST have the
+  families of the cache, `failure_backoff`, `request.login`,
+  `request.rate_limit` and `request.pagination` only while it, or a static
+  target of it for a login or a rate limit, uses them;
+- `types.<request type>`, each on: a request type's own families, switched by
+  the type's name under `groups.types`, which MUST refuse a name that is no
+  request type of the source tree, and a type switched on (`true`) that the
+  build leaves out, saying how to build with it; a type switched off MAY be
+  one the build leaves out. Every request type MUST have counters of
+  its own, `http_exporter_<type>_<what>_total`, labelled `collector` and a
+  label of a fixed set of values where they are told apart, a series of each
+  from zero for each collector of the type, counted where the type's
+  requests count in the other families and never by a debug run;
+- `integrations.otlp`, `integrations.allocator`, `integrations.discovery`,
+  `integrations.secret_stores` and `integrations.debug`, each on: the families
+  of each integration, present while it is in use;
+- `runtime`, on: the resource metrics (§ 22.0a);
+- `details`, off: the last scrape's duration, status codes and response size,
+  the decodes, metrics emitted, script duration and `sql` rows;
+- `python`, off, `histograms`, off, and `answers`, off: the families of
+  § 22.1a and the answer sizes;
+- `per_request`, off: the per-request series (§ 22.1).
+
+A test MUST check that every family the exporter publishes belongs to a
+group. A reload MUST be able to switch any group, and a group switched off
+MUST drop its series rather than leave them exposed.
+
 ### 22.0a Resource metrics
 
 The exporter MUST support publishing the standard `go_` and `process_` series
-describing its own CPU and memory, configured under
-`web.self_metrics.resource_metrics_enabled` and defaulting to true; false
-MUST leave every one of them out.
+describing its own CPU and memory, as the `runtime` group, on by default;
+`web.self_metrics.groups.runtime: false` MUST leave every one of them out.
 
 The names, types, help texts and semantics MUST match what
 `prometheus/client_golang` publishes, so an existing Go dashboard or alert works
@@ -1306,13 +1348,13 @@ Publishing these alongside the exporter's own self-metrics MUST NOT declare any
 metric family twice, and turning the setting off through a reload MUST drop the
 series rather than leave them exposed.
 
-### 22.1 Verbose per-request self-metrics
+### 22.1 Per-request self-metrics
 
-The exporter MUST support an opt-in verbose mode that republishes its own
-metrics broken down by the individual request that produced them. Verbose mode
-MUST NOT remove or alter the per-collector series: the labelled series are
+The exporter MUST support an opt-in group, `per_request`, that republishes its
+own metrics broken down by the individual request that produced them. It MUST
+NOT remove or alter the per-collector series: the labelled series are
 published in addition to them, so a dashboard built on the per-collector view
-keeps working when verbose mode is switched on.
+keeps working when the group is switched on.
 
 Every self-metric family of section 22 MUST be republished with the labels
 `collector`, `http_method` and `url`, except the families that describe the
@@ -1324,7 +1366,7 @@ which counts the targets its `failure_backoff` keeps its trips from
 method and the URL described below, for `localfile` `READ` and the file's
 `file://` URL.
 
-In addition, verbose mode MUST expose
+In addition, the group MUST expose
 
 ```text
 http_exporter_request_last_scrape_timestamp_seconds
@@ -1343,12 +1385,12 @@ path, so the two views cannot drift: the collector's total MUST equal the sum of
 its requests' values for every counter, but for the probes and trips that start
 no tracked combination, below, and the repository's tests MUST check this.
 
-Verbose mode MUST be configured in the exporter configuration under
-`web.self_metrics.verbose` and MUST default to false. Because it is
+The group MUST be configured in the exporter configuration under
+`web.self_metrics.groups.per_request` and MUST default to false. Because it is
 configuration rather than a process flag, a reload MUST be able to turn it on
 and off; turning it off MUST drop the per-request series rather than leaving
 stale ones exposed. No labelled series, and none of the three indicators above
-or below, may appear while verbose mode is off.
+or below, may appear while the group is off.
 
 The `url` label MUST carry only the scheme, host and path of the resolved
 request. Userinfo credentials and the entire query string MUST be removed: a
@@ -1380,7 +1422,7 @@ it the exporter MUST expose
 http_exporter_request_series_tracked
 ```
 
-the number of combinations currently tracked, so a verbose exporter that has not
+the number of combinations currently tracked, so an exporter with the per-request series that has not
 been asked for anything yet reports an empty set rather than leaving the cap
 indicator alone with nothing to explain it.
 
@@ -1412,7 +1454,7 @@ room again.
 
 A metric family may be described only once in an exposition. The labelled series
 MUST therefore join the family the per-collector block has already declared,
-without a second `HELP` or `TYPE` line; only the families verbose mode
+without a second `HELP` or `TYPE` line; only the families the per-request group
 introduces may declare their own.
 
 Static targets MUST be recorded the same way as probe requests. A static
@@ -1433,12 +1475,16 @@ timestamp MUST keep describing the scrape that filled the cache; the cache hit
 itself MUST still be counted, on the collector and on the request alike. This
 applies to both `/probe` and static targets.
 
-### 22.1a Verbose collector metrics
+### 22.1a Histograms, Python workers, queues and the gzip level
 
-Verbose mode MUST additionally publish the following per-collector families.
-None of them may appear while verbose mode is off, and every label value MUST
-come from a fixed set, so the number of series is bounded by the number of
-configured collectors.
+The following families MUST be published in the groups their names say:
+`http_exporter_collector_scrape_duration_seconds` in `histograms`, the
+`http_exporter_python_` worker and pool families in `python`, but for
+`http_exporter_python_pool_runs_waiting`, which with
+`http_exporter_trips_waiting` is in `capacity`, and
+`http_exporter_answer_gzip_level` in `answers`. None of them may appear while
+its group is off, and every label value MUST come from a fixed set, so the
+number of series is bounded by the number of configured collectors.
 
 ```text
 http_exporter_collector_scrape_duration_seconds       histogram {collector}
@@ -1458,7 +1504,7 @@ http_exporter_answer_gzip_level                       gauge
 ```
 
 `http_exporter_answer_gzip_level` MUST be `--web.gzip-level`, from `0` to
-`9`, without a label, and MUST NOT be published while verbose mode is off.
+`9`, without a label, and MUST NOT be published while the `answers` group is off.
 
 `http_exporter_trips_waiting` MUST be the static target scrapes waiting for a
 trip slot, because their collector is at `max_concurrent_probes` or the
@@ -1474,7 +1520,7 @@ cache, or by sharing another probe's request (§ 42.13a), made no trip and MUST
 NOT be observed. The buckets MUST be fixed at 0.005, 0.01, 0.025, 0.05, 0.1,
 0.25, 0.5, 1, 2.5, 5, 10, 30 and 60 seconds, plus `+Inf`. Every configured
 collector MUST have a histogram, empty until its first trip. Durations MUST only
-be recorded while verbose mode is on, so turning it on does not publish a
+be recorded while the `histograms` group is on, so turning it on does not publish a
 history nobody asked to be kept. The same durations MUST also be kept in
 exponential buckets (§ 42.1, `otlp.exponential_histograms`), which the
 protobuf answer below writes as native histograms.
@@ -1537,7 +1583,7 @@ transform or pre-script, and for no other. `state` MUST be one of `starting`,
 a run the probe's or scrape's deadline ended before `limits.script_timeout`
 did, or before the worker had the request (§ 16.7). Every value of `reason`
 and `outcome` MUST be published, zero included, so a rate can be taken before
-the first event. The pool MUST keep these counts regardless of verbose mode,
+the first event. The pool MUST keep these counts regardless of the `python` group,
 since it maintains them anyway; only their publication depends on it.
 
 The counts of a collector's Python workers are part of the state kept for
@@ -1580,7 +1626,7 @@ zero.
 
 The `http_exporter_python_pool_` families MUST report the Python execution pool
 as a whole, with the same `state`, `reason` and `outcome` values. They MUST be
-published whenever verbose mode is on, whether or not any collector uses Python,
+published whenever the `python` group is on, whether or not any collector uses Python,
 so the pool's status can be monitored without knowing which collectors run
 scripts. They MUST sum every collector the pool has served, including one a
 reload has removed and what its runs and workers count once it is removed,
@@ -1617,9 +1663,9 @@ summaries began to count, its creation time:
   histogram and Python worker counters start from zero then;
 - the start of the probe that got a request tracked, which of several probes
   of a request not yet tracked is the first to end, or the moment a static
-  target's request was registered, for the per-request series of verbose mode
+  target's request was registered, for the per-request series
   (§ 22.1). A request dropped — not asked for within the hour, removed with
-  its collector or its static target, or with verbose mode switched off — and
+  its collector or its static target, or with the per-request group switched off — and
   tracked again MUST have a later time than it had, as it counts from zero
   again: when the probe that gets it tracked again began no later than a
   dropped request's creation time, the time MUST be the moment the request is

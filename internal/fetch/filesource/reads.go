@@ -52,7 +52,7 @@ type SourceDir interface {
 	Close() error
 }
 
-// ReadMethod is the http_method label of a file read, so a file's verbose
+// ReadMethod is the http_method label of a file read, so a file's per-request
 // series are told apart from the per-collector ones, which carry none.
 const ReadMethod = "READ"
 

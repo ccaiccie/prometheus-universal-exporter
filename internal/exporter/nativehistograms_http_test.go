@@ -31,7 +31,7 @@ const prometheusProtobufAccept = "application/vnd.google.protobuf;proto=io.prome
 // took the durations given, and cfg's settings besides.
 func histogramServer(t *testing.T, change func(*model.Config), durations ...time.Duration) *Server {
 	t.Helper()
-	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("app", "text")}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	cfg := &model.Config{Collectors: []model.Collector{testutil.Collector("app", "text")}, Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	if change != nil {
 		change(cfg)
 	}

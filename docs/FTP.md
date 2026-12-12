@@ -131,7 +131,7 @@ the server answered PASS *** with 530 Login incorrect.
 Those are the exporter's log; whoever called `/probe` is answered the
 command and the code, and `[withheld; in the exporter's log]` for the
 server's words. The password is in no error, log line or debug report. With
-`web.self_metrics.verbose`, a scrape is labelled with the file's URL,
+`web.self_metrics.groups.per_request`, a scrape is labelled with the file's URL,
 `ftp://host:port/exports/{{param_site}}/meters.csv`, and `RETR`.
 
 ## Limitations
@@ -218,6 +218,6 @@ block takes `path`, `timeout`, `username`, `password_file` and `tls`.
 - One reply MUST be at most 64 KiB, a longer one failing the scrape when
   that much has come. The deadline MUST bound the whole scrape, 30 seconds
   when none is set. The password MUST be in no error, log line, trace or debug report, which
-  MUST show `PASS ***`. The verbose `url` label MUST be the file's URL,
+  MUST show `PASS ***`. The per-request `url` label MUST be the file's URL,
   `ftp://`, `ftpes://` or `ftps://host:port/<root>/<path>`, with the
   path's placeholders as written, and `http_method` `RETR`.

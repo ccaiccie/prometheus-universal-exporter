@@ -66,7 +66,7 @@ func (s *Server) answerMetrics() []model.Metric {
 }
 
 // answerGzipLevelMetric is http_exporter_answer_gzip_level, --web.gzip-level,
-// published with the verbose self-metrics only. It is configuration, which
+// published with the per-request self-metrics only. It is configuration, which
 // the command line already shows, and is only useful to tell the two
 // counters above apart.
 func (s *Server) answerGzipLevelMetric() model.Metric {

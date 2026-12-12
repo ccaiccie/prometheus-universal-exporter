@@ -34,7 +34,7 @@ func snmpSwitch(t *testing.T, config testutil.SNMPAgentConfig) *testutil.SNMPAge
 func snmpCollectors(community string) string {
 	return `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: switch
     request:
@@ -95,6 +95,7 @@ func TestAnSNMPCollectorProbe(t *testing.T) {
 		}
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_snmp_requests_total{collector="switch"}`, `http_exporter_snmp_varbinds_total{collector="switch"}`}, []string{`http_exporter_snmp_resends_total{collector="switch"}`})
 	if want := `http_exporter_scrapes_total{collector="switch",http_method="WALK",url="snmp://` + agent.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}

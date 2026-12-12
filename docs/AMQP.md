@@ -188,7 +188,7 @@ Requests
      Amqp-Vhost: /
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="amqp://rabbit1.example.com:5672"`, `amqps://`
 over TLS, and `http_method="DECLARE-PASSIVE"`.
 
@@ -287,7 +287,7 @@ opt-in, built only under the tag `request_type_amqp`.
 - A failure MUST be reported in the `amqp` stage. The scrape MUST be one
   request of a debug report and of an exported trace, shown as
   `DECLARE-PASSIVE` and `amqp://host:port`, `amqps://` over TLS, with the
-  virtual host and never the password. The verbose `url` label MUST be the
+  virtual host and never the password. The per-request `url` label MUST be the
   same address, and `http_method` MUST be `DECLARE-PASSIVE`.
 - `--dry-run` MUST warn of a password file, and of the tls files of a
   collector that names any, that cannot be read, and MUST NOT fail on them.

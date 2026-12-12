@@ -93,6 +93,16 @@ func codeOf(err error) int64 {
 // metadata every answer of a replica set carries ($clusterTime,
 // operationTime) and ok taken out.
 func (c *mongoConn) command(db string, cmd bsonDoc) (map[string]any, error) {
+	fetch.CountType(c.ctx, "commands_total", "", 1)
+	answer, err := c.send(db, cmd)
+	if err != nil {
+		fetch.CountType(c.ctx, "command_errors_total", "", 1)
+	}
+	return answer, err
+}
+
+// send sends cmd and reads its answer, as command does, counting nothing.
+func (c *mongoConn) send(db string, cmd bsonDoc) (map[string]any, error) {
 	name := cmd[0].key
 	body := append(append(bsonDoc{}, cmd...), bsonElem{"$db", db}).encode()
 	c.requestID++

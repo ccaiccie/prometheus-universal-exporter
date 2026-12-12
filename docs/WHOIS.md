@@ -198,7 +198,7 @@ Requests
   2. QUERY whois://whois.verisign-grs.com:43/example.com -> 3254 bytes in 210ms
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="whois://example.com"` and `http_method="QUERY"`.
 
 ## Limitations
@@ -304,5 +304,5 @@ MUST be opt-in, built only under the tag `request_type_whois`.
 - A failure MUST be reported in the `whois` stage. Each question MUST be a
   request of a debug report and of an exported trace, shown as `QUERY` and
   `whois://server/question` with the bytes answered, or the error, as its
-  outcome. The verbose `url` label MUST be `whois://` and the domain, and
+  outcome. The per-request `url` label MUST be `whois://` and the domain, and
   `http_method` MUST be `QUERY`.

@@ -1,7 +1,11 @@
 package exporter
 
 import (
+	"fmt"
+	"maps"
 	"os"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,13 +32,32 @@ import (
 // something that never ends. So are the twenty seconds an attempt to connect
 // to a grpc target has, which every test that probes a grpc server runs
 // under (fetch.SetGRPCConnectTimeout).
+//
+// A self-metric the code got wrong (selfMetricMistake), a family of no
+// group or a count a request type does not declare, fails the run, whichever
+// test's self-metrics showed it.
 func TestMain(m *testing.M) {
 	transform.PythonWorkers().SetLeastScriptTimeout(time.Minute)
 	transform.PythonWorkers().SetStartTimeout(time.Minute)
 	fetch.SetTLSHandshakeTimeout(testsHandshakeAndHeaderTimeout)
 	fetch.SetGRPCConnectTimeout(testsHandshakeAndHeaderTimeout)
 	SetReadHeaderTimeout(testsHandshakeAndHeaderTimeout)
-	os.Exit(m.Run())
+	var mu sync.Mutex
+	mistakes := map[string]bool{}
+	selfMetricMistake.Set(func(mistake string) {
+		mu.Lock()
+		defer mu.Unlock()
+		mistakes[mistake] = true
+	})
+	code := m.Run()
+	mu.Lock()
+	found := slices.Sorted(maps.Keys(mistakes))
+	mu.Unlock()
+	for _, mistake := range found {
+		fmt.Fprintln(os.Stderr, "FAIL: self-metric mistake:", mistake)
+		code = 1
+	}
+	os.Exit(code)
 }
 
 // testsHandshakeAndHeaderTimeout is what TestMain gives a TLS handshake with

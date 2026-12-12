@@ -142,6 +142,7 @@ var snmpNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeSNMP,
+		Counters:     []fetch.TypeCounter{{Suffix: "requests_total", Help: "Requests this collector sent to its agents, each one sent again counted."}, {Suffix: "resends_total", Help: "Those of them sent again, the one before unanswered within request_timeout."}, {Suffix: "varbinds_total", Help: "Variable bindings the agents answered this collector's requests with."}},
 		Fields:       []string{"username", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       SNMPConfig{},
 		KeyRules:     snmpKeyRules,

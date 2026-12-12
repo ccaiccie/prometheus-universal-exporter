@@ -30,7 +30,7 @@ func TestACollectorFileMayOnlyContainCollectors(t *testing.T) {
 		body string
 		want []string
 	}{
-		"web settings":           {"web:\n  self_metrics:\n    verbose: true\n" + testutil.CollectorsDocument("x"), []string{`"web" is not allowed`, "may only contain collectors", "line 1"}},
+		"web settings":           {"web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n" + testutil.CollectorsDocument("x"), []string{`"web" is not allowed`, "may only contain collectors", "line 1"}},
 		"otlp settings":          {testutil.CollectorsDocument("x") + "otlp:\n  enabled: true\n", []string{`"otlp" is not allowed`}},
 		"nested collector_files": {"collector_files: [more.yaml]\n" + testutil.CollectorsDocument("x"), []string{`"collector_files" is not allowed`}},
 		"a misspelt key":         {"colectors:\n" + testutil.CollectorYAML("x"), []string{`"colectors" is not allowed`}},

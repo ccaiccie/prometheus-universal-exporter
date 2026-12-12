@@ -154,12 +154,14 @@ func TestAFailingTargetIsBackedOffFrom(t *testing.T) {
 		`http_exporter_scrapes_total{collector="dead"}`:           3,
 		`http_exporter_scrape_success_total{collector="dead"}`:    0,
 		`http_exporter_scrape_http_status_code{collector="dead"}`: 500,
-		`http_exporter_backoff_skipped_total{collector="plain"}`:  0,
-		`http_exporter_targets_backing_off{collector="plain"}`:    0,
 	} {
 		if got := seriesValue(t, metrics, series); got != want {
 			t.Errorf("%s is %v, want %v", series, got, want)
 		}
+	}
+	// A collector without failure_backoff has no series of it.
+	if strings.Contains(metrics, `backoff_skipped_total{collector="plain"}`) || strings.Contains(metrics, `targets_backing_off{collector="plain"}`) {
+		t.Errorf("the backoff families have series of a collector without failure_backoff:\n%s", metrics)
 	}
 
 	// The wait has passed: the next probe goes, fails, and doubles it.
@@ -509,7 +511,7 @@ func TestTheBackoffWaitDoublesUpToMax(t *testing.T) {
 // series.
 func TestTheSkippedTripsAreCountedPerRequest(t *testing.T) {
 	target := newDeadTarget(t)
-	cfg := &model.Config{Collectors: []model.Collector{backoffCollector("dead", 1, time.Minute, time.Minute)}, Web: model.WebConfig{SelfMetrics: model.SelfMetricsConfig{Verbose: true}}}
+	cfg := &model.Config{Collectors: []model.Collector{backoffCollector("dead", 1, time.Minute, time.Minute)}, Web: model.WebConfig{SelfMetrics: testutil.EverySelfMetric()}}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)
 	}

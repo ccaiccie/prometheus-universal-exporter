@@ -396,7 +396,7 @@ Requests
      Snmp-Table: interfaces
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a scrape is labelled `url="snmp://host:port"` and `http_method="WALK"` when
 the collector walks a table, `http_method="GET"` when it only reads objects.
 

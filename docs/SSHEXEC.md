@@ -490,7 +490,7 @@ Requests
      Ssh-User: metrics
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a scrape is labelled `url="ssh://host:port"` and `http_method="EXEC"`.
 
 ## Limitations
@@ -623,7 +623,7 @@ Its keys:
   `ssh://host:port`, the user, the command line as it was sent in an
   `Ssh-Command` header, and whether the connection was made for the probe
   or kept, and as its outcome the exit status or the signal, the bytes read
-  and the start of stderr, masked, or the error; no credential. The verbose
+  and the start of stderr, masked, or the error; no credential. The per-request
   `url` label MUST be `ssh://host:port`, and `http_method` MUST be `EXEC`.
 - `--dry-run` MUST read the collector's files, and a static target's own
   credential files, as `sshfile`'s.

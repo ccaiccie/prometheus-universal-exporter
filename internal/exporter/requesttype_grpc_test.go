@@ -22,7 +22,7 @@ import (
 
 const grpcExporterConfig = `web:
   self_metrics:
-    verbose: VERBOSE
+    groups: {details: true, per_request: VERBOSE, histograms: VERBOSE, python: VERBOSE}
 collectors:
   - name: queue_stats
     request:

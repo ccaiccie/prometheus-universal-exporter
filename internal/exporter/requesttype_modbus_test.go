@@ -26,7 +26,7 @@ func TestAModbusCollectorProbe(t *testing.T) {
 	})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: meter
     request:
@@ -63,6 +63,8 @@ collectors:
 		refused:   "/probe?collector=meter&param_site=berlin&target=modbus://" + stub.Addr + "/300",
 		refusedAs: "a unit that is none",
 		scrape:    `http_exporter_scrapes_total{collector="meter",http_method="READ",url="modbus://` + stub.Addr + `/3"} 1`,
+		counted:   []string{`http_exporter_modbus_reads_total{collector="meter"}`},
+		present:   []string{`http_exporter_modbus_exceptions_total{collector="meter"}`},
 	})
 	// A python transform reads the document as data.
 	checkPythonProbe(t, server, "/probe?collector=meterpy&target="+stub.Addr, "meter_energy_kwh 100")

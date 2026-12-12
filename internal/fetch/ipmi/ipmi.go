@@ -143,6 +143,7 @@ var ipmiCompletion = map[byte]string{
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeIPMI,
+		Counters:     []fetch.TypeCounter{{Suffix: "sensor_read_errors_total", Help: "Sensors whose reading the BMC failed to give this collector, each in its document's errors."}, {Suffix: "session_failures_total", Help: "Sessions this collector could not open with the BMC, which failed their scrape."}},
 		Fields:       []string{"username", "password_file", "allowed_targets", "denied_targets"},
 		Config:       IPMIConfig{},
 		KeyRules:     ipmiKeyRules,
@@ -413,6 +414,11 @@ func fetchIPMI(ctx context.Context, target string, c *model.Collector, overrides
 		return nil, err
 	}
 	at.Outcome(fmt.Sprintf("%d sensors, %d errors", len(doc.Sensors), len(doc.Errors)), false)
+	for i := range doc.Sensors {
+		if doc.Sensors[i].Error != "" {
+			fetch.CountType(ctx, "sensor_read_errors_total", "", 1)
+		}
+	}
 	doc.DurationSeconds = time.Since(start).Seconds()
 	return fetch.AnswerJSON(doc, target, c, start)
 }
@@ -450,6 +456,7 @@ func ipmiScrape(ctx context.Context, address fetch.NetAddress, c *model.Collecto
 
 	session, err := openIPMISession(ctx, conn, address.HostPort, login)
 	if err != nil {
+		fetch.CountType(ctx, "session_failures_total", "", 1)
 		return nil, err
 	}
 	defer func() {

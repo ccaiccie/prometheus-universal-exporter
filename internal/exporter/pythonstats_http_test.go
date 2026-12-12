@@ -42,7 +42,7 @@ func pythonScripted(name, script, more string) string {
 // pythonDocument is a configuration file with verbose self-metrics, created
 // timestamps and the collectors given, each an item of the list.
 func pythonDocument(collectors ...string) string {
-	return "web:\n  self_metrics:\n    verbose: true\n    created_timestamps: true\ncollectors:\n" + strings.Join(collectors, "")
+	return "web:\n  self_metrics:\n    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}\n    created_timestamps: true\ncollectors:\n" + strings.Join(collectors, "")
 }
 
 // pythonSeriesOf is the lines of a self-metrics answer that are of the
@@ -93,7 +93,7 @@ func pythonSeriesFromZero(t *testing.T, where, answer, collector string, back in
 }
 
 // pythonFamiliesAsTheyWere is the families of the Python workers as
-// verboseCollectorMetrics built them before a collector's worker statistics
+// collectorGroupMetrics built them before a collector's worker statistics
 // followed a reload, for the collectors named, in order: the per-collector
 // families and the pool's, all counting since the exporter started.
 func pythonFamiliesAsTheyWere(names []string) []model.Metric {

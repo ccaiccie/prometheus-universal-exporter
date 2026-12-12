@@ -80,6 +80,7 @@ var natsName = regexp.MustCompile(`^[^\s.*>/\\\x00-\x1f\x7f]{1,255}$`)
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeNATS,
+		Counters:          []fetch.TypeCounter{{Suffix: "jetstream_requests_total", Help: "Requests this collector sent to the JetStream API, of the account, its streams and its consumers."}},
 		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            NATSConfig{},
 		KeyRules:          natsKeyRules,
@@ -491,6 +492,7 @@ func natsJetStream(conn *natsConn, r NATSConfig, doc *natsDocument) error {
 	asked := 0
 	ask := func(subject string) (json.RawMessage, string, bool, error) {
 		asked++
+		fetch.CountType(conn.ctx, "jetstream_requests_total", "", 1)
 		if err := conn.write(fmt.Sprintf("PUB %s %s.%d 0\r\n\r\n", subject, reply, asked)); err != nil {
 			return nil, "", false, err
 		}

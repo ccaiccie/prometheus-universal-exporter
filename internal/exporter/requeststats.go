@@ -11,7 +11,7 @@ import (
 )
 
 // VerboseRequestSeriesLimit bounds how many collector/URL/method combinations
-// the verbose self-metrics track. Section 22 warns against unbounded
+// the per-request self-metrics track. Section 22 warns against unbounded
 // self-metric labels, and a request URL is exactly that: a large or churning
 // target set would otherwise grow exporter memory and Prometheus cardinality
 // without end. Each combination carries the whole self-metric family, so the
@@ -45,10 +45,10 @@ type trackedRequest struct {
 	used  time.Time
 }
 
-// requestTracker holds the statistics of individual requests, which the verbose
-// self-metrics publish beside the per-collector totals. It is only written to
-// while verbose self-metrics are configured, so switching verbose off stops the
-// growth and switching it on starts from what happens next.
+// requestTracker holds the statistics of individual requests, which the
+// per-request self-metrics publish beside the per-collector totals. It is
+// only written to while the per-request group is on, so switching it off
+// stops the growth and switching it on starts from what happens next.
 type requestTracker struct {
 	mu    sync.Mutex
 	stats map[requestKey]*trackedRequest
@@ -287,7 +287,7 @@ func (t *requestTracker) expireLocked(now time.Time) {
 
 // requestsScannedHook, set by tests, is called whenever expireLocked goes
 // through the tracked requests, so a test can count how often a read of the
-// verbose self-metrics does. Nothing in the exporter sets it.
+// per-request self-metrics does. Nothing in the exporter sets it.
 var requestsScannedHook atomic.Pointer[func()]
 
 // settleCapLocked clears the limit indicator once requests have left and
@@ -332,7 +332,7 @@ type requestSample struct {
 	Values statsValues
 }
 
-// Reset drops everything tracked so far. Turning verbose off through a
+// Reset drops everything tracked so far. Turning the per-request group off through a
 // configuration reload stops the exporter publishing stale request series.
 func (t *requestTracker) Reset() {
 	t.mu.Lock()
@@ -345,14 +345,14 @@ func (t *requestTracker) Reset() {
 	t.capReached = false
 }
 
-// verboseSelfMetrics reports whether the running configuration asks for the
-// per-request series.
-func (s *Server) verboseSelfMetrics() bool {
-	return s.manager.Get().Web.SelfMetrics.Verbose
+// perRequestSelfMetrics reports whether the running configuration asks for the
+// per-request series (web.self_metrics.groups.per_request).
+func (s *Server) perRequestSelfMetrics() bool {
+	return s.selfMetricGroupOn(model.SelfMetricsPerRequest)
 }
 
 // statsRecorder applies one update to a collector's own statistics and, when
-// verbose self-metrics are configured, to the statistics of the individual
+// per-request self-metrics are configured, to the statistics of the individual
 // request as well. Going through it is what keeps the two views from drifting:
 // a counter can never be raised on one and not the other.
 type statsRecorder struct {
@@ -377,7 +377,7 @@ type pendingRequest struct {
 
 // recorderFor pairs a collector's statistics with those of one request. The
 // request side is absent in these cases:
-//   - verbose self-metrics are off;
+//   - per-request self-metrics are off;
 //   - the URL could not be resolved;
 //   - the series limit has been reached;
 //   - a reload has removed the scrape's collector (requestTracker.statsOf).
@@ -385,7 +385,7 @@ type pendingRequest struct {
 // It is used for the requests the configuration names (static targets),
 // which take their slot at once.
 func (s *Server) recorderFor(collector *serverStats, name, labelURL, method string) statsRecorder {
-	if labelURL == "" || !s.verboseSelfMetrics() {
+	if labelURL == "" || !s.perRequestSelfMetrics() {
 		return statsRecorder{collector: collector}
 	}
 	return statsRecorder{
@@ -403,7 +403,7 @@ func (s *Server) recorderFor(collector *serverStats, name, labelURL, method stri
 // whose collector a reload has removed has no request side: by then, what is
 // tracked under its request's name belongs to the collector brought back.
 func (s *Server) probeRecorderFor(collector *serverStats, name, labelURL, method string) statsRecorder {
-	if labelURL == "" || !s.verboseSelfMetrics() {
+	if labelURL == "" || !s.perRequestSelfMetrics() {
 		return statsRecorder{collector: collector}
 	}
 	key := requestKey{Collector: name, URL: labelURL, Method: method}
@@ -499,6 +499,7 @@ func (v *statsValues) absorb(o statsValues) {
 		v.retries[i] += o.retries[i]
 	}
 	v.retriesRefused += o.retriesRefused
+	v.addTypeCounts(o.typeCounts)
 	if o.probes > 0 {
 		v.lastDuration = o.lastDuration
 	}
@@ -521,11 +522,11 @@ func (s *Server) seedStaticRequests() {
 }
 
 // staticRequestKeys returns the request of every static target in force, as
-// the verbose self-metrics name it. It covers the targets whose collector
+// the per-request self-metrics name it. It covers the targets whose collector
 // the configuration has and whose request can be named. Each target's
 // collector is looked up by name in the place the followed configuration
 // keeps (followedConfig.collectorOf), instead of walking the collectors.
-// That walk once ran for every static target at every read of the verbose
+// That walk once ran for every static target at every read of the per-request
 // self-metrics. For 2,000 targets of 2,000 collectors it took as long as
 // the rest of finding the requests, and for 10,000 of 10,000 more than ten
 // times as long. The place is used only while the configuration read here
@@ -561,12 +562,12 @@ func requestLabels(key requestKey) map[string]string {
 	return map[string]string{"collector": key.Collector, "http_method": key.Method, "url": key.URL}
 }
 
-// verboseRequests returns the tracked requests, whose series join the
-// per-collector families in selfMetricSet, and the families only verbose mode
-// has. Both are empty unless verbose self-metrics are configured, and turning
-// verbose off forgets the requests.
-func (s *Server) verboseRequests() ([]requestSample, []model.Metric) {
-	if !s.verboseSelfMetrics() {
+// perRequestSamples returns the tracked requests, whose series join the
+// per-collector families in selfMetricSet, and the families only the per-request group
+// has. Both are empty unless per-request self-metrics are configured, and turning
+// the group off forgets the requests.
+func (s *Server) perRequestSamples() ([]requestSample, []model.Metric) {
+	if !s.perRequestSelfMetrics() {
 		s.requests.Reset()
 		return nil, nil
 	}
@@ -580,16 +581,16 @@ func (s *Server) verboseRequests() ([]requestSample, []model.Metric) {
 	out := []model.Metric{
 		{
 			Name:  "http_exporter_request_series_capped",
-			Help:  "Whether verbose per-request self-metrics have reached their series limit.",
+			Help:  "Whether per-request self-metrics have reached their series limit.",
 			Type:  model.GaugeMetricType,
 			Value: cappedValue,
 		},
-		// Without this, a verbose exporter that has not been asked for a probe
+		// Without this, an exporter with the per-request group that has not been asked for a probe
 		// yet reports only the cap gauge, which reads as though the feature is
 		// doing nothing rather than as an empty set.
 		{
 			Name:  "http_exporter_request_series_tracked",
-			Help:  "Number of collector, URL and method combinations the verbose self-metrics track.",
+			Help:  "Number of collector, URL and method combinations the per-request self-metrics track.",
 			Type:  model.GaugeMetricType,
 			Value: float64(len(samples)),
 		},

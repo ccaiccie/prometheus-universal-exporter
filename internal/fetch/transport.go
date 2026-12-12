@@ -381,6 +381,7 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 			ctx := req.Context()
 			if req.Response != nil {
 				traceHTTPOutcome(ctx, req.Response)
+				CountType(ctx, "responses_total", StatusClass(req.Response.StatusCode), 1)
 			}
 			hop := settleRedirect(ctx, req, via)
 			span := PropagateTrace(ctx, req.Header, true)
@@ -407,6 +408,7 @@ func HTTPClient(settings TransportSettings, followRedirects bool, timeout time.D
 				return err
 			}
 			traceRateLimitWait(ctx, waited, true)
+			CountType(ctx, "redirects_followed_total", "", 1)
 			return nil
 		}
 	} else {

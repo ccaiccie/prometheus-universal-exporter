@@ -96,7 +96,7 @@ default, and the exporter refuses to start instead of binding
 `${DEFAULT_TENANT` and leaving a stray brace in the path.
 
 **Caching and self-metrics.** Every probe parameter is part of the response
-cache key, so two tenants never share a cached result. The verbose
+cache key, so two tenants never share a cached result. The per-request
 self-metrics label a request with the placeholder, not the value:
 `url="http://legacy.us.example:8080/api/{{param_tenant}}/v{{param_version:2}}/status"`.
 The value is a tenant or an account, which labels already keep out of the
@@ -233,7 +233,7 @@ None of them is filled in either: a placeholder written in an expression is
 evaluated as the text it is.
 
 The values are part of the response cache key, like every probe parameter.
-The verbose self-metrics never carry them: the `url` label has no query
+The per-request self-metrics never carry them: the `url` label has no query
 string, and the body and headers are not labels at all.
 
 ### In label values
@@ -416,7 +416,7 @@ parameters and series, each within a bound:
   them, each identified by at most 256 bytes of its series, or by a digest
   of a longer series.
 
-The verbose self-metrics never carry a value. A collector whose label values
+The per-request self-metrics never carry a value. A collector whose label values
 hold no placeholder pays nothing for the feature. One that has some makes a
 copy of its labels for each probe.
 
@@ -568,7 +568,7 @@ A cached answer is not
 request holds a clock placeholder, the collector's or a static target's. The
 validators of yesterday's answer say nothing about today's, and a target
 asked with `If-Modified-Since` would answer today's request with `304`,
-which would keep yesterday's answer for it. The `url` label of the verbose
+which would keep yesterday's answer for it. The `url` label of the per-request
 self-metrics keeps a placeholder of the path as it is written.
 
 ### Since the last success

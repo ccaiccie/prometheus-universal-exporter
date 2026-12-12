@@ -21,7 +21,7 @@ import (
 //     was logged and the sampled flag (otlplogs.go);
 //   - the trip's observation in http_exporter_collector_scrape_duration_seconds
 //     is the exemplar of its bucket, with the trace id and the root span's
-//     id (verbosemetrics.go);
+//     id (groupmetrics.go);
 //   - with otlp.traces.propagate, its requests to the target carry its
 //     traceparent (fetch.WithTracePropagation).
 //

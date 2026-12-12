@@ -67,6 +67,7 @@ func dnsRequest(c *model.Collector) DNSConfig {
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeDNS,
+		Counters:     []fetch.TypeCounter{{Suffix: "responses_total", Label: "rcode", Values: dnsRcodeLabels, Help: "Questions this collector asked, by the response code of their answer, other for a code it does not name, none for one that got no answer."}, {Suffix: "tcp_fallbacks_total", Help: "Answers that came truncated over UDP, which the question was asked again over TCP for."}},
 		Fields:       []string{"allowed_targets", "denied_targets", "tls", "retry"},
 		Config:       DNSConfig{},
 		KeyRules:     dnsKeyRules,
@@ -394,8 +395,10 @@ func fetchDNS(ctx context.Context, target string, c *model.Collector, overrides 
 		}
 		failure := dnsFailure(ctx, doc.RecordType, name, shownServer, err)
 		fetch.TraceFailedOutcome(ctx, "error: "+failure.Error())
+		fetch.CountType(ctx, "responses_total", "none", 1)
 		return nil, failure
 	}
+	fetch.CountType(ctx, "responses_total", dnsRcodeLabel(reply.rcode), 1)
 	doc.Rcode, doc.Authoritative, doc.RecursionAvailable, doc.AuthenticatedData = reply.rcode, reply.authoritative, reply.recursionAvailable, reply.authentic
 	doc.Answers = reply.answers
 	dnsSignatureTimes(doc.Answers, time.Now())

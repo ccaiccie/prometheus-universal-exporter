@@ -10,7 +10,7 @@ import (
 
 // With verbose self-metrics, the exporter publishes a histogram of trips to
 // the target per collector, and the state of each collector's Python workers
-// (verbosemetrics.go). Without verbose, neither exists: see verboseOnlyNames.
+// (groupmetrics.go). Without verbose, neither exists: see verboseOnlyNames.
 
 func TestScrapeDurationHistogramBuckets(t *testing.T) {
 	d := &durationHistogram{}

@@ -23,7 +23,7 @@ import (
 // transform.
 const execCollectors = `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: unit
     request:

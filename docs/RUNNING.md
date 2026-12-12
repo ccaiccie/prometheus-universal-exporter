@@ -782,7 +782,7 @@ collector legacy_text http failed: HTTP request failed: ... context deadline exc
 
 Once the exporter starts writing an answer, the client has 30 seconds to
 read it, on every endpoint. An answer can be megabytes in size (a
-passed-through exposition, the static targets, the verbose self-metrics, a
+passed-through exposition, the static targets, the per-request self-metrics, a
 [debug report](DEBUGGING.md#debug-probes)). A client that asked for one and stopped
 reading would otherwise hold the request, and the answer in memory, for as
 long as it kept the connection open. After 30 seconds its connection is

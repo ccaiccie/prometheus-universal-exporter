@@ -122,6 +122,7 @@ var icmpLookup = hook.New(net.DefaultResolver.LookupNetIP)
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeICMP,
+		Counters:     []fetch.TypeCounter{{Suffix: "packets_sent_total", Help: "Echo requests this collector sent."}, {Suffix: "packets_received_total", Help: "Echo replies this collector received to them."}},
 		Fields:       []string{"allowed_targets", "denied_targets", "ip_family"},
 		Config:       ICMPConfig{},
 		KeyRules:     icmpKeyRules,
@@ -331,6 +332,8 @@ func icmpPingAddress(ctx context.Context, host string, address netip.Addr, r ICM
 	}
 	at.Outcome(fmt.Sprintf("%d of %d replies", doc.Received, doc.Sent), false)
 	at.Facts(fetch.IntFact("icmp.sent", doc.Sent), fetch.IntFact("icmp.received", doc.Received))
+	fetch.CountType(ctx, "packets_sent_total", "", uint64(max(doc.Sent, 0)))
+	fetch.CountType(ctx, "packets_received_total", "", uint64(max(doc.Received, 0)))
 	return doc, nil
 }
 

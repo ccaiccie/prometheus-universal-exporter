@@ -33,7 +33,7 @@ func TestAKafkaCollectorProbe(t *testing.T) {
 	addr := kafkaTestCluster(t)
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: kafka
     request:
@@ -91,6 +91,7 @@ collectors:
 		refused:   "/probe?collector=kafka&param_cluster=main&target=http://kafka.example.com",
 		refusedAs: "a target that is no broker",
 		scrape:    `http_exporter_scrapes_total{collector="kafka",http_method="METADATA",url="kafka://` + addr + `"} 1`,
+		counted:   []string{`http_exporter_kafka_broker_connects_total{collector="kafka"}`, `http_exporter_kafka_requests_total{collector="kafka"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=kafkapy&target="+addr, `kafka_topics{cluster="stand-in-cluster"} 1`)
 }

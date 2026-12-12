@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -22,8 +23,8 @@ import (
 // OTLP exports has the same families with the same types.
 func TestSelfMetricsExpositionIsWellFormed(t *testing.T) {
 	target := testutil.Serving(t, "text/plain", "value=42\n")
-	server := verboseServer(t, true, testutil.Collector("first", "text"), testutil.Collector("second", "text"), pythonCollector("third", `metric(name="v", value=1)`))
-	server.manager.Get().Web.SelfMetrics.ResourceMetrics = new(true)
+	server := verboseServer(t, true, featuresCollector("first"), testutil.Collector("second", "text"), pythonCollector("third", `metric(name="v", value=1)`))
+	server.manager.Get().Web.SelfMetrics.Groups.Runtime = new(true)
 	// With OTLP on, so its export status families are checked too.
 	server.manager.Get().OTLP = otlpConfig("http://otel.invalid:4318/v1/metrics")
 	probeOnce(t, server, "/probe?collector=first&target="+target.URL, nil)
@@ -196,4 +197,14 @@ func TestEverySelfMetricFamilyReadsItsValueOneWay(t *testing.T) {
 			t.Errorf("%s reads its value from the counters: %v, from the collector: %v; want one of them", d.Name, d.Value != nil, d.Of != nil)
 		}
 	}
+}
+
+// featuresCollector is a text collector that uses the features whose
+// families a collector has only while it uses them: a response cache and
+// failure_backoff (collectorFeatures).
+func featuresCollector(name string) model.Collector {
+	c := testutil.Collector(name, "text")
+	c.Cache = model.CacheConfig{TTL: model.Duration(time.Minute)}
+	c.FailureBackoff = &model.FailureBackoffConfig{}
+	return c
 }

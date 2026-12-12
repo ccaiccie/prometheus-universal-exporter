@@ -526,7 +526,7 @@ Requests
      Ldap-Operation: SEARCH people base="ou=people,dc=example,dc=org" scope=sub filter=(objectClass=person) attributes=1.1
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a scrape is labelled `url="ldap://host:port"`, `ldaps://` for TLS from the
 start, and `http_method="SEARCH"`.
 
@@ -702,7 +702,7 @@ hands the transforms what its searches find as one JSON document. Its keys:
   (`ldaps://` for TLS from the start), with an `Ldap-Operation` header of
   the bind's DN and its password as `***`, or `BIND anonymous`, and of the
   search's name, base, scope, filter and attributes, and how each ended as
-  its outcome. The verbose `url` label MUST be `ldap://host:port` or
+  its outcome. The per-request `url` label MUST be `ldap://host:port` or
   `ldaps://host:port`, and `http_method` MUST be `SEARCH`.
 - A static target MAY set `timeout`, `retry`, its own account, `bind_dn` and
   `password_file`, and its own `tls` block (§ 42.14); a probe MAY set

@@ -563,7 +563,7 @@ Requests
   1. METADATA kafka://kafka1.example.com:9092 -> 3 brokers, 12 topics, 4 groups in 21ms
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="kafka://kafka1.example.com:9092"`, `tls://` for
 a target written so, and `http_method="METADATA"`.
 
@@ -888,7 +888,7 @@ committed offsets, and MUST send no request that changes the cluster.
   request of a debug report and of an exported trace, shown as `METADATA`
   and `kafka://host:port`, `tls://` for a target written so, with the
   brokers, topics and groups it found, never with the password or the
-  token. The verbose `url` label MUST be the same address, and
+  token. The per-request `url` label MUST be the same address, and
   `http_method` MUST be `METADATA`.
 - `--dry-run` MUST warn of a password file, a token file, and the tls
   files of a collector that names any, that cannot be read, and MUST NOT

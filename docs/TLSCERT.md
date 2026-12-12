@@ -433,7 +433,7 @@ Requests
      Tls-Starttls: pop3
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a handshake is labelled `url="tls://www.example.com:443"` and
 `http_method="HANDSHAKE"`.
 
@@ -545,5 +545,5 @@ handshake. Its keys are `tls`, `starttls` and `allowed_targets` /
   of certificates and whether the chain verified, or the error, as its
   outcome, which with `starttls` MUST begin with the greeting and each
   command sent and the server's answer, quoted, before the handshake's
-  outcome or its error. The verbose `url` label MUST be
+  outcome or its error. The per-request `url` label MUST be
   `tls://host:port` and `http_method` MUST be `HANDSHAKE`.

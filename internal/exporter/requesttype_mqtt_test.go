@@ -45,7 +45,7 @@ func TestAnMQTTCollectorProbe(t *testing.T) {
 	})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: sensors
     request:
@@ -82,6 +82,7 @@ collectors:
 		refusedAs:   "a wildcard in a parameter",
 		refusedSays: "a value is one level of a topic",
 		scrape:      `http_exporter_scrapes_total{collector="sensors",http_method="SUBSCRIBE",url="mqtt://` + stub.Addr + `"} 1`,
+		counted:     []string{`http_exporter_mqtt_messages_total{collector="sensors"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=sensorspy&target="+stub.Addr, `sensor_celsius{topic="sites/berlin/temperature"} 21.5`)
 }

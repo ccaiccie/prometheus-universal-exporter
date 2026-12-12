@@ -132,6 +132,7 @@ var radiusReplies = map[int]string{
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeRADIUS,
+		Counters:     []fetch.TypeCounter{{Suffix: "replies_total", Label: "reply", Values: []string{"access-accept", "access-reject", "access-challenge", "accounting-response"}, Help: "Replies this collector's requests got, by their code."}, {Suffix: "resends_total", Help: "Requests this collector sent again before a reply came."}},
 		Fields:       []string{"username", "password_file", "allowed_targets", "denied_targets"},
 		Config:       RADIUSConfig{},
 		KeyRules:     radiusKeyRules,
@@ -385,6 +386,8 @@ func fetchRADIUS(ctx context.Context, target string, c *model.Collector, overrid
 		return nil, err
 	}
 	at.Outcome(fmt.Sprintf("%s after %d of %d sent", doc.Reply, doc.Attempts, *r.Resends+1), false)
+	fetch.CountType(ctx, "replies_total", doc.Reply, 1)
+	fetch.CountType(ctx, "resends_total", "", uint64(max(doc.Attempts-1, 0)))
 	doc.DurationSeconds = time.Since(start).Seconds()
 	return fetch.AnswerJSON(doc, target, c, start)
 }

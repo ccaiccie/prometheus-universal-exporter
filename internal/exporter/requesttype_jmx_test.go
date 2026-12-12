@@ -26,7 +26,7 @@ func TestAJMXCollectorProbe(t *testing.T) {
 	})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: jvm
     request:
@@ -67,6 +67,8 @@ collectors:
 		refused:   "/probe?collector=jvm&param_cluster=c1&target=" + agent.URL + "%00",
 		refusedAs: "a target with a control character",
 		scrape:    `http_exporter_scrapes_total{collector="jvm",http_method="POST",url="` + agent.URL + `/jolokia/"} 1`,
+		counted:   []string{`http_exporter_jmx_mbeans_read_total{collector="jvm"}`, `http_exporter_jmx_responses_total{class="2xx",collector="jvm"}`},
+		present:   []string{`http_exporter_jmx_unread_attributes_total{collector="jvm"}`},
 	})
 	if recorder := probeOnce(t, server, "/probe?collector=kafka&target="+agent.URL, nil); recorder.Code != http.StatusOK || strings.Join(seriesLines(recorder.Body.String()), "\n") != `kafka_server_BrokerTopicMetrics_Count{name="MessagesInPerSec"} 1500` {
 		t.Errorf("jmx_exporter: %d\n%s", recorder.Code, recorder.Body)

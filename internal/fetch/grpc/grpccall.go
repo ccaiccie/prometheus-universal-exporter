@@ -347,6 +347,7 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 		// The call was answered OK; the answer is over the limit.
 		fetch.TraceOutcome(ctx, "grpc "+grpcCodeName(codes.OK))
 		fetch.TraceFacts(ctx, fetch.IntFact("rpc.grpc.status_code", int(codes.OK)))
+		fetch.CountType(ctx, "calls_total", grpcCodeName(codes.OK), 1)
 		return nil, &fetch.CallAnswerError{Err: codec.over}
 	}
 	var answerErr *fetch.CallAnswerError
@@ -362,6 +363,7 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 	// the stage's, and the message, the server's text, is none of the
 	// span's.
 	fetch.TraceFacts(ctx, fetch.IntFact("rpc.grpc.status_code", int(status.Code(err))))
+	fetch.CountType(ctx, "calls_total", grpcCodeName(status.Code(err)), 1)
 	if err == nil {
 		// The limit applies both to the message as it arrived and to the
 		// JSON made from it. Writing every zero value can make the JSON much

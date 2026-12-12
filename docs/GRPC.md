@@ -708,6 +708,15 @@ present a client certificate of its own, or trust its own CA.
 
 ## Self-metrics
 
+`http_exporter_grpc_calls_total{collector,code}` counts the collector's
+calls, each attempt, by the status code they ended with, a series of each
+code from zero ([Request types' own counters](SELF-METRICS.md#request-types-own-counters)):
+
+```promql
+sum by (collector) (rate(http_exporter_grpc_calls_total{code!="OK"}[5m]))
+```
+
+With the [`details` group](SELF-METRICS.md#groups), off by default,
 `http_exporter_scrape_grpc_status_code{collector}` is the status code of the
 collector's most recent call: `0` for `OK`, `14` for `UNAVAILABLE`, and `-1`
 before the first call or when a scrape made none, as when the message did not
@@ -716,7 +725,7 @@ show the family.
 
 `http_exporter_scrape_http_status_code` reads `200` after an `OK` call or one
 ending in a code of [`accept_codes`](#errors-and-retries), and `0` after any
-other. With verbose self-metrics, a call's `url` label is
+other. With the per-request self-metrics, a call's `url` label is
 `grpc://host:port/package.Service/Method` (`grpcs://` over TLS), and its
 `http_method` is `POST`, which is what gRPC sends over HTTP/2. See
 [Self-metrics](SELF-METRICS.md).
@@ -946,7 +955,7 @@ keys:
   key never has.
 - `decoder.type` left unset or `auto` MUST be `json`, and any other decoder
   MUST be refused; the transform MUST be `jq`, `yq` or `python`.
-- The verbose `url` label MUST be `grpc://host:port/package.Service/Method`,
+- The per-request `url` label MUST be `grpc://host:port/package.Service/Method`,
   `grpcs://` over TLS, and `http_method` MUST be `POST`.
 
 ### 9a. gRPC answers as JSON

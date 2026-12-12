@@ -16,6 +16,30 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The self-metrics are published in groups, which `web.self_metrics.groups`
+  switches ([Groups](docs/SELF-METRICS.md#groups)), and fewer are published
+  by default.
+  - `web.self_metrics.verbose` is gone: write `groups: {per_request: true}`
+    for the per-request series, and `histograms`, `python` or `answers` for
+    what it also published. `resource_metrics_enabled` is gone too: write
+    `groups: {runtime: false}`. A configuration with either key is refused.
+  - Off by default now, the `details` group: the last scrape's
+    `scrape_duration_seconds`, `scrape_http_status_code`,
+    `scrape_grpc_status_code` and `scrape_response_bytes`, and
+    `decode_success_total`, `metrics_emitted_total`,
+    `script_duration_seconds` and `sql_rows`. Write `groups: {details: true}`
+    for them; `probe_duration_seconds` has every probe's duration.
+  - Off by default now, the `answers` group: `answer_bytes_total` and
+    `answer_sent_bytes_total`.
+  - A collector has the cache, `failure_backoff`, login, rate limit and
+    pagination families only while it uses them, where it had them at `0`.
+  - On by default now, published with `verbose` alone before:
+    `trips_waiting` and `python_pool_runs_waiting`.
+  - Each request type's own families, and each integration's (OTLP, the
+    allocator, discovery, secret stores, debug runs), can be switched off by
+    name: `groups: {types: {sql: false}, integrations: {allocator: false}}`.
+    A type switched on that the build leaves out, such as `kafka: true` in
+    the default build, is refused at startup, with how to build with it.
 - The `retry_attempts` and `retry_backoff` probe parameters are gone:
   whoever reached `/probe` could make a trip retry up to ten times. A
   probe sending them is no longer answered `400` for a collector of
@@ -94,6 +118,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- Every request type has self-metric counters of its own,
+  `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
+  answers of `http`, `graphite`, `jmx` and `kubernetes` by status class and
+  the redirects `http` followed, `grpc` calls by status code, `dns` answers
+  by response code, the files and bytes `localfile`, `s3file` and `ftp`
+  read, the commands of `redis`, `mongodb`, `smtp`, `imap` and `pop3` and
+  those refused, and more of each type
+  ([Request types' own counters](docs/SELF-METRICS.md#request-types-own-counters)).
 - The debug page: *Cancel* stops the run in progress; a line says what the
   result shown was made of and when, and the result is marked *Stale* once
   the collector, the response, the target or a parameter changes; the

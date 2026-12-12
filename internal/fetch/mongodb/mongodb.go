@@ -111,6 +111,7 @@ var mongoDatabaseNameRE = regexp.MustCompile("^" + mongoDatabaseName + "$")
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeMongoDB,
+		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "command_errors_total", Help: "Those of them answered with an error, or that got no answer."}},
 		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            MongoDBConfig{},
 		KeyRules:          mongoKeyRules,

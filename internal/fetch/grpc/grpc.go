@@ -110,7 +110,8 @@ func grpcRequest(c *model.Collector) GRPCConfig {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name: fetch.RequestTypeGRPC,
+		Name:     fetch.RequestTypeGRPC,
+		Counters: []fetch.TypeCounter{{Suffix: "calls_total", Label: "code", Values: model.GRPCCodeNames, Help: "Calls this collector made, each attempt counted, by the gRPC status code they ended with, such as OK or UNAVAILABLE."}},
 		Fields: []string{
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
 			"forward_authorization", "forward_headers",

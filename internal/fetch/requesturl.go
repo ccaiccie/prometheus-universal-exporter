@@ -11,7 +11,7 @@ import (
 )
 
 // ResolveRequestURL builds the URL a scrape actually requests. Both fetch and
-// the verbose self-metric label go through it, so a label can never describe a
+// the per-request self-metric label go through it, so a label can never describe a
 // different URL than the one that was fetched.
 func ResolveRequestURL(target string, c *model.Collector, overrides RequestOverrides) (*url.URL, error) {
 	return buildRequestURL(target, c, overrides, true)

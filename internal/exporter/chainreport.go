@@ -23,7 +23,7 @@ import (
 //   - http_exporter_chain_items, the entries of the last fan-out;
 //   - http_exporter_chain_items_cut_total, the fan-outs max_items cut.
 //
-// Verbose mode adds http_exporter_chain_step_duration_seconds, a histogram
+// The histograms group adds http_exporter_chain_step_duration_seconds, a histogram
 // of each step's duration. A step is a name of the configuration, so a
 // collector has at most 13 of them; a fan-out's URLs never become labels.
 
@@ -94,7 +94,7 @@ func (s *Server) noteChain(ctx context.Context, report *fetch.ChainReport, c *mo
 		// report alone.
 		s.chains.note(c.Name, staticName, target, report.Summary(), time.Now())
 	}
-	verbose := s.verboseSelfMetrics()
+	histograms := s.selfMetricGroupOn(model.SelfMetricsHistograms)
 	rec.update(func(x *serverStats) {
 		for i := range report.Steps {
 			step := &report.Steps[i]
@@ -114,7 +114,7 @@ func (s *Server) noteChain(ctx context.Context, report *fetch.ChainReport, c *mo
 					stats.cut++
 				}
 			}
-			if verbose {
+			if histograms {
 				stats.durations.observe(step.Duration)
 			}
 		}
@@ -176,10 +176,10 @@ const (
 
 // chainMetrics are the chain families of every collector with request.then,
 // a series for each step from zero, so a rate works from the start. The
-// histogram is there in verbose mode alone.
+// histogram is there with web.self_metrics.groups.histograms alone.
 func (s *Server) chainMetrics() []model.Metric {
 	var out []model.Metric
-	verbose := s.verboseSelfMetrics()
+	histograms := s.selfMetricGroupOn(model.SelfMetricsHistograms)
 	collectors := s.manager.Get().Collectors
 	for i := range collectors {
 		c := &collectors[i]
@@ -204,7 +204,7 @@ func (s *Server) chainMetrics() []model.Metric {
 					model.Metric{Name: chainItemsCutName, Help: chainItemsCutHelp, Type: model.CounterMetricType, Value: float64(step.cut), Labels: labels(), Created: created},
 				)
 			}
-			if verbose {
+			if histograms {
 				out = append(out, model.Metric{Name: chainStepDurationsName, Help: chainStepDurationHelp, Type: model.HistogramMetricType, Histogram: step.durations.histogram(), Labels: labels(), Created: created})
 			}
 		}

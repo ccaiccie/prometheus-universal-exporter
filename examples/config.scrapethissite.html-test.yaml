@@ -29,7 +29,7 @@
 # is Andorra although it stands on a line of its own after the flag.
 web:
   self_metrics:
-    verbose: true
+    groups: {per_request: true, details: true}
 
 collectors:
   - name: countries_html

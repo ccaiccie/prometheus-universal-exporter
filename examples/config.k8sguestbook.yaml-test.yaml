@@ -1,6 +1,6 @@
 web:
   self_metrics:
-    verbose: true
+    groups: {per_request: true, details: true}
 
 collectors:
   - name: kubernetes_guestbook_deployment

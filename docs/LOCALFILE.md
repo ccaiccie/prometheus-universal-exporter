@@ -433,9 +433,12 @@ failed: file /var/lib/.../batch.prom does not exist` — and follows
 `error_handling.on_fetch_error`, the policy for failing to obtain a response, as
 for an `http` collector. A
 file over the size limit counts in `http_exporter_series_limit_exceeded_total`.
-`http_exporter_scrape_http_status_code` reads `200` after a successful read.
+`http_exporter_scrape_http_status_code` reads `200` after a successful read,
+with the [`details` group](SELF-METRICS.md#groups); by default
+`http_exporter_localfile_files_read_total` and `_bytes_read_total` count
+what the collector read.
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics),
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics),
 a file read is labelled with its `file://` URL, path parameters kept as their
 placeholders, and `http_method="READ"`; a directory read with the directory's
 URL, ending in `/`. The path is escaped as a URL's is, a space as `%20`, and
@@ -548,7 +551,7 @@ such.
 
 It MUST accept these `/probe` parameters: `path`, `timeout` and
 `param_<name>`. A static target using a `localfile` collector MAY set
-`path` and `timeout`. Its verbose self-metrics MUST carry the file's `file://`
+`path` and `timeout`. Its per-request self-metrics MUST carry the file's `file://`
 URL, its path escaped as a URL's path is (a space as `%20`, a `?` as `%3F`, a
 `#` as `%23`), with path parameters as their placeholders, as `url`, and a
 debug report's request line MUST show that URL; `READ` MUST be
@@ -635,6 +638,6 @@ localfile_files_skipped         the files beyond max_files
 ```
 
 A file beyond `max_files` MUST NOT get a series of its own, so the `file`
-label never has more than `max_files` values. `limits.max_metrics` MUST apply to the whole answer. The verbose
+label never has more than `max_files` values. `limits.max_metrics` MUST apply to the whole answer. The per-request
 `url` label MUST be the directory's `file://` URL ending in `/`. Static
 targets MUST read directories the same way.

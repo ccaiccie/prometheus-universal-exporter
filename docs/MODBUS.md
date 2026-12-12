@@ -163,7 +163,7 @@ request.read[2] (energy_total) of modbus://10.0.4.20:502/1: the device answered 
 
 So does an answer that is not the request's: another transaction, unit or
 function, or fewer bytes than the registers asked for take. With
-`web.self_metrics.verbose`, a scrape is labelled with
+`web.self_metrics.groups.per_request`, a scrape is labelled with
 `modbus://host:port/<unit>` and `READ`.
 
 ## Limitations
@@ -243,5 +243,5 @@ static target's request block takes `timeout`.
   `count` is more than 1. A float that is no number MUST be `null`. The
   decoder MUST be `json`.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
-  The verbose `url` label MUST be `modbus://host:port/<unit>` and
+  The per-request `url` label MUST be `modbus://host:port/<unit>` and
   `http_method` `READ`.

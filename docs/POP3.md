@@ -235,7 +235,7 @@ them. When a server repeats in its `-ERR` the command that it refuses,
 anything there that reads as a credential is masked, as
 `password=<redacted>`.
 
-With `web.self_metrics.verbose`, a scrape is labelled with
+With `web.self_metrics.groups.per_request`, a scrape is labelled with
 `pop3://host:port` and, as `http_method`, how far the session goes: `CAPA`,
 or `STAT` with an account.
 
@@ -377,6 +377,6 @@ target's request block takes `timeout`, `username`, `password_file` and
   a password, a digest made of one and a token MUST be in no error, log
   line or debug report: a traced line that carries one MUST show `***` in
   its place.
-- The verbose self-metrics MUST label a scrape `pop3://host:port` or
+- The per-request self-metrics MUST label a scrape `pop3://host:port` or
   `pop3s://host:port`, and its `http_method` `STAT` with an account and
   `CAPA` without.

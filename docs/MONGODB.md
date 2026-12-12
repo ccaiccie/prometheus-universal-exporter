@@ -125,7 +125,7 @@ A probe's target is one server: `host`, `host:port` or `[v6]:port`, port
 27017 when left out; `mongodb://host:port`, the same; or `tls://host:port`
 for a server that takes TLS. A path, a query, a user, a list of hosts or
 another scheme is refused with `400` before anything is sent, and a static
-target's when it loads. Logs and the verbose self-metrics show it as
+target's when it loads. Logs and the per-request self-metrics show it as
 `mongodb://host:port` or `tls://host:port`.
 
 A scrape speaks to that server alone, as a driver's direct connection does:
@@ -352,7 +352,7 @@ Requests
   1. SERVERSTATUS mongodb://db1.example.com:27017 -> 2 databases, 0 errors in 12ms
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a scrape is labelled `url="mongodb://db1.example.com:27017"` and
 `http_method="SERVERSTATUS"`.
 
@@ -518,7 +518,7 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
 - A failure MUST be reported in the `mongodb` stage. A debug probe's
   request section MUST show `SERVERSTATUS` and the target's label, with
   the number of databases and errors, or the error, as its outcome. The
-  verbose `url` label MUST be `mongodb://host:port` or `tls://host:port`,
+  per-request `url` label MUST be `mongodb://host:port` or `tls://host:port`,
   and `http_method` MUST be `SERVERSTATUS`.
 - `--dry-run` MUST warn of a password file, and of a file of a `tls`
   block, that a scrape would fail on.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -76,7 +77,7 @@ func validate(c *model.Config, options loadOptions) error {
 			c.Warnings[j] = defaultsNoted(c.Warnings[j], x)
 		}
 	}
-	errs = append(errs, fetch.ValidateHostRateLimits(c.RateLimits), validateWebAuthSettings(c, namedFilesUnread), validateOTLP(&c.OTLP, options))
+	errs = append(errs, fetch.ValidateHostRateLimits(c.RateLimits), validateWebAuthSettings(c, namedFilesUnread), validateSelfMetricTypes(c.Web.SelfMetrics.Groups.Types), validateOTLP(&c.OTLP, options))
 	errs = append(errs, validateSecretStores(c))
 	if err := model.JoinProblems(errs...); err != nil {
 		return err
@@ -596,6 +597,24 @@ func checkGraphiteResponse(x *model.Collector) error {
 		case "jq", "yq", "python":
 		default:
 			return fmt.Errorf("collector %q decodes Graphite series, which a %s transform cannot read; use jq, yq or python, whose rules read the series document, as in items: .series[]", x.Name, x.Transform.Type)
+		}
+	}
+	return nil
+}
+
+// validateSelfMetricTypes checks web.self_metrics.groups.types: each key a
+// request type of the source tree, and one switched on a type this build
+// has, since its families would never be published. One switched off may be
+// a type the build leaves out, which publishes none anyway.
+func validateSelfMetricTypes(types map[string]bool) error {
+	for _, name := range slices.Sorted(maps.Keys(types)) {
+		if !slices.Contains(fetch.KnownRequestTypes, name) {
+			return fmt.Errorf("web.self_metrics.groups.types names %q, which is no request type; want one of %s", name, strings.Join(fetch.KnownRequestTypes, ", "))
+		}
+		if types[name] {
+			if err := fetch.UnbuiltTypeError(fmt.Sprintf("web.self_metrics.groups.types switches on the self-metrics of request type %q", name), name); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -99,6 +99,7 @@ var amqpPorts = map[string]int{"": 5672, "amqp": 5672, "amqps": 5671}
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeAMQP,
+		Counters:          []fetch.TypeCounter{{Suffix: "queues_asked_total", Help: "Queues this collector asked the broker about."}, {Suffix: "queue_errors_total", Help: "Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's."}},
 		Fields:            []string{"retry", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
 		Config:            AMQPConfig{},
 		KeyRules:          amqpKeyRules,
@@ -470,6 +471,7 @@ func (conn *amqpConn) queues(queues []string, channelMax uint16) ([]amqpQueueSta
 			return states, err
 		}
 		state := amqpQueueState{Name: queue}
+		fetch.CountType(conn.ctx, "queues_asked_total", "", 1)
 		arguments, err := conn.expect(amqpQueue, amqpDeclareOk, "the queue "+strconv.Quote(queue))
 		var other *amqpUnexpected
 		switch {
@@ -487,6 +489,7 @@ func (conn *amqpConn) queues(queues []string, channelMax uint16) ([]amqpQueueSta
 			code, text := amqpCloseReason(other.arguments)
 			if code != amqpNotFound {
 				state.Error = fmt.Sprintf("%d %s", code, fetch.BrokerSaid(text))
+				fetch.CountType(conn.ctx, "queue_errors_total", "", 1)
 			}
 			if err := conn.send(channel, amqpChannel, amqpChannelCloseOk, nil); err != nil {
 				return states, err

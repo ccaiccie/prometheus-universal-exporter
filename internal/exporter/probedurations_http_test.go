@@ -120,7 +120,7 @@ func TestTheProbeDurationHistogramHasNativeAndExponentialBuckets(t *testing.T) {
 	defer endpoint.Close()
 	target := testutil.Serving(t, "text/plain", "value=42\n")
 	server := histogramServer(t, func(cfg *model.Config) {
-		cfg.Web.SelfMetrics.Verbose = false
+		cfg.Web.SelfMetrics.Groups.PerRequest = new(false)
 		cfg.OTLP = otlpConfig(endpoint.URL + "/v1/metrics")
 		cfg.OTLP.Compression = model.OTLPCompressionNone
 		cfg.OTLP.ExponentialHistograms = true

@@ -67,7 +67,7 @@ func TestAnFTPCollectorProbe(t *testing.T) {
 	})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: drop
     request:
@@ -99,6 +99,7 @@ collectors:
 		refused:   "/probe?collector=drop&path=../etc/passwd&target=" + stub.Addr,
 		refusedAs: "a path outside the root",
 		scrape:    `http_exporter_scrapes_total{collector="drop",http_method="RETR",url="ftp://` + stub.Addr + `/exports/{{param_site}}/queue.json"} 1`,
+		counted:   []string{`http_exporter_ftp_files_read_total{collector="drop"}`, `http_exporter_ftp_bytes_read_total{collector="drop"}`},
 	})
 	// A python transform reads the file, decoded, as data.
 	checkPythonProbe(t, server, "/probe?collector=droppy&target="+stub.Addr, "queue_depth_doubled 24")

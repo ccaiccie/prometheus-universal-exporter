@@ -209,7 +209,7 @@ Requests
      Radius-Mode: pap
 ```
 
-With [verbose self-metrics](SELF-METRICS.md#verbose-per-request-self-metrics)
+With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics)
 a request is labelled `url="radius://radius.example.com:1812"` and
 `http_method="ACCESS-REQUEST"`, or `STATUS-SERVER`.
 
@@ -317,7 +317,7 @@ opt-in, built only under the tag `request_type_radius`.
 - A failure MUST be reported in the `radius` stage. A debug probe's request
   section MUST show the packet sent, `radius://host:port` and the mode,
   with the reply and how many times the request was sent, or the error, as
-  its outcome. The verbose `url` label MUST be `radius://host:port`, and
+  its outcome. The per-request `url` label MUST be `radius://host:port`, and
   `http_method` MUST be `ACCESS-REQUEST`, or `STATUS-SERVER` for that mode.
 - `--dry-run` MUST warn of a secret or password file a scrape would fail
   on.

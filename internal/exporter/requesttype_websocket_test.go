@@ -34,7 +34,7 @@ func TestAWebSocketCollectorProbe(t *testing.T) {
 	})
 	server := labelServer(t, `web:
   self_metrics:
-    verbose: true
+    groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
 collectors:
   - name: feed
     request:
@@ -66,6 +66,7 @@ collectors:
 		refused:   "/probe?collector=feed&param_site=berlin&target=http://" + stub.Addr,
 		refusedAs: "a target of another scheme",
 		scrape:    `http_exporter_scrapes_total{collector="feed",http_method="READ",url="ws://` + stub.Addr + `/status"} 1`,
+		counted:   []string{`http_exporter_websocket_messages_total{collector="feed"}`},
 	})
 	// The scrape's URL is labelled without its query.
 	if metrics := probeOnce(t, server, "/self-metrics", nil).Body.String(); strings.Contains(metrics, "secret") {

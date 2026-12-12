@@ -192,7 +192,7 @@ lists refuse, and a socket that the system does not open.
 An echo that the network has no route for, and one that the host or a
 router answers with an ICMP error, is a lost echo, counted in `loss_ratio`,
 not a failure. A failed scrape is counted and logged as any other type's,
-in the stage `icmp`; the verbose self-metrics label it `url="icmp://<host>"`.
+in the stage `icmp`; the per-request self-metrics label it `url="icmp://<host>"`.
 
 ## Limitations
 

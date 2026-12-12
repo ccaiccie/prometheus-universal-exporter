@@ -119,6 +119,7 @@ var modbusName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeModbus,
+		Counters:          []fetch.TypeCounter{{Suffix: "reads_total", Help: "Reads this collector sent to its devices."}, {Suffix: "exceptions_total", Help: "Those of them a device answered with an exception."}},
 		Fields:            []string{"retry", "allowed_targets", "denied_targets"},
 		Config:            ModbusConfig{},
 		KeyRules:          modbusKeyRules,
@@ -292,6 +293,7 @@ func (modbusRequester) Fetch(ctx context.Context, target string, c *model.Collec
 	for i, read := range modbusRequest(c).Read {
 		shown := fmt.Sprintf("%s %s %d", read.Name, read.Table, read.Address)
 		fetch.TraceRequest(ctx, "READ", label, http.Header{"Modbus-Read": {shown}}, "", false)
+		fetch.CountType(ctx, "reads_total", "", 1)
 		data, err := modbusExchange(ctx, conn, uint16(i+1), unit, read)
 		if err != nil {
 			err = fmt.Errorf("request.read[%d] (%s) of %s: %w", i, read.Name, label, err)
@@ -361,6 +363,7 @@ func modbusExchange(ctx context.Context, conn *fetch.NetConn, transaction uint16
 		return nil, fetch.NetFailure(ctx, err)
 	}
 	if header[7] == table.function|0x80 {
+		fetch.CountType(ctx, "exceptions_total", "", 1)
 		// A code the protocol defines is told to whoever asked; another
 		// is a value of the answer.
 		if meaning, known := modbusExceptions[rest[0]]; known {

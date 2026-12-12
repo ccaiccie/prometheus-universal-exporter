@@ -343,7 +343,7 @@ func TestTheOTLPHistogramPointsCarryTheExemplars(t *testing.T) {
 	link.settle(true, nil, nil)
 	trace, span := link.ids()
 	var histogram model.Metric
-	for _, m := range server.verboseCollectorMetrics(map[string]*serverStats{"app": stats}) {
+	for _, m := range server.collectorGroupMetrics(map[string]*serverStats{"app": stats}) {
 		if m.Name == "http_exporter_collector_scrape_duration_seconds" {
 			histogram = m
 		}
@@ -373,7 +373,7 @@ func TestAnExportedProbesTripIsItsBucketsExemplar(t *testing.T) {
 	receiver := newLogReceiver(t)
 	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
-	server := tracesServer(t, receiver, 40*time.Millisecond, func(c *model.Config) { c.Web.SelfMetrics.Verbose = true }, nil)
+	server := tracesServer(t, receiver, 40*time.Millisecond, func(c *model.Config) { c.Web.SelfMetrics = testutil.EverySelfMetric() }, nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(slow.URL), nil)
 	exportTracesNow(server)
