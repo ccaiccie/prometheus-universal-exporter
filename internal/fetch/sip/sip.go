@@ -439,16 +439,11 @@ func sipConnect(ctx context.Context, address fetch.NetAddress, transport string,
 		}
 		return &sipLink{conn: conn.Conn, r: conn.Reader, limit: limit, close: conn.End}, nil
 	}
-	dialer := &net.Dialer{}
-	timed, timing := fetch.WithConnTiming(ctx)
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.HostPort)
+	conn, lookup, err := fetch.DialUDP(ctx, address.HostPort)
 	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fetch.NetFailure(ctx, fmt.Errorf("connecting to %s: %w", address.HostPort, err))
-		}
 		return nil, err
 	}
-	fetch.TraceNextPhases(ctx, timing.LookupPhases())
+	fetch.TraceNextPhases(ctx, lookup)
 	stop := fetch.EndOnDone(ctx, conn.SetDeadline)
 	return &sipLink{conn: conn, datagram: true, limit: limit, close: func() {
 		stop()

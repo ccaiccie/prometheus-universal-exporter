@@ -140,7 +140,8 @@ const (
 const debugMaxConcurrent = 4
 
 // budgetFromDebugPage is where a run's budget comes from when the probe's
-// default timeout is off: a run is never unbounded.
+// default timeout is off: a run is never unbounded, and given 30 seconds,
+// or --probe.max-timeout when that is shorter.
 const budgetFromDebugPage = "the debug page's own bound, as --probe.default-timeout is 0"
 
 // debugHeaderName is what a pasted header's name may be: an HTTP token.
@@ -842,7 +843,7 @@ func (s *Server) prepareDebugRun(r *http.Request, req debugRunRequest) (debugPro
 	}
 	budget, budgetSource := s.probeDeadline(r.Header, overrides)
 	if budget <= 0 {
-		budget, budgetSource = DefaultProbeTimeout, budgetFromDebugPage
+		budget, budgetSource = min(DefaultProbeTimeout, s.maxProbeTimeout), budgetFromDebugPage
 	}
 	p.overrides, p.budget, p.budgetSource = overrides, budget, budgetSource
 	if source == debugSourcePasted {

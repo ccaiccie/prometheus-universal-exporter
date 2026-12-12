@@ -69,8 +69,12 @@ func TestProbeBudget(t *testing.T) {
 	if got := probeBudget(h, DefaultTimeoutOffset, 2*time.Second); got != 1500*time.Millisecond {
 		t.Errorf("a shorter --probe.max-timeout: %s", got)
 	}
-	if ValidateMaxProbeTimeout(0) == nil || ValidateMaxProbeTimeout(-time.Second) == nil || ValidateMaxProbeTimeout(time.Second) != nil {
+	if ValidateMaxProbeTimeout(0, 0) == nil || ValidateMaxProbeTimeout(-time.Second, 0) == nil || ValidateMaxProbeTimeout(time.Second, 0) != nil {
 		t.Error("--probe.max-timeout is not held to a positive duration")
+	}
+	// --probe.default-timeout is within it; 0, no bound, is the operator's.
+	if ValidateMaxProbeTimeout(time.Minute, time.Minute) != nil || ValidateMaxProbeTimeout(time.Minute, time.Hour) == nil {
+		t.Error("--probe.default-timeout is not held within --probe.max-timeout")
 	}
 }
 

@@ -132,7 +132,8 @@ configuration warning at startup, and its failed requests are not retried.
 When a shutdown, or the probe's caller going away, cuts short the wait
 before a retry, the probe still reports what the target last answered. A
 `503` remains a failed `http_status` stage with the target's body in the
-log and `http_exporter_scrape_http_status_code` at 503. After a failed
+log and `http_exporter_scrape_http_status_code` at 503 (in the
+[`details` group](SELF-METRICS.md#groups), off by default). After a failed
 connection, the error is that connection error, with a note that the wait
 before the retry was cut short. A retry the deadline could not hold is not
 waited for at all, as above.

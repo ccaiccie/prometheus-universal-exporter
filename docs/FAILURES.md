@@ -365,7 +365,8 @@ Everything that applies to a failed fetch therefore applies to it:
   stale.
 - Such a scrape takes no trip slot, sends nothing, and leaves
   `http_exporter_scrape_http_status_code` and
-  `http_exporter_scrape_response_bytes` describing the last real request.
+  `http_exporter_scrape_response_bytes`, of the [`details` group](SELF-METRICS.md#groups), describing
+  the last real request.
 - Its failure is logged like any failure, and its repeats are one failure
   to the [log](LOGGING.md#repeated-failures), however its count and time
   change. A target that starts to back off is logged once at warning level,

@@ -16,12 +16,13 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// Shared code of the smtp, modbus, mqtt, websocket, ftp, imap, pop3, sip,
-// amqp, nats and kafka request types. Each reaches a server at host:port
-// over TCP, or over TLS on it, through the collector's target policy, within
-// the scrape's deadline, on a connection of the scrape's own; kafka reaches
-// each broker of a cluster so, the target first. The types are
-// opt-in, so a build that has none of them leaves this file out.
+// Shared code of the request types that reach a server at host:port on a
+// connection of the scrape's own, through the collector's target policy,
+// within the scrape's deadline: over TCP, or over TLS on it, the smtp,
+// modbus, mqtt, websocket, ftp, imap, pop3, sip, amqp, nats, kafka and
+// mongodb types (NetDial); kafka reaches each broker of a cluster so, the
+// target first. Over UDP, the ipmi, ntp, radius, sip and snmp types
+// (DialUDP).
 
 // NetAddress is a target of one of these types: its scheme, in lower case
 // and "" when the target has none, the host as the target policy judges it,
@@ -195,6 +196,19 @@ func (c *NetConn) secure(ctx context.Context, cfg *tls.Config, host, hostPort st
 // once when cfg is given; NetDialGreeted says more.
 func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn, error) {
 	return NetDialGreeted(ctx, address, cfg, nil)
+}
+
+// DialUDP connects a datagram socket to hostPort through the target policy.
+// lookup is its name's lookup, timed when the trip records its requests: the
+// phase of the request sent on it, since connecting one sends nothing
+// (ConnTiming.LookupPhases).
+func DialUDP(ctx context.Context, hostPort string) (conn net.Conn, lookup []TracedPhase, err error) {
+	timed, timing := WithConnTiming(ctx)
+	conn, err = PolicyDialer((&net.Dialer{}).DialContext)(timed, "udp", hostPort)
+	if err != nil && !errors.Is(err, ErrTargetRefused) {
+		err = NetFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))
+	}
+	return conn, timing.LookupPhases(), err
 }
 
 // NetDialFor is NetDial for a type that records the first request sent on

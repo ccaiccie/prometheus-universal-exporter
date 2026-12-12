@@ -1356,7 +1356,7 @@ The exemplars are written where a format carries them
   `exemplars` with `traceId`, `spanId`, `asDouble` and `timeUnixNano`.
 
 The Prometheus text format has no exemplars. The series that measure one
-probe, `http_exporter_scrape_duration_seconds` and a static target's
+probe, `http_exporter_scrape_duration_seconds` (in the [`details` group](SELF-METRICS.md#groups)) and a static target's
 `http_exporter_target_scrape_duration_seconds`, are gauges, which
 OpenMetrics gives no exemplars.
 

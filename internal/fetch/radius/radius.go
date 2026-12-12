@@ -536,14 +536,9 @@ func radiusCheckReply(b []byte, id byte, authenticator [16]byte, secret string) 
 // datagrams until the reply comes or ctx ends. A resend is the same packet,
 // so a server that answered one whose reply was lost answers the same.
 func radiusExchange(ctx context.Context, address radiusAddress, username, password, secret string, r RADIUSConfig) (radiusDocument, error) {
-	dialer := &net.Dialer{}
-	timed, timing := fetch.WithConnTiming(ctx)
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.hostPort)
-	fetch.TracePhases(ctx, timing.LookupPhases())
+	conn, lookup, err := fetch.DialUDP(ctx, address.hostPort)
+	fetch.TracePhases(ctx, lookup)
 	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
-		}
 		return radiusDocument{}, err
 	}
 	defer func() { _ = conn.Close() }()

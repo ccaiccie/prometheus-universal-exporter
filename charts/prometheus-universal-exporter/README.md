@@ -992,7 +992,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 
 `server.probeDefaultTimeout` bounds a probe that arrives without a scrape timeout header, for example from curl, a script or the exporter's collectors page with JavaScript off. A `timeout` parameter bounds the request within it and cannot raise it. Prometheus always sends a scrape timeout, so its scrapes are unaffected. The value is a Go duration of zero or more, where `0` leaves such a probe unbounded. Like `probeTimeoutOffset`, it is rendered only when set.
 
-`server.probeMaxTimeout` is the longest a probe may take, however long the scrape timeout it is sent says: whoever reaches `/probe` sends that header. Raise it for a monitor whose `scrapeTimeout` is longer than the exporter's default, 5 minutes. It takes a positive Go duration and is rendered only when set.
+`server.probeMaxTimeout` is the longest a probe may take, however long the scrape timeout it is sent says: whoever reaches `/probe` sends that header. Raise it for a monitor whose `scrapeTimeout` is longer than the exporter's default, 5 minutes. It takes a positive Go duration, no shorter than `probeDefaultTimeout`, and is rendered only when set.
 
 `server.gzipLevel` is the gzip level for the responses of `/probe`, the self-metrics endpoint and the static targets endpoint to a scrape that accepts gzip, as Prometheus's scrapes do (see [Endpoints](../../docs/ENDPOINTS.md)):
 

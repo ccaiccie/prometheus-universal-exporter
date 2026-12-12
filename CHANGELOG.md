@@ -16,6 +16,24 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Behind a proxy, the environment's or a collector's `proxy_url`, the
+  exporter asks the proxy to connect to the address it looked the target up
+  at and checked, never to the name: a `CONNECT` tunnel for an `http`
+  target as for an `https` one, a SOCKS5 connection to the address. A
+  proxy's own resolver can no longer lead a name to the metadata service of
+  its machine. A name the exporter cannot look up now fails the request
+  (`the lookup failed; with request.proxy_resolve: proxy the proxy looks the
+  name up itself`), where it was left to the proxy. A collector behind a
+  proxy that must look the names up itself, that allows targets by name
+  alone, or that tunnels to port 443 alone, sets the new
+  `request.proxy_resolve: proxy`, in the collector or in its file's
+  `defaults`; `http`, `graphite`, `jmx`, `gcpmonitoring` and `grpc` take it.
+  `$remote_ip` is the address the proxy was asked for, where it was `null`.
+- A probe is given at most 5 minutes, `--probe.max-timeout`, however long
+  the scrape timeout it is sent says, where it was given up to an hour:
+  whoever reaches `/probe` sends that header. Raise the flag for a
+  Prometheus job whose `scrape_timeout` is longer. A
+  `--probe.default-timeout` longer than it is refused at startup.
 - The self-metrics are published in groups, which `web.self_metrics.groups`
   switches ([Groups](docs/SELF-METRICS.md#groups)), and fewer are published
   by default.
@@ -72,10 +90,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   of its series: `metric count 10001 exceeds limit 10000; metric "orders"
   made 9200 of them, the most`, where the error ended at the limit; a rule
   that matched the old text whole needs the new end.
-- A probe is given at most 5 minutes, `--probe.max-timeout`, however long
-  the scrape timeout it is sent says, where it was given up to an hour:
-  whoever reaches `/probe` sends that header. Raise the flag for a
-  Prometheus job whose `scrape_timeout` is longer.
 - Every collector whose target is a host refuses more of the services that
   hand out credentials, as it refused `169.254.169.254`: AWS ECS's task
   credentials at `169.254.170.2`, EKS Pod Identity's agent at
@@ -92,19 +106,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A `gcpmonitoring` collector's `api_url` with credentials in it, and a
   `gcp_projects` source's `api_url` with a query or a fragment, are refused
   at load, as `gcpmonitoring` refused a query or a fragment already.
-- Behind a proxy, the environment's or a collector's `proxy_url`, the
-  exporter asks the proxy to connect to the address it looked the target up
-  at and checked, never to the name: a `CONNECT` tunnel for an `http`
-  target as for an `https` one, a SOCKS5 connection to the address. A
-  proxy's own resolver can no longer lead a name to the metadata service of
-  its machine. A name the exporter cannot look up now fails the request
-  (`the lookup failed; with request.proxy_resolve: proxy the proxy looks the
-  name up itself`), where it was left to the proxy. A collector behind a
-  proxy that must look the names up itself, that allows targets by name
-  alone, or that tunnels to port 443 alone, sets the new
-  `request.proxy_resolve: proxy`, in the collector or in its file's
-  `defaults`; `http`, `graphite`, `jmx`, `gcpmonitoring` and `grpc` take it.
-  `$remote_ip` is the address the proxy was asked for, where it was `null`.
 - The names of the cloud metadata services, `metadata.google.internal`,
   `metadata.goog`, `metadata`, `instance-data` and
   `instance-data.ec2.internal`, are refused by name, whatever they resolve
@@ -120,11 +121,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Every request type has self-metric counters of its own,
   `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
-  answers of `http`, `graphite`, `jmx` and `kubernetes` by status class and
-  the redirects `http` followed, `grpc` calls by status code, `dns` answers
-  by response code, the files and bytes `localfile`, `s3file` and `ftp`
-  read, the commands of `redis`, `mongodb`, `smtp`, `imap` and `pop3` and
-  those refused, and more of each type
+  answers of `http`, `graphite`, `jmx`, `gcpmonitoring` and `kubernetes` by
+  status class and the redirects `http` followed, `grpc` calls by status
+  code, `dns` answers by response code, the files and bytes `localfile`,
+  `s3file` and `ftp` read, the commands of `redis`, `mongodb`, `smtp`,
+  `imap` and `pop3` and those refused, and more of each type
   ([Request types' own counters](docs/SELF-METRICS.md#request-types-own-counters)).
 - The debug page: *Cancel* stops the run in progress; a line says what the
   result shown was made of and when, and the result is marked *Stale* once

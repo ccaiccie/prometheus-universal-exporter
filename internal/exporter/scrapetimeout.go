@@ -114,10 +114,14 @@ func ValidateDefaultProbeTimeout(timeout time.Duration) error {
 }
 
 // ValidateMaxProbeTimeout refuses a --probe.max-timeout that is not
-// positive.
-func ValidateMaxProbeTimeout(timeout time.Duration) error {
+// positive, or shorter than defaultTimeout, --probe.default-timeout, which
+// would give a probe without a scrape timeout longer than the longest.
+func ValidateMaxProbeTimeout(timeout, defaultTimeout time.Duration) error {
 	if timeout <= 0 {
 		return fmt.Errorf("--probe.max-timeout must be positive, got %s", timeout)
+	}
+	if defaultTimeout > timeout {
+		return fmt.Errorf("--probe.default-timeout, %s, must not be longer than --probe.max-timeout, %s, the longest a probe may take", defaultTimeout, timeout)
 	}
 	return nil
 }
