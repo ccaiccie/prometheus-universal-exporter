@@ -135,9 +135,10 @@ discovered_targets:
 Each target has `__meta_bacnet_device_instance`, `__meta_bacnet_vendor_id`,
 `__meta_bacnet_max_apdu`, `__meta_bacnet_network` and `__meta_bacnet_mac`
 (empty for a device on IP), and `__meta_bacnet_address`, the address the
-I-Am came from. A Who-Is is a broadcast, which no IP router passes on: the
-allocator must be on the devices' network, and with the default `listen`
-nothing else on its host may hold port 47808.
+I-Am came from, or the device's own when a BBMD forwarded it. A Who-Is is a
+broadcast, which no IP router passes on: the allocator must be on the
+devices' network, or on one whose BBMD forwards it to theirs, and with the
+default `listen` nothing else on its host may hold port 47808.
 
 ## Limits
 
@@ -239,4 +240,5 @@ static target's request block takes `timeout`.
   address after it, and `http_method` `READ`.
 - The allocator's `bacnet_who_is` source MUST send one Who-Is, global when
   `global`, to `broadcast`, and take the I-Am that reach `listen` within
-  `wait`, each device once.
+  `wait`, each device once; a forwarded I-Am's target MUST be the address
+  of the device that sent it, not the BBMD's.

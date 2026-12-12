@@ -273,17 +273,24 @@ func (opcuaRequester) Fetch(ctx context.Context, raw string, c *model.Collector,
 	if err != nil {
 		return nil, fmt.Errorf("reading the nodes: %w", explain(err))
 	}
+	// Every bad value is counted; the first failure fails the scrape.
 	doc := map[string]any{}
+	var failure error
 	for i, v := range values {
 		n := own.Nodes[i]
 		switch {
 		case opcuawire.Bad(v.Status):
 			fetch.CountType(ctx, "bad_values_total", "", 1)
-			return nil, fmt.Errorf("node %s (%s): the server answered %s", n.Name, n.NodeID, opcuawire.StatusName(v.Status))
-		case v.Err != nil:
-			return nil, fmt.Errorf("node %s (%s): %w", n.Name, n.NodeID, v.Err)
+			if failure == nil {
+				failure = fmt.Errorf("node %s (%s): the server answered %s", n.Name, n.NodeID, opcuawire.StatusName(v.Status))
+			}
+		case v.Err != nil && failure == nil:
+			failure = fmt.Errorf("node %s (%s): %w", n.Name, n.NodeID, v.Err)
 		}
 		doc[n.Name] = v.Value
+	}
+	if failure != nil {
+		return nil, failure
 	}
 	body, err := json.Marshal(doc)
 	if err != nil {
@@ -399,6 +406,8 @@ func explain(err error) error {
 		return fmt.Errorf("%w: the server does not take this security_policy", err)
 	case 0x80170000:
 		return fmt.Errorf("%w: make the URI of the exporter's certificate's subject alternative names one the server takes", err)
+	case 0x80100000:
+		return fmt.Errorf("%w: the server reads fewer nodes in one Read; split request.nodes over two collectors", err)
 	}
 	return err
 }

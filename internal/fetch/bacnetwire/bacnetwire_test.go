@@ -25,6 +25,7 @@ func TestApplicationValues(t *testing.T) {
 		"917a":                 uint64(122),
 		"a47c0c1503":           "2024-12-21",
 		"b40c1e2d00":           "12:30:45",
+		"b40c1effff":           "12:30:00",
 		"c400000003":           "analog-input:3",
 	} {
 		b, _ := hex.DecodeString(raw)
@@ -56,6 +57,14 @@ func TestWhoIsAndIAm(t *testing.T) {
 	got, ok := ParseIAm(iAm)
 	if !ok || got.Instance != 1001 || got.MaxAPDU != 1476 || got.VendorID != 4 || got.From.String() != "3000:0a" {
 		t.Errorf("I-Am %+v %v", got, ok)
+	}
+	// A BBMD's Forwarded-NPDU carries the address of the node that sent it.
+	forwarded, _ := hex.DecodeString("8104001ec0a80a05bac0" + hex.EncodeToString(iAm[4:]))
+	if got, ok := ParseIAm(forwarded); !ok || got.Origin.String() != "192.168.10.5:47808" || got.Instance != 1001 {
+		t.Errorf("a forwarded I-Am %+v %v", got, ok)
+	}
+	if got, _ := ParseIAm(iAm); got.Origin.IsValid() {
+		t.Errorf("an I-Am sent itself has the origin %s", got.Origin)
 	}
 	if _, ok := ParseIAm([]byte("hello")); ok {
 		t.Error("a datagram that is no I-Am")

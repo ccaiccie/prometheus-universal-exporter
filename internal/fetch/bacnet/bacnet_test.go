@@ -84,6 +84,16 @@ func TestABACnetScrapeSendsAgainAndFailsOnAPointsError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "point x (analog-value:99 present-value): the device answered error class property, code unknown-property") {
 		t.Errorf("an unknown point: %v", err)
 	}
+	// A structure of tagged parts fails the scrape, naming its point.
+	s := bacnettest.NewStandIn(t, func(d *bacnettest.StandIn) {
+		thermostat(d)
+		d.Properties["analog-value:7 present-value"] = []byte{0x0e, 0x09, 0x01, 0x0f}
+	})
+	structured := bacnetCollector(t, BACnetConfig{Points: []BACnetPoint{{Name: "temp", Object: "analog-input:3"}, {Name: "plan", Object: "analog-value:7"}}})
+	_, err = scrape(t, structured, s.Addr, 5*time.Second)
+	if err == nil || !strings.Contains(err.Error(), "point plan (analog-value:7 present-value): the value is a structure") {
+		t.Errorf("a structure: %v", err)
+	}
 }
 
 // A target with /<network>:<mac> reaches the device behind a router: the

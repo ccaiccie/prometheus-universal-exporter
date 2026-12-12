@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,14 +108,7 @@ func ParseProperty(s string) (uint32, error) {
 }
 
 // PropertyName is a property identifier's name, or its number.
-func PropertyName(p uint32) string {
-	for name, id := range propertyIDs {
-		if id == p {
-			return name
-		}
-	}
-	return strconv.FormatUint(uint64(p), 10)
-}
+func PropertyName(p uint32) string { return name(propertyNames, p) }
 
 const (
 	maxInstance = 1<<22 - 1
@@ -156,13 +150,16 @@ var objectTypes = map[string]uint16{
 	"positive-integer-value": 48,
 }
 
-var objectNames = func() map[uint16]string {
-	out := map[uint16]string{}
-	for name, t := range objectTypes {
-		out[t] = name
+var objectNames = byValue(objectTypes)
+
+// byValue is names, a name by its value.
+func byValue[V comparable](names map[string]V) map[V]string {
+	out := map[V]string{}
+	for name, v := range names {
+		out[v] = name
 	}
 	return out
-}()
+}
 
 // propertyIDs are the properties by their names in the standard, those a
 // monitoring read wants.
@@ -173,6 +170,8 @@ var propertyIDs = map[string]uint32{
 	"system-status": 112, "units": 117, "vendor-name": 121, "firmware-revision": 44,
 	"application-software-version": 12, "number-of-states": 74, "state-text": 110,
 }
+
+var propertyNames = byValue(propertyIDs)
 
 // PropertyNames are the names ParseProperty reads, for a schema and the docs.
 func PropertyNames() []string { return keys(propertyIDs) }
@@ -255,12 +254,14 @@ func appendContextUnsigned(b []byte, tag byte, value uint32) []byte {
 }
 
 // Answer is what a datagram held of a confirmed request: the APDU of the
-// device's answer, its type and invoke ID, and the routed address it came
-// from, when it came through a router.
+// device's answer, its type and invoke ID, the routed address it came
+// from, when it came through a router, and Origin, the BACnet/IP address
+// of the node that sent it, when a BBMD forwarded it (Forwarded-NPDU).
 type Answer struct {
 	PDU      byte
 	InvokeID byte
 	From     Address
+	Origin   netip.AddrPort
 	apdu     []byte
 }
 
@@ -274,6 +275,7 @@ func Parse(b []byte) (Answer, error) {
 	if len(b) < 4 || b[0] != bvlcType || int(binary.BigEndian.Uint16(b[2:])) != len(b) {
 		return Answer{}, ErrNotBACnet
 	}
+	var origin netip.AddrPort
 	switch b[1] {
 	case bvlcUnicast, bvlcBroadcast:
 		b = b[4:]
@@ -281,7 +283,8 @@ func Parse(b []byte) (Answer, error) {
 		if len(b) < 10 {
 			return Answer{}, ErrNotBACnet
 		}
-		b = b[10:]
+		ip, _ := netip.AddrFromSlice(b[4:8])
+		origin, b = netip.AddrPortFrom(ip, binary.BigEndian.Uint16(b[8:])), b[10:]
 	case bvlcResult:
 		if len(b) == 6 && binary.BigEndian.Uint16(b[4:]) != 0 {
 			return Answer{}, fmt.Errorf("the BACnet/IP node refused the message, result 0x%04x", binary.BigEndian.Uint16(b[4:]))
@@ -294,7 +297,7 @@ func Parse(b []byte) (Answer, error) {
 		return Answer{}, ErrNotBACnet
 	}
 	control, b := b[1], b[2:]
-	var a Answer
+	a := Answer{Origin: origin}
 	if control&npduDestination != 0 {
 		if len(b) < 3 || len(b) < 3+int(b[2]) {
 			return Answer{}, ErrNotBACnet
@@ -535,6 +538,9 @@ func readResults(b []byte) ([]Result, error) {
 				return nil, ErrNotBACnet
 			case t.number == 4:
 				result.Values, b, err = readValues(b[t.header:])
+				if errors.Is(err, ErrConstructed) {
+					result.Values, result.Err, err = nil, err, nil
+				}
 			case t.number == 5:
 				var class, code uint32
 				class, code, b, err = errorClassCode(b[t.header:])
@@ -663,7 +669,11 @@ func application(number uint32, data []byte) (any, error) {
 		if data[0] == 255 || data[1] == 255 {
 			return nil, nil
 		}
-		return fmt.Sprintf("%02d:%02d:%02d", data[0], data[1], data[2]%60), nil
+		seconds := data[2]
+		if seconds == 255 { // unspecified
+			seconds = 0
+		}
+		return fmt.Sprintf("%02d:%02d:%02d", data[0], data[1], seconds), nil
 	case 12:
 		if len(data) != 4 {
 			return nil, ErrNotBACnet
@@ -710,13 +720,14 @@ func characterString(data []byte) (any, error) {
 }
 
 // IAm is a device's I-Am: its instance, the most an APDU of it may hold,
-// its vendor, and the routed address it came from.
+// its vendor, the routed address it came from, and Origin, the BACnet/IP
+// address of the node that sent it when a BBMD forwarded it.
 type IAm struct {
-	Instance  uint32
-	MaxAPDU   uint32
-	VendorID  uint32
-	From      Address
-	Segmented uint32
+	Instance uint32
+	MaxAPDU  uint32
+	VendorID uint32
+	From     Address
+	Origin   netip.AddrPort
 }
 
 // ParseIAm reads a datagram as an I-Am; false for any other.
@@ -743,5 +754,6 @@ func ParseIAm(b []byte) (IAm, bool) {
 		}
 		values[i] = unsigned(data)
 	}
-	return IAm{Instance: values[0], MaxAPDU: values[1], Segmented: values[2], VendorID: values[3], From: a.From}, true
+	// values[2] is the segmentation it supports, which no read uses.
+	return IAm{Instance: values[0], MaxAPDU: values[1], VendorID: values[3], From: a.From, Origin: a.Origin}, true
 }

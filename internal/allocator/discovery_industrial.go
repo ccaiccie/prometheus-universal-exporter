@@ -162,6 +162,9 @@ func refreshBACnet(ctx context.Context, b *BACnetWhoIsConfig, mapping map[string
 			continue
 		}
 		address := from.String()
+		if iAm.Origin.IsValid() {
+			address = iAm.Origin.String() // a BBMD forwarded it
+		}
 		target := "bacnet://" + address
 		if iAm.From.Routed() {
 			target += "/" + iAm.From.String()

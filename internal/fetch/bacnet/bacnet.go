@@ -1,6 +1,7 @@
 package bacnet
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -307,31 +308,33 @@ func readBatch(ctx context.Context, conn net.Conn, to bacnetwire.Address, invoke
 
 // bacnetValues puts each point's value into values, one value, null for
 // none, or a list of several. A point the device answered with an error
-// fails the scrape.
+// fails the scrape, every such point counted.
 func bacnetValues(ctx context.Context, values map[string]any, points []BACnetPoint, refs []bacnetwire.Reference, results []bacnetwire.Result) error {
 	if len(results) != len(refs) {
 		return fmt.Errorf("the device answered %d results to %d points asked", len(results), len(refs))
 	}
+	var failure error
 	for i, r := range results {
 		p := points[i]
 		if r.Reference != refs[i] {
 			return fmt.Errorf("result %d is of %s %s, not of point %s, %s %s", i, r.Reference.Object, bacnetwire.PropertyName(r.Reference.Property), p.Name, p.Object, p.Property)
 		}
 		where := fmt.Sprintf("point %s (%s %s)", p.Name, p.Object, p.Property)
-		if r.Err != nil {
+		switch {
+		case errors.Is(r.Err, bacnetwire.ErrConstructed):
+			failure = cmp.Or(failure, fmt.Errorf("%s: %w; read one of its parts, or another property", where, r.Err))
+		case r.Err != nil:
 			fetch.CountType(ctx, "point_errors_total", "", 1)
-			return fmt.Errorf("%s: the device answered %w", where, r.Err)
-		}
-		switch len(r.Values) {
-		case 0:
+			failure = cmp.Or(failure, fmt.Errorf("%s: the device answered %w", where, r.Err))
+		case len(r.Values) == 0:
 			values[p.Name] = nil
-		case 1:
+		case len(r.Values) == 1:
 			values[p.Name] = r.Values[0]
 		default:
 			values[p.Name] = r.Values
 		}
 	}
-	return nil
+	return failure
 }
 
 // bacnetKeyRules is what the configuration schema says of a bacnet
