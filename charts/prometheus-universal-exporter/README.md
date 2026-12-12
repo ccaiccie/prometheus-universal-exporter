@@ -1958,8 +1958,8 @@ fail rendering instead of stopping the allocator at startup.
 
 A large fleet does not have to be listed. A probe job's `discovery`, and the
 `discovered_targets` of `allocator.staticTargets.data`, name `file_sd`,
-`http_sd`, `kubernetes`, `dns_sd`, `gcp_projects`, `bacnet_who_is` or
-`opcua_find_servers` sources. The allocator
+`http_sd`, `kubernetes`, `dns_sd`, `gcp_projects`, `bacnet_who_is`,
+`opcua_find_servers` or `solarman_scan` sources. The allocator
 allocates the targets they find like written ones
 ([Discovering targets](../../docs/ALLOCATOR.md#discovering-targets)). A
 `gcp_projects` source lists Google Cloud projects for `gcpmonitoring`

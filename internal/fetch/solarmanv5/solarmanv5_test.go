@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/modbusregs"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -204,4 +205,23 @@ func TestSolarmanV5ConfigurationRules(t *testing.T) {
 	if label, _ := (v5Requester{}).Label("10.0.0.5/2712345678", c, fetch.RequestOverrides{}); label != "solarmanv5://10.0.0.5:8899/2712345678/1" {
 		t.Errorf("label %q", label)
 	}
+}
+
+// A scrape's trace, a debug run's timeline and an exported trip's spans,
+// shows the connection, its phases on it, and each read as a request; the
+// last tells how many reads the document holds and the unit.
+func TestASolarmanV5ScrapesTraceShowsEachRead(t *testing.T) {
+	addr := logger{unit: 1, holding: map[uint16]uint16{588: 87, 600: 1}}.start(t)
+	c := collector(t, nil, modbusregs.Read{Name: "soc", Address: 588}, modbusregs.Read{Name: "load", Address: 600})
+	requests := fetchtest.SpanTracedRequests(t, c, addr+"/2712345678")
+	url := "solarmanv5://" + addr + "/2712345678/1"
+	var shown []string
+	for _, r := range requests {
+		shown = append(shown, r.Method+" "+r.URL+" ["+fetchtest.PhaseNames(t, r)+"]")
+	}
+	want := []string{"CONNECT " + url + " [connection.connect]", "READ " + url + " []", "READ " + url + " []"}
+	if strings.Join(shown, "\n") != strings.Join(want, "\n") {
+		t.Errorf("traced\n%s\nwant\n%s", strings.Join(shown, "\n"), strings.Join(want, "\n"))
+	}
+	fetchtest.RequireFacts(t, "the last read", fetchtest.FactsOf(t, requests[len(requests)-1]), map[string]string{"solarmanv5.reads": "2", "solarmanv5.unit": "1"})
 }

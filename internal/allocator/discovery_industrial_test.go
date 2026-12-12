@@ -2,6 +2,7 @@ package allocator
 
 import (
 	"context"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -76,8 +77,53 @@ func TestAnOPCUAFindServersSourceFindsTheServers(t *testing.T) {
 	}
 }
 
-// What the sources may be: a Who-Is somewhere, taken within its timeout,
-// and a discovery server's opc.tcp URL; neither is an observer's.
+// A solarman_scan source broadcasts the loggers' scan and takes each logger
+// that answers, ip,mac,serial, as a target for a solarmanv5 collector, at
+// the address the answer came from; an answer of another form is passed
+// over.
+func TestASolarmanScanSourceFindsTheLoggers(t *testing.T) {
+	logger, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			n, from, err := logger.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if string(buf[:n]) == "WIFIKIT-214028-READ" {
+				_, _ = logger.WriteTo([]byte("not,an answer"), from)
+				_, _ = logger.WriteTo([]byte("127.0.0.1,ACCF23AABBCC,2712345678"), from)
+			}
+		}
+	}()
+	list := []DiscoveryConfig{{SolarmanScan: &SolarmanScanConfig{Broadcast: logger.LocalAddr().String(), Wait: model.Duration(500 * time.Millisecond)}}}
+	if err := checkDiscovery(list, "/", 0); err != nil {
+		t.Fatal(err)
+	}
+	d := &list[0]
+	if d.Name != "solarman_scan_0" || d.refresh() != DefaultSolarmanScanRefresh {
+		t.Errorf("name %q, refresh %s", d.Name, d.refresh())
+	}
+	found, err := refreshSolarman(context.Background(), d.SolarmanScan, map[string]string{"serial": "__meta_solarman_serial"}, 10, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Address != "solarmanv5://127.0.0.1:8899/2712345678" {
+		t.Fatalf("found %+v", found)
+	}
+	for name, want := range map[string]string{"__meta_solarman_serial": "2712345678", "__meta_solarman_mac": "accf23aabbcc", "__meta_solarman_address": "127.0.0.1", "serial": "2712345678"} {
+		if got := found[0].Labels[name]; got != want {
+			t.Errorf("%s is %q, want %q", name, got, want)
+		}
+	}
+}
+
+// What the sources may be: a Who-Is or a scan somewhere, taken within its
+// timeout, and a discovery server's opc.tcp URL; none is an observer's.
 func TestTheIndustrialSourcesConfigurationRules(t *testing.T) {
 	for name, c := range map[string]DiscoveryConfig{
 		"no broadcast":         {BACnetWhoIs: &BACnetWhoIsConfig{}},
@@ -85,6 +131,8 @@ func TestTheIndustrialSourcesConfigurationRules(t *testing.T) {
 		"an http url":          {OPCUAFindServers: &OPCUAFindServersConfig{URL: "http://lds:4840"}},
 		"a url with a user":    {OPCUAFindServers: &OPCUAFindServersConfig{URL: "opc.tcp://u:p@lds:4840"}},
 		"a bad listen address": {BACnetWhoIs: &BACnetWhoIsConfig{Broadcast: "10.0.0.255", Listen: "::1:x"}},
+		"no scan broadcast":    {SolarmanScan: &SolarmanScanConfig{}},
+		"a scan past timeout":  {SolarmanScan: &SolarmanScanConfig{Broadcast: "192.168.1.255", Wait: model.Duration(time.Minute)}},
 	} {
 		if err := checkDiscovery([]DiscoveryConfig{c}, "/", 0); err == nil {
 			t.Errorf("%s: accepted", name)

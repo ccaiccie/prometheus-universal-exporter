@@ -92,6 +92,37 @@ A [static target](STATIC-TARGETS.md) of a `solarmanv5` collector is a
 logger and its serial number, written as a probe's target is. Its `request`
 may set `timeout` and `retry`.
 
+## Discovering the loggers
+
+The target allocator's `solarman_scan` source broadcasts the scan that the
+loggers' Wi-Fi modules answer, `WIFIKIT-214028-READ` to UDP port 48899, and
+each logger that answers within `wait` with its address, MAC address and
+serial number is a target, `solarmanv5://<address>:8899/<serial>`: the
+serial number need not be typed.
+
+```yaml
+discovered_targets:
+  - name: inverters
+    collector: inverter
+    discovery:
+      - solarman_scan:
+          broadcast: 192.168.1.255
+        labels:
+          serial: __meta_solarman_serial
+```
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `broadcast` | — | **Required.** Where the scan is sent: the network's broadcast address, port 48899 when it names none. |
+| `wait` | `3s` | How long the answers are taken, shorter than `timeout`. |
+| `refresh_interval` | `10m` | How often the scan is sent. |
+| `timeout` | `10s` | How long one ask may take. |
+
+Each target has `__meta_solarman_serial`, `__meta_solarman_mac`, in lower
+case, and `__meta_solarman_address`, the address the answer came from. A
+broadcast stays on its network: the allocator must be on the loggers'. A
+logger whose module answers no scan is listed as a static target instead.
+
 ## Limits
 
 A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
@@ -116,9 +147,16 @@ group](SELF-METRICS.md#groups), on by default,
 `http_exporter_solarmanv5_reads_total`,
 `http_exporter_solarmanv5_exceptions_total` and
 `http_exporter_solarmanv5_no_answers_total` count the reads, the
-exceptions and the answers that came without the device's. With
+exceptions and the answers that came without the device's;
+`web.self_metrics.groups.types: {solarmanv5: false}` switches them off. With
 `web.self_metrics.groups.per_request`, a scrape is labelled with its
 target's URL and `READ`.
+
+A debug run's timeline, and a trace exported over [OTLP](OTLP.md), show
+the connection to the logger, with its phases, and each read as a request
+of its own, `READ` with the read's name, table and address; the last read's
+span tells `solarmanv5.reads`, how many the document holds, and
+`solarmanv5.unit`.
 
 ## Limitations
 
@@ -126,8 +164,6 @@ target's URL and `READ`.
   Modbus TCP is a [`modbus`](MODBUS.md) target.
 - A logger serves few connections at a time, and some only one: a vendor
   app or another reader of the same logger may make scrapes fail.
-- The target allocator has no source that finds the loggers of a network;
-  list them as static targets.
 - Nothing is written.
 
 ## Troubleshooting
@@ -189,4 +225,10 @@ Of the common part it takes `unit`, `read`, `retry`, `allowed_targets` and
 - The values and the document MUST be `modbus`'s. The deadline MUST bound
   the whole scrape, 10 seconds when none is set. The per-request `url` label
   MUST be `solarmanv5://host:port/<serial>/<unit>`, and `http_method`
-  `READ`.
+  `READ`. A trace MUST show the connection and each read as a request, the
+  last telling `solarmanv5.reads` and `solarmanv5.unit`.
+- The allocator's `solarman_scan` source MUST send one
+  `WIFIKIT-214028-READ` to `broadcast`, port 48899 by default, and take
+  each answer of three comma-separated fields, the third a serial number
+  from 1 to 4294967295, that reaches it within `wait`, each logger once, as
+  `solarmanv5://<the answer's source address>:8899/<serial>`.

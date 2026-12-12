@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/modbusregs"
@@ -34,20 +36,7 @@ func solarmanFrame(sequence byte, rtu []byte) []byte {
 // per-request self-metrics label the scrape with
 // solarmanv5://host:port/serial/unit and READ, and its reads are counted.
 func TestASolarmanV5CollectorProbe(t *testing.T) {
-	stub := testutil.NewTCPStub(t, func(conn net.Conn) {
-		for {
-			// A read's request: an 11-byte header, a 15-byte payload head,
-			// an 8-byte RTU frame, the checksum and the end.
-			request := make([]byte, 36)
-			if _, err := io.ReadFull(conn, request); err != nil {
-				return
-			}
-			// Two registers, 0x0001 0x86A0: 100000 as a u32.
-			rtu := []byte{request[26], request[27], 4, 0x00, 0x01, 0x86, 0xA0}
-			rtu = modbusregs.AppendCRC(rtu)
-			_, _ = conn.Write(solarmanFrame(request[5], rtu))
-		}
-	})
+	stub := solarmanLogger(t)
 	server := labelServer(t, `web:
   self_metrics:
     groups: {details: true, python: true, histograms: true, answers: true, per_request: true}
@@ -91,4 +80,51 @@ collectors:
 	})
 	// A python transform reads the document as data.
 	checkPythonProbe(t, server, "/probe?collector=inverterpy&target="+stub.Addr+"/2712345678", "inverter_energy_kwh 100")
+}
+
+// solarmanLogger is a stand-in logger, 2712345678, whose inverter answers
+// every read with two registers, 0x0001 0x86A0: 100000 as a u32.
+func solarmanLogger(t *testing.T) *testutil.TCPStub {
+	t.Helper()
+	return testutil.NewTCPStub(t, func(conn net.Conn) {
+		for {
+			// A read's request: an 11-byte header, a 15-byte payload head,
+			// an 8-byte RTU frame, the checksum and the end.
+			request := make([]byte, 36)
+			if _, err := io.ReadFull(conn, request); err != nil {
+				return
+			}
+			rtu := []byte{request[26], request[27], 4, 0x00, 0x01, 0x86, 0xA0}
+			rtu = modbusregs.AppendCRC(rtu)
+			_, _ = conn.Write(solarmanFrame(request[5], rtu))
+		}
+	})
+}
+
+// With web.self_metrics.groups.types.solarmanv5 false, a scrape counts in no
+// family of the type's own.
+func TestASolarmanV5CollectorsCountersAreSwitchedOff(t *testing.T) {
+	stub := solarmanLogger(t)
+	server := labelServer(t, `web:
+  self_metrics:
+    groups: {types: {solarmanv5: false}}
+collectors:
+  - name: inverter
+    request:
+      type: solarmanv5
+      read:
+        - name: energy
+          type: u32
+    transform:
+      type: jq
+    metrics:
+      - name: inverter_energy
+        expression: .energy
+`)
+	if recorder := probeOnce(t, server, "/probe?collector=inverter&target="+stub.Addr+"/2712345678", nil); recorder.Code != http.StatusOK {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body)
+	}
+	if metrics := probeOnce(t, server, "/self-metrics", nil).Body.String(); strings.Contains(metrics, "http_exporter_solarmanv5_") {
+		t.Errorf("the type's families are published while switched off:\n%s", metrics)
+	}
 }

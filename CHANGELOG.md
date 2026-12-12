@@ -144,7 +144,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   others ship, on the home network without the vendor's cloud: `modbus`'s
   `read` and `unit`, Modbus RTU frames wrapped in Solarman's protocol V5 on
   port 8899, the target the logger and its serial number
-  (`host/<serial>`) ([Solarman V5](docs/SOLARMANV5.md)).
+  (`host/<serial>`) ([Solarman V5](docs/SOLARMANV5.md)). The target
+  allocator's `solarman_scan` source finds the loggers of a network with
+  their own broadcast scan, serial numbers included.
 - Every request type has self-metric counters of its own,
   `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
   answers of `http`, `graphite`, `jmx`, `gcpmonitoring` and `kubernetes` by

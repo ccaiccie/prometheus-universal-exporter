@@ -20,7 +20,8 @@ import (
 
 // DiscoveryConfig is one discovery source of a probe job's or a
 // discovered_targets entry's discovery list: exactly one of FileSD, HTTPSD,
-// Kubernetes, DNSSD, GCPProjects, BACnetWhoIs and OPCUAFindServers, with
+// Kubernetes, DNSSD, GCPProjects, BACnetWhoIs, OPCUAFindServers and
+// SolarmanScan, with
 // what the allocator makes of its answer.
 type DiscoveryConfig struct {
 	// Name tells the source apart in the metrics and logs; it defaults to
@@ -32,10 +33,12 @@ type DiscoveryConfig struct {
 	DNSSD      *DNSSDConfig      `yaml:"dns_sd"`
 	// GCPProjects lists Google Cloud projects (discovery_gcp.go).
 	GCPProjects *GCPProjectsConfig `yaml:"gcp_projects"`
-	// BACnetWhoIs and OPCUAFindServers find the devices and servers of a
-	// plant's network (discovery_industrial.go).
+	// BACnetWhoIs, OPCUAFindServers and SolarmanScan find the devices,
+	// servers and inverters' data loggers of a network
+	// (discovery_industrial.go).
 	BACnetWhoIs      *BACnetWhoIsConfig      `yaml:"bacnet_who_is"`
 	OPCUAFindServers *OPCUAFindServersConfig `yaml:"opcua_find_servers"`
+	SolarmanScan     *SolarmanScanConfig     `yaml:"solarman_scan"`
 	// Labels sets a label of each discovered target to the value of one of
 	// the source's own labels, keyed by the label set. The source label can
 	// be a meta label such as __meta_kubernetes_namespace, which would
@@ -160,8 +163,12 @@ var (
 	portName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 )
 
+// discoveryKinds names the kinds of source, for a refusal of a source that
+// sets none of them, or more than one.
+const discoveryKinds = "file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is, opcua_find_servers and solarman_scan"
+
 // kind is the source's kind: file_sd, http_sd, kubernetes, dns_sd,
-// gcp_projects, bacnet_who_is or opcua_find_servers.
+// gcp_projects, bacnet_who_is, opcua_find_servers or solarman_scan.
 func (d *DiscoveryConfig) kind() string {
 	switch {
 	case d.FileSD != nil:
@@ -178,6 +185,8 @@ func (d *DiscoveryConfig) kind() string {
 		return "bacnet_who_is"
 	case d.OPCUAFindServers != nil:
 		return "opcua_find_servers"
+	case d.SolarmanScan != nil:
+		return "solarman_scan"
 	}
 	return ""
 }
@@ -215,6 +224,8 @@ func (d *DiscoveryConfig) refreshInterval() (*model.Duration, time.Duration) {
 		return &d.BACnetWhoIs.RefreshInterval, DefaultBACnetWhoIsRefresh
 	case d.OPCUAFindServers != nil:
 		return &d.OPCUAFindServers.RefreshInterval, DefaultOPCUAFindServersRefresh
+	case d.SolarmanScan != nil:
+		return &d.SolarmanScan.RefreshInterval, DefaultSolarmanScanRefresh
 	}
 	return nil, 0
 }
@@ -243,13 +254,13 @@ func checkDiscovery(list []DiscoveryConfig, base string, defaultRefresh time.Dur
 		d := &list[i]
 		d.defaultRefresh = defaultRefresh
 		kinds := 0
-		for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil, d.GCPProjects != nil, d.BACnetWhoIs != nil, d.OPCUAFindServers != nil} {
+		for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil, d.GCPProjects != nil, d.BACnetWhoIs != nil, d.OPCUAFindServers != nil, d.SolarmanScan != nil} {
 			if set {
 				kinds++
 			}
 		}
 		if kinds != 1 {
-			return fmt.Errorf("discovery source %d must set exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is and opcua_find_servers", i)
+			return fmt.Errorf("discovery source %d must set exactly one of %s", i, discoveryKinds)
 		}
 		if d.Name == "" {
 			d.Name = d.kind() + "_" + strconv.Itoa(i)
@@ -300,12 +311,15 @@ func (d *DiscoveryConfig) check(base string) error {
 			return errors.New("gcp_projects is no observer's source: it finds projects, not endpoints")
 		}
 		return d.GCPProjects.check(base, d.refresh(), d.refreshText())
-	case d.BACnetWhoIs != nil, d.OPCUAFindServers != nil:
+	case d.BACnetWhoIs != nil, d.OPCUAFindServers != nil, d.SolarmanScan != nil:
 		if d.observer {
 			return fmt.Errorf("%s is no observer's source: it finds devices, not endpoints", d.kind())
 		}
-		if d.BACnetWhoIs != nil {
+		switch {
+		case d.BACnetWhoIs != nil:
 			return d.BACnetWhoIs.check(d.refresh(), d.refreshText())
+		case d.SolarmanScan != nil:
+			return d.SolarmanScan.check(d.refresh(), d.refreshText())
 		}
 		return d.OPCUAFindServers.check(d.refresh(), d.refreshText())
 	default:
@@ -446,6 +460,8 @@ func (d *DiscoveryConfig) timeout() time.Duration {
 		set = d.BACnetWhoIs.Timeout
 	case d.OPCUAFindServers != nil:
 		set = d.OPCUAFindServers.Timeout
+	case d.SolarmanScan != nil:
+		set = d.SolarmanScan.Timeout
 	}
 	if set != 0 {
 		return time.Duration(set)

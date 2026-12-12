@@ -85,6 +85,8 @@ func (s *sourceState) fetch(ctx context.Context, logger *slog.Logger) ([]discove
 		return refreshBACnet(ctx, d.BACnetWhoIs, d.Labels, s.limit, d.timeout())
 	case d.OPCUAFindServers != nil:
 		return refreshOPCUA(ctx, d.OPCUAFindServers, d.Labels, s.limit, d.timeout())
+	case d.SolarmanScan != nil:
+		return refreshSolarman(ctx, d.SolarmanScan, d.Labels, s.limit, d.timeout())
 	default:
 		return refreshKubernetes(ctx, d.Kubernetes, d.Labels, s.limit, d.timeout(), logger)
 	}

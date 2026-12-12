@@ -264,8 +264,9 @@ func discoverySchemaRules() map[string]map[string]any {
 				map[string]any{"required": []string{"gcp_projects"}},
 				map[string]any{"required": []string{"bacnet_who_is"}},
 				map[string]any{"required": []string{"opcua_find_servers"}},
+				map[string]any{"required": []string{"solarman_scan"}},
 			},
-			"description": "One source: exactly one of file_sd, http_sd, kubernetes, dns_sd, gcp_projects, bacnet_who_is and opcua_find_servers.",
+			"description": "One source: exactly one of " + discoveryKinds + ".",
 		},
 		"[].name": {"pattern": config.OptionalPattern(discoveryName.String()), "description": "Unique in its list, in the metrics and logs. Letters, digits, _, . and -, not starting with . or -. Defaults to the source's kind and place, such as file_sd_1."},
 		"[].labels": {
@@ -330,6 +331,11 @@ func discoverySchemaRules() map[string]map[string]any {
 		"[].opcua_find_servers.url":              {"pattern": "^opc\\.tcp://", "description": "The discovery server's endpoint, opc.tcp://host:port, such as a local discovery server's at port 4840."},
 		"[].opcua_find_servers.refresh_interval": {"not": refreshLeast, "description": "How often the servers are asked, at least 1s. Defaults to 5m."},
 		"[].opcua_find_servers.timeout":          {"description": "How long one ask may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter."},
+		"[].solarman_scan":                       {"required": []string{"broadcast"}, "description": "Inverters' Solarman data loggers, found with the loggers' own broadcast: each logger that answers a target, solarmanv5://<address>:8899/<serial>, for a solarmanv5 collector. See docs/SOLARMANV5.md#discovering-the-loggers."},
+		"[].solarman_scan.broadcast":             {"description": "Where the broadcast is sent: the network's broadcast address, such as 192.168.1.255, port 48899 when it names none."},
+		"[].solarman_scan.wait":                  {"description": "How long the answers are taken, shorter than timeout. Defaults to 3s."},
+		"[].solarman_scan.refresh_interval":      {"not": refreshLeast, "description": "How often the broadcast is sent, at least 1s. Defaults to 10m."},
+		"[].solarman_scan.timeout":               {"description": "How long one ask may take, no longer than refresh_interval. Defaults to 10s, or refresh_interval when that is shorter."},
 	}
 	// A dns_sd source reads alike in the exporter's static target file.
 	maps.Copy(rules, config.DNSSDSchemaRules("[]."))

@@ -36,8 +36,15 @@ import (
 // __meta_opcua_application_uri, __meta_opcua_application_name and
 // __meta_opcua_application_type (server, or client_and_server).
 //
-// Both are the allocator's own sources, and need the network of the
-// devices: a Who-Is is a broadcast, which no router passes on.
+// A solarman_scan source finds the Solarman data loggers of inverters: it
+// broadcasts WIFIKIT-214028-READ to UDP port 48899, which the loggers'
+// Wi-Fi modules answer with ip,mac,serial; each logger is a target for a
+// solarmanv5 collector, solarmanv5://<address>:8899/<serial>. Its labels
+// are __meta_solarman_serial, __meta_solarman_mac and
+// __meta_solarman_address.
+//
+// They are the allocator's own sources, and need the network of the
+// devices: a broadcast stays on its network, which no router passes on.
 
 // BACnetWhoIsConfig is a bacnet_who_is source.
 type BACnetWhoIsConfig struct {
@@ -65,16 +72,19 @@ type OPCUAFindServersConfig struct {
 	Timeout         model.Duration `yaml:"timeout"`
 }
 
-// How often the sources ask again: devices are added seldom, and a Who-Is
-// reaches every device of the network.
+// How often the sources ask again: devices are added seldom, and a
+// broadcast reaches every device of the network.
 const (
 	DefaultBACnetWhoIsRefresh      = 10 * time.Minute
 	DefaultOPCUAFindServersRefresh = 5 * time.Minute
+	DefaultSolarmanScanRefresh     = 10 * time.Minute
 )
 
 const (
-	defaultBACnetWait   = 3 * time.Second
-	defaultBACnetListen = "0.0.0.0:47808"
+	// defaultBroadcastWait is how long the answers to a broadcast are
+	// taken.
+	defaultBroadcastWait = 3 * time.Second
+	defaultBACnetListen  = "0.0.0.0:47808"
 )
 
 func (b *BACnetWhoIsConfig) check(refresh time.Duration, refreshText string) error {
@@ -90,15 +100,8 @@ func (b *BACnetWhoIsConfig) check(refresh time.Duration, refreshText string) err
 	if _, err := hostPort(b.Listen, bacnetwire.Port); err != nil {
 		return fmt.Errorf("bacnet_who_is.listen: %w", err)
 	}
-	if b.Wait == 0 {
-		b.Wait = model.Duration(defaultBACnetWait)
-	}
-	timeout := time.Duration(b.Timeout)
-	if timeout == 0 {
-		timeout = min(DefaultDiscoveryTimeout, refresh)
-	}
-	if b.Wait < 0 || time.Duration(b.Wait) >= timeout {
-		return fmt.Errorf("bacnet_who_is.wait %s must be positive and shorter than its timeout, %s", time.Duration(b.Wait), timeout)
+	if err := checkWait("bacnet_who_is", &b.Wait, b.Timeout, refresh); err != nil {
+		return err
 	}
 	return discovery.CheckTimeout("bacnet_who_is", b.Timeout, refresh, refreshText)
 }
@@ -126,57 +129,20 @@ func hostPort(address string, port int) (string, error) {
 // b's wait, as targets with their labels, the labels mapping applied.
 // More than limit is refused.
 func refreshBACnet(ctx context.Context, b *BACnetWhoIsConfig, mapping map[string]string, limit int, timeout time.Duration) ([]discovered, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	broadcast, _ := hostPort(b.Broadcast, bacnetwire.Port)
-	to, err := net.ResolveUDPAddr("udp", broadcast)
-	if err != nil {
-		return nil, err
-	}
-	var lc net.ListenConfig
-	conn, err := lc.ListenPacket(ctx, "udp", b.Listen)
-	if err != nil {
-		return nil, fmt.Errorf("listening for I-Am at %s: %w", b.Listen, err)
-	}
-	defer func() { _ = conn.Close() }()
-	if _, err := conn.WriteTo(bacnetwire.WhoIs(0, 0, b.Global), to); err != nil {
-		return nil, fmt.Errorf("sending the Who-Is to %s: %w", broadcast, err)
-	}
-	until := time.Now().Add(time.Duration(b.Wait))
-	if deadline, ok := ctx.Deadline(); ok && deadline.Before(until) {
-		until = deadline
-	}
-	_ = conn.SetReadDeadline(until)
-	found := map[string]discovered{}
-	buf := make([]byte, 1500)
-	for {
-		n, from, err := conn.ReadFrom(buf)
-		if errors.Is(err, os.ErrDeadlineExceeded) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		iAm, ok := bacnetwire.ParseIAm(buf[:n])
+	return broadcastAsk(ctx, timeout, b.Listen, broadcast, bacnetwire.WhoIs(0, 0, b.Global), time.Duration(b.Wait), limit, func(answer []byte, from net.Addr) (discovered, bool) {
+		iAm, ok := bacnetwire.ParseIAm(answer)
 		if !ok {
-			continue
+			return discovered{}, false
 		}
 		address := from.String()
 		if iAm.Origin.IsValid() {
 			address = iAm.Origin.String() // a BBMD forwarded it
 		}
 		target := "bacnet://" + address
-		if iAm.From.Routed() {
-			target += "/" + iAm.From.String()
-		}
-		if _, seen := found[target]; seen {
-			continue
-		}
-		if len(found) == limit {
-			return nil, fmt.Errorf("more than the %d devices max_targets allows answered", limit)
-		}
 		network, mac := "", ""
 		if iAm.From.Routed() {
+			target += "/" + iAm.From.String()
 			network, mac = strconv.Itoa(int(iAm.From.Network)), hex.EncodeToString(iAm.From.MAC)
 		}
 		labels := map[string]string{
@@ -187,9 +153,70 @@ func refreshBACnet(ctx context.Context, b *BACnetWhoIsConfig, mapping map[string
 			"__meta_bacnet_mac":             mac,
 			"__meta_bacnet_address":         address,
 		}
-		found[target] = discovered{Address: target, Labels: discovery.MapLabels(labels, mapping)}
+		return discovered{Address: target, Labels: discovery.MapLabels(labels, mapping)}, true
+	})
+}
+
+// broadcastAsk sends ask to broadcast from listen and takes the answers
+// that come within wait, each made a target by found, which is false for
+// a datagram that is no answer; a target found twice is taken once, and
+// more than limit is refused.
+func broadcastAsk(ctx context.Context, timeout time.Duration, listen, broadcast string, ask []byte, wait time.Duration, limit int, found func([]byte, net.Addr) (discovered, bool)) ([]discovered, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	to, err := net.ResolveUDPAddr("udp", broadcast)
+	if err != nil {
+		return nil, err
 	}
-	return sortedFound(found), nil
+	var lc net.ListenConfig
+	conn, err := lc.ListenPacket(ctx, "udp", listen)
+	if err != nil {
+		return nil, fmt.Errorf("listening for the answers at %s: %w", listen, err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.WriteTo(ask, to); err != nil {
+		return nil, fmt.Errorf("sending the broadcast to %s: %w", broadcast, err)
+	}
+	until := time.Now().Add(wait)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(until) {
+		until = deadline
+	}
+	_ = conn.SetReadDeadline(until)
+	targets := map[string]discovered{}
+	buf := make([]byte, 1500)
+	for {
+		n, from, err := conn.ReadFrom(buf)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return sortedFound(targets), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		d, ok := found(buf[:n], from)
+		if _, seen := targets[d.Address]; !ok || seen {
+			continue
+		}
+		if len(targets) == limit {
+			return nil, fmt.Errorf("more than the %d devices max_targets allows answered", limit)
+		}
+		targets[d.Address] = d
+	}
+}
+
+// checkWait checks a broadcasting source's wait, kind's, filling in its
+// default: shorter than the source's timeout.
+func checkWait(kind string, wait *model.Duration, timeoutSet model.Duration, refresh time.Duration) error {
+	if *wait == 0 {
+		*wait = model.Duration(defaultBroadcastWait)
+	}
+	timeout := time.Duration(timeoutSet)
+	if timeout == 0 {
+		timeout = min(DefaultDiscoveryTimeout, refresh)
+	}
+	if *wait < 0 || time.Duration(*wait) >= timeout {
+		return fmt.Errorf("%s.wait %s must be positive and shorter than its timeout, %s", kind, time.Duration(*wait), timeout)
+	}
+	return nil
 }
 
 // refreshOPCUA asks o's discovery server for its servers: each opc.tcp
@@ -247,4 +274,64 @@ func sortedFound(found map[string]discovered) []discovered {
 		out = append(out, found[k])
 	}
 	return out
+}
+
+// SolarmanScanConfig is a solarman_scan source.
+type SolarmanScanConfig struct {
+	// Broadcast is where the scan is sent: the network's broadcast
+	// address, such as 192.168.1.255, port 48899 when it names none.
+	Broadcast string `yaml:"broadcast"`
+	// Wait is how long the answers are taken, 3s unless set.
+	Wait            model.Duration `yaml:"wait"`
+	RefreshInterval model.Duration `yaml:"refresh_interval"`
+	Timeout         model.Duration `yaml:"timeout"`
+}
+
+const (
+	// solarmanScanPort and solarmanScan are where and what a logger's
+	// Wi-Fi module answers with its address, MAC address and serial
+	// number.
+	solarmanScanPort = 48899
+	solarmanScan     = "WIFIKIT-214028-READ"
+	// solarmanV5Port is where a logger serves protocol V5.
+	solarmanV5Port = "8899"
+)
+
+func (s *SolarmanScanConfig) check(refresh time.Duration, refreshText string) error {
+	if s.Broadcast == "" {
+		return errors.New("solarman_scan.broadcast is required: the network's broadcast address, such as 192.168.1.255")
+	}
+	if _, err := hostPort(s.Broadcast, solarmanScanPort); err != nil {
+		return fmt.Errorf("solarman_scan.broadcast: %w", err)
+	}
+	if err := checkWait("solarman_scan", &s.Wait, s.Timeout, refresh); err != nil {
+		return err
+	}
+	return discovery.CheckTimeout("solarman_scan", s.Timeout, refresh, refreshText)
+}
+
+// refreshSolarman broadcasts the scan and takes the loggers that answer
+// within s's wait, as targets with their labels, the labels mapping
+// applied. More than limit is refused.
+func refreshSolarman(ctx context.Context, s *SolarmanScanConfig, mapping map[string]string, limit int, timeout time.Duration) ([]discovered, error) {
+	broadcast, _ := hostPort(s.Broadcast, solarmanScanPort)
+	return broadcastAsk(ctx, timeout, ":0", broadcast, []byte(solarmanScan), time.Duration(s.Wait), limit, func(answer []byte, from net.Addr) (discovered, bool) {
+		// ip,mac,serial; the logger is where the answer came from.
+		fields := strings.Split(strings.TrimSpace(string(answer)), ",")
+		if len(fields) != 3 {
+			return discovered{}, false
+		}
+		serial, err := strconv.ParseUint(fields[2], 10, 32)
+		udp, ok := from.(*net.UDPAddr)
+		if err != nil || serial == 0 || !ok {
+			return discovered{}, false
+		}
+		address := net.JoinHostPort(udp.IP.String(), solarmanV5Port)
+		labels := map[string]string{
+			"__meta_solarman_serial":  fields[2],
+			"__meta_solarman_mac":     strings.ToLower(fields[1]),
+			"__meta_solarman_address": udp.IP.String(),
+		}
+		return discovered{Address: "solarmanv5://" + address + "/" + fields[2], Labels: discovery.MapLabels(labels, mapping)}, true
+	})
 }
