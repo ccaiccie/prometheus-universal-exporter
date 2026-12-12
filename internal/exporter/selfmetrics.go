@@ -18,7 +18,7 @@ import (
 )
 
 // statsValues are the exporter's own counters for one collector, or for one
-// request when verbose self-metrics are configured. They are separated from the
+// request when per-request self-metrics are configured. They are separated from the
 // mutex so a consistent copy can be taken under the lock and rendered outside
 // it.
 type statsValues struct {
@@ -94,8 +94,8 @@ type serverStats struct {
 	// could not produce and carried on without, under error_mode log or
 	// ignore. Only the per-collector statistics keep it.
 	ruleFailures map[string]uint64
-	// durations is the collector's scrape-time histogram of verbose mode
-	// (verbosemetrics.go). Only the per-collector statistics keep it.
+	// durations is the collector's scrape-time histogram of the histograms
+	// group (groupmetrics.go). Only the per-collector statistics keep it.
 	durations durationHistogram
 	// probeDurations and staticDurations are the collector's
 	// http_exporter_probe_duration_seconds, of its probes and of its static
@@ -342,7 +342,8 @@ var exporterMetricHelp = map[string]string{
 }
 
 // selfMetricHelp indexes the help of every family the self-metrics carry
-// outside the verbose and runtime sets.
+// but the runtime's, the per-request group's own and those of
+// groupmetrics.go but its queues and gzip level.
 var selfMetricHelp = func() map[string]string {
 	out := make(map[string]string, len(selfMetricDescriptors)+len(exporterMetricHelp)+len(config.ReloadMetricHelp))
 	for _, d := range selfMetricDescriptors {
@@ -473,13 +474,14 @@ func (s *Server) collectorStats() (names []string, values map[string]statsValues
 var statsReadHook atomic.Pointer[func(held bool)]
 
 // selfMetricSet is every self-metric, grouped by family: each per-collector
-// family with the collectors' series and then, in verbose mode, the
-// per-request ones; then the exporter-wide families; then the verbose-only and
-// runtime families.
+// family with the collectors' series and then, with the per-request group,
+// the per-request ones; then the exporter-wide families; then those of
+// groupmetrics.go and the runtime's; and leaves out those of the groups that
+// are off (selfmetricgroups.go).
 func (s *Server) selfMetricSet() model.MetricSet {
 	names, values, stats := s.collectorStats()
 	cacheEntries := s.cache.Stats(time.Now())
-	requests, requestFamilies := s.verboseRequests()
+	requests, requestFamilies := s.perRequestSamples()
 	// The families that belong to a collector rather than to a request.
 	requestTypes := map[string]string{}
 	collectors := s.manager.Get().Collectors
@@ -546,7 +548,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	out = append(out, countingSince(s.allocatorStatusMetrics(), started)...)
 	out = append(out, countingSince(s.debugRunMetrics(), started)...)
 	out = append(out, requestFamilies...)
-	out = append(out, s.verboseCollectorMetrics(stats)...)
+	out = append(out, s.collectorGroupMetrics(stats)...)
 	out = append(out, countingSince(s.runtimeMetrics(), started)...)
 	return model.MetricSet{Metrics: s.inGroupsOn(out)}
 }
@@ -655,7 +657,7 @@ var revalidationResults = []struct {
 // a series, from zero, for each result of every http and graphite collector
 // (the types whose responses are revalidated, fetch.Revalidable), so a rate
 // works from the start. Like http_exporter_rule_failures_total, it is by
-// collector only, with no per-request series in verbose mode.
+// collector only, with no per-request series.
 func cacheRevalidationMetrics(names []string, values map[string]statsValues, requestTypes map[string]string, features map[string]collectorFeatures) []model.Metric {
 	const name = "http_exporter_cache_revalidations_total"
 	var out []model.Metric

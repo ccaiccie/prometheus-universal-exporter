@@ -706,14 +706,22 @@ func readDNSName(msg []byte, off int) (string, int, error) {
 }
 
 // dnsRcodeLabels are the values of http_exporter_dns_responses_total's rcode:
-// the codes of dnsRCodes, other for one it does not name, and none for a
-// question that got no answer.
-var dnsRcodeLabels = []string{"NOERROR", "FORMERR", "SERVFAIL", "NXDOMAIN", "NOTIMP", "REFUSED", "YXDOMAIN", "YXRRSET", "NXRRSET", "NOTAUTH", "NOTZONE", "other", "none"}
+// the codes of dnsRCodes, by their number, other for one it does not name,
+// and none for a question that got no answer.
+var dnsRcodeLabels = func() []string {
+	labels := make([]string, 0, len(dnsRCodes)+2)
+	for code := range byte(len(dnsRCodes)) {
+		labels = append(labels, dnsRCodes[code])
+	}
+	return append(labels, "other", "none")
+}()
 
 // dnsRcodeLabel is rcode as a value of dnsRcodeLabels.
 func dnsRcodeLabel(rcode string) string {
-	if slices.Contains(dnsRcodeLabels[:len(dnsRcodeLabels)-2], rcode) {
-		return rcode
+	for _, named := range dnsRCodes {
+		if named == rcode {
+			return rcode
+		}
 	}
 	return "other"
 }

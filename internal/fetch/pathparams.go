@@ -217,7 +217,7 @@ func UnusedParamsIn(c *model.Collector, unused, places string) error {
 	return fmt.Errorf("probe parameters %s are not used by collector %q: no placeholder in %s names them%s", unused, c.Name, places, expressions)
 }
 
-// requestLabel is the URL that a verbose self-metric carries for a request.
+// requestLabel is the URL that a per-request self-metric carries for a request.
 // Path parameters stay as their placeholders. A value such as a tenant or an
 // account is exactly what requestLabelURL already keeps out of labels, and
 // one series per value would also be unbounded.

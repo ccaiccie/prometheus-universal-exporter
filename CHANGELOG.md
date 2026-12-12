@@ -38,6 +38,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   - Each request type's own families, and each integration's (OTLP, the
     allocator, discovery, secret stores, debug runs), can be switched off by
     name: `groups: {types: {sql: false}, integrations: {allocator: false}}`.
+    A type switched on that the build leaves out, such as `kafka: true` in
+    the default build, is refused at startup, with how to build with it.
 - The `retry_attempts` and `retry_backoff` probe parameters are gone:
   whoever reached `/probe` could make a trip retry up to ten times. A
   probe sending them is no longer answered `400` for a collector of

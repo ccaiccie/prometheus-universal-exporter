@@ -2,6 +2,8 @@ package fetch
 
 import (
 	"context"
+	"maps"
+	"strconv"
 	"sync"
 )
 
@@ -57,22 +59,26 @@ func CountType(ctx context.Context, suffix, value string, n uint64) {
 	counts.counts[TypeCount{suffix, value}] += n
 }
 
-// Counted is what was counted, nil for nothing.
+// Counted is a copy of what was counted, nil for nothing: a request the
+// trip left behind, as a read a stuck filesystem holds, may count on.
 func (c *TypeCounts) Counted() map[TypeCount]uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.counts
+	return maps.Clone(c.counts)
 }
 
 // StatusClass is the class of an HTTP status, 2xx to 5xx, or "none" for a
-// request that got no answer (0) or one outside them.
-func StatusClass(status int) string {
-	switch {
-	case status >= 200 && status < 600:
-		return string(rune('0'+status/100)) + "xx"
-	default:
-		return "none"
+// request that got no answer (0) or one outside them (StatusClassUpTo).
+func StatusClass(status int) string { return StatusClassUpTo(status, 5) }
+
+// StatusClassUpTo is the class of a final status, 2xx to the class highest,
+// as 6xx for SIP's, or "none" for a request that got no answer (0) or one
+// outside them.
+func StatusClassUpTo(status, highest int) string {
+	if status >= 200 && status < (highest+1)*100 {
+		return strconv.Itoa(status/100) + "xx"
 	}
+	return "none"
 }
 
 // StatusClasses are the values of StatusClass.

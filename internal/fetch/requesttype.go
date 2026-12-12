@@ -57,7 +57,7 @@ import (
 //     gets its bytes; everything after it (decoding, transforms, limits,
 //     caching) is shared by every type. What a target is: how it is
 //     checked, how it appears in logs, and the url and http_method labels
-//     of the verbose self-metrics.
+//     of the per-request self-metrics.
 //   - The optional hooks and settings: what only some types have, such as
 //     a target a probe may leave out, connections kept across scrapes, or
 //     files read at a request, and what the rest of the exporter knows of
@@ -134,7 +134,7 @@ type Requester interface {
 	// load; static tells the two apart. A target left out is refused before it
 	// is asked, unless the type has OptionalTarget.
 	CheckTarget(c *model.Collector, target string, static bool) error
-	// Label and Method give the url and http_method labels of the verbose
+	// Label and Method give the url and http_method labels of the per-request
 	// self-metrics.
 	Label(target string, c *model.Collector, overrides RequestOverrides) (string, error)
 	Method(c *model.Collector, overrides RequestOverrides) string
@@ -741,16 +741,30 @@ func suggestedRequestType() string {
 	return built[0]
 }
 
-// unbuiltTypeError is the refusal of c's type when the build leaves it out:
-// for one of optIn, the opt-in types, how to build with it, and for any
-// other type of the tree, that the default build has it; nil for a type
-// the tree does not know.
+// unbuiltTypeError is the refusal of c's type when the build leaves it out
+// (UnbuiltTypeError); nil for a type the tree does not know.
 func unbuiltTypeError(c *model.Collector, optIn []string) error {
-	if slices.Contains(optIn, c.Request.Type) {
-		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. %s is an opt-in type, which the default build and the published image leave out: build with OPT_IN_REQUEST_TYPES=%s (make build, or the Dockerfile's build argument), which adds the tag request_type_%s", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type, c.Request.Type, c.Request.Type)
+	return unbuiltError(fmt.Sprintf("collector %q uses request.type %q", c.Name, c.Request.Type), c.Request.Type, optIn)
+}
+
+// UnbuiltTypeError is the refusal of what, which needs requestType, a type
+// of the source tree this build leaves out: for an opt-in type, how to
+// build with it, and for any other, that the default build has it; nil for
+// a type the build has, or one the tree does not know.
+func UnbuiltTypeError(what, requestType string) error {
+	if RequestTypes[requestType] != nil {
+		return nil
 	}
-	if slices.Contains(KnownRequestTypes, c.Request.Type) {
-		return fmt.Errorf("collector %q uses request.type %q, which this build of the exporter does not include; it was built with: %s. Use a build that includes it: the default build includes every type, and a build with -tags select_request_types needs request_type_%s in its tags too", c.Name, c.Request.Type, supportedRequestTypes(), c.Request.Type)
+	return unbuiltError(what, requestType, optInRequestTypes)
+}
+
+// unbuiltError is UnbuiltTypeError of a type of optIn, the opt-in types.
+func unbuiltError(what, requestType string, optIn []string) error {
+	if slices.Contains(optIn, requestType) {
+		return fmt.Errorf("%s, which this build of the exporter does not include; it was built with: %s. %s is an opt-in type, which the default build and the published image leave out: build with OPT_IN_REQUEST_TYPES=%s (make build, or the Dockerfile's build argument), which adds the tag request_type_%s", what, supportedRequestTypes(), requestType, requestType, requestType)
+	}
+	if slices.Contains(KnownRequestTypes, requestType) {
+		return fmt.Errorf("%s, which this build of the exporter does not include; it was built with: %s. Use a build that includes it: the default build includes every type, and a build with -tags select_request_types needs request_type_%s in its tags too", what, supportedRequestTypes(), requestType)
 	}
 	return nil
 }

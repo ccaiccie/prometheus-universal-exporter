@@ -23,7 +23,7 @@ import (
 //   - http_exporter_chain_items, the entries of the last fan-out;
 //   - http_exporter_chain_items_cut_total, the fan-outs max_items cut.
 //
-// Verbose mode adds http_exporter_chain_step_duration_seconds, a histogram
+// The histograms group adds http_exporter_chain_step_duration_seconds, a histogram
 // of each step's duration. A step is a name of the configuration, so a
 // collector has at most 13 of them; a fan-out's URLs never become labels.
 

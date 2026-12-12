@@ -433,7 +433,10 @@ failed: file /var/lib/.../batch.prom does not exist` — and follows
 `error_handling.on_fetch_error`, the policy for failing to obtain a response, as
 for an `http` collector. A
 file over the size limit counts in `http_exporter_series_limit_exceeded_total`.
-`http_exporter_scrape_http_status_code` reads `200` after a successful read.
+`http_exporter_scrape_http_status_code` reads `200` after a successful read,
+with the [`details` group](SELF-METRICS.md#groups); by default
+`http_exporter_localfile_files_read_total` and `_bytes_read_total` count
+what the collector read.
 
 With [per-request self-metrics](SELF-METRICS.md#per-request-self-metrics),
 a file read is labelled with its `file://` URL, path parameters kept as their

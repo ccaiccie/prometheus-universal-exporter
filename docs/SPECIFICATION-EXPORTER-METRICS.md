@@ -1275,7 +1275,9 @@ out MUST keep its default. The groups and their defaults MUST be:
   target of it for a login or a rate limit, uses them;
 - `types.<request type>`, each on: a request type's own families, switched by
   the type's name under `groups.types`, which MUST refuse a name that is no
-  request type of the source tree. Every request type MUST have counters of
+  request type of the source tree, and a type switched on (`true`) that the
+  build leaves out, saying how to build with it; a type switched off MAY be
+  one the build leaves out. Every request type MUST have counters of
   its own, `http_exporter_<type>_<what>_total`, labelled `collector` and a
   label of a fixed set of values where they are told apart, a series of each
   from zero for each collector of the type, counted where the type's

@@ -83,7 +83,7 @@ type WebConfig struct {
 // SelfMetricsConfig controls how much the exporter reports about itself.
 type SelfMetricsConfig struct {
 	// Groups chooses the groups of families published, each on or off, a
-	// group left out at its default (SelfMetricGroupOn).
+	// group left out at its default (On).
 	Groups SelfMetricGroups `yaml:"groups"`
 	// CreatedTimestamps writes a _created sample, the time the series began
 	// counting, after each of the exporter's own counters, histograms and
@@ -125,7 +125,8 @@ type SelfMetricGroups struct {
 	PerRequest   *bool                  `yaml:"per_request"`
 	Integrations SelfMetricIntegrations `yaml:"integrations"`
 	// Types switches the families of one request type, by its name, such
-	// as sql: true; a type left out is on.
+	// as sql: false; a type left out is on, and one switched on must be of
+	// the build.
 	Types map[string]bool `yaml:"types"`
 }
 
@@ -172,36 +173,52 @@ func SelfMetricsType(requestType string) SelfMetricGroup {
 
 const selfMetricsTypePrefix = "types."
 
-// SelfMetricGroupDefaults is whether each group is on when the
-// configuration leaves it out: those an operator alerts on are, the details
-// and what costs many series are not. A request type's group, not listed,
-// is on (SelfMetricsType).
-var SelfMetricGroupDefaults = map[SelfMetricGroup]bool{
-	SelfMetricsCore: true, SelfMetricsErrors: true, SelfMetricsCapacity: true, SelfMetricsFeatures: true, SelfMetricsRuntime: true,
-	SelfMetricsDetails: false, SelfMetricsPython: false, SelfMetricsHistograms: false, SelfMetricsAnswers: false, SelfMetricsPerRequest: false,
-	SelfMetricsOTLP: true, SelfMetricsAllocator: true, SelfMetricsDiscovery: true, SelfMetricsSecretStores: true, SelfMetricsDebug: true,
-}
-
-// On reports whether group is published: as written, or its default. The
-// core group is always on.
+// On reports whether group is published: as written, or by its default.
+// The core group, and a request type's left out, are always on; those an
+// operator alerts on are on by default, the details and what costs many
+// series off.
 func (c SelfMetricsConfig) On(group SelfMetricGroup) bool {
-	if group == SelfMetricsCore {
-		return true
-	}
 	if requestType, ok := strings.CutPrefix(string(group), selfMetricsTypePrefix); ok {
 		on, set := c.Groups.Types[requestType]
 		return on || !set
 	}
 	g, i := c.Groups, c.Groups.Integrations
-	set := map[SelfMetricGroup]*bool{
-		SelfMetricsErrors: g.Errors, SelfMetricsCapacity: g.Capacity, SelfMetricsFeatures: g.Features, SelfMetricsRuntime: g.Runtime,
-		SelfMetricsDetails: g.Details, SelfMetricsPython: g.Python, SelfMetricsHistograms: g.Histograms, SelfMetricsAnswers: g.Answers, SelfMetricsPerRequest: g.PerRequest,
-		SelfMetricsOTLP: i.OTLP, SelfMetricsAllocator: i.Allocator, SelfMetricsDiscovery: i.Discovery, SelfMetricsSecretStores: i.SecretStores, SelfMetricsDebug: i.Debug,
-	}[group]
-	if set != nil {
-		return *set
+	written, byDefault := (*bool)(nil), true
+	switch group {
+	case SelfMetricsCore:
+	case SelfMetricsErrors:
+		written = g.Errors
+	case SelfMetricsCapacity:
+		written = g.Capacity
+	case SelfMetricsFeatures:
+		written = g.Features
+	case SelfMetricsRuntime:
+		written = g.Runtime
+	case SelfMetricsDetails:
+		written, byDefault = g.Details, false
+	case SelfMetricsPython:
+		written, byDefault = g.Python, false
+	case SelfMetricsHistograms:
+		written, byDefault = g.Histograms, false
+	case SelfMetricsAnswers:
+		written, byDefault = g.Answers, false
+	case SelfMetricsPerRequest:
+		written, byDefault = g.PerRequest, false
+	case SelfMetricsOTLP:
+		written = i.OTLP
+	case SelfMetricsAllocator:
+		written = i.Allocator
+	case SelfMetricsDiscovery:
+		written = i.Discovery
+	case SelfMetricsSecretStores:
+		written = i.SecretStores
+	case SelfMetricsDebug:
+		written = i.Debug
 	}
-	return SelfMetricGroupDefaults[group]
+	if written != nil {
+		return *written
+	}
+	return byDefault
 }
 
 // ExporterBasicAuth is web.basic_auth, the credentials a client must present

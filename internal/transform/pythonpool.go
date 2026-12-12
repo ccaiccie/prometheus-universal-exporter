@@ -21,8 +21,8 @@ type PythonPool struct {
 	idle    map[string][]*pythonWorker
 	started atomic.Int64
 	// stats are kept per collector, under mu. They cost a map lookup per run,
-	// and are published only with verbose self-metrics
-	// (exporter/verbosemetrics.go). They belong to a collector for as long as
+	// and are published only with the python group of the self-metrics
+	// (exporter/groupmetrics.go). They belong to a collector for as long as
 	// it stays: a reload that removes it retires them (Retire), and a
 	// collector added again under the name gets new ones, from zero.
 	stats map[string]*PythonStats

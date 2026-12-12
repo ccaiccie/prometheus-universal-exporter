@@ -22,13 +22,13 @@ import (
 //     added, or removed and brought back, it is when the collector was
 //     first probed or shown. The histogram is part of the statistics and is
 //     dropped with them (reconcile.go), and a trip is observed in the
-//     statistics it began with (verbosemetrics.go). So a trip that ends
+//     statistics it began with (groupmetrics.go). So a trip that ends
 //     after its collector was removed is not observed in the histogram of a
 //     collector brought back under the name. The counters of a collector's
 //     Python workers count since then too: the worker pool keeps them as
 //     long as those statistics are kept, and a run counts in the ones its
 //     trip took by them (pythonstats.go).
-//   - The per-request counters of verbose mode count since the request
+//   - The per-request counters count since the request
 //     began to be tracked: since the start of the probe that got it
 //     tracked, which is the first to end of several first probes at once.
 //     A request that is dropped, for not being asked for or with its

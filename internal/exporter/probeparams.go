@@ -23,7 +23,7 @@ import (
 //
 // A value is also bounded in length, because what a probe names outlives
 // its answer. The failure log remembers a failing probe by its target for up
-// to an hour (failurelog.go), and the verbose self-metrics keep a series per
+// to an hour (failurelog.go), and the per-request self-metrics keep a series per
 // request URL (requeststats.go). Neither bounds its input. A caller sending
 // targets as long as the HTTP server allows a request to be would make each
 // failing probe leave that much behind, ten thousand times over.

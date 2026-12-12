@@ -708,6 +708,15 @@ present a client certificate of its own, or trust its own CA.
 
 ## Self-metrics
 
+`http_exporter_grpc_calls_total{collector,code}` counts the collector's
+calls, each attempt, by the status code they ended with, a series of each
+code from zero ([Request types' own counters](SELF-METRICS.md#request-types-own-counters)):
+
+```promql
+sum by (collector) (rate(http_exporter_grpc_calls_total{code!="OK"}[5m]))
+```
+
+With the [`details` group](SELF-METRICS.md#groups), off by default,
 `http_exporter_scrape_grpc_status_code{collector}` is the status code of the
 collector's most recent call: `0` for `OK`, `14` for `UNAVAILABLE`, and `-1`
 before the first call or when a scrape made none, as when the message did not

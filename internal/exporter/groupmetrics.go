@@ -8,35 +8,33 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// Two families of self-metrics are only built with verbose self-metrics
-// (web.self_metrics.verbose), alongside the per-request series:
+// Families of the groups that are off by default, with the queues of the
+// capacity group (selfmetricgroups.go):
 //
-//   - http_exporter_collector_scrape_duration_seconds, a histogram per collector
-//     of how long a trip to the target took — request, decode, transform and
-//     validation — so "this collector got slow" can be alerted on, where
-//     http_exporter_scrape_duration_seconds only holds the last probe's
-//     duration. Probes answered from the cache or by sharing another probe's
-//     request are not trips to the target and are not observed; static
-//     target scrapes are.
-//   - the Python worker families, per collector that runs Python: how many
-//     workers are starting, idle and busy, how many have started or failed to,
-//     why workers stopped, and how runs ended.
-//   - the same for the Python execution pool as a whole, without a collector
-//     label. These are always published in verbose mode, Python collectors or
-//     not, so the pool's status can be read and alerted on without knowing
-//     which collectors use it.
+//   - histograms: http_exporter_collector_scrape_duration_seconds, a
+//     histogram per collector of how long a trip to the target took —
+//     request, decode, transform and validation — so "this collector got
+//     slow" can be alerted on, where http_exporter_scrape_duration_seconds
+//     only holds the last probe's duration. Probes answered from the cache or
+//     by sharing another probe's request are not trips to the target and are
+//     not observed; static target scrapes are. It is recorded only while the
+//     group is on.
+//   - python: the Python worker families, per collector that runs Python:
+//     how many workers are starting, idle and busy, how many have started or
+//     failed to, why workers stopped, and how runs ended; and the same for
+//     the Python execution pool as a whole, without a collector label,
+//     Python collectors or not, so the pool's status can be read without
+//     knowing which collectors use it. The worker counters are kept
+//     regardless, since the pool counts them anyway. A collector's are kept
+//     for as long as the collector's statistics are, and dropped with them
+//     when a reload removes the collector (pythonstats.go).
+//   - capacity: the trips waiting for a slot and the script runs waiting
+//     for a worker, without a collector label.
+//   - answers: http_exporter_answer_gzip_level, --web.gzip-level
+//     (answermetrics.go).
 //
-// Verbose mode also adds, without a collector label, the trips waiting for
-// a slot and http_exporter_answer_gzip_level, --web.gzip-level
-// (answermetrics.go).
-//
-// Both are bounded: fixed buckets per collector, and fixed sets of states,
-// stop reasons and run outcomes. The histogram is recorded only while
-// verbose self-metrics are on. The worker counters are kept regardless,
-// since the pool counts them anyway, and are published only in verbose
-// mode. A collector's are kept for as long as the collector's statistics
-// are, and dropped with them when a reload removes the collector
-// (pythonstats.go).
+// All are bounded: fixed buckets per collector, and fixed sets of states,
+// stop reasons and run outcomes.
 
 // scrapeDurationBuckets are the upper bounds in seconds of this histogram and
 // of http_exporter_probe_duration_seconds (probedurations.go), from a fast
@@ -138,7 +136,7 @@ func (s *serverStats) tripHistogram() *model.Histogram {
 }
 
 // observeTargetScrape records a trip to the target in the statistics the
-// trip counts in, when verbose self-metrics are on. Once link, the trace of
+// trip counts in, with the histograms group on. Once link, the trace of
 // the probe or the scrape that made the trip, is exported (nil for none),
 // the trip becomes its bucket's exemplar. A trip shared by several probes
 // is the trace of the probe that started it, whose context it runs in.
@@ -193,21 +191,21 @@ func pythonPoolMetrics() []model.Metric {
 	return out
 }
 
-// verboseCollectorMetrics builds the verbose-only families above for the
-// configured collectors, whose statistics are stats. A collector's
-// histogram is part of those statistics and counts since they do
-// (selfcreated.go), as do the counters of its Python workers, which are
-// dropped when those are. It returns nothing unless verbose self-metrics
-// are on.
-func (s *Server) verboseCollectorMetrics(stats map[string]*serverStats) []model.Metric {
+// collectorGroupMetrics builds the families above for the configured
+// collectors, whose statistics are stats, those of the histograms and
+// python groups only when they are on. A collector's histogram is part of
+// those statistics and counts since they do (selfcreated.go), as do the
+// counters of its Python workers, which are dropped when those are.
+func (s *Server) collectorGroupMetrics(stats map[string]*serverStats) []model.Metric {
+	histograms, python := s.selfMetricGroupOn(model.SelfMetricsHistograms), s.selfMetricGroupOn(model.SelfMetricsPython)
 	collectors := s.manager.Get().Collectors
 	names := make([]string, 0, len(collectors))
-	python := map[string]bool{}
+	scripted := map[string]bool{}
 	for i := range collectors {
 		c := &collectors[i]
 		names = append(names, c.Name)
-		if c.Transform.Type == "python" || c.Transform.PreScript != "" {
-			python[c.Name] = true
+		if python && (c.Transform.Type == "python" || c.Transform.PreScript != "") {
+			scripted[c.Name] = true
 		}
 	}
 	sort.Strings(names)
@@ -223,14 +221,16 @@ func (s *Server) verboseCollectorMetrics(stats map[string]*serverStats) []model.
 			collector = s.statsFor(name)
 		}
 		since[i], read[i] = createdMillis(collector.snapshot().created), collector
-		out = append(out, model.Metric{
-			Name: "http_exporter_collector_scrape_duration_seconds", Help: targetScrapeDurationHelp, Type: model.HistogramMetricType,
-			Labels: map[string]string{"collector": name}, Histogram: collector.tripHistogram(), Created: since[i],
-		})
+		if histograms {
+			out = append(out, model.Metric{
+				Name: "http_exporter_collector_scrape_duration_seconds", Help: targetScrapeDurationHelp, Type: model.HistogramMetricType,
+				Labels: map[string]string{"collector": name}, Histogram: collector.tripHistogram(), Created: since[i],
+			})
+		}
 	}
 	var workers, starts, failures, stops, runs []model.Metric
 	for i, name := range names {
-		if !python[name] {
+		if !scripted[name] {
 			continue
 		}
 		// The worker counts are read from the statistics kept for the

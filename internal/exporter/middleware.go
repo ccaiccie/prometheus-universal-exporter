@@ -19,7 +19,7 @@ import (
 )
 
 // Prometheus asks for gzip on every scrape, and a probe answer can be large:
-// a passed-through target's whole exposition, or the verbose self-metrics with
+// a passed-through target's whole exposition, or the per-request self-metrics with
 // a series per request. The answers of /probe, the self-metrics path and the
 // static targets path are gzipped for a client that accepts it, as
 // Prometheus's own client library does. An answer is text that typically
@@ -256,7 +256,7 @@ func (c *answerCompression) wrap(counter *answerCounter, next http.HandlerFunc) 
 // moment the exporter starts writing it.
 //
 // Nothing else bounds the write. An answer can be megabytes: a passed-through
-// exposition, the static targets, the verbose self-metrics, a debug report. A
+// exposition, the static targets, the per-request self-metrics, a debug report. A
 // client that asks for one and stops reading would hold its handler, and the
 // rendered answer, for as long as it kept the connection open. The server has
 // no write timeout (lifecycle.go), and a probe's budget ends with the trip to

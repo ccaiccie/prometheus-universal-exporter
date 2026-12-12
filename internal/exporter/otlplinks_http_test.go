@@ -343,7 +343,7 @@ func TestTheOTLPHistogramPointsCarryTheExemplars(t *testing.T) {
 	link.settle(true, nil, nil)
 	trace, span := link.ids()
 	var histogram model.Metric
-	for _, m := range server.verboseCollectorMetrics(map[string]*serverStats{"app": stats}) {
+	for _, m := range server.collectorGroupMetrics(map[string]*serverStats{"app": stats}) {
 		if m.Name == "http_exporter_collector_scrape_duration_seconds" {
 			histogram = m
 		}

@@ -506,7 +506,7 @@ func sipAsk(ctx context.Context, link *sipLink, address fetch.NetAddress, c *mod
 			fetch.CountType(ctx, "responses_total", "none", 1)
 			return sipDocument{}, err
 		}
-		fetch.CountType(ctx, "responses_total", sipStatusClass(response.status), 1)
+		fetch.CountType(ctx, "responses_total", fetch.StatusClassUpTo(response.status, 6), 1)
 		fetch.CountType(ctx, "resends_total", "", uint64(max(attempts-1, 0)))
 		sent := "sent once"
 		if attempts > 1 {
@@ -1024,11 +1024,3 @@ func sipDigest(challenges []sipChallenge, username, password, uri string) (strin
 // sipStatusClasses are the values of http_exporter_sip_responses_total's
 // class: a final response's, and none for a request that got none.
 var sipStatusClasses = []string{"2xx", "3xx", "4xx", "5xx", "6xx", "none"}
-
-// sipStatusClass is the class of a final response's status.
-func sipStatusClass(status int) string {
-	if status >= 200 && status < 700 {
-		return strconv.Itoa(status/100) + "xx"
-	}
-	return "none"
-}

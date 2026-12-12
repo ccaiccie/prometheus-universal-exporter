@@ -9,7 +9,7 @@ import (
 )
 
 // The exporter keeps state per collector: its self-metric counters, the
-// verbose per-request series and scrape-time histogram, cached results,
+// per-request series and scrape-time histogram, cached results,
 // what the failure log remembers, the recent probes on the status page
 // (recentprobes.go), the targets that failure_backoff is backing off from,
 // and the statistics of its Python workers (pythonstats.go). A reload can

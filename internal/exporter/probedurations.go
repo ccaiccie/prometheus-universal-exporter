@@ -22,7 +22,7 @@ import (
 // a probe names its target, which would create a series for every address
 // anyone asked for.
 //
-// The verbose trip histogram (verbosemetrics.go) observes only trips to the
+// The trip histogram of the histograms group (groupmetrics.go) observes only trips to the
 // target. This one observes every probe, including those answered from the
 // cache or by sharing another probe's trip. It says how long the exporter
 // took to answer, which is what a scrape_timeout is set against; the trip

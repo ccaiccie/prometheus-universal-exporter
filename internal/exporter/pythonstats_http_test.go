@@ -93,7 +93,7 @@ func pythonSeriesFromZero(t *testing.T, where, answer, collector string, back in
 }
 
 // pythonFamiliesAsTheyWere is the families of the Python workers as
-// verboseCollectorMetrics built them before a collector's worker statistics
+// collectorGroupMetrics built them before a collector's worker statistics
 // followed a reload, for the collectors named, in order: the per-collector
 // families and the pool's, all counting since the exporter started.
 func pythonFamiliesAsTheyWere(names []string) []model.Metric {

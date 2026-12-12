@@ -731,7 +731,7 @@ Each `sql` collector has these self-metrics, and no per-request series (see
 | `http_exporter_sql_keepalive_failures_total` | counter | Failed pings, with `keepalive.check: ping`. |
 | `http_exporter_sql_limit_waits_total` | counter | Scrapes that waited at `max_per_target`. |
 | `http_exporter_sql_limit_failures_total` | counter | Scrapes that failed at `max_per_target` or `max_targets`. |
-| `http_exporter_sql_rows` | gauge | Rows its last successful statement returned. |
+| `http_exporter_sql_rows` | gauge | Rows its last successful statement returned; with the [`details` group](SELF-METRICS.md#groups) alone, off by default. |
 
 A [debug probe](DEBUGGING.md#debug-probes) shows the statement in its
 request section: the driver, the server and the database, the account,

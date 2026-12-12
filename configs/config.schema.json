@@ -10572,7 +10572,7 @@
                   "additionalProperties": {
                     "type": "boolean"
                   },
-                  "description": "The families of a request type of its own, by its name, such as sql: false; a type left out is published. Its families appear for its collectors alone.",
+                  "description": "The families of a request type of its own, by its name, such as sql: false; a type left out is published. Its families appear for its collectors alone. A type switched on must be one the build includes.",
                   "propertyNames": {
                     "enum": [
                       "http",

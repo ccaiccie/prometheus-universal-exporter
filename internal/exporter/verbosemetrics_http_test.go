@@ -275,7 +275,7 @@ func TestPythonPoolMetricsSumTheCollectors(t *testing.T) {
 func TestVerboseFamiliesDoNotReuseStaticHealthNames(t *testing.T) {
 	server := verboseServer(t, true, pythonCollector("names_python", `metric(name="v", value=1)`))
 	types := map[string]model.MetricType{}
-	for _, m := range server.verboseCollectorMetrics(nil) {
+	for _, m := range server.collectorGroupMetrics(nil) {
 		types[m.Name] = m.Type
 	}
 	c := testutil.Collector("names_text", "text")
