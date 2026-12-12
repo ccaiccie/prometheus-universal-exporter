@@ -20,7 +20,7 @@ import (
 // connection of the scrape's own, through the collector's target policy,
 // within the scrape's deadline: over TCP, or over TLS on it, the smtp,
 // modbus, modbusrtu, mqtt, websocket, ftp, imap, pop3, sip, amqp, nats,
-// kafka, mongodb and opcua types (NetDial); kafka reaches each broker of a
+// kafka, mongodb, opcua and solarmanv5 types (NetDial); kafka reaches each broker of a
 // cluster so, the target first. Over UDP, the bacnet, ipmi, ntp, radius,
 // sip and snmp types (DialUDP).
 
@@ -50,9 +50,9 @@ func ParseNetTarget(what, raw string, ports map[string]int, withRest bool) (NetA
 		}
 	}
 	article := "a"
-	if strings.ContainsRune("afimos", rune(what[0])) && what != "sip" {
-		// amqp, ftp, imap, mqtt, opcua and smtp are said by their letters; sip is
-		// a word.
+	if strings.ContainsRune("afimos", rune(what[0])) && what != "sip" && what != "solarmanv5" {
+		// amqp, ftp, imap, mqtt, opcua and smtp are said by their letters; sip
+		// and solarmanv5 are words.
 		article = "an"
 	}
 	forms := article + " " + what + " target is " + strings.Join(written[:len(written)-1], ", ") + " or " + written[len(written)-1]

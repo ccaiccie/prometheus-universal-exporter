@@ -6916,7 +6916,7 @@
                 "type": "array"
               },
               "read": {
-                "description": "modbus and modbusrtu, required: the reads of a scrape, one request each, whose values the document holds under each read's name. See docs/MODBUS.md#reads.",
+                "description": "modbus, modbusrtu and solarmanv5, required: the reads of a scrape, one request each, whose values the document holds under each read's name. See docs/MODBUS.md#reads.",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -8273,7 +8273,7 @@
                 "type": "boolean"
               },
               "unit": {
-                "description": "modbus and modbusrtu: the unit asked, 1 when left out: modbus's unit id, 0 to 255, which tells the devices behind a gateway apart; modbusrtu's unit address on the line, 1 to 247. A target may name its own. See docs/MODBUS.md and docs/MODBUSRTU.md.",
+                "description": "modbus, modbusrtu and solarmanv5: the unit asked, 1 when left out: modbus's unit id, 0 to 255, which tells the devices behind a gateway apart; modbusrtu's and solarmanv5's unit address on the line, 1 to 247. A target may name its own. See docs/MODBUS.md, docs/MODBUSRTU.md and docs/SOLARMANV5.md.",
                 "maximum": 255,
                 "minimum": 0,
                 "type": "integer"

@@ -13,7 +13,7 @@ import (
 // exporter makes, rather than what a target sends.
 var jsonAnswerTypes = []string{
 	"amqp", "bacnet", "dns", "grpc", "icmp", "imap", "ipmi", "kafka", "kubernetes", "ldap", "modbus", "modbusrtu", "mongodb", "mqtt",
-	"nats", "ntp", "opcua", "pop3", "radius", "redis", "sip", "smtp", "snmp", "tlscert", "whois",
+	"nats", "ntp", "opcua", "pop3", "radius", "redis", "sip", "smtp", "snmp", "solarmanv5", "tlscert", "whois",
 }
 
 // A collector of a type answered with a JSON document decodes it as JSON:

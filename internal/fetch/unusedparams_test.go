@@ -53,6 +53,7 @@ var unusedRefusals = map[string]string{
 	RequestTypeModbusRTU:     `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeBACnet:        `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 	RequestTypeOPCUA:         `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
+	RequestTypeSolarmanV5:    `probe parameters param_tenat are not used by collector "places": no placeholder in its label values names them`,
 }
 
 // ownPlaceholders are, by request type, keys of the type's own with a

@@ -1446,6 +1446,7 @@ every type shares, as it is to the rest of this specification:
 - [`sip`](SIP.md#specification)
 - [`smtp`](SMTP.md#specification)
 - [`snmp`](SNMP.md#specification)
+- [`solarmanv5`](SOLARMANV5.md#specification)
 - [`sql`](SQL.md#specification)
 - [`sshexec`](SSHEXEC.md#specification)
 - [`sshfile`](SSHFILE.md#specification)

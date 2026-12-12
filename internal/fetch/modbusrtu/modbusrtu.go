@@ -363,8 +363,6 @@ func silence(baud int) time.Duration {
 // The frame is the unit, the read's protocol data unit and its CRC, low
 // byte first; so is the answer's.
 func exchange(ctx context.Context, line rtuLine, unit byte, read modbusregs.Read) ([]byte, error) {
-	frame := append([]byte{unit}, modbusregs.PDU(read)...)
-	frame = appendCRC(frame)
 	if line.silence > 0 {
 		quiet := time.NewTimer(line.silence)
 		select {
@@ -374,33 +372,23 @@ func exchange(ctx context.Context, line rtuLine, unit byte, read modbusregs.Read
 		case <-quiet.C:
 		}
 	}
-	if _, err := line.Write(frame); err != nil {
+	if _, err := line.Write(modbusregs.RTURequest(unit, read)); err != nil {
 		return nil, fetch.NetFailure(ctx, err)
 	}
-	// The unit and the function, then what the function says follows: an
-	// exception's code, or the count of the data's bytes and the data, and
-	// the CRC.
 	answer := make([]byte, 3, 260)
 	if _, err := io.ReadFull(line.r, answer); err != nil {
 		return nil, readFailure(ctx, unit, err, "before it answered")
 	}
-	rest := 2
-	if answer[1]&0x80 == 0 {
-		rest += int(answer[2])
-	}
-	answer = answer[:3+rest]
+	answer = answer[:modbusregs.RTULength(answer)]
 	if _, err := io.ReadFull(line.r, answer[3:]); err != nil {
 		return nil, readFailure(ctx, unit, err, "in the middle of its answer")
 	}
-	if crc(answer[:len(answer)-2]) != uint16(answer[len(answer)-2])|uint16(answer[len(answer)-1])<<8 {
+	data, err := modbusregs.RTUAnswer(read, unit, answer)
+	switch {
+	case errors.Is(err, modbusregs.ErrCRC):
 		fetch.CountType(ctx, "crc_errors_total", "", 1)
-		return nil, model.Errorf("the answer's CRC does not match: %s; check the line's baud, parity and stop bits, its termination, and that no other master speaks on it", model.Bare(fmt.Sprintf("% x", answer)))
-	}
-	if answer[0] != unit {
-		return nil, model.Errorf("the answer is of unit %s, not %d, the one asked", model.Bare(strconv.Itoa(int(answer[0]))), unit)
-	}
-	data, err := modbusregs.Data(read, answer[1:len(answer)-2])
-	if errors.As(err, new(modbusregs.Exception)) {
+		return nil, fmt.Errorf("%w; check the line's baud, parity and stop bits, its termination, and that no other master speaks on it", err)
+	case errors.As(err, new(modbusregs.Exception)):
 		fetch.CountType(ctx, "exceptions_total", "", 1)
 	}
 	return data, err
@@ -415,28 +403,6 @@ func readFailure(ctx context.Context, unit byte, err error, when string) error {
 		return fetch.NetFailure(ctx, fmt.Errorf("unit %d did not answer: %w", unit, err))
 	}
 	return fetch.NetFailure(ctx, err)
-}
-
-// appendCRC appends the frame's CRC, low byte first.
-func appendCRC(frame []byte) []byte {
-	sum := crc(frame)
-	return append(frame, byte(sum), byte(sum>>8)) // #nosec G115 -- its two bytes
-}
-
-// crc is Modbus's CRC-16: polynomial 0xA001, reflected, from 0xFFFF.
-func crc(b []byte) uint16 {
-	sum := uint16(0xFFFF)
-	for _, c := range b {
-		sum ^= uint16(c)
-		for range 8 {
-			if sum&1 != 0 {
-				sum = sum>>1 ^ 0xA001
-			} else {
-				sum >>= 1
-			}
-		}
-	}
-	return sum
 }
 
 // rtuKeyRules is what the configuration schema says of a modbusrtu

@@ -662,6 +662,7 @@ changes nothing there.
 - [MODBUSRTU.md](MODBUSRTU.md) — the opt-in `modbusrtu` request type.
 - [BACNET.md](BACNET.md) — the opt-in `bacnet` request type.
 - [OPCUA.md](OPCUA.md) — the opt-in `opcua` request type.
+- [SOLARMANV5.md](SOLARMANV5.md) — the opt-in `solarmanv5` request type.
 - [AUTHENTICATION.md](AUTHENTICATION.md) — credentials for the target, logging in to it, and credentials for the exporter itself.
 - [ENDPOINTS.md](ENDPOINTS.md) — what each endpoint takes and answers.
 - [FLAGS.md](FLAGS.md) — every command-line flag.

@@ -98,8 +98,8 @@ type RequestConfig struct {
 	KeepaliveCountMax  *int      `yaml:"keepalive_count_max"`
 	IdleTimeout        *Duration `yaml:"idle_timeout"`
 	MaxOpenConnections int       `yaml:"max_open_connections"`
-	// Unit and Read belong to modbus and modbusrtu, which carry the same
-	// requests: the unit asked, and the reads of a scrape, one request each
+	// Unit and Read belong to modbus, modbusrtu and solarmanv5, which carry
+	// the same requests: the unit asked, and the reads of a scrape, one request each
 	// (fetch/modbusregs). Both are omitted from YAML when unset.
 	Unit *int         `yaml:"unit,omitempty"`
 	Read []ModbusRead `yaml:"read,omitempty"`
@@ -640,7 +640,7 @@ func CheckDocumentName(where, name, what string, seen map[string]bool) error {
 	return nil
 }
 
-// ModbusRead is one read of a modbus or modbusrtu collector: the table and
+// ModbusRead is one read of a modbus, modbusrtu or solarmanv5 collector: the table and
 // address it starts at, what its values are, how many, and the order of
 // their bytes (fetch/modbusregs).
 type ModbusRead struct {

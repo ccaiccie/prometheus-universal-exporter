@@ -1,14 +1,16 @@
-// Package modbusregs is what the modbus and modbusrtu request types share:
-// the reads a collector writes, how a read is checked, the request data
-// unit that asks for it, how its answer is checked, and how its values are
-// read. Modbus TCP and Modbus RTU carry the same protocol data units, the
-// one in an MBAP header, the other between a unit address and a CRC. The
-// package registers nothing, so a build with one of the types carries the
-// other's code no more than it does.
+// Package modbusregs is what the modbus, modbusrtu and solarmanv5 request
+// types share: the reads a collector writes, how a read is checked, the
+// request data unit that asks for it, how its answer is checked, and how
+// its values are read. Modbus TCP and Modbus RTU carry the same protocol
+// data units, the one in an MBAP header, the other between a unit address
+// and a CRC, an RTU frame, which solarmanv5 wraps in a frame of its own.
+// The package registers nothing, so a build with one of the types carries
+// the others' code no more than it does.
 package modbusregs
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -275,4 +277,61 @@ func number(kind string, b []byte) any {
 		return nil
 	}
 	return value
+}
+
+// RTURequest is the RTU frame of read to unit: the unit, the read's protocol
+// data unit and its CRC.
+func RTURequest(unit byte, read Read) []byte {
+	return AppendCRC(append([]byte{unit}, PDU(read)...))
+}
+
+// RTULength is how long an RTU answer is whose first three bytes are head:
+// the unit and the function, then an exception's code, or the count of the
+// data's bytes and the data; and the CRC.
+func RTULength(head []byte) int {
+	if head[1]&0x80 != 0 {
+		return 5
+	}
+	return 5 + int(head[2])
+}
+
+// ErrCRC is an RTU answer whose CRC does not match.
+var ErrCRC = errors.New("the answer's CRC does not match")
+
+// RTUAnswer checks frame, an RTU answer of RTULength, to read sent to unit,
+// and returns the data bytes it holds. A CRC that does not match is ErrCRC,
+// an exception an Exception.
+func RTUAnswer(read Read, unit byte, frame []byte) ([]byte, error) {
+	if len(frame) < 5 {
+		return nil, model.Errorf("the answer of %s bytes is too short to be one", model.Bare(strconv.Itoa(len(frame))))
+	}
+	body := frame[:len(frame)-2]
+	if crc(body) != binary.LittleEndian.Uint16(frame[len(body):]) {
+		return nil, model.Errorf("%w: %s", ErrCRC, model.Bare(fmt.Sprintf("% x", frame)))
+	}
+	if frame[0] != unit {
+		return nil, model.Errorf("the answer is of unit %s, not %d, the one asked", model.Bare(strconv.Itoa(int(frame[0]))), unit)
+	}
+	return Data(read, body[1:])
+}
+
+// AppendCRC appends frame's CRC, low byte first.
+func AppendCRC(frame []byte) []byte {
+	return binary.LittleEndian.AppendUint16(frame, crc(frame))
+}
+
+// crc is Modbus's CRC-16: polynomial 0xA001, reflected, from 0xFFFF.
+func crc(b []byte) uint16 {
+	sum := uint16(0xFFFF)
+	for _, c := range b {
+		sum ^= uint16(c)
+		for range 8 {
+			if sum&1 != 0 {
+				sum = sum>>1 ^ 0xA001
+			} else {
+				sum >>= 1
+			}
+		}
+	}
+	return sum
 }

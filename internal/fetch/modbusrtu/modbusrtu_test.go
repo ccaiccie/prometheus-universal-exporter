@@ -1,12 +1,14 @@
 package modbusrtu
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +38,7 @@ func (d rtuDevice) serve(r io.Reader, w io.Writer) {
 		if _, err := io.ReadFull(r, frame); err != nil {
 			return
 		}
-		if crc(frame[:6]) != binary.LittleEndian.Uint16(frame[6:]) || !d.units[frame[0]] {
+		if !bytes.Equal(modbusregs.AppendCRC(slices.Clone(frame[:6])), frame[:8]) || !d.units[frame[0]] {
 			continue
 		}
 		function, address, quantity := frame[1], binary.BigEndian.Uint16(frame[2:]), int(binary.BigEndian.Uint16(frame[4:]))
@@ -49,7 +51,7 @@ func (d rtuDevice) serve(r io.Reader, w io.Writer) {
 			}
 			pdu = binary.BigEndian.AppendUint16(pdu, value)
 		}
-		answer := appendCRC(append([]byte{frame[0]}, pdu...))
+		answer := modbusregs.AppendCRC(append([]byte{frame[0]}, pdu...))
 		if d.mangle != nil {
 			answer = d.mangle(answer)
 		}
@@ -102,14 +104,6 @@ func scrape(t *testing.T, c *model.Collector, target string) (map[string]any, er
 		t.Fatal(err)
 	}
 	return doc, nil
-}
-
-// The CRC is Modbus's: the frame 01 03 00 00 00 0a ends c5 cd.
-func TestTheRTUCRC(t *testing.T) {
-	frame := appendCRC([]byte{1, 3, 0, 0, 0, 0x0a})
-	if got := frame[6:]; got[0] != 0xc5 || got[1] != 0xcd {
-		t.Errorf("CRC % x, want c5 cd", got)
-	}
 }
 
 // A scrape that ends does not wait out the silence before a frame, and

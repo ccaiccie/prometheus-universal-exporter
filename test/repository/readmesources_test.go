@@ -54,6 +54,7 @@ var readmeSourceNames = map[string]string{
 	"modbusrtu":     "Modbus RTU devices on RS-485",
 	"bacnet":        "BACnet building controllers",
 	"opcua":         "OPC UA servers",
+	"solarmanv5":    "inverters through their Solarman loggers",
 }
 
 // readmeOpening returns the README's opening: what stands between the badges

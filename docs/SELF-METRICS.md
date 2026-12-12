@@ -224,6 +224,9 @@ time or is cancelled keeps what it counted before.
 | `snmp` | `http_exporter_snmp_requests_total` | Requests this collector sent to its agents, each one sent again counted. |
 | `snmp` | `http_exporter_snmp_resends_total` | Those of them sent again, the one before unanswered within request_timeout. |
 | `snmp` | `http_exporter_snmp_varbinds_total` | Variable bindings the agents answered this collector's requests with. |
+| `solarmanv5` | `http_exporter_solarmanv5_reads_total` | Reads this collector sent through its loggers. |
+| `solarmanv5` | `http_exporter_solarmanv5_exceptions_total` | Those of them a device answered with an exception. |
+| `solarmanv5` | `http_exporter_solarmanv5_no_answers_total` | Those of them a logger answered without the device's answer, as when nothing answers as the unit on its RS-485 port. |
 | `tcp` | `http_exporter_tcp_greeting_mismatches_total` | Greetings that did not match this collector's request.greeting, which failed their scrape. |
 | `tcp` | `http_exporter_tcp_closed_before_answer_total` | Connections the server closed before this collector's whole answer came: before request.terminator or request.answer_bytes. |
 | `tlscert` | `http_exporter_tlscert_unverified_total` | Handshakes of this collector whose certificate chain did not verify, which the document tells and the collector may accept. |

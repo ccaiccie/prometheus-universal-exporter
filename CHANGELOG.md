@@ -139,6 +139,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `bacnet_who_is`, a Who-Is broadcast, and `opcua_find_servers`, a
   discovery server's FindServers
   ([Sources](docs/ALLOCATOR.md#sources)).
+- The opt-in `solarmanv5` request type reads an inverter's registers
+  through its Solarman Wi-Fi or LAN logger, as Deye, Sunsynk, Sofar and many
+  others ship, on the home network without the vendor's cloud: `modbus`'s
+  `read` and `unit`, Modbus RTU frames wrapped in Solarman's protocol V5 on
+  port 8899, the target the logger and its serial number
+  (`host/<serial>`) ([Solarman V5](docs/SOLARMANV5.md)).
 - Every request type has self-metric counters of its own,
   `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
   answers of `http`, `graphite`, `jmx`, `gcpmonitoring` and `kubernetes` by

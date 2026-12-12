@@ -624,6 +624,11 @@ names the serial port the devices are on, its `device`, `baud`, `parity`,
 frames over TCP. The decoder is `json`. Its table is in
 [Modbus RTU](MODBUSRTU.md#a-collector).
 
+For `solarmanv5`, an opt-in type, `read` and `unit` are `modbus`'s, read
+from an inverter through its Solarman data logger, and `retry`,
+`allowed_targets` and `denied_targets` apply too. The decoder is `json`.
+Its table is in [Solarman V5](SOLARMANV5.md#a-collector).
+
 For `mqtt`, an opt-in type, `topics` is required: the topic filters to
 subscribe to, at `qos`. `window` and `max_messages` bound what a scrape
 reads. `persistent_session` with `client_id` makes the broker keep the
@@ -868,6 +873,10 @@ requires a `target`, the device, `host`, `host:port` or
 `modbusrtu`, an opt-in type, accepts `timeout` and `param_<name>`. Its
 `target` is the gateway, `host:port` or `modbusrtu://host:port/<unit>`, or,
 for a collector of a serial port, the unit, which may be left out.
+
+`solarmanv5`, an opt-in type, accepts `timeout` and `param_<name>`, and
+requires a `target`, the logger and its serial number, `host/<serial>`,
+`host:port/<serial>` or `solarmanv5://host:port/<serial>/<unit>`.
 
 `mqtt`, an opt-in type, accepts `timeout` and `param_<name>`, and
 requires a `target`, the broker, `host`, `host:port`, `mqtt://` or

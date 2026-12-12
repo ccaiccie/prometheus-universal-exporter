@@ -3,29 +3,13 @@
 package exporter
 
 import (
-	"encoding/binary"
 	"io"
 	"net"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/modbusregs"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
-
-// rtuCRC is Modbus RTU's CRC-16 of b.
-func rtuCRC(b []byte) uint16 {
-	sum := uint16(0xFFFF)
-	for _, c := range b {
-		sum ^= uint16(c)
-		for range 8 {
-			if sum&1 != 0 {
-				sum = sum>>1 ^ 0xA001
-			} else {
-				sum >>= 1
-			}
-		}
-	}
-	return sum
-}
 
 // A modbusrtu collector's probe through a gateway gives the series its jq
 // rules read from the document of the values, its label values filled from
@@ -40,7 +24,7 @@ func TestAModbusRTUCollectorProbe(t *testing.T) {
 			}
 			// Two registers, 0x0001 0x86A0: 100000 as a u32.
 			answer := []byte{frame[0], frame[1], 4, 0x00, 0x01, 0x86, 0xA0}
-			answer = binary.LittleEndian.AppendUint16(answer, rtuCRC(answer))
+			answer = modbusregs.AppendCRC(answer)
 			_, _ = conn.Write(answer)
 		}
 	})
