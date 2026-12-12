@@ -269,6 +269,10 @@ such as the graphite decoder or `tcp` as a network.
   - its own self-metric families (`Families`); the shared ones follow from
     its keys and hooks, the target lists giving
     `http_exporter_targets_refused_total`;
+  - its own counters (`Counters`), `http_exporter_<type>_<suffix>`, which
+    its requests count in with `fetch.CountType` and the table of
+    [SELF-METRICS.md](SELF-METRICS.md#request-types-own-counters) lists, a
+    test holding the two to each other;
   - whether its cached responses are revalidated (`Revalidates`);
   - what the collectors page and the debug page ask for as its target
     (`TargetHint`, a label and an example of its forms, or `NoTarget`), and

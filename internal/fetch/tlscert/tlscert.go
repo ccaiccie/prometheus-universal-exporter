@@ -62,6 +62,7 @@ import (
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeTLSCert,
+		Counters:          []fetch.TypeCounter{{Suffix: "unverified_total", Help: "Handshakes of this collector whose certificate chain did not verify, which the document tells and the collector may accept."}, {Suffix: "ocsp_stapled_total", Help: "Handshakes of this collector in which the server stapled an OCSP response."}},
 		Fields:            []string{"retry", "tls", "starttls", "allowed_targets", "denied_targets"},
 		RetriesConnecting: true,
 		Overrides:         []string{"timeout", fetch.PathParamPrefix},
@@ -493,6 +494,12 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	}
 	fetch.TraceOutcome(ctx, began+outcome)
 	fetch.TraceFacts(ctx, tlsCertFacts(&doc, state)...)
+	if !doc.Verified {
+		fetch.CountType(ctx, "unverified_total", "", 1)
+	}
+	if doc.OCSP.Stapled {
+		fetch.CountType(ctx, "ocsp_stapled_total", "", 1)
+	}
 	return fetch.JSONBody(body, target, c, start), nil
 }
 

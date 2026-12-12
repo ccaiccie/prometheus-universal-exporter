@@ -86,6 +86,7 @@ var whoisRootServer = hook.New("whois.iana.org:" + whoisDefaultPort)
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeWhois,
+		Counters:          []fetch.TypeCounter{{Suffix: "referrals_followed_total", Help: "Questions this collector asked of the root server for a top-level domain's WHOIS server; one it asked within the day is answered from memory and not counted."}},
 		Fields:            []string{"retry", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            WhoisConfig{},
 		KeyRules:          whoisKeyRules,
@@ -356,6 +357,7 @@ func (k *whoisReferralCache) server(ctx context.Context, guard *fetch.PolicyGuar
 		// The policy is asked of a server every time it is used.
 		return kept.server, nil
 	}
+	fetch.CountType(ctx, "referrals_followed_total", "", 1)
 	text, err := whoisAsk(ctx, guard, whoisRootServer.Get(), tld, limit)
 	if err != nil {
 		return "", err

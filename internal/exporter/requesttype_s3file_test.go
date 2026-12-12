@@ -130,6 +130,7 @@ collectors:
 		t.Fatalf("%d %s", recorder.Code, recorder.Body)
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_s3file_objects_read_total{collector="objects"}`, `http_exporter_s3file_bytes_read_total{collector="objects"}`}, nil)
 	for _, want := range []string{
 		`http_exporter_scrapes_total{collector="objects",http_method="READ",url="s3://metrics/exports/app.prom"} 1`,
 		`http_exporter_targets_refused_total{collector="objects"} 0`,

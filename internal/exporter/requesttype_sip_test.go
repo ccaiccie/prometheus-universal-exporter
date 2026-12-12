@@ -83,6 +83,7 @@ collectors:
 		refused:   "/probe?collector=pbx&param_site=lab&target=sip:pbx.example.com",
 		refusedAs: "a target that is no server",
 		scrape:    `http_exporter_scrapes_total{collector="pbx",http_method="OPTIONS",url="sip://` + up + `"} 1`,
+		present:   []string{`http_exporter_sip_responses_total{class="2xx",collector="pbx"}`, `http_exporter_sip_resends_total{collector="pbx"}`},
 	})
 	recorder := probeOnce(t, server, "/probe?collector=pbx&param_site=lab&target="+missing, nil)
 	if got := strings.Join(seriesLines(recorder.Body.String()), "\n"); recorder.Code != http.StatusOK || !strings.Contains(got, "sip_status_code 404") || !strings.Contains(got, `sip_up{server="stand-in/1.0",site="lab"} 0`) {

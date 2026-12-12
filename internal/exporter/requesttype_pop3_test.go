@@ -99,6 +99,8 @@ collectors:
 		refused:   "/probe?collector=mail&param_box=orders&target=imap://" + stub.Addr,
 		refusedAs: "a target of another scheme",
 		scrape:    `http_exporter_scrapes_total{collector="mail",http_method="STAT",url="pop3://` + stub.Addr + `"} 1`,
+		counted:   []string{`http_exporter_pop3_commands_total{collector="mail"}`},
+		present:   []string{`http_exporter_pop3_refused_total{collector="mail"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=mailpy&target="+stub.Addr, `pop3_mailbox_messages{tls="false"} 12`)
 }

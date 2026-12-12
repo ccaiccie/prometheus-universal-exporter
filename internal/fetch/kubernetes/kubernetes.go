@@ -128,6 +128,7 @@ func kubernetesShownQuery(c *model.Collector, name, value string) bool {
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeKubernetes,
+		Counters:     []fetch.TypeCounter{fetch.ResponsesCounter, {Suffix: "throttled_total", Help: "Requests of this collector the API server answered 429 Too Many Requests, its priority and fairness throttling them; each was asked again after the wait its Retry-After asked."}},
 		Fields:       []string{"tls", "bearer_token_file", "max_response_bytes"},
 		Config:       KubernetesConfig{},
 		KeyRules:     kubernetesKeyRules,
@@ -721,6 +722,12 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 			// kubeapi tells a request that got no answer by this
 			// beginning of its own.
 			Answered: func(outcome string) {
+				// An outcome is the answer's status line, or the error.
+				status, _ := strconv.Atoi(outcome[:min(3, len(outcome))])
+				fetch.CountType(ctx, "responses_total", fetch.StatusClass(status), 1)
+				if status == http.StatusTooManyRequests {
+					fetch.CountType(ctx, "throttled_total", "", 1)
+				}
 				failed := strings.HasPrefix(outcome, "error: ")
 				if failed {
 					trip.RecordPhases()

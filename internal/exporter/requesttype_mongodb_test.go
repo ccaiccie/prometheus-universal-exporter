@@ -61,6 +61,8 @@ collectors:
 		refused:   "/probe?collector=mongo&param_cluster=c1&target=mongodb://monitor@" + s.Addr,
 		refusedAs: "a target with a user",
 		scrape:    `http_exporter_scrapes_total{collector="mongo",http_method="SERVERSTATUS",url="mongodb://` + s.Addr + `"} 1`,
+		counted:   []string{`http_exporter_mongodb_commands_total{collector="mongo"}`},
+		present:   []string{`http_exporter_mongodb_command_errors_total{collector="mongo"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=version&target="+s.Addr, `mongodb_up{version="7.0.14"} 1`)
 }

@@ -117,6 +117,7 @@ func TestADNSCollectorProbe(t *testing.T) {
 		t.Errorf("a name not found: %d %s", recorder.Code, body)
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_dns_responses_total{collector="records",rcode="NOERROR"}`, `http_exporter_dns_responses_total{collector="records",rcode="NXDOMAIN"}`}, []string{`http_exporter_dns_tcp_fallbacks_total{collector="records"}`})
 	if want := `http_exporter_scrapes_total{collector="records",http_method="QUERY",url="dns://` + address + `/www.example.test?type=A"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}

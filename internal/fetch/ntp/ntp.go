@@ -99,6 +99,7 @@ const (
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeNTP,
+		Counters:     []fetch.TypeCounter{{Suffix: "samples_total", Help: "Requests this collector sent to its servers, each sample counted."}, {Suffix: "unanswered_total", Help: "Those of them no reply came to within their time."}},
 		Fields:       []string{"allowed_targets", "denied_targets"},
 		Config:       NTPConfig{},
 		KeyRules:     ntpKeyRules,
@@ -416,8 +417,12 @@ func ntpServer(ctx context.Context, address ntpAddress, r NTPConfig) (ntpDocumen
 		}
 		doc, err := ntpExchange(sampleCtx, address, at)
 		cancel()
+		fetch.CountType(ctx, "samples_total", "", 1)
 		if err != nil {
 			at.Outcome("error: "+err.Error(), true)
+			if errors.Is(err, context.DeadlineExceeded) {
+				fetch.CountType(ctx, "unanswered_total", "", 1)
+			}
 			last = err
 			if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
 				break

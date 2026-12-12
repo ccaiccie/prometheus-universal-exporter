@@ -364,6 +364,11 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
+		// A redirect refused returns the answer that asked for it, which
+		// its hop counted; a request that got none counts here.
+		if resp == nil {
+			CountType(t.ctx, "responses_total", "none", 1)
+		}
 		timing.RecordPhases()
 		if err := t.failed(attemptContext, err, attempt, time.Since(attemptStart)); err != nil {
 			return nil, tryDone, err
@@ -371,6 +376,7 @@ func (t *httpTrip) try(attempt int, timed bool) (*HTTPResponse, tryNext, error) 
 		return nil, tryRetry, nil
 	}
 	traceHTTPOutcome(t.ctx, resp)
+	CountType(t.ctx, "responses_total", StatusClass(resp.StatusCode), 1)
 	body, readErr, closeErr, err := t.read(resp)
 	if err != nil {
 		return nil, tryDone, err

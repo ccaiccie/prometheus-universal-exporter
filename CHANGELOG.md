@@ -116,6 +116,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- Every request type has self-metric counters of its own,
+  `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
+  answers of `http`, `graphite`, `jmx` and `kubernetes` by status class and
+  the redirects `http` followed, `grpc` calls by status code, `dns` answers
+  by response code, the files and bytes `localfile`, `s3file` and `ftp`
+  read, the commands of `redis`, `mongodb`, `smtp`, `imap` and `pop3` and
+  those refused, and more of each type
+  ([Request types' own counters](docs/SELF-METRICS.md#request-types-own-counters)).
 - The debug page: *Cancel* stops the run in progress; a line says what the
   result shown was made of and when, and the result is marked *Stale* once
   the collector, the response, the target or a parameter changes; the

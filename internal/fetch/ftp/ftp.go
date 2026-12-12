@@ -63,6 +63,7 @@ var ftpPorts = map[string]int{"": 21, "ftp": 21, "ftpes": 21, "ftps": 990}
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeFTP,
+		Counters:          []fetch.TypeCounter{{Suffix: "files_read_total", Help: "Files this collector downloaded whole."}, {Suffix: "bytes_read_total", Help: "Bytes of the files this collector downloaded."}},
 		Fields:            []string{"retry", "root", "path", "max_age", "max_response_bytes", "username", "password_file", "tls", "allowed_targets", "denied_targets"},
 		RetriesConnecting: true,
 		Overrides:         []string{"path", "timeout", fetch.PathParamPrefix},
@@ -367,6 +368,8 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	}
 	_, _ = s.command("QUIT", "")
 	fetch.TraceFacts(ctx, fetch.IntFact("ftp.bytes", len(body)))
+	fetch.CountType(ctx, "files_read_total", "", 1)
+	fetch.CountType(ctx, "bytes_read_total", "", uint64(len(body)))
 	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
 	if state := conn.TLSState(); state != nil {
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}

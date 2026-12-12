@@ -55,7 +55,8 @@ func httpRequest(c *model.Collector) HTTPConfig {
 
 func init() {
 	RegisterRequestType(&RequestType{
-		Name: RequestTypeHTTP,
+		Name:     RequestTypeHTTP,
+		Counters: []TypeCounter{ResponsesCounter, {Suffix: "redirects_followed_total", Help: "Redirects this collector's requests followed, each hop counted."}},
 		Fields: []string{
 			"path", "query", "headers",
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",

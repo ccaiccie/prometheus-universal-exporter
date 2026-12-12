@@ -46,7 +46,7 @@ web:
 | `errors` | on | Where probes fail: `parse_errors_total`, `transform_errors_total`, `script_errors_total`, `missing_keys_total`, `rule_failures_total`, `series_limit_exceeded_total`, `expression_memory_exceeded_total`, `invalid_utf8_total`, `targets_refused_total`, `decoder_series_left_out_total`, `decoder_lines_skipped_total`. |
 | `capacity` | on | `probes_in_flight`, `probes_rejected_total`, `probes_rejected_exporter_limit_total`, `probes_coalesced_total`, `trips_in_flight`, `trips_max_concurrent`, the [queues](#queues) and the [autoscaling](#autoscaling) counters. |
 | `features` | on | The [response cache](RUNNING.md#response-caching), retries and the retry budget, `failure_backoff`, rate limits, logins, pagination, [chains](#chained-requests) and Python `transform.state`. A collector has the families of a feature only while it uses it: one without a cache has no `cache_` series. Retries are a collector's whose type retries. |
-| `types` | each on | A request type's own families, such as `sql_connections` and `gcpmonitoring_calls_total`, by the type's name: `types: {sql: false}`. A name that is no request type is refused. |
+| `types` | each on | A request type's own families, such as `sql_connections`, `gcpmonitoring_calls_total` and the [request types' own counters](#request-types-own-counters), by the type's name: `types: {sql: false}`. A name that is no request type is refused. |
 | `integrations` | each on | `otlp`: the [OTLP export status](#otlp-export-status). `allocator`: the [target allocator](#target-allocator). `discovery`: the [discovered static targets](#discovered-static-targets). `secret_stores`: the [secret stores](#secret-stores). `debug`: the [debug runs](#debug-runs). Each is there only while its integration is in use. |
 | `runtime` | on | The [resource metrics](#resource-metrics), `go_` and `process_`. |
 | `details` | off | The last scrape's `scrape_duration_seconds`, `scrape_http_status_code`, `scrape_grpc_status_code` and `scrape_response_bytes`; `decode_success_total`, `metrics_emitted_total`, `script_duration_seconds` and `sql_rows`. A gauge of the last scrape misses what happened between two reads of the self-metrics; `probe_duration_seconds` has every probe. |
@@ -150,6 +150,84 @@ script error, not a missing key.
 Every counter ends in `_total` and nothing else does. The self-metrics path
 and OTLP are built from the same definitions, so a family has the same type,
 help and value in both.
+
+## Request types' own counters
+
+Each request type counts what its requests did in families of its own,
+`http_exporter_<type>_<what>`, counters labelled `collector`, a series of
+each label value for each collector of the type from zero. They are in the
+type's [group](#groups), `types.<type>`, on by default, and a type the build
+leaves out has none. A trip counts in them where it counts in the other
+families: a debug run counts in none.
+
+| Type | Metric | Meaning |
+| --- | --- | --- |
+| `amqp` | `http_exporter_amqp_queues_asked_total` | Queues this collector asked the broker about. |
+| `amqp` | `http_exporter_amqp_queue_errors_total` | Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's. |
+| `dns` | `http_exporter_dns_responses_total` | Questions this collector asked, by the response code of their answer, other for a code it does not name, none for one that got no answer. By `rcode`: `NOERROR`, `FORMERR`, `SERVFAIL`, `NXDOMAIN`, `NOTIMP`, `REFUSED`, `YXDOMAIN`, `YXRRSET`, `NXRRSET`, `NOTAUTH`, `NOTZONE`, `other`, `none`. |
+| `dns` | `http_exporter_dns_tcp_fallbacks_total` | Answers that came truncated over UDP, which the question was asked again over TCP for. |
+| `ftp` | `http_exporter_ftp_files_read_total` | Files this collector downloaded whole. |
+| `ftp` | `http_exporter_ftp_bytes_read_total` | Bytes of the files this collector downloaded. |
+| `graphite` | `http_exporter_graphite_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `grpc` | `http_exporter_grpc_calls_total` | Calls this collector made, each attempt counted, by the gRPC status code they ended with, such as OK or UNAVAILABLE. By `code`: `OK`, `CANCELLED`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, `UNAUTHENTICATED`. |
+| `http` | `http_exporter_http_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `http` | `http_exporter_http_redirects_followed_total` | Redirects this collector's requests followed, each hop counted. |
+| `icmp` | `http_exporter_icmp_packets_sent_total` | Echo requests this collector sent. |
+| `icmp` | `http_exporter_icmp_packets_received_total` | Echo replies this collector received to them. |
+| `imap` | `http_exporter_imap_commands_total` | Commands this collector sent, its login's included. |
+| `imap` | `http_exporter_imap_refused_total` | Those of them the server answered NO or BAD. |
+| `ipmi` | `http_exporter_ipmi_sensor_read_errors_total` | Sensors whose reading the BMC failed to give this collector, each in its document's errors. |
+| `ipmi` | `http_exporter_ipmi_session_failures_total` | Sessions this collector could not open with the BMC, which failed their scrape. |
+| `jmx` | `http_exporter_jmx_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `jmx` | `http_exporter_jmx_mbeans_read_total` | MBeans the agent answered for this collector's reads. |
+| `jmx` | `http_exporter_jmx_unread_attributes_total` | Attributes of those MBeans the agent could not read, left out of the document. |
+| `kafka` | `http_exporter_kafka_broker_connects_total` | Connections this collector made to brokers, the bootstrap broker's and each broker it asked. |
+| `kafka` | `http_exporter_kafka_requests_total` | Requests this collector sent to brokers, its login's included. |
+| `kubernetes` | `http_exporter_kubernetes_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
+| `kubernetes` | `http_exporter_kubernetes_throttled_total` | Requests of this collector the API server answered 429 Too Many Requests, its priority and fairness throttling them; each was asked again after the wait its Retry-After asked. |
+| `ldap` | `http_exporter_ldap_searches_total` | Searches this collector sent, each page of a paged search counted. |
+| `ldap` | `http_exporter_ldap_entries_total` | Entries those searches returned. |
+| `ldap` | `http_exporter_ldap_result_errors_total` | Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success. |
+| `localfile` | `http_exporter_localfile_files_read_total` | Files this collector read, of a directory each one read. |
+| `localfile` | `http_exporter_localfile_bytes_read_total` | Bytes of the files this collector read. |
+| `modbus` | `http_exporter_modbus_reads_total` | Reads this collector sent to its devices. |
+| `modbus` | `http_exporter_modbus_exceptions_total` | Those of them a device answered with an exception. |
+| `mongodb` | `http_exporter_mongodb_commands_total` | Commands this collector sent, its login's included. |
+| `mongodb` | `http_exporter_mongodb_command_errors_total` | Those of them answered with an error, or that got no answer. |
+| `mqtt` | `http_exporter_mqtt_messages_total` | Messages this collector's answers held, each scrape's counted. |
+| `nats` | `http_exporter_nats_jetstream_requests_total` | Requests this collector sent to the JetStream API, of the account, its streams and its consumers. |
+| `ntp` | `http_exporter_ntp_samples_total` | Requests this collector sent to its servers, each sample counted. |
+| `ntp` | `http_exporter_ntp_unanswered_total` | Those of them no reply came to within their time. |
+| `pop3` | `http_exporter_pop3_commands_total` | Commands this collector sent, its login's included, each answer to a challenge counted. |
+| `pop3` | `http_exporter_pop3_refused_total` | Those of them the server answered -ERR. |
+| `radius` | `http_exporter_radius_replies_total` | Replies this collector's requests got, by their code. By `reply`: `access-accept`, `access-reject`, `access-challenge`, `accounting-response`. |
+| `radius` | `http_exporter_radius_resends_total` | Requests this collector sent again before a reply came. |
+| `redis` | `http_exporter_redis_commands_total` | Commands this collector sent, logins and the Sentinel's included. |
+| `redis` | `http_exporter_redis_command_errors_total` | Those of them answered with an error reply, or that got no reply. |
+| `s3file` | `http_exporter_s3file_objects_read_total` | Objects this collector read from its bucket, of a prefix each one read. |
+| `s3file` | `http_exporter_s3file_bytes_read_total` | Bytes of the objects this collector read. |
+| `sip` | `http_exporter_sip_responses_total` | Final responses this collector's requests got, by the class of their status, none for a request that got no response. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `6xx`, `none`. |
+| `sip` | `http_exporter_sip_resends_total` | Requests this collector sent again over UDP before a response came. |
+| `smtp` | `http_exporter_smtp_commands_total` | Commands this collector sent, its login's included. |
+| `smtp` | `http_exporter_smtp_refused_total` | Those of them the server answered with a 4xx or 5xx reply. |
+| `snmp` | `http_exporter_snmp_requests_total` | Requests this collector sent to its agents, each one sent again counted. |
+| `snmp` | `http_exporter_snmp_resends_total` | Those of them sent again, the one before unanswered within request_timeout. |
+| `snmp` | `http_exporter_snmp_varbinds_total` | Variable bindings the agents answered this collector's requests with. |
+| `tcp` | `http_exporter_tcp_greeting_mismatches_total` | Greetings that did not match this collector's request.greeting, which failed their scrape. |
+| `tcp` | `http_exporter_tcp_closed_before_answer_total` | Connections the server closed before this collector's whole answer came: before request.terminator or request.answer_bytes. |
+| `tlscert` | `http_exporter_tlscert_unverified_total` | Handshakes of this collector whose certificate chain did not verify, which the document tells and the collector may accept. |
+| `tlscert` | `http_exporter_tlscert_ocsp_stapled_total` | Handshakes of this collector in which the server stapled an OCSP response. |
+| `websocket` | `http_exporter_websocket_messages_total` | Messages this collector read from its endpoints. |
+| `whois` | `http_exporter_whois_referrals_followed_total` | Questions this collector asked of the root server for a top-level domain's WHOIS server; one it asked within the day is answered from memory and not counted. |
+
+`http_exporter_<type>_responses_total` counts every answer, a redirect's
+included, so its `3xx` is not a failure; a rising share of `5xx` or `none`
+is:
+
+```promql
+sum by (collector) (rate(http_exporter_http_responses_total{class=~"5xx|none"}[5m]))
+  / sum by (collector) (rate(http_exporter_http_responses_total[5m])) > 0.1
+```
 
 ## Chained requests
 

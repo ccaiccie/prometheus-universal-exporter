@@ -298,6 +298,7 @@ func exchangeDNS(ctx context.Context, server string, via dnsVia, name string, qt
 		// again over TCP, as every resolver does.
 		if err == nil && len(answer) > 2 && answer[2]&0x02 != 0 {
 			tcp = true
+			fetch.CountType(ctx, "tcp_fallbacks_total", "", 1)
 		}
 	}
 	if tcp && via.tls == nil {
@@ -702,4 +703,17 @@ func readDNSName(msg []byte, off int) (string, int, error) {
 			off += 1 + n
 		}
 	}
+}
+
+// dnsRcodeLabels are the values of http_exporter_dns_responses_total's rcode:
+// the codes of dnsRCodes, other for one it does not name, and none for a
+// question that got no answer.
+var dnsRcodeLabels = []string{"NOERROR", "FORMERR", "SERVFAIL", "NXDOMAIN", "NOTIMP", "REFUSED", "YXDOMAIN", "YXRRSET", "NXRRSET", "NOTAUTH", "NOTZONE", "other", "none"}
+
+// dnsRcodeLabel is rcode as a value of dnsRcodeLabels.
+func dnsRcodeLabel(rcode string) string {
+	if slices.Contains(dnsRcodeLabels[:len(dnsRcodeLabels)-2], rcode) {
+		return rcode
+	}
+	return "other"
 }

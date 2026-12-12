@@ -95,6 +95,7 @@ func TestAnSNMPCollectorProbe(t *testing.T) {
 		}
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_snmp_requests_total{collector="switch"}`, `http_exporter_snmp_varbinds_total{collector="switch"}`}, []string{`http_exporter_snmp_resends_total{collector="switch"}`})
 	if want := `http_exporter_scrapes_total{collector="switch",http_method="WALK",url="snmp://` + agent.Addr + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}

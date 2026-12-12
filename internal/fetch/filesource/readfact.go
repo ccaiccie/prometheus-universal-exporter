@@ -1,6 +1,8 @@
 package filesource
 
 import (
+	"context"
+
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
@@ -18,4 +20,11 @@ func FilesRead(read *fetch.DirectoryRead) int {
 		}
 	}
 	return n
+}
+
+// CountRead counts files read, in the family files of the type's own, and
+// their bytes, in bytes_read_total (fetch.CountType).
+func CountRead(ctx context.Context, files string, n, bytes int) {
+	fetch.CountType(ctx, files, "", uint64(max(n, 0)))
+	fetch.CountType(ctx, "bytes_read_total", "", uint64(max(bytes, 0)))
 }

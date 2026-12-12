@@ -106,6 +106,7 @@ func TestATCPCollectorProbe(t *testing.T) {
 		t.Error("a ';' in a parameter was sent")
 	}
 	metrics := probeOnce(t, exp, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, nil, []string{`http_exporter_tcp_closed_before_answer_total{collector="memcached"}`, `http_exporter_tcp_greeting_mismatches_total{collector="memcached"}`})
 	for _, want := range []string{
 		`http_exporter_scrapes_total{collector="memcached",http_method="SEND",url="tcp://` + server.Addr + `"} 1`,
 		`http_exporter_scrapes_total{collector="zookeeper",http_method="SEND",url="tcp://` + server.Addr + `"} 1`,

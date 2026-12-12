@@ -111,6 +111,7 @@ func TestAnLDAPCollectorProbe(t *testing.T) {
 		t.Errorf("a target with a path: %d %s", recorder.Code, recorder.Body)
 	}
 	metrics := probeOnce(t, exp, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_ldap_searches_total{collector="directory"}`}, []string{`http_exporter_ldap_entries_total{collector="directory"}`, `http_exporter_ldap_result_errors_total{collector="directory"}`})
 	for _, want := range []string{
 		`http_exporter_scrapes_total{collector="directory",http_method="SEARCH",url="ldap://` + server.Addr + `"} 1`,
 		`http_exporter_scrapes_total{collector="user",http_method="SEARCH",url="ldap://` + server.Addr + `"} 3`,

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -61,6 +62,9 @@ func TestSelfMetricDescriptionsMatchTheExposition(t *testing.T) {
 		if _, ok := selfMetricHelp[name]; ok {
 			continue
 		}
+		if _, ok := typeCounterHelp()[name]; ok {
+			continue
+		}
 		// The families verbose mode adds carry their own help inline.
 		if strings.HasPrefix(name, "http_exporter_request_") ||
 			name == "http_exporter_collector_config_valid" || name == "http_exporter_static_targets" {
@@ -95,4 +99,16 @@ func TestSelfMetricSetCarriesTheSameDescriptions(t *testing.T) {
 			t.Errorf("%s is missing from the self-metric set", d.Name)
 		}
 	}
+}
+
+// typeCounterHelp is the help of every request type's counter family, by
+// name, of the types of the build.
+func typeCounterHelp() map[string]string {
+	out := map[string]string{}
+	for requestType, rt := range fetch.RequestTypes {
+		for _, counter := range rt.Counters {
+			out[typeCounterName(requestType, counter.Suffix)] = counter.Help
+		}
+	}
+	return out
 }

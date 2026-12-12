@@ -119,6 +119,8 @@ collectors:
 		refused:   "/probe?collector=broker&param_site=lab&target=http://broker.example.com",
 		refusedAs: "a target that is no broker",
 		scrape:    `http_exporter_scrapes_total{collector="broker",http_method="DECLARE-PASSIVE",url="amqp://` + addr + `"} 1`,
+		counted:   []string{`http_exporter_amqp_queues_asked_total{collector="broker"}`},
+		present:   []string{`http_exporter_amqp_queue_errors_total{collector="broker"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=brokerpy&target="+addr, `amqp_up{version="4.0.2"} 1`)
 }

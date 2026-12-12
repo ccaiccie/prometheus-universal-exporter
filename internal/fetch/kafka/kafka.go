@@ -122,6 +122,7 @@ var kafkaPorts = map[string]int{"": 9092, "kafka": 9092, "tls": 9092}
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeKafka,
+		Counters:          []fetch.TypeCounter{{Suffix: "broker_connects_total", Help: "Connections this collector made to brokers, the bootstrap broker's and each broker it asked."}, {Suffix: "requests_total", Help: "Requests this collector sent to brokers, its login's included."}},
 		Fields:            []string{"retry", "username", "password_file", "bearer_token_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            KafkaConfig{},
 		KeyRules:          kafkaKeyRules,
@@ -611,6 +612,7 @@ func (k *kafkaCluster) dial(address fetch.NetAddress) (*kafkaConn, error) {
 	if err != nil {
 		return nil, err
 	}
+	fetch.CountType(k.ctx, "broker_connects_total", "", 1)
 	conn := &kafkaConn{NetConn: plain, ctx: k.ctx, broker: address.HostPort, budget: &k.budget, limit: k.limit}
 	if err := k.greet(conn); err != nil {
 		conn.End()

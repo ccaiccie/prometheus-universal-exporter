@@ -85,7 +85,8 @@ func graphiteRequest(c *model.Collector) GraphiteConfig {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name: fetch.RequestTypeGraphite,
+		Name:     fetch.RequestTypeGraphite,
+		Counters: []fetch.TypeCounter{fetch.ResponsesCounter},
 		Fields: []string{
 			"path", "query", "headers",
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",

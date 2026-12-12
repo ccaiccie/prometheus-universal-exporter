@@ -127,6 +127,7 @@ var mqttRefusals = map[byte]string{
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeMQTT,
+		Counters:          []fetch.TypeCounter{{Suffix: "messages_total", Help: "Messages this collector's answers held, each scrape's counted."}},
 		Fields:            []string{"retry", "username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets", "idle_timeout"},
 		Config:            MQTTConfig{},
 		KeyRules:          mqttKeyRules,
@@ -643,6 +644,7 @@ func (mqttRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 		return nil, model.MarkError(model.Errorf("the document of %d messages is %d bytes, larger than the response limit; lower request.max_messages, or raise request.max_response_bytes or limits.max_response_bytes", len(doc.Messages), model.Size(int64(len(body)))), model.ErrLimitExceeded)
 	}
 	fetch.TraceFacts(ctx, fetch.IntFact("mqtt.messages", len(doc.Messages)))
+	fetch.CountType(ctx, "messages_total", "", uint64(len(doc.Messages)))
 	resp := fetch.JSONBody(body, target, c, start)
 	if state != nil && state.connection != nil {
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: state.connection}

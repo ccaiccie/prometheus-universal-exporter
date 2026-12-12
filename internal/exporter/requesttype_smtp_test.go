@@ -74,6 +74,8 @@ collectors:
 		refused:   "/probe?collector=mail&param_user=nobody&target=imap://" + stub.Addr,
 		refusedAs: "a target of another scheme",
 		scrape:    `http_exporter_scrapes_total{collector="mail",http_method="RCPT",url="smtp://` + stub.Addr + `"} 1`,
+		counted:   []string{`http_exporter_smtp_commands_total{collector="mail"}`},
+		present:   []string{`http_exporter_smtp_refused_total{collector="mail"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=mailpy&target="+stub.Addr, `smtp_extensions{greeting="220"} 2`)
 }

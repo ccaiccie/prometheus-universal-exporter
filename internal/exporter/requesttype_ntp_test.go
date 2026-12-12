@@ -109,6 +109,7 @@ func TestAnNTPCollectorProbe(t *testing.T) {
 		t.Errorf("offset %g in %s", offset, body)
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, []string{`http_exporter_ntp_samples_total{collector="clock"}`}, []string{`http_exporter_ntp_unanswered_total{collector="clock"}`})
 	if want := `http_exporter_scrapes_total{collector="clock",http_method="QUERY",url="ntp://` + address + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}

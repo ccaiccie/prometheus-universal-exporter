@@ -131,6 +131,8 @@ collectors:
 		refused:   "/probe?collector=mail&param_box=Gone&target=smtp://" + stub.Addr,
 		refusedAs: "a target of another scheme",
 		scrape:    `http_exporter_scrapes_total{collector="mail",http_method="STATUS",url="imap://` + stub.Addr + `"} 1`,
+		counted:   []string{`http_exporter_imap_commands_total{collector="mail"}`},
+		present:   []string{`http_exporter_imap_refused_total{collector="mail"}`},
 	})
 	// request.counts, read from the configuration, are the matches of each
 	// search, a probe's value within its quotes.

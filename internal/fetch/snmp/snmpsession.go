@@ -146,6 +146,10 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 		}
 		msgIDs = append(msgIDs, msgID)
 		s.requests++
+		fetch.CountType(ctx, "requests_total", "", 1)
+		if attempt > 0 {
+			fetch.CountType(ctx, "resends_total", "", 1)
+		}
 		if _, err := s.conn.Write(message); err != nil {
 			return snmpPDU{}, snmpFailure(ctx, fmt.Errorf("sending a request to %s: %w", s.address.hostPort, err))
 		}
@@ -190,6 +194,7 @@ func (s *snmpSession) exchange(ctx context.Context, tag byte, b int, oids []snmp
 				attempt--
 				break
 			}
+			fetch.CountType(ctx, "varbinds_total", "", uint64(len(got.varbinds)))
 			return got, nil
 		}
 	}

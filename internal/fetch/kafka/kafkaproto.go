@@ -8,6 +8,8 @@ import (
 	"math"
 	"strconv"
 	"sync/atomic"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
 // Kafka's wire protocol, as much of it as a kafka scrape needs: a request
@@ -317,6 +319,7 @@ func kafkaFrame(api kafkaAPI, version int16, correlation int32, body []byte) []b
 
 // roundTrip sends one request on c and reads its response's body.
 func (c *kafkaConn) roundTrip(api kafkaAPI, version int16, body []byte) (*kafkaReader, error) {
+	fetch.CountType(c.ctx, "requests_total", "", 1)
 	c.correlation++
 	if _, err := c.Write(kafkaFrame(api, version, c.correlation, body)); err != nil {
 		return nil, c.fail(api, "sending", err)

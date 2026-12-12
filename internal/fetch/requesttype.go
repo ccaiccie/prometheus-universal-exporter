@@ -313,6 +313,10 @@ type RequestType struct {
 	//   - the rate limit families with request.rate_limit;
 	//   - http_exporter_scrape_grpc_status_code with StatusCodes.
 	Families []string
+	// Counters are the counter families of the type's own that its trips
+	// count in (CountType), http_exporter_<type>_<suffix>, a series of each
+	// of a counter's label values for each collector of the type.
+	Counters []TypeCounter
 	// Revalidates says an expired cached response of the type may be
 	// revalidated with a conditional request (Revalidable).
 	Revalidates bool

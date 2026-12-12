@@ -81,6 +81,9 @@ var descriptorGroups = sync.OnceValue(func() map[string]model.SelfMetricGroup {
 		for _, family := range rt.Families {
 			out[family] = model.SelfMetricsType(name)
 		}
+		for _, counter := range rt.Counters {
+			out[typeCounterName(name, counter.Suffix)] = model.SelfMetricsType(name)
+		}
 	}
 	for _, d := range selfMetricDescriptors {
 		if d.Group != "" {

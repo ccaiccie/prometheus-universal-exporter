@@ -97,6 +97,7 @@ func TestASelfMetricGroupSwitchedOffTakesItsFamiliesAway(t *testing.T) {
 	cfg.Web.SelfMetrics.Groups = model.SelfMetricGroups{
 		Errors: new(false), Capacity: new(false), Features: new(false), Runtime: new(false),
 		Integrations: model.SelfMetricIntegrations{OTLP: new(false)},
+		Types:        map[string]bool{"http": false},
 	}
 	if err := config.Validate(cfg); err != nil {
 		t.Fatal(err)

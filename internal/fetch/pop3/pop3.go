@@ -89,6 +89,7 @@ var pop3Ports = map[string]int{"": 110, "pop3": 110, "pop3s": 995}
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypePOP3,
+		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included, each answer to a challenge counted."}, {Suffix: "refused_total", Help: "Those of them the server answered -ERR."}},
 		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "allow_plaintext", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            POP3Config{},
 		KeyRules:          pop3KeyRules,
@@ -278,6 +279,7 @@ func (s *pop3Session) answer(line, shown string) (pop3Answer, error) {
 // exchange writes one line and reads the answer to it.
 func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
 	fetch.TraceRequest(s.ctx, verb, s.label, http.Header{"Pop3-Command": {shown}}, "", false)
+	fetch.CountType(s.ctx, "commands_total", "", 1)
 	failed := func(err error) (pop3Answer, error) {
 		err = fmt.Errorf("%s: %w", verb, err)
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
@@ -294,6 +296,9 @@ func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
 		fetch.TraceOutcome(s.ctx, "+ (a challenge)")
 	} else {
 		fetch.TraceOutcome(s.ctx, answer.status()+" "+answer.text)
+		if !answer.ok {
+			fetch.CountType(s.ctx, "refused_total", "", 1)
+		}
 	}
 	return answer, nil
 }

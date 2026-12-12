@@ -499,6 +499,7 @@ func (v *statsValues) absorb(o statsValues) {
 		v.retries[i] += o.retries[i]
 	}
 	v.retriesRefused += o.retriesRefused
+	v.addTypeCounts(o.typeCounts)
 	if o.probes > 0 {
 		v.lastDuration = o.lastDuration
 	}

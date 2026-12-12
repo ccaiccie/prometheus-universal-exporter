@@ -59,6 +59,7 @@ import (
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeLocalFile,
+		Counters:     []fetch.TypeCounter{{Suffix: "files_read_total", Help: "Files this collector read, of a directory each one read."}, {Suffix: "bytes_read_total", Help: "Bytes of the files this collector read."}},
 		Fields:       []string{"root", "path", "max_age", "max_response_bytes", "files", "max_files", "max_total_bytes"},
 		Overrides:    []string{"path", "timeout", fetch.PathParamPrefix},
 		TargetFields: []string{"path", "timeout"},
@@ -323,6 +324,7 @@ func fetchLocalFile(ctx context.Context, target string, c *model.Collector, over
 	if read.err != nil {
 		return nil, read.err
 	}
+	filesource.CountRead(ctx, "files_read_total", 1, len(read.body))
 	if err := fetch.CheckMaxAge(c, full, read.info.ModTime()); err != nil {
 		return nil, err
 	}
@@ -403,6 +405,7 @@ func fetchLocalDirectory(ctx context.Context, target string, c *model.Collector,
 	if err != nil {
 		return nil, err
 	}
+	filesource.CountRead(ctx, "files_read_total", filesource.FilesRead(read), int(read.Bytes))
 	for i := range read.Files {
 		if f := read.Files[i].Response; f != nil {
 			f.Target = target

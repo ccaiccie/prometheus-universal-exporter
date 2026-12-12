@@ -21,6 +21,10 @@ type typeProbe struct {
 	// self-metrics label the probe of query with, by the type's URL and
 	// method.
 	scrape string
+	// counted are series of the type's own counter families
+	// (fetch.TypeCounter) the probe counted at least one in, and present
+	// series of them it may have left at zero.
+	counted, present []string
 }
 
 // checkTypeProbe checks p against server, whose self-metrics are verbose.
@@ -33,9 +37,11 @@ func checkTypeProbe(t *testing.T, server *Server, p typeProbe) {
 	if recorder := probeOnce(t, server, p.refused, nil); recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), p.refusedSays) {
 		t.Errorf("%s: %d %s", p.refusedAs, recorder.Code, recorder.Body)
 	}
-	if metrics := probeOnce(t, server, "/self-metrics", nil).Body.String(); !strings.Contains(metrics, p.scrape+"\n") {
+	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	if !strings.Contains(metrics, p.scrape+"\n") {
 		t.Errorf("no %s in\n%s", p.scrape, metrics)
 	}
+	requireTypeCounts(t, metrics, p.counted, p.present)
 }
 
 // checkPythonProbe checks that a probe of a collector with a python

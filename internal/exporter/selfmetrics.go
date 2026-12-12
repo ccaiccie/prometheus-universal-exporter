@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -43,6 +44,10 @@ type statsValues struct {
 	// retriesRefused counts the retries the collector's retry budget
 	// refused.
 	retriesRefused uint64
+	// typeCounts are the counts of the collector's request type's own
+	// counter families (fetch.TypeCounter), by series; nil before the
+	// first.
+	typeCounts map[fetch.TypeCount]uint64
 	// backoffSkipped counts trips failure_backoff kept from their target
 	// (backoff.go).
 	backoffSkipped uint64
@@ -120,7 +125,9 @@ func (s *serverStats) ruleFailureCount(metric string) uint64 {
 func (s *serverStats) snapshot() statsValues {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.statsValues
+	v := s.statsValues
+	v.typeCounts = maps.Clone(s.typeCounts)
+	return v
 }
 
 // selfMetricDescriptors are the exporter's per-collector metric families, in
@@ -518,6 +525,7 @@ func (s *Server) selfMetricSet() model.MetricSet {
 	out = append(out, s.chainMetrics()...)
 	out = append(out, cacheRevalidationMetrics(names, values, requestTypes, features)...)
 	out = append(out, retryMetrics(names, values, requestTypes)...)
+	out = append(out, typeCounterMetrics(names, values, requestTypes)...)
 	out = append(out, hostRateLimitMetrics()...)
 	out = append(out, secretStoreMetrics()...)
 	out = append(out, s.pythonStateMetrics(values)...)

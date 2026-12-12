@@ -170,7 +170,8 @@ func quotedEnd(value string) int {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name: fetch.RequestTypeJMX,
+		Name:     fetch.RequestTypeJMX,
+		Counters: []fetch.TypeCounter{fetch.ResponsesCounter, {Suffix: "mbeans_read_total", Help: "MBeans the agent answered for this collector's reads."}, {Suffix: "unread_attributes_total", Help: "Attributes of those MBeans the agent could not read, left out of the document."}},
 		Fields: []string{
 			"path", "headers", "format",
 			"basic_auth", "basic_auth_file", "bearer_token", "bearer_token_file",
@@ -327,6 +328,8 @@ func (jmxRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, fmt.Errorf("%s: %w", jmxRequester{}.Display(target), err)
 	}
 	doc.DurationSeconds = time.Since(start).Seconds()
+	fetch.CountType(ctx, "mbeans_read_total", "", uint64(len(doc.MBeans)))
+	fetch.CountType(ctx, "unread_attributes_total", "", uint64(max(doc.UnreadAttributes, 0)))
 	if c.Request.Format == formatJMXExporter {
 		resp.Body = jmxExposition(doc)
 		resp.Headers = http.Header{"Content-Type": {fetch.PromTextContentType}}

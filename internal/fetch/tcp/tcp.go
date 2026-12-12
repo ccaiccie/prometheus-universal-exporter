@@ -132,6 +132,7 @@ func tcpRequest(c *model.Collector) TCPConfig {
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeTCP,
+		Counters:          []fetch.TypeCounter{{Suffix: "greeting_mismatches_total", Help: "Greetings that did not match this collector's request.greeting, which failed their scrape."}, {Suffix: "closed_before_answer_total", Help: "Connections the server closed before this collector's whole answer came: before request.terminator or request.answer_bytes."}},
 		Fields:            []string{"retry", "tls", "starttls", "max_response_bytes", "allowed_targets", "denied_targets", "unix_socket"},
 		Config:            TCPConfig{},
 		KeyRules:          tcpKeyRules,
@@ -942,6 +943,7 @@ func tcpExchange(ctx context.Context, address tcpAddress, cfg *tls.Config, send 
 		x.greet, x.before, x.greeting = time.Since(began), before, greeting
 		if r.Greeting != "" {
 			if err := matchTCPGreeting(r.Greeting, address, greeting); err != nil {
+				fetch.CountType(ctx, "greeting_mismatches_total", "", 1)
 				return nil, err
 			}
 			x.matched = true
@@ -1043,6 +1045,7 @@ func tcpRead(ctx context.Context, conn io.Reader, address tcpAddress, terminator
 		case errors.Is(err, io.EOF) && len(terminator) == 0:
 			return body, "the server closed the connection", nil
 		case errors.Is(err, io.EOF):
+			fetch.CountType(ctx, "closed_before_answer_total", "", 1)
 			return nil, "", fmt.Errorf("the server closed the connection after %d bytes, and the answer does not end with request.terminator %q", len(body), terminator)
 		case len(terminator) > 0:
 			return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: no answer ending with request.terminator %q came, %d bytes read: %w", address.hostPort, terminator, len(body), err))
@@ -1100,6 +1103,7 @@ func tcpReadBytes(ctx context.Context, reader io.Reader, address tcpAddress, wan
 	case err == nil:
 		return body, fmt.Sprintf("the answer was the %d bytes of request.answer_bytes", want), nil
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		fetch.CountType(ctx, "closed_before_answer_total", "", 1)
 		return nil, "", fmt.Errorf("the server closed the connection after %d bytes, and request.answer_bytes is %d", n, want)
 	}
 	return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: %d of the %d bytes of request.answer_bytes came: %w", address.hostPort, n, want, err))

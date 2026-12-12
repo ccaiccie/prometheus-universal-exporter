@@ -87,6 +87,7 @@ func TestATLSCertCollectorProbe(t *testing.T) {
 		t.Errorf("%d %s", recorder.Code, body)
 	}
 	metrics := probeOnce(t, server, "/self-metrics", nil).Body.String()
+	requireTypeCounts(t, metrics, nil, []string{`http_exporter_tlscert_unverified_total{collector="certs"}`, `http_exporter_tlscert_ocsp_stapled_total{collector="certs"}`})
 	if want := `http_exporter_scrapes_total{collector="certs",http_method="HANDSHAKE",url="tls://` + host + `"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("no %s in\n%s", want, metrics)
 	}

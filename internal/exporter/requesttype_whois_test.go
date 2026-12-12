@@ -64,6 +64,7 @@ collectors:
 		refused:   "/probe?collector=domain&param_owner=web&target=https://example.test",
 		refusedAs: "a target that is no domain",
 		scrape:    `http_exporter_scrapes_total{collector="domain",http_method="QUERY",url="whois://example.test"} 1`,
+		present:   []string{`http_exporter_whois_referrals_followed_total{collector="domain"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=domainpy&target=other.test", `domain_registered{domain="other.test"} 0`)
 }

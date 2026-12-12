@@ -89,6 +89,7 @@ collectors:
 		refused:   "/probe?collector=login&param_site=hq&target=radius://" + addr,
 		refusedAs: "a target with a scheme",
 		scrape:    `http_exporter_scrapes_total{collector="login",http_method="ACCESS-REQUEST",url="radius://` + addr + `"} 1`,
+		present:   []string{`http_exporter_radius_resends_total{collector="login"}`, `http_exporter_radius_replies_total{collector="login",reply="access-accept"}`},
 	})
 	checkPythonProbe(t, server, "/probe?collector=alive&target="+addr, `radius_alive{mode="status-server"} 1`)
 }

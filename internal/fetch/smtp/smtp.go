@@ -95,6 +95,7 @@ var smtpAddress = regexp.MustCompile(`^[^\s<>@\x00-\x1f\x7f]+@[^\s<>@\x00-\x1f\x
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeSMTP,
+		Counters:          []fetch.TypeCounter{{Suffix: "commands_total", Help: "Commands this collector sent, its login's included."}, {Suffix: "refused_total", Help: "Those of them the server answered with a 4xx or 5xx reply."}},
 		Fields:            []string{"retry", "username", "password_file", "auth", "xoauth2", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            SMTPConfig{},
 		KeyRules:          smtpKeyRules,
@@ -333,6 +334,7 @@ func (s *smtpSession) command(line, shown string) (smtpReply, error) {
 	}
 	verb, _, _ := strings.Cut(shown, " ")
 	fetch.TraceRequest(s.ctx, verb, s.label, http.Header{"Smtp-Command": {shown}}, "", false)
+	fetch.CountType(s.ctx, "commands_total", "", 1)
 	if _, err := io.WriteString(s.conn, line+"\r\n"); err != nil {
 		err = fetch.NetFailure(s.ctx, fmt.Errorf("%s: %w", shown, err))
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
@@ -346,6 +348,9 @@ func (s *smtpSession) command(line, shown string) (smtpReply, error) {
 	}
 	fetch.TraceOutcome(s.ctx, strconv.Itoa(reply.Code)+" "+reply.Text)
 	fetch.TraceFacts(s.ctx, fetch.IntFact("smtp.reply.code", reply.Code))
+	if reply.Code >= 400 {
+		fetch.CountType(s.ctx, "refused_total", "", 1)
+	}
 	return reply, nil
 }
 

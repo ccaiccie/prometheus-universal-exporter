@@ -1275,7 +1275,11 @@ out MUST keep its default. The groups and their defaults MUST be:
   target of it for a login or a rate limit, uses them;
 - `types.<request type>`, each on: a request type's own families, switched by
   the type's name under `groups.types`, which MUST refuse a name that is no
-  request type of the source tree;
+  request type of the source tree. Every request type MUST have counters of
+  its own, `http_exporter_<type>_<what>_total`, labelled `collector` and a
+  label of a fixed set of values where they are told apart, a series of each
+  from zero for each collector of the type, counted where the type's
+  requests count in the other families and never by a debug run;
 - `integrations.otlp`, `integrations.allocator`, `integrations.discovery`,
   `integrations.secret_stores` and `integrations.debug`, each on: the families
   of each integration, present while it is in use;

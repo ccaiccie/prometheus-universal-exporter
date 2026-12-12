@@ -134,6 +134,7 @@ func withLDAPTargetAccount(c *model.Collector, o fetch.RequestOverrides) *model.
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:              fetch.RequestTypeLDAP,
+		Counters:          []fetch.TypeCounter{{Suffix: "searches_total", Help: "Searches this collector sent, each page of a paged search counted."}, {Suffix: "entries_total", Help: "Entries those searches returned."}, {Suffix: "result_errors_total", Help: "Operations of this collector, binds, StartTLS and searches, that the server answered with a result code other than success."}},
 		Fields:            []string{"retry", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:            LDAPConfig{},
 		KeyRules:          ldapKeyRules,
@@ -724,6 +725,7 @@ func ldapStartTLSOn(ctx context.Context, session *ldapConn, label string, cfg *t
 	if err == nil {
 		fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
 		if result.code != 0 {
+			fetch.CountType(ctx, "result_errors_total", "", 1)
 			err = result.err()
 		}
 	}
@@ -770,6 +772,7 @@ func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string
 	if err == nil {
 		fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
 		if result.code != 0 {
+			fetch.CountType(ctx, "result_errors_total", "", 1)
 			err = result.err()
 		}
 	}
@@ -801,6 +804,7 @@ func ldapExternalBind(ctx context.Context, session *ldapConn, label string) erro
 	if err == nil {
 		fetch.TraceFacts(ctx, fetch.IntFact("ldap.result_code", int(result.code)))
 		if result.code != 0 {
+			fetch.CountType(ctx, "result_errors_total", "", 1)
 			err = result.err()
 		}
 	}
@@ -884,18 +888,21 @@ func ldapSearch(ctx context.Context, session *ldapConn, label string, call ldapC
 		)
 		before := result.Count
 		var err error
+		fetch.CountType(ctx, "searches_total", "", 1)
 		cookie, err = ldapSearchPage(session, op, cookie, s, result, &entries, maxEntries)
 		if err != nil {
 			// A page the server answered with a result code tells it; one
 			// that got no answer has none.
 			if failed := (*ldapResultError)(nil); errors.As(err, &failed) {
 				fetch.TraceFacts(pageCtx, fetch.IntFact("ldap.result_code", int(failed.code)))
+				fetch.CountType(ctx, "result_errors_total", "", 1)
 			}
 			err = ldapFailure(ctx, fmt.Errorf("%s: %w", shown, err))
 			fetch.TraceFailedOutcome(pageCtx, "error: "+err.Error())
 			return nil, err
 		}
 		fetch.TraceFacts(pageCtx, fetch.IntFact("ldap.result_code", 0), fetch.IntFact("ldap.search.entries", result.Count-before))
+		fetch.CountType(ctx, "entries_total", "", uint64(max(result.Count-before, 0)))
 		outcome := fmt.Sprintf("success, %d entries", result.Count-before)
 		if cookie != "" {
 			outcome += ", more to come"

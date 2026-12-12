@@ -125,6 +125,7 @@ func sipPorts(transport string) map[string]int {
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
 		Name:         fetch.RequestTypeSIP,
+		Counters:     []fetch.TypeCounter{{Suffix: "responses_total", Label: "class", Values: sipStatusClasses, Help: "Final responses this collector's requests got, by the class of their status, none for a request that got no response."}, {Suffix: "resends_total", Help: "Requests this collector sent again over UDP before a response came."}},
 		Fields:       []string{"username", "password_file", "tls", "max_response_bytes", "allowed_targets", "denied_targets"},
 		Config:       SIPConfig{},
 		KeyRules:     sipKeyRules,
@@ -502,8 +503,11 @@ func sipAsk(ctx context.Context, link *sipLink, address fetch.NetAddress, c *mod
 		response, attempts, elapsed, err := link.exchange(ctx, address, message, exchange)
 		if err != nil {
 			at.Outcome("error: "+err.Error(), true)
+			fetch.CountType(ctx, "responses_total", "none", 1)
 			return sipDocument{}, err
 		}
+		fetch.CountType(ctx, "responses_total", sipStatusClass(response.status), 1)
+		fetch.CountType(ctx, "resends_total", "", uint64(max(attempts-1, 0)))
 		sent := "sent once"
 		if attempts > 1 {
 			sent = "sent " + strconv.Itoa(attempts) + " times"
@@ -1015,4 +1019,16 @@ func sipDigest(challenges []sipChallenge, username, password, uri string) (strin
 		return "", errors.New("its challenge is not Digest, the one scheme this type answers")
 	}
 	return "", fmt.Errorf("its Digest challenge is of algorithm %s, without a nonce, or of a qop other than auth; MD5 and SHA-256 are answered, with qop auth or none", sipShownLine(challenges[0].algorithm))
+}
+
+// sipStatusClasses are the values of http_exporter_sip_responses_total's
+// class: a final response's, and none for a request that got none.
+var sipStatusClasses = []string{"2xx", "3xx", "4xx", "5xx", "6xx", "none"}
+
+// sipStatusClass is the class of a final response's status.
+func sipStatusClass(status int) string {
+	if status >= 200 && status < 700 {
+		return strconv.Itoa(status/100) + "xx"
+	}
+	return "none"
 }

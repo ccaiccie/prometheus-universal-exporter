@@ -92,7 +92,8 @@ func s3FileRequest(c *model.Collector) S3FileConfig {
 
 func init() {
 	fetch.RegisterRequestType(&fetch.RequestType{
-		Name: fetch.RequestTypeS3File,
+		Name:     fetch.RequestTypeS3File,
+		Counters: []fetch.TypeCounter{{Suffix: "objects_read_total", Help: "Objects this collector read from its bucket, of a prefix each one read."}, {Suffix: "bytes_read_total", Help: "Bytes of the objects this collector read."}},
 		Fields: []string{
 			"root", "path", "files", "max_files", "max_total_bytes", "max_age", "max_response_bytes",
 			"allowed_targets", "denied_targets",
@@ -370,6 +371,7 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 		}
 		fetch.TraceOutcome(ctx, fmt.Sprintf("read %d files", len(read.Files)))
 		fetch.TraceFacts(ctx, fetch.IntFact("s3file.objects", filesource.FilesRead(read)), fetch.IntFact("s3file.bytes", int(read.Bytes)))
+		filesource.CountRead(ctx, "objects_read_total", filesource.FilesRead(read), int(read.Bytes))
 		for i := range read.Files {
 			if f := read.Files[i].Response; f != nil {
 				f.Target = target
@@ -385,6 +387,7 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	fetch.TraceOutcome(ctx, "read")
 	fetch.TraceFacts(ctx, fetch.IntFact("s3file.objects", 1), fetch.IntFact("s3file.bytes", len(body)))
+	filesource.CountRead(ctx, "objects_read_total", 1, len(body))
 	if err := fetch.CheckMaxAge(c, path.Join(c.Request.Root, file), info.ModTime()); err != nil {
 		return nil, onBucket(err, bucket)
 	}
