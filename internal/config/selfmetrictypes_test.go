@@ -1,3 +1,5 @@
+//go:build !select_request_types || request_type_http
+
 package config
 
 import (
@@ -11,7 +13,8 @@ import (
 // web.self_metrics.groups.types names request types of the source tree. A
 // type switched on must be one the build has, whose families would
 // otherwise never be published, and the refusal says how to build with
-// it; switched off, any type of the tree is taken.
+// it; switched off, any type of the tree is taken. The configuration's
+// collector is an http one.
 func TestSelfMetricTypesSwitchedOnMustBeBuilt(t *testing.T) {
 	load := func(types string) error {
 		_, err := Load(testutil.WriteFile(t, "config.yaml", "web: {self_metrics: {groups: {types: "+types+"}}}\n"+testutil.MinimalConfig))

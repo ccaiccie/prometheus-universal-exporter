@@ -644,6 +644,7 @@ The type's self-metrics, by collector:
 | `http_exporter_gcpmonitoring_series_returned_total` | Series the reads and queries returned, the unit a read is billed by. |
 | `http_exporter_gcpmonitoring_duplicate_series_total` | Series returned twice in one read, of which the newest point was kept, or by two queries, of which the first was. |
 | `http_exporter_gcpmonitoring_dropped_series_total` | Series left out: of a STRING or MONEY value, or with no point; of a query, one whose name, labels or value the answer cannot carry. |
+| `http_exporter_gcpmonitoring_responses_total` | Answers to the collector's requests to the API, each attempt counted, by the class of their status, `2xx` to `5xx`, or `none` for a request that got no answer. |
 
 ## Limitations
 

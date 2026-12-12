@@ -63,13 +63,19 @@ func NewTLSTCPStub(t testing.TB, answer func(conn net.Conn)) *TCPStub {
 		t.Fatal(err)
 	}
 	return startTCPStub(t, tls.NewListener(listener, config), caFile, func(conn net.Conn) {
-		ctx, cancel := context.WithTimeout(context.Background(), tlsStubHandshake)
-		defer cancel()
-		if err := conn.(*tls.Conn).HandshakeContext(ctx); err != nil {
+		if err := stubHandshake(conn.(*tls.Conn)); err != nil {
 			return
 		}
 		answer(conn)
 	})
+}
+
+// stubHandshake runs a stub's side of conn's handshake, within
+// tlsStubHandshake, so a client that stalls in it holds no test.
+func stubHandshake(conn *tls.Conn) error {
+	ctx, cancel := context.WithTimeout(context.Background(), tlsStubHandshake)
+	defer cancel()
+	return conn.HandshakeContext(ctx)
 }
 
 // tlsStubHandshake bounds a TLS stub's side of a handshake.
@@ -78,7 +84,8 @@ const tlsStubHandshake = 10 * time.Second
 // NewStartTLSStub starts a plain stub whose answer may switch a connection
 // to TLS, as a STARTTLS server does once it has said to begin. upgrade runs
 // the server's side of the handshake with the TLS stub's certificate (whose
-// file is CAFile). It returns the TLS connection, and answer continues on it.
+// file is CAFile), within the TLS stub's time. It returns the TLS
+// connection, and answer continues on it.
 func NewStartTLSStub(t testing.TB, answer func(conn net.Conn, upgrade func() (net.Conn, error))) *TCPStub {
 	t.Helper()
 	config, caFile := stubTLS(t)
@@ -90,7 +97,7 @@ func NewStartTLSStub(t testing.TB, answer func(conn net.Conn, upgrade func() (ne
 	return startTCPStub(t, listener, caFile, func(conn net.Conn) {
 		answer(conn, func() (net.Conn, error) {
 			server := tls.Server(conn, config)
-			if err := server.HandshakeContext(context.Background()); err != nil {
+			if err := stubHandshake(server); err != nil {
 				return nil, err
 			}
 			return server, nil

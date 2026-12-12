@@ -178,8 +178,9 @@ func init() {
 			"http_exporter_gcpmonitoring_calls_total", "http_exporter_gcpmonitoring_refused_calls_total", "http_exporter_gcpmonitoring_series_returned_total",
 			"http_exporter_gcpmonitoring_duplicate_series_total", "http_exporter_gcpmonitoring_dropped_series_total",
 		},
-		Counts: collectorCount,
-		Status: statusSection,
+		Counters: []fetch.TypeCounter{fetch.ResponsesCounter},
+		Counts:   collectorCount,
+		Status:   statusSection,
 		JSONDocument: func(c *model.Collector) string {
 			if c.Request.Format != formatDocument && c.Request.Format != "" {
 				return ""

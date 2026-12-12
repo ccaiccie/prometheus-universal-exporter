@@ -15,7 +15,8 @@ import (
 // self-metrics endpoint and the OTLP export alike: a per-collector family
 // by its descriptor's Group (selfmetrics.go), any other by its name here.
 // selfMetricSet builds every family and leaves out those of the groups that
-// are off; a test checks that each family it builds has a group.
+// are off. One of no group is published, and is a mistake
+// (selfMetricMistake), which fails the package's tests.
 
 // familyGroups are the groups of the families that have no descriptor, by
 // name.
@@ -94,7 +95,7 @@ var descriptorGroups = sync.OnceValue(func() map[string]model.SelfMetricGroup {
 })
 
 // familyGroup is the group of the family name; false for a family of no
-// group, which selfMetricSet keeps and a test refuses.
+// group, which selfMetricSet keeps as a mistake.
 func familyGroup(name string) (model.SelfMetricGroup, bool) {
 	if g, ok := descriptorGroups()[name]; ok {
 		return g, true
@@ -109,6 +110,12 @@ func familyGroup(name string) (model.SelfMetricGroup, bool) {
 	}
 	return "", false
 }
+
+// selfMetricMistake is told of a self-metric the code got wrong, which no
+// configuration can: a family of no group, or a request type's count in a
+// series it does not declare. The exporter goes on; the package's tests
+// fail on it (TestMain).
+var selfMetricMistake = hook.New(func(string) {})
 
 // selfMetricsConfig is the web.self_metrics block in force, as
 // selfMetricsHook, set by the package's tests, changes it.
@@ -134,6 +141,7 @@ func (s *Server) inGroupsOn(metrics []model.Metric) []model.Metric {
 	for _, m := range metrics {
 		g, ok := familyGroup(m.Name)
 		if !ok {
+			selfMetricMistake.Get()(m.Name + " belongs to no self-metric group")
 			kept = append(kept, m)
 			continue
 		}

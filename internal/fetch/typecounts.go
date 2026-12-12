@@ -3,6 +3,7 @@ package fetch
 import (
 	"context"
 	"maps"
+	"slices"
 	"strconv"
 	"sync"
 )
@@ -89,3 +90,14 @@ var StatusClasses = []string{"2xx", "3xx", "4xx", "5xx", "none"}
 // redirect's, and none for a request that got no answer.
 var ResponsesCounter = TypeCounter{Suffix: "responses_total", Label: "class", Values: StatusClasses,
 	Help: "Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer."}
+
+// Declares reports whether count is a series of one of rt's Counters: its
+// family's, with one of the values of its label, or "" for one without.
+func (rt *RequestType) Declares(count TypeCount) bool {
+	for _, c := range rt.Counters {
+		if c.Suffix == count.Suffix {
+			return c.Label == "" && count.Value == "" || slices.Contains(c.Values, count.Value)
+		}
+	}
+	return false
+}

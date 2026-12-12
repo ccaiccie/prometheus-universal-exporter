@@ -158,7 +158,9 @@ Each request type counts what its requests did in families of its own,
 each label value for each collector of the type from zero. They are in the
 type's [group](#groups), `types.<type>`, on by default, and a type the build
 leaves out has none. A trip counts in them where it counts in the other
-families: a debug run counts in none.
+families: a debug run counts in none. They count what went over the wire,
+each attempt of a retried scrape's, and a scrape that fails, runs out of
+time or is cancelled keeps what it counted before.
 
 | Type | Metric | Meaning |
 | --- | --- | --- |
@@ -168,6 +170,7 @@ families: a debug run counts in none.
 | `dns` | `http_exporter_dns_tcp_fallbacks_total` | Answers that came truncated over UDP, which the question was asked again over TCP for. |
 | `ftp` | `http_exporter_ftp_files_read_total` | Files this collector downloaded whole. |
 | `ftp` | `http_exporter_ftp_bytes_read_total` | Bytes of the files this collector downloaded. |
+| `gcpmonitoring` | `http_exporter_gcpmonitoring_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
 | `graphite` | `http_exporter_graphite_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |
 | `grpc` | `http_exporter_grpc_calls_total` | Calls this collector made, each attempt counted, by the gRPC status code they ended with, such as OK or UNAVAILABLE. By `code`: `OK`, `CANCELLED`, `UNKNOWN`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`, `UNAUTHENTICATED`. |
 | `http` | `http_exporter_http_responses_total` | Answers to this collector's HTTP requests, each attempt and redirect counted, by the class of their status: 2xx, 3xx, 4xx or 5xx, or none for a request that got no answer. By `class`: `2xx`, `3xx`, `4xx`, `5xx`, `none`. |

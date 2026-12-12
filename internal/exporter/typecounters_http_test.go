@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -46,6 +49,39 @@ func TestAnHTTPCollectorCountsItsAnswersAndRedirects(t *testing.T) {
 	} {
 		if got := seriesValue(t, metrics, want); got != value {
 			t.Errorf("%s is %v, want %v", want, got, value)
+		}
+	}
+}
+
+// A retried scrape counts each attempt's answer, the failed one's too, and a
+// scrape that runs out of time counts its request as none.
+func TestAnHTTPCollectorCountsEachAttempt(t *testing.T) {
+	var asked atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			<-r.Context().Done()
+			return
+		}
+		if asked.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("value=42\n"))
+	}))
+	t.Cleanup(target.Close)
+	c := testutil.Collector("retried", "text")
+	c.Request.Retry = model.RetryConfig{Attempts: 1, Backoff: model.Duration(time.Millisecond), Statuses: []string{"503"}}
+	server := verboseServer(t, false, c, testutil.Collector("slow", "text"))
+	probeOnce(t, server, "/probe?collector=retried&target="+url.QueryEscape(target.URL), nil)
+	probeOnce(t, server, "/probe?collector=slow&target="+url.QueryEscape(target.URL+"/slow"), http.Header{"X-Prometheus-Scrape-Timeout-Seconds": {"0.3"}})
+	metrics := selfMetrics(t, server)
+	for series, value := range map[string]float64{
+		`http_exporter_http_responses_total{class="2xx",collector="retried"}`: 1,
+		`http_exporter_http_responses_total{class="5xx",collector="retried"}`: 1,
+		`http_exporter_http_responses_total{class="none",collector="slow"}`:   1,
+	} {
+		if got := seriesValue(t, metrics, series); got != value {
+			t.Errorf("%s is %v, want %v", series, got, value)
 		}
 	}
 }
