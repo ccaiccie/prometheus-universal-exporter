@@ -352,7 +352,7 @@ func (o *options) checkFlags(flags *flag.FlagSet) error {
 		exporter.ValidateShutdownTimeout(o.shutdownTimeout),
 		exporter.ValidateTimeoutOffset(o.timeoutOffset),
 		exporter.ValidateDefaultProbeTimeout(o.defaultProbeTimeout),
-		exporter.ValidateMaxProbeTimeout(o.maxProbeTimeout),
+		exporter.ValidateMaxProbeTimeout(o.maxProbeTimeout, o.defaultProbeTimeout),
 		exporter.ValidateGzipLevel(o.gzipLevel),
 		exporter.ValidateMaxConcurrent(o.maxConcurrent),
 		exporter.ValidateMemoryLimitRatio(o.memoryLimitRatio),

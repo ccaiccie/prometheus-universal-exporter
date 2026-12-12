@@ -516,14 +516,9 @@ func ntpServers(ctx context.Context, addresses []ntpAddress, r NTPConfig) (ntpSe
 // reply to it comes or ctx ends. The name's lookup is a phase of at, the
 // request it is.
 func ntpExchange(ctx context.Context, address ntpAddress, at fetch.TracedAt) (ntpDocument, error) {
-	dialer := &net.Dialer{}
-	timed, timing := fetch.WithConnTiming(ctx)
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.hostPort)
-	at.Phases(timing.LookupPhases())
+	conn, lookup, err := fetch.DialUDP(ctx, address.hostPort)
+	at.Phases(lookup)
 	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
-		}
 		return ntpDocument{}, err
 	}
 	defer func() { _ = conn.Close() }()

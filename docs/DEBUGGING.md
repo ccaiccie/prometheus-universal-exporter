@@ -812,12 +812,14 @@ lifts these restrictions:
   collector has them. A pasted response needs no credential, and a fetched
   target gets the configured collector's.
 
-**Limits.** A run may take as long as a probe: the timeout on the page, sent
-as Prometheus's scrape timeout, within `--probe.default-timeout`, or a
-static target's interval. The page takes no timeout longer than
-`--probe.max-timeout`, 5 minutes by default, since a probe is given no
-longer. At most 4 runs of the page are in progress at
-once; one more is answered `503`.
+**Limits.** A run may take as long as a probe: the timeout on the page,
+sent as Prometheus's scrape timeout, or a static target's interval. The
+page takes no timeout longer than `--probe.max-timeout`, 5 minutes by
+default, since a probe is given no longer. A run sent to `/debug/run`
+without a scrape timeout, as from a script, gets `--probe.default-timeout`,
+or, when that is `0`, 30 seconds within `--probe.max-timeout`: a run is
+never unbounded. At most 4 runs of
+the page are in progress at once; one more is answered `503`.
 
 **Side effects.** A run fills no cache and is answered from none. It reads
 only what a debug probe reads of the cache: a configured collector's stale

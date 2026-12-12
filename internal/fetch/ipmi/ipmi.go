@@ -427,14 +427,9 @@ func fetchIPMI(ctx context.Context, target string, c *model.Collector, overrides
 // A completion code other than success is the read's error, among the
 // document's; a read that gets no answer fails the scrape.
 func ipmiScrape(ctx context.Context, address fetch.NetAddress, c *model.Collector, login ipmiLogin) (*ipmiDocument, error) {
-	dialer := &net.Dialer{}
-	timed, timing := fetch.WithConnTiming(ctx)
-	conn, err := fetch.PolicyDialer(dialer.DialContext)(timed, "udp", address.HostPort)
-	fetch.TracePhases(ctx, timing.LookupPhases())
+	conn, lookup, err := fetch.DialUDP(ctx, address.HostPort)
+	fetch.TracePhases(ctx, lookup)
 	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fmt.Errorf("connecting to %s: %w", address.HostPort, err)
-		}
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()

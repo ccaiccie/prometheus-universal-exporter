@@ -315,8 +315,8 @@ Cache activity is visible per collector in the self-metrics as
 which counts stale entries too. A cache hit counts as a successful scrape,
 and cached metrics are still queued for OTLP export.
 `http_exporter_scrape_http_status_code` and
-`http_exporter_scrape_response_bytes` continue to describe the last real
-request to the target.
+`http_exporter_scrape_response_bytes`, of the [`details` group](SELF-METRICS.md#groups),
+continue to describe the last real request to the target.
 
 ### Revalidating expired responses
 
@@ -406,7 +406,7 @@ that revalidated a kept response, with `result="not_modified"` for a 304 and
 `result="modified"` for a new response the collector accepted.
 `http_exporter_scrape_http_status_code` shows `304` and
 `http_exporter_scrape_response_bytes` `0` after a 304, since they describe
-what the target sent. A [debug probe](DEBUGGING.md#debug-probes) sends the conditional
+what the target sent; both are in the [`details` group](SELF-METRICS.md#groups), off by default. A [debug probe](DEBUGGING.md#debug-probes) sends the conditional
 request the same probe would, and its report shows `If-None-Match` and
 `If-Modified-Since` among the request's headers and the outcome as
 `304 Not Modified; the cached body of <n> bytes was reused, with status 200`;
@@ -744,7 +744,8 @@ collector legacy_text http failed: HTTP request failed: ... context deadline exc
   counts as that. Whoever can reach `/probe` sends the header, and a
   timeout of years would hold a slot of `max_concurrent_probes` for as long
   as a target hangs. Raise the flag for a Prometheus job whose
-  `scrape_timeout` is longer.
+  `scrape_timeout` is longer. It must be no shorter than
+  `--probe.default-timeout`.
 - A header that is not a positive, finite number (`0`, `-1`, `NaN`, `Inf`,
   text) is not a scrape timeout, and the probe is bounded like one without
   the header. A positive value is a budget however small: `1e-10` ends the

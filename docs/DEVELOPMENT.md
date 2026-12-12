@@ -272,7 +272,9 @@ such as the graphite decoder or `tcp` as a network.
   - its own counters (`Counters`), `http_exporter_<type>_<suffix>`, which
     its requests count in with `fetch.CountType` and the table of
     [SELF-METRICS.md](SELF-METRICS.md#request-types-own-counters) lists, a
-    test holding the two to each other;
+    test holding the two to each other; a count in a series the type does
+    not declare, which could not be published, fails the tests of
+    `internal/exporter`;
   - whether its cached responses are revalidated (`Revalidates`);
   - what the collectors page and the debug page ask for as its target
     (`TargetHint`, a label and an example of its forms, or `NoTarget`), and
@@ -790,10 +792,11 @@ left out (the README's and the chart's words do: `readmeSourceNames`,
   which names the opt-in types and their pages; the paragraph of
   `docs/CONFIGURATION.md` on the opt-in types under Choosing request types
   at build time, with how many there are and what they add to a binary
-  together; § 5.1's sentence of the opt-in types in
-  `docs/SPECIFICATION-EXPORTER.md`; and, for a type that reaches a server
-  over TCP, the comments opening `internal/fetch/nettypes.go` and
-  `nettls.go`.
+  together; and § 5.1's sentence of the opt-in types in
+  `docs/SPECIFICATION-EXPORTER.md`.
+- For a type that reaches a server on a connection of its own, over TCP or
+  UDP, the comment opening `internal/fetch/nettypes.go`, and over TLS
+  `nettls.go`'s.
 
 ### Adding a secret store
 

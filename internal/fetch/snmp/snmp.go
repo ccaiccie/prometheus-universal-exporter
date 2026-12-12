@@ -550,16 +550,12 @@ func fetchSNMP(ctx context.Context, target string, c *model.Collector, overrides
 	if err != nil {
 		return nil, err
 	}
-	timed, timing := fetch.WithConnTiming(ctx)
-	conn, err := fetch.PolicyDialer((&net.Dialer{}).DialContext)(timed, "udp", address.hostPort)
+	conn, lookup, err := fetch.DialUDP(ctx, address.hostPort)
 	if err != nil {
-		if !errors.Is(err, fetch.ErrTargetRefused) {
-			err = fmt.Errorf("connecting to %s: %w", address.hostPort, err)
-		}
 		return nil, err
 	}
 	// The name's lookup is the first request's, sent next.
-	fetch.TraceNextPhases(ctx, timing.LookupPhases())
+	fetch.TraceNextPhases(ctx, lookup)
 	defer func() { _ = conn.Close() }()
 	defer fetch.EndOnDone(ctx, conn.SetReadDeadline)()
 	s.conn = conn
