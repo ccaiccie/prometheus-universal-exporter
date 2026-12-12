@@ -2,6 +2,7 @@ package model
 
 import (
 	"cmp"
+	"fmt"
 	"reflect"
 	"regexp"
 
@@ -621,9 +622,23 @@ func (t TLSConfig) MarshalYAML() (any, error) {
 // ModbusMaxReads bounds request.read.
 const ModbusMaxReads = 64
 
-// ModbusReadName is what a read's name is, and a bacnet point's and an
-// opcua node's: a name of the document.
-var ModbusReadName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+// DocumentName is what the name of a value is in a document a request type
+// makes of what it read: a modbus read's, a bacnet point's, an opcua
+// node's.
+var DocumentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// CheckDocumentName refuses name, the name at where of one of what, when it
+// is no DocumentName or seen holds it already; it adds it to seen.
+func CheckDocumentName(where, name, what string, seen map[string]bool) error {
+	if !DocumentName.MatchString(name) {
+		return fmt.Errorf("%s.name %q is not a name: letters, digits and _, not starting with a digit", where, name)
+	}
+	if seen[name] {
+		return fmt.Errorf("%s.name %q is another %s's too", where, name, what)
+	}
+	seen[name] = true
+	return nil
+}
 
 // ModbusRead is one read of a modbus or modbusrtu collector: the table and
 // address it starts at, what its values are, how many, and the order of

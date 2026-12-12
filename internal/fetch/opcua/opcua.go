@@ -170,13 +170,9 @@ func (opcuaRequester) Validate(x *model.Collector) error {
 	names := map[string]bool{}
 	for i, n := range own.Nodes {
 		where := fmt.Sprintf("collector %q request.nodes[%d]", x.Name, i)
-		if !model.ModbusReadName.MatchString(n.Name) {
-			return fmt.Errorf("%s.name %q is not a name: letters, digits and _, not starting with a digit", where, n.Name)
+		if err := model.CheckDocumentName(where, n.Name, "node", names); err != nil {
+			return err
 		}
-		if names[n.Name] {
-			return fmt.Errorf("%s.name %q is another node's too", where, n.Name)
-		}
-		names[n.Name] = true
 		if _, err := opcuawire.ParseNodeID(n.NodeID); err != nil {
 			return fmt.Errorf("%s.node_id: %w", where, err)
 		}
@@ -316,6 +312,9 @@ func sessionConfig(c *model.Collector, own OPCUAConfig, url string) (opcuawire.C
 		if !ok {
 			return cfg, errors.New("request.tls.key_file holds no RSA key, which Basic256Sha256 signs with")
 		}
+		if bits := key.N.BitLen(); bits < 2048 || bits > 4096 {
+			return cfg, fmt.Errorf("request.tls.key_file holds a %d-bit RSA key; Basic256Sha256 takes 2048 to 4096 bits", bits)
+		}
 		cfg.Security.Certificate, cfg.Security.Key = tlsCfg.Certificates[0].Certificate[0], key
 		cfg.ApplicationURI = opcuawire.ApplicationURI(cfg.Security.Certificate, opcuaApplicationURI)
 	}
@@ -412,7 +411,7 @@ func opcuaKeyRules() map[string]map[string]any {
 		"security_mode":   {"enum": fetch.SchemaOptionalEnum(opcuaModes), "description": "opcua: None with security_policy None; Sign or SignAndEncrypt, the default, with Basic256Sha256."},
 		"nodes":           {"minItems": 1, "maxItems": opcuaMaxNodes, "description": "opcua, required: the nodes a scrape reads the Value of, in one Read, each under its name in the document. See docs/OPCUA.md#nodes."},
 		"nodes[]":         {"required": []string{"name", "node_id"}},
-		"nodes[].name":    {"pattern": model.ModbusReadName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's nodes."},
+		"nodes[].name":    {"pattern": model.DocumentName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's nodes."},
 		"nodes[].node_id": {"pattern": `^(ns=[0-9]+;)?[isgb]=.+$`, "description": "The node, as OPC UA writes its ID: [ns=<namespace>;]i=<number>, s=<string>, g=<guid> or b=<base64>, such as ns=2;s=Machine1/Temperature."},
 	}
 }

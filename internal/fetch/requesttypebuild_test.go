@@ -208,7 +208,7 @@ func TestAMissingRequestTypeIsToldATypeThisBuildHas(t *testing.T) {
 		t.Fatalf("err=%v, want it to show type: %s", err, want)
 	}
 	for _, name := range KnownRequestTypes {
-		if RequestTypes[name] == nil && strings.Contains(err.Error(), "type: "+name) {
+		if RequestTypes[name] == nil && strings.Contains(err.Error(), "`type: "+name+"`") {
 			t.Errorf("the message shows %s, which this build does not include: %v", name, err)
 		}
 	}

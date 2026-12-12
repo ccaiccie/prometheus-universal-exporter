@@ -103,7 +103,7 @@ unencrypted`).
 
 With `Basic256Sha256`, the channel is signed, and with `SignAndEncrypt`,
 the default, encrypted too. The exporter needs an application instance
-certificate: an RSA key of 2048 bits or more, and a certificate whose
+certificate: an RSA key of 2048 to 4096 bits, and a certificate whose
 subject alternative names hold the application URI, such as
 `URI:urn:prometheus-universal-exporter`, which it gives the server as its
 own. The server must trust it: most servers put a certificate they do not
@@ -250,6 +250,8 @@ Of the common part it takes `retry`, `tls`, `username`, `password_file`,
 takes `timeout` and `retry`. `tls.cert_file` and `key_file` MUST be set with
 `Basic256Sha256` and MUST NOT be with `None`; `tls.server_name` MUST NOT be
 set; `username` and `password_file` MUST be set together or not at all.
+With `Basic256Sha256`, a key other than an RSA key of 2048 to 4096 bits
+MUST fail the scrape before anything is sent.
 
 - A target MUST be `host`, `host:port` or `opc.tcp://host:port`, port 4840,
   with an optional path; anything else MUST be refused, a probe's with `400`

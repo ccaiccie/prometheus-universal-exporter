@@ -69,13 +69,9 @@ func Check(collector, typeName string, reads []Read, required bool) ([]Read, err
 	out := make([]Read, len(reads))
 	for i, r := range reads {
 		where := fmt.Sprintf("collector %q request.read[%d]", collector, i)
-		if !model.ModbusReadName.MatchString(r.Name) {
-			return nil, fmt.Errorf("%s.name %q is not a name: letters, digits and _, not starting with a digit", where, r.Name)
+		if err := model.CheckDocumentName(where, r.Name, "read", names); err != nil {
+			return nil, err
 		}
-		if names[r.Name] {
-			return nil, fmt.Errorf("%s.name %q is another read's too", where, r.Name)
-		}
-		names[r.Name] = true
 		if r.Table == "" {
 			r.Table = "holding"
 		}

@@ -112,6 +112,19 @@ func TestTheRTUCRC(t *testing.T) {
 	}
 }
 
+// A scrape that ends does not wait out the silence before a frame, and
+// sends nothing.
+func TestAnEndedScrapeDoesNotWaitOutTheSilence(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var sent strings.Builder
+	start := time.Now()
+	_, err := exchange(ctx, rtuLine{Writer: &sent, silence: time.Hour}, 1, modbusregs.Read{Name: "v", Table: "holding", Type: "uint16", Count: 1})
+	if !errors.Is(err, context.Canceled) || time.Since(start) > time.Second || sent.Len() != 0 {
+		t.Errorf("err=%v after %s, %d bytes sent; want it cancelled at once, nothing sent", err, time.Since(start), sent.Len())
+	}
+}
+
 // Through a gateway, a scrape reads each read of the unit the target
 // names, or of request.unit, as modbus decodes its registers.
 func TestAModbusRTUScrapeThroughAGateway(t *testing.T) {
@@ -169,6 +182,11 @@ func TestModbusRTUConfigurationRules(t *testing.T) {
 		if err := fetch.ValidateRequest(c); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	retried := &model.Collector{Name: "m", Request: rtuConfig{Read: reads, Serial: &SerialConfig{Device: "/dev/ttyUSB0"}}.request()}
+	retried.Request.Retry.Attempts = 2
+	if err := fetch.ValidateRequest(retried); err == nil || !strings.Contains(err.Error(), "retry") {
+		t.Errorf("retry with a serial port: %v", err)
 	}
 	serial := rtuCollector(t, rtuConfig{Read: reads, Serial: &SerialConfig{Device: "/dev/ttyUSB0", Parity: "none"}})
 	if s := rtuRequest(serial).Serial; s.Baud != 19200 || s.StopBits != 2 {

@@ -204,27 +204,21 @@ func Connect(ctx context.Context, conn net.Conn, cfg Config) (*Session, error) {
 			return nil, err
 		}
 	}
-	steps := []struct {
-		name string
-		do   func() error
-	}{
-		{"Hello", func() error { return s.c.hello(cfg.EndpointURL) }},
-		{"OpenSecureChannel", func() error { return s.c.open(ctx) }},
-	}
 	var serverNonce, serverCertificate []byte
 	var endpoints []Endpoint
-	clientNonce := nonce()
-	steps = append(steps, struct {
+	type step struct {
 		name string
 		do   func() error
-	}{"CreateSession", func() error {
-		var err error
-		serverNonce, serverCertificate, endpoints, err = s.create(ctx, cfg, clientNonce)
-		return err
-	}}, struct {
-		name string
-		do   func() error
-	}{"ActivateSession", func() error { return s.activate(ctx, cfg, serverNonce, serverCertificate, endpoints) }})
+	}
+	steps := []step{
+		{"Hello", func() error { return s.c.hello(cfg.EndpointURL) }},
+		{"OpenSecureChannel", func() error { return s.c.open(ctx) }},
+		{"CreateSession", func() (err error) {
+			serverNonce, serverCertificate, endpoints, err = s.create(ctx, cfg, nonce())
+			return err
+		}},
+		{"ActivateSession", func() error { return s.activate(ctx, cfg, serverNonce, serverCertificate, endpoints) }},
+	}
 	for _, step := range steps {
 		tracer.Request(step.name)
 		err := step.do()
@@ -371,7 +365,7 @@ func (s *Session) password(cfg Config, token *UserToken, endpointPolicy string, 
 	}
 	if policy == PolicyNone {
 		if cfg.Security.Mode != ModeSignAndEncrypt || !cfg.Security.secured() {
-			return nil, "", errors.New("the server takes the password unencrypted, on a channel that does not encrypt; the exporter does not send it so: set request.security_mode to SignAndEncrypt")
+			return nil, "", errors.New("the server takes the password unencrypted, on a channel that does not encrypt; the exporter does not send it so: set request.security_policy to Basic256Sha256 and request.security_mode to SignAndEncrypt")
 		}
 		return []byte(cfg.Password), "", nil
 	}

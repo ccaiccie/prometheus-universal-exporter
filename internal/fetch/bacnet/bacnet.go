@@ -131,13 +131,9 @@ func (bacnetRequester) Validate(x *model.Collector) error {
 	points := make([]BACnetPoint, len(own.Points))
 	for i, p := range own.Points {
 		where := fmt.Sprintf("collector %q request.points[%d]", x.Name, i)
-		if !model.ModbusReadName.MatchString(p.Name) {
-			return fmt.Errorf("%s.name %q is not a name: letters, digits and _, not starting with a digit", where, p.Name)
+		if err := model.CheckDocumentName(where, p.Name, "point", names); err != nil {
+			return err
 		}
-		if names[p.Name] {
-			return fmt.Errorf("%s.name %q is another point's too", where, p.Name)
-		}
-		names[p.Name] = true
 		if _, err := bacnetwire.ParseObject(p.Object); err != nil {
 			return fmt.Errorf("%s.object: %w", where, err)
 		}
@@ -344,7 +340,7 @@ func bacnetKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
 		"points":             {"minItems": 1, "maxItems": bacnetMaxPoints, "description": "bacnet, required: the properties a scrape reads, each a point whose value the document holds under its name. See docs/BACNET.md#points."},
 		"points[]":           {"required": []string{"name", "object"}},
-		"points[].name":      {"pattern": model.ModbusReadName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's points."},
+		"points[].name":      {"pattern": model.DocumentName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's points."},
 		"points[].object":    {"pattern": `^[a-z0-9-]+:[0-9]+$`, "description": "The object, type:instance, the type by its name, such as analog-input, binary-value or device, or its number: " + strings.Join(bacnetwire.ObjectTypeNames(), ", ") + "."},
 		"points[].property":  {"pattern": `^([a-z0-9-]+)?$`, "description": "The property read, present-value when left out, by its name or number: " + strings.Join(bacnetwire.PropertyNames(), ", ") + "."},
 		"points_per_request": {"minimum": 1, "maximum": bacnetMaxPerBatch, "description": "bacnet: how many points one ReadPropertyMultiple asks for, " + strconv.Itoa(bacnetDefaultPerBatch) + " when left out; lower it for a device whose answer would not fit one message."},

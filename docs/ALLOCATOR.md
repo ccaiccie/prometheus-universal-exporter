@@ -595,14 +595,19 @@ device behind a BACnet router, which `global: true` asks too. Its labels are
 `__meta_bacnet_device_instance`, `__meta_bacnet_vendor_id`,
 `__meta_bacnet_max_apdu`, `__meta_bacnet_network`, `__meta_bacnet_mac` and
 `__meta_bacnet_address`. A broadcast stays on its network, so the allocator
-must be on the devices'.
+must be on the devices'. One port takes one listener: two `bacnet_who_is`
+sources of one allocator need different `listen` ports, and no other BACnet
+software of the host may hold `47808`.
 
 **`opcua_find_servers`** asks the OPC UA discovery server at `url`,
 `opc.tcp://host:port`, for the servers it knows with FindServers, every
 `refresh_interval` (`5m` by default): each `opc.tcp` discovery URL of a
 server is a target for the [`opcua`](OPCUA.md#discovering-the-servers)
 request type, with `__meta_opcua_application_uri`,
-`__meta_opcua_application_name` and `__meta_opcua_application_type`.
+`__meta_opcua_application_name` and `__meta_opcua_application_type`. A
+server often gives its discovery URL as `localhost` or a host name of its
+own, which the target then is as it is: set the server's discovery URL to an
+address the exporters reach, or make it a static target.
 
 ### Labels
 

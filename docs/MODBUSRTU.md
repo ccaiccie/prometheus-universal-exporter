@@ -138,7 +138,10 @@ port, a unit. Its `request` may set `timeout` and `retry`.
 A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
 or 10 seconds when it has neither. Each read is one request, sent after the
 one before was answered; a slow line answers few reads a second, so keep the
-reads of one device in few, wide reads, up to 125 registers each.
+reads of one device in few, wide reads, up to 125 registers each. A unit
+that does not answer holds its serial port until the deadline, and the
+scrapes of the other units on it wait; give the targets of a shared line a
+`timeout` of a second or two.
 
 ## Errors and self-metrics
 
@@ -211,7 +214,7 @@ MUST be opt-in (`request_type_modbusrtu`), and MUST send no function but 1,
 | `serial.rs485` | `false` | Linux alone. |
 
 Of the common part it takes `unit`, `read`, `retry`, `allowed_targets` and
-`denied_targets`, the last two not with `serial`; a static target's request
+`denied_targets`, the last three not with `serial`; a static target's request
 block takes `timeout` and `retry`.
 
 - With `serial`, a target MUST be a unit, 1 to 247, or empty for `unit`;

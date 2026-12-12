@@ -168,6 +168,8 @@ func (rtuRequester) Validate(x *model.Collector) error {
 			return fmt.Errorf("%s.device has a placeholder; the port is the collector's, used as it is written", where)
 		case len(x.Request.AllowedTargets) > 0 || len(x.Request.DeniedTargets) > 0:
 			return fmt.Errorf("collector %q sets allowed_targets or denied_targets with request.serial, which reaches no host; its targets are units", x.Name)
+		case x.Request.Retry.Attempts > 0:
+			return fmt.Errorf("collector %q sets request.retry with request.serial, which makes no connection to retry", x.Name)
 		}
 		if serial.Baud == 0 {
 			serial.Baud = rtuDefaultBaud
@@ -364,7 +366,13 @@ func exchange(ctx context.Context, line rtuLine, unit byte, read modbusregs.Read
 	frame := append([]byte{unit}, modbusregs.PDU(read)...)
 	frame = appendCRC(frame)
 	if line.silence > 0 {
-		time.Sleep(line.silence)
+		quiet := time.NewTimer(line.silence)
+		select {
+		case <-ctx.Done():
+			quiet.Stop()
+			return nil, fetch.NetFailure(ctx, ctx.Err())
+		case <-quiet.C:
+		}
 	}
 	if _, err := line.Write(frame); err != nil {
 		return nil, fetch.NetFailure(ctx, err)

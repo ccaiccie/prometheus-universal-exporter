@@ -69,8 +69,8 @@ type channel struct {
 	local, remote keys
 	// sendLimit is the most the other side takes in one chunk.
 	sendLimit int
-	// tokens holds the request handles of a server's channel; a client's
-	// channel numbers its own.
+	// server is set on the test stand-in's channel, which learns the
+	// client's certificate and the channel from the OpenSecureChannel.
 	server bool
 }
 
