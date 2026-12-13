@@ -235,6 +235,21 @@ func TestTheManagerPutsTheDiscoveredTargetsInForce(t *testing.T) {
 	if got := targetNames(p.manager.StaticTargetFile()); len(got) != 3 || got[0] != "tb http://a.invalid" {
 		t.Errorf("after a reload that keeps the sources: %q", got)
 	}
+	// One that changes a source's settings, while the name server fails,
+	// starts the source with what it found under its old settings, as the
+	// allocator does: its targets stay until it answers itself.
+	changed := strings.Replace(discoveringTargets(stub.Addr), "  - name: ta\n", "  - name: tb\n", 1)
+	changed = strings.Replace(changed, "          refresh_interval: 1s\n", "          refresh_interval: 2s\n", 1)
+	p.write(t, p.targetsAt, changed)
+	if err := p.manager.Reload(ReloadTriggerSignal); err != nil {
+		t.Fatal(err)
+	}
+	if got := targetNames(p.manager.StaticTargetFile()); len(got) != 3 {
+		t.Errorf("after a reload that changes a failing source's settings: %q", got)
+	}
+	if text := metricsText(p.manager.DiscoveryMetrics()); !strings.Contains(text, `http_exporter_discovery_targets{entry="node",source="dns_sd_0"} 1`) {
+		t.Errorf("the changed source holds nothing:\n%s", text)
+	}
 }
 
 // The exporter asks every kind of source the allocator asks: a file_sd

@@ -297,7 +297,11 @@ func stepBlock(step *fetch.ChainStepReport, options chainDiagramOptions) chainBl
 	}
 	if step.ForEach {
 		block.stacked = true
-		block.lines = append(block.lines, fmt.Sprintf("%d items: %d went through, %d failed", len(step.Items), len(step.Items)-step.ItemsFailed, step.ItemsFailed))
+		counts := fmt.Sprintf("%d items: %d went through, %d failed", listItems(*step), len(step.Items)-step.ItemsFailed, step.ItemsFailed)
+		if notAsked := listItems(*step) - len(step.Items); notAsked > 0 {
+			counts += fmt.Sprintf(", %d not asked", notAsked)
+		}
+		block.lines = append(block.lines, counts)
 		shown := 0
 		for _, item := range step.Items {
 			if item.Error == "" {
@@ -409,9 +413,12 @@ func chainLines(report *fetch.ChainReport) []string {
 		switch {
 		case !step.Reached():
 		case step.ForEach && step.State != fetch.ChainStepTimedOut:
-			line += fmt.Sprintf(" %d items, %d failed", len(step.Items), step.ItemsFailed)
+			line += fmt.Sprintf(" %d items, %d failed", listItems(step), step.ItemsFailed)
 			if step.OnItemError == model.ChainItemSkip && step.ItemsFailed > 0 {
 				line += " and skipped"
+			}
+			if notAsked := listItems(step) - len(step.Items); notAsked > 0 {
+				line += fmt.Sprintf(", %d not asked", notAsked)
 			}
 			line += ", in " + step.Duration.Round(time.Millisecond).String()
 		case step.Error != "":
@@ -544,3 +551,10 @@ func sortItemsFailedFirst(items []fetch.ChainItemReport) {
 	}
 	copy(items, append(failed, rest...))
 }
+
+// listItems is how many items a fan-out step had to ask for: its list's
+// entries, but those max_items cut. An item that failed under on_item_error
+// fail stops those not begun yet, so fewer may have been asked
+// (len(step.Items)); the count is the list's, as the step's error says it
+// ("item 2 of 3"), however many had begun when one failed.
+func listItems(step fetch.ChainStepReport) int { return step.ItemsTotal - step.ItemsCut }

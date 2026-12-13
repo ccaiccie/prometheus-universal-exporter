@@ -69,7 +69,11 @@ recognised by (`model.SameFailureText`, without the port it asked from)
 stays the same;
 a source that has not answered MUST give no targets; a reload that keeps an
 entry's name and a source's settings MUST keep what the source found, and
-put its targets in force with the file. A discovered target that the checks
+put its targets in force with the file; one that changes a source's
+settings but keeps its entry, kind and name MUST start the new source, and
+an observer whose kind and name it keeps, with what the old one found and
+its counts, its targets in force with the file, and ask it at once. A
+discovered target that the checks
 refuse, or whose name another target has, MUST be left out, and logged once
 while the reason stays the same. Each source MUST be reported by `entry`
 and `source` in `http_exporter_discovery_targets`,

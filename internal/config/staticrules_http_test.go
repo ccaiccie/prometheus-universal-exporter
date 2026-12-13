@@ -170,7 +170,7 @@ func TestTheExporterReadsTheAnnotationsOfAKubernetesObserver(t *testing.T) {
 		pod("a", "10.0.0.1", map[string]any{"example.com/scrape": "true", "example.com/collector": "a", "example.com/port": "http", "example.com/path": "/status"}),
 		pod("b", "10.0.0.2", nil),
 	}})
-	p := newPair(t, oneCollector, kubeRuleTargets("{role: pod}"))
+	p := newPair(t, oneCollector, kubeRuleTargets("{role: pod, refresh_interval: 1s}"))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
@@ -184,6 +184,19 @@ func TestTheExporterReadsTheAnnotationsOfAKubernetesObserver(t *testing.T) {
 	}
 	if made := p.manager.StaticTargetFile().Targets[0]; made.Target != "http://10.0.0.1:8080" || made.Request.Path != "/status" || made.Collector != "a" {
 		t.Errorf("the target is %+v", made)
+	}
+	// A pod that asks for another path and interval has its target made
+	// again, though its name, address and labels stay the same.
+	s.Serve("/api/v1/namespaces/monitoring/pods", kubetest.List{Kind: "PodList", APIVersion: "v1", Items: []map[string]any{
+		pod("a", "10.0.0.1", map[string]any{"example.com/scrape": "true", "example.com/collector": "a", "example.com/port": "http", "example.com/path": "/health", "example.com/interval": "5m"}),
+		pod("b", "10.0.0.2", nil),
+	}})
+	deadline = time.Now().Add(10 * time.Second)
+	for made := p.manager.StaticTargetFile().Targets[0]; made.Request.Path != "/health" || time.Duration(made.Interval) != 5*time.Minute; made = p.manager.StaticTargetFile().Targets[0] {
+		if time.Now().After(deadline) {
+			t.Fatalf("the target is still %+v", made)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if text := metricsText(p.manager.DiscoveryMetrics()); !strings.Contains(text, `http_exporter_observer_endpoints{observer="pods",type="pod"} 2`) || strings.Contains(text, `type="dns"`) {
 		t.Errorf("not the pod endpoints alone in\n%s", text)

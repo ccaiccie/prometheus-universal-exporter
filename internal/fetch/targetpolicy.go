@@ -704,7 +704,12 @@ func CanonicalHost(host string) (string, error) {
 	if i := strings.IndexFunc(host, NotHostCharacter); i >= 0 {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %q, a character that no host name or address has: a host is an IP address, or a name of letters, digits, '.', '-' and '_'", host[i:i+1])}
 	}
-	return strings.ToLower(strings.TrimSuffix(host, ".")), nil
+	name := strings.ToLower(strings.TrimSuffix(host, "."))
+	if name == "" && host != "" {
+		// "." alone names no host; dialed, its empty name is the local one.
+		return "", &TargetRefusedError{Host: host, Reason: "it names no host: a host is an IP address, or a name of letters, digits, '.', '-' and '_'"}
+	}
+	return name, nil
 }
 
 // outsideASCII finds the first character of s that is not ASCII; a byte that

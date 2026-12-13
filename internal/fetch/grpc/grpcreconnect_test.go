@@ -348,10 +348,10 @@ func TestGRPCACallThatFindsTheConnectionTryingReachesAServerThatCameBack(t *test
 // runs on a clock of the test's own (testing/synctest), which stands still
 // while a connection is being made or hung up on and moves on when the
 // probe and its connection only wait. There every wait ends the
-// connection's own four times, a quarter of a second apart, each has its
-// dial hung up on before the next, and the connection, which would wait an
-// hour by itself, dials for nothing else: one dial for the call and four for
-// each retry, in the two waits and the two backoffs to the millisecond.
+// connection's own four times, a quarter of a second apart, and the
+// connection, which would wait an hour by itself, dials for nothing else:
+// one dial for the call and up to four for each retry, in the two waits and
+// the two backoffs to the millisecond.
 func TestGRPCEachRetryOfACallWithoutAConnectionDialsAgain(t *testing.T) {
 	// A listener that hangs up on every connection, counting them. It is
 	// started outside the clock, where it waits for connections without
@@ -390,9 +390,14 @@ func TestGRPCEachRetryOfACallWithoutAConnectionDialsAgain(t *testing.T) {
 		if n := len(trace.Requests()); n != 3 {
 			t.Fatalf("%d attempts, want the call and its 2 retries", n)
 		}
+		// One dial for the call and one for each end of a retry's wait. How
+		// many of a wait's ends dial is grpc-go's to decide, by the order its
+		// goroutines see the hang-up in, which the test does not hold: more
+		// than the call and one retry's wait could make shows the second
+		// retry dialed too.
 		resets := int(reconnectWait.Get() / reconnectAgain)
-		if n, want := int(dials.Load()), 1+2*resets; n != want || took != 2*reconnectWait.Get() {
-			t.Fatalf("the target was dialed %d times in %s by a call and its 2 retries, want %d: once, and %d times in each retry's wait of %s", n, took, want, resets, reconnectWait.Get())
+		if n, most := int(dials.Load()), 1+2*resets; n <= 1+resets || n > most || took != 2*reconnectWait.Get() {
+			t.Fatalf("the target was dialed %d times in %s by a call and its 2 retries, want more than %d and at most %d: once, and up to %d times in each retry's wait of %s", n, took, 1+resets, most, resets, reconnectWait.Get())
 		}
 	})
 }

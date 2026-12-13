@@ -18,8 +18,8 @@ func everyChainState() *fetch.ChainReport {
 	return &fetch.ChainReport{Answer: model.ChainAnswerAll, FailedStep: "detail", Failed: `step "detail"`, Steps: []fetch.ChainStepReport{
 		{Name: "first", Method: "GET", URL: "https://api.example/jobs?token=%3Credacted%3E", State: fetch.ChainStepOK, Status: 200, Duration: 12 * time.Millisecond, Requests: 1,
 			Values: []fetch.ChainValueReport{{Name: "jobs", Text: `["api","web"]`, Found: true}, {Name: "token", Text: "s3cret", Secret: true, Found: true}}},
-		{Name: "builds", Method: "GET", URL: "https://api.example/job/api", State: fetch.ChainStepFailed, ForEach: true, OnItemError: model.ChainItemSkip, ItemsTotal: 340, ItemsCut: 240, ItemsFailed: 1, Requests: 100,
-			Items: []fetch.ChainItemReport{{Index: 0, Each: "api", Status: 200}, {Index: 2, Each: "web", Error: "received HTTP status 404"}}},
+		{Name: "builds", Method: "GET", URL: "https://api.example/job/api", State: fetch.ChainStepFailed, ForEach: true, OnItemError: model.ChainItemSkip, ItemsTotal: 4, ItemsCut: 1, ItemsFailed: 1, Requests: 3,
+			Items: []fetch.ChainItemReport{{Index: 0, Each: "api", Status: 200}, {Index: 1, Each: "db", Status: 200}, {Index: 2, Each: "web", Error: "received HTTP status 404"}}},
 		{Name: "detail", Method: "POST", URL: "https://api.example/detail", State: fetch.ChainStepFailed, Status: 500, Error: "received HTTP status 500"},
 		{Name: "slow", Method: "GET", State: fetch.ChainStepTimedOut, Duration: 2100 * time.Millisecond, Deadline: "the trip's deadline", Error: "context deadline exceeded"},
 		{Name: "after", Method: "GET", State: fetch.ChainStepNotReached},
@@ -44,9 +44,9 @@ func TestTheWorkflowDiagramDrawsEveryState(t *testing.T) {
 		"received HTTP status 500",
 		"timed out after 2.1s, the trip&#39;s deadline ran out",
 		"failed items skipped",
-		"2 items: 1 went through, 1 failed",
+		"3 items: 2 went through, 1 failed",
 		"item 3 (web): received HTTP status 404",
-		`<text class="chain-text chain-note"`, "cut at 100 of 340 (max_items)",
+		`<text class="chain-text chain-note"`, "cut at 3 of 4 (max_items)",
 		"not reached",
 		"read: jobs=[&#34;api&#34;,&#34;web&#34;], token=***",
 		`<ol class="chain-steps"`, "<li>after  GET; not reached</li>",
@@ -78,8 +78,8 @@ func TestTheChainLinesOfTheTextReport(t *testing.T) {
 	for _, want := range []string{
 		"  first   ok          GET https://api.example/jobs?token=%3Credacted%3E -> 200 in 12ms, 0 bytes",
 		"          read: jobs=[\"api\",\"web\"], token=***",
-		"  builds  FAILED      2 items, 1 failed and skipped, in 0s",
-		"          cut at 100 of 340 (max_items)",
+		"  builds  FAILED      3 items, 1 failed and skipped, in 0s",
+		"          cut at 3 of 4 (max_items)",
 		"          item 3 (web): GET  -> received HTTP status 404",
 		"  detail  FAILED      received HTTP status 500",
 		"  slow    TIMED OUT   context deadline exceeded",
@@ -88,6 +88,23 @@ func TestTheChainLinesOfTheTextReport(t *testing.T) {
 		if !strings.Contains(lines, want) {
 			t.Errorf("no %q in\n%s", want, lines)
 		}
+	}
+}
+
+// An item that failed under on_item_error fail stops those not begun: the
+// step's count is still its list's, as its error says ("item 2 of 3"), with
+// the items not asked for said apart, however many had begun when it
+// failed.
+func TestAFanOutStoppedByAFailedItemCountsItsList(t *testing.T) {
+	report := &fetch.ChainReport{FailedStep: "builds", Steps: []fetch.ChainStepReport{
+		{Name: "builds", Method: "GET", State: fetch.ChainStepFailed, ForEach: true, OnItemError: model.ChainItemFail, ItemsTotal: 3, ItemsFailed: 1,
+			Items: []fetch.ChainItemReport{{Index: 0, Each: "api", Status: 200}, {Index: 1, Each: "web", Error: "received HTTP status 404"}}},
+	}}
+	if lines := strings.Join(chainLines(report), "\n"); !strings.Contains(lines, "  builds  FAILED      3 items, 1 failed, 1 not asked, in 0s") {
+		t.Errorf("the text report says\n%s", lines)
+	}
+	if html := string(chainDiagram(report, chainDiagramOptions{})); !strings.Contains(html, "3 items: 1 went through, 1 failed, 1 not asked") {
+		t.Errorf("the diagram says\n%s", html)
 	}
 }
 

@@ -271,6 +271,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A target of `.`, `.:25` or `smtp://.:25` was taken by the types that
+  reach a host over TCP or UDP: the dot stripped left no host, which the
+  connection made the local host, and no name entry of the target lists
+  matched it. A host that is a dot alone is refused.
 - A new connection of most request types was not timed: in a debug run's
   timeline and an exported trace, the time it took to make was shown as
   nothing, or as part of the request's bar without a phase.

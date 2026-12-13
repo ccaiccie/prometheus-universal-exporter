@@ -76,12 +76,17 @@ func RetryWait(r model.RetryConfig, n int) time.Duration {
 }
 
 // LeastRetryWaits is the least the waits before all of r's retries come to,
-// each the half of its ceiling RetryWait never waits less than.
+// each the half of its ceiling RetryWait never waits less than; at most the
+// longest Duration, which a sum of huge waits would otherwise wrap past.
 func LeastRetryWaits(r model.RetryConfig) time.Duration {
 	var least time.Duration
 	for n := range max(r.Attempts, 0) {
 		ceiling := retryCeiling(r, n)
-		least += ceiling - ceiling/2
+		wait := ceiling - ceiling/2
+		if least > math.MaxInt64-wait {
+			return math.MaxInt64
+		}
+		least += wait
 	}
 	return least
 }

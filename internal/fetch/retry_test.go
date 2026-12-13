@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"strings"
 	"syscall"
@@ -19,6 +20,12 @@ import (
 func TestRetryWaitDoublesWithJitterUpToTheMost(t *testing.T) {
 	if least := LeastRetryWaits(model.RetryConfig{Attempts: 4, Backoff: model.Duration(time.Second), MaxBackoff: model.Duration(5 * time.Second)}); least != 500*time.Millisecond+time.Second+2*time.Second+2500*time.Millisecond {
 		t.Fatalf("the least of four waits is %s", least)
+	}
+	// Waits too long for a Duration to add up come to the longest one, not
+	// to a sum wrapped past it, which the static targets' check of the
+	// interval would read wrong, as no wait at all when it wraps below 0.
+	if least := LeastRetryWaits(model.RetryConfig{Attempts: MaxRetryAttempts, Backoff: model.Duration(100000 * time.Hour)}); least != math.MaxInt64 {
+		t.Fatalf("the least of ten huge waits is %s", least)
 	}
 	r := model.RetryConfig{Backoff: model.Duration(time.Second), MaxBackoff: model.Duration(5 * time.Second)}
 	for n, ceiling := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second} {
