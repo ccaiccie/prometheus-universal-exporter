@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -83,5 +84,38 @@ func TestAnApplicationsTokenComesFromTheClientCredentialsGrant(t *testing.T) {
 	}
 	if err := checkNetXOAuth2(&model.XOAuth2Config{Grant: "refresh_token", TokenURL: "https://login.example.com/token", ClientID: "app", RefreshTokenFile: "/r"}); err != nil {
 		t.Errorf("the refresh token grant, named: %v", err)
+	}
+}
+
+// The request for a token is one of the scrape's trace, a debug report's
+// timeline, with the phases of its connection; one the endpoint refuses is
+// failed, as an HTTP request answered 400 or more is, and the trace shows
+// neither the client's secret nor a token.
+func TestATokenRequestIsTraced(t *testing.T) {
+	refuse := true
+	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if refuse {
+			http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"access_token":"app.token","expires_in":3599}`)
+	}))
+	defer endpoint.Close()
+	saved := OAuthClient.Get()
+	OAuthClient.Set(endpoint.Client())
+	t.Cleanup(func() { OAuthClient.Set(saved) })
+	grant := &model.XOAuth2Config{Grant: "client_credentials", TokenURL: endpoint.URL + "/token", ClientID: "app", ClientSecretFile: testutil.WriteFile(t, "secret", "app-secret\n")}
+	t.Cleanup(func() { Tokens.Forget("app", grant) })
+	for _, refused := range []bool{true, false} {
+		refuse = refused
+		ctx, trace := fetch.WithRequestTrace(context.Background())
+		_, err := AccessToken(ctx, "app", grant)
+		requests := trace.Requests()
+		if (err != nil) != refused || len(requests) != 1 || requests[0].Method != http.MethodPost || requests[0].Failed != refused || len(requests[0].Phases) == 0 {
+			t.Errorf("refused %v: %v, %+v", refused, err, requests)
+		}
+		if shown := fmt.Sprint(requests); strings.Contains(shown, "app-secret") || strings.Contains(shown, "app.token") {
+			t.Errorf("the trace shows a secret: %s", shown)
+		}
 	}
 }

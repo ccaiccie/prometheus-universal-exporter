@@ -388,8 +388,12 @@ func fetchSIP(ctx context.Context, target string, c *model.Collector, overrides 
 	if err != nil {
 		return nil, err
 	}
+	connecting := time.Now()
 	link, err := sipConnect(ctx, address, r.Transport, tlsSettings, fetch.ResponseLimit(c))
 	if err != nil {
+		// The OPTIONS the connection was for failed: the report shows it,
+		// and the time spent connecting.
+		fetch.TraceUnsent(ctx, sipMethod, sipLabel(c, address), http.Header{"Sip-Transport": {r.Transport}}, connecting, "error: "+err.Error())
 		return nil, err
 	}
 	defer link.close()

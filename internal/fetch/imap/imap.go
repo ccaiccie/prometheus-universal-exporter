@@ -498,7 +498,7 @@ func (s *imapSession) answer(tag string, failed func(error) (imapAnswer, error))
 		if answer.status != "OK" && answer.status != "NO" && answer.status != "BAD" {
 			return failed(model.Errorf("the server answered %s, which is no IMAP response to the command; is the target an IMAP server?", model.Quoted(fetch.NetShown(line))))
 		}
-		fetch.TraceOutcome(s.ctx, answer.status+" "+answer.text)
+		fetch.TraceAnswer(s.ctx, answer.status+" "+answer.text, answer.status != "OK")
 		if answer.status != "OK" {
 			fetch.CountType(s.ctx, "refused_total", "", 1)
 		}
@@ -561,8 +561,8 @@ func (imapRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	defer conn.End()
 	doc := imapDocument{TLS: implicit, Capabilities: []string{}, Mailboxes: []imapMailbox{}, Quota: []imapQuota{}, Counts: []imapCounted{}}
-	fetch.TraceOutcome(ctx, imapText(greeting))
 	status, text, _ := strings.Cut(strings.TrimPrefix(greeting, "* "), " ")
+	fetch.TraceAnswer(ctx, imapText(greeting), !strings.HasPrefix(greeting, "* ") || !strings.EqualFold(status, "OK"))
 	if !strings.HasPrefix(greeting, "* ") || !strings.EqualFold(status, "OK") {
 		return nil, model.Errorf("the server %s greeted with %s, not * OK: it is no IMAP server, or does not serve this client", address.HostPort, model.Quoted(fetch.NetShown(greeting)))
 	}

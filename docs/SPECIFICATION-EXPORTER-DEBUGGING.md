@@ -517,7 +517,7 @@ what was typed in it, and MUST NOT be sent:
   makes its answer, reads rows or has a decoder of its own. The page MUST
   send no status, headers or `Content-Type` it does not ask for;
 - the page MUST NOT say that a target of another type than `http` is
-  fetched: it is probed as `/probe?debug=true` probes it, through the
+  fetched: it is probed as `/probe?debug=true` would probe it, through the
   collector named (`Probed through <name>, …`).
 
 A pasted response's other headers and the probe parameters MUST be asked for
@@ -648,7 +648,8 @@ and load the rest before exporting CSV or copying the report; `requests` and
 redacts and bounds them, each request sent with `start_ms` and
 `duration_ms` from the run's start, the `phases` it timed (`name`,
 `start_ms`, `end_ms`), and none it did not time, `failed` for one that got
-no answer or a status of 400 or more, and its `attempt`; `stages` and `notes`,
+no answer, a status of 400 or more or a reply that refused it (an smtp or ftp
+reply of 400 or more, an imap `NO` or `BAD`, a pop3 `-ERR`), and its `attempt`; `stages` and `notes`,
 the stages and the warnings the load would give with every line the run
 logged; `lint`, the findings of the metric lint (§ 30.1a), each an object of
 `collector`, `rule`, `metric` and `message`, which the page MUST show; and

@@ -122,7 +122,7 @@ func ValidateMaxProbeTimeout(timeout, defaultTimeout time.Duration) error {
 		return fmt.Errorf("--probe.max-timeout must be positive, got %s", timeout)
 	}
 	if defaultTimeout > timeout {
-		return fmt.Errorf("--probe.default-timeout, %s, must not be longer than --probe.max-timeout, %s, the longest a probe may take", defaultTimeout, timeout)
+		return fmt.Errorf("--probe.default-timeout, %s, must not be longer than --probe.max-timeout, %s, the longest scrape timeout a probe is given", defaultTimeout, timeout)
 	}
 	return nil
 }

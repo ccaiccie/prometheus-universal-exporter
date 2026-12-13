@@ -110,6 +110,23 @@ A [static target](STATIC-TARGETS.md) of a `websocket` collector is an
 endpoint's URL, written as a probe's target is. Its `request` may set
 `timeout` and `retry`, and `tls` for a server with a certificate authority of its own.
 
+A `discovered_targets` entry of the collector makes the URL of each address
+its sources find with a `target_template`, which it needs, a host and port
+being no WebSocket target:
+
+```yaml
+interval: 1m
+discovered_targets:
+  - name: queue
+    collector: queue
+    target_template: wss://{{address}}/ws
+    params:
+      param_queue: orders
+    discovery:
+      - dns_sd:
+          names: [_feed._tcp.example.com]
+```
+
 ## Limits
 
 A scrape ends at its deadline, the probe's `timeout` or the scrape

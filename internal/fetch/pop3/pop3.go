@@ -295,7 +295,7 @@ func (s *pop3Session) exchange(verb, line, shown string) (pop3Answer, error) {
 	if answer.continued {
 		fetch.TraceOutcome(s.ctx, "+ (a challenge)")
 	} else {
-		fetch.TraceOutcome(s.ctx, answer.status()+" "+answer.text)
+		fetch.TraceAnswer(s.ctx, answer.status()+" "+answer.text, !answer.ok)
 		if !answer.ok {
 			fetch.CountType(s.ctx, "refused_total", "", 1)
 		}
@@ -470,8 +470,8 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	defer conn.End()
 	doc := pop3Document{TLS: implicit}
-	fetch.TraceOutcome(ctx, pop3Text(greeting))
 	indicator, text, _ := strings.Cut(greeting, " ")
+	fetch.TraceAnswer(ctx, pop3Text(greeting), !strings.EqualFold(indicator, "+OK"))
 	if !strings.EqualFold(indicator, "+OK") {
 		return nil, model.Errorf("the server %s greeted with %s, not +OK: it is no POP3 server, or does not serve this client", address.HostPort, model.Quoted(fetch.NetShown(greeting)))
 	}

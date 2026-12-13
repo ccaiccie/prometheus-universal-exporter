@@ -23,7 +23,10 @@ func TraceNextPhases(ctx context.Context, phases []TracedPhase) {
 
 // TraceAddPhases adds phases to the last request recorded, as a TLS
 // handshake that STARTTLS began on the connection the request was sent
-// on.
+// on. A request whose end is recorded already, as STARTTLS's is once its
+// reply is read and before the handshake begins, is lengthened to the last
+// phase's end, so its bar in a debug report's timeline, and its span, hold
+// the phases under it.
 func TraceAddPhases(ctx context.Context, phases []TracedPhase) {
 	if len(phases) == 0 {
 		return
@@ -33,8 +36,18 @@ func TraceAddPhases(ctx context.Context, phases []TracedPhase) {
 		defer t.mu.Unlock()
 		if n := len(t.requests); n > 0 {
 			r := &t.requests[n-1]
+			ended := r.Outcome != "" || r.Duration != 0
+			end := r.started.Add(r.Duration)
 			r.Phases = append(r.Phases, phases...)
 			r.started = earlier(r.started, phases[0].Start)
+			if ended {
+				for _, p := range phases {
+					if p.End.After(end) {
+						end = p.End
+					}
+				}
+				r.Duration = end.Sub(r.started)
+			}
 		}
 	}
 }

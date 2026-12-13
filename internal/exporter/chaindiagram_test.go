@@ -196,3 +196,12 @@ func TestAStepsDetailsLayItsAnswerOutAsTheResponseIs(t *testing.T) {
 		}
 	}
 }
+
+// The workflow diagram is drawn 560 units wide; on a page narrower than
+// that, a phone's, it shrinks to its box rather than making the page scroll
+// sideways.
+func TestTheWorkflowDiagramFitsANarrowPage(t *testing.T) {
+	if !strings.Contains(chainDiagramStyle, "svg.chain-diagram{max-width:100%;height:auto}") {
+		t.Error("the diagram's style does not fit it to its box")
+	}
+}

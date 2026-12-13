@@ -12,3 +12,4 @@
 .chain-note{fill:#9a6700;fill:light-dark(#9a6700,#d29922)}
 .chain-arrow{stroke:var(--fg,currentColor);stroke-width:1.5}
 .chain-arrowhead{fill:var(--fg,currentColor)}
+svg.chain-diagram{max-width:100%;height:auto}

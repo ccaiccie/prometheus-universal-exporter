@@ -315,9 +315,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- if .Full}}
 <div data-mode="fetch" hidden>
 {{- if .Dangerous}}
-<p class="note">The target is probed as <code>/probe?debug=true</code> probes it: through a configured collector's request, target policy and credentials, or, for a playground copied from none, through the playground's own request, with the target policy and credentials it writes.</p>
+<p class="note">The target is probed as <code>/probe?debug=true</code> would probe it: through a configured collector's request, target policy and credentials, or, for a playground copied from none, through the playground's own request, with the target policy and credentials it writes.</p>
 {{- else}}
-<p class="note">The target is probed as <code>/probe?debug=true</code> probes it: through a configured collector's request, target policy and credentials. The playground makes no request of its own; it reads what the collector it was copied from answered.</p>
+<p class="note">The target is probed as <code>/probe?debug=true</code> would probe it: through a configured collector's request, target policy and credentials. The playground makes no request of its own; it reads what the collector it was copied from answered.</p>
 {{- end}}
 <p class="note" id="fetched-through">{{if .Chosen}}Probed through {{.Chosen}}, the collector chosen.{{else if .Dangerous}}Probed through the playground's own request.{{end}}</p>
 <div id="target-part"{{if .Form.NoTarget}} hidden{{end}}>

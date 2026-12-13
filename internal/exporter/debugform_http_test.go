@@ -34,7 +34,7 @@ func TestTheDebugPageAsksAnHTTPCollectorForAURLAndItsParameters(t *testing.T) {
 	}
 	requireDebugForm(t, page, form)
 	requireInPage(t, page, `<p class="note" id="fetched-through">Probed through weather, the collector chosen.</p>`,
-		`The target is probed as <code>/probe?debug=true</code> probes it`)
+		`The target is probed as <code>/probe?debug=true</code> would probe it`)
 	playground, _ := debugFormPage(t, server, "")
 	requireInPage(t, playground, `<div id="content-type-part">`, `<div class="narrow" id="status-part">`, `<div id="headers-part" role="group" aria-labelledby="headers-title">`)
 }

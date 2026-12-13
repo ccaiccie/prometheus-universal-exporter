@@ -518,7 +518,7 @@ The probe parameters are rows of a name and a value, like the headers.
 - The page reads each collector's form again with its YAML from
   `/debug/collector`, so it follows a reload.
 
-The target is probed as `/probe?debug=true` probes it, and the page says
+The target is probed as `/probe?debug=true` would probe it, and the page says
 through which collector: *Probed through status_json, the collector chosen.*
 
 *Copy as*, below the parameters, gives the probe in the form used to request
@@ -643,7 +643,9 @@ none of is disabled.
 the run's start, a row each:
 
 - a bar from the request's start to its end, red for a request that failed
-  or was answered with a status of 400 or more;
+  or was answered with a status of 400 or more, or with a reply that
+  refused it (an smtp or ftp reply of 400 or more, an imap `NO` or `BAD`, a
+  pop3 `-ERR`);
 - the phases it timed drawn in it, `dns`, `connect` and `tls` (for another
   type, its connection's lookup, connection and TLS or SSH handshake, or a
   database's TLS handshake and login; a datagram type's lookup alone), and
@@ -897,8 +899,9 @@ refuses it.
   its `step`, and a fan-out item's its `item`. A request sent has its
   `start_ms` and `duration_ms`, from the run's start, and the `phases` it
   timed, each a `name` with its `start_ms` and `end_ms`; `failed` when it
-  failed or was answered with a status of 400 or more, and its `attempt`
-  under `request.retry`, from 0;
+  failed or was answered with a status of 400 or more, or with a reply that
+  refused it (an smtp or ftp reply of 400 or more, an imap `NO` or `BAD`, a
+  pop3 `-ERR`), and its `attempt` under `request.retry`, from 0;
 - for a chain, `chain`: `diagram`, the workflow diagram as the elements the
   page makes of it (each a `tag`, its `attrs`, `text` and `children`), and
   `steps`, each step's details by its `id`, `title` and `lines`;

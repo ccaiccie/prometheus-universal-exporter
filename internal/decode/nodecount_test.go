@@ -67,3 +67,23 @@ func TestTheJSONDecoderStopsAtTheNodeLimit(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// What a decoder reads with a bound of its own, or nothing to bound, is not
+// counted against limits.max_document_nodes: a sql collector's rows, the
+// fields of a binary layout, Graphite's series, a Prometheus exposition and
+// text, however many values they hold.
+func TestWhatIsNotADocumentIsNotCounted(t *testing.T) {
+	rows := []any{map[string]any{"a": 1, "b": 2}, map[string]any{"a": 3, "b": 4}}
+	for _, d := range []*Decoded{
+		{Kind: KindRows, Data: rows},
+		{Kind: KindRows, Data: map[string]any{"first": rows}},
+		{Kind: "binary", Data: map[string]any{"a": 1, "b": 2, "c": 3}},
+		{Kind: "graphite", Data: map[string]any{"series": []any{map[string]any{"target": "a", "datapoints": []any{[]any{1.0, 2.0}}}}}},
+		{Kind: "text", Data: "a\nb\n"},
+		{Kind: "prometheus", Data: model.MetricSet{Metrics: []model.Metric{{Name: "a"}, {Name: "b"}}}},
+	} {
+		if err := countNodes(d, 1); err != nil {
+			t.Errorf("%s is counted: %v", d.Kind, err)
+		}
+	}
+}

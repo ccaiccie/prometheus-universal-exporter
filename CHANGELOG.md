@@ -271,6 +271,17 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A `discovered_targets` entry or probe job of a `whois` collector was
+  refused at load, by the allocator as by the exporter: it was checked with
+  an address in place of a discovered one, which is no domain, and no
+  `target_template` can make one. A `whois` entry is checked with a domain,
+  `example.com`, so domains from a `file_sd` or `http_sd` source are taken.
+- The debug page's timeline did not mark a refused command failed: an
+  `smtp` or `ftp` reply of 400 or more, an `imap` `NO` or `BAD`, a `pop3`
+  `-ERR`, or a refused `xoauth2` token request read as an ordinary answer.
+  And an `ldap` or `sip` (TCP or TLS) connection that could not be made
+  showed a request with no outcome or timing; it shows as its first
+  operation, failed, with the time spent connecting.
 - A target of `.`, `.:25` or `smtp://.:25` was taken by the types that
   reach a host over TCP or UDP: the dot stripped left no host, which the
   connection made the local host, and no name entry of the target lists

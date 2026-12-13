@@ -402,7 +402,12 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 		delete(a.refusals, hb.Member)
 	case a.refusals[hb.Member] != hb.Refused.Generation:
 		a.refusals[hb.Member] = hb.Refused.Generation
-		a.logger.Warn("a replica refused its bundle and keeps its last good one; fix the configuration the allocator serves", "member", hb.Member, "generation", hb.Refused.Generation, "error", hb.Refused.Error)
+		// A replica whose build lacks a type of the configuration refuses
+		// it for that; update logs it is kept out and to fix the build,
+		// so this would wrongly blame the configuration.
+		if len(a.missingTypes(m)) == 0 {
+			a.logger.Warn("a replica refused its bundle and keeps its last good one; fix the configuration the allocator serves", "member", hb.Member, "generation", hb.Refused.Generation, "error", hb.Refused.Error)
+		}
 	}
 	a.update()
 	reply := a.replyLocked(hb.Member)

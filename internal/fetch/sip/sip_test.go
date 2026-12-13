@@ -558,3 +558,22 @@ func TestASIPTargetAndKeysAreChecked(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 }
+
+// A scrape over TCP whose connection cannot be made traces the OPTIONS it
+// was for as failed, with why, from when connecting began.
+func TestASIPScrapeThatCannotConnectTracesItsOPTIONSFailed(t *testing.T) {
+	c := sipCollector(t, func(_ *model.Collector, r *SIPConfig) { r.Transport = sipTCP })
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	before := time.Now()
+	if _, err := fetch.FetchCollector(ctx, "127.0.0.1:1", c, fetch.RequestOverrides{Timeout: 5 * time.Second}, nil); err == nil {
+		t.Fatal("a scrape of a port nothing listens on succeeded")
+	}
+	requests := trace.Requests()
+	if len(requests) != 1 {
+		t.Fatalf("traced %+v, want the OPTIONS", requests)
+	}
+	r := requests[0]
+	if r.Method != http.MethodOptions || r.URL != "sip://127.0.0.1:1" || !r.Failed || !strings.Contains(r.Outcome, "connecting to 127.0.0.1:1") || r.Started().Before(before) || r.Header.Get("Sip-Transport") != sipTCP {
+		t.Errorf("traced %+v", r)
+	}
+}
