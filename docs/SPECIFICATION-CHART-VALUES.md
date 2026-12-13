@@ -491,9 +491,7 @@ default, the chart MUST render, for the exporter's ServiceAccount, the Roles,
 RoleBindings, ClusterRole and ClusterRoleBinding the allocator's sources
 take above, named `<fullname>-discovery` and
 `<namespace>-<fullname>-discovery`, beside those of `kubernetesAccess`; with
-it false none of them MUST be rendered. A `kubernetesAccess`,
-`serviceAccount.automount` or such a source MUST put the service account
-token's directory among the paths no `extraVolumeMounts` entry may take.
+it false none of them MUST be rendered.
 
 `allocator.serviceAccount.name`, empty by default, when set MUST run the
 allocator's pods as the existing account it names, with or without a

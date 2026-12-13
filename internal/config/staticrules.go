@@ -130,7 +130,7 @@ func readObservers(node *yaml.Node, base string) ([]model.DiscoverySource, error
 			// So that a new endpoint makes its target within it.
 			*set = model.Duration(discovery.DefaultObserverRefresh)
 		}
-		if err := checkObserverSource(&o, base); err != nil {
+		if err := checkSource(&o, base, true); err != nil {
 			return nil, fmt.Errorf("observer %q: %s", o.Name, strings.Replace(err.Error(), "max_targets", "max_endpoints", 1))
 		}
 		out = append(out, o)
@@ -242,7 +242,8 @@ func (h *ruleHost) Collector(name string) (string, bool) { return collectorOf(h.
 
 func (h *ruleHost) Check(m *discovery.Made) error {
 	text, _ := yaml.Marshal(m.Node)
-	result, known := h.checks.targets[string(text)]
+	// A target checked against another configuration is checked again.
+	result, known := h.checks.against(h.config)[string(text)]
 	if !known {
 		t, err := discoveredTarget(&model.DiscoveredEntry{Head: h.head}, m.Node)
 		if err == nil {
@@ -443,8 +444,11 @@ func (m *Manager) ExplainRule(rule, key string) ([]string, bool) {
 	m.reloadMu.Lock()
 	defer m.reloadMu.Unlock()
 	c, f := m.InForce()
+	if f == nil || discovery.Rules == nil {
+		return nil, false
+	}
 	fr, ok := f.Rules.(*fileRules)
-	if f == nil || !ok || discovery.Rules == nil {
+	if !ok {
 		return nil, false
 	}
 	found := map[string][]discovery.Target{}

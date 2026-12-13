@@ -107,10 +107,9 @@
 {{- $_ := set $taken (include "prometheus-universal-exporter.allocatorCacheDir" .) "the allocator cache directory" -}}
 {{- $_ := set $taken (include "prometheus-universal-exporter.allocatorTokenDir" .) "the allocator token directory" -}}
 {{- end -}}
-{{- /* With kubernetesAccess, a kubernetes discovery source of its own or
-       serviceAccount.automount the pod mounts its service account's token,
-       which kubernetes collectors and discovery list with. */ -}}
-{{- $kubernetes := include "prometheus-universal-exporter.exporterToken" . -}}
+{{- /* With kubernetesAccess the pod mounts its service account's token,
+       which kubernetes collectors list with. */ -}}
+{{- $kubernetes := (.Values.kubernetesAccess | default dict).enabled -}}
 {{- if $kubernetes -}}
 {{- $_ := set $taken "/var/run/secrets/kubernetes.io/serviceaccount" "the service account token directory" -}}
 {{- end -}}

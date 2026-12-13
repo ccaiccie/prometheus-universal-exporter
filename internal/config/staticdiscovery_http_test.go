@@ -19,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"gopkg.in/yaml.v3"
 )
 
 // discoveringTargets is a static target file of one written target and an
@@ -378,5 +379,26 @@ targets:
 	text := strings.Replace(entriesFirst, "    target: http://a.invalid\n", "    target: http://a.invalid\n    interval: soon\n", 1)
 	if _, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", text)); err == nil || !strings.Contains(err.Error(), "line 21:") {
 		t.Errorf("a written target's mistake after the entries: %v, want it at line 21", err)
+	}
+}
+
+// A rule's target checked against one configuration is checked again
+// against another, as an inline entry's is: a reload that removes its
+// collector leaves it out.
+func TestARuleTargetIsCheckedAgainstTheConfigurationInForce(t *testing.T) {
+	before, after := loadText(t, oneCollector), loadText(t, strings.ReplaceAll(oneCollector, "name: a\n", "name: b\n"))
+	var node yaml.Node
+	if err := yaml.Unmarshal([]byte("name: x\ncollector: a\ntarget: http://a.invalid\n"), &node); err != nil {
+		t.Fatal(err)
+	}
+	m := &discovery.Made{Node: node.Content[0]}
+	checked := discoveryChecks{config: before, targets: map[string]discoveryCheck{}}
+	host := &ruleHost{head: "interval: 1m\n", config: before, taken: map[string]bool{}, checks: discoveryChecks{}, now: checked, results: map[*discovery.Made]*model.StaticTarget{}}
+	if err := host.Check(m); err != nil {
+		t.Fatalf("against the first configuration: %v", err)
+	}
+	host = &ruleHost{head: "interval: 1m\n", config: after, taken: map[string]bool{}, checks: checked, now: discoveryChecks{config: after, targets: map[string]discoveryCheck{}}, results: map[*discovery.Made]*model.StaticTarget{}}
+	if err := host.Check(m); err == nil {
+		t.Error("a target checked against another configuration is taken as it was")
 	}
 }

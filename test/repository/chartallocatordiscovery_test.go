@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -440,8 +441,16 @@ func TestChartGrantsTheExporterItsKubernetesDiscovery(t *testing.T) {
 	automount := func(docs map[string]*yaml.Node) string {
 		return text(path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec", "automountServiceAccountToken"))
 	}
+	// A values file, since --set-string splits a document at its commas.
+	document := func(values map[string]any) string {
+		text, err := json.Marshal(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return valuesFile(t, string(text))
+	}
 	static := func(data string) []string {
-		return []string{"--set", "staticTargets.enabled=true", "--set", "staticTargets.monitor.enabled=false", "--set-string", "staticTargets.data=" + data}
+		return []string{"--set", "staticTargets.enabled=true", "--set", "staticTargets.monitor.enabled=false", "-f", document(map[string]any{"staticTargets": map[string]any{"data": data}})}
 	}
 	const kubernetes = `interval: 1m
 discovered_targets:
@@ -456,7 +465,7 @@ observers:
 	const dns = "interval: 1m\ndiscovered_targets:\n  - name: nodes\n    collector: example\n    discovery:\n      - dns_sd: {names: [_m._tcp.example.com]}\n"
 	for what, args := range map[string][]string{
 		"dns_sd alone":   static(dns),
-		"allocator mode": {"--set", "allocator.enabled=true", "--set-string", "allocator.staticTargets.data=" + kubernetes},
+		"allocator mode": {"--set", "allocator.enabled=true", "-f", document(map[string]any{"allocator": map[string]any{"staticTargets": map[string]any{"data": kubernetes}}})},
 	} {
 		if got := exporterDiscoveryRBAC(t, helm, args...); len(got) != 0 {
 			t.Errorf("%s: rendered %v", what, got)

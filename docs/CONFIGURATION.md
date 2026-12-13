@@ -1633,8 +1633,8 @@ The other files have their own schemas, all in `configs/` beside the
 examples and all regenerated with `make schemas` (see
 [Development](DEVELOPMENT-TOOLS.md#the-configuration-schema)):
 
-- the [static target file](STATIC-TARGETS.md), which may have
-  `discovered_targets` of `dns_sd` sources:
+- the [static target file](STATIC-TARGETS.md), whose `discovered_targets`
+  may have every kind of source:
   [`configs/static-targets.schema.json`](../configs/static-targets.schema.json), which
   `configs/static-targets.example.yaml` points editors at in the same way;
 - the [target allocator](ALLOCATOR.md)'s static target file, whose

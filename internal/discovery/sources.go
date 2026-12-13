@@ -351,17 +351,18 @@ func Describe(d *model.DiscoverySource) string {
 		}
 		switch d.Role {
 		case "":
+			return "kubernetes EndpointSlices of " + where + ", port " + k.Port
 		case "node":
 			return "kubernetes nodes"
-		default:
-			return "kubernetes " + d.Role + "s of " + where
+		case "endpointslice":
+			return "kubernetes EndpointSlices of " + where
 		}
-		return "kubernetes EndpointSlices of " + where + ", port " + k.Port
+		return "kubernetes " + d.Role + "s of " + where
 	case KindDNSSD:
 		return "dns_sd " + cmp.Or(d.DNSSD.Type, DefaultDNSSDType) + " " + strings.Join(d.DNSSD.Names, ", ")
 	case KindGCPProjects:
 		if len(d.GCPProjects.Parents) == 0 {
-			return "gcp_projects of every parent"
+			return "gcp_projects the account may see"
 		}
 		return "gcp_projects of " + strings.Join(d.GCPProjects.Parents, ", ")
 	case KindBACnetWhoIs:

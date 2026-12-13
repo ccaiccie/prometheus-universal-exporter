@@ -120,7 +120,10 @@ refused. Its sections are:
 
 While the last OTLP export failed, a line at the top of the page says so,
 with the failed exports in a row and whether they made the exporter unready;
-while a discovery source fails, a line there names it.
+while a discovery source fails, a line there names it; and in allocator mode,
+while the allocator keeps the exporter out of its members for request types
+its build lacks, a line there names them
+([Members and allocation](ALLOCATOR.md#members-and-allocation)).
 
 The page writes a duration (an interval, the trace threshold, an age, how
 long a scrape took) as Go does, with every unit that is zero left out: `1m`,

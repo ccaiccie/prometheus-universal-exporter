@@ -311,23 +311,15 @@ func checkDiscoverySources(list []model.DiscoverySource, base string) error {
 			return fmt.Errorf("discovery source %q is named twice; give each source its own name", d.Name)
 		}
 		names[d.Name] = true
-		if err := checkDiscoverySource(d, base); err != nil {
+		if err := checkSource(d, base, false); err != nil {
 			return fmt.Errorf("discovery source %q: %w", d.Name, err)
 		}
 	}
 	return nil
 }
 
-func checkDiscoverySource(d *model.DiscoverySource, base string) error {
-	return checkSource(d, base, false)
-}
-
-// checkObserverSource checks an observer as a source of its kind, with its
-// role.
-func checkObserverSource(d *model.DiscoverySource, base string) error {
-	return checkSource(d, base, true)
-}
-
+// checkSource checks d as a source of its kind, its paths taken against
+// base, the file's directory: an observer's, with its role, when observer.
 func checkSource(d *model.DiscoverySource, base string, observer bool) error {
 	if d.MaxTargets < 0 {
 		return fmt.Errorf("max_targets must not be negative; leave it out, or 0, for %d", DefaultMaxDiscoveredTargets)
@@ -434,6 +426,15 @@ type discoveryCheck struct {
 	err    error
 }
 
+// against are the targets checked against c, none when they were checked
+// against another configuration.
+func (d discoveryChecks) against(c *model.Config) map[string]discoveryCheck {
+	if d.config != c {
+		return nil
+	}
+	return d.targets
+}
+
 // expandDiscovered is f with the targets its entries make of found, by
 // source key, after the targets it writes, each checked against c, and
 // what was left out, each as a sentence.
@@ -449,9 +450,7 @@ type discoveryCheck struct {
 // in its place.
 func expandDiscovered(f *model.StaticTargetFile, found map[string][]discovery.Target, c *model.Config, checks discoveryChecks) (*model.StaticTargetFile, []string, discoveryChecks) {
 	now := discoveryChecks{config: c, targets: map[string]discoveryCheck{}}
-	if checks.config != c {
-		checks.targets = nil
-	}
+	before := checks.against(c)
 	written := f.Targets[:min(f.Written, len(f.Targets))]
 	taken := make(map[string]bool, len(written))
 	for _, t := range written {
@@ -482,7 +481,7 @@ func expandDiscovered(f *model.StaticTargetFile, found map[string][]discovery.Ta
 				}
 				node := discoveryTargetNode(e, name, target, discovery.StaticLabels(d.Labels))
 				text, _ := yaml.Marshal(node)
-				result, known := checks.targets[string(text)]
+				result, known := before[string(text)]
 				if !known {
 					t, err := discoveredTarget(e, node)
 					if err == nil {

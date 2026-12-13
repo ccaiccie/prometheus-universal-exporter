@@ -122,3 +122,12 @@ func TestTheAllocatorSelfMetrics(t *testing.T) {
 		t.Errorf("before the first bundle:\n%s", got)
 	}
 }
+
+// An exporter without a static target file in force, as in allocator mode
+// before the first bundle, has no rule to explain.
+func TestNoFileHasNoRuleToExplain(t *testing.T) {
+	server, _ := newCacheTestServer(t, testutil.Collector("a", "text"))
+	if got := getPath(server, http.MethodGet, "/static-targets/status?rule=a&endpoint=b&format=json").Code; got != http.StatusNotFound {
+		t.Errorf("answered %d, want 404", got)
+	}
+}
