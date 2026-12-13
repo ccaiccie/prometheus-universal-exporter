@@ -37,8 +37,11 @@ import (
 // whose keys are the entry's members that are neither objects nor arrays,
 // such as an interface's name, as OpenConfig and gNMI servers write the
 // keys of a list's entry beside its config and state containers; its other
-// members are flattened under it. An array of anything else is a leaf-list,
-// one leaf whose value is the array. A number keeps every digit it was
+// members are flattened under it. An entry with no object or array member,
+// as the IETF models write one, has no container to tell its keys from its
+// leaves by: it is one leaf, at the list's element, whose value is the
+// entry, an object. An array of anything else is a leaf-list, one leaf
+// whose value is the array. A number keeps every digit it was
 // written with: json_ietf writes 64-bit integers as strings, which a metric
 // value reads as numbers too.
 
@@ -65,6 +68,11 @@ type document struct {
 // bound aside: a few bytes of JSON can name many.
 const maxLeaves = 1_000_000
 
+// maxDepth bounds the elements of a leaf's path, as maxPathElems bounds a
+// path a collector writes: each level of a json value nested in the one
+// above it is an element more, and a leaf's path is copied at each.
+const maxDepth = 256
+
 // newLeaf is the leaf of path at the time ts of a notification for target.
 func newLeaf(p gnmiPath, target string, ts int64, value any) leaf {
 	name := ""
@@ -87,10 +95,8 @@ func answerDocument(notifications []notification) (*document, error) {
 				doc.Updates = append(doc.Updates, newLeaf(p, n.target, n.timestamp, u.value))
 				continue
 			}
-			decoder := json.NewDecoder(bytes.NewReader(u.blob))
-			decoder.UseNumber()
-			var v any
-			if err := decoder.Decode(&v); err != nil {
+			v, err := jsonValue(u.blob)
+			if err != nil {
 				return nil, fmt.Errorf("the json value of %s does not parse: %w", p, err)
 			}
 			if err := flatten(&doc.Updates, p, n.target, n.timestamp, v); err != nil {
@@ -107,10 +113,22 @@ func answerDocument(notifications []notification) (*document, error) {
 	return doc, nil
 }
 
+// jsonValue is a json or json_ietf value, its numbers kept as written.
+func jsonValue(b []byte) (any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.UseNumber()
+	var v any
+	err := decoder.Decode(&v)
+	return v, err
+}
+
 // flatten adds the leaves of v, a json value at p, to out.
 func flatten(out *[]leaf, p gnmiPath, target string, ts int64, v any) error {
 	if len(*out) > maxLeaves {
 		return fmt.Errorf("the answer has more than %d leaves; ask for narrower paths", maxLeaves)
+	}
+	if len(p.elems) > maxDepth {
+		return fmt.Errorf("the json value of %s nests deeper than %d elements", gnmiPath{elems: p.elems[:8]}, maxDepth)
 	}
 	switch v := v.(type) {
 	case map[string]any:
@@ -144,24 +162,37 @@ func flattenList(out *[]leaf, p gnmiPath, target string, ts int64, list []any) e
 	last := p.elems[len(p.elems)-1]
 	parent := gnmiPath{origin: p.origin, elems: p.elems[:len(p.elems)-1]}
 	for _, entry := range list {
+		members := entry.(map[string]any)
+		if !slices.ContainsFunc(slices.Collect(maps.Values(members)), container) {
+			*out = append(*out, newLeaf(p, target, ts, members))
+			continue
+		}
 		e := pathElem{name: last.name, keys: maps.Clone(last.keys)}
 		rest := map[string]any{}
-		for member, value := range entry.(map[string]any) {
-			switch value.(type) {
-			case map[string]any, []any:
+		for member, value := range members {
+			if container(value) {
 				rest[member] = value
-			default:
-				if e.keys == nil {
-					e.keys = map[string]string{}
-				}
-				e.keys[unqualified(member)] = scalarText(value)
+				continue
 			}
+			if e.keys == nil {
+				e.keys = map[string]string{}
+			}
+			e.keys[unqualified(member)] = scalarText(value)
 		}
 		if err := flatten(out, parent.child(e), target, ts, rest); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// container says v is an object or an array.
+func container(v any) bool {
+	switch v.(type) {
+	case map[string]any, []any:
+		return true
+	}
+	return false
 }
 
 // entries says list is a list's entries: objects, at least one.

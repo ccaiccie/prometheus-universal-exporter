@@ -2,7 +2,6 @@ package gnmi
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -342,7 +341,7 @@ func typedValue(b []byte, depth int) (value any, blob []byte, err error) {
 				}
 				v, nested, err := typedValue(element, depth+1)
 				if err == nil && nested != nil {
-					err = json.Unmarshal(nested, &v)
+					v, err = jsonValue(nested)
 				}
 				list = append(list, v)
 				return err

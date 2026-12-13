@@ -10,7 +10,7 @@ The chart creates the exporter Deployment, Service, ServiceAccount and ConfigMap
 
 * A Prometheus `/probe` endpoint that takes the discovered `target` and a named `collector`
 * Collectors that configure the target request: method, path, headers, request body, timeout, retries and TLS
-* `grpc`, `graphite`, `dns`, `tlscert`, `ntp`, `s3file`, `redis`, `tcp`, `ldap`, `sshexec`, `icmp` and `snmp` collectors, and, in an image built with them, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx` ones
+* `grpc`, `graphite`, `dns`, `tlscert`, `ntp`, `s3file`, `redis`, `tcp`, `ldap`, `sshexec`, `icmp` and `snmp` collectors, and, in an image built with them, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `jmx`, `gcpmonitoring`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` and `gnmi` ones
 * HTTP logins, a JSON POST for a token or OAuth, and pagination across an API's pages
 * Decoders for JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf messages and Prometheus exposition, with auto-detection
 * Transforms with jq, yq, XPath, CSS selectors, regex, Prometheus filtering and Python
@@ -874,7 +874,7 @@ With `serviceAccount.create: false`, the bindings name the account the pods run 
 
 ## Opt-in collectors
 
-The published image leaves out the opt-in request types: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx`. Build an image with those a deployment needs, push it, and point the chart at it:
+The published image leaves out the opt-in request types: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `jmx`, `gcpmonitoring`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` and `gnmi`. Build an image with those a deployment needs, push it, and point the chart at it:
 
 ```sh
 docker build --build-arg OPT_IN_REQUEST_TYPES=ipmi,mongodb,jmx -t registry.example.com/prometheus-universal-exporter:optin .

@@ -2,8 +2,10 @@ package gnmi
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -18,6 +20,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/grpctest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/hpack"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -517,5 +521,118 @@ func TestAnUnreachableOrRefusedDevice(t *testing.T) {
 	refused := collectorOf(t, GNMIConfig{Paths: []string{"/a"}}, model.RequestConfig{DeniedTargets: []string{"127.0.0.0/8"}})
 	if _, _, err := scrape(t, refused, addr); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("%v, want the policy's refusal", err)
+	}
+}
+
+// schemeOf is the :scheme of the first request a client sends the listener,
+// which it accepts once, over TLS when cfg is given, and answers no more.
+func schemeOf(t *testing.T, listener net.Listener, cfg *tls.Config) <-chan string {
+	t.Helper()
+	scheme := make(chan string, 1)
+	go func() {
+		defer close(scheme)
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if cfg != nil {
+			cfg.NextProtos = []string{"h2"}
+			conn = tls.Server(conn, cfg)
+		}
+		preface := make([]byte, len(http2.ClientPreface))
+		if _, err := io.ReadFull(conn, preface); err != nil {
+			return
+		}
+		framer := http2.NewFramer(conn, conn)
+		if framer.WriteSettings() != nil {
+			return
+		}
+		decoder := hpack.NewDecoder(4096, nil)
+		for {
+			frame, err := framer.ReadFrame()
+			if err != nil {
+				return
+			}
+			if headers, ok := frame.(*http2.HeadersFrame); ok {
+				fields, _ := decoder.DecodeFull(headers.HeaderBlockFragment())
+				for _, f := range fields {
+					if f.Name == ":scheme" {
+						scheme <- f.Value
+						return
+					}
+				}
+			}
+		}
+	}()
+	return scheme
+}
+
+// A Get over a connection the scrape made TLS says the scheme https, as a
+// server that checks the scheme wants, and over plaintext http.
+func TestAGetSaysItsScheme(t *testing.T) {
+	for _, secure := range []bool{true, false} {
+		listener := grpctest.Listen(t)
+		var cfg *tls.Config
+		common := model.RequestConfig{}
+		if secure {
+			var caFile string
+			cfg, caFile = testutil.StubTLS(t)
+			common.TLS = model.TLSConfig{CAFile: caFile}
+		}
+		scheme := schemeOf(t, listener, cfg)
+		c := collectorOf(t, GNMIConfig{Paths: []string{"/a"}}, common)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		go func() { _, _ = fetch.FetchCollector(ctx, listener.Addr().String(), c, fetch.RequestOverrides{}, nil) }()
+		got := <-scheme
+		cancel()
+		if want := map[bool]string{true: "https", false: "http"}[secure]; got != want {
+			t.Errorf("over TLS %v the Get says the scheme %q, want %q", secure, got, want)
+		}
+	}
+}
+
+// A json value nested deeper than a path may be fails the scrape rather
+// than copying a path at every level of it.
+func TestADeeplyNestedJSONValueIsRefused(t *testing.T) {
+	blob := strings.Repeat(`{"a":`, maxDepth+10) + "1" + strings.Repeat("}", maxDepth+10)
+	d := startDevice(t, false, answered(notificationOf(1, nil, updateOf(path(t, "/x"), bytesField(11, []byte(blob))))))
+	if _, _, err := scrape(t, collectorOf(t, GNMIConfig{Paths: []string{"/x"}}, model.RequestConfig{}), d.addr); err == nil || !strings.Contains(err.Error(), "nests deeper than") {
+		t.Errorf("a value %d deep: %v", maxDepth+10, err)
+	}
+}
+
+// A list entry with no container, as the IETF models write one, is one leaf
+// whose value is the entry: its members are not taken for its keys, and
+// none is lost.
+func TestAListEntryWithoutAContainerIsOneLeaf(t *testing.T) {
+	blob := `{"ietf-interfaces:interface": [{"name": "eth0", "mtu": 1500}, {"name": "eth1", "mtu": 9000}]}`
+	d := startDevice(t, false, answered(notificationOf(1, nil, updateOf(path(t, "/interfaces"), bytesField(11, []byte(blob))))))
+	doc, _, err := scrape(t, collectorOf(t, GNMIConfig{Paths: []string{"/interfaces"}}, model.RequestConfig{}), d.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, u := range doc["updates"].([]any) {
+		u := u.(map[string]any)
+		value, _ := json.Marshal(u["value"])
+		keys, _ := json.Marshal(u["keys"])
+		got = append(got, u["path"].(string)+" "+string(keys)+" = "+string(value))
+	}
+	want := []string{
+		`/interfaces/interface {} = {"mtu":1500,"name":"eth0"}`,
+		`/interfaces/interface {} = {"mtu":9000,"name":"eth1"}`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("updates\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A path String writes, its names and keys escaped, is read back as it was.
+func TestAPathRoundTrips(t *testing.T) {
+	p := gnmiPath{elems: []pathElem{{name: `a/b[c\d`, keys: map[string]string{"k": `v]w\x/y`}}, {name: "e"}}}
+	back, err := parsePath(p.String())
+	if err != nil || !reflect.DeepEqual(back, p) {
+		t.Errorf("%s read back as %+v: %v", p, back, err)
 	}
 }

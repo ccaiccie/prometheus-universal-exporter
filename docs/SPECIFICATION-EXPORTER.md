@@ -1039,7 +1039,7 @@ list the opt-in types.
   MUST lint that build with golangci-lint too, as `make lint-sql-drivers`,
   which `make ci` includes, does; a test MUST keep these lists naming every
   opt-in driver of the tree. CI MUST likewise vet, build, lint and test (the
-  `internal/fetch` and `test/repository` packages) a build with every
+  `internal/fetch`, `internal/exporter` and `test/repository` packages) a build with every
   opt-in type beside the default build's types, as `make
   build-opt-in-types`, `make lint-opt-in-types` and `make
   test-opt-in-types`, which `make ci` includes, do, and a test MUST keep

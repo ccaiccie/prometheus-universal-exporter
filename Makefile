@@ -170,13 +170,15 @@ lint-request-types: lint-version
 	done
 
 # The tests of internal/fetch, of the request types that are packages
-# within it, and of the repository, of the build with every opt-in request
-# type, as ci.yml runs them: the opt-in types' tests beside the
-# default build's, and their documentation's examples and schema rows,
-# which a build of one type's tests reach only through make. Once and
-# without -race.
+# within it, of internal/exporter and of the repository, of the build with
+# every opt-in request type, as ci.yml runs them: the opt-in types' tests
+# beside the default build's, among them those that need another type, such
+# as an opt-in type's spans exported over OTLP, which need http's OTLP
+# receiver and a build of one type never compiles, and their
+# documentation's examples and schema rows, which a build of one type's
+# tests reach only through make. Once and without -race.
 test-opt-in-types:
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/...
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/... ./internal/exporter/
 
 # Opt-in: the sql request type against real databases, which the
 # PUE_TEST_POSTGRES, PUE_TEST_MYSQL and PUE_TEST_SQLSERVER variables name

@@ -13,7 +13,7 @@ import (
 // keys in brackets, such as /interfaces/interface[name=eth0]/state; an
 // origin before the first /, as openconfig:/interfaces. Inside a key's value
 // a ] or a \ is escaped with \, and a / needs no escape; in an element's
-// name a / is escaped with \. * and ... are written as they are, the
+// name a /, a [ or a \ is. * and ... are written as they are, the
 // wildcards a server takes.
 
 // gnmiPath is a parsed path: its origin and its elements.
@@ -134,8 +134,12 @@ func (p gnmiPath) child(e pathElem) gnmiPath {
 	return gnmiPath{origin: p.origin, elems: append(slices.Clone(p.elems), e)}
 }
 
-// keyEscaper escapes a key's value as a path writes it.
-var keyEscaper = strings.NewReplacer(`\`, `\\`, "]", `\]`)
+// keyEscaper escapes a key's value, and nameEscaper an element's name, as
+// a path writes them, so that parsePath reads what String writes.
+var (
+	keyEscaper  = strings.NewReplacer(`\`, `\\`, "]", `\]`)
+	nameEscaper = strings.NewReplacer(`\`, `\\`, "/", `\/`, "[", `\[`)
+)
 
 // String writes p as a collector writes a path, its keys in the order of
 // their names: /a/b[k=v]/c, or / for the root. The origin is not written;
@@ -147,7 +151,7 @@ func (p gnmiPath) String() string {
 	var b strings.Builder
 	for _, e := range p.elems {
 		b.WriteByte('/')
-		b.WriteString(strings.ReplaceAll(e.name, "/", `\/`))
+		b.WriteString(nameEscaper.Replace(e.name))
 		for _, k := range slices.Sorted(maps.Keys(e.keys)) {
 			b.WriteByte('[')
 			b.WriteString(k)

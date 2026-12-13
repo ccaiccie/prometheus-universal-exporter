@@ -152,9 +152,14 @@ labels show `unix://` and the socket's path.
 chronyd answers to a socket of the asker's own, as chronyc's: the exporter
 binds one in its temporary directory (`TMPDIR`, `/tmp` by default),
 `pue-chrony-<random>.sock`, lets chronyd's user write to it, and removes it
-when the scrape ends. chronyd's socket belongs to root and to chronyd's
-group (`chrony` or `_chrony`), so the exporter runs as root or in that
-group, with the socket's directory mounted when it runs in a container.
+when the scrape ends. That directory must be writable by the exporter and
+reachable by chronyd's user, and its path short enough for a socket's,
+about 100 bytes with the name. The Helm chart runs the exporter on a
+read-only root filesystem, so give it a writable `/tmp`, an `emptyDir`
+through `extraVolumes` and `extraVolumeMounts`. chronyd's socket belongs to
+root and to chronyd's group (`chrony` or `_chrony`), so the exporter runs as
+root or in that group, with the socket's directory mounted when it runs in
+a container.
 
 ## The document
 
@@ -205,13 +210,16 @@ names are chronyc's.
 - `sources` are `chronyc sources`', each source chronyd has: an NTP
   `server` or `peer`, named as the configuration names it (a pool's name for
   a pool's server), or a reference clock (`refclock`), named by its id and
-  of no address. `state` is chronyd's, with the symbol chronyc shows in
+  of no address. An NTP source whose name chronyd has not resolved to an
+  address yet is left out, as chronyc leaves it out unless asked with
+  `-a`. `state` is chronyd's, with the symbol chronyc shows in
   `state_symbol`: `selected` (`*`, the source the clock follows),
   `unselected` (`+`, combined with it), `selectable` (`-`, acceptable but
   not combined), `falseticker` (`x`), `jittery` (`~`) or `nonselectable`
   (`?`, such as one not yet reached); `mode_symbol` is `^` for a server,
-  `=` for a peer and `#` for a reference clock. `reachability` is the register of the last
-  eight polls, one bit each, as a number and in octal as chronyc shows it.
+  `=` for a peer and `#` for a reference clock. `reachability` is the
+  register of the last eight polls, one bit each, as a number and in octal
+  as chronyc shows it.
   `offset_seconds` is the last sample's offset, `original_offset_seconds`
   before chronyd's slewing since, and `error_seconds` its margin;
   `since_sample_seconds` is null for a source not yet sampled.
@@ -233,7 +241,10 @@ A source chronyd drops while a scrape asks for its sources is left out of
 A [static target](STATIC-TARGETS.md) of a `chrony` collector is chronyd's
 host, written as a probe's target is. Its `request` may set `timeout`. A
 `discovered_targets` entry finds the hosts with any source, such as
-`kubernetes` or `dns_sd`, each address a target.
+`kubernetes` or `dns_sd`, each address a target with the port it was found
+at, so the source gives chronyd's command port: an SRV record of port 323,
+or `dns_sd`'s `port: 323` with `A` records. With `unix_socket` the target
+names the service alone.
 
 ## Limits
 
@@ -340,10 +351,14 @@ Of the common part it takes `unix_socket`, `allowed_targets` and
   command unanswered within a second MUST be sent again until the deadline.
 - `sources` and `sourcestats` MUST ask `N_SOURCES` and then each index,
   at most 256, and each NTP source's name with `NTP_SOURCE_NAME`, once a
-  scrape. `SERVER_STATS` MUST be read in each of its replies, 14, 22, 24 and
-  25, the last of 64-bit counters. chrony's 32-bit floating-point numbers
-  MUST be read as `UTI_FloatNetworkToHost` reads them, and a Timespec of
-  high seconds `0x7fffffff` as of none.
+  scrape. A source of `SOURCE_DATA`'s mode 2 MUST be named by its address
+  read as a reference id, of no address, and one of `SOURCESTATS` of no
+  address by its reference id; a source whose address is of the id family,
+  an NTP source not resolved yet, MUST be left out, and no name asked of a
+  reference clock. `SERVER_STATS` MUST be read in each of its replies, 14,
+  22, 24 and 25, the last of 64-bit counters. chrony's 32-bit
+  floating-point numbers MUST be read as `UTI_FloatNetworkToHost` reads
+  them, and a Timespec of high seconds `0x7fffffff` as of none.
 - The deadline MUST bound the whole scrape, 30 seconds when none is set. The
   per-request `url` label MUST be `chrony://host:port`, or `unix://` and
   the socket's path, and `http_method` `QUERY`. A trace MUST show each

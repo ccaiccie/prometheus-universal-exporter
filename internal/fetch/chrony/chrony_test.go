@@ -50,14 +50,14 @@ type standIn struct {
 var leastLength = map[uint16]int{14: 32, 15: 76, 33: 104, 34: 84, 54: 196, 65: 284}
 
 // newStandIn starts a stand-in chronyd on a UDP port of 127.0.0.1, or, with
-// unix, on a Unix datagram socket of the test's temporary directory.
+// unix, on a Unix datagram socket of a directory of its own.
 func newStandIn(t *testing.T, unix bool, answer func(code uint16, data []byte) reply) *standIn {
 	t.Helper()
 	s := &standIn{answer: answer, commands: map[uint16]int{}}
 	var conn net.PacketConn
 	var err error
 	if unix {
-		s.socket = filepath.Join(t.TempDir(), "chronyd.sock")
+		s.socket = filepath.Join(shortDir(t), "chronyd.sock")
 		conn, err = net.ListenUnixgram("unixgram", &net.UnixAddr{Name: s.socket, Net: "unixgram"})
 		s.addr = "localhost"
 	} else {
@@ -99,6 +99,19 @@ func newStandIn(t *testing.T, unix bool, answer func(code uint16, data []byte) r
 		}
 	}()
 	return s
+}
+
+// shortDir is a directory of the test's own whose path is short: a Unix
+// socket's path holds at most 104 bytes on macOS, which the test's
+// temporary directory, named after the test, may pass.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "chr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }
 
 // count is how many commands of code the stand-in was sent.
@@ -144,7 +157,10 @@ func float(x float64) []byte {
 	return binary.BigEndian.AppendUint32(nil, word)
 }
 
-// ipv4 is an IPAddr of an IPv4 address, and refclock one of a reference id.
+// ipv4 is an IPAddr of an IPv4 address. refclock is the IPAddr chronyd
+// writes of a reference clock in SOURCE_DATA, its reference id as an IPv4
+// address (RCL_ReportSource), and unresolved the one of an NTP source whose
+// name is not resolved yet, of the id family.
 func ipv4(a, b, c, d byte) []byte {
 	out := make([]byte, 20)
 	copy(out, []byte{a, b, c, d})
@@ -155,6 +171,13 @@ func ipv4(a, b, c, d byte) []byte {
 func refclock(id string) []byte {
 	out := make([]byte, 20)
 	copy(out, id)
+	binary.BigEndian.PutUint16(out[16:], ipFamilyInet4)
+	return out
+}
+
+func unresolved(id uint32) []byte {
+	out := make([]byte, 20)
+	binary.BigEndian.PutUint32(out, id)
 	binary.BigEndian.PutUint16(out[16:], ipFamilyID)
 	return out
 }
@@ -311,6 +334,10 @@ func TestAChronyScrapeReadsTrackingSourcesAndStatistics(t *testing.T) {
 // read, of chrony 4.4's 64-bit counters or an older chronyd's 32-bit ones;
 // and the socket the exporter bound to be answered is removed.
 func TestAChronyScrapeOverTheUnixSocketReadsServerStatistics(t *testing.T) {
+	// The exporter's sockets go to a directory of the test's own, which
+	// no other test's scrape binds in.
+	tmp := shortDir(t)
+	t.Setenv("TMPDIR", tmp)
 	s := newStandIn(t, true, chronyd)
 	doc, err := scrape(t, collector(t, s.socket, "serverstats"), "localhost", 5*time.Second)
 	if err != nil {
@@ -331,7 +358,7 @@ func TestAChronyScrapeOverTheUnixSocketReadsServerStatistics(t *testing.T) {
 	if _, has := doc["serverstats"].(map[string]any)["ntp_hw_rx_timestamps"]; has {
 		t.Error("an older chronyd's statistics have a counter it does not keep")
 	}
-	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "pue-chrony-*.sock"))
+	left, _ := filepath.Glob(filepath.Join(tmp, "pue-chrony-*.sock"))
 	if len(left) > 0 {
 		t.Errorf("the exporter's sockets are left: %v", left)
 	}
@@ -398,8 +425,9 @@ func TestAChronyScrapeFailsSayingWhy(t *testing.T) {
 			}}
 		},
 	} {
+		// Under a second, so a command unanswered is not sent again.
 		s := newStandIn(t, false, answer)
-		_, err := scrape(t, collector(t, ""), s.addr, 500*time.Millisecond)
+		_, err := scrape(t, collector(t, ""), s.addr, 900*time.Millisecond)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err %v, want %q", err, want)
 		}
@@ -566,5 +594,40 @@ func TestAChronydWithoutSourceNamesNamesItsSourcesByAddress(t *testing.T) {
 	requireFields(t, "sources[1]", sources[1], map[string]any{"name": "192.0.2.8"})
 	if n := s.count(65); n != 1 {
 		t.Errorf("NTP_SOURCE_NAME was asked %d times", n)
+	}
+}
+
+// An NTP source whose name chronyd has not resolved to an address yet, of
+// an IPAddr of the id family, is left out of sources and sourcestats, as
+// chronyc leaves it out; a reference clock, whose address in SOURCE_DATA is
+// its reference id, is named by the id and has no name asked.
+func TestAChronySourceNotResolvedYetIsLeftOut(t *testing.T) {
+	s := newStandIn(t, false, func(code uint16, data []byte) reply {
+		index := uint32(0)
+		if len(data) >= 4 {
+			index = binary.BigEndian.Uint32(data)
+		}
+		switch {
+		case code == 14:
+			return reply{replyType: 2, data: u32(3)}
+		case code == 15 && index == 2:
+			return reply{replyType: 3, data: concat(unresolved(1), u16(6), u16(0), u16(1), u16(0), u16(0), u16(0), u32(math.MaxUint32), float(0), float(0), float(0))}
+		case code == 34 && index == 2:
+			return reply{replyType: 6, data: concat(u32(0), unresolved(1), u32(0), u32(0), u32(0), float(0), float(0), float(0), float(0), float(0))}
+		}
+		return chronyd(code, data)
+	})
+	doc, err := scrape(t, collector(t, "", "sources", "sourcestats"), s.addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, _ := doc["sources"].([]any)
+	stats, _ := doc["sourcestats"].([]any)
+	if len(sources) != 2 || len(stats) != 2 {
+		t.Fatalf("sources %v, sourcestats %v", sources, stats)
+	}
+	requireFields(t, "sources[1]", sources[1], map[string]any{"address": "", "name": "GPS", "mode": "refclock"})
+	if n := s.count(65); n != 1 {
+		t.Errorf("NTP_SOURCE_NAME was asked %d times, want for the NTP source alone", n)
 	}
 }

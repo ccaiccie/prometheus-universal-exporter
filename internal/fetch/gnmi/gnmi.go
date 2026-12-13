@@ -16,7 +16,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/mem"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -225,6 +225,44 @@ func (gnmiRequester) Display(target string) string {
 	return fetch.NetDisplay("gnmi", target, gnmiPorts, false)
 }
 
+// madeCredentials are those of a connection whose TLS handshake, when it
+// has one, the scrape made before handing it to grpc-go: no handshake is
+// made again, and a connection over TLS says so, so that its requests say
+// the scheme https, as a server that checks the scheme wants.
+type madeCredentials struct{ secure bool }
+
+func (m madeCredentials) ClientHandshake(_ context.Context, _ string, conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	if !m.secure {
+		return conn, insecureInfo{credentials.CommonAuthInfo{SecurityLevel: credentials.NoSecurity}}, nil
+	}
+	info := credentials.TLSInfo{CommonAuthInfo: credentials.CommonAuthInfo{SecurityLevel: credentials.PrivacyAndIntegrity}}
+	if c, ok := conn.(*tls.Conn); ok {
+		info.State = c.ConnectionState()
+	}
+	return conn, info, nil
+}
+
+func (madeCredentials) ServerHandshake(net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	return nil, nil, errors.New("the gnmi type serves nothing")
+}
+
+func (m madeCredentials) Info() credentials.ProtocolInfo {
+	if m.secure {
+		return credentials.ProtocolInfo{SecurityProtocol: "tls"}
+	}
+	return credentials.ProtocolInfo{SecurityProtocol: "insecure"}
+}
+
+func (m madeCredentials) Clone() credentials.TransportCredentials { return m }
+
+// OverrideServerName is part of the interface; the name was the scrape's.
+func (madeCredentials) OverrideServerName(string) error { return nil }
+
+// insecureInfo is the AuthInfo of a plaintext connection.
+type insecureInfo struct{ credentials.CommonAuthInfo }
+
+func (insecureInfo) AuthType() string { return "insecure" }
+
 // rawCodec passes a message's bytes as they are: the type encodes and
 // decodes them itself (wire.go).
 type rawCodec struct{}
@@ -360,7 +398,7 @@ func get(ctx context.Context, c *model.Collector, address gnmiAddress, cfg *tls.
 	}
 	client, err := grpc.NewClient("passthrough:///"+address.HostPort,
 		grpc.WithContextDialer(dial),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithTransportCredentials(madeCredentials{secure: address.secure}),
 	)
 	if err != nil {
 		return nil, err

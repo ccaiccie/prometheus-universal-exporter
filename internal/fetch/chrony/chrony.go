@@ -249,6 +249,7 @@ func (chronyRequester) Fetch(ctx context.Context, target string, c *model.Collec
 
 	doc := map[string]any{}
 	reports := chronyRequest(c).Reports
+	withSources, withStats := slices.Contains(reports, reportSources), slices.Contains(reports, reportSourcestats)
 	if slices.Contains(reports, reportTracking) {
 		tracking, err := client.tracking(ctx)
 		if err != nil {
@@ -256,15 +257,15 @@ func (chronyRequester) Fetch(ctx context.Context, target string, c *model.Collec
 		}
 		doc[reportTracking] = tracking
 	}
-	if slices.Contains(reports, reportSources) || slices.Contains(reports, reportSourcestats) {
-		sources, stats, err := client.sources(ctx, slices.Contains(reports, reportSources), slices.Contains(reports, reportSourcestats))
+	if withSources || withStats {
+		sources, stats, err := client.sources(ctx, withSources, withStats)
 		if err != nil {
 			return nil, err
 		}
-		if slices.Contains(reports, reportSources) {
+		if withSources {
 			doc[reportSources] = sources
 		}
-		if slices.Contains(reports, reportSourcestats) {
+		if withStats {
 			doc[reportSourcestats] = stats
 		}
 	}
@@ -366,9 +367,12 @@ var statuses = map[uint16]string{
 // address asked is gone, as when sources change during a scrape. errInvalid
 // is one of STT_INVALID, which a chronyd before 4.0 answers NTP_SOURCE_NAME
 // with, a command it does not know.
+// errUnresolved is a source of an IPAddr of the id family, an NTP source
+// whose name chronyd has not resolved to an address yet.
 var (
 	errNoSuchSource = errors.New("no such source")
 	errInvalid      = errors.New("the command is invalid")
+	errUnresolved   = errors.New("the source's name is not resolved yet")
 )
 
 // chronyClient is the socket of a scrape, with the url its commands are
@@ -566,7 +570,9 @@ var leapStatusNames = []string{"normal", "insert second", "delete second", "not 
 // sources asks for the sources, each as SOURCE_DATA answers it when withData,
 // and each one's statistics as SOURCESTATS answers them when withStats. A
 // source of an index chronyd no longer has, as when its sources changed
-// during the scrape, is left out.
+// during the scrape, is left out, and so is an NTP source whose name is not
+// resolved to an address yet, as chronyc's sources and sourcestats leave it
+// out (errUnresolved).
 func (c *chronyClient) sources(ctx context.Context, withData, withStats bool) ([]map[string]any, []map[string]any, error) {
 	at, _, b, err := c.exchange(ctx, cmdNSources, nil)
 	if errors.Is(err, errNoSuchSource) {
@@ -584,7 +590,7 @@ func (c *chronyClient) sources(ctx context.Context, withData, withStats bool) ([
 		index := binary.BigEndian.AppendUint32(nil, i)
 		if withData {
 			source, err := c.sourceData(ctx, index, names)
-			if errors.Is(err, errNoSuchSource) {
+			if errors.Is(err, errNoSuchSource) || errors.Is(err, errUnresolved) {
 				continue
 			}
 			if err != nil {
@@ -594,7 +600,7 @@ func (c *chronyClient) sources(ctx context.Context, withData, withStats bool) ([
 		}
 		if withStats {
 			stat, err := c.sourcestats(ctx, index, names)
-			if errors.Is(err, errNoSuchSource) {
+			if errors.Is(err, errNoSuchSource) || errors.Is(err, errUnresolved) {
 				continue
 			}
 			if err != nil {
@@ -614,6 +620,9 @@ var (
 	sourceStates = []string{"selected", "nonselectable", "falseticker", "jittery", "unselected", "selectable"}
 	stateSymbols = []string{"*", "?", "x", "~", "+", "-"}
 )
+
+// modeRefclock is a reference clock's mode (RPY_SD_MD_REF).
+const modeRefclock = 2
 
 // sourceData asks for the source of index.
 func (c *chronyClient) sourceData(ctx context.Context, index []byte, names map[string]string) (map[string]any, error) {
@@ -648,14 +657,19 @@ func (c *chronyClient) sourceData(ctx context.Context, index []byte, names map[s
 	} else {
 		doc["since_sample_seconds"] = nil
 	}
-	if family == ipFamilyID {
-		// A reference clock is named by its reference id.
+	switch {
+	case mode == modeRefclock:
+		// A reference clock's address is its reference id, as an IPv4
+		// address, and it is named by the id, as chronyc names it.
 		doc["address"] = ""
 		doc["name"] = refIDText(binary.BigEndian.Uint32(b[0:]))
-	} else {
+	case family == ipFamilyID:
+		at.Outcome("an NTP source whose name is not resolved yet, left out", false)
+		return nil, errUnresolved
+	default:
 		doc["name"] = c.sourceName(ctx, b[0:20], address, names)
 	}
-	at.Outcome(fmt.Sprintf("%s %s, %s", doc["mode"], cmpString(doc["name"], address), doc["state"]), false)
+	at.Outcome(fmt.Sprintf("%s %s, %s", doc["mode"], doc["name"], doc["state"]), false)
 	return doc, nil
 }
 
@@ -680,13 +694,19 @@ func (c *chronyClient) sourcestats(ctx context.Context, index []byte, names map[
 		"offset_seconds":         chronyFloat(b[48:]),
 		"offset_error_seconds":   chronyFloat(b[52:]),
 	}
-	if family == ipFamilyUnspec || family == ipFamilyID {
+	switch family {
+	case ipFamilyUnspec:
+		// A reference clock's statistics are of no address, and named by
+		// its reference id.
 		doc["address"] = ""
 		doc["name"] = refIDText(refID)
-	} else {
+	case ipFamilyID:
+		at.Outcome("an NTP source whose name is not resolved yet, left out", false)
+		return nil, errUnresolved
+	default:
 		doc["name"] = c.sourceName(ctx, b[4:24], address, names)
 	}
-	at.Outcome(fmt.Sprintf("%s, %d samples", cmpString(doc["name"], address), doc["samples"]), false)
+	at.Outcome(fmt.Sprintf("%s, %d samples", doc["name"], doc["samples"]), false)
 	return doc, nil
 }
 
@@ -831,12 +851,4 @@ func named(names []string, i int) string {
 		return "unknown"
 	}
 	return names[i]
-}
-
-// cmpString is name when it is a non-empty string, otherwise fallback.
-func cmpString(name any, fallback string) string {
-	if s, _ := name.(string); s != "" {
-		return s
-	}
-	return fallback
 }

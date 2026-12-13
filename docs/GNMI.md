@@ -100,12 +100,12 @@ separated by `/`, each a name and its keys in brackets, such as
 `/interfaces/interface[name=Ethernet1/1]/state/counters`, and `/` alone for
 everything. An origin goes before the first `/`, as
 `openconfig:/interfaces`. Inside a key's value a `]` or a `\` is escaped
-with `\` and a `/` needs no escape; in a name a `/` is escaped with `\`.
-`*` and `...` are sent as written, the wildcards a device takes, as
-`/interfaces/interface[name=*]/state/oper-status`. A path that does not
-begin with `/` or an origin, an element without a name, a key without `=`
-or `]`, or the same key twice in an element, is refused when the
-configuration loads.
+with `\` and a `/` needs no escape; in a name a `/`, a `[` or a `\` is
+escaped with `\`. `*` and `...` are sent as written, the wildcards a
+device takes, as `/interfaces/interface[name=*]/state/oper-status`. A
+path that does not begin with `/` or an origin, an element without a name,
+a key without `=` or `]`, or the same key twice in an element, is refused
+when the configuration loads.
 
 ### Encodings
 
@@ -133,14 +133,22 @@ A JSON or JSON_IETF value is flattened into leaves, each with its own path:
   interface's `name`, as OpenConfig writes a list entry's keys beside its
   `config` and `state` containers. Its other members are flattened under
   it.
+- An entry with no object or array member, as the IETF models write one,
+  has no container to tell its keys from its leaves by: it is one leaf, at
+  the list's element, whose value is the entry, an object, such as
+  `{"name": "eth0", "mtu": 1500}`. A rule reads its members, `.value.mtu`,
+  and labels them, `.value.name`.
+- A value nested more than 256 elements deep fails the scrape.
 - An array of anything else is a leaf-list: one leaf whose value is the
   array.
 - A number keeps every digit it was written with. JSON_IETF writes 64-bit
   integers as strings, such as `"18446744073709551615"`; a metric value
   reads them as numbers.
 
-Ask for the paths whose lists have their keys there: under the IETF models,
-a list entry may hold leaves that are no keys, which would become keys too.
+Under the IETF models a list entry that also holds a container has its
+leaves beside its keys, and they become keys too: ask for the paths under
+the entries, or for paths whose lists keep their leaves in containers, as
+OpenConfig's do.
 
 ## The document
 
@@ -281,8 +289,9 @@ and the protobuf runtime, and MUST call no other RPC.
 | `encoding` | `json_ietf` | `json_ietf`, `json`, `proto`, `ascii` or `bytes`, as written. |
 | `data_type` | `all` | `all`, `config`, `state` or `operational`, as written. |
 
-Of the common part it takes `username`, `password_file`, `allow_plaintext`, `tls`, `retry`,
-`max_response_bytes`, `allowed_targets` and `denied_targets`; a static
+Of the common part it takes `username`, `password_file`,
+`allow_plaintext`, `tls`, `retry`, `max_response_bytes`, `allowed_targets`
+and `denied_targets`; a static
 target's request block takes `timeout` and `retry`. `username` and
 `password_file` MUST be set together, and a Get with them over a
 connection that is not TLS MUST fail before anything is sent unless
@@ -291,8 +300,9 @@ connection that is not TLS MUST fail before anything is sent unless
 - A target MUST be `host`, `host:port`, `grpc://host:port` or
   `grpcs://host:port`, port 9339. Anything else MUST be refused, a probe's
   with `400` before anything is sent. A call MUST go over TLS with
-  `grpcs://` or a `tls` block, whose ALPN MUST offer `h2`, and `grpc://`
-  with a `tls` block MUST be refused.
+  `grpcs://` or a `tls` block, whose ALPN MUST offer `h2` and whose
+  requests MUST say the scheme `https`, and `grpc://` with a `tls` block
+  MUST be refused.
 - A scrape MUST make one connection through the target policy, within its
   deadline, 10 seconds when none is set, and send one GetRequest of the
   paths, the prefix with `gnmi_target` as its target, the data type and the
@@ -304,7 +314,9 @@ connection that is not TLS MUST fail before anything is sent unless
 - The document MUST be the answer's leaves as [The document](#the-document)
   says, each value read as [Encodings](#encodings) says. The answer MUST be
   held to the response limit as the message arrives and as the document,
-  and to 1,000,000 leaves.
+  to 1,000,000 leaves, and to json values nested 256 elements deep. A list
+  entry with no object or array member MUST be one leaf whose value is the
+  entry.
 - The per-request `url` label MUST be `grpc://host:port/gnmi.gNMI/Get`, or
   `grpcs://` over TLS, and `http_method` `GET`. A trace MUST show the Get as
   one request, with the connection's phases, telling

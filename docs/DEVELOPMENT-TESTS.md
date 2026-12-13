@@ -601,7 +601,8 @@ includes it only when its tag is given.
   `make build-request-types` and `make test-request-types` and in CI's matrix
   over the request types.
 - The build with every opt-in type next to the default build's types is
-  vetted, built, tested (`internal/fetch` and `test/repository`) and linted
+  vetted, built, tested (`internal/fetch`, `internal/exporter` and
+  `test/repository`) and linted
   by `make build-opt-in-types`, `make test-opt-in-types` and
   `make lint-opt-in-types`, as CI does, and a test keeps their lists naming
   every opt-in type in the tree. With none, the lists are empty, and the

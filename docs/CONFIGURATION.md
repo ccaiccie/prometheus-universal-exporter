@@ -798,8 +798,8 @@ in one Get. `prefix` and `gnmi_target` name the Get's prefix, `encoding`
 (`json_ietf` unless written) and `data_type` (`all`) what is asked,
 `username` and `password_file` the account sent as metadata, over TLS
 unless `allow_plaintext` is set, `tls` asks for TLS, and `retry`,
-`max_response_bytes`, `allowed_targets` and `denied_targets` apply too. The decoder is `json`. Its table is in
-[gNMI](GNMI.md#a-collector).
+`max_response_bytes`, `allowed_targets` and `denied_targets` apply too.
+The decoder is `json`. Its table is in [gNMI](GNMI.md#a-collector).
 <!-- /request-types -->
 
 When a request block sets several keys that it may not set (a key of
@@ -1073,10 +1073,12 @@ for a type that few deployments want in the binary. The opt-in types are
 [`bacnet`](BACNET.md), [`opcua`](OPCUA.md), [`solarmanv5`](SOLARMANV5.md),
 [`chrony`](CHRONY.md) and [`gnmi`](GNMI.md), each written with the
 standard library alone, but for `mongodb`'s SASLprep, which uses
-`golang.org/x/text`, and `gnmi`, which calls gNMI with grpc-go and
+`golang.org/x/text`, `modbusrtu`'s serial port, which uses
+`golang.org/x/sys`, and `gnmi`, which calls gNMI with grpc-go and
 `google.golang.org/protobuf`, the `grpc` type's modules, all already in a
-default build: about 0.1 MB of a stripped binary each, `kafka` about
-0.3 MB, and about 2.3 MB for the twenty-three. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
+default build: about 0.1 MB of a stripped binary each, `gcpmonitoring`
+about 0.3 MB and `kafka` about 0.5 MB, and about 2.3 MB for the
+twenty-three. `OPT_IN_REQUEST_TYPES`, the Makefile's variable and the
 Dockerfile's build argument, adds such types, comma-separated, to the types
 a build carries, whatever `REQUEST_TYPES` says. The tag alone,
 `request_type_<name>`, adds one to a default build. A build without an
