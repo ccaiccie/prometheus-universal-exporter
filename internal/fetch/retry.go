@@ -427,6 +427,9 @@ func ConnectRetried[T any](ctx context.Context, connect func(attempt context.Con
 		if again, err := st.again(ctx, err, began); !again {
 			return v, err
 		}
+		// The connection's phases are those of the attempt that makes it.
+		timing, _ := ctx.Value(connTimingKey{}).(*ConnTiming)
+		timing.restart()
 	}
 }
 

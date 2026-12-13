@@ -281,7 +281,8 @@ are, when it is left out, the transient statuses `408`, `425`, `429`, and
 The types that reach a server over TCP in a protocol of its own (`tcp`,
 `redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`, `mongodb`,
 `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`,
-`amqp` and `nats`) MUST take `retry` with `attempts`, `backoff`,
+`amqp`, `nats`, `modbusrtu` through a gateway, `solarmanv5`, `opcua` and
+`gnmi`) MUST take `retry` with `attempts`, `backoff`,
 `max_backoff`, `attempt_timeout` and `budget` alone, in a collector and a
 static target (`budget` in a collector alone), and MUST make a TCP
 connection, or a `tcp` collector's Unix socket, again when it could not be

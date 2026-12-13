@@ -80,6 +80,11 @@ func TestTheUptimeExampleAnswersTheDocumentedSeries(t *testing.T) {
 			}
 		}
 	}
+	// The TLS site logs the handshake the unverified probe broke off, through
+	// the default logger, from its own goroutine: closing the sites waits for
+	// it before the logs are read.
+	plain.Close()
+	secure.Close()
 	if strings.Contains(logs.String(), "metric extraction failed") {
 		t.Errorf("a rule of the example failed:\n%s", logs)
 	}

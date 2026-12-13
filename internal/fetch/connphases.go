@@ -109,6 +109,19 @@ func (t *ConnTiming) HandshakeSinceConnect(name string) {
 	}
 }
 
+// restart forgets the phases timed, for a connection made again
+// (ConnectRetried): the phases are the connection's that was made, not
+// those of the attempts, and the waits, before it.
+func (t *ConnTiming) restart() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dnsStart, t.dnsEnd, t.dialStart, t.dialEnd = time.Time{}, time.Time{}, time.Time{}, time.Time{}
+	t.handshakeStart, t.handshakeEnd, t.handshakeName = time.Time{}, time.Time{}, ""
+}
+
 // LookupPhases are the phases of a datagram socket's dial: its name's
 // lookup alone (connection.dns), since connecting one sends nothing.
 func (t *ConnTiming) LookupPhases() []TracedPhase {

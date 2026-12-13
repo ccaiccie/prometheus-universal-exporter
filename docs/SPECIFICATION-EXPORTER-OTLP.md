@@ -567,12 +567,13 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   redirect's not the request's before it, and a redirect the trip refused
   to follow, never sent, MUST have none. Under the CLIENT span of a tcp,
   tlscert, ldap, redis, sshexec, sshfile, grpc, sql, smtp, imap, pop3, ftp,
-  modbus, mqtt, websocket, amqp, kafka, mongodb, nats, sip, whois or dns
-  request there MUST be
+  modbus, mqtt, websocket, amqp, kafka, mongodb, nats, sip, whois, gnmi or
+  dns request there MUST be
   INTERNAL `connection.dns`, `connection.connect` and `connection.tls`
   spans, `connection.handshake` for an SSH handshake or a database
   driver's TLS handshake and login, for the connection
-  made for it, each only when it was made: of tcp's and tlscert's request,
+  made for it, each only when it was made, and of a connection made again
+  under `request.retry` those of the attempt that made it: of tcp's and tlscert's request,
   whose connection is made for it; of the first command, operation or
   call sent on an ldap or redis connection, a redis Sentinel's and its
   primary's each their own, and `connection.tls` of ldap's StartTLS that
@@ -587,8 +588,8 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   the shared dialer was made for, a later STARTTLS's `connection.tls` of
   the request that asked for it, the first request sent on a sip or snmp
   connection, and a dns question's connection over TCP or TLS, none over
-  UDP to an address. Of an ipmi, ntp, radius or snmp request, and a sip one
-  over UDP, there MUST be `connection.dns` alone, for a name looked up. A
+  UDP to an address. Of an ipmi, ntp, radius, chrony or snmp request, and a
+  sip one over UDP, there MUST be `connection.dns` alone, for a name looked up. A
   request's span MUST begin no later than the phases under it. Trace and span ids MUST come from `crypto/rand` and be written in
   lowercase hex; times MUST be decimal nanoseconds.
 - A probe whose request carries a readable W3C `traceparent` MUST continue

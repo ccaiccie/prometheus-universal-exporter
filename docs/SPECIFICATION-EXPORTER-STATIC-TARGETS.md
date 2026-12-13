@@ -483,8 +483,9 @@ then one of the OTLP export. Of the static targets:
   exporter started with, and say nothing of a time while the client's
   latest bundle is another; and say when the allocator was last heard from.
   The JSON MUST have them as `allocator`, with `member`, `member_view`,
-  `generation`, `in_force_since` and `last_sync`, a value missing left out,
-  and MUST NOT have `allocator` outside allocator mode.
+  `generation`, `in_force_since` and `last_sync`, and the request types the
+  allocator last said the build lacks as `missing_request_types`, a value
+  missing left out, and MUST NOT have `allocator` outside allocator mode.
 - Each row's collector MUST link its section of the collectors page,
   `#collector-<name>`, relative to the page.
 - The page MUST be served with or without static targets in force; without

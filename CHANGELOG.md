@@ -33,7 +33,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   the scrape timeout it is sent says, where it was given up to an hour:
   whoever reaches `/probe` sends that header. Raise the flag for a
   Prometheus job whose `scrape_timeout` is longer. A
-  `--probe.default-timeout` longer than it is refused at startup.
+  `--probe.default-timeout` longer than it is refused at startup, and the
+  Timeout field of the debug and collectors pages, which took up to 600
+  seconds, takes no more than it.
 - The self-metrics are published in groups, which `web.self_metrics.groups`
   switches ([Groups](docs/SELF-METRICS.md#groups)), and fewer are published
   by default.
@@ -131,8 +133,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   transforms, with the account as gRPC metadata, sent over plaintext only
   with `allow_plaintext`, TLS, a traced Get and
   `http_exporter_gnmi_gets_total` ([gNMI](docs/GNMI.md)).
-- Three opt-in request types for industrial and building systems, each on
-  the standard library alone:
+- Three opt-in request types for industrial and building systems, none
+  adding a module to the build:
   - `modbusrtu` reads Modbus RTU devices on an RS-485 line, through a
     serial port of the exporter's machine (`request.serial`, with Linux's
     RS-485 mode for a UART) or an RTU-over-TCP gateway, with `modbus`'s
@@ -233,8 +235,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   networks and loopback for an exporter whose `/probe` others can call;
   behind a proxy, a target the exporter cannot look up is then refused
   ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)).
-- `--probe.max-timeout` sets the longest a probe may take, 5 minutes by
-  default, and startup warns when `--probe.max-concurrent` is 0 and
+- `--probe.max-timeout` sets the longest scrape timeout a probe is given, 5
+  minutes by default, and startup warns when `--probe.max-concurrent` is 0 and
   `/probe` asks for no credential
   ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).
 - A `kafka` collector with `lag_timestamps` reads a lagging group's
@@ -288,10 +290,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   last was listed as not sent, its outcome and timings given to another,
   and an exported trace's spans had the same fault. Each read now keeps its
   own, in the order of the types read.
-- The Timeout field of the debug and collectors pages took up to 600
-  seconds, though a probe is given no longer than `--probe.max-timeout`, 5
-  minutes by default, which cut a longer run short without a word. The
-  field now takes no more than the flag, and says so.
 - An `http` collector with `request.fastcgi` was refused at load when its
   file's `defaults` named a proxy, which it took and cannot use. It takes
   none of the proxy keys from `defaults`, as one with `unix_socket` does.
@@ -306,9 +304,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   SASLprep, as MongoDB's drivers do, so that a password with characters
   other than ASCII's, which the server prepared so when the user was made,
   logs in; one SASLprep refuses fails the scrape before the login.
-- `gcpmonitoring` with `promql`: a series' `time` in the document is the
-  millisecond Prometheus evaluated it at, where it came out a few hundred
-  nanoseconds off, `.122999906` for `.123`.
 - `gcpmonitoring`: a point whose value is NaN or an infinity, which Cloud
   Monitoring's JSON writes `"NaN"` or `"Infinity"`, made the whole page of
   its type's read unreadable, and every series of the type was lost; it is
