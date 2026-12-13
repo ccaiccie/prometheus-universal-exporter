@@ -153,6 +153,8 @@ func TestEveryRequestTypePageNamesTheKeysAStaticTargetMaySet(t *testing.T) {
 		{"docs/BACNET.md", "internal/fetch/bacnet/bacnet.go"},
 		{"docs/OPCUA.md", "internal/fetch/opcua/opcua.go"},
 		{"docs/SOLARMANV5.md", "internal/fetch/solarmanv5/solarmanv5.go"},
+		{"docs/CHRONY.md", "internal/fetch/chrony/chrony.go"},
+		{"docs/GNMI.md", "internal/fetch/gnmi/gnmi.go"},
 	} {
 		text := read(t, page.doc)
 		_, section, ok := strings.Cut(text, "\n## Static targets\n")

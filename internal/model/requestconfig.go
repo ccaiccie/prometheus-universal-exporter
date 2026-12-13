@@ -115,7 +115,7 @@ type RequestConfig struct {
 	// (fetch/mailauth/xoauth2.go). Both are omitted from YAML when unset.
 	Auth    string         `yaml:"auth,omitempty"`
 	XOAuth2 *XOAuth2Config `yaml:"xoauth2,omitempty"`
-	// AllowPlaintext belongs to imap and pop3: log in over a connection
+	// AllowPlaintext belongs to imap, pop3 and gnmi: log in over a connection
 	// that is not TLS, to a server that has none.
 	AllowPlaintext bool `yaml:"allow_plaintext,omitempty"`
 	// Login belongs to the http and graphite types: a login the exporter

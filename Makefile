@@ -23,7 +23,7 @@ GOVULNCHECK_VERSION := v1.8.0
 .PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas lint-sql-drivers new-request-type
 # REQUEST_TYPES builds only the listed request types, comma-separated, for
 # example `make build REQUEST_TYPES=http`. Empty, the default, builds every type
-# but the opt-in ones: smtp, modbus, mqtt, websocket, ftp, imap, pop3, radius, whois, sip, amqp and nats.
+# but the opt-in ones, which OPT_IN_REQUEST_TYPES below lists.
 # See "Choosing request types at build time" in docs/CONFIGURATION.md.
 REQUEST_TYPES ?=
 # OPT_IN_REQUEST_TYPES adds opt-in request types, comma-separated, which no
@@ -35,8 +35,8 @@ REQUEST_TYPES ?=
 # (docs/NATS.md), kafka (docs/KAFKA.md), ipmi (docs/IPMI.md), mongodb
 # (docs/MONGODB.md), jmx (docs/JMX.md), gcpmonitoring
 # (docs/GCPMONITORING.md), modbusrtu (docs/MODBUSRTU.md), bacnet
-# (docs/BACNET.md), opcua (docs/OPCUA.md) and solarmanv5
-# (docs/SOLARMANV5.md), as in
+# (docs/BACNET.md), opcua (docs/OPCUA.md), solarmanv5
+# (docs/SOLARMANV5.md), chrony (docs/CHRONY.md) and gnmi (docs/GNMI.md), as in
 # `make build OPT_IN_REQUEST_TYPES=mqtt,modbus`. See
 # "Choosing request types at build time" in docs/CONFIGURATION.md.
 OPT_IN_REQUEST_TYPES ?=
@@ -92,7 +92,7 @@ run:
 # runs and `make ci` including it.
 build-request-types:
 	go build ./...
-	@set -e; for type in amqp bacnet dns ftp gcpmonitoring graphite grpc http icmp imap ipmi jmx kafka kubernetes ldap localfile modbus modbusrtu mongodb mqtt nats ntp opcua pop3 radius redis s3file sip smtp snmp solarmanv5 sql sshexec sshfile tcp tlscert websocket whois; do \
+	@set -e; for type in amqp bacnet chrony dns ftp gcpmonitoring gnmi graphite grpc http icmp imap ipmi jmx kafka kubernetes ldap localfile modbus modbusrtu mongodb mqtt nats ntp opcua pop3 radius redis s3file sip smtp snmp solarmanv5 sql sshexec sshfile tcp tlscert websocket whois; do \
 		tags="$$(sh tools/request-type-tags.sh "$$type")"; \
 		echo "go vet -tags $$tags ./... && go build -tags $$tags ./..."; \
 		go vet -tags "$$tags" ./...; \
@@ -122,10 +122,10 @@ test-sql-drivers:
 # vetted and built with every type of the default build and every opt-in
 # type besides, which no other build compiles together, as a build with
 # OPT_IN_REQUEST_TYPES is. A test keeps the list naming every opt-in type in
-# the tree; with none, as now, there is nothing the default build does not
-# compile, and the targets say so and stop.
+# the tree; with none, there would be nothing the default build does not
+# compile, and the targets would say so and stop.
 build-opt-in-types:
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$$tags" ./... && go build -tags "$$tags" ./...
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$$tags" ./... && go build -tags "$$tags" ./...
 
 # What ci.yml's job discovery-rules builds: every package vetted
 # and built with the discovery_rules tag, which no other build compiles the
@@ -152,7 +152,7 @@ test-discovery-rules:
 # opt-in lint step runs it: no other lint run compiles them beside the
 # default build's types.
 lint-opt-in-types: lint-version
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$$tags"
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && golangci-lint run --build-tags "$$tags"
 
 # golangci-lint's unused check over each request type's build on its own, as
 # ci.yml's request-types matrix runs it, a job for each type: a helper a
@@ -163,20 +163,22 @@ lint-opt-in-types: lint-version
 # compiles, and what it leaves unused. A test keeps the loop naming every
 # type in the tree.
 lint-request-types: lint-version
-	@set -e; for type in amqp bacnet dns ftp gcpmonitoring graphite grpc http icmp imap ipmi jmx kafka kubernetes ldap localfile modbus modbusrtu mongodb mqtt nats ntp opcua pop3 radius redis s3file sip smtp snmp solarmanv5 sql sshexec sshfile tcp tlscert websocket whois; do \
+	@set -e; for type in amqp bacnet chrony dns ftp gcpmonitoring gnmi graphite grpc http icmp imap ipmi jmx kafka kubernetes ldap localfile modbus modbusrtu mongodb mqtt nats ntp opcua pop3 radius redis s3file sip smtp snmp solarmanv5 sql sshexec sshfile tcp tlscert websocket whois; do \
 		tags="$$(sh tools/request-type-tags.sh "$$type")"; \
 		echo "golangci-lint run --enable-only unused --build-tags $$tags"; \
 		golangci-lint run --enable-only unused --build-tags "$$tags"; \
 	done
 
 # The tests of internal/fetch, of the request types that are packages
-# within it, and of the repository, of the build with every opt-in request
-# type, as ci.yml runs them: the opt-in types' tests beside the
-# default build's, and their documentation's examples and schema rows,
-# which a build of one type's tests reach only through make. Once and
-# without -race.
+# within it, of internal/exporter and of the repository, of the build with
+# every opt-in request type, as ci.yml runs them: the opt-in types' tests
+# beside the default build's, among them those that need another type, such
+# as an opt-in type's spans exported over OTLP, which need http's OTLP
+# receiver and a build of one type never compiles, and their
+# documentation's examples and schema rows, which a build of one type's
+# tests reach only through make. Once and without -race.
 test-opt-in-types:
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/...
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go test -count=1 -tags "$$tags" ./test/repository/ ./internal/fetch/... ./internal/exporter/
 
 # Opt-in: the sql request type against real databases, which the
 # PUE_TEST_POSTGRES, PUE_TEST_MYSQL and PUE_TEST_SQLSERVER variables name
@@ -216,7 +218,7 @@ test-scaffold:
 # covers with every type. A test keeps the loop naming every type in the tree
 # and running what ci.yml runs.
 test-request-types:
-	@set -e; for type in amqp bacnet dns ftp gcpmonitoring graphite grpc http icmp imap ipmi jmx kafka kubernetes ldap localfile modbus modbusrtu mongodb mqtt nats ntp opcua pop3 radius redis s3file sip smtp snmp solarmanv5 sql sshexec sshfile tcp tlscert websocket whois; do \
+	@set -e; for type in amqp bacnet chrony dns ftp gcpmonitoring gnmi graphite grpc http icmp imap ipmi jmx kafka kubernetes ldap localfile modbus modbusrtu mongodb mqtt nats ntp opcua pop3 radius redis s3file sip smtp snmp solarmanv5 sql sshexec sshfile tcp tlscert websocket whois; do \
 		tags="$$(sh tools/request-type-tags.sh "$$type")"; \
 		echo "go test -count=1 -tags $$tags ./..."; \
 		go test -count=1 -tags "$$tags" ./...; \
@@ -242,7 +244,7 @@ new-request-type:
 # of the types it leaves out from, is made first, from a build with every
 # request type.
 schemas:
-	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5)" && go test -count=1 -tags "$$tags" -run '^TestTheRequestKeyCatalogueIsCurrent$$' ./internal/config/ -args -update-request-keys
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && go test -count=1 -tags "$$tags" -run '^TestTheRequestKeyCatalogueIsCurrent$$' ./internal/config/ -args -update-request-keys
 	go run . --config.schema > configs/config.schema.json
 	go run . --config.collector-file-schema > configs/collector-file.schema.json
 	go run . --static-targets-file-schema > configs/static-targets.schema.json

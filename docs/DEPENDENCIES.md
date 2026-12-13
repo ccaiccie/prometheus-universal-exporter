@@ -123,7 +123,7 @@ empty by default, which builds every request type, or a comma-separated list
 such as `http` to build only those. See
 [Choosing request types at build time](CONFIGURATION.md#choosing-request-types-at-build-time).
 `OPT_IN_REQUEST_TYPES` adds opt-in types, which the published image leaves
-out: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx`, none of which adds a dependency. `kafka`'s `AWS_MSK_IAM` login signs with the AWS SDK that `s3file` links, in the builds that have both.
+out: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `jmx`, `gcpmonitoring`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` and `gnmi`, none of which adds a module to the build's: `gnmi` uses the `grpc` type's, and `modbusrtu` `golang.org/x/sys`, already in every build. `kafka`'s `AWS_MSK_IAM` login signs with the AWS SDK that `s3file` links, in the builds that have both.
 `SQL_DRIVERS` adds the `sql` type's opt-in drivers.
 
 ## What the image contains
@@ -225,7 +225,10 @@ The [`grpc`](GRPC.md) request type has three direct dependencies of its own:
 
 Only the type's package (`internal/fetch/grpc`) imports them, and only a
 build with the type links it, so a build without the type does not link
-them, and a test
+them. The opt-in [`gnmi`](GNMI.md) type uses the first two as well, to call
+gNMI's Get, and encodes and decodes gNMI's messages itself, with no
+`.proto` file, so a build of `gnmi` without `grpc` links grpc-go and
+protobuf but not protocompile. A test
 (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps it so. Measured with
 `-trimpath -ldflags="-s -w"` as the image builds, they add about 6 MB:
 23.7 MB for `REQUEST_TYPES=http,localfile,graphite,grpc,sshfile,dns,tlscert,ntp,kubernetes`

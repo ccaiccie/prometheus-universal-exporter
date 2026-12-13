@@ -20,9 +20,9 @@ import (
 // connection of the scrape's own, through the collector's target policy,
 // within the scrape's deadline: over TCP, or over TLS on it, the smtp,
 // modbus, modbusrtu, mqtt, websocket, ftp, imap, pop3, sip, amqp, nats,
-// kafka, mongodb, opcua and solarmanv5 types (NetDial); kafka reaches each broker of a
-// cluster so, the target first. Over UDP, the bacnet, ipmi, ntp, radius,
-// sip and snmp types (DialUDP).
+// kafka, mongodb, opcua, solarmanv5 and gnmi types (NetDial); kafka
+// reaches each broker of a cluster so, the target first. Over UDP, the
+// bacnet, chrony, ipmi, ntp, radius, sip and snmp types (DialUDP).
 
 // NetAddress is a target of one of these types: its scheme, in lower case
 // and "" when the target has none, the host as the target policy judges it,

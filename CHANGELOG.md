@@ -119,6 +119,18 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- The opt-in `chrony` request type reads chronyd's view of the time over its
+  command protocol, on its command port or Unix socket, as chronyc and
+  chrony_exporter do: its tracking (offset, frequency, skew, stratum, leap
+  status, root delay and dispersion), its sources and their statistics, and
+  its server statistics, in `reports`, handed to the transforms as a JSON
+  document ([chrony](docs/CHRONY.md)).
+- The opt-in `gnmi` request type reads a network device's state with gNMI's
+  Get: the paths a collector names, in JSON_IETF, JSON, PROTO or ASCII,
+  flattened into leaves with their paths and list keys for the
+  transforms, with the account as gRPC metadata, sent over plaintext only
+  with `allow_plaintext`, TLS, a traced Get and
+  `http_exporter_gnmi_gets_total` ([gNMI](docs/GNMI.md)).
 - Three opt-in request types for industrial and building systems, each on
   the standard library alone:
   - `modbusrtu` reads Modbus RTU devices on an RS-485 line, through a

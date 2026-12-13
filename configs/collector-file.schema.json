@@ -2841,7 +2841,7 @@
                 "type": "boolean"
               },
               "allow_plaintext": {
-                "description": "imap and pop3: log in over a connection that is not TLS, to a server that offers none. The password is then sent as it is; left out, such a scrape fails before it logs in.",
+                "description": "imap and pop3: log in over a connection that is not TLS, to a server that offers none. gnmi: send username and password in the metadata of a plaintext Get. The password is then sent as it is; left out, such a scrape fails before it logs in.",
                 "type": "boolean"
               },
               "allowed_schemes": {
@@ -3381,6 +3381,17 @@
                   "boolean"
                 ]
               },
+              "data_type": {
+                "description": "gnmi: the data asked for: all, the default, config, state or operational.",
+                "enum": [
+                  "all",
+                  "config",
+                  "state",
+                  "operational",
+                  ""
+                ],
+                "type": "string"
+              },
               "database": {
                 "description": "sql: the database the statement runs on; the account's default when left out. Not for oracle, which names it by service_name. May contain {{param_name}} placeholders, filled with letters, digits and _ - . $ only.",
                 "not": {
@@ -3455,6 +3466,18 @@
               },
               "enable_http2": {
                 "type": "boolean"
+              },
+              "encoding": {
+                "description": "gnmi: the encoding the values are asked in: json_ietf, the default, json, proto, ascii or bytes. json and json_ietf values are flattened into leaves; proto and bytes values are passed on in base64. See docs/GNMI.md#encodings.",
+                "enum": [
+                  "json_ietf",
+                  "json",
+                  "proto",
+                  "ascii",
+                  "bytes",
+                  ""
+                ],
+                "type": "string"
               },
               "endpoint": {
                 "description": "s3file: the scheme, host and port of a store that speaks the S3 API, such as https://minio.example.com:9000, in place of AWS's. See docs/S3FILE.md#other-stores.",
@@ -3682,6 +3705,14 @@
                 "description": "snmp: the objects read one by one, each by a name of the collector's, letters, digits and _, and its numeric identifier, such as sysUpTime: 1.3.6.1.2.1.1.3.0. The document has each the agent has under get, its type and value. At most 256. See docs/SNMP.md#a-collector.",
                 "maxProperties": 256,
                 "type": "object"
+              },
+              "gnmi_target": {
+                "description": "gnmi: the target field of the prefix: the name of a device behind the one asked, as a gNMI gateway reads it.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
               },
               "greeting": {
                 "description": "tcp: a regular expression (Go's, RE2) the server's greeting must match, such as \"^220[ -]\" for SMTP or '^SSH-2\\.0-' for SSH: the greeting, its first line, or, after a line beginning with three digits and a '-', every line up to the one beginning with those digits and no '-', is read before send is written, and a greeting that does not match fails the scrape. Without send or send_hex the greeting is the answer, and neither terminator nor answer_bytes may be set. No placeholder; at most 64 KiB. See docs/TCP.md#services-that-speak-first.",
@@ -6621,7 +6652,7 @@
                 ]
               },
               "password_file": {
-                "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape. ipmi, required: the file of the BMC user's password, at most 20 bytes, read at every scrape and never sent: the RAKP login proves it. mongodb, with username: the file of the user's password, read at every scrape and never sent: the SCRAM login proves it. opcua, with username: the file of the user's password, read at every scrape and sent only encrypted.",
+                "description": "sshfile and sshexec: the file of the account's password, tried after private_key_file; one of the two is required. sql: the file of the account's password, read when a connection is made. redis: the file of the password AUTH sends, read at every scrape; without it the exporter sends no AUTH. ldap, with bind_dn: the file of the password of the simple bind, read at every scrape; an empty one fails the scrape. smtp, mqtt, ftp, imap and pop3, with username: the file of the account's password, read at every scrape; not beside xoauth2. radius, with username: the file of the account's password, read at every scrape. sip, with username: the file of the account's password, read at every scrape and sent only as a digest. amqp and nats, with username: the file of the account's password, read at every scrape. kafka, with username: the file of the password of a PLAIN or SCRAM login, read at every scrape. ipmi, required: the file of the BMC user's password, at most 20 bytes, read at every scrape and never sent: the RAKP login proves it. mongodb, with username: the file of the user's password, read at every scrape and never sent: the SCRAM login proves it. opcua, with username: the file of the user's password, read at every scrape and sent only encrypted. gnmi, with username: the file of the password sent as the gRPC metadata password, read at every scrape.",
                 "not": {
                   "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                   "type": "string"
@@ -6643,6 +6674,16 @@
               "path_style": {
                 "description": "s3file: name the bucket in the URL's path, endpoint/bucket/key, rather than its host, bucket.endpoint/key, as MinIO and most stores reached by address need. Defaults to false.",
                 "type": "boolean"
+              },
+              "paths": {
+                "description": "gnmi, required: the paths asked for, after the gNMI path conventions, such as /interfaces/interface[name=eth0]/state/counters; an origin before the first /, as openconfig:/interfaces. See docs/GNMI.md#paths.",
+                "items": {
+                  "pattern": "^([A-Za-z0-9_.-]+:)?/",
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
               },
               "payload_bytes": {
                 "description": "icmp: how many bytes of data each echo carries, from 8 to 1232; 56 when left out, as ping's.",
@@ -6702,6 +6743,11 @@
                 "minItems": 1,
                 "type": "array",
                 "uniqueItems": true
+              },
+              "prefix": {
+                "description": "gnmi: a path every path of paths is under, sent as the GetRequest's prefix.",
+                "pattern": "^$|^([A-Za-z0-9_.-]+:)?/",
+                "type": "string"
               },
               "priv_password_file": {
                 "description": "snmp: with security_level authPriv, the file of the user's privacy password, at least 8 characters, read at each scrape.",
@@ -7050,6 +7096,20 @@
                   "string",
                   "integer"
                 ]
+              },
+              "reports": {
+                "description": "chrony: what a scrape asks chronyd for: tracking, the system clock's offset, frequency and reference; sources, each source's state and last measurement; sourcestats, each source's statistics; serverstats, the packets chronyd served, which it answers over request.unix_socket alone. tracking when left out. See docs/CHRONY.md.",
+                "items": {
+                  "enum": [
+                    "tracking",
+                    "sources",
+                    "sourcestats",
+                    "serverstats"
+                  ]
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
               },
               "request_timeout": {
                 "description": "snmp: how long a request waits for its answer before it is sent again, at least 10ms; 1s when left out. A static target may set its own. Every request ends at the scrape's deadline too.",
@@ -8306,7 +8366,7 @@
                 ]
               },
               "username": {
-                "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. ipmi, required: the BMC's user the session is opened as, at most 16 bytes. mongodb, optional, with password_file: the user of a SCRAM login, of auth_source. opcua, optional, with password_file: the user name of the session's login, anonymous without one. Not blanks alone.",
+                "description": "sshfile, sshexec and sql, required: the account the file is read as, or the command runs as, on the host, or the statement runs as on the database. redis, optional, with password_file: the ACL user AUTH logs in as. snmp, with snmp_version 3, required: the SNMPv3 user. smtp, mqtt, ftp, imap and pop3, optional: the account logged in with, ftp's anonymous when left out. radius, required unless mode is status-server: the account the server is asked to authenticate. sip, optional, with password_file: the account a Digest challenge is answered with. amqp and nats, optional, with password_file: the account logged in with, amqp's guest when left out. kafka, optional, with password_file: the account of a PLAIN or SCRAM login. ipmi, required: the BMC's user the session is opened as, at most 16 bytes. mongodb, optional, with password_file: the user of a SCRAM login, of auth_source. opcua, optional, with password_file: the user name of the session's login, anonymous without one. gnmi, optional, with password_file: the account sent as the gRPC metadata username. Not blanks alone.",
                 "not": {
                   "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
                   "type": "string"

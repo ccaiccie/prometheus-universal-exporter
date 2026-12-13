@@ -12,7 +12,7 @@ import (
 // jsonAnswerTypes are the request types whose answer is a JSON document the
 // exporter makes, rather than what a target sends.
 var jsonAnswerTypes = []string{
-	"amqp", "bacnet", "dns", "grpc", "icmp", "imap", "ipmi", "kafka", "kubernetes", "ldap", "modbus", "modbusrtu", "mongodb", "mqtt",
+	"amqp", "bacnet", "chrony", "dns", "gnmi", "grpc", "icmp", "imap", "ipmi", "kafka", "kubernetes", "ldap", "modbus", "modbusrtu", "mongodb", "mqtt",
 	"nats", "ntp", "opcua", "pop3", "radius", "redis", "sip", "smtp", "snmp", "solarmanv5", "tlscert", "whois",
 }
 

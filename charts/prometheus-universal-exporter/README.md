@@ -2,7 +2,7 @@
 
 Helm chart for deploying the Prometheus Universal Exporter to Kubernetes.
 
-The exporter turns a source that was never meant for Prometheus into a Prometheus target. The default image reads an HTTP API, a gRPC service, a Graphite server, a file in the pod or on another host over SSH, a SQL database, the records of a DNS name, the TLS certificate a server presents, the clock of an NTP server, Kubernetes objects listed from the API server, objects in S3 or an S3-compatible store, the INFO and read-only commands of a Redis or Valkey server, the statistics of a service that answers a line sent over TCP, such as memcached or ZooKeeper, the output of a command run on another host over SSH, the searches of an LDAP directory, the echo replies of a host pinged over ICMP, and the objects and tables of an SNMP agent. An image built with the opt-in request types also reads a mail server, a Modbus device, an MQTT broker, a WebSocket endpoint, a file on an FTP server, the mailboxes of a mail account, a mailbox over POP3, a login against a RADIUS server, the registration of a domain, a SIP server that answers, the queues of an AMQP broker, a NATS server and its JetStream, a Kafka cluster and its consumer groups' lag, the sensors of a server's BMC, a MongoDB server and its databases, a JVM's MBeans through Jolokia, Google Cloud Monitoring's metrics, a Modbus RTU line, a building's BACnet controllers, an OPC UA server, and an inverter through its Solarman logger. It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, binary layouts, protobuf messages, Graphite's render API and Prometheus exposition. A collector in the configuration defines how to call the source, how to read the answer and which metrics to publish. Targets are not written into the configuration: Prometheus discovers the real service and passes it to the exporter's `/probe` endpoint, so one deployment serves many services and many response formats.
+The exporter turns a source that was never meant for Prometheus into a Prometheus target. The default image reads an HTTP API, a gRPC service, a Graphite server, a file in the pod or on another host over SSH, a SQL database, the records of a DNS name, the TLS certificate a server presents, the clock of an NTP server, Kubernetes objects listed from the API server, objects in S3 or an S3-compatible store, the INFO and read-only commands of a Redis or Valkey server, the statistics of a service that answers a line sent over TCP, such as memcached or ZooKeeper, the output of a command run on another host over SSH, the searches of an LDAP directory, the echo replies of a host pinged over ICMP, and the objects and tables of an SNMP agent. An image built with the opt-in request types also reads a mail server, a Modbus device, an MQTT broker, a WebSocket endpoint, a file on an FTP server, the mailboxes of a mail account, a mailbox over POP3, a login against a RADIUS server, the registration of a domain, a SIP server that answers, the queues of an AMQP broker, a NATS server and its JetStream, a Kafka cluster and its consumer groups' lag, the sensors of a server's BMC, a MongoDB server and its databases, a JVM's MBeans through Jolokia, Google Cloud Monitoring's metrics, a Modbus RTU line, a building's BACnet controllers, an OPC UA server, an inverter through its Solarman logger, chronyd's view of the time, and the state of a network device read over gNMI. It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, binary layouts, protobuf messages, Graphite's render API and Prometheus exposition. A collector in the configuration defines how to call the source, how to read the answer and which metrics to publish. Targets are not written into the configuration: Prometheus discovers the real service and passes it to the exporter's `/probe` endpoint, so one deployment serves many services and many response formats.
 
 The chart creates the exporter Deployment, Service, ServiceAccount and ConfigMap. By default, the exporter configuration is managed through Helm values.
 
@@ -10,7 +10,7 @@ The chart creates the exporter Deployment, Service, ServiceAccount and ConfigMap
 
 * A Prometheus `/probe` endpoint that takes the discovered `target` and a named `collector`
 * Collectors that configure the target request: method, path, headers, request body, timeout, retries and TLS
-* `grpc`, `graphite`, `dns`, `tlscert`, `ntp`, `s3file`, `redis`, `tcp`, `ldap`, `sshexec`, `icmp` and `snmp` collectors, and, in an image built with them, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx` ones
+* `grpc`, `graphite`, `dns`, `tlscert`, `ntp`, `s3file`, `redis`, `tcp`, `ldap`, `sshexec`, `icmp` and `snmp` collectors, and, in an image built with them, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `jmx`, `gcpmonitoring`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` and `gnmi` ones
 * HTTP logins, a JSON POST for a token or OAuth, and pagination across an API's pages
 * Decoders for JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf messages and Prometheus exposition, with auto-detection
 * Transforms with jq, yq, XPath, CSS selectors, regex, Prometheus filtering and Python
@@ -874,7 +874,7 @@ With `serviceAccount.create: false`, the bindings name the account the pods run 
 
 ## Opt-in collectors
 
-The published image leaves out the opt-in request types: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb` and `jmx`. Build an image with those a deployment needs, push it, and point the chart at it:
+The published image leaves out the opt-in request types: `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `whois`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `jmx`, `gcpmonitoring`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` and `gnmi`. Build an image with those a deployment needs, push it, and point the chart at it:
 
 ```sh
 docker build --build-arg OPT_IN_REQUEST_TYPES=ipmi,mongodb,jmx -t registry.example.com/prometheus-universal-exporter:optin .
@@ -945,6 +945,16 @@ config:
 ```
 
 `format: jmx_exporter` answers in jmx_exporter's names, which the `prometheus` transform passes on. Probe it with the agent's URL as the target: `/probe?collector=jvm&target=http://kafka-0.kafka.data:8778`. With `networkPolicy.egress` rules, add one for the agent's port. The request's keys are described in [JMX](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/JMX.md).
+
+### chrony collectors
+
+A `chrony` collector asks chronyd over UDP port 323. chronyd listens there on localhost alone unless told otherwise, so for the exporter's pods to reach the nodes' chronyd, each node's `chrony.conf` needs `bindcmdaddress 0.0.0.0` and a `cmdallow` of the pods' network; chronyd answers the monitoring commands, which are all a scrape sends, to any address `cmdallow` lets in. Probe each node by its address, `/probe?collector=chrony&target=10.0.1.5`, or list the nodes as [static targets](#static-targets). With `networkPolicy.egress` rules, add one for UDP port 323.
+
+`serverstats` and `unix_socket` are not for the chart as it is: over chronyd's Unix socket the exporter binds a socket of its own in chronyd's directory, which chronyd answers, so the pod would need that directory from the node (a `hostPath` volume at the same path, writable) and to run as root or as chronyd's user, since the directory is closed to others; the chart runs the exporter as user 65532. Ask the socket from an exporter on the node itself. The request's keys are described in [chrony](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/CHRONY.md).
+
+### gNMI collectors
+
+A `gnmi` collector reads a router or switch over gRPC, port 9339 unless the target names another. Mount the device account's password from a Secret as for an [IPMI collector](#ipmi-collectors), name it in `password_file` beside `username`, and use `grpcs://` targets or a `tls` block, with the device's CA mounted as [TLS files](#tls-files) shows: the password is sent over plaintext only with `allow_plaintext`. With `networkPolicy.egress` rules, add one for the devices' gNMI port. The request's keys are described in [gNMI](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/GNMI.md).
 
 ## Common configuration
 

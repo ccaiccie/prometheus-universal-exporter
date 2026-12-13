@@ -663,6 +663,8 @@ changes nothing there.
 - [BACNET.md](BACNET.md) — the opt-in `bacnet` request type.
 - [OPCUA.md](OPCUA.md) — the opt-in `opcua` request type.
 - [SOLARMANV5.md](SOLARMANV5.md) — the opt-in `solarmanv5` request type.
+- [CHRONY.md](CHRONY.md) — the opt-in `chrony` request type.
+- [GNMI.md](GNMI.md) — the opt-in `gnmi` request type.
 - [AUTHENTICATION.md](AUTHENTICATION.md) — credentials for the target, logging in to it, and credentials for the exporter itself.
 - [ENDPOINTS.md](ENDPOINTS.md) — what each endpoint takes and answers.
 - [FLAGS.md](FLAGS.md) — every command-line flag.
