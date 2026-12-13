@@ -640,3 +640,45 @@ func TestGRPCAReflectionQuestionOnADeadConnectionIsAskedAgainOnANewOne(t *testin
 		t.Fatalf("%d connections were made, want the first and the one that replaced it", accepted)
 	}
 }
+
+// lateFailure is a connection whose failure grpc-go reports to its calls
+// before its state says it: it reads CONNECTING until it is waited for,
+// then TRANSIENT_FAILURE until its wait is ended.
+type lateFailure struct {
+	mu     sync.Mutex
+	state  connectivity.State
+	resets int
+}
+
+func (c *lateFailure) GetState() connectivity.State {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state
+}
+
+func (c *lateFailure) ResetConnectBackoff() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.resets++
+	c.state = connectivity.Ready
+}
+
+func (c *lateFailure) WaitForStateChange(_ context.Context, from connectivity.State) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.state == from && from == connectivity.Connecting {
+		c.state = connectivity.TransientFailure
+	}
+	return c.state != from
+}
+
+// A retry after an attempt that failed while the connection still read
+// CONNECTING ends the connection's wait once the failure is said, rather
+// than finding nothing to end and failing at once without a dial.
+func TestARetryEndsTheWaitOfAFailureNotYetSaid(t *testing.T) {
+	conn := &lateFailure{state: connectivity.Connecting}
+	reconnectNow(context.Background(), conn)
+	if conn.resets == 0 {
+		t.Error("the connection's wait was not ended")
+	}
+}
