@@ -76,7 +76,7 @@ func readObservers(node *yaml.Node, base string, defaultRefresh time.Duration) (
 		if o.Name == "" {
 			return nil, fmt.Errorf("observer %d has no name; the rules name an observer by it", i)
 		}
-		d := DiscoveryConfig{Name: o.Name, FileSD: o.FileSD, HTTPSD: o.HTTPSD, DNSSD: o.DNSSD, MaxTargets: o.MaxEndpoints, observer: true}
+		d := DiscoveryConfig{DiscoverySource: model.DiscoverySource{Name: o.Name, FileSD: o.FileSD, HTTPSD: o.HTTPSD, DNSSD: o.DNSSD, MaxTargets: o.MaxEndpoints}, observer: true}
 		if o.Kubernetes != nil {
 			d.Kubernetes, d.role = &o.Kubernetes.KubernetesConfig, cmp.Or(o.Kubernetes.Role, "endpointslice")
 		}
@@ -124,8 +124,8 @@ func observe(ctx context.Context, d *DiscoveryConfig, limit int, logger *slog.Lo
 		endpoints, err = discovery.Rules.ListKubernetes(ctx, discovery.KubernetesQuery{
 			Observer: d.Name, Role: d.role, Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces,
 			LabelSelector: k.LabelSelector, IncludeNotReady: k.IncludeNotReady, AddressType: addressType,
-			Timeout: d.timeout(), Limit: limit, ServiceAccountDir: serviceAccountDir.Get(),
-			PageSize: kubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
+			Timeout: d.timeout(), Limit: limit, ServiceAccountDir: discovery.ServiceAccountDir.Get(),
+			PageSize: discovery.KubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
 			Smaller: func(path string, size int) {
 				logger.Debug("a page of a kubernetes observer's listing was larger than a discovery answer may be; the listing asked for smaller pages", "observer", d.Name, "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", size)
 			},
@@ -141,13 +141,13 @@ func observe(ctx context.Context, d *DiscoveryConfig, limit int, logger *slog.Lo
 			found, err = discovery.RefreshDNSSD(ctx, d.DNSSD, nil, limit, d.timeout())
 		case d.FileSD != nil:
 			var groups []TargetGroup
-			if groups, err = refreshFileSD(d.FileSD); err == nil {
-				found, err = flatten(groups, nil, limit)
+			if groups, err = discovery.RefreshFileSD(d.FileSD); err == nil {
+				found, err = discovery.Flatten(groups, nil, limit)
 			}
 		default:
 			var groups []TargetGroup
-			if groups, err = refreshHTTPSD(ctx, d.HTTPSD, seconds(d.refresh().Seconds()), d.timeout()); err == nil {
-				found, err = flatten(groups, nil, limit)
+			if groups, err = discovery.RefreshHTTPSD(ctx, d.HTTPSD, d.refresh(), d.timeout()); err == nil {
+				found, err = discovery.Flatten(groups, nil, limit)
 			}
 		}
 		if err != nil {

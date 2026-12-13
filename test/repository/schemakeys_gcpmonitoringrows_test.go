@@ -57,7 +57,7 @@ const (
 // and its name, a metric name.
 func gcpmonitoringSchemaKeys() []schemaKey {
 	request := "      # request\n"
-	return []schemaKey{
+	rows := []schemaKey{
 		{key: "collectors[].request.scope", document: gcpmonitoringCollector, at: request, setting: "      scope: %s\n", valid: "scope", invalid: "all", absent: true, empty: true, built: true},
 		{key: "collectors[].request.lookback", document: gcpmonitoringCollector, at: request, setting: "      lookback: %s\n", valid: "10m", invalid: "long", absent: true, empty: true, built: true},
 		{key: "collectors[].request.lookback", document: gcpmonitoringCollector, at: request, setting: "      lookback: %s\n", valid: `"{{param_lookback:10m}}"`, invalid: "-1s", absent: true, empty: true, built: true},
@@ -72,4 +72,6 @@ func gcpmonitoringSchemaKeys() []schemaKey {
 		{key: "collectors[].request.promql[].query", document: gcpmonitoringNoMetrics, at: request, setting: "      promql: [{query: %s, name: v}]\n", valid: "up", invalid: `""`, built: true},
 		{key: "collectors[].request.promql[].name", document: gcpmonitoringPromQL, at: "          # entry\n", setting: "          name: %s\n", valid: "gcp_up", invalid: "9up", absent: true, empty: true, built: true},
 	}
+	// Its source of the static target file's discovered_targets.
+	return append(rows, sourceRows("gcp_projects", sourceEntry("gcp_projects", "api_url: https://crm.example", "{{address}}"), gcpmonitoringCollector, schemaKey{key: "parents[]", at: "          # kind\n", setting: "          parents: [%s]\n", valid: "folders/10", invalid: "projects/1", absent: true}, schemaKey{key: "query", at: "          # kind\n", setting: "          query: %s\n", valid: "labels.env:prod", invalid: "\"a\\tb\"", absent: true, empty: true})...)
 }

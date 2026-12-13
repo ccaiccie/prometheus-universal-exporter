@@ -509,8 +509,10 @@ rate_limits:
 
 ## Discovering the projects
 
-The Target Allocator's
-[`gcp_projects`](ALLOCATOR.md#sources) source lists the projects under
+A [`gcp_projects`](ALLOCATOR.md#sources) source, of an exporter's static
+target file ([Discovering targets](STATIC-TARGETS.md#discovering-targets))
+or the Target Allocator's, read only by a build with the `gcpmonitoring`
+type, lists the projects under
 folders or organizations, so a new project is read within the source's
 refresh, as a new pod is:
 
@@ -824,7 +826,7 @@ Prometheus API's instant query, `v1/projects/<id>/location/global/prometheus/api
   Prometheus text without types, each name's series together, in the order
   the names first come. The status page MUST show each query as a type
   read.
-- The allocator's `gcp_projects` source MUST list with `projects.search`,
+- The `gcp_projects` source MUST list with `projects.search`,
   its query the parents ORed, `state:ACTIVE` and its `query`, every page
   followed, and MUST make each active project a target `projects/<project
   ID>` with the meta labels [Discovering the

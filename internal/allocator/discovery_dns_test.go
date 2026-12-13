@@ -20,7 +20,7 @@ import (
 // changes of it, as a load would check it.
 func dnsSource(t *testing.T, s *testutil.DNSStub, limit int, edit func(*DNSSDConfig), names ...string) (*Allocator, *sourceState) {
 	t.Helper()
-	d := DiscoveryConfig{DNSSD: &DNSSDConfig{Names: names, Server: s.Addr}, Labels: map[string]string{"service": discovery.DNSNameLabel}}
+	d := DiscoveryConfig{DiscoverySource: model.DiscoverySource{DNSSD: &DNSSDConfig{Names: names, Server: s.Addr}, Labels: map[string]string{"service": discovery.DNSNameLabel}}}
 	if edit != nil {
 		edit(d.DNSSD)
 	}
@@ -173,7 +173,7 @@ func TestDNSSDKeepsItsLastGoodAnswerWhenALookupFails(t *testing.T) {
 // it is, the port it asked from in it, not the text it is recognised by.
 func TestADNSSDSourceFailingTheSameWayIsCountedEachTimeAndLoggedOnce(t *testing.T) {
 	server := testutil.ClosedUDPPort(t)
-	a, s := testSource(t, DiscoveryConfig{DNSSD: &DNSSDConfig{Names: []string{"nodes.test"}, Type: "A", Port: 9100, Server: server}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{DNSSD: &DNSSDConfig{Names: []string{"nodes.test"}, Type: "A", Port: 9100, Server: server}}}, 10)
 	a.sources = map[string]*sourceState{s.spec.key: s}
 	var logs bytes.Buffer
 	a.logger = slog.New(slog.NewJSONHandler(&logs, nil))
@@ -235,9 +235,9 @@ func TestDNSSDHoldsToMaxTargets(t *testing.T) {
 // trailing dot, the server as host:port, and the source is named dns_sd_<n>.
 func TestDNSSDIsCheckedAtLoad(t *testing.T) {
 	ok := func() DiscoveryConfig {
-		return DiscoveryConfig{DNSSD: &DNSSDConfig{Names: []string{"_metrics._tcp.Example.COM."}, Server: "10.0.0.53"}}
+		return DiscoveryConfig{DiscoverySource: model.DiscoverySource{DNSSD: &DNSSDConfig{Names: []string{"_metrics._tcp.Example.COM."}, Server: "10.0.0.53"}}}
 	}
-	list := []DiscoveryConfig{{FileSD: &FileSDConfig{Files: []string{"a.json"}}}, ok()}
+	list := []DiscoveryConfig{{DiscoverySource: model.DiscoverySource{FileSD: &FileSDConfig{Files: []string{"a.json"}}}}, ok()}
 	if err := checkDiscovery(list, "/", 0); err != nil {
 		t.Fatalf("a good source was refused: %v", err)
 	}

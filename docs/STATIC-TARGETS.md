@@ -308,11 +308,9 @@ its top level or `weight` or `weight_label` on a target or a
 ([Weights and capacity](ALLOCATOR.md#weights-and-capacity)), is refused, with
 an error that names the allocator: the exporter scrapes every target of its
 file, and the allocator removes the weights before it hands a replica its
-share. A `discovered_targets` entry is read when its sources are all
-`dns_sd` ones ([Discovering targets by DNS](#discovering-targets-by-dns)); an
-entry with a `file_sd`, `http_sd` or `kubernetes` source is refused, naming
-the allocator, which asks those. The file's schema,
-`configs/static-targets.schema.json`, refuses these keys too. The
+share. A `discovered_targets` entry, of every kind of source, is read
+([Discovering targets](#discovering-targets)). The file's schema,
+`configs/static-targets.schema.json`, refuses the weights too. The
 allocator's file has its own schema that accepts them,
 [`configs/allocator-static-targets.schema.json`](../configs/allocator-static-targets.schema.json).
 
@@ -363,12 +361,13 @@ starts from the last successful scrape of that target.
 - A target's own `target`, `request.path`, `body` and `headers` are written
   out as they are, including any clock placeholders.
 
-## Discovering targets by DNS
+## Discovering targets
 
-A list of targets that DNS already holds need not be written out. A
-`discovered_targets` entry is a static target written once for every target
-that its `dns_sd` sources find. The exporter looks the names up itself, and
-puts the targets they make in force beside the file's own, as they change:
+A list of targets that DNS, a file, a service or the network already holds
+need not be written out. A `discovered_targets` entry is a static target
+written once for every target that its discovery sources find. The
+exporter asks the sources itself, and puts the targets they make in force
+beside the file's own, as they change:
 
 ```yaml
 interval: 1m
@@ -425,9 +424,30 @@ the entry, the address and the file alone, so a target keeps its name, its
 `static_target` label and its series from one lookup to the next. No
 entry's `name` may be another entry's followed by `_`.
 
-**Sources.** Each source of `discovery` sets `dns_sd`, and may set `name`
-(by default `dns_sd_` and its place, such as `dns_sd_0`), `labels` and
-`max_targets` (10000 by default). Its `dns_sd` keys are the allocator's:
+**Sources.** Each source of `discovery` sets exactly one kind, and may set
+`name` (by default its kind and its place, such as `dns_sd_0`), `labels`
+and `max_targets` (10000 by default). The kinds, their keys and their meta
+labels are the [target allocator's](ALLOCATOR.md#sources):
+
+| Kind | Finds |
+| --- | --- |
+| `dns_sd` | SRV, A or AAAA records, below |
+| `file_sd` | Prometheus `file_sd` files, relative to this file |
+| `http_sd` | target groups from a URL, as Prometheus's HTTP service discovery |
+| `kubernetes` | the EndpointSlices of the cluster the exporter runs in, with its pod's service account, which needs the list permission on them |
+| `gcp_projects` | Google Cloud projects, for [`gcpmonitoring`](GCPMONITORING.md#discovering-the-projects) collectors |
+| `bacnet_who_is` | BACnet devices, for [`bacnet`](BACNET.md#discovering-the-devices) collectors |
+| `opcua_find_servers` | OPC UA servers, for [`opcua`](OPCUA.md#discovering-the-servers) collectors |
+| `solarman_scan` | inverters' Solarman loggers, for [`solarmanv5`](SOLARMANV5.md#discovering-the-loggers) collectors |
+
+The last four find the targets of one request type: a build without that
+type refuses the file at startup and on a reload, saying how to build with
+it, as it would refuse a collector of the type. An entry whose sources are
+all `gcp_projects` is checked at load with `projects/sample-project`, and
+one whose sources are all `solarman_scan` with
+`solarmanv5://192.0.2.1:8899/1`, rather than an address.
+
+A `dns_sd` source's keys:
 
 - `names`, looked up as absolute names, so the system's search domains are
   never appended;
@@ -449,22 +469,23 @@ the source's.
 
 **What is looked up, and when.**
 
-- Each source is looked up when the file that has it is put in force, at
-  startup or on a reload, and then every refresh interval.
+- Each source is asked when the file that has it is put in force, at
+  startup or on a reload, and then every refresh interval, its kind's
+  default when it sets none.
 - An answer that differs from the source's last puts the targets in force
   again, as a reload of the file would: a new target is first scraped within
   ten seconds, and a target gone stops being scraped and leaves the
   endpoint. The change is logged, and is no reload: the
   [reload series](SELF-METRICS.md#configuration-reloads) leave it out.
 - A name that does not exist, or has no records of the type, gives no
-  targets. Any other failure, such as a server failure or no answer in
-  time, keeps the targets of the source's last answer, and is logged once
-  while it stays the same.
+  targets. Any other failure, such as a server failure, a file that cannot
+  be read or no answer in time, keeps the targets of the source's last
+  answer, and is logged once while it stays the same.
 - A source that has not answered yet gives no targets, so at startup an
-  entry's targets come once its first lookup ends.
+  entry's targets come once its first answer does.
 - A reload that keeps an entry's name and a source's settings keeps what
   the source found, so its targets stay in force through the reload. A
-  source the reload changed is looked up at once.
+  source the reload changed is asked at once.
 - A discovered target that the checks refuse, or whose name another target
   has, is left out, and is logged once while the reason stays the same.
 
@@ -476,14 +497,16 @@ The sources are in the self-metrics:
 `http_exporter_discovery_targets`, `http_exporter_discovery_refreshes_total`
 and `http_exporter_discovery_last_success_timestamp_seconds`, each by
 `entry` and `source` ([Self-metrics](SELF-METRICS.md#discovered-static-targets)).
-The exporter asks `dns_sd` sources alone. For `file_sd`, `http_sd` or
-`kubernetes`, run the [target allocator](ALLOCATOR.md#discovering-targets).
+A broadcast of `bacnet_who_is` or `solarman_scan` stays on its network, so
+the exporter must be on the devices', and a `kubernetes` source lists the
+cluster the exporter runs in.
 
 In a build with the discovery rules, the file may also have `observers`, and
 `discovered_targets` entries that name them in place of `discovery`: a rule
 matches the endpoints its observers find, by their fields or a jq program,
 and makes a target of each, its fields filled into the target and the
-labels. The exporter reads `dns_sd` observers alone. See
+labels. The exporter reads `dns_sd`, `file_sd` and `http_sd` observers; a
+`kubernetes` observer is the allocator's. See
 [Discovery rules](DISCOVERY-RULES.md).
 
 ## Credentials and TLS of a target

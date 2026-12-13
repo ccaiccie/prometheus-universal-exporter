@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"os"
 	"strings"
 	"testing"
@@ -191,24 +192,28 @@ func TestAParamPlaceholderFromTheEnvironmentIsRefused(t *testing.T) {
 	}
 }
 
-// The exporter asks dns_sd sources alone: a discovered_targets entry with
-// another kind of source is refused, naming the allocator, rather than read
-// with its targets quietly left out.
-func TestTheExporterRefusesTheAllocatorsSources(t *testing.T) {
-	for kind, source := range map[string]string{"file_sd": "file_sd: {files: [nodes.json]}", "http_sd": "http_sd: {url: http://cmdb.example/sd}", "kubernetes": "kubernetes: {port: metrics}"} {
+// A source that finds the targets of one request type alone is refused at
+// load by a build without that type, saying how to build with it, as a
+// collector of the type would be.
+func TestASourceOfATypeTheBuildLacksIsRefused(t *testing.T) {
+	for kind, c := range map[string]struct{ source, requestType string }{
+		"gcp_projects":       {"gcp_projects: {}", "gcpmonitoring"},
+		"bacnet_who_is":      {"bacnet_who_is: {broadcast: 10.0.0.255}", "bacnet"},
+		"opcua_find_servers": {"opcua_find_servers: {url: opc.tcp://lds:4840}", "opcua"},
+		"solarman_scan":      {"solarman_scan: {broadcast: 192.168.1.255}", "solarmanv5"},
+	} {
+		if fetch.RequestTypes[c.requestType] != nil {
+			continue
+		}
 		path := testutil.WriteFile(t, "targets.yaml", `interval: 1m
-targets:
-  - name: legacy
-    collector: c
-    target: http://legacy.example
 discovered_targets:
-  - name: node
+  - name: found
     collector: c
     discovery:
-      - `+source+`
+      - `+c.source+`
 `)
 		_, err := LoadStaticTargets(path)
-		if err == nil || !strings.Contains(err.Error(), "discovered_targets entry 0: entry \"node\": discovery source 0 is a "+kind+" source, which the target allocator (pue-allocator --static-targets-file) asks") {
+		if err == nil || !strings.Contains(err.Error(), "its kind, "+kind+", finds the targets of request.type "+c.requestType+", which this build of the exporter does not include") || !strings.Contains(err.Error(), "OPT_IN_REQUEST_TYPES="+c.requestType) {
 			t.Errorf("%s: got %v", kind, err)
 		}
 	}

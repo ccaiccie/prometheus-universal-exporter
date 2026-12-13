@@ -369,8 +369,8 @@ not here.
 
 ## Discovered static targets
 
-The `dns_sd` sources of the static target file's `discovered_targets`
-([Discovering targets by DNS](STATIC-TARGETS.md#discovering-targets-by-dns)),
+The sources of the static target file's `discovered_targets`
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
 by `entry`, the entry's name, and `source`, the source's:
 
 | Family | Type | Meaning |

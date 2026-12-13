@@ -381,10 +381,9 @@ no entry's `name` may be another entry's followed by `_` (`node` and
 `shard_key` may only be `address`, which allocates each target by its
 address, so the targets of several entries at one address share a replica;
 left out, a target is allocated by its name. An exporter on its own reads
-an entry whose sources are all `dns_sd` ones and asks them itself
-([Discovering targets by DNS](STATIC-TARGETS.md#discovering-targets-by-dns)),
-so a file of such entries works with the allocator or without it; it refuses
-an entry of the other kinds, which the allocator alone asks.
+every kind of source and asks them itself
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)), so a file
+of entries works with the allocator or without it.
 
 `target_template` makes the target from the address a source found,
 `{{address}}` standing for it; without one the address is the target. A
@@ -414,7 +413,12 @@ the static target file has a view, `/?rule=<name>`, as an entry has. See
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes`,
 `dns_sd`, `gcp_projects`, `bacnet_who_is`, `opcua_find_servers` and
-`solarman_scan`, and may set:
+`solarman_scan`, and may set the keys below. An exporter on its own reads
+the same sources in its static target file
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)). A source of
+`gcp_projects`, `bacnet_who_is`, `opcua_find_servers` or `solarman_scan`
+finds the targets of one request type, and a build without that type, the
+allocator's or an exporter's, refuses it, saying how to build with it.
 
 - `name`, letters, digits, `_`, `.` and `-`, unique in its list; by default
   its kind and its place, such as `file_sd_1`. It names the source in the
@@ -986,6 +990,21 @@ it lasts, with the member and both addresses. It also marks the member
 `same_name` in the [status](#status-page), counts it in
 `pue_allocator_members_same_name`, and says so in its answers to both, each
 of which logs it too. Give each exporter a name of its own.
+
+Each heartbeat says the request types the exporter's build includes. An
+exporter built without a type of the configuration's collectors, such as an
+image without the opt-in `solarmanv5`, would refuse every bundle, since a
+build refuses a collector of a type it lacks. The allocator keeps it out of
+the member list, so its share of the static targets goes to the others and
+no probe is routed to it. It logs `a replica is kept out of the member
+list`, once while the missing types stay the same, with the member and the
+types, marks the member `missing_request_types` in the
+[status](#status-page) and the page, counts it in
+`pue_allocator_members_missing_request_types`, and says the types in its
+answers, which the exporter logs once as an error, saying to build it with
+them (`OPT_IN_REQUEST_TYPES` for an opt-in type). Once the exporter's build
+has them, or the configuration no longer has collectors of them, it is a
+member again after the settle time.
 
 The allocator takes `--members.max` live members, 1000 by default. A
 heartbeat can name any member, so without a bound every new name would add
@@ -1604,7 +1623,9 @@ with its age in seconds beside it. The fields are:
   out when it said none that the page can link), `last_heartbeat`, `late`,
   `live`, `in_list`, `shutting_down`, `same_name` (there and `true` while
   two exporters heartbeat under the member's name), `generation`,
-  `current`, `up_to_date`, `refused`, `draining`, `capacity` (the one its
+  `current`, `up_to_date`, `refused`, `missing_request_types` (there while
+  its build lacks request types of the configuration's collectors),
+  `draining`, `capacity` (the one its
   last heartbeat said, as the allocator takes it), and `capacity_in_list`
   (the one the member list places by, left out for a member not in it);
 - `spread`:
@@ -1851,6 +1872,7 @@ labels and auto-refresh, and
 | `pue_allocator_reloads_total{result}` | counter | Changed input files put in force (`success`) or refused (`failure`). |
 | `pue_allocator_member_changes_total` | counter | Changes of the member list after the first. |
 | `pue_allocator_members_refused_total` | counter | Heartbeats of new members refused because `--members.max` members were live. |
+| `pue_allocator_members_missing_request_types` | gauge | Live exporters kept out of the member list because their build lacks request types of the configuration's collectors ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_members_same_name` | gauge | Members under whose name two exporters heartbeat, each scraping the member's share; `0` unless two exporters were given one `--allocator.member` ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_discovered_targets{kind,owner,source}` | gauge | Targets of each discovery source's last good answer, by `kind` (`probe` or `static`), `owner` (the probe job or the `discovered_targets` entry) and `source` (its name); `0` before it answers. |
 | `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), each counted. |

@@ -325,8 +325,8 @@ const kubeProbes = `probe_jobs:
 func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	s := kubetest.New(t)
 	s.InCluster(t)
-	serviceAccountDir.Set(s.Dir)
-	t.Cleanup(func() { serviceAccountDir.Set("/var/run/secrets/kubernetes.io/serviceaccount") })
+	discovery.ServiceAccountDir.Set(s.Dir)
+	t.Cleanup(func() { discovery.ServiceAccountDir.Set("/var/run/secrets/kubernetes.io/serviceaccount") })
 	ready := []any{map[string]any{"type": "Ready", "status": "True"}}
 	pod := func(name, ip string, annotations map[string]any) map[string]any {
 		return map[string]any{"metadata": map[string]any{"name": name, "namespace": "monitoring", "uid": name + "-uid", "annotations": annotations},

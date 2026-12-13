@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -597,5 +598,56 @@ func TestAMembersPagesAreLinkedOnlyAtItsOwnHost(t *testing.T) {
 	}
 	if exporterStatus(&MemberStatus{Address: "r1:9115"}) != "" || exporterStatus(nil) != "" {
 		t.Error("a member without a path is linked")
+	}
+}
+
+// A replica whose build lacks a request type of the configuration's
+// collectors, as its heartbeats say its types, would refuse every bundle:
+// it is kept out of the member list, so its share goes to the others,
+// told so in the answer to its heartbeat, and counted. Once its build has
+// the type it is a member again. A replica that says no types is taken.
+func TestAReplicaLackingARequestTypeIsKeptOut(t *testing.T) {
+	a, clock := membershipAllocator(t, time.Second)
+	a.mu.Lock()
+	a.inputs = &Inputs{Config: &model.Config{Collectors: []model.Collector{
+		{Name: "web", Request: model.RequestConfig{Type: "http"}},
+		{Name: "inverter", Request: model.RequestConfig{Type: "solarmanv5"}},
+	}}}
+	a.mu.Unlock()
+	send := func(member string, types ...string) allocapi.HeartbeatReply {
+		t.Helper()
+		reply, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: member, Advertise: member + ":9115", RequestTypes: types}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reply
+	}
+	for range 4 {
+		clock.Advance(allocapi.DefaultHeartbeatInterval)
+		send("full", "http", "solarmanv5")
+		send("plain", "http")
+		send("unsaid")
+	}
+	if got := effective(a); !slices.Equal(got, []string{"full", "unsaid"}) {
+		t.Errorf("members %v, want full and unsaid", got)
+	}
+	if reply := send("plain", "http"); !slices.Equal(reply.MissingRequestTypes, []string{"solarmanv5"}) {
+		t.Errorf("the answer says %v missing", reply.MissingRequestTypes)
+	}
+	if reply := send("full", "http", "solarmanv5"); reply.MissingRequestTypes != nil {
+		t.Errorf("a full build is told %v missing", reply.MissingRequestTypes)
+	}
+	var metrics strings.Builder
+	if err := a.WriteMetrics(&metrics); err != nil || !strings.Contains(metrics.String(), "pue_allocator_members_missing_request_types 1\n") {
+		t.Errorf("not counted (%v):\n%s", err, metrics.String())
+	}
+	for range 4 {
+		clock.Advance(allocapi.DefaultHeartbeatInterval)
+		send("full", "http", "solarmanv5")
+		send("plain", "http", "solarmanv5")
+		send("unsaid")
+	}
+	if got := effective(a); !slices.Equal(got, []string{"full", "plain", "unsaid"}) {
+		t.Errorf("members %v once plain has the type", got)
 	}
 }

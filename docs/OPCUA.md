@@ -140,10 +140,12 @@ and `retry`.
 
 ## Discovering the servers
 
-The target allocator's `opcua_find_servers` source asks a discovery server,
+A `opcua_find_servers` source asks a discovery server,
 such as a local discovery server (LDS), for the servers it knows, with
 FindServers on a channel of policy None. Each `opc.tcp` discovery URL of a
-server is a target; clients and discovery servers are left out.
+server is a target; clients and discovery servers are left out. The source is read by an exporter on its own, in its static target file's
+`discovered_targets` ([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
+as by the target allocator, and only by a build with the `opcua` type.
 
 ```yaml
 discovered_targets:
@@ -275,6 +277,6 @@ MUST fail the scrape before anything is sent.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
   The per-request `url` label MUST be the endpoint URL and `http_method`
   `READ`.
-- The allocator's `opcua_find_servers` source MUST ask its `url` with
+- The `opcua_find_servers` source MUST ask its `url` with
   FindServers on a channel of policy None, and take each `opc.tcp`
   discovery URL of a server, or a client and server, once.

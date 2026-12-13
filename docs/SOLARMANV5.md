@@ -94,11 +94,13 @@ may set `timeout` and `retry`.
 
 ## Discovering the loggers
 
-The target allocator's `solarman_scan` source broadcasts the scan that the
+A `solarman_scan` source broadcasts the scan that the
 loggers' Wi-Fi modules answer, `WIFIKIT-214028-READ` to UDP port 48899, and
 each logger that answers within `wait` with its address, MAC address and
 serial number is a target, `solarmanv5://<address>:8899/<serial>`: the
-serial number need not be typed.
+serial number need not be typed. The source is read by an exporter on its own, in its static target file's
+`discovered_targets` ([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
+as by the target allocator, and only by a build with the `solarmanv5` type.
 
 ```yaml
 discovered_targets:
@@ -227,7 +229,7 @@ Of the common part it takes `unit`, `read`, `retry`, `allowed_targets` and
   MUST be `solarmanv5://host:port/<serial>/<unit>`, and `http_method`
   `READ`. A trace MUST show the connection and each read as a request, the
   last telling `solarmanv5.reads` and `solarmanv5.unit`.
-- The allocator's `solarman_scan` source MUST send one
+- The `solarman_scan` source MUST send one
   `WIFIKIT-214028-READ` to `broadcast`, port 48899 by default, and take
   each answer of three comma-separated fields, the third a serial number
   from 1 to 4294967295, that reaches it within `wait`, each logger once, as

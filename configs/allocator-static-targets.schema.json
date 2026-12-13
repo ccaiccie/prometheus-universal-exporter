@@ -41,7 +41,7 @@
       "description": "Static targets written once for every target their discovery finds: each entry is a static target without target, whose other keys every target it makes takes. Only the allocator reads it; the exporter refuses it. See docs/ALLOCATOR.md#discovering-targets.",
       "items": {
         "additionalProperties": false,
-        "description": "A static target written for every target its discovery finds, checked at load with the address 192.0.2.1:9100 in place of a discovered one, or projects/sample-project when its sources are all gcp_projects.",
+        "description": "A static target written for every target its discovery finds, checked at load with the address 192.0.2.1:9100 in place of a discovered one, projects/sample-project when its sources are all gcp_projects, or solarmanv5://192.0.2.1:8899/1 when they are all solarman_scan.",
         "properties": {
           "collector": {
             "description": "The collector of the configuration that scrapes this target.",
@@ -510,7 +510,7 @@
                 },
                 "kubernetes": {
                   "additionalProperties": false,
-                  "description": "The discovery.k8s.io/v1 EndpointSlices of the cluster the allocator runs in.",
+                  "description": "The discovery.k8s.io/v1 EndpointSlices of the cluster the exporter or the allocator runs in, listed with its pod's service account.",
                   "not": {
                     "properties": {
                       "all_namespaces": {
@@ -531,7 +531,8 @@
                       "enum": [
                         "IPv4",
                         "IPv6",
-                        "any"
+                        "any",
+                        ""
                       ],
                       "type": "string"
                     },
@@ -564,17 +565,21 @@
                     "port": {
                       "anyOf": [
                         {
+                          "type": "integer"
+                        },
+                        {
                           "maxLength": 15,
                           "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
                           "type": "string"
-                        },
-                        {
-                          "maximum": 65535,
-                          "minimum": 1,
-                          "type": "integer"
                         }
                       ],
-                      "description": "The endpoint port the targets are at: its name, as the Service names it, or its number."
+                      "description": "The endpoint port the targets are at: its name, as the Service names it, or its number.",
+                      "maximum": 65535,
+                      "minimum": 1,
+                      "type": [
+                        "string",
+                        "integer"
+                      ]
                     },
                     "refresh_interval": {
                       "description": "How often the EndpointSlices are listed, at least 1s. Defaults to 30s.",

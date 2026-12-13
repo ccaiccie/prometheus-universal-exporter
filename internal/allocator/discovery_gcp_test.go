@@ -1,7 +1,11 @@
+//go:build request_type_gcpmonitoring
+
 package allocator
 
 import (
 	"context"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +19,7 @@ import (
 // the labels mapped from them; a source with more than max_targets fails.
 func TestAGCPProjectsSourceListsTheProjectsUnderItsParents(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
-	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(gcpReadOnlyScope, func(string) bool { return false }) })
+	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(discovery.GCPReadOnlyScope, func(string) bool { return false }) })
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Projects = []map[string]any{
 			{"name": "projects/101", "parent": "folders/10", "projectId": "prod-a", "state": "ACTIVE", "displayName": "Prod A", "labels": map[string]any{"env": "prod", "cost-center": "eu"}},
@@ -24,7 +28,7 @@ func TestAGCPProjectsSourceListsTheProjectsUnderItsParents(t *testing.T) {
 			{"name": "projects/201", "parent": "folders/20", "projectId": "other", "state": "ACTIVE"},
 		}
 	})
-	list := []DiscoveryConfig{{Name: "eu", GCPProjects: &GCPProjectsConfig{Parents: []string{"folders/10"}, APIURL: api.URL}, Labels: map[string]string{"env": "__meta_gcp_project_label_env"}}}
+	list := []DiscoveryConfig{{DiscoverySource: model.DiscoverySource{Name: "eu", GCPProjects: &GCPProjectsConfig{Parents: []string{"folders/10"}, APIURL: api.URL}, Labels: map[string]string{"env": "__meta_gcp_project_label_env"}}}}
 	if err := checkDiscovery(list, "/", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +36,7 @@ func TestAGCPProjectsSourceListsTheProjectsUnderItsParents(t *testing.T) {
 	if d.refresh() != DefaultGCPProjectsRefresh {
 		t.Errorf("refresh %s, want %s", d.refresh(), DefaultGCPProjectsRefresh)
 	}
-	found, err := refreshGCPProjects(context.Background(), d.GCPProjects, d.Labels, 10, time.Second)
+	found, err := discovery.RefreshGCPProjects(context.Background(), d.GCPProjects, d.Labels, 10, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +63,7 @@ func TestAGCPProjectsSourceListsTheProjectsUnderItsParents(t *testing.T) {
 	if searched != "(parent:folders/10) AND state:ACTIVE" {
 		t.Errorf("query %q", searched)
 	}
-	if _, err := refreshGCPProjects(context.Background(), d.GCPProjects, nil, 1, time.Second); err == nil || !strings.Contains(err.Error(), "more than the 1 projects max_targets allows") {
+	if _, err := discovery.RefreshGCPProjects(context.Background(), d.GCPProjects, nil, 1, time.Second); err == nil || !strings.Contains(err.Error(), "more than the 1 projects max_targets allows") {
 		t.Errorf("err=%v, want the limit", err)
 	}
 }
@@ -78,7 +82,7 @@ func TestAGCPProjectsSourceIsChecked(t *testing.T) {
 		{GCPProjectsConfig{APIURL: "https://u:p@x"}, "without credentials, query or fragment"},
 	} {
 		g := tc.g
-		if err := checkDiscovery([]DiscoveryConfig{{GCPProjects: &g}}, "/", 0); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := checkDiscovery([]DiscoveryConfig{{DiscoverySource: model.DiscoverySource{GCPProjects: &g}}}, "/", 0); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%+v: %v, want %q", tc.g, err, tc.want)
 		}
 	}
@@ -88,13 +92,13 @@ func TestAGCPProjectsSourceIsChecked(t *testing.T) {
 // label at every refresh: the later in the labels' order.
 func TestTwoProjectLabelsOfOneNameGiveTheSameLabelEachRefresh(t *testing.T) {
 	api := gcpmonitoringtest.Start(t)
-	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(gcpReadOnlyScope, func(string) bool { return false }) })
+	t.Cleanup(func() { fetch.ForgetSharedGCPTokens(discovery.GCPReadOnlyScope, func(string) bool { return false }) })
 	api.Edit(func(a *gcpmonitoringtest.API) {
 		a.Projects = []map[string]any{{"name": "projects/101", "parent": "folders/10", "projectId": "prod-a", "state": "ACTIVE", "labels": map[string]any{"cost-center": "dash", "cost_center": "underscore", "cost.center": "dot"}}}
 	})
 	g := &GCPProjectsConfig{APIURL: api.URL}
 	for range 20 {
-		found, err := refreshGCPProjects(context.Background(), g, nil, 10, time.Second)
+		found, err := discovery.RefreshGCPProjects(context.Background(), g, nil, 10, time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}

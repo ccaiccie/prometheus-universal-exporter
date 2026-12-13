@@ -1,4 +1,4 @@
-package allocator
+package discovery
 
 import (
 	"bytes"
@@ -17,12 +17,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/kubeapi"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"gopkg.in/yaml.v3"
 )
+
+// The file_sd and http_sd sources: Prometheus's target groups, read from
+// files or asked of a URL.
+
+// MaxAnswerBytes bounds an http_sd answer, a file_sd file, a page of a
+// Kubernetes listing and a projects.search page.
+const MaxAnswerBytes = 16 << 20
 
 // TargetGroup is a target group of Prometheus's file_sd and HTTP service
 // discovery: targets sharing labels.
@@ -31,12 +37,9 @@ type TargetGroup struct {
 	Labels  map[string]string `json:"labels" yaml:"labels"`
 }
 
-// discovered is one target a source found (internal/discovery).
-type discovered = discovery.Target
-
-// parseGroupsJSON reads a JSON list of target groups, strictly: a key
+// ParseGroupsJSON reads a JSON list of target groups, strictly: a key
 // Prometheus would refuse is refused.
-func parseGroupsJSON(raw []byte) ([]TargetGroup, error) {
+func ParseGroupsJSON(raw []byte) ([]TargetGroup, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var groups []TargetGroup
@@ -46,23 +49,23 @@ func parseGroupsJSON(raw []byte) ([]TargetGroup, error) {
 	if dec.More() {
 		return nil, errors.New("not a JSON list of target groups: more follows the list")
 	}
-	return groups, checkGroups(groups)
+	return groups, CheckGroups(groups)
 }
 
-// parseGroupsYAML reads a YAML list of target groups, strictly.
-func parseGroupsYAML(raw []byte) ([]TargetGroup, error) {
+// ParseGroupsYAML reads a YAML list of target groups, strictly.
+func ParseGroupsYAML(raw []byte) ([]TargetGroup, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	var groups []TargetGroup
 	if err := dec.Decode(&groups); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("not a YAML list of target groups: %w", err)
 	}
-	return groups, checkGroups(groups)
+	return groups, CheckGroups(groups)
 }
 
-// checkGroups refuses a group with an empty target or a label whose name
+// CheckGroups refuses a group with an empty target or a label whose name
 // is no label name.
-func checkGroups(groups []TargetGroup) error {
+func CheckGroups(groups []TargetGroup) error {
 	for i := range groups {
 		for _, target := range groups[i].Targets {
 			if strings.TrimSpace(target) == "" {
@@ -78,12 +81,12 @@ func checkGroups(groups []TargetGroup) error {
 	return nil
 }
 
-// flatten is the targets of groups, each with its group's labels and the
+// Flatten is the targets of groups, each with its group's labels and the
 // labels mapping applied. It is refused when there are more than limit. The
 // targets of a group share one map of labels, which nothing changes. So a
 // group of many targets and many labels, as a file_sd file's can be, is held
 // once rather than once for each target.
-func flatten(groups []TargetGroup, mapping map[string]string, limit int) ([]discovered, error) {
+func Flatten(groups []TargetGroup, mapping map[string]string, limit int) ([]Target, error) {
 	n := 0
 	for i := range groups {
 		n += len(groups[i].Targets)
@@ -91,23 +94,23 @@ func flatten(groups []TargetGroup, mapping map[string]string, limit int) ([]disc
 	if n > limit {
 		return nil, fmt.Errorf("the answer holds %d targets, more than the %d max_targets allows", n, limit)
 	}
-	out := make([]discovered, 0, n)
+	out := make([]Target, 0, n)
 	for _, g := range groups {
-		labels := discovery.MapLabels(g.Labels, mapping)
+		labels := MapLabels(g.Labels, mapping)
 		for _, target := range g.Targets {
-			out = append(out, discovered{Address: target, Labels: labels})
+			out = append(out, Target{Address: target, Labels: labels})
 		}
 	}
 	return out, nil
 }
 
-// groupsOf is found as target groups. Each run of targets with the same
-// labels is one group, as flatten made them of a source's groups. So the
+// GroupsOf is found as target groups. Each run of targets with the same
+// labels is one group, as Flatten made them of a source's groups. So the
 // groups of a file_sd or http_sd answer come back as it gave them, and
-// flatten gives found back. What a source found is written, in a snapshot
+// Flatten gives found back. What a source found is written, in a snapshot
 // and a digest, as its groups, not target by target with every label of its
 // group.
-func groupsOf(found []discovered) []TargetGroup {
+func GroupsOf(found []Target) []TargetGroup {
 	var out []TargetGroup
 	for _, d := range found {
 		if n := len(out); n > 0 && maps.Equal(out[n-1].Labels, d.Labels) {
@@ -119,21 +122,21 @@ func groupsOf(found []discovered) []TargetGroup {
 	return out
 }
 
-// readBounded reads r up to maxDiscoveryAnswerBytes, refusing more.
-func readBounded(r io.Reader, what string) ([]byte, error) {
-	raw, err := io.ReadAll(io.LimitReader(r, maxDiscoveryAnswerBytes+1))
+// ReadBounded reads r up to MaxAnswerBytes, refusing more.
+func ReadBounded(r io.Reader, what string) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, MaxAnswerBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > maxDiscoveryAnswerBytes {
-		return nil, fmt.Errorf("%s is larger than %d bytes", what, maxDiscoveryAnswerBytes)
+	if len(raw) > MaxAnswerBytes {
+		return nil, fmt.Errorf("%s is larger than %d bytes", what, MaxAnswerBytes)
 	}
 	return raw, nil
 }
 
-// refreshFileSD reads every file f's patterns match, in name order, each
+// RefreshFileSD reads every file f's patterns match, in name order, each
 // once.
-func refreshFileSD(f *FileSDConfig) ([]TargetGroup, error) {
+func RefreshFileSD(f *model.FileSDConfig) ([]TargetGroup, error) {
 	seen := map[string]bool{}
 	var groups []TargetGroup
 	for _, pattern := range f.Files {
@@ -163,31 +166,31 @@ func readFileSD(path string) ([]TargetGroup, error) {
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	raw, err := readBounded(file, "the file")
+	raw, err := ReadBounded(file, "the file")
 	if err != nil {
 		return nil, err
 	}
 	if strings.EqualFold(filepath.Ext(path), ".json") {
-		return parseGroupsJSON(raw)
+		return ParseGroupsJSON(raw)
 	}
-	return parseGroupsYAML(raw)
+	return ParseGroupsYAML(raw)
 }
 
-// refreshHTTPSD asks h's URL for its target groups, within timeout.
-func refreshHTTPSD(ctx context.Context, h *HTTPSDConfig, refresh string, timeout time.Duration) ([]TargetGroup, error) {
+// RefreshHTTPSD asks h's URL for its target groups, within timeout.
+func RefreshHTTPSD(ctx context.Context, h *model.HTTPSDConfig, refresh, timeout time.Duration) ([]TargetGroup, error) {
 	client, err := fetch.HTTPClient(fetch.TransportSettings{TLS: h.TLS}, false, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("http_sd.tls: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.URL, nil)
 	if err != nil {
-		return nil, redactSDError(err)
+		return nil, redactURLError(err)
 	}
 	req.Header.Set("Accept", "application/json")
 	// As Prometheus sends it, so the server may tell how fresh to be.
-	req.Header.Set("X-Prometheus-Refresh-Interval-Seconds", refresh)
+	req.Header.Set("X-Prometheus-Refresh-Interval-Seconds", strconv.FormatFloat(refresh.Seconds(), 'f', -1, 64))
 	if h.BearerTokenFile != "" {
-		token, err := readToken(h.BearerTokenFile)
+		token, err := kubeapi.ReadToken(h.BearerTokenFile)
 		if err != nil {
 			return nil, fmt.Errorf("http_sd.bearer_token_file: %w", err)
 		}
@@ -195,27 +198,27 @@ func refreshHTTPSD(ctx context.Context, h *HTTPSDConfig, refresh string, timeout
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, redactSDError(err)
+		return nil, redactURLError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("%s answered %s", fetch.RedactURL(req.URL, fetch.MaskCredentialQueryValues), resp.Status)
 	}
-	raw, err := readBounded(resp.Body, "the answer")
+	raw, err := ReadBounded(resp.Body, "the answer")
 	if err != nil {
 		return nil, err
 	}
-	return parseGroupsJSON(raw)
+	return ParseGroupsJSON(raw)
 }
 
-// redactSDError is err with the URL of each *url.Error in its chain shown as
+// redactURLError is err with the URL of each *url.Error in its chain shown as
 // a log line shows a target: the values of query parameters whose names read
 // as credentials are masked. An http_sd URL may carry a token in its query
 // (http_sd.url refuses userinfo, not a query), and a failure's text is logged
 // and shown on the status page and in /v1/status. The URL of the *url.Error
 // is masked as it stands: the one the request was made to.
-func redactSDError(err error) error {
+func redactURLError(err error) error {
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {
 		return err
@@ -224,9 +227,3 @@ func redactSDError(err error) error {
 	shown.URL = fetch.RedactURLString(urlErr.URL, fetch.MaskCredentialQueryValues)
 	return &shown
 }
-
-// readToken reads a bearer token file, refusing an empty one.
-func readToken(path string) (string, error) { return kubeapi.ReadToken(path) }
-
-// seconds writes a duration in whole seconds, for the refresh header.
-func seconds(d float64) string { return strconv.FormatFloat(d, 'f', -1, 64) }

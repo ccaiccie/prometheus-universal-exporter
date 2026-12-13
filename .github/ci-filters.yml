@@ -141,8 +141,6 @@ allocator:
   - 'internal/requesttypes/**'
   - 'internal/kubeapi/**'
   - 'internal/kubetest/**'
-  - 'internal/gcpmonitoringtest/**'
-  - 'internal/bacnettest/**'
   - 'internal/model/**'
   - 'internal/pagekit/**'
   - 'internal/testutil/**'

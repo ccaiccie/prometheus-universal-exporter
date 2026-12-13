@@ -78,8 +78,11 @@ type valueKinds struct {
 	allowed  []string
 	// number is set of a place of text that takes a whole number too, from
 	// least to most: an entry of request.accept_status.
-	number          bool
-	least, most     int64
+	number      bool
+	least, most int64
+	// nameOrNumber is set of such a place whose text is a name, held to a
+	// pattern (anyOf): a kubernetes source's port. It takes no boolean.
+	nameOrNumber    bool
 	keys            map[string]*valueKinds
 	entries, values *valueKinds
 }
@@ -115,6 +118,7 @@ func kindsOf(schema map[string]any) *valueKinds {
 		least, hasLeast := schema["minimum"].(int)
 		most, hasMost := schema["maximum"].(int)
 		kinds.number, kinds.least, kinds.most = hasLeast && hasMost, int64(least), int64(most)
+		_, kinds.nameOrNumber = schema["anyOf"]
 	}
 	// "" is the key left out (optionalEnum), not a value to write.
 	if allowed, _ := schema["enum"].([]string); kinds.textOnly {
@@ -458,6 +462,11 @@ func (w *valueWalk) text(n *yaml.Node, out reflect.Value, at writtenAt, kinds *v
 		if text, ok := wholeNumberText(n, kinds.least, kinds.most); ok {
 			out.SetString(text)
 			w.written++
+		}
+		// A name or a whole number, never a boolean, which the schema
+		// refuses too.
+		if kinds.nameOrNumber && n.ShortTag() == "!!bool" {
+			w.problem("line %d: %s is written %s, which YAML reads as a boolean; write text or a whole number", n.Line, at, n.Value)
 		}
 		return
 	}

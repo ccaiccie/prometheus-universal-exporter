@@ -4,6 +4,7 @@ package config
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -98,14 +99,14 @@ func TestTheExporterEvaluatesItsRules(t *testing.T) {
 	}
 }
 
-// The exporter takes dns_sd observers alone, refuses a rule of
-// from_annotations, an observer no rule names and a rule naming no
-// observer, and checks each rule's sample target against the
+// The exporter takes dns_sd, file_sd and http_sd observers, refuses a
+// kubernetes one, a rule of from_annotations, an observer no rule names
+// and a rule naming no observer, and checks each rule's sample target against the
 // configuration.
 func TestTheExporterChecksItsRules(t *testing.T) {
 	base := ruleTargets("127.0.0.1:53")
 	for text, want := range map[string]string{
-		strings.Replace(base, "    dns_sd:\n", "    kubernetes: {role: pod}\n    dns_sd:\n", 1):                                              "a kubernetes observer, which the target allocator",
+		strings.Replace(base, "    dns_sd:\n", "    kubernetes: {role: pod}\n    dns_sd:\n", 1):                                              "a kubernetes observer, whose roles and from_annotations rules the target allocator",
 		strings.Replace(base, "    match: {dns.srv_port: \"~91..\"}\n", "    from_annotations: {prefix: a.example/, collectors: [a]}\n", 1):  "from_annotations is the allocator's",
 		strings.Replace(base, "observers: [nodes]", "observers: [other]", 1):                                                                 `observers names "other"`,
 		strings.Replace(base, "  - name: nodes\n", "  - name: spare\n    dns_sd: {names: [a.test], type: A, port: 1}\n  - name: nodes\n", 1): `observer "spare" is named by no rule`,
@@ -218,5 +219,31 @@ func TestAnEndpointAnExclusiveRuleTookIsNotLeftOut(t *testing.T) {
 	})
 	if _, left := p.manager.DiscoveryStatus(); len(left) != 0 {
 		t.Errorf("left out: %q", left)
+	}
+}
+
+// A file_sd observer is read as a dns_sd one is: its files, named relative
+// to the static target file, are its endpoints, which a rule of a file_sd
+// observer matches.
+func TestTheExporterTakesAFileSDObserver(t *testing.T) {
+	text := `interval: 1m
+observers:
+  - name: nodes
+    file_sd:
+      files: [sd/*.json]
+discovered_targets:
+  - name: node
+    observers: [nodes]
+    match: {type: group}
+    collector: a
+    target_template: "http://{{endpoint.address}}/metrics"
+`
+	path := testutil.WriteFile(t, "targets.yaml", text)
+	f, err := LoadStaticTargets(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := f.Observers[0]; o.FileSD == nil || o.FileSD.Files[0] != filepath.Join(filepath.Dir(path), "sd/*.json") || o.FileSD.RefreshInterval == 0 {
+		t.Errorf("observer %+v", o)
 	}
 }

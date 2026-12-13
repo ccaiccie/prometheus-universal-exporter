@@ -1,0 +1,368 @@
+package discovery
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+)
+
+// The kinds of discovery source, which the exporter's static target file
+// and the target allocator's input files both read (model.DiscoverySource),
+// and how each is checked and asked.
+
+// The kinds of source beside those an observer may be (rulesapi.go).
+const (
+	KindGCPProjects      = "gcp_projects"
+	KindBACnetWhoIs      = "bacnet_who_is"
+	KindOPCUAFindServers = "opcua_find_servers"
+	KindSolarmanScan     = "solarman_scan"
+)
+
+// SourceKinds are the kinds of source, in the order the documentation
+// lists them.
+var SourceKinds = []string{KindFileSD, KindHTTPSD, KindKubernetes, KindDNSSD, KindGCPProjects, KindBACnetWhoIs, KindOPCUAFindServers, KindSolarmanScan}
+
+// SourceKindsText names the kinds of source, for a refusal of a source that
+// sets none of them, or more than one.
+var SourceKindsText = strings.Join(SourceKinds[:len(SourceKinds)-1], ", ") + " and " + SourceKinds[len(SourceKinds)-1]
+
+// targetTypes are the request types whose targets a kind of source finds,
+// for the kinds that find one type's alone: a build without that type
+// would have no collector to scrape them with.
+var targetTypes = map[string]string{
+	KindGCPProjects:      "gcpmonitoring",
+	KindBACnetWhoIs:      "bacnet",
+	KindOPCUAFindServers: "opcua",
+	KindSolarmanScan:     "solarmanv5",
+}
+
+// How often each kind of source is asked by default.
+const (
+	// DefaultFileSDRefresh is how often file_sd files are read again.
+	DefaultFileSDRefresh = time.Minute
+	// DefaultHTTPSDRefresh is Prometheus's own for HTTP SD.
+	DefaultHTTPSDRefresh = time.Minute
+	// DefaultKubernetesRefresh is how often EndpointSlices are listed.
+	DefaultKubernetesRefresh = 30 * time.Second
+)
+
+// Kind is d's kind, "" for none.
+func Kind(d *model.DiscoverySource) string {
+	switch {
+	case d.FileSD != nil:
+		return KindFileSD
+	case d.HTTPSD != nil:
+		return KindHTTPSD
+	case d.Kubernetes != nil:
+		return KindKubernetes
+	case d.DNSSD != nil:
+		return KindDNSSD
+	case d.GCPProjects != nil:
+		return KindGCPProjects
+	case d.BACnetWhoIs != nil:
+		return KindBACnetWhoIs
+	case d.OPCUAFindServers != nil:
+		return KindOPCUAFindServers
+	case d.SolarmanScan != nil:
+		return KindSolarmanScan
+	}
+	return ""
+}
+
+// kinds counts the kinds d sets.
+func kinds(d *model.DiscoverySource) int {
+	n := 0
+	for _, set := range []bool{d.FileSD != nil, d.HTTPSD != nil, d.Kubernetes != nil, d.DNSSD != nil, d.GCPProjects != nil, d.BACnetWhoIs != nil, d.OPCUAFindServers != nil, d.SolarmanScan != nil} {
+		if set {
+			n++
+		}
+	}
+	return n
+}
+
+// RefreshInterval is d's refresh_interval as set, nil for a source of no
+// kind, and its kind's default.
+func RefreshInterval(d *model.DiscoverySource) (*model.Duration, time.Duration) {
+	switch {
+	case d.FileSD != nil:
+		return &d.FileSD.RefreshInterval, DefaultFileSDRefresh
+	case d.HTTPSD != nil:
+		return &d.HTTPSD.RefreshInterval, DefaultHTTPSDRefresh
+	case d.Kubernetes != nil:
+		return &d.Kubernetes.RefreshInterval, DefaultKubernetesRefresh
+	case d.DNSSD != nil:
+		return &d.DNSSD.RefreshInterval, DefaultDNSSDRefresh
+	case d.GCPProjects != nil:
+		return &d.GCPProjects.RefreshInterval, DefaultGCPProjectsRefresh
+	case d.BACnetWhoIs != nil:
+		return &d.BACnetWhoIs.RefreshInterval, DefaultBACnetWhoIsRefresh
+	case d.OPCUAFindServers != nil:
+		return &d.OPCUAFindServers.RefreshInterval, DefaultOPCUAFindServersRefresh
+	case d.SolarmanScan != nil:
+		return &d.SolarmanScan.RefreshInterval, DefaultSolarmanScanRefresh
+	}
+	return nil, 0
+}
+
+// TimeoutSet is d's timeout as set, 0 for none or a kind without one.
+func TimeoutSet(d *model.DiscoverySource) model.Duration {
+	switch {
+	case d.HTTPSD != nil:
+		return d.HTTPSD.Timeout
+	case d.Kubernetes != nil:
+		return d.Kubernetes.Timeout
+	case d.DNSSD != nil:
+		return d.DNSSD.Timeout
+	case d.GCPProjects != nil:
+		return d.GCPProjects.Timeout
+	case d.BACnetWhoIs != nil:
+		return d.BACnetWhoIs.Timeout
+	case d.OPCUAFindServers != nil:
+		return d.OPCUAFindServers.Timeout
+	case d.SolarmanScan != nil:
+		return d.SolarmanScan.Timeout
+	}
+	return 0
+}
+
+// Timeout is how long one ask of d may take: its timeout, or
+// DefaultTimeout, cut to refresh, how often it is asked.
+func Timeout(d *model.DiscoverySource, refresh time.Duration) time.Duration {
+	if set := TimeoutSet(d); set != 0 {
+		return time.Duration(set)
+	}
+	return min(DefaultTimeout, refresh)
+}
+
+// CheckKinds refuses a source that sets no kind, or more than one.
+func CheckKinds(d *model.DiscoverySource) error {
+	if kinds(d) != 1 {
+		return fmt.Errorf("must set exactly one of %s", SourceKindsText)
+	}
+	return nil
+}
+
+// CheckLabels refuses a source's labels mapping that sets a label no
+// target may have, or reads one that is no label.
+func CheckLabels(labels map[string]string) error {
+	for _, name := range model.SortedKeys(labels) {
+		from := labels[name]
+		switch {
+		case !model.ValidLabelName(name):
+			return fmt.Errorf("labels sets %q, which is not a label name", name)
+		case strings.HasPrefix(name, "__"):
+			return fmt.Errorf("labels sets %q; a label starting with __ is Prometheus's own", name)
+		case ReservedTargetLabels[name]:
+			return fmt.Errorf("labels sets %s, which the allocator, the exporter or Prometheus sets on every target", name)
+		case !model.ValidLabelName(from):
+			return fmt.Errorf("labels sets %s from %q, which is not a label name", name, from)
+		}
+	}
+	return nil
+}
+
+// CheckSource checks the keys of d's kind and fills in their defaults. Its
+// files are taken against base, the directory of the file that names them.
+// refresh is how often it is asked, which refreshText names; observer and
+// role are an observer's (a kubernetes one's role). A kind that finds the
+// targets of one request type alone is refused by a build without that
+// type, which could not scrape them.
+func CheckSource(d *model.DiscoverySource, base string, refresh time.Duration, refreshText string, observer bool, role string) error {
+	kind := Kind(d)
+	if t := targetTypes[kind]; t != "" {
+		if err := fetch.UnbuiltTypeError(fmt.Sprintf("its kind, %s, finds the targets of request.type %s", kind, t), t); err != nil {
+			return err
+		}
+	}
+	switch kind {
+	case KindFileSD:
+		return CheckFileSD(d.FileSD, base)
+	case KindHTTPSD:
+		return CheckHTTPSD(d.HTTPSD, base, refresh, refreshText)
+	case KindKubernetes:
+		return CheckKubernetes(d.Kubernetes, refresh, refreshText, observer, role)
+	case KindDNSSD:
+		return CheckDNSSD(d.DNSSD, refresh, refreshText)
+	}
+	if observer {
+		return fmt.Errorf("%s is no observer's source: it finds targets, not endpoints", kind)
+	}
+	switch kind {
+	case KindGCPProjects:
+		return CheckGCPProjects(d.GCPProjects, base, refresh, refreshText)
+	case KindBACnetWhoIs:
+		return CheckBACnetWhoIs(d.BACnetWhoIs, refresh, refreshText)
+	case KindOPCUAFindServers:
+		return CheckOPCUAFindServers(d.OPCUAFindServers, refresh, refreshText)
+	default:
+		return CheckSolarmanScan(d.SolarmanScan, refresh, refreshText)
+	}
+}
+
+// Refresh asks d, a source of targets, once: refresh is how often it is
+// asked, which an http_sd source tells its server, timeout bounds the ask,
+// and an answer of more than limit targets is a failure. logger takes what
+// is logged on the way.
+func Refresh(ctx context.Context, d *model.DiscoverySource, refresh, timeout time.Duration, limit int, logger *slog.Logger) ([]Target, error) {
+	switch Kind(d) {
+	case KindFileSD:
+		groups, err := RefreshFileSD(d.FileSD)
+		if err != nil {
+			return nil, err
+		}
+		return Flatten(groups, d.Labels, limit)
+	case KindHTTPSD:
+		groups, err := RefreshHTTPSD(ctx, d.HTTPSD, refresh, timeout)
+		if err != nil {
+			return nil, err
+		}
+		return Flatten(groups, d.Labels, limit)
+	case KindKubernetes:
+		return RefreshKubernetes(ctx, d.Kubernetes, d.Labels, limit, timeout, logger)
+	case KindDNSSD:
+		return RefreshDNSSD(ctx, d.DNSSD, d.Labels, limit, timeout)
+	case KindGCPProjects:
+		return RefreshGCPProjects(ctx, d.GCPProjects, d.Labels, limit, timeout)
+	case KindBACnetWhoIs:
+		return RefreshBACnet(ctx, d.BACnetWhoIs, d.Labels, limit, timeout)
+	case KindOPCUAFindServers:
+		return RefreshOPCUA(ctx, d.OPCUAFindServers, d.Labels, limit, timeout)
+	case KindSolarmanScan:
+		return RefreshSolarman(ctx, d.SolarmanScan, d.Labels, limit, timeout)
+	}
+	return nil, errors.New("the source sets no kind")
+}
+
+// CheckFileSD checks a file_sd source, taking its files against base.
+func CheckFileSD(f *model.FileSDConfig, base string) error {
+	if len(f.Files) == 0 {
+		return errors.New("file_sd.files must not be empty")
+	}
+	for i, file := range f.Files {
+		if strings.TrimSpace(file) == "" {
+			return errors.New("file_sd.files has an empty entry")
+		}
+		if _, err := filepath.Match(file, ""); err != nil {
+			return fmt.Errorf("file_sd.files entry %q is not a pattern: %w", file, err)
+		}
+		switch strings.ToLower(filepath.Ext(file)) {
+		case ".json", ".yml", ".yaml":
+		default:
+			return fmt.Errorf("file_sd.files entry %q must end in .json, .yml or .yaml, which tells how its files are read", file)
+		}
+		f.Files[i] = ResolvePath(base, file)
+	}
+	return nil
+}
+
+// CheckHTTPSD checks an http_sd source, taking its files against base.
+func CheckHTTPSD(h *model.HTTPSDConfig, base string, refresh time.Duration, refreshText string) error {
+	u, err := url.Parse(h.URL)
+	if err != nil {
+		// Not a URL, so a token in it cannot be found to mask: the text,
+		// shown with a refused reload, is left out.
+		return errors.New("http_sd.url must be an absolute http or https URL; it is not a URL")
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("http_sd.url %q must be an absolute http or https URL", fetch.RedactURL(u, fetch.MaskCredentialQueryValues))
+	}
+	if u.User != nil {
+		return errors.New("http_sd.url must not carry credentials; give a bearer_token_file")
+	}
+	if err := CheckTimeout("http_sd", h.Timeout, refresh, refreshText); err != nil {
+		return err
+	}
+	if err := fetch.CheckClientTLSKeys(h.TLS); err != nil {
+		return fmt.Errorf("http_sd.tls %w", err)
+	}
+	if h.TLS != (model.TLSConfig{}) && u.Scheme != "https" {
+		return errors.New("http_sd.tls is set for an http URL, which never uses it")
+	}
+	h.BearerTokenFile = ResolvePath(base, h.BearerTokenFile)
+	h.TLS.CAFile = ResolvePath(base, h.TLS.CAFile)
+	h.TLS.CertFile = ResolvePath(base, h.TLS.CertFile)
+	h.TLS.KeyFile = ResolvePath(base, h.TLS.KeyFile)
+	return nil
+}
+
+// ResolvePath is path taken against base when it is relative; "" stays "".
+func ResolvePath(base, path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(base, path)
+}
+
+// The addresses that stand for a discovered one when an entry is checked at
+// load: SampleAddress, of TEST-NET-1 (RFC 5737), which reaches nothing, and
+// the sample of the kinds that find targets of another form: a project, a
+// Solarman logger and its serial number.
+const (
+	SampleAddress = "192.0.2.1:9100"
+	sampleProject = "projects/sample-project"
+	sampleLogger  = "solarmanv5://192.0.2.1:8899/1"
+)
+
+// SampleOf is what stands for a discovered address of sources: the sample
+// of their kind when they are all of one that finds targets of its own
+// form, and SampleAddress otherwise.
+func SampleOf(sources []model.DiscoverySource) string {
+	samples := map[string]string{KindGCPProjects: sampleProject, KindSolarmanScan: sampleLogger}
+	if len(sources) == 0 {
+		return SampleAddress
+	}
+	sample, own := samples[Kind(&sources[0])]
+	for i := range sources[1:] {
+		if Kind(&sources[i+1]) != Kind(&sources[0]) {
+			own = false
+		}
+	}
+	if !own {
+		return SampleAddress
+	}
+	return sample
+}
+
+// Describe is what d asks, in a few words, for a status page: its kind and
+// what it names, without credentials.
+func Describe(d *model.DiscoverySource) string {
+	switch Kind(d) {
+	case KindFileSD:
+		return "file_sd " + strings.Join(d.FileSD.Files, ", ")
+	case KindHTTPSD:
+		return "http_sd " + fetch.RedactURLString(d.HTTPSD.URL, fetch.MaskCredentialQueryValues)
+	case KindKubernetes:
+		k := d.Kubernetes
+		where := "its own namespace"
+		switch {
+		case k.AllNamespaces:
+			where = "every namespace"
+		case len(k.Namespaces) > 0:
+			where = strings.Join(k.Namespaces, ", ")
+		}
+		return "kubernetes EndpointSlices of " + where + ", port " + k.Port
+	case KindDNSSD:
+		return "dns_sd " + cmp.Or(d.DNSSD.Type, DefaultDNSSDType) + " " + strings.Join(d.DNSSD.Names, ", ")
+	case KindGCPProjects:
+		if len(d.GCPProjects.Parents) == 0 {
+			return "gcp_projects of every parent"
+		}
+		return "gcp_projects of " + strings.Join(d.GCPProjects.Parents, ", ")
+	case KindBACnetWhoIs:
+		return "bacnet_who_is to " + d.BACnetWhoIs.Broadcast
+	case KindOPCUAFindServers:
+		return "opcua_find_servers of " + d.OPCUAFindServers.URL
+	case KindSolarmanScan:
+		return "solarman_scan to " + d.SolarmanScan.Broadcast
+	}
+	return ""
+}

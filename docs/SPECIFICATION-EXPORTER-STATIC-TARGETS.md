@@ -47,13 +47,19 @@ targets:
 
 `interval` MUST be required, and so MUST `targets` that is not empty, or
 `discovered_targets`, or both; a document without them MUST be refused. A
-`discovered_targets` entry (§ 42.14d) whose sources are all `dns_sd` ones
-MUST be read as the allocator reads it, its keys, its checks at load and the
-names, targets and labels of the targets it makes the allocator's; an entry
-with a `file_sd`, `http_sd` or `kubernetes` source MUST be refused, naming
-the allocator, and so MUST `weight` or `weight_label` on an entry. The
-exporter MUST look each source up when the file that has it is put in
-force and then every refresh interval, each lookup within its timeout. An
+`discovered_targets` entry (§ 42.14d), of every kind of source, MUST be
+read as the allocator reads it, its keys, its checks at load and the
+names, targets and labels of the targets it makes the allocator's; `weight`
+or `weight_label` on an entry MUST be refused, naming the allocator. A
+source of `gcp_projects`, `bacnet_who_is`, `opcua_find_servers` or
+`solarman_scan` MUST be refused, by the exporter and the allocator alike,
+by a build without `gcpmonitoring`, `bacnet`, `opcua` or `solarmanv5`, the
+type whose targets it finds, saying how to build with it. An entry whose
+sources are all `gcp_projects` MUST be checked at load with
+`projects/sample-project`, and one whose sources are all `solarman_scan`
+with `solarmanv5://192.0.2.1:8899/1`, in place of `192.0.2.1:9100`. The
+exporter MUST ask each source when the file that has it is put in force
+and then every refresh interval, each ask within its timeout. An
 answer that differs from the source's last MUST put the file's targets in
 force again with those the entries make of every source's last answer, as
 a reload of the file does, under the lock every reload takes, without
@@ -396,10 +402,11 @@ then one of the OTLP export. Of the static targets:
   name it, linked to its section, and the JSON MUST give it as
   `discovered_by` (`kind` `entry` or `rule`, and `name`); a written target
   MUST have none. With `discovered_targets` entries or observers, a section
-  MUST list each `dns_sd` source, the entries' by entry and name and then
-  the observers by name: what it feeds (an entry's targets, with how many
-  are in force, or an observer's endpoints, with the rules that read them,
-  `read_by`), the names and record type it looks up, its refresh interval,
+  MUST list each source, the entries' by entry and name and then the
+  observers by name: what it feeds (an entry's targets, with how many are
+  in force, or an observer's endpoints, with the rules that read them,
+  `read_by`), what it asks (`what`; a `dns_sd` one's names and record type
+  too), its refresh interval,
   what its last answer found or that it has not answered, when it last
   answered and when it is asked next, its asks answered and failed, and its
   last error while it has not answered since; and then what the targets in
@@ -769,7 +776,8 @@ again at the next check.
 
 **Discovery.** A probe job's `discovery`, and an entry of the static target
 file's `discovered_targets`, MUST be a list of sources each setting exactly
-one of `file_sd`, `http_sd`, `kubernetes` and `dns_sd`, decoded strictly, with an
+one of `file_sd`, `http_sd`, `kubernetes`, `dns_sd`, `gcp_projects`,
+`bacnet_who_is`, `opcua_find_servers` and `solarman_scan`, decoded strictly, with an
 optional `name` (`[A-Za-z0-9_][A-Za-z0-9_.-]*`, unique in the list, by default
 `<kind>_<index>`), `labels` (a label name, not starting with `__` nor `job`,
 `instance` or `static_target`, set to the value of the source label it
@@ -1015,7 +1023,7 @@ with each kind's own, and require one kind. `pue-allocator
 --static-targets-file-schema` and `--probe-targets-file-schema` MUST print
 them and exit 0, and `make schemas` MUST write them. The exporter's
 `configs/static-targets.schema.json` MUST describe `discovered_targets` with
-entries of `dns_sd` sources alone, and the `dns_sd` keys of both schemas
+the same sources, and the keys of every kind of source in both schemas
 MUST be held to the same rules.
 A test MUST fail when a committed file differs from what the code generates,
 when a schema's keys differ from the keys the allocator decodes, the probe
@@ -1049,6 +1057,15 @@ while it lasts, naming the member and both addresses, MUST show
 count the member in `pue_allocator_members_same_name`, until no such
 heartbeat has come for the member TTL. An exporter whose heartbeat is
 answered `same_name` MUST log so, once while the answers keep saying it.
+A heartbeat MUST say the request types of the exporter's build
+(`request_types`). A live member whose types lack one of the
+configuration's collectors' MUST be kept out of the member list, MUST be
+answered with those types (`missing_request_types`), logged once while they
+stay the same, shown as `missing_request_types` in the status and on the
+status page, and counted in `pue_allocator_members_missing_request_types`;
+a heartbeat that says no types MUST be taken as of a build with every one.
+An exporter so answered MUST log the types once as an error, saying how to
+build with them, and once more when it is taken again.
 A refusal a heartbeat reports
 MUST be logged once while the member keeps reporting it, and again when it
 reports one after a heartbeat without. A change of the live members MUST take effect when it has
@@ -1418,7 +1435,8 @@ in the status or on the status page),
 `pue_allocator_reloads_total{result}`,
 `pue_allocator_member_changes_total`,
 `pue_allocator_members_refused_total`,
-`pue_allocator_members_same_name`, and for each discovery source, by
+`pue_allocator_members_same_name`,
+`pue_allocator_members_missing_request_types`, and for each discovery source, by
 `kind`, `owner` and `source`, `pue_allocator_discovered_targets`,
 `pue_allocator_discovery_refreshes_total{result}` and
 `pue_allocator_discovery_last_success_timestamp_seconds`, and with
@@ -1723,8 +1741,8 @@ Shares MUST hold plain static targets, without observers, rule keys or
 placeholders. A probe job rule's targets MUST each carry its own
 `__param_collector` and parameters.
 
-**The exporter.** The exporter MUST take `dns_sd` observers and rules of
-`match` or `when`, refuse the other kinds of observer and
+**The exporter.** The exporter MUST take `dns_sd`, `file_sd` and `http_sd`
+observers and rules of `match` or `when`, refuse `kubernetes` observers and
 `from_annotations`, and leave `shard_key` and `weight_template` out.
 
 **Status and metrics.** The allocator's status page and `/v1/status` MUST

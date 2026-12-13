@@ -38,23 +38,14 @@ type discoveredEntry struct {
 	weightLabel string
 }
 
-// sampleAddress stands for a discovered address when an entry is checked
-// at load: an address of TEST-NET-1 (RFC 5737), which reaches nothing; and
-// sampleProject for that of an entry whose sources are all gcp_projects,
-// which find projects.
-const (
-	sampleAddress = "192.0.2.1:9100"
-	sampleProject = "projects/sample-project"
-)
-
-// sampleOf is what stands for a discovered address of sources.
+// sampleOf is what stands for a discovered address of sources when their
+// entry is checked at load (discovery.SampleOf).
 func sampleOf(sources []DiscoveryConfig) string {
+	plain := make([]model.DiscoverySource, len(sources))
 	for i := range sources {
-		if sources[i].GCPProjects == nil {
-			return sampleAddress
-		}
+		plain[i] = sources[i].DiscoverySource
 	}
-	return sampleProject
+	return discovery.SampleOf(plain)
 }
 
 // targetName is a static target's name (config's targetNameRE).
@@ -62,7 +53,7 @@ var targetName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 // readDiscoveredEntries reads and checks the discovered_targets entries.
 // Each entry is checked as a static target of the file, with head as its
-// top-level keys and sampleAddress in place of a discovered address. So
+// top-level keys and sampleOf its sources in place of a discovered address. So
 // whatever the entry writes is checked at load. Only the target and the
 // labels of a discovered target are left to check when it is found.
 func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node, conf *model.Config, base string, defaultRefresh time.Duration, defaultWeight int64) ([]*discoveredEntry, error) {
@@ -300,7 +291,7 @@ func (in *Inputs) expandTraced(found sourcesFound, checked map[string]checkedTar
 	digest := map[string]string{"files": in.digest}
 	for _, s := range in.sources {
 		if list, ok := found.targets[s.key]; ok {
-			text, _ := json.Marshal(groupsOf(list))
+			text, _ := json.Marshal(discovery.GroupsOf(list))
 			digest["source/"+s.key] = string(text)
 		}
 	}

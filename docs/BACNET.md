@@ -106,10 +106,12 @@ written as a probe's target is. Its `request` may set `timeout`.
 
 ## Discovering the devices
 
-The target allocator's `bacnet_who_is` source broadcasts a Who-Is, and each
+A `bacnet_who_is` source broadcasts a Who-Is, and each
 device whose I-Am comes back within `wait` is a target:
 `bacnet://<address>:<port>`, and `/<network>:<mac>` after it for a device
-behind a router, which `global: true` asks too.
+behind a router, which `global: true` asks too. The source is read by an exporter on its own, in its static target file's
+`discovered_targets` ([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
+as by the target allocator, and only by a build with the `bacnet` type.
 
 ```yaml
 discovered_targets:
@@ -238,7 +240,7 @@ static target's request block takes `timeout`.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
   The per-request `url` label MUST be `bacnet://host:port`, with the routed
   address after it, and `http_method` `READ`.
-- The allocator's `bacnet_who_is` source MUST send one Who-Is, global when
+- The `bacnet_who_is` source MUST send one Who-Is, global when
   `global`, to `broadcast`, and take the I-Am that reach `listen` within
   `wait`, each device once; a forwarded I-Am's target MUST be the address
   of the device that sent it, not the BBMD's.

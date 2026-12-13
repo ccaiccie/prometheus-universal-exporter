@@ -3,6 +3,7 @@ package config
 import (
 	"maps"
 	"reflect"
+	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -116,21 +117,27 @@ func WithRules(entry map[string]any, allocator, probe bool, inlineOnly []string)
 }
 
 // exporterObserver is an observer of the exporter's static target file, as
-// its schema describes it: a dns_sd one.
+// its schema describes it: a dns_sd, file_sd or http_sd one.
 type exporterObserver struct {
-	Name         string             `yaml:"name"`
-	DNSSD        *model.DNSSDConfig `yaml:"dns_sd"`
-	MaxEndpoints int                `yaml:"max_endpoints"`
+	Name         string              `yaml:"name"`
+	DNSSD        *model.DNSSDConfig  `yaml:"dns_sd"`
+	FileSD       *model.FileSDConfig `yaml:"file_sd"`
+	HTTPSD       *model.HTTPSDConfig `yaml:"http_sd"`
+	MaxEndpoints int                 `yaml:"max_endpoints"`
 }
 
 // exporterObserversSchema describes the exporter's observers.
 func exporterObserversSchema() map[string]any {
 	rules := map[string]map[string]any{
-		"":                 {"minItems": 1, "description": "dns_sd observers, whose endpoints the rules of discovered_targets read; the target allocator takes kubernetes, file_sd and http_sd ones too." + rulesNote},
-		"[]":               {"required": []string{"name", "dns_sd"}},
+		"":                 {"minItems": 1, "description": "dns_sd, file_sd and http_sd observers, whose endpoints the rules of discovered_targets read; the target allocator takes kubernetes ones too." + rulesNote},
+		"[]":               {"required": []string{"name"}, "oneOf": []any{map[string]any{"required": []string{"dns_sd"}}, map[string]any{"required": []string{"file_sd"}}, map[string]any{"required": []string{"http_sd"}}}},
 		"[].name":          {"pattern": discoverySourceName.String(), "description": "Unique; what the rules name the observer by. Letters, digits, _, . and -, not starting with . or -."},
 		"[].max_endpoints": {"minimum": 0, "description": "How many endpoints one answer may hold; one with more is a failure. 0 or left out takes 10000."},
 	}
-	maps.Copy(rules, DNSSDSchemaRules("[]."))
+	for path, rule := range DiscoverySourceSchemaRules() {
+		if strings.HasPrefix(path, "[].dns_sd") || strings.HasPrefix(path, "[].file_sd") || strings.HasPrefix(path, "[].http_sd") {
+			rules[path] = rule
+		}
+	}
 	return schemaFor(reflect.TypeOf([]exporterObserver{}), "", rules)
 }

@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -77,7 +79,7 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 		var inline *yaml.Node
 		inline, rules = SplitRules(ResolvedNode(&w.Entries))
 		if inline != nil {
-			if f.Discovered, err = readDiscoveredEntries(inline, fileHead(b)); err != nil {
+			if f.Discovered, err = readDiscoveredEntries(inline, fileHead(b), filepath.Dir(path)); err != nil {
 				return nil, err
 			}
 		}
@@ -91,7 +93,7 @@ func ParseStaticTargets(path string, b []byte) (*model.StaticTargetFile, error) 
 		for i := range f.Discovered {
 			inline[i] = f.Discovered[i].Name
 		}
-		if f.Observers, f.Rules, err = readFileRules(observers, rules, fileHead(b), inline); err != nil {
+		if f.Observers, f.Rules, err = readFileRules(observers, rules, fileHead(b), inline, filepath.Dir(path)); err != nil {
 			return nil, err
 		}
 	}
@@ -461,7 +463,7 @@ func ValidateStaticTargetsAgainst(f *model.StaticTargetFile, c *model.Config) er
 	for i := range f.Discovered {
 		e := &f.Discovered[i]
 		if err := checkTargetsAgainst([]model.StaticTarget{e.Sample}, c); err != nil {
-			return fmt.Errorf("%s entry %q, checked with the address %s in place of a discovered one: %w", DiscoveredTargetsKey, e.Name, discoverySampleAddress, err)
+			return fmt.Errorf("%s entry %q, checked with the address %s in place of a discovered one: %w", DiscoveredTargetsKey, e.Name, discovery.SampleOf(e.Sources), err)
 		}
 	}
 	return checkRuleSamples(f, c)

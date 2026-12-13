@@ -18,17 +18,11 @@ import (
 )
 
 // A static target file's discovered_targets are static targets written once
-// for every target their discovery finds. The target allocator reads every
-// kind of source (internal/allocator). The exporter reads an entry whose
-// sources are dns_sd ones, asks them itself (staticdiscoveryrun.go), and
-// puts the targets they make in force beside the file's own, as a reload
-// would. The keys, the names of the targets and the checks are the
-// allocator's, so one file reads alike in both.
-
-// discoverySampleAddress stands for a discovered address when an entry is
-// checked at load: an address of TEST-NET-1 (RFC 5737), which reaches
-// nothing.
-const discoverySampleAddress = "192.0.2.1:9100"
+// for every target their discovery finds. The exporter reads every kind of
+// source the target allocator reads (internal/discovery), asks them itself
+// (staticdiscoveryrun.go), and puts the targets they make in force beside
+// the file's own, as a reload would. The keys, the names of the targets and
+// the checks are the allocator's, so one file reads alike in both.
 
 // DefaultMaxDiscoveredTargets bounds the targets of one source's answer
 // that sets no max_targets, as the allocator's --discovery.max-targets does
@@ -90,7 +84,7 @@ var discoveredTargetsDocument = func() reflect.Type {
 	}
 	fields = append(fields,
 		reflect.StructField{Name: "TargetTemplate", Type: reflect.TypeOf(""), Tag: `yaml:"target_template"`},
-		reflect.StructField{Name: "Discovery", Type: reflect.TypeOf([]exporterDiscoverySource{}), Tag: `yaml:"discovery"`},
+		reflect.StructField{Name: "Discovery", Type: reflect.TypeOf([]model.DiscoverySource{}), Tag: `yaml:"discovery"`},
 	)
 	return reflect.StructOf([]reflect.StructField{{Name: "Entries", Type: reflect.SliceOf(reflect.StructOf(fields)), Tag: `yaml:"discovered_targets"`}})
 }()
@@ -149,18 +143,19 @@ func mappingOf(text string) []*yaml.Node {
 
 // readDiscoveredEntries reads and checks the exporter's discovered_targets
 // entries. Each is checked as a static target of the file, with head as
-// its top-level keys and discoverySampleAddress in place of a discovered
+// its top-level keys and discovery.SampleOf its sources in place of a discovered
 // address, so whatever the entry writes is checked at load. Only the target
 // and the labels of a discovered target are left to check when it is
-// found.
-func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node) ([]model.DiscoveredEntry, error) {
+// found. base is the file's directory, which the sources' relative paths
+// are taken against.
+func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node, base string) ([]model.DiscoveredEntry, error) {
 	if list.Kind != yaml.SequenceNode || len(list.Content) == 0 {
 		return nil, fmt.Errorf("%s must be a list of entries, each a static target with discovery", DiscoveredTargetsKey)
 	}
 	var out []model.DiscoveredEntry
 	var names []string
 	for i, node := range list.Content {
-		e, err := readDiscoveredEntry(node, head)
+		e, err := readDiscoveredEntry(node, head, base)
 		if err != nil {
 			return nil, fmt.Errorf("%s entry %d: %w", DiscoveredTargetsKey, i, err)
 		}
@@ -173,7 +168,7 @@ func readDiscoveredEntries(list *yaml.Node, head []*yaml.Node) ([]model.Discover
 	return out, nil
 }
 
-func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node) (*model.DiscoveredEntry, error) {
+func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, base string) (*model.DiscoveredEntry, error) {
 	if node.Kind != yaml.MappingNode {
 		return nil, errors.New("it is not a mapping")
 	}
@@ -214,33 +209,49 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node) (*model.DiscoveredE
 	if len(e.Sources) == 0 {
 		return nil, fmt.Errorf("entry %q discovery must not be empty", e.Name)
 	}
-	if err := checkDiscoverySources(e.Sources); err != nil {
+	if err := checkDiscoverySources(e.Sources, base); err != nil {
 		return nil, fmt.Errorf("entry %q: %w", e.Name, err)
 	}
 	if err := discovery.CheckTemplate(e.Template); err != nil {
 		return nil, fmt.Errorf("entry %q: %w", e.Name, err)
 	}
-	sample, err := discoveredTarget(e, discoveryTargetNode(e, e.Name, discovery.FromTemplate(e.Template, discoverySampleAddress), nil))
+	address := discovery.SampleOf(e.Sources)
+	sample, err := discoveredTarget(e, discoveryTargetNode(e, e.Name, discovery.FromTemplate(e.Template, address), nil))
 	if err != nil {
-		return nil, fmt.Errorf("entry %q, checked with the address %s in place of a discovered one: %w", e.Name, discoverySampleAddress, err)
+		return nil, fmt.Errorf("entry %q, checked with the address %s in place of a discovered one: %w", e.Name, address, err)
 	}
 	e.Sample = *sample
 	return e, nil
 }
 
-// discoverySourceKeys are the keys a source of an entry may have, the
-// allocator's kinds of source among them, which are refused by their name,
-// and dnsSDKeys those of its dns_sd block.
-var (
-	discoverySourceKeys = []string{"name", "dns_sd", "labels", "max_targets", "file_sd", "http_sd", "kubernetes"}
-	dnsSDKeys           = []string{"names", "type", "port", "server", "refresh_interval", "timeout"}
-)
+// discoverySourceKeys are the keys a source of an entry may have: those
+// every source has and each kind's.
+var discoverySourceKeys = append([]string{"name", "labels", "max_targets"}, discovery.SourceKinds...)
+
+// kindKeys are the keys of each kind of source, from their yaml tags.
+var kindKeys = func() map[string][]string {
+	out := map[string][]string{}
+	t := reflect.TypeOf(model.DiscoverySource{})
+	for i := range t.NumField() {
+		f := t.Field(i)
+		kind, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if f.Type.Kind() != reflect.Pointer || f.Type.Elem().Kind() != reflect.Struct {
+			continue
+		}
+		for j := range f.Type.Elem().NumField() {
+			if key, _, _ := strings.Cut(f.Type.Elem().Field(j).Tag.Get("yaml"), ","); key != "" && key != "-" {
+				out[kind] = append(out[kind], key)
+			}
+		}
+	}
+	return out
+}()
 
 // decodeSources decodes an entry's discovery list, as written, into out,
 // refusing a key a source does not take, each refusal with the line of the
 // file it is on.
 func decodeSources(node *yaml.Node, out *[]model.DiscoverySource) error {
-	if err := checkSourceKeys(node, "a source", discoverySourceKeys, strings.Join(discoverySourceKeys[:4], ", ")); err != nil {
+	if err := checkSourceKeys(node, "a source", discoverySourceKeys, "name, labels, max_targets and one of "+discovery.SourceKindsText); err != nil {
 		return err
 	}
 	if err := node.Decode(out); err != nil {
@@ -251,7 +262,7 @@ func decodeSources(node *yaml.Node, out *[]model.DiscoverySource) error {
 
 // checkSourceKeys refuses, at its line, a key of a source of the list node,
 // what such as "a source", that is not one of keys, which listed names, and
-// a key its dns_sd does not take.
+// a key its kind does not take.
 func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string) error {
 	if node.Kind != yaml.SequenceNode {
 		return nil
@@ -265,12 +276,13 @@ func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string)
 			if !slices.Contains(keys, key.Value) {
 				return fmt.Errorf("line %d: %s has no key %s; it has %s", key.Line, what, key.Value, listed)
 			}
-			if key.Value != "dns_sd" || value.Kind != yaml.MappingNode {
+			own, isKind := kindKeys[key.Value]
+			if !isKind || value.Kind != yaml.MappingNode {
 				continue
 			}
 			for j := 0; j+1 < len(value.Content); j += 2 {
-				if k := value.Content[j]; !slices.Contains(dnsSDKeys, k.Value) {
-					return fmt.Errorf("line %d: dns_sd has no key %s; it has %s", k.Line, k.Value, strings.Join(dnsSDKeys, ", "))
+				if k := value.Content[j]; !slices.Contains(own, k.Value) {
+					return fmt.Errorf("line %d: %s has no key %s; it has %s", k.Line, key.Value, k.Value, strings.Join(own, ", "))
 				}
 			}
 		}
@@ -278,27 +290,19 @@ func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string)
 	return nil
 }
 
-// checkDiscoverySources checks an entry's sources, as the allocator checks
-// a dns_sd one, and refuses the allocator's other kinds by name. It fills in
+// checkDiscoverySources checks an entry's sources as the allocator checks
+// them, its paths taken against base, the file's directory. It fills in
 // each source's name, its kind and its place, such as dns_sd_0, when it has
 // none.
-func checkDiscoverySources(list []model.DiscoverySource) error {
+func checkDiscoverySources(list []model.DiscoverySource, base string) error {
 	names := map[string]bool{}
 	for i := range list {
 		d := &list[i]
-		for _, other := range []struct {
-			kind string
-			set  bool
-		}{{"file_sd", d.FileSD != nil}, {"http_sd", d.HTTPSD != nil}, {"kubernetes", d.Kubernetes != nil}} {
-			if kind := other.kind; other.set {
-				return fmt.Errorf("discovery source %d is a %s source, which the target allocator (pue-allocator --static-targets-file) asks; the exporter asks dns_sd sources alone, so run the exporter with the allocator, or find the targets by DNS", i, kind)
-			}
-		}
-		if d.DNSSD == nil {
-			return fmt.Errorf("discovery source %d must set dns_sd, the one kind of source the exporter asks", i)
+		if err := discovery.CheckKinds(d); err != nil {
+			return fmt.Errorf("discovery source %d %w", i, err)
 		}
 		if d.Name == "" {
-			d.Name = fmt.Sprintf("dns_sd_%d", i)
+			d.Name = fmt.Sprintf("%s_%d", discovery.Kind(d), i)
 		}
 		if !discoverySourceName.MatchString(d.Name) {
 			return fmt.Errorf("discovery source %d has the name %q; a name is letters, digits, _, . and -, not starting with . or -", i, d.Name)
@@ -307,54 +311,42 @@ func checkDiscoverySources(list []model.DiscoverySource) error {
 			return fmt.Errorf("discovery source %q is named twice; give each source its own name", d.Name)
 		}
 		names[d.Name] = true
-		if err := checkDiscoverySource(d); err != nil {
+		if err := checkDiscoverySource(d, base); err != nil {
 			return fmt.Errorf("discovery source %q: %w", d.Name, err)
 		}
 	}
 	return nil
 }
 
-func checkDiscoverySource(d *model.DiscoverySource) error {
+func checkDiscoverySource(d *model.DiscoverySource, base string) error {
 	if d.MaxTargets < 0 {
 		return fmt.Errorf("max_targets must not be negative; leave it out, or 0, for %d", DefaultMaxDiscoveredTargets)
 	}
-	for _, name := range model.SortedKeys(d.Labels) {
-		from := d.Labels[name]
-		switch {
-		case !model.ValidLabelName(name):
-			return fmt.Errorf("labels sets %q, which is not a label name", name)
-		case strings.HasPrefix(name, "__"):
-			return fmt.Errorf("labels sets %q; a label starting with __ is Prometheus's own", name)
-		case discovery.ReservedTargetLabels[name]:
-			return fmt.Errorf("labels sets %s, which the allocator, the exporter or Prometheus sets on every target", name)
-		case !model.ValidLabelName(from):
-			return fmt.Errorf("labels sets %s from %q, which is not a label name", name, from)
-		}
+	if err := discovery.CheckLabels(d.Labels); err != nil {
+		return err
 	}
 	refresh, text := discoveryRefresh(d)
 	if refresh < time.Second {
 		return fmt.Errorf("refresh_interval %s is under the least, 1s", refresh)
 	}
-	return discovery.CheckDNSSD(d.DNSSD, refresh, text)
+	return discovery.CheckSource(d, base, refresh, text, false, "")
 }
 
 // discoveryRefresh is how often a source is asked, its refresh_interval or
-// dns_sd's default, and the words that name it.
+// its kind's default, and the words that name it.
 func discoveryRefresh(d *model.DiscoverySource) (time.Duration, string) {
-	if set := d.DNSSD.RefreshInterval; set != 0 {
-		return time.Duration(set), fmt.Sprintf("its refresh_interval %s", time.Duration(set))
+	set, def := discovery.RefreshInterval(d)
+	if set != nil && *set != 0 {
+		return time.Duration(*set), fmt.Sprintf("its refresh_interval %s", time.Duration(*set))
 	}
-	return discovery.DefaultDNSSDRefresh, fmt.Sprintf("dns_sd's default refresh interval %s", discovery.DefaultDNSSDRefresh)
+	return def, fmt.Sprintf("%s's default refresh interval %s", discovery.Kind(d), def)
 }
 
 // discoveryTimeout is how long one ask of a source may take: its timeout,
 // or discovery.DefaultTimeout, cut to its refresh interval.
 func discoveryTimeout(d *model.DiscoverySource) time.Duration {
 	refresh, _ := discoveryRefresh(d)
-	if set := d.DNSSD.Timeout; set != 0 {
-		return time.Duration(set)
-	}
-	return min(discovery.DefaultTimeout, refresh)
+	return discovery.Timeout(d, refresh)
 }
 
 // discoverySourceKey names a source of an entry for as long as the entry's

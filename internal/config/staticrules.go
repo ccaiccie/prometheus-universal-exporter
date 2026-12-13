@@ -14,13 +14,13 @@ import (
 
 // The exporter reads the discovery rules of its static target file, in a
 // build that has them (docs/DISCOVERY-RULES.md): its observers, each a
-// dns_sd one, and the discovered_targets entries that name them. It asks
-// the observers as it asks the dns_sd sources of an inline entry
-// (staticdiscoveryrun.go), and the rules make their targets of what the
-// observers last found, after the inline entries' targets. The exporter
-// alone takes no from_annotations rule, nor a kubernetes, file_sd or
-// http_sd observer, which are the allocator's, and ignores shard_key and
-// weight_template, which only allocate.
+// dns_sd, file_sd or http_sd one, and the discovered_targets entries that
+// name them. It asks the observers as it asks the sources of an inline
+// entry (staticdiscoveryrun.go), and the rules make their targets of what
+// the observers last found, after the inline entries' targets. The exporter
+// alone takes no from_annotations rule, nor a kubernetes observer, which
+// are the allocator's, and ignores shard_key and weight_template, which
+// only allocate.
 
 // ObserversKey is the static target file's key for its observers.
 const ObserversKey = discovery.ObserversKey
@@ -57,12 +57,22 @@ func SplitRules(list *yaml.Node) (inline *yaml.Node, rules []*yaml.Node) {
 	return kept, rules
 }
 
-// readObservers reads the file's observers: each named, and a dns_sd one.
-func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
+// readObservers reads the file's observers: each named, and a dns_sd,
+// file_sd or http_sd one, its paths taken against base, the file's
+// directory.
+func readObservers(node *yaml.Node, base string) ([]model.DiscoverySource, error) {
 	if node.Kind != yaml.SequenceNode || len(node.Content) == 0 {
-		return nil, errors.New("observers must be a list of observers, each with a name and dns_sd")
+		return nil, errors.New("observers must be a list of observers, each with a name and dns_sd, file_sd or http_sd")
 	}
-	if err := checkSourceKeys(node, "an observer", observerKeys, "name, dns_sd and max_endpoints"); err != nil {
+	// A kubernetes observer is refused by its kind, before its keys are.
+	for i, item := range node.Content {
+		for j := 0; item.Kind == yaml.MappingNode && j+1 < len(item.Content); j += 2 {
+			if item.Content[j].Value == discovery.KindKubernetes {
+				return nil, fmt.Errorf("observer %d is a kubernetes observer, whose roles and from_annotations rules the target allocator (pue-allocator) alone reads; the exporter asks dns_sd, file_sd and http_sd observers, so run the exporter with the allocator, or find the endpoints another way", i)
+			}
+		}
+	}
+	if err := checkSourceKeys(node, "an observer", observerKeys, "name, max_endpoints and one of dns_sd, file_sd and http_sd"); err != nil {
 		return nil, err
 	}
 	var out []model.DiscoverySource
@@ -85,8 +95,16 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 				if err := value.Decode(o.DNSSD); err != nil {
 					return nil, fmt.Errorf("observer %d dns_sd: %w", i, yamlError(err))
 				}
-			default:
-				return nil, fmt.Errorf("observer %d is a %s observer, which the target allocator (pue-allocator) asks; the exporter asks dns_sd observers alone, so run the exporter with the allocator, or find the endpoints by DNS", i, key.Value)
+			case discovery.KindFileSD:
+				o.FileSD = &model.FileSDConfig{}
+				if err := value.Decode(o.FileSD); err != nil {
+					return nil, fmt.Errorf("observer %d file_sd: %w", i, yamlError(err))
+				}
+			case discovery.KindHTTPSD:
+				o.HTTPSD = &model.HTTPSDConfig{}
+				if err := value.Decode(o.HTTPSD); err != nil {
+					return nil, fmt.Errorf("observer %d http_sd: %w", i, yamlError(err))
+				}
 			}
 		}
 		if !discoverySourceName.MatchString(o.Name) {
@@ -95,14 +113,14 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 		if slices.ContainsFunc(out, func(other model.DiscoverySource) bool { return other.Name == o.Name }) {
 			return nil, fmt.Errorf("observer %q is defined twice; give each observer its own name", o.Name)
 		}
-		if o.DNSSD == nil {
-			return nil, fmt.Errorf("observer %q must set dns_sd, the one kind of observer the exporter asks", o.Name)
+		if err := discovery.CheckKinds(&o); err != nil {
+			return nil, fmt.Errorf("observer %q %w", o.Name, err)
 		}
-		if o.DNSSD.RefreshInterval == 0 {
+		if set, _ := discovery.RefreshInterval(&o); *set == 0 {
 			// So that a new endpoint makes its target within it.
-			o.DNSSD.RefreshInterval = model.Duration(discovery.DefaultObserverRefresh)
+			*set = model.Duration(discovery.DefaultObserverRefresh)
 		}
-		if err := checkDiscoverySource(&o); err != nil {
+		if err := checkDiscoverySource(&o, base); err != nil {
 			return nil, fmt.Errorf("observer %q: %s", o.Name, strings.Replace(err.Error(), "max_targets", "max_endpoints", 1))
 		}
 		out = append(out, o)
@@ -113,7 +131,7 @@ func readObservers(node *yaml.Node) ([]model.DiscoverySource, error) {
 // readFileRules reads the file's observers and rules, with head as the
 // file's top-level keys. inline are the names of its inline entries, which
 // no rule may share or begin with followed by _, nor the other way about.
-func readFileRules(observers *yaml.Node, rules []*yaml.Node, head []*yaml.Node, inline []string) ([]model.DiscoverySource, *fileRules, error) {
+func readFileRules(observers *yaml.Node, rules []*yaml.Node, head []*yaml.Node, inline []string, base string) ([]model.DiscoverySource, *fileRules, error) {
 	if discovery.Rules == nil {
 		what := ObserversKey
 		if observers == nil {
@@ -124,14 +142,14 @@ func readFileRules(observers *yaml.Node, rules []*yaml.Node, head []*yaml.Node, 
 	if observers == nil {
 		return nil, nil, fmt.Errorf("%s has rules, which read the endpoints of observers, but the file has no %s", DiscoveredTargetsKey, ObserversKey)
 	}
-	list, err := readObservers(observers)
+	list, err := readObservers(observers, base)
 	if err != nil {
 		return nil, nil, err
 	}
 	fr := &fileRules{head: mappingText(head)}
 	var seen []discovery.Observer
 	for _, o := range list {
-		seen = append(seen, discovery.Observer{Name: o.Name, Kind: discovery.KindDNSSD})
+		seen = append(seen, discovery.Observer{Name: o.Name, Kind: discovery.Kind(&o)})
 	}
 	entry := &model.DiscoveredEntry{Head: fr.head}
 	fr.set, err = discovery.Rules.ReadRules(rules, discovery.RuleOptions{
@@ -227,7 +245,7 @@ func endpointsOf(f *model.StaticTargetFile, found map[string][]discovery.Target)
 	out := map[string][]discovery.Endpoint{}
 	for i := range f.Observers {
 		o := &f.Observers[i]
-		out[o.Name] = discovery.Rules.Endpoints(o.Name, discovery.KindDNSSD, found[observerSourceKey(o)])
+		out[o.Name] = discovery.Rules.Endpoints(o.Name, discovery.Kind(o), found[observerSourceKey(o)])
 	}
 	return out
 }

@@ -25,10 +25,12 @@ const opcuaCollector = `collectors:
 // one of a few, "" the key left out.
 func opcuaSchemaKeys() []schemaKey {
 	request := "      # request\n"
-	return []schemaKey{
+	rows := []schemaKey{
 		{key: "collectors[].request.nodes[].name", document: opcuaCollector, at: "        - name: speed\n", setting: "        - name: %s\n", valid: "spindle", invalid: "1a", built: true},
 		{key: "collectors[].request.nodes[].node_id", document: opcuaCollector, at: "          node_id: ns=2;s=Speed\n", setting: "          node_id: %s\n", valid: "i=2258", invalid: "Speed", built: true},
 		{key: "collectors[].request.security_policy", document: opcuaCollector, at: request, setting: "      security_policy: %s\n", valid: "None", invalid: "Basic128Rsa15", absent: true, empty: true, built: true},
 		{key: "collectors[].request.security_mode", document: opcuaCollector, at: request, setting: "      security_mode: %s\n", valid: "None", invalid: "Encrypt", absent: true, empty: true, built: true},
 	}
+	// Its source of the static target file's discovered_targets.
+	return append(rows, sourceRows("opcua_find_servers", sourceEntry("opcua_find_servers", "url: opc.tcp://lds:4840", "{{address}}"), opcuaCollector, schemaKey{key: "url", at: "          url: opc.tcp://lds:4840\n", setting: "          url: %s\n", valid: "opc.tcp://lds:4841", invalid: "http://lds:4840"})...)
 }

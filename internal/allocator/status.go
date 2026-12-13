@@ -232,6 +232,10 @@ type MemberStatus struct {
 	// Refused is the generation of the last bundle it reported refusing,
 	// while it reports it.
 	Refused string `json:"refused,omitempty"`
+	// MissingRequestTypes are the request types of the configuration's
+	// collectors its build lacks, as its heartbeats say its types: while
+	// there are any, it is kept out of the member list.
+	MissingRequestTypes []string `json:"missing_request_types,omitempty"`
 	// Draining are the static targets it keeps for one of their intervals
 	// after they moved to another member.
 	Draining int `json:"draining"`
@@ -551,7 +555,7 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 		ms := MemberStatus{ID: id, Address: m.advertise, StaticTargetsPath: m.staticTargetsPath, LastHeartbeat: m.lastSeen.UTC().Format(time.RFC3339),
 			LastHeartbeatAgeSeconds: ageSeconds(now.Sub(m.lastSeen).Seconds()), Live: a.live(m, now),
 			InList: a.settled && contains(a.effective, id), ShuttingDown: m.shuttingDown, Generation: m.generation,
-			Refused: a.refusals[id], Draining: draining[id], Capacity: float64(m.capacity) / milli}
+			Refused: a.refusals[id], MissingRequestTypes: a.missingTypes(m), Draining: draining[id], Capacity: float64(m.capacity) / milli}
 		if i := slices.Index(a.effective, id); a.settled && i >= 0 {
 			ms.CapacityInList = float64(a.effectiveCaps[i]) / milli
 		}

@@ -191,6 +191,13 @@ type Heartbeat struct {
 	// at, --web.static-targets-path, its status page at it followed by
 	// /status: the allocator's page links them at Advertise.
 	StaticTargetsPath string `json:"static_targets_path,omitempty"`
+	// RequestTypes are the request types the replica's build includes. A
+	// replica whose build lacks a type of the configuration's collectors
+	// cannot load the configuration: the allocator keeps it out of the
+	// member list, so its share goes to the others, and says so in its
+	// answer (HeartbeatReply.MissingRequestTypes). Left out, the replica's
+	// types are not known, and it is taken.
+	RequestTypes []string `json:"request_types,omitempty"`
 }
 
 // Refusal is a bundle a replica would not load.
@@ -222,6 +229,11 @@ type HeartbeatReply struct {
 	// the replica's member name: two exporters were given one name, each
 	// has the member's bundle, and each scrapes its share.
 	SameName bool `json:"same_name,omitempty"`
+	// MissingRequestTypes are the request types of the configuration's
+	// collectors that the replica's build lacks (Heartbeat.RequestTypes).
+	// While there are any, the replica is no member: it has no share of
+	// the static targets and no probes are routed to it.
+	MissingRequestTypes []string `json:"missing_request_types,omitempty"`
 }
 
 // Bundle is what BundlePath answers for one member.

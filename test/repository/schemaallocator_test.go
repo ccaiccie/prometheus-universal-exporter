@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -27,10 +28,11 @@ const (
 
 // The allocator's static target schema takes discovered_targets beside
 // targets, or in their place, and every file the exporter's schema takes;
-// the exporter's refuses discovered_targets still.
+// the exporter's takes them too, every kind of source, but not the
+// allocator's weights.
 func TestTheAllocatorsStaticTargetSchemaTakesDiscoveredTargets(t *testing.T) {
 	own, exporters := loadSchemaFile(t, allocatorStaticTargetsSchemaFile), loadSchemaFile(t, staticTargetsSchemaFile)
-	const entry = "discovered_targets:\n  - name: node\n    collector: node\n    target_template: http://{{address}}/metrics\n    interval: 30s\n    shard_key: address\n    labels: {team: infra}\n    discovery:\n      - kubernetes: {namespaces: [monitoring], port: metrics}\n        labels: {node: __meta_kubernetes_node_name}\n"
+	const entry = "discovered_targets:\n  - name: node\n    collector: node\n    target_template: http://{{address}}/metrics\n    interval: 30s\n    shard_key: address\n    weight: 2\n    labels: {team: infra}\n    discovery:\n      - kubernetes: {namespaces: [monitoring], port: metrics}\n        labels: {node: __meta_kubernetes_node_name}\n"
 	const written = "interval: 1m\ntargets:\n  - name: legacy\n    collector: node\n    target: http://legacy.internal:9100/metrics\n"
 	for name, document := range map[string]string{
 		"beside targets":     written + entry,
@@ -41,7 +43,7 @@ func TestTheAllocatorsStaticTargetSchemaTakesDiscoveredTargets(t *testing.T) {
 			t.Errorf("%s: the allocator's schema refuses discovered_targets: %v", name, problems)
 		}
 		if problems := schemaProblems(t, exporters, document); len(problems) == 0 {
-			t.Errorf("%s: the exporter's schema takes discovered_targets, which the exporter refuses", name)
+			t.Errorf("%s: the exporter's schema takes an entry's weight, which the exporter refuses", name)
 		}
 	}
 	for _, file := range []string{"configs/static-targets.example.yaml"} {
@@ -186,7 +188,12 @@ func keyTree(t reflect.Type) map[string]any {
 	keys := map[string]any{}
 	for i := range t.NumField() {
 		field := t.Field(i)
-		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		key, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		if key == "" && options == "inline" {
+			// An inline struct's keys are the struct's own.
+			maps.Copy(keys, keyTree(field.Type))
+			continue
+		}
 		if key == "" || key == "-" || !field.IsExported() {
 			continue
 		}

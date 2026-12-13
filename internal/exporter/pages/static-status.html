@@ -336,7 +336,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <tr id="{{if $entry}}source-{{.Owner}}/{{.Name}}{{else}}observer-{{.Name}}{{end}}">
 <td><strong>{{.Name}}</strong><br><span class="muted">{{if $entry}}source{{else}}observer{{end}}</span></td>
 <td>{{if $entry}}static targets of the entry <strong>{{.Owner}}</strong><br><span class="muted">{{.EntryTargets}} in force</span>{{else}}endpoints, read by {{range $i, $r := .ReadBy}}{{if $i}}, {{end}}<a href="#rule-{{$r.Name}}">{{$r.Name}}</a>{{else}}<span class="muted">no rule</span>{{end}}{{end}}</td>
-<td>{{.RecordType}} {{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}<br><span class="muted">every {{duration .Refresh}}</span></td>
+<td><code>{{.What}}</code><br><span class="muted">every {{duration .Refresh}}</span></td>
 <td>{{if not .LastSuccess}}<span class="muted">not yet answered</span>{{else}}{{.Found}} {{if $entry}}target{{else}}endpoint{{end}}{{if ne .Found 1}}s{{end}}{{end}}</td>
 <td>{{if .LastSuccess}}{{template "at" .LastSuccess}}<br><span class="muted">{{.Age}} ago</span>{{else}}<span class="muted">none yet</span>{{end}}{{if .NextIn}}<br><span class="muted">next ask {{if eq .NextIn "now"}}due now{{else}}in {{.NextIn}}{{end}}</span>{{end}}</td>
 <td>{{.Successes}} answered{{if .Failures}}<br><span class="bad">{{.Failures}} failed</span>{{end}}</td>

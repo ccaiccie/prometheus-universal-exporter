@@ -22,6 +22,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
 )
 
@@ -390,12 +391,13 @@ func generations(t *testing.T, dir string) []string {
 
 // The first bundle is written into the cache directory, 0600 files in 0700
 // directories, the manager reloads it with the trigger "allocator", and the
-// heartbeat after it says its generation is in force.
+// heartbeat after it says its generation is in force. Every heartbeat says
+// the request types of the build.
 func TestTheFirstBundleIsPutInForceAndReportedInTheNextHeartbeat(t *testing.T) {
 	a := newFakeAllocator(t)
 	c := startClient(t, a, func(o *Options) { o.StaticTargetsPath = "/static-targets" })
 	first := a.nextHeartbeat(t)
-	if first.Member != "pod-0" || first.Advertise != "10.0.0.7:8080" || first.StaticTargetsPath != "/static-targets" || first.Generation != "" || first.ShuttingDown || first.Refused != nil {
+	if first.Member != "pod-0" || first.Advertise != "10.0.0.7:8080" || first.StaticTargetsPath != "/static-targets" || first.Generation != "" || first.ShuttingDown || first.Refused != nil || !slices.Equal(first.RequestTypes, fetch.BuiltRequestTypes()) {
 		t.Fatalf("the first heartbeat: %+v", first.Heartbeat)
 	}
 	if r := a.nextBundleRequest(t); r.URL.Query().Get("member") != "pod-0" || r.URL.Query().Get("wait") != "30s" || r.Header.Get("If-None-Match") != "" {

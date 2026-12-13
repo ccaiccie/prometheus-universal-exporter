@@ -1,4 +1,4 @@
-package allocator
+package discovery
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/bacnetwire"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/opcuawire"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -43,34 +42,9 @@ import (
 // are __meta_solarman_serial, __meta_solarman_mac and
 // __meta_solarman_address.
 //
-// They are the allocator's own sources, and need the network of the
-// devices: a broadcast stays on its network, which no router passes on.
-
-// BACnetWhoIsConfig is a bacnet_who_is source.
-type BACnetWhoIsConfig struct {
-	// Broadcast is where the Who-Is is sent: the network's broadcast
-	// address, such as 192.168.10.255, port 47808 when it names none.
-	Broadcast string `yaml:"broadcast"`
-	// Listen is the address the I-Am come to: 0.0.0.0:47808 unless set,
-	// as many devices answer to BACnet's port whatever the Who-Is came
-	// from.
-	Listen string `yaml:"listen"`
-	// Global asks the devices of every network, through the routers, as
-	// well as the local ones.
-	Global bool `yaml:"global"`
-	// Wait is how long the I-Am are taken, 3s unless set.
-	Wait            model.Duration `yaml:"wait"`
-	RefreshInterval model.Duration `yaml:"refresh_interval"`
-	Timeout         model.Duration `yaml:"timeout"`
-}
-
-// OPCUAFindServersConfig is an opcua_find_servers source.
-type OPCUAFindServersConfig struct {
-	// URL is the discovery server's endpoint, opc.tcp://host:port.
-	URL             string         `yaml:"url"`
-	RefreshInterval model.Duration `yaml:"refresh_interval"`
-	Timeout         model.Duration `yaml:"timeout"`
-}
+// The process that asks them, an exporter or the target allocator, needs the
+// network of the devices: a broadcast stays on its network, which no
+// router passes on.
 
 // How often the sources ask again: devices are added seldom, and a
 // broadcast reaches every device of the network.
@@ -87,7 +61,8 @@ const (
 	defaultBACnetListen  = "0.0.0.0:47808"
 )
 
-func (b *BACnetWhoIsConfig) check(refresh time.Duration, refreshText string) error {
+// CheckBACnetWhoIs checks a bacnet_who_is source, filling in its defaults.
+func CheckBACnetWhoIs(b *model.BACnetWhoIsConfig, refresh time.Duration, refreshText string) error {
 	if b.Broadcast == "" {
 		return errors.New("bacnet_who_is.broadcast is required: the network's broadcast address, such as 192.168.10.255")
 	}
@@ -103,15 +78,16 @@ func (b *BACnetWhoIsConfig) check(refresh time.Duration, refreshText string) err
 	if err := checkWait("bacnet_who_is", &b.Wait, b.Timeout, refresh); err != nil {
 		return err
 	}
-	return discovery.CheckTimeout("bacnet_who_is", b.Timeout, refresh, refreshText)
+	return CheckTimeout("bacnet_who_is", b.Timeout, refresh, refreshText)
 }
 
-func (o *OPCUAFindServersConfig) check(refresh time.Duration, refreshText string) error {
+// CheckOPCUAFindServers checks an opcua_find_servers source.
+func CheckOPCUAFindServers(o *model.OPCUAFindServersConfig, refresh time.Duration, refreshText string) error {
 	u, err := url.Parse(o.URL)
 	if err != nil || u.Scheme != "opc.tcp" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("opcua_find_servers.url %q must be opc.tcp://host:port of a discovery server, without credentials, query or fragment", o.URL)
 	}
-	return discovery.CheckTimeout("opcua_find_servers", o.Timeout, refresh, refreshText)
+	return CheckTimeout("opcua_find_servers", o.Timeout, refresh, refreshText)
 }
 
 // hostPort is address as host:port, port when it names none.
@@ -125,15 +101,15 @@ func hostPort(address string, port int) (string, error) {
 	return net.JoinHostPort(strings.Trim(address, "[]"), strconv.Itoa(port)), nil
 }
 
-// refreshBACnet broadcasts a Who-Is and takes the I-Am that come within
+// RefreshBACnet broadcasts a Who-Is and takes the I-Am that come within
 // b's wait, as targets with their labels, the labels mapping applied.
 // More than limit is refused.
-func refreshBACnet(ctx context.Context, b *BACnetWhoIsConfig, mapping map[string]string, limit int, timeout time.Duration) ([]discovered, error) {
+func RefreshBACnet(ctx context.Context, b *model.BACnetWhoIsConfig, mapping map[string]string, limit int, timeout time.Duration) ([]Target, error) {
 	broadcast, _ := hostPort(b.Broadcast, bacnetwire.Port)
-	return broadcastAsk(ctx, timeout, b.Listen, broadcast, bacnetwire.WhoIs(0, 0, b.Global), time.Duration(b.Wait), limit, func(answer []byte, from net.Addr) (discovered, bool) {
+	return broadcastAsk(ctx, timeout, b.Listen, broadcast, bacnetwire.WhoIs(0, 0, b.Global), time.Duration(b.Wait), limit, func(answer []byte, from net.Addr) (Target, bool) {
 		iAm, ok := bacnetwire.ParseIAm(answer)
 		if !ok {
-			return discovered{}, false
+			return Target{}, false
 		}
 		address := from.String()
 		if iAm.Origin.IsValid() {
@@ -153,7 +129,7 @@ func refreshBACnet(ctx context.Context, b *BACnetWhoIsConfig, mapping map[string
 			"__meta_bacnet_mac":             mac,
 			"__meta_bacnet_address":         address,
 		}
-		return discovered{Address: target, Labels: discovery.MapLabels(labels, mapping)}, true
+		return Target{Address: target, Labels: MapLabels(labels, mapping)}, true
 	})
 }
 
@@ -161,7 +137,7 @@ func refreshBACnet(ctx context.Context, b *BACnetWhoIsConfig, mapping map[string
 // that come within wait, each made a target by found, which is false for
 // a datagram that is no answer; a target found twice is taken once, and
 // more than limit is refused.
-func broadcastAsk(ctx context.Context, timeout time.Duration, listen, broadcast string, ask []byte, wait time.Duration, limit int, found func([]byte, net.Addr) (discovered, bool)) ([]discovered, error) {
+func broadcastAsk(ctx context.Context, timeout time.Duration, listen, broadcast string, ask []byte, wait time.Duration, limit int, found func([]byte, net.Addr) (Target, bool)) ([]Target, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	to, err := net.ResolveUDPAddr("udp", broadcast)
@@ -182,7 +158,7 @@ func broadcastAsk(ctx context.Context, timeout time.Duration, listen, broadcast 
 		until = deadline
 	}
 	_ = conn.SetReadDeadline(until)
-	targets := map[string]discovered{}
+	targets := map[string]Target{}
 	buf := make([]byte, 1500)
 	for {
 		n, from, err := conn.ReadFrom(buf)
@@ -211,7 +187,7 @@ func checkWait(kind string, wait *model.Duration, timeoutSet model.Duration, ref
 	}
 	timeout := time.Duration(timeoutSet)
 	if timeout == 0 {
-		timeout = min(DefaultDiscoveryTimeout, refresh)
+		timeout = min(DefaultTimeout, refresh)
 	}
 	if *wait < 0 || time.Duration(*wait) >= timeout {
 		return fmt.Errorf("%s.wait %s must be positive and shorter than its timeout, %s", kind, time.Duration(*wait), timeout)
@@ -219,10 +195,10 @@ func checkWait(kind string, wait *model.Duration, timeoutSet model.Duration, ref
 	return nil
 }
 
-// refreshOPCUA asks o's discovery server for its servers: each opc.tcp
+// RefreshOPCUA asks o's discovery server for its servers: each opc.tcp
 // discovery URL of a server a target, with its labels, the labels mapping
 // applied. More than limit is refused.
-func refreshOPCUA(ctx context.Context, o *OPCUAFindServersConfig, mapping map[string]string, limit int, timeout time.Duration) ([]discovered, error) {
+func RefreshOPCUA(ctx context.Context, o *model.OPCUAFindServersConfig, mapping map[string]string, limit int, timeout time.Duration) ([]Target, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	u, _ := url.Parse(o.URL)
@@ -241,7 +217,7 @@ func refreshOPCUA(ctx context.Context, o *OPCUAFindServersConfig, mapping map[st
 		return nil, fmt.Errorf("FindServers: %w", err)
 	}
 	types := map[uint32]string{0: "server", 2: "client_and_server"}
-	found := map[string]discovered{}
+	found := map[string]Target{}
 	for _, s := range servers {
 		kind, ok := types[s.ApplicationType]
 		if !ok {
@@ -262,29 +238,18 @@ func refreshOPCUA(ctx context.Context, o *OPCUAFindServersConfig, mapping map[st
 				"__meta_opcua_application_name": s.ApplicationName,
 				"__meta_opcua_application_type": kind,
 			}
-			found[discoveryURL] = discovered{Address: discoveryURL, Labels: discovery.MapLabels(labels, mapping)}
+			found[discoveryURL] = Target{Address: discoveryURL, Labels: MapLabels(labels, mapping)}
 		}
 	}
 	return sortedFound(found), nil
 }
 
-func sortedFound(found map[string]discovered) []discovered {
-	out := make([]discovered, 0, len(found))
+func sortedFound(found map[string]Target) []Target {
+	out := make([]Target, 0, len(found))
 	for _, k := range slices.Sorted(maps.Keys(found)) {
 		out = append(out, found[k])
 	}
 	return out
-}
-
-// SolarmanScanConfig is a solarman_scan source.
-type SolarmanScanConfig struct {
-	// Broadcast is where the scan is sent: the network's broadcast
-	// address, such as 192.168.1.255, port 48899 when it names none.
-	Broadcast string `yaml:"broadcast"`
-	// Wait is how long the answers are taken, 3s unless set.
-	Wait            model.Duration `yaml:"wait"`
-	RefreshInterval model.Duration `yaml:"refresh_interval"`
-	Timeout         model.Duration `yaml:"timeout"`
 }
 
 const (
@@ -297,7 +262,8 @@ const (
 	solarmanV5Port = "8899"
 )
 
-func (s *SolarmanScanConfig) check(refresh time.Duration, refreshText string) error {
+// CheckSolarmanScan checks a solarman_scan source, filling in its defaults.
+func CheckSolarmanScan(s *model.SolarmanScanConfig, refresh time.Duration, refreshText string) error {
 	if s.Broadcast == "" {
 		return errors.New("solarman_scan.broadcast is required: the network's broadcast address, such as 192.168.1.255")
 	}
@@ -307,24 +273,24 @@ func (s *SolarmanScanConfig) check(refresh time.Duration, refreshText string) er
 	if err := checkWait("solarman_scan", &s.Wait, s.Timeout, refresh); err != nil {
 		return err
 	}
-	return discovery.CheckTimeout("solarman_scan", s.Timeout, refresh, refreshText)
+	return CheckTimeout("solarman_scan", s.Timeout, refresh, refreshText)
 }
 
-// refreshSolarman broadcasts the scan and takes the loggers that answer
+// RefreshSolarman broadcasts the scan and takes the loggers that answer
 // within s's wait, as targets with their labels, the labels mapping
 // applied. More than limit is refused.
-func refreshSolarman(ctx context.Context, s *SolarmanScanConfig, mapping map[string]string, limit int, timeout time.Duration) ([]discovered, error) {
+func RefreshSolarman(ctx context.Context, s *model.SolarmanScanConfig, mapping map[string]string, limit int, timeout time.Duration) ([]Target, error) {
 	broadcast, _ := hostPort(s.Broadcast, solarmanScanPort)
-	return broadcastAsk(ctx, timeout, ":0", broadcast, []byte(solarmanScan), time.Duration(s.Wait), limit, func(answer []byte, from net.Addr) (discovered, bool) {
+	return broadcastAsk(ctx, timeout, ":0", broadcast, []byte(solarmanScan), time.Duration(s.Wait), limit, func(answer []byte, from net.Addr) (Target, bool) {
 		// ip,mac,serial; the logger is where the answer came from.
 		fields := strings.Split(strings.TrimSpace(string(answer)), ",")
 		if len(fields) != 3 {
-			return discovered{}, false
+			return Target{}, false
 		}
 		serial, err := strconv.ParseUint(fields[2], 10, 32)
 		udp, ok := from.(*net.UDPAddr)
 		if err != nil || serial == 0 || !ok {
-			return discovered{}, false
+			return Target{}, false
 		}
 		address := net.JoinHostPort(udp.IP.String(), solarmanV5Port)
 		labels := map[string]string{
@@ -332,6 +298,6 @@ func refreshSolarman(ctx context.Context, s *SolarmanScanConfig, mapping map[str
 			"__meta_solarman_mac":     strings.ToLower(fields[1]),
 			"__meta_solarman_address": udp.IP.String(),
 		}
-		return discovered{Address: "solarmanv5://" + address + "/" + fields[2], Labels: discovery.MapLabels(labels, mapping)}, true
+		return Target{Address: "solarmanv5://" + address + "/" + fields[2], Labels: MapLabels(labels, mapping)}, true
 	})
 }

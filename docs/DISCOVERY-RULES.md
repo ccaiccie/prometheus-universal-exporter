@@ -292,11 +292,11 @@ probe_jobs:
 
 ## In the exporter alone
 
-The exporter reads `dns_sd` observers and rules of `match` or `when`, with
+The exporter reads `dns_sd`, `file_sd` and `http_sd` observers, the files
+relative to the static target file, and rules of `match` or `when`, with
 templates, `labels_from_endpoint`, `exclusive` and `max_targets`. It refuses
-`kubernetes`, `file_sd` and `http_sd` observers and `from_annotations`, which
-are the allocator's, and leaves `shard_key` and `weight_template` out of the
-targets it makes.
+`kubernetes` observers and `from_annotations`, which are the allocator's,
+and leaves `shard_key` and `weight_template` out of the targets it makes.
 
 ```yaml
 # exporter static target file

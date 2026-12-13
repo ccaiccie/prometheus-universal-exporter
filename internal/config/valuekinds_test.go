@@ -246,10 +246,11 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 					tc.want = append(tc.want, "discovered_targets[]."+rest)
 				}
 			}
-			tc.want = append(tc.want, "discovered_targets[].discovery[].dns_sd.names[]", "discovered_targets[].discovery[].dns_sd.type", "discovered_targets[].discovery[].labels.*", "discovered_targets[].discovery[].name", "discovered_targets[].shard_key", "discovered_targets[].target_template")
+			tc.want = append(tc.want, "discovered_targets[].discovery[].dns_sd.names[]", "discovered_targets[].discovery[].dns_sd.type", "discovered_targets[].discovery[].labels.*", "discovered_targets[].discovery[].name", "discovered_targets[].shard_key", "discovered_targets[].target_template",
+				"discovered_targets[].discovery[].file_sd.files[]", "discovered_targets[].discovery[].gcp_projects.parents[]", "discovered_targets[].discovery[].gcp_projects.query", "discovered_targets[].discovery[].http_sd.url", "discovered_targets[].discovery[].kubernetes.address_type", "discovered_targets[].discovery[].kubernetes.namespaces[]", "discovered_targets[].discovery[].opcua_find_servers.url")
 			// A build with the discovery rules has their keys too.
 			if discovery.Rules != nil {
-				tc.want = append(tc.want, "discovered_targets[].observers[]", "discovered_targets[].weight_template", "discovered_targets[].when", "observers[].dns_sd.names[]", "observers[].dns_sd.type", "observers[].name")
+				tc.want = append(tc.want, "discovered_targets[].observers[]", "discovered_targets[].weight_template", "discovered_targets[].when", "observers[].dns_sd.names[]", "observers[].dns_sd.type", "observers[].file_sd.files[]", "observers[].http_sd.url", "observers[].name")
 			}
 		}
 		got := model.SortedKeys(textOnlyKeys(tc.file))

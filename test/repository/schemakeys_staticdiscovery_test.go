@@ -38,6 +38,18 @@ func discoveredTargetsSchemaKeys() []schemaKey {
 		{key: "discovered_targets[].discovery[].dns_sd.refresh_interval", of: "under its least", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          refresh_interval: %s\n", valid: "1s", invalid: "500ms", absent: true},
 		{key: "discovered_targets[].discovery[].dns_sd.timeout", file: inTargetFile, document: oneEntry, at: "          # dns\n", setting: "          timeout: %s\n", valid: "5s", invalid: "soon", absent: true, duration: true},
 	}
+	// The kinds of source every build has, each of an http collector.
+	fileSD := sourceEntry("file_sd", "files: [a.json]", "http://{{address}}/m")
+	httpSD := sourceEntry("http_sd", "url: http://sd.example/x", "http://{{address}}/m")
+	kubernetes := sourceEntry("kubernetes", "port: metrics", "http://{{address}}/m")
+	keys = append(keys, sourceRows("file_sd", fileSD, targetsConfiguration,
+		schemaKey{key: "files[]", at: "          files: [a.json]\n", setting: "          files: [%s]\n", valid: "a.yml", invalid: "a.txt"})...)
+	keys = append(keys, sourceRows("http_sd", httpSD, targetsConfiguration,
+		schemaKey{key: "url", at: "          url: http://sd.example/x\n", setting: "          url: %s\n", valid: "https://sd.example/x", invalid: "ftp://sd.example/x"})...)
+	keys = append(keys, sourceRows("kubernetes", kubernetes, targetsConfiguration,
+		schemaKey{key: "port", at: "          port: metrics\n", setting: "          port: %s\n", valid: "web", invalid: "Bad_Port"},
+		schemaKey{key: "namespaces[]", at: "          # kind\n", setting: "          namespaces: [%s]\n", valid: "monitoring", invalid: "Bad_NS", absent: true},
+		schemaKey{key: "address_type", at: "          # kind\n", setting: "          address_type: %s\n", valid: "IPv6", invalid: "IPv5", absent: true, empty: true})...)
 	for i := range keys {
 		if keys[i].configuration == "" {
 			keys[i].configuration = targetsConfiguration

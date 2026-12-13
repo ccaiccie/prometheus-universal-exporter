@@ -654,7 +654,7 @@ this order, without cycles:
 8. `requesttypes`: the request types of a build, one file a type under its
    build constraint, each importing the type's package (§ 5.1).
 9. `discovery`: what the target allocator and the exporter's static target
-   file share of discovering targets: the `dns_sd` source, and the names,
+   file share of discovering targets: every kind of source, and the names,
    targets and labels a `discovered_targets` entry makes of what a source
    found; and, in `discovery/rules`, the opt-in discovery rules, which
    `config` imports under the `discovery_rules` build tag alone (§ 42.14f).
