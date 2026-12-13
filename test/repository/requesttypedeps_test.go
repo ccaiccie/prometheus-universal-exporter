@@ -9,13 +9,18 @@ import (
 	"testing"
 )
 
-// grpcOnlyModules are the modules only the grpc request type needs: a build
-// without it must not link any of them, so a binary built with, say,
-// REQUEST_TYPES=http carries no gRPC or protobuf code at all.
-var grpcOnlyModules = []string{
+// grpcModules are the modules only the grpc and gnmi request types need: a
+// build without either must not link any of them, so a binary built with,
+// say, REQUEST_TYPES=http carries no gRPC or protobuf code at all.
+var grpcModules = []string{
 	"google.golang.org/grpc",
 	"google.golang.org/protobuf",
 	"google.golang.org/genproto",
+}
+
+// grpcOnlyModules are the modules the grpc request type alone needs, to
+// read .proto files: gnmi encodes its messages itself.
+var grpcOnlyModules = []string{
 	"github.com/bufbuild/protocompile",
 }
 
@@ -125,7 +130,7 @@ func TestOnlyTheTypesThatNeedThemLinkTheirModules(t *testing.T) {
 		for _, own := range []struct {
 			requestTypes []string
 			modules      []string
-		}{{[]string{"grpc"}, grpcOnlyModules}, {[]string{"sshexec", "sshfile"}, sshModules}, {[]string{"sshfile"}, sshfileOnlyModules}, {[]string{"s3file"}, s3fileModules}} {
+		}{{[]string{"gnmi", "grpc"}, grpcModules}, {[]string{"grpc"}, grpcOnlyModules}, {[]string{"sshexec", "sshfile"}, sshModules}, {[]string{"sshfile"}, sshfileOnlyModules}, {[]string{"s3file"}, s3fileModules}} {
 			found := linksAny(packages, own.modules)
 			switch {
 			case slices.Contains(own.requestTypes, types) && len(found) == 0:

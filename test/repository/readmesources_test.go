@@ -55,6 +55,8 @@ var readmeSourceNames = map[string]string{
 	"bacnet":        "BACnet building controllers",
 	"opcua":         "OPC UA servers",
 	"solarmanv5":    "inverters through their Solarman loggers",
+	"chrony":        "chronyd's clock tracking",
+	"gnmi":          "network devices over gNMI",
 }
 
 // readmeOpening returns the README's opening: what stands between the badges

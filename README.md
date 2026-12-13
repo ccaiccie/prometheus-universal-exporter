@@ -23,9 +23,9 @@ code, no rebuild and no redeploy.
 | **Web and APIs** | HTTP APIs answering JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, protobuf or Prometheus exposition; gRPC services; Graphite servers; Kubernetes objects of any kind | WebSocket endpoints; JVM MBeans (JMX, through Jolokia); Google Cloud Monitoring metrics |
 | **Files** | Local files, such as the `.prom` files of batch jobs; files on another host over SSH; objects in Amazon S3 or an S3-compatible store | Files on an FTP server |
 | **Data stores** | SQL databases such as MySQL, PostgreSQL and SQL Server; Redis and Valkey; LDAP directories such as OpenLDAP and Active Directory | MongoDB |
-| **Network checks** | Services that answer a line over TCP or UDP, such as memcached, ZooKeeper and HAProxy; open ports; ping (ICMP); DNS records; TLS certificates and their expiry; NTP clocks; SNMP agents (v1, v2c, v3) | Mail servers (SMTP), mailboxes (IMAP, POP3), RADIUS logins, domain registrations (WHOIS), SIP servers |
+| **Network checks** | Services that answer a line over TCP or UDP, such as memcached, ZooKeeper and HAProxy; open ports; ping (ICMP); DNS records; TLS certificates and their expiry; NTP clocks; SNMP agents (v1, v2c, v3) | Mail servers (SMTP), mailboxes (IMAP, POP3), RADIUS logins, domain registrations (WHOIS), SIP servers, chronyd's clock tracking |
 | **Hosts** | Commands run on another host over SSH | Server hardware sensors (IPMI) |
-| **Messaging and devices** | | MQTT topics, AMQP queues, NATS with JetStream, Kafka consumer lag, Modbus TCP devices, Modbus RTU devices on RS-485, BACnet building controllers, OPC UA servers, inverters through their Solarman loggers |
+| **Messaging and devices** | | MQTT topics, AMQP queues, NATS with JetStream, Kafka consumer lag, Modbus TCP devices, Modbus RTU devices on RS-485, BACnet building controllers, OPC UA servers, inverters through their Solarman loggers, network devices over gNMI |
 
 ## Try it
 
@@ -165,9 +165,9 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [LDAP directories](docs/LDAP.md) — the `ldap` request type: searches of a directory such as OpenLDAP or Active Directory, returning entries or their count, over plaintext, StartTLS or LDAPS.
 - [DNS](docs/DNS.md) — the `dns` request type: the records of a name with their TTLs and the response code, from the system's resolvers or a named server, over UDP, TCP or TLS.
 - [TLS certificates](docs/TLSCERT.md) — the `tlscert` request type: the certificates a server presents, directly or after STARTTLS, with their names, issuers and expiry, and whether the chain verifies.
-- [NTP](docs/NTP.md) — the `ntp` request type: the clock offset, delay, jitter and stratum of one NTP server, or several compared.
+- [NTP](docs/NTP.md) and [chrony](docs/CHRONY.md) — the `ntp` request type: the clock offset, delay, jitter and stratum of one NTP server, or several compared; and the `chrony` one, in a build that asks for it: chronyd's tracking, sources, source statistics and server statistics, as chronyc and chrony_exporter report them, over its command port or Unix socket.
 - [Ping over ICMP](docs/ICMP.md) — the `icmp` request type: echo requests on an unprivileged socket, with the number of replies and their round-trip times.
-- [SNMP agents](docs/SNMP.md) — the `snmp` request type: objects and tables read from an agent by numeric OID, over v1, v2c or v3 with authentication and encryption.
+- [SNMP agents](docs/SNMP.md) and [gNMI](docs/GNMI.md) — the `snmp` request type: objects and tables read from an agent by numeric OID, over v1, v2c or v3 with authentication and encryption; and the `gnmi` one, in a build that asks for it: the state of a router or switch read with gNMI's Get, such as its interfaces' counters, flattened into leaves with their paths and keys, in JSON_IETF, JSON, PROTO or ASCII.
 - [Kubernetes objects](docs/KUBERNETES.md) — the `kubernetes` request type: the objects of any resource, built in or custom, listed from the API server for kube-state-metrics-style metrics, and the kubelets' pod statistics.
 - [SMTP](docs/SMTP.md) — the `smtp` request type, in a build that asks for it: a mail server's greeting, extensions, STARTTLS, login and answers to MAIL FROM and RCPT TO, with nothing sent.
 - [IMAP](docs/IMAP.md) — the `imap` request type, in a build that asks for it: message counts, unread counts, sizes and quota of a mail account's mailboxes, and search matches, with no message fetched.

@@ -225,7 +225,10 @@ The [`grpc`](GRPC.md) request type has three direct dependencies of its own:
 
 Only the type's package (`internal/fetch/grpc`) imports them, and only a
 build with the type links it, so a build without the type does not link
-them, and a test
+them. The opt-in [`gnmi`](GNMI.md) type uses the first two as well, to call
+gNMI's Get, and encodes and decodes gNMI's messages itself, with no
+`.proto` file, so a build of `gnmi` without `grpc` links grpc-go and
+protobuf but not protocompile. A test
 (`TestOnlyTheTypesThatNeedThemLinkTheirModules`) keeps it so. Measured with
 `-trimpath -ldflags="-s -w"` as the image builds, they add about 6 MB:
 23.7 MB for `REQUEST_TYPES=http,localfile,graphite,grpc,sshfile,dns,tlscert,ntp,kubernetes`

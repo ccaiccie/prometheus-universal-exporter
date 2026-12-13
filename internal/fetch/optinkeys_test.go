@@ -1,4 +1,4 @@
-//go:build !select_request_types || request_type_amqp || request_type_bacnet || request_type_ftp || request_type_gcpmonitoring || request_type_imap || request_type_ipmi || request_type_jmx || request_type_kafka || request_type_modbus || request_type_modbusrtu || request_type_mongodb || request_type_mqtt || request_type_nats || request_type_opcua || request_type_pop3 || request_type_radius || request_type_sip || request_type_smtp || request_type_solarmanv5 || request_type_websocket || request_type_whois
+//go:build !select_request_types || request_type_amqp || request_type_bacnet || request_type_chrony || request_type_ftp || request_type_gcpmonitoring || request_type_gnmi || request_type_imap || request_type_ipmi || request_type_jmx || request_type_kafka || request_type_modbus || request_type_modbusrtu || request_type_mongodb || request_type_mqtt || request_type_nats || request_type_opcua || request_type_pop3 || request_type_radius || request_type_sip || request_type_smtp || request_type_solarmanv5 || request_type_websocket || request_type_whois
 
 package fetch
 
@@ -12,7 +12,7 @@ package fetch
 // it, which makes it the common part's: the keys of one type alone are its
 // own (RequestType.Config), which every build knows from the catalogue.
 // auth and xoauth2 are how smtp, imap and pop3 log in, and allow_plaintext
-// lets imap and pop3 do it without TLS; format is what jmx's and
+// lets imap, pop3 and gnmi do it without TLS; format is what jmx's and
 // gcpmonitoring's answers are; unit and read are what modbus, modbusrtu
 // and solarmanv5 read.
 var optInRequestKeys = map[string][]string{
@@ -24,6 +24,7 @@ var optInRequestKeys = map[string][]string{
 	RequestTypeSMTP:          {"auth", "xoauth2"},
 	RequestTypeIMAP:          {"auth", "xoauth2", "allow_plaintext"},
 	RequestTypePOP3:          {"auth", "xoauth2", "allow_plaintext"},
+	RequestTypeGNMI:          {"allow_plaintext"},
 }
 
 // optInTargetKeys are, by opt-in type, the keys of a static target's request

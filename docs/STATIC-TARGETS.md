@@ -55,7 +55,7 @@ targets:
 
 A target's `target` is checked when the file loads, as its collector's type
 reads it. An `http`, `graphite` or `jmx` target is an absolute URL. A target whose
-port is 0 or above 65535, which no connection can use, is refused with an error that names the port; this applies to a `grpc`, `sshfile`, `sshexec`, `sql`, `redis`, `tcp`, `ldap`, `tlscert`, `ntp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `modbusrtu`, `bacnet`, `opcua` or `solarmanv5` target too.
+port is 0 or above 65535, which no connection can use, is refused with an error that names the port; this applies to a `grpc`, `sshfile`, `sshexec`, `sql`, `redis`, `tcp`, `ldap`, `tlscert`, `ntp`, `snmp`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `radius`, `sip`, `amqp`, `nats`, `kafka`, `ipmi`, `mongodb`, `modbusrtu`, `bacnet`, `opcua`, `solarmanv5`, `chrony` or `gnmi` target too.
 
 Each target names a collector from the exporter configuration and takes
 every per-scrape parameter that `/probe` accepts (`method`, `path`, `body`,
@@ -109,6 +109,8 @@ soon as the file is read, before its collector is looked up.)
 | [`solarmanv5`](SOLARMANV5.md#static-targets), opt-in | the logger and its serial number, required | `timeout` and `retry` |
 | [`bacnet`](BACNET.md#static-targets), opt-in | the device, required | `timeout` |
 | [`opcua`](OPCUA.md#static-targets), opt-in | the server's endpoint, required | `timeout` and `retry` |
+| [`chrony`](CHRONY.md#static-targets), opt-in | chronyd's host, required, or a name for the service with `unix_socket` | `timeout` |
+| [`gnmi`](GNMI.md#static-targets), opt-in | the device, required | `timeout` and `retry` |
 
 **Credentials.** An `http`, `graphite` or `jmx` target also takes static
 `headers`, and an `http`, `graphite`, `jmx` or `grpc` target its own target credentials, inline
