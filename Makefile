@@ -122,8 +122,8 @@ test-sql-drivers:
 # vetted and built with every type of the default build and every opt-in
 # type besides, which no other build compiles together, as a build with
 # OPT_IN_REQUEST_TYPES is. A test keeps the list naming every opt-in type in
-# the tree; with none, as now, there is nothing the default build does not
-# compile, and the targets say so and stop.
+# the tree; with none, there would be nothing the default build does not
+# compile, and the targets would say so and stop.
 build-opt-in-types:
 	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && { [ -n "$$tags" ] || { echo "no opt-in request types"; exit 0; }; } && go vet -tags "$$tags" ./... && go build -tags "$$tags" ./...
 

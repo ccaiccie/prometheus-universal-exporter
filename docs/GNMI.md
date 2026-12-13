@@ -258,8 +258,13 @@ headers, and the account's name, never its password. Its span tells
   and some only `proto`; set `encoding`.
 - **`UNAUTHENTICATED`**: the account is wrong, or the device wants TLS
   before it takes an account; add a `tls` block.
-- **`connection reset by peer`** or **`EOF`** at once: the device speaks
-  TLS and the target asked for plaintext, or the other way around.
+- **`it may want TLS`** (`error reading server preface: EOF`): the device
+  speaks TLS and the target asked for plaintext; use `grpcs://` or a `tls`
+  block.
+- **`first record does not look like a TLS handshake`**: the other way
+  around, a Get over TLS of a device that serves plaintext; use `grpc://`.
+- **`certificate signed by unknown authority`**: the device's certificate
+  is no CA's of the system; name its CA in `tls.ca_file`.
 - **No series**: run the collector on the [debug page](DEBUGGING.md) and
   look at the document's `updates`: a rule's `select(.name == ...)` must
   name a leaf the device sent, and `.keys` the keys its paths have.

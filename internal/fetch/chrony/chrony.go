@@ -52,12 +52,15 @@ import (
 // is sent again, its attempt counted up, as chronyc does, until the scrape's
 // deadline.
 //
-// Over the Unix socket, the exporter binds a socket of its own in the
-// temporary directory, as chronyc binds one in chronyd's run directory, so
-// that chronyd has an address to answer, lets chronyd write to it, and
-// removes it after the scrape. The socket's path is the configuration's
-// alone: no probe parameter, static target or defaults block sets it, and
-// the target then names the service and is never dialed.
+// Over the Unix socket, the exporter binds a socket of its own beside
+// chronyd's, in its directory, as chronyc does, so that chronyd has an
+// address to answer, lets chronyd write to it, and removes it after the
+// scrape. Beside chronyd's, it is where chronyd sees it too when the
+// exporter runs in a container with chronyd's directory mounted at its own
+// path, where the container's temporary directory is not chronyd's. The
+// socket's path is the configuration's alone: no probe parameter, static
+// target or defaults block sets it, and the target then names the service
+// and is never dialed.
 //
 // This file imports nothing outside the standard library.
 
@@ -285,17 +288,20 @@ func (chronyRequester) Fetch(ctx context.Context, target string, c *model.Collec
 }
 
 // dialUnix connects a datagram socket to chronyd's socket, bound to a path
-// of its own in the temporary directory, which chronyd answers to and may
-// write to. local is that path, removed when the scrape ends.
+// of its own beside it, which chronyd answers to and may write to. local is
+// that path, removed when the scrape ends.
 func dialUnix(socket string) (*net.UnixConn, string, error) {
 	var name [8]byte
 	_, _ = rand.Read(name[:])
-	local := filepath.Join(os.TempDir(), "pue-chrony-"+hex.EncodeToString(name[:])+".sock")
+	local := filepath.Join(filepath.Dir(socket), "pue-chrony-"+hex.EncodeToString(name[:])+".sock")
 	conn, err := net.DialUnix("unixgram", &net.UnixAddr{Name: local, Net: "unixgram"}, &net.UnixAddr{Name: socket, Net: "unixgram"})
 	if err != nil {
 		_ = os.Remove(local)
 		if errors.Is(err, os.ErrPermission) {
-			return nil, "", fmt.Errorf("connecting to request.unix_socket %s: %w; chronyd's socket is the root's and chronyd's group's alone, so run the exporter as root or in that group", socket, err)
+			return nil, "", fmt.Errorf("connecting to request.unix_socket %s: %w; the exporter binds a socket of its own beside chronyd's, as chronyc does, in a directory that is chronyd's user's and its socket the root's and chronyd's group's, so run the exporter as root or as chronyd's user", socket, err)
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, "", fmt.Errorf("connecting to request.unix_socket %s: %w; chronyd is not running, makes its socket elsewhere (bindcmdaddress), or its directory is not mounted where the exporter runs", socket, err)
 		}
 		return nil, "", fmt.Errorf("connecting to request.unix_socket %s: %w", socket, err)
 	}
@@ -321,12 +327,14 @@ const (
 
 // command is a command the type sends: its code and name, the length of
 // its data, and the replies it is answered with, each with the least
-// length of its data.
+// length of its data. ofSource says it asks of one source, which may be
+// gone (errNoSuchSource).
 type command struct {
-	code    uint16
-	name    string
-	data    int
-	replies map[uint16]int
+	code     uint16
+	name     string
+	data     int
+	replies  map[uint16]int
+	ofSource bool
 }
 
 // The commands, each reply's data as long as its struct in candm.h, without
@@ -334,11 +342,11 @@ type command struct {
 // fewer 32-bit counters.
 var (
 	cmdNSources      = command{code: 14, name: "N_SOURCES", replies: map[uint16]int{2: 4}}
-	cmdSourceData    = command{code: 15, name: "SOURCE_DATA", data: 4, replies: map[uint16]int{3: 48}}
+	cmdSourceData    = command{code: 15, name: "SOURCE_DATA", data: 4, replies: map[uint16]int{3: 48}, ofSource: true}
 	cmdTracking      = command{code: 33, name: "TRACKING", replies: map[uint16]int{5: 76}}
-	cmdSourcestats   = command{code: 34, name: "SOURCESTATS", data: 4, replies: map[uint16]int{6: 56}}
+	cmdSourcestats   = command{code: 34, name: "SOURCESTATS", data: 4, replies: map[uint16]int{6: 56}, ofSource: true}
 	cmdServerStats   = command{code: 54, name: "SERVER_STATS", replies: map[uint16]int{14: 5 * 4, 22: 8 * 4, 24: 11 * 4, 25: 21 * 8}}
-	cmdNTPSourceName = command{code: 65, name: "NTP_SOURCE_NAME", data: 20, replies: map[uint16]int{19: 256}}
+	cmdNTPSourceName = command{code: 65, name: "NTP_SOURCE_NAME", data: 20, replies: map[uint16]int{19: 256}, ofSource: true}
 )
 
 // length is how long the command's datagram is: as long as the longest
@@ -476,7 +484,9 @@ func (c *chronyClient) check(cmd command, seq [4]byte, b []byte) (uint16, []byte
 		case 3:
 			return 0, nil, "", fmt.Errorf("%s refused %s with status 3: %w", c.where, cmd.name, errInvalid)
 		case 4:
-			return 0, nil, "", errNoSuchSource
+			if cmd.ofSource {
+				return 0, nil, "", errNoSuchSource
+			}
 		}
 		meaning, known := statuses[status]
 		if !known {
@@ -519,7 +529,11 @@ func (c *chronyClient) readFailure(ctx context.Context, cmd command, err error, 
 	default:
 		why += fmt.Sprintf("; %d datagrams were ignored, the last as %s", ignored, lastIgnored)
 	}
-	if !c.socket && ignored == 0 && errors.Is(cause, context.DeadlineExceeded) {
+	switch {
+	case ignored > 0 || !errors.Is(cause, context.DeadlineExceeded):
+	case c.socket:
+		why += "; chronyd answers to the exporter's socket beside its own, so in a container mount chronyd's directory at the same path, writable"
+	default:
 		why += "; chronyd drops the commands of a host its cmdallow does not let in, every host but localhost unless it says otherwise"
 	}
 	return fmt.Errorf("%s: %w", why, cause)
@@ -528,9 +542,6 @@ func (c *chronyClient) readFailure(ctx context.Context, cmd command, err error, 
 // tracking asks for the system clock's tracking.
 func (c *chronyClient) tracking(ctx context.Context) (map[string]any, error) {
 	at, _, b, err := c.exchange(ctx, cmdTracking, nil)
-	if errors.Is(err, errNoSuchSource) {
-		err = fmt.Errorf("%s refused TRACKING: there is no such source", c.where)
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -575,9 +586,6 @@ var leapStatusNames = []string{"normal", "insert second", "delete second", "not 
 // out (errUnresolved).
 func (c *chronyClient) sources(ctx context.Context, withData, withStats bool) ([]map[string]any, []map[string]any, error) {
 	at, _, b, err := c.exchange(ctx, cmdNSources, nil)
-	if errors.Is(err, errNoSuchSource) {
-		err = fmt.Errorf("%s refused N_SOURCES: there is no such source", c.where)
-	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -739,9 +747,6 @@ func (c *chronyClient) sourceName(ctx context.Context, ip []byte, address string
 // candm.h names it; a chronyd older than 4.4 answers fewer of them.
 func (c *chronyClient) serverStats(ctx context.Context) (map[string]uint64, error) {
 	at, replyType, b, err := c.exchange(ctx, cmdServerStats, nil)
-	if errors.Is(err, errNoSuchSource) {
-		err = fmt.Errorf("%s refused SERVER_STATS: there is no such source", c.where)
-	}
 	if err != nil {
 		return nil, err
 	}

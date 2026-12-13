@@ -411,7 +411,7 @@ func get(ctx context.Context, c *model.Collector, address gnmiAddress, cfg *tls.
 	code := status.Code(err)
 	fetch.CountType(ctx, "gets_total", codeName(code), 1)
 	if err != nil {
-		return nil, callError(ctx, err, limit)
+		return nil, callError(ctx, err, limit, address.secure)
 	}
 	notifications, err := getResponse(answer)
 	if err != nil {
@@ -428,8 +428,9 @@ func codeName(code codes.Code) string {
 	return code.String()
 }
 
-// callError says why a Get failed, and what to do about it.
-func callError(ctx context.Context, err error, limit int64) error {
+// callError says why a Get failed, and what to do about it. secure says
+// the connection was TLS.
+func callError(ctx context.Context, err error, limit int64, secure bool) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return fetch.NetFailure(ctx, ctxErr)
 	}
@@ -443,6 +444,12 @@ func callError(ctx context.Context, err error, limit int64) error {
 		return fmt.Errorf("the device answered %s: %s; check request.username and password_file, and the account's rights on the device", name, said)
 	case codes.NotFound, codes.InvalidArgument:
 		return fmt.Errorf("the device answered %s: %s; check request.paths and prefix against the models the device serves", name, said)
+	case codes.Unavailable:
+		// A device that speaks TLS closes a plaintext connection before
+		// it sends HTTP/2's preface.
+		if !secure && strings.Contains(said, "server preface") {
+			return fmt.Errorf("the device closed the connection before speaking gRPC (%s); it may want TLS: use grpcs:// or a tls block", said)
+		}
 	case codes.ResourceExhausted:
 		if strings.Contains(said, "larger than max") {
 			return &fetch.CallAnswerError{Err: model.MarkError(model.Errorf("the answer is over the response limit of %d; ask for narrower paths, or raise request.max_response_bytes or limits.max_response_bytes", model.Size(limit)), model.ErrLimitExceeded)}

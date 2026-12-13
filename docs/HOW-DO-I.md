@@ -47,6 +47,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Read series from Graphite | [Graphite](GRAPHITE.md) |
 | Read Kubernetes objects | [Kubernetes objects](KUBERNETES.md) |
 | Read an SNMP agent | [SNMP agents](SNMP.md) |
+| Read a router's or switch's interface counters and state over gNMI | [gNMI](GNMI.md), in a build with the opt-in type |
 | Read registers of a PLC, an inverter or a meter | [Modbus](MODBUS.md), in a build with the opt-in type |
 | Read what devices publish to an MQTT broker | [MQTT](MQTT.md), in a build with the opt-in type |
 | Read a message from a WebSocket | [WebSocket](WEBSOCKET.md), in a build with the opt-in type |
@@ -62,6 +63,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Ping a host | [Ping over ICMP](ICMP.md) |
 | Check a DNS name | [DNS](DNS.md) |
 | Check a clock against an NTP server | [NTP](NTP.md) |
+| Watch chronyd's offset, sources and stratum, as chrony_exporter does | [chrony](CHRONY.md), in a build with the opt-in type |
 | Check that a mail server takes a login, or a recipient, without sending | [SMTP](SMTP.md), in a build with the opt-in type |
 | Check that a RADIUS server answers, or that a login through it works | [RADIUS](RADIUS.md), in a build with the opt-in type |
 | Know when a domain's registration expires | [WHOIS](WHOIS.md), in a build with the opt-in type |

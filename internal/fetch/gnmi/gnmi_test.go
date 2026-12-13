@@ -410,7 +410,8 @@ func TestAnAnswerOverTheLimitIsRefused(t *testing.T) {
 
 // grpcs://, or a tls block, asks for TLS: the device's certificate is
 // checked against the tls block's ca_file, and a device that does not
-// speak TLS fails the scrape; grpc:// with a tls block is refused.
+// speak TLS fails the scrape; grpc:// with a tls block is refused. A
+// plaintext Get of a device that speaks TLS says it may want TLS.
 func TestAGetOverTLS(t *testing.T) {
 	d := startDevice(t, true, answered(notificationOf(1, nil, updateOf(path(t, "/a"), varintField(3, 1)))))
 	c := collectorOf(t, GNMIConfig{Paths: []string{"/a"}}, model.RequestConfig{TLS: model.TLSConfig{CAFile: d.caFile}})
@@ -421,8 +422,12 @@ func TestAGetOverTLS(t *testing.T) {
 		t.Error("a certificate no CA vouches for was taken")
 	}
 	plain := startDevice(t, false, answered())
-	if _, _, err := scrape(t, c, plain.addr); err == nil {
-		t.Error("a device without TLS was asked over TLS")
+	if _, _, err := scrape(t, c, plain.addr); err == nil || !strings.Contains(err.Error(), "first record does not look like a TLS handshake") {
+		t.Errorf("a device without TLS was asked over TLS: %v", err)
+	}
+	_, _, err := scrape(t, collectorOf(t, GNMIConfig{Paths: []string{"/a"}}, model.RequestConfig{}), d.addr)
+	if err == nil || !strings.Contains(err.Error(), "it may want TLS: use grpcs:// or a tls block") {
+		t.Errorf("a plaintext Get of a device that speaks TLS: %v", err)
 	}
 	if err := (gnmiRequester{}).CheckTarget(c, "grpc://"+d.addr, false); err == nil || !strings.Contains(err.Error(), "plaintext") {
 		t.Errorf("grpc:// with a tls block: %v", err)

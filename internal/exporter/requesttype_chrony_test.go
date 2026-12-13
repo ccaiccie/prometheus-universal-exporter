@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -174,5 +175,27 @@ discovered_targets:
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The collector docs/CHRONY.md shows reads a chronyd as chrony_exporter
+// does, in its series' names.
+func TestTheDocumentedChronyCollectorReadsChronyExportersSeries(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/CHRONY.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(raw), "## A collector\n\n```yaml\n")
+	block, _, found := strings.Cut(rest, "```")
+	if !found {
+		t.Fatal("docs/CHRONY.md has no collector under A collector")
+	}
+	addr := chronyStandIn(t)
+	recorder := probeOnce(t, labelServer(t, block), "/probe?collector=chrony&target="+addr, nil)
+	body := recorder.Body.String()
+	for _, want := range []string{"chrony_tracking_stratum 3\n", "chrony_tracking_system_time_seconds 0.0009765625\n", "chrony_tracking_leap_status 0\n", `chrony_tracking_info{tracking_name="192.0.2.7",tracking_ref_id="C0000207"} 1` + "\n"} {
+		if recorder.Code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("no %q in %d\n%s", want, recorder.Code, body)
+		}
 	}
 }

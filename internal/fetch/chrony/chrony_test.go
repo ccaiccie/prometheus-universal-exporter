@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +44,8 @@ type standIn struct {
 	mu       sync.Mutex
 	commands map[uint16]int
 	attempts []uint16
+	// from are the addresses the commands came from.
+	from []string
 }
 
 // leastLength is how long chronyd requires each command the type sends to
@@ -82,6 +85,7 @@ func newStandIn(t *testing.T, unix bool, answer func(code uint16, data []byte) r
 			s.mu.Lock()
 			s.commands[code]++
 			s.attempts = append(s.attempts, binary.BigEndian.Uint16(request[6:]))
+			s.from = append(s.from, from.String())
 			s.mu.Unlock()
 			r := s.answer(code, request[requestHeader:])
 			if len(request) < leastLength[code] {
@@ -332,18 +336,22 @@ func TestAChronyScrapeReadsTrackingSourcesAndStatistics(t *testing.T) {
 // Over request.unix_socket the scrape goes to chronyd's socket, the target
 // naming the service; serverstats, which chronyd answers there alone, are
 // read, of chrony 4.4's 64-bit counters or an older chronyd's 32-bit ones;
-// and the socket the exporter bound to be answered is removed.
+// and the socket the exporter bound to be answered, beside chronyd's, where
+// a chronyd outside the exporter's container sees it too, is removed.
 func TestAChronyScrapeOverTheUnixSocketReadsServerStatistics(t *testing.T) {
-	// The exporter's sockets go to a directory of the test's own, which
-	// no other test's scrape binds in.
-	tmp := shortDir(t)
-	t.Setenv("TMPDIR", tmp)
 	s := newStandIn(t, true, chronyd)
+	tmp := filepath.Dir(s.socket)
 	doc, err := scrape(t, collector(t, s.socket, "serverstats"), "localhost", 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	requireFields(t, "serverstats", doc["serverstats"], map[string]any{"ntp_hits": 1000.0, "nke_hits": 2000.0, "cmd_hits": 3000.0, "log_drops": 7000.0, "ntp_hw_tx_timestamps": 17000.0})
+	s.mu.Lock()
+	from := slices.Clone(s.from)
+	s.mu.Unlock()
+	if len(from) != 1 || filepath.Dir(from[0]) != tmp || !strings.HasPrefix(filepath.Base(from[0]), "pue-chrony-") {
+		t.Errorf("the commands came from %v, want a socket beside chronyd's in %s", from, tmp)
+	}
 	if len(doc) != 2 {
 		t.Errorf("the document has more than serverstats: %v", doc)
 	}
@@ -359,6 +367,8 @@ func TestAChronyScrapeOverTheUnixSocketReadsServerStatistics(t *testing.T) {
 		t.Error("an older chronyd's statistics have a counter it does not keep")
 	}
 	left, _ := filepath.Glob(filepath.Join(tmp, "pue-chrony-*.sock"))
+	left2, _ := filepath.Glob(filepath.Join(filepath.Dir(old.socket), "pue-chrony-*.sock"))
+	left = append(left, left2...)
 	if len(left) > 0 {
 		t.Errorf("the exporter's sockets are left: %v", left)
 	}
@@ -629,5 +639,16 @@ func TestAChronySourceNotResolvedYetIsLeftOut(t *testing.T) {
 	requireFields(t, "sources[1]", sources[1], map[string]any{"address": "", "name": "GPS", "mode": "refclock"})
 	if n := s.count(65); n != 1 {
 		t.Errorf("NTP_SOURCE_NAME was asked %d times, want for the NTP source alone", n)
+	}
+}
+
+// Over the Unix socket, a chronyd that never answers is one that cannot
+// reach the exporter's socket, as when its directory is not mounted at the
+// same path in the exporter's container, which the failure says.
+func TestAnUnansweredChronySocketSaysWhereChronydAnswers(t *testing.T) {
+	s := newStandIn(t, true, func(uint16, []byte) reply { return reply{drop: true} })
+	_, err := scrape(t, collector(t, s.socket, "tracking"), "localhost", 300*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "mount chronyd's directory at the same path") || strings.Contains(err.Error(), "cmdallow") {
+		t.Errorf("%v", err)
 	}
 }

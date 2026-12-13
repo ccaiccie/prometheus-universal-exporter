@@ -150,16 +150,14 @@ labels show `unix://` and the socket's path.
 ```
 
 chronyd answers to a socket of the asker's own, as chronyc's: the exporter
-binds one in its temporary directory (`TMPDIR`, `/tmp` by default),
-`pue-chrony-<random>.sock`, lets chronyd's user write to it, and removes it
-when the scrape ends. That directory must be writable by the exporter and
-reachable by chronyd's user, and its path short enough for a socket's,
-about 100 bytes with the name. The Helm chart runs the exporter on a
-read-only root filesystem, so give it a writable `/tmp`, an `emptyDir`
-through `extraVolumes` and `extraVolumeMounts`. chronyd's socket belongs to
-root and to chronyd's group (`chrony` or `_chrony`), so the exporter runs as
-root or in that group, with the socket's directory mounted when it runs in
-a container.
+binds one beside chronyd's, in its directory, `pue-chrony-<random>.sock`,
+lets chronyd's user write to it, and removes it when the scrape ends, as
+chronyc binds one there. chronyd sends its reply to that path as it sees
+it, so in a container mount chronyd's directory, such as `/var/run/chrony`
+from the host, at the same path and writable: a socket in the container's
+own `/tmp` is one chronyd on the host could not answer. The directory
+belongs to chronyd's user (`chrony` or `_chrony`) and is closed to others,
+so the exporter runs as root or as that user, as chronyc must.
 
 ## The document
 
@@ -303,7 +301,13 @@ what chronyd answered; `TRACKING`'s span tells `chrony.stratum` and
 - **`refused SERVER_STATS with status 2`**: `serverstats` needs
   `unix_socket`.
 - **`permission denied`** over the Unix socket: run the exporter as root or
-  in chronyd's group.
+  as chronyd's user, which may write in chronyd's directory.
+- **`no such file or directory`** over the Unix socket: chronyd is not
+  running, makes its socket elsewhere (`bindcmdaddress`), or its directory
+  is not mounted where the exporter runs.
+- **`no reply to TRACKING from /var/run/chrony/chronyd.sock`**: in a
+  container, chronyd's directory is not mounted at the same path, writable,
+  so chronyd cannot answer the exporter's socket.
 
 ## Specification
 
@@ -335,7 +339,7 @@ Of the common part it takes `unix_socket`, `allowed_targets` and
   Anything else MUST be refused, a probe's with `400` before anything is
   sent. Without `unix_socket`, the commands MUST go over UDP to the target,
   its name and address held to the target lists; with it, to the socket,
-  from a socket the exporter binds in its temporary directory, lets chronyd
+  from a socket the exporter binds in the socket's directory, lets chronyd
   write to and removes after the scrape, the target never dialed and held
   to the lists by its name as written.
 - A command MUST be the version 6, the packet type 1, two zeros, the

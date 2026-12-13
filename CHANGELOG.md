@@ -128,7 +128,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The opt-in `gnmi` request type reads a network device's state with gNMI's
   Get: the paths a collector names, in JSON_IETF, JSON, PROTO or ASCII,
   flattened into leaves with their paths and list keys for the
-  transforms, with the account as gRPC metadata, TLS, a traced Get and
+  transforms, with the account as gRPC metadata, sent over plaintext only
+  with `allow_plaintext`, TLS, a traced Get and
   `http_exporter_gnmi_gets_total` ([gNMI](docs/GNMI.md)).
 - Three opt-in request types for industrial and building systems, each on
   the standard library alone:
