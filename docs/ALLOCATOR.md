@@ -63,7 +63,7 @@ pue-allocator \
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
-| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
+| `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
 | `--peers.self` | none | This instance's address as its peers reach it: an IP address, taking the port of `--web.listen-address`, or `ip:port`. Left out, the instance finds itself among its peers' addresses by asking them. Only with `--peers`. |
@@ -381,10 +381,9 @@ no entry's `name` may be another entry's followed by `_` (`node` and
 `shard_key` may only be `address`, which allocates each target by its
 address, so the targets of several entries at one address share a replica;
 left out, a target is allocated by its name. An exporter on its own reads
-an entry whose sources are all `dns_sd` ones and asks them itself
-([Discovering targets by DNS](STATIC-TARGETS.md#discovering-targets-by-dns)),
-so a file of such entries works with the allocator or without it; it refuses
-an entry of the other kinds, which the allocator alone asks.
+every kind of source and asks them itself
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)), so a file
+of entries works with the allocator or without it.
 
 `target_template` makes the target from the address a source found,
 `{{address}}` standing for it; without one the address is the target. A
@@ -413,7 +412,13 @@ the static target file has a view, `/?rule=<name>`, as an entry has. See
 ### Sources
 
 Each source sets exactly one of `file_sd`, `http_sd`, `kubernetes`,
-`dns_sd` and `gcp_projects`, and may set:
+`dns_sd`, `gcp_projects`, `bacnet_who_is`, `opcua_find_servers` and
+`solarman_scan`, and may set the keys below. An exporter on its own reads
+the same sources in its static target file
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)). A source of
+`gcp_projects`, `bacnet_who_is`, `opcua_find_servers` or `solarman_scan`
+finds the targets of one request type, and a build without that type, the
+allocator's or an exporter's, refuses it, saying how to build with it.
 
 - `name`, letters, digits, `_`, `.` and `-`, unique in its list; by default
   its kind and its place, such as `file_sd_1`. It names the source in the
@@ -584,6 +589,39 @@ There is no `relabel_configs`: the `labels` mapping takes the place of the
 relabeling that would copy a meta label to a target label, and a probe
 job's service discovery answer carries the `__meta_` labels for
 Prometheus's own relabeling.
+
+**`bacnet_who_is`** broadcasts a BACnet Who-Is every `refresh_interval`
+(`10m` by default) to `broadcast`, the network's broadcast address, and each
+device whose I-Am comes back to `listen` (`0.0.0.0:47808`) within `wait`
+(`3s`) is a target for the [`bacnet`](BACNET.md#discovering-the-devices)
+request type: `bacnet://<address>:<port>`, and `/<network>:<mac>` for a
+device behind a BACnet router, which `global: true` asks too. Its labels are
+`__meta_bacnet_device_instance`, `__meta_bacnet_vendor_id`,
+`__meta_bacnet_max_apdu`, `__meta_bacnet_network`, `__meta_bacnet_mac` and
+`__meta_bacnet_address`. A broadcast stays on its network, so the allocator
+must be on the devices'. One port takes one listener: two `bacnet_who_is`
+sources of one allocator need different `listen` ports, and no other BACnet
+software of the host may hold `47808`.
+
+**`opcua_find_servers`** asks the OPC UA discovery server at `url`,
+`opc.tcp://host:port`, for the servers it knows with FindServers, every
+`refresh_interval` (`5m` by default): each `opc.tcp` discovery URL of a
+server is a target for the [`opcua`](OPCUA.md#discovering-the-servers)
+request type, with `__meta_opcua_application_uri`,
+`__meta_opcua_application_name` and `__meta_opcua_application_type`. A
+server often gives its discovery URL as `localhost` or a host name of its
+own, which the target then is as it is: set the server's discovery URL to an
+address the exporters reach, or make it a static target.
+
+**`solarman_scan`** broadcasts the scan of inverters' Solarman data loggers,
+`WIFIKIT-214028-READ` to UDP port 48899, every `refresh_interval` (`10m` by
+default) to `broadcast`, the network's broadcast address, and each logger
+that answers within `wait` (`3s`) with its address, MAC address and serial
+number is a target for the [`solarmanv5`](SOLARMANV5.md#discovering-the-loggers)
+request type: `solarmanv5://<address>:8899/<serial>`. Its labels are
+`__meta_solarman_serial`, `__meta_solarman_mac` and
+`__meta_solarman_address`. As with `bacnet_who_is`, the allocator must be on
+the loggers' network.
 
 ### Labels
 
@@ -952,6 +990,24 @@ it lasts, with the member and both addresses. It also marks the member
 `same_name` in the [status](#status-page), counts it in
 `pue_allocator_members_same_name`, and says so in its answers to both, each
 of which logs it too. Give each exporter a name of its own.
+
+Each heartbeat says the request types the exporter's build includes. An
+exporter built without a type of the configuration's collectors, such as an
+image without the opt-in `solarmanv5`, would refuse every bundle, since a
+build refuses a collector of a type it lacks. The allocator keeps it out of
+the member list, so its share of the static targets goes to the others and
+no probe is routed to it. It logs `a replica is kept out of the member
+list`, once while the missing types stay the same, with the member and the
+types, marks the member `missing_request_types` in the
+[status](#status-page), and on the page names it at the top, with the types,
+and shows it `kept out` among the members. It counts it in
+`pue_allocator_members_missing_request_types`, and says the types in its
+answers, which the exporter logs once as an error, saying to build it with
+them (`OPT_IN_REQUEST_TYPES` for an opt-in type), says on its own static
+target status page, and exposes as
+`http_exporter_allocator_missing_request_type{request_type}`. Once the exporter's build
+has them, or the configuration no longer has collectors of them, it is a
+member again after the settle time.
 
 The allocator takes `--members.max` live members, 1000 by default. A
 heartbeat can name any member, so without a bound every new name would add
@@ -1338,7 +1394,7 @@ Prometheus asking again. Each wait has its own setting:
 | A change of | Waits for | Set by |
 | --- | --- | --- |
 | The input files: the configuration, its collector files, the static and probe target files | the next read of them, every `1m` | `--config.watch-interval`; the chart's `allocator.configWatchInterval`. On Kubernetes the kubelet also takes up to about a minute to update a mounted ConfigMap. |
-| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
+| A discovery source's targets | the next ask of the source, every `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an observer | the source's `refresh_interval`, or `--discovery.refresh-interval` for every source that sets none; the chart's `allocator.discoveryRefreshInterval` |
 | A follower's targets, among peers | the next fetch of the leader's snapshot, every `2s` | `--peers.check-interval`; the chart's `allocator.peerCheckInterval` ([Instances with discovery](#instances-with-discovery)) |
 | The leader, among peers, when it stops answering | the failure threshold's failed checks, at most `3` check intervals and check timeouts, `9s` | `--peers.failure-threshold`, `--peers.check-interval` and `--peers.check-timeout`; the chart's `allocator.peerFailureThreshold`, `allocator.peerCheckInterval` and `allocator.peerCheckTimeout`. A leader shutting down cleanly is replaced at the next check. |
 | The members: a replica joining, shutting down or gone | the settle time for a replica joining and for one shutting down cleanly, whose last heartbeat says so (on `SIGTERM`); for a replica gone without a word, its member TTL, three heartbeat intervals, then the settle time | `--heartbeat.interval` (`10s`) and `--settle` (`15s`); the chart's `allocator.heartbeatInterval` and `allocator.settle` |
@@ -1570,7 +1626,9 @@ with its age in seconds beside it. The fields are:
   out when it said none that the page can link), `last_heartbeat`, `late`,
   `live`, `in_list`, `shutting_down`, `same_name` (there and `true` while
   two exporters heartbeat under the member's name), `generation`,
-  `current`, `up_to_date`, `refused`, `draining`, `capacity` (the one its
+  `current`, `up_to_date`, `refused`, `missing_request_types` (there while
+  its build lacks request types of the configuration's collectors),
+  `draining`, `capacity` (the one its
   last heartbeat said, as the allocator takes it), and `capacity_in_list`
   (the one the member list places by, left out for a member not in it);
 - `spread`:
@@ -1598,7 +1656,9 @@ with its age in seconds beside it. The fields are:
   - `static_written`, `static_discovered` and `static_sources`,
     `probe_listed`, `probe_discovered` and `probe_sources`: the counts and
     the names of the sources of the summary above the table;
-- `sources`: `name`, `kind`, `owner`, `type`, `result` (`ok`, `failing` or
+- `sources`: `name`, `kind`, `owner`, `type`, `what` (what it asks for, in
+  a few words, such as `kubernetes pods of shop`, as the page shows it under
+  its kind), `result` (`ok`, `failing` or
   `pending`), `error` (with what reads as a credential masked), `found`
   (the targets, or an observer's endpoints, of its last good answer),
   `refresh_interval_seconds`,
@@ -1817,6 +1877,7 @@ labels and auto-refresh, and
 | `pue_allocator_reloads_total{result}` | counter | Changed input files put in force (`success`) or refused (`failure`). |
 | `pue_allocator_member_changes_total` | counter | Changes of the member list after the first. |
 | `pue_allocator_members_refused_total` | counter | Heartbeats of new members refused because `--members.max` members were live. |
+| `pue_allocator_members_missing_request_types` | gauge | Live exporters kept out of the member list because their build lacks request types of the configuration's collectors ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_members_same_name` | gauge | Members under whose name two exporters heartbeat, each scraping the member's share; `0` unless two exporters were given one `--allocator.member` ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_discovered_targets{kind,owner,source}` | gauge | Targets of each discovery source's last good answer, by `kind` (`probe` or `static`), `owner` (the probe job or the `discovered_targets` entry) and `source` (its name); `0` before it answers. |
 | `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), each counted. |

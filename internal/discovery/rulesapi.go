@@ -100,8 +100,7 @@ type RuleOptions struct {
 	// than discovered_targets entries of a static target file.
 	Probe bool
 	// Standalone says the exporter reads them, without an allocator: it
-	// refuses from_annotations, and leaves shard_key and weight_template
-	// out of what it makes.
+	// leaves shard_key and weight_template out of what it makes.
 	Standalone bool
 	// Observers are the observers the rules may name.
 	Observers []Observer
@@ -159,6 +158,14 @@ type Host interface {
 	// Written says a target of the name is written in the file, which a
 	// made target may not take.
 	Written(name string) bool
+}
+
+// CollectorHost is a Host that says the collectors in force, as
+// RuleOptions.Collector does, in its place: the exporter's, which reads its
+// rules before it has the configuration they are evaluated against.
+type CollectorHost interface {
+	Host
+	Collector(name string) (requestType string, ok bool)
 }
 
 // RuleOutcome is what one rule made of the endpoints.

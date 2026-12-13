@@ -119,6 +119,55 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- Three opt-in request types for industrial and building systems, each on
+  the standard library alone:
+  - `modbusrtu` reads Modbus RTU devices on an RS-485 line, through a
+    serial port of the exporter's machine (`request.serial`, with Linux's
+    RS-485 mode for a UART) or an RTU-over-TCP gateway, with `modbus`'s
+    `read` and `unit`
+    ([Modbus RTU](docs/MODBUSRTU.md)).
+  - `bacnet` reads properties of BACnet/IP devices with
+    ReadPropertyMultiple, MS/TP devices behind a router too
+    (`bacnet://router/<network>:<mac>`) ([BACnet](docs/BACNET.md)).
+  - `opcua` reads the values of an OPC UA server's nodes over a channel of
+    policy None or Basic256Sha256, signed or signed and encrypted,
+    anonymously or with a user name ([OPC UA](docs/OPCUA.md)).
+
+  Each has its own self-metric counters, and a debug run's timeline and an
+  exported trace show each request and its connection's phases. The
+  target allocator finds their targets with two new sources:
+  `bacnet_who_is`, a Who-Is broadcast, and `opcua_find_servers`, a
+  discovery server's FindServers
+  ([Sources](docs/ALLOCATOR.md#sources)).
+- The opt-in `solarmanv5` request type reads an inverter's registers
+  through its Solarman Wi-Fi or LAN logger, as Deye, Sunsynk, Sofar and many
+  others ship, on the home network without the vendor's cloud: `modbus`'s
+  `read` and `unit`, Modbus RTU frames wrapped in Solarman's protocol V5 on
+  port 8899, the target the logger and its serial number
+  (`host/<serial>`) ([Solarman V5](docs/SOLARMANV5.md)). The target
+  allocator's `solarman_scan` source finds the loggers of a network with
+  their own broadcast scan, serial numbers included.
+- An exporter on its own asks every kind of discovery source the target
+  allocator asks, in its static target file's `discovered_targets`:
+  `file_sd`, `http_sd`, `kubernetes`, `gcp_projects`, `bacnet_who_is`,
+  `opcua_find_servers` and `solarman_scan` beside `dns_sd`, with the same
+  keys and checks, and `file_sd`, `http_sd` and `kubernetes` observers, and
+  rules of `from_annotations`, beside `dns_sd` ones
+  ([Discovering targets](docs/STATIC-TARGETS.md#discovering-targets)). Its
+  status page says what each source asks for, as the allocator's now does.
+  A source that finds one request type's targets is refused at startup by a
+  build without that type, the exporter's or the allocator's, saying how to
+  build with it. The Helm chart lets the exporter's ServiceAccount list
+  what its own `kubernetes` sources and observers list, and mounts its
+  token (`staticTargets.rbac.create`).
+- The target allocator keeps an exporter whose build lacks a request type
+  of the configuration's collectors, which would refuse every bundle, out of
+  its member list, so its share goes to the others: the exporters' heartbeats
+  say their build's types, and the allocator logs it, shows it on the
+  member, counts it in `pue_allocator_members_missing_request_types`, names
+  the exporters kept out at the top of its status page, and tells the
+  exporter, which logs how to build with the types, says them on its static
+  target status page and in `http_exporter_allocator_missing_request_type`.
 - Every request type has self-metric counters of its own,
   `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
   answers of `http`, `graphite`, `jmx`, `gcpmonitoring` and `kubernetes` by
@@ -480,7 +529,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   source is in the self-metrics as `http_exporter_discovery_targets`,
   `http_exporter_discovery_refreshes_total` and
   `http_exporter_discovery_last_success_timestamp_seconds`
-  ([Discovering targets by DNS](docs/STATIC-TARGETS.md#discovering-targets-by-dns)).
+  ([Discovering targets by DNS](docs/STATIC-TARGETS.md#discovering-targets)).
   A discovered target's name keeps `/` readable, as `_2F`, where it was
   hashed before.
   The landing page sums up the file's discovery: its `discovered_targets`

@@ -69,6 +69,11 @@ func (h host) Check(m *discovery.Made) error {
 
 func (h host) Written(name string) bool { return h.written[name] }
 
+// collectorHost is a host that says the collectors in force.
+type collectorHost struct{ host }
+
+func (collectorHost) Collector(name string) (string, bool) { t, ok := collectors[name]; return t, ok }
+
 func port(observer, key, address string, fields map[string]string, maps map[string]map[string]string) discovery.Endpoint {
 	f := map[string]string{"address": address}
 	host, p, _ := strings.Cut(address, ":")
@@ -368,10 +373,16 @@ func TestAnnotationsAskForATarget(t *testing.T) {
 	if m.Target != "http://10.0.0.1:9100/m" || m.Collector != "web" || m.Params["region"] != "eu" {
 		t.Errorf("the probe target is %+v", m)
 	}
+	// The exporter reads its rules before it has a configuration, taking
+	// any collector, of no request type, and its host says the collectors
+	// in force as the rules are evaluated.
 	standalone := options(false)
 	standalone.Standalone = true
-	if _, err := read(t, `[{name: a, observers: [pods], from_annotations: {prefix: example.com/, collectors: [web]}}]`, standalone); err == nil || !strings.Contains(err.Error(), "allocator's") {
-		t.Errorf("the exporter took from_annotations: %v", err)
+	standalone.Collector = func(string) (string, bool) { return "", true }
+	set = mustRead(t, `[{name: a, observers: [pods], from_annotations: {prefix: example.com/, collectors: [web]}}]`, standalone)
+	m = set.Evaluate(endpoints, collectorHost{}, map[string]bool{}, nil).Rules[0].Made[0]
+	if text, _ = yaml.Marshal(m.Node); m.Target != "http://10.0.0.1:9100" || !strings.Contains(string(text), "collector: web") {
+		t.Errorf("the exporter's target is %+v:\n%s", m, text)
 	}
 	for text, want := range map[string]string{
 		`[{name: a, observers: [dns], from_annotations: {prefix: example.com/, collectors: [web]}}]`:                      "none of the rule's observers",

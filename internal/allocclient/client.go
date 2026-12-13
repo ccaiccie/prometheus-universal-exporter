@@ -189,6 +189,9 @@ type Status struct {
 	LastSync   time.Time
 	SyncErrors map[string]uint64
 	Refused    uint64
+	// MissingRequestTypes are the request types the allocator's last answer
+	// said this build lacks, which keep it out of the members.
+	MissingRequestTypes []string
 }
 
 // Client heartbeats to the allocator and keeps the bundle in the cache
@@ -277,6 +280,9 @@ type Client struct {
 	// sameNameAt is when a heartbeat's answer last said another process
 	// heartbeats under this replica's name (allocapi.HeartbeatReply).
 	sameNameAt time.Time
+	// missing are the request types the last answer said this build lacks,
+	// comma-separated, so a change is logged once.
+	missing string
 }
 
 // said is what an allocator instance said in its last answer: the interval
@@ -395,7 +401,11 @@ func (c *Client) Status() Status {
 	for stage, n := range c.syncErrors {
 		errs[stage] = n
 	}
-	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal}
+	var missing []string
+	if c.missing != "" {
+		missing = strings.Split(c.missing, ",")
+	}
+	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing}
 }
 
 // event tells Options.Event of e.
@@ -671,7 +681,8 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	}
 	c.sequence++
 	hb := allocapi.Heartbeat{Member: c.o.Member, Advertise: c.o.Advertise, Instance: c.instance, Sequence: c.sequence,
-		ShuttingDown: c.shuttingDown, Generation: generation, Refused: c.refused, IntervalSeconds: c.reported.Seconds(), Capacity: c.o.Capacity, StaticTargetsPath: c.o.StaticTargetsPath}
+		ShuttingDown: c.shuttingDown, Generation: generation, Refused: c.refused, IntervalSeconds: c.reported.Seconds(), Capacity: c.o.Capacity, StaticTargetsPath: c.o.StaticTargetsPath,
+		RequestTypes: fetch.BuiltRequestTypes()}
 	c.mu.Unlock()
 	var reply allocapi.HeartbeatReply
 	body, err := json.Marshal(hb)
@@ -718,7 +729,23 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		sameName = c.sameNameAt.IsZero() || now.Sub(c.sameNameAt) > allocapi.MemberTTL(c.interval)
 		c.sameNameAt = now
 	}
+	// A build that lacks a type of the configuration's collectors: said
+	// once each time the types it lacks change.
+	missing := ""
+	if err == nil {
+		missing = strings.Join(reply.MissingRequestTypes, ",")
+	}
+	missingNews := err == nil && missing != c.missing
+	if missingNews {
+		c.missing = missing
+	}
 	c.mu.Unlock()
+	if missingNews && missing != "" {
+		c.o.Logger.Error("the target allocator keeps this exporter out of its members: the configuration it serves has collectors of request types this build does not include, so it would refuse the bundle; build it with those types (OPT_IN_REQUEST_TYPES for an opt-in type)", "missing_request_types", missing, "built_request_types", strings.Join(fetch.BuiltRequestTypes(), ","), "allocator", c.base.String())
+	}
+	if missingNews && missing == "" {
+		c.o.Logger.Info("the target allocator takes this exporter as a member again: its build has every request type of the configuration's collectors", "allocator", c.base.String())
+	}
 	if sameName {
 		c.o.Logger.Warn("the target allocator hears another exporter under this one's member name: both have the member's bundle and scrape its share of the static targets; give each exporter a name of its own with --allocator.member", "member", c.o.Member, "allocator", c.base.String())
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The exporter asks the dns_sd sources of its static target file's
+// The exporter asks the sources of its static target file's
 // discovered_targets itself (staticdiscovery.go). Each source is asked every
 // refresh interval, from the moment the file that has it is put in force.
 // An answer that differs from the source's last puts the file's targets in
@@ -201,11 +201,17 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 	if limit == 0 {
 		limit = DefaultMaxDiscoveredTargets
 	}
-	found, err := discovery.RefreshDNSSD(ctx, s.source.DNSSD, s.source.Labels, limit, discoveryTimeout(&s.source))
+	refresh, _ := discoveryRefresh(&s.source)
+	var found []discovery.Target
+	var err error
+	if s.entry == "" {
+		found, err = discovery.Observe(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+	} else {
+		found, err = discovery.Refresh(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+	}
 	if ctx.Err() != nil {
 		return
 	}
-	refresh, _ := discoveryRefresh(&s.source)
 	m.discovery.mu.Lock()
 	s.running = false
 	s.next = discoveryNow().Add(refresh)
@@ -279,9 +285,9 @@ func mapsEqual(a, b map[string]string) bool {
 // discoveryHelp is the help of the discovery families: the
 // discovered_targets entries' sources' and the observers'.
 var discoveryHelp = map[string]string{
-	"http_exporter_discovery_targets":                        "Targets each dns_sd source of the static target file's discovered_targets last found.",
-	"http_exporter_discovery_refreshes_total":                "Asks of each dns_sd source of the static target file's discovered_targets, by result: success or failure.",
-	"http_exporter_discovery_last_success_timestamp_seconds": "Unix time each dns_sd source of the static target file's discovered_targets last answered; 0 for one that never has.",
+	"http_exporter_discovery_targets":                        "Targets each source of the static target file's discovered_targets last found.",
+	"http_exporter_discovery_refreshes_total":                "Asks of each source of the static target file's discovered_targets, by result: success or failure.",
+	"http_exporter_discovery_last_success_timestamp_seconds": "Unix time each source of the static target file's discovered_targets last answered; 0 for one that never has.",
 	"http_exporter_observer_endpoints":                       "Endpoints each observer of the static target file last found, by type.",
 	"http_exporter_observer_refreshes_total":                 "Asks of each observer of the static target file, by result: success or failure.",
 	"http_exporter_observer_last_success_timestamp_seconds":  "Unix time each observer of the static target file last answered; 0 for one that never has.",

@@ -735,7 +735,7 @@ type snapshotDrain struct {
 }
 
 // snapshotSource is one source in a snapshot: whether it has answered, and
-// what its last good answer found, as target groups (groupsOf). A group's
+// what its last good answer found, as target groups (discovery.GroupsOf). A group's
 // labels are written once, as the source's answer has them, not once for each
 // of its targets. Otherwise a file_sd file with one group of thousands of
 // targets, each with kilobytes of labels, would turn a snapshot of a few
@@ -874,9 +874,9 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		// Checked and bounded as the source's own answer is, by this
 		// instance's max_targets or --discovery.max-targets: a leader of other
 		// settings, or no allocator at all, does not put more in force.
-		found, err := flatten(got.Groups, nil, s.limit)
+		found, err := discovery.Flatten(got.Groups, nil, s.limit)
 		if err == nil {
-			err = checkGroups(got.Groups)
+			err = discovery.CheckGroups(got.Groups)
 		}
 		var endpoints []discovery.Endpoint
 		current := true
@@ -1025,7 +1025,7 @@ func (a *Allocator) snapshotOf() (peerSnapshot, string) {
 		id := src.spec.identity()
 		entry := snapshotSource{Answered: src.ok, RefreshIntervalSeconds: src.interval().Seconds()}
 		if src.ok {
-			entry.Groups = groupsOf(src.found)
+			entry.Groups = discovery.GroupsOf(src.found)
 		}
 		s.Sources[id] = entry
 		text, _ := json.Marshal(entry)

@@ -339,6 +339,7 @@ var exporterMetricHelp = map[string]string{
 	"http_exporter_allocator_last_sync_timestamp_seconds":      "Unix time the exporter last heard from the target allocator which bundle is its own, unchanged or new; 0 before the first.",
 	"http_exporter_allocator_sync_errors_total":                "Failed exchanges with the target allocator, by stage: heartbeat, fetch (of the bundle) or write (into the cache directory).",
 	"http_exporter_allocator_bundle_refused_total":             "Bundles from the target allocator the exporter refused to put in force; the bundle in force stays.",
+	"http_exporter_allocator_missing_request_type":             "1 for each request type of the target allocator's collectors this build lacks, which keeps the exporter out of its members; absent while it lacks none.",
 }
 
 // selfMetricHelp indexes the help of every family the self-metrics carry

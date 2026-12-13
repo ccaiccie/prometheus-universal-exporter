@@ -330,7 +330,7 @@ type staticStatusPage struct {
 	// TypeSections are the request types' own sections, such as
 	// gcpmonitoring's Cloud Monitoring (fetch.RequestType.Status).
 	TypeSections []fetch.StatusSection `json:"type_sections,omitempty"`
-	// DiscoverySources are the dns_sd sources of the static target file,
+	// DiscoverySources are the discovery sources of the static target file,
 	// its discovered_targets entries' and its observers, and Rules its
 	// discovery rules, in a build that has them (docs/DISCOVERY-RULES.md).
 	// DiscoveryLeftOut is what the targets in force left out of what they
@@ -606,6 +606,9 @@ type allocatorBundleStatus struct {
 	Generation   string `json:"generation,omitempty"`
 	InForceSince string `json:"in_force_since,omitempty"`
 	LastSync     string `json:"last_sync,omitempty"`
+	// MissingRequestTypes are the request types the allocator said this
+	// build lacks, which keep it out of the members.
+	MissingRequestTypes []string `json:"missing_request_types,omitempty"`
 	// InForceAge and LastSyncAge are how long ago, as the page writes it.
 	InForceAge  string `json:"-"`
 	LastSyncAge string `json:"-"`
@@ -614,7 +617,7 @@ type allocatorBundleStatus struct {
 // allocatorBundleFor is the page's allocatorBundleStatus of st, the
 // manager's bundle in force being generation.
 func allocatorBundleFor(st AllocatorStatus, generation string, now time.Time) *allocatorBundleStatus {
-	b := &allocatorBundleStatus{Member: st.Member, Generation: generation}
+	b := &allocatorBundleStatus{Member: st.Member, Generation: generation, MissingRequestTypes: st.MissingRequestTypes}
 	if st.URL != "" {
 		b.MemberView = strings.TrimSuffix(st.URL, "/") + "/?member=" + url.QueryEscape(st.Member)
 	}

@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -212,6 +213,28 @@ type member struct {
 	// under the one name. twiceLogged says this was logged, once while it lasts.
 	retiredAt, twiceAt time.Time
 	twiceLogged        bool
+	// requestTypes are the request types its build includes, as its last
+	// heartbeat said, nil when it said none; missingLogged are those of
+	// the configuration's collectors it lacks, as last logged.
+	requestTypes  []string
+	missingLogged string
+}
+
+// missingTypes are the request types of the configuration's collectors
+// that m's build lacks, sorted: such a member would refuse every bundle.
+// None when its heartbeats do not say its types.
+func (a *Allocator) missingTypes(m *member) []string {
+	if m.requestTypes == nil || a.inputs == nil || a.inputs.Config == nil {
+		return nil
+	}
+	var missing []string
+	for i := range a.inputs.Config.Collectors {
+		if t := a.inputs.Config.Collectors[i].Request.Type; !slices.Contains(m.requestTypes, t) && !slices.Contains(missing, t) {
+			missing = append(missing, t)
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 // twice reports whether two processes heartbeat as m. That is so when a
@@ -370,6 +393,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	m.advertise, m.lastSeen, m.generation, m.shuttingDown = hb.Advertise, a.clock.Now(), hb.Generation, hb.ShuttingDown
 	m.capacity = allocapi.CapacityMilli(hb.Capacity)
 	m.staticTargetsPath = linkablePath(hb.StaticTargetsPath)
+	m.requestTypes = hb.RequestTypes
 	switch {
 	case hb.Refused == nil:
 		// The replica keeps reporting a refusal until it puts a later
@@ -400,6 +424,9 @@ func (m *member) stale(hb allocapi.Heartbeat) bool {
 // replica the heartbeat interval and the instance that answered.
 func (a *Allocator) replyLocked(member string) allocapi.HeartbeatReply {
 	reply := allocapi.HeartbeatReply{HeartbeatIntervalSeconds: a.heartbeatInterval.Seconds(), Instance: a.id}
+	if m := a.members[member]; m != nil {
+		reply.MissingRequestTypes = a.missingTypes(m)
+	}
 	if b := a.bundleLocked(member); b != nil {
 		reply.Generation = b.Generation
 	}
@@ -483,9 +510,21 @@ func (a *Allocator) update() {
 	now := a.clock.Now()
 	var liveMembers []string
 	for name, m := range a.members {
-		if a.live(m, now) {
+		// A member whose build lacks a type of the configuration's
+		// collectors would refuse its bundle: it is kept out of the list,
+		// so its share goes to the others, and told so.
+		missing := a.missingTypes(m)
+		if text := strings.Join(missing, ","); text != m.missingLogged && a.live(m, now) {
+			m.missingLogged = text
+			if text != "" {
+				a.logger.Error("a replica is kept out of the member list: its build lacks request types of the configuration's collectors, so it would refuse its bundle; build it with them (OPT_IN_REQUEST_TYPES for an opt-in type)", "member", name, "missing_request_types", text)
+			} else {
+				a.logger.Info("a replica's build has every request type of the configuration's collectors again; it is a member", "member", name)
+			}
+		}
+		if a.live(m, now) && len(missing) == 0 {
 			liveMembers = append(liveMembers, name)
-		} else if !slices.Contains(a.effective, name) && now.Sub(m.lastSeen) >= a.memberTTL {
+		} else if !a.live(m, now) && !slices.Contains(a.effective, name) && now.Sub(m.lastSeen) >= a.memberTTL {
 			// A member shutting down is kept for the member TTL, though
 			// not live: a heartbeat it sent before, arriving late, is then
 			// known for what it is rather than taken as a new member's.

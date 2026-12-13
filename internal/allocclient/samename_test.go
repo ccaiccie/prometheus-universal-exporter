@@ -3,6 +3,7 @@ package allocclient
 import (
 	"bytes"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,5 +54,40 @@ func TestAnExporterToldOfAnotherUnderItsNameSaysSo(t *testing.T) {
 	}
 	if got := strings.Count(logs.String(), said); got != 1 || !strings.Contains(logs.String(), `"member":"pod-0"`) || !strings.Contains(logs.String(), "--allocator.member") {
 		t.Fatalf("said %d times, want once, naming the member and the flag:\n%s", got, logs)
+	}
+}
+
+// An exporter the allocator keeps out for the request types its build
+// lacks logs them once as an error, and its status says them until the
+// answers stop saying them, when it logs that it is taken again.
+func TestAnExporterToldItsBuildLacksTypesSaysSo(t *testing.T) {
+	a := newFakeAllocator(t)
+	a.mu.Lock()
+	a.missing = []string{"bacnet", "solarmanv5"}
+	a.mu.Unlock()
+	logs := &lockedBuffer{}
+	c := startClient(t, a, func(o *Options) {
+		o.Logger = slog.New(slog.NewJSONHandler(logs, nil))
+		o.HeartbeatInterval = 20 * time.Millisecond
+	})
+	const said = "the target allocator keeps this exporter out of its members"
+	for range 3 {
+		a.nextHeartbeat(t)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for (len(c.Status().MissingRequestTypes) == 0 || !strings.Contains(logs.String(), said)) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := c.Status().MissingRequestTypes; !slices.Equal(got, []string{"bacnet", "solarmanv5"}) || strings.Count(logs.String(), said) != 1 || !strings.Contains(logs.String(), `"missing_request_types":"bacnet,solarmanv5"`) {
+		t.Fatalf("the status says %v missing, and the log:\n%s", got, logs)
+	}
+	a.mu.Lock()
+	a.missing = nil
+	a.mu.Unlock()
+	for (c.Status().MissingRequestTypes != nil || !strings.Contains(logs.String(), "takes this exporter as a member again")) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := c.Status().MissingRequestTypes; got != nil || !strings.Contains(logs.String(), "takes this exporter as a member again") {
+		t.Errorf("the status says %v missing once taken, and the log:\n%s", got, logs)
 	}
 }

@@ -96,3 +96,13 @@ subjects:
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /* What the exporter's own kubernetes discovery sources and observers
+       need, those of staticTargets.data it asks itself outside allocator
+       mode: with staticTargets.rbac.create, the right of the exporter's
+       ServiceAccount to list what they list where they list it, and no more
+       (discoveryRBAC), in Roles and ClusterRoles <fullname>-discovery of
+       their own beside kubernetesAccess's. The pods mount the account's
+       token while there is such a source. */ -}}
+{{- if and (include "prometheus-universal-exporter.exporterUsesKubernetes" .) ((.Values.staticTargets.rbac | default dict).create) }}
+{{- include "prometheus-universal-exporter.discoveryRBAC" (dict "root" . "sources" (include "prometheus-universal-exporter.exporterKubernetesSources" . | fromJson).sources "name" (printf "%s-discovery" (include "prometheus-universal-exporter.fullname" . | trunc 53 | trimSuffix "-")) "account" (include "prometheus-universal-exporter.serviceAccountName" .) "labels" (include "prometheus-universal-exporter.metadataLabels" (list .))) }}
+{{- end }}

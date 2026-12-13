@@ -2,7 +2,9 @@ package model
 
 import (
 	"cmp"
+	"fmt"
 	"reflect"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
@@ -96,6 +98,11 @@ type RequestConfig struct {
 	KeepaliveCountMax  *int      `yaml:"keepalive_count_max"`
 	IdleTimeout        *Duration `yaml:"idle_timeout"`
 	MaxOpenConnections int       `yaml:"max_open_connections"`
+	// Unit and Read belong to modbus, modbusrtu and solarmanv5, which carry
+	// the same requests: the unit asked, and the reads of a scrape, one request each
+	// (fetch/modbusregs). Both are omitted from YAML when unset.
+	Unit *int         `yaml:"unit,omitempty"`
+	Read []ModbusRead `yaml:"read,omitempty"`
 	// StartTLS belongs to the types that begin TLS on a plaintext
 	// connection, tcp and tlscert: the protocol, one of StartTLSProtocols,
 	// whose own request for TLS is spoken after the server's greeting,
@@ -610,4 +617,37 @@ func (t *TLSConfig) UnmarshalYAML(n *yaml.Node) error {
 func (t TLSConfig) MarshalYAML() (any, error) {
 	type plain TLSConfig
 	return writtenBlockYAML(plain(t), t.Set), nil
+}
+
+// ModbusMaxReads bounds request.read.
+const ModbusMaxReads = 64
+
+// DocumentName is what the name of a value is in a document a request type
+// makes of what it read: a modbus read's, a bacnet point's, an opcua
+// node's.
+var DocumentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// CheckDocumentName refuses name, the name at where of one of what, when it
+// is no DocumentName or seen holds it already; it adds it to seen.
+func CheckDocumentName(where, name, what string, seen map[string]bool) error {
+	if !DocumentName.MatchString(name) {
+		return fmt.Errorf("%s.name %q is not a name: letters, digits and _, not starting with a digit", where, name)
+	}
+	if seen[name] {
+		return fmt.Errorf("%s.name %q is another %s's too", where, name, what)
+	}
+	seen[name] = true
+	return nil
+}
+
+// ModbusRead is one read of a modbus, modbusrtu or solarmanv5 collector: the table and
+// address it starts at, what its values are, how many, and the order of
+// their bytes (fetch/modbusregs).
+type ModbusRead struct {
+	Name    string `yaml:"name"`
+	Table   string `yaml:"table,omitempty"`
+	Address int    `yaml:"address"`
+	Type    string `yaml:"type,omitempty"`
+	Count   int    `yaml:"count,omitempty"`
+	Order   string `yaml:"order,omitempty"`
 }

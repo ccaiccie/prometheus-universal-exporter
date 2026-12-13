@@ -65,24 +65,8 @@ func (s *sourceState) fetch(ctx context.Context, logger *slog.Logger) ([]discove
 	switch {
 	case d.observer:
 		return observe(ctx, d, s.limit, logger)
-	case d.FileSD != nil:
-		groups, err := refreshFileSD(d.FileSD)
-		if err != nil {
-			return nil, err
-		}
-		return flatten(groups, d.Labels, s.limit)
-	case d.HTTPSD != nil:
-		groups, err := refreshHTTPSD(ctx, d.HTTPSD, seconds(d.refresh().Seconds()), d.timeout())
-		if err != nil {
-			return nil, err
-		}
-		return flatten(groups, d.Labels, s.limit)
-	case d.DNSSD != nil:
-		return discovery.RefreshDNSSD(ctx, d.DNSSD, d.Labels, s.limit, d.timeout())
-	case d.GCPProjects != nil:
-		return refreshGCPProjects(ctx, d.GCPProjects, d.Labels, s.limit, d.timeout())
 	default:
-		return refreshKubernetes(ctx, d.Kubernetes, d.Labels, s.limit, d.timeout(), logger)
+		return discovery.Refresh(ctx, &d.DiscoverySource, d.refresh(), d.timeout(), s.limit, logger)
 	}
 }
 
@@ -140,7 +124,7 @@ func (a *Allocator) syncSources(in *Inputs) {
 			files[g.CredentialsFile] = true
 		}
 	}
-	fetch.ForgetSharedGCPTokens(gcpReadOnlyScope, func(file string) bool { return files[file] })
+	fetch.ForgetSharedGCPTokens(discovery.GCPReadOnlyScope, func(file string) bool { return files[file] })
 }
 
 // identity is what stays of a source whose settings change: the kind of
@@ -286,8 +270,8 @@ func (a *Allocator) sourceAnswered(s *sourceState) {
 }
 
 func sameDiscovered(a, b []discovered) bool {
-	x, _ := json.Marshal(groupsOf(a))
-	y, _ := json.Marshal(groupsOf(b))
+	x, _ := json.Marshal(discovery.GroupsOf(a))
+	y, _ := json.Marshal(discovery.GroupsOf(b))
 	return string(x) == string(y)
 }
 

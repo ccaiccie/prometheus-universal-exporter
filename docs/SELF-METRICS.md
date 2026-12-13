@@ -166,6 +166,9 @@ time or is cancelled keeps what it counted before.
 | --- | --- | --- |
 | `amqp` | `http_exporter_amqp_queues_asked_total` | Queues this collector asked the broker about. |
 | `amqp` | `http_exporter_amqp_queue_errors_total` | Those of them the broker refused to answer with another code than 404, as 403 for a queue not the account's. |
+| `bacnet` | `http_exporter_bacnet_requests_total` | ReadPropertyMultiple requests this collector sent, each sent again counted. |
+| `bacnet` | `http_exporter_bacnet_resends_total` | Those of them sent again, the one before unanswered within 3 seconds. |
+| `bacnet` | `http_exporter_bacnet_point_errors_total` | Points a device answered with an error, such as unknown-object. |
 | `dns` | `http_exporter_dns_responses_total` | Questions this collector asked, by the response code of their answer, other for a code it does not name, none for one that got no answer. By `rcode`: `NOERROR`, `FORMERR`, `SERVFAIL`, `NXDOMAIN`, `NOTIMP`, `REFUSED`, `YXDOMAIN`, `YXRRSET`, `NXRRSET`, `NOTAUTH`, `NOTZONE`, `other`, `none`. |
 | `dns` | `http_exporter_dns_tcp_fallbacks_total` | Answers that came truncated over UDP, which the question was asked again over TCP for. |
 | `ftp` | `http_exporter_ftp_files_read_total` | Files this collector downloaded whole. |
@@ -195,12 +198,17 @@ time or is cancelled keeps what it counted before.
 | `localfile` | `http_exporter_localfile_bytes_read_total` | Bytes of the files this collector read. |
 | `modbus` | `http_exporter_modbus_reads_total` | Reads this collector sent to its devices. |
 | `modbus` | `http_exporter_modbus_exceptions_total` | Those of them a device answered with an exception. |
+| `modbusrtu` | `http_exporter_modbusrtu_reads_total` | Reads this collector sent to its devices. |
+| `modbusrtu` | `http_exporter_modbusrtu_exceptions_total` | Those of them a device answered with an exception. |
+| `modbusrtu` | `http_exporter_modbusrtu_crc_errors_total` | Answers whose CRC did not match, a sign of noise or a wrong line setting. |
 | `mongodb` | `http_exporter_mongodb_commands_total` | Commands this collector sent, its login's included. |
 | `mongodb` | `http_exporter_mongodb_command_errors_total` | Those of them answered with an error, or that got no answer. |
 | `mqtt` | `http_exporter_mqtt_messages_total` | Messages this collector's answers held, each scrape's counted. |
 | `nats` | `http_exporter_nats_jetstream_requests_total` | Requests this collector sent to the JetStream API, of the account, its streams and its consumers. |
 | `ntp` | `http_exporter_ntp_samples_total` | Requests this collector sent to its servers, each sample counted. |
 | `ntp` | `http_exporter_ntp_unanswered_total` | Those of them no reply came to within their time. |
+| `opcua` | `http_exporter_opcua_requests_total` | Requests this collector sent to its servers: each Hello, channel, session and Read, and GetEndpoints before a secured channel. |
+| `opcua` | `http_exporter_opcua_bad_values_total` | Nodes whose value a server answered with a bad status, such as BadNodeIdUnknown. |
 | `pop3` | `http_exporter_pop3_commands_total` | Commands this collector sent, its login's included, each answer to a challenge counted. |
 | `pop3` | `http_exporter_pop3_refused_total` | Those of them the server answered -ERR. |
 | `radius` | `http_exporter_radius_replies_total` | Replies this collector's requests got, by their code. By `reply`: `access-accept`, `access-reject`, `access-challenge`, `accounting-response`. |
@@ -216,6 +224,9 @@ time or is cancelled keeps what it counted before.
 | `snmp` | `http_exporter_snmp_requests_total` | Requests this collector sent to its agents, each one sent again counted. |
 | `snmp` | `http_exporter_snmp_resends_total` | Those of them sent again, the one before unanswered within request_timeout. |
 | `snmp` | `http_exporter_snmp_varbinds_total` | Variable bindings the agents answered this collector's requests with. |
+| `solarmanv5` | `http_exporter_solarmanv5_reads_total` | Reads this collector sent through its loggers. |
+| `solarmanv5` | `http_exporter_solarmanv5_exceptions_total` | Those of them a device answered with an exception. |
+| `solarmanv5` | `http_exporter_solarmanv5_no_answers_total` | Those of them a logger answered without the device's answer, as when nothing answers as the unit on its RS-485 port. |
 | `tcp` | `http_exporter_tcp_greeting_mismatches_total` | Greetings that did not match this collector's request.greeting, which failed their scrape. |
 | `tcp` | `http_exporter_tcp_closed_before_answer_total` | Connections the server closed before this collector's whole answer came: before request.terminator or request.answer_bytes. |
 | `tlscert` | `http_exporter_tlscert_unverified_total` | Handshakes of this collector whose certificate chain did not verify, which the document tells and the collector may accept. |
@@ -358,8 +369,8 @@ not here.
 
 ## Discovered static targets
 
-The `dns_sd` sources of the static target file's `discovered_targets`
-([Discovering targets by DNS](STATIC-TARGETS.md#discovering-targets-by-dns)),
+The sources of the static target file's `discovered_targets`
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
 by `entry`, the entry's name, and `source`, the source's:
 
 | Family | Type | Meaning |
@@ -523,6 +534,7 @@ says how it keeps up with the allocator; one outside it has none of these:
 | `http_exporter_allocator_last_sync_timestamp_seconds` | gauge | Unix time the exporter last heard from the allocator which bundle is its own, unchanged or new; `0` before the first. |
 | `http_exporter_allocator_sync_errors_total{stage}` | counter | Failed exchanges with the allocator, by `stage`: `heartbeat` (one per instance of the allocator that did not take it), `fetch` (the bundle request) or `write` (into the cache directory), each from zero. |
 | `http_exporter_allocator_bundle_refused_total` | counter | Bundles the exporter would not load; the bundle in force stays. |
+| `http_exporter_allocator_missing_request_type{request_type}` | gauge | `1` for each request type of the allocator's collectors this build lacks, which keeps the exporter out of the members ([ALLOCATOR.md](ALLOCATOR.md#members-and-allocation)); absent while it lacks none. |
 
 The reloads of the bundle's files are counted in the
 [configuration reload](#configuration-reloads) series too; an exporter that
@@ -530,6 +542,7 @@ started without a bundle has none of those until the first is in force.
 
 ```promql
 increase(http_exporter_allocator_bundle_refused_total[15m]) > 0
+http_exporter_allocator_missing_request_type == 1
 time() - http_exporter_allocator_last_sync_timestamp_seconds > 120
 ```
 

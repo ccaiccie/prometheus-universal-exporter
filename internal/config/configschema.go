@@ -162,12 +162,6 @@ func OptionalEnum(values []string) []string {
 	return optionalEnum(values)
 }
 
-// Caseless is a regular expression of text matched without regard to case,
-// read alike by Go and JavaScript (caseless).
-func Caseless(text string) string {
-	return caseless(text)
-}
-
 // allowExtensionKeys lets a document's top level hold x- keys of its own, for
 // YAML anchors (yamlerrors.go), whatever they contain.
 func allowExtensionKeys(schema map[string]any) {

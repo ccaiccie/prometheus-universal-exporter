@@ -249,6 +249,10 @@ var chartSourceNames = map[string]struct{ readme, description string }{
 	"mongodb":       {"a MongoDB server and its databases", ""},
 	"jmx":           {"a JVM's MBeans through Jolokia", ""},
 	"gcpmonitoring": {"Google Cloud Monitoring's metrics", ""},
+	"modbusrtu":     {"a Modbus RTU line", ""},
+	"bacnet":        {"a building's BACnet controllers", ""},
+	"opcua":         {"an OPC UA server", ""},
+	"solarmanv5":    {"an inverter through its Solarman logger", ""},
 }
 
 func TestTheChartDescribesEverySource(t *testing.T) {

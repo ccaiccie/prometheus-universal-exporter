@@ -38,7 +38,7 @@ var coreTypeNameAllowed = []struct {
 	{"internal/config/config.go", "graphite", 2, "the graphite decoder, which response.graphite applies to"},
 	{"internal/config/otlpchecks.go", "http", 1, "the scheme of an OTLP endpoint's URL"},
 	{"internal/config/reload.go", "http", 1, "the http reload trigger"},
-	{"internal/config/staticdiscovery.go", "kubernetes", 2, "the target allocator's kubernetes discovery source, which a discovered_targets entry of the exporter's is refused for"},
+	{"internal/config/staticdiscoveryschema.go", "http", 1, "the scheme of an http_sd source's URL"},
 	{"internal/decode/decoders.go", "graphite", 3, "the graphite decoder's name"},
 	{"internal/decode/decoders.go", "sql", 1, "decode.KindRows, the format rows are shown as"},
 	{"internal/decode/graphite.go", "graphite", 2, "the graphite decoder's name"},

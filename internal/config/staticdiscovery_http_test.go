@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
+	"gopkg.in/yaml.v3"
 )
 
 // discoveringTargets is a static target file of one written target and an
@@ -110,7 +113,7 @@ func TestADNSSDEntryIsChecked(t *testing.T) {
 	for want, text := range map[string]string{
 		"has no discovery":                                            without,
 		"discovery must not be empty":                                 without + "    discovery: []\n",
-		"must set dns_sd, the one kind":                               without + "    discovery:\n      - name: x\n",
+		"must set exactly one of file_sd, http_sd":                    without + "    discovery:\n      - name: x\n",
 		`entry "node" is defined twice`:                               base + entry,
 		`begins with entry "node"'s name and _`:                       base + strings.Replace(entry, "  - name: node", "  - name: node_eu", 1),
 		"target is set, but an entry's targets":                       strings.Replace(base, "    target_template:", "    target: http://x.invalid\n    target_template:", 1),
@@ -120,8 +123,8 @@ func TestADNSSDEntryIsChecked(t *testing.T) {
 		`labels sets "__x"`:                                           strings.Replace(base, "          service: __meta_dns_name", "          __x: __meta_dns_name", 1),
 		"refresh_interval 500ms is under the least":                   strings.Replace(base, "refresh_interval: 1s", "refresh_interval: 500ms", 1),
 		"line 7: name is written true, which YAML reads as a boolean": strings.Replace(base, "  - name: node", "  - name: true", 1),
-		"line 18: a source has no key refresh; it has name, dns_sd, labels, max_targets": strings.Replace(base, "        labels:\n          service", "        refresh: 1s\n        labels:\n          service", 1),
-		"line 17: dns_sd has no key ports":                                               strings.Replace(base, "          refresh_interval: 1s\n        labels:", "          ports: 1\n        labels:", 1),
+		"line 18: a source has no key refresh; it has name, labels, max_targets and one of file_sd": strings.Replace(base, "        labels:\n          service", "        refresh: 1s\n        labels:\n          service", 1),
+		"line 17: dns_sd has no key ports": strings.Replace(base, "          refresh_interval: 1s\n        labels:", "          ports: 1\n        labels:", 1),
 	} {
 		_, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", text))
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -234,6 +237,50 @@ func TestTheManagerPutsTheDiscoveredTargetsInForce(t *testing.T) {
 	}
 }
 
+// The exporter asks every kind of source the allocator asks: a file_sd
+// source's files, named relative to the static target file, make targets
+// as a dns_sd source's records do.
+func TestTheManagerAsksAFileSDSource(t *testing.T) {
+	p := newPair(t, oneCollector, `interval: 1m
+discovered_targets:
+  - name: node
+    collector: a
+    target_template: http://{{address}}/metrics
+    discovery:
+      - file_sd:
+          files: [sd/*.json]
+          refresh_interval: 1s
+        labels:
+          rack: rack
+`)
+	dir := filepath.Join(filepath.Dir(p.targetsAt), "sd")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteIn(t, dir, "nodes.json", `[{"targets": ["10.0.0.7:9100"], "labels": {"rack": "r1"}}]`)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		f := p.manager.StaticTargetFile()
+		if got := targetNames(f); slices.Equal(got, []string{"node_10_0_0_7_3A9100 http://10.0.0.7:9100/metrics"}) {
+			if f.Targets[0].Labels["rack"] != "r1" {
+				t.Errorf("labels %v", f.Targets[0].Labels)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("targets %q", targetNames(p.manager.StaticTargetFile()))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if text := metricsText(p.manager.DiscoveryMetrics()); !strings.Contains(text, `http_exporter_discovery_targets{entry="node",source="file_sd_0"} 1`) {
+		t.Errorf("no source in\n%s", text)
+	}
+}
+
 // A source whose name server refuses every question fails with another
 // port in its error each time, and is logged once while it fails the same
 // way; the status shows its last error.
@@ -332,5 +379,26 @@ targets:
 	text := strings.Replace(entriesFirst, "    target: http://a.invalid\n", "    target: http://a.invalid\n    interval: soon\n", 1)
 	if _, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", text)); err == nil || !strings.Contains(err.Error(), "line 21:") {
 		t.Errorf("a written target's mistake after the entries: %v, want it at line 21", err)
+	}
+}
+
+// A rule's target checked against one configuration is checked again
+// against another, as an inline entry's is: a reload that removes its
+// collector leaves it out.
+func TestARuleTargetIsCheckedAgainstTheConfigurationInForce(t *testing.T) {
+	before, after := loadText(t, oneCollector), loadText(t, strings.ReplaceAll(oneCollector, "name: a\n", "name: b\n"))
+	var node yaml.Node
+	if err := yaml.Unmarshal([]byte("name: x\ncollector: a\ntarget: http://a.invalid\n"), &node); err != nil {
+		t.Fatal(err)
+	}
+	m := &discovery.Made{Node: node.Content[0]}
+	checked := discoveryChecks{config: before, targets: map[string]discoveryCheck{}}
+	host := &ruleHost{head: "interval: 1m\n", config: before, taken: map[string]bool{}, checks: discoveryChecks{}, now: checked, results: map[*discovery.Made]*model.StaticTarget{}}
+	if err := host.Check(m); err != nil {
+		t.Fatalf("against the first configuration: %v", err)
+	}
+	host = &ruleHost{head: "interval: 1m\n", config: after, taken: map[string]bool{}, checks: checked, now: discoveryChecks{config: after, targets: map[string]discoveryCheck{}}, results: map[*discovery.Made]*model.StaticTarget{}}
+	if err := host.Check(m); err == nil {
+		t.Error("a target checked against another configuration is taken as it was")
 	}
 }

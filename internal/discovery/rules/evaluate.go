@@ -82,6 +82,10 @@ func (s *ruleSet) Evaluate(endpoints map[string][]discovery.Endpoint, host disco
 // endpoints came in.
 func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host discovery.Host, claimed map[string]bool, t *tracer) *discovery.Evaluation {
 	out := &discovery.Evaluation{}
+	collectorOf := s.opts.Collector
+	if h, ok := host.(discovery.CollectorHost); ok {
+		collectorOf = h.Collector
+	}
 	for _, r := range s.rules {
 		o := &discovery.RuleOutcome{Name: r.name, File: discovery.FileOf(s.opts.Probe), Observers: r.observers, Skipped: map[string]int{}}
 		out.Rules = append(out.Rules, o)
@@ -97,7 +101,7 @@ func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host disco
 					t.seen = true
 					t.say("observer %s has the endpoint %s, of type %s", observer, e.Key, e.Type)
 				}
-				matched, why, err := r.matches(e, s.opts.Collector)
+				matched, why, err := r.matches(e, collectorOf)
 				switch {
 				case err != nil:
 					o.Errors++
@@ -122,7 +126,7 @@ func (s *ruleSet) evaluate(endpoints map[string][]discovery.Endpoint, host disco
 					continue
 				}
 				mine = append(mine, id)
-				reason, m, err := s.make(r, e, observer, host, names, len(o.Made))
+				reason, m, err := s.make(r, e, observer, host, collectorOf, names, len(o.Made))
 				if reason != "" {
 					o.Skipped[reason]++
 					if tracing {
@@ -175,8 +179,8 @@ func (r *rule) matches(e *discovery.Endpoint, collectorOf func(string) (string, 
 // make makes the target of an endpoint the rule matched, the rule having
 // made made targets of the evaluation so far: the reason it made none and
 // why, or the target.
-func (s *ruleSet) make(r *rule, e *discovery.Endpoint, observer string, host discovery.Host, names map[string]bool, made int) (string, *discovery.Made, error) {
-	m, err := r.fill(e, observer, s.opts.Probe, s.opts.Collector, lookup)
+func (s *ruleSet) make(r *rule, e *discovery.Endpoint, observer string, host discovery.Host, collectorOf func(string) (string, bool), names map[string]bool, made int) (string, *discovery.Made, error) {
+	m, err := r.fill(e, observer, s.opts.Probe, collectorOf, lookup)
 	if err != nil {
 		if errors.Is(err, errUnfilled) {
 			return discovery.SkipUnfilled, nil, err

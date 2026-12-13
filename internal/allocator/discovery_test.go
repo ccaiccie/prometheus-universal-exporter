@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"log/slog"
 	"net"
 	"net/http"
@@ -50,11 +51,11 @@ func testSource(t *testing.T, d DiscoveryConfig, limit int) (*Allocator, *source
 // Target groups are read as Prometheus reads them, from JSON and from YAML,
 // and a key or a label name Prometheus would refuse is refused.
 func TestTargetGroupsAreReadStrictly(t *testing.T) {
-	groups, err := parseGroupsJSON([]byte(`[{"targets":["a:1","b:2"],"labels":{"team":"web","__meta_x":"y"}},{"targets":["c:3"]}]`))
+	groups, err := discovery.ParseGroupsJSON([]byte(`[{"targets":["a:1","b:2"],"labels":{"team":"web","__meta_x":"y"}},{"targets":["c:3"]}]`))
 	if err != nil || len(groups) != 2 || !slices.Equal(groups[0].Targets, []string{"a:1", "b:2"}) || groups[0].Labels["team"] != "web" {
 		t.Fatalf("got %+v, %v", groups, err)
 	}
-	groups, err = parseGroupsYAML([]byte("- targets: [a:1]\n  labels: {team: web}\n"))
+	groups, err = discovery.ParseGroupsYAML([]byte("- targets: [a:1]\n  labels: {team: web}\n"))
 	if err != nil || len(groups) != 1 || groups[0].Labels["team"] != "web" {
 		t.Fatalf("got %+v, %v", groups, err)
 	}
@@ -65,11 +66,11 @@ func TestTargetGroupsAreReadStrictly(t *testing.T) {
 		"no list":          `{"targets":["a:1"]}`,
 		"more after it":    `[] []`,
 	} {
-		if _, err := parseGroupsJSON([]byte(raw)); err == nil {
+		if _, err := discovery.ParseGroupsJSON([]byte(raw)); err == nil {
 			t.Errorf("%s: %s was taken", name, raw)
 		}
 	}
-	if _, err := parseGroupsYAML([]byte("- targets: [a:1]\n  extra: 1\n")); err == nil {
+	if _, err := discovery.ParseGroupsYAML([]byte("- targets: [a:1]\n  extra: 1\n")); err == nil {
 		t.Error("a YAML group with an unknown key was taken")
 	}
 }
@@ -77,7 +78,7 @@ func TestTargetGroupsAreReadStrictly(t *testing.T) {
 // A source's labels mapping sets a label from one of the source's own,
 // which the target keeps beside them.
 func TestTheLabelsMappingSetsLabelsFromTheSources(t *testing.T) {
-	found, err := flatten([]TargetGroup{{Targets: []string{"a:1"}, Labels: map[string]string{"__meta_zone": "eu", "team": "web"}}}, map[string]string{"zone": "__meta_zone", "absent": "__meta_none"}, 10)
+	found, err := discovery.Flatten([]TargetGroup{{Targets: []string{"a:1"}, Labels: map[string]string{"__meta_zone": "eu", "team": "web"}}}, map[string]string{"zone": "__meta_zone", "absent": "__meta_none"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func TestTheLabelsMappingSetsLabelsFromTheSources(t *testing.T) {
 // labels mappings, URLs, label selectors, ports and timings.
 func TestDiscoveryIsCheckedAtLoad(t *testing.T) {
 	ok := func() DiscoveryConfig {
-		return DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", LabelSelector: "app=db,tier in (a, b),!legacy,env!=dev"}}
+		return DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", LabelSelector: "app=db,tier in (a, b),!legacy,env!=dev"}}}
 	}
 	if err := checkDiscovery([]DiscoveryConfig{ok()}, "/", 0); err != nil {
 		t.Fatalf("a good source was refused: %v", err)
@@ -153,7 +154,7 @@ func TestDiscoveryIsCheckedAtLoad(t *testing.T) {
 	if err := checkDiscovery(twice, "/", 0); err == nil || !strings.Contains(err.Error(), "named twice") {
 		t.Errorf("two sources of one name: got %v", err)
 	}
-	unnamed := []DiscoveryConfig{ok(), {FileSD: &FileSDConfig{Files: []string{"sd/*.json"}}}}
+	unnamed := []DiscoveryConfig{ok(), {DiscoverySource: model.DiscoverySource{FileSD: &FileSDConfig{Files: []string{"sd/*.json"}}}}}
 	if err := checkDiscovery(unnamed, "/etc/pue", 0); err != nil || unnamed[0].Name != "kubernetes_0" || unnamed[1].Name != "file_sd_1" || unnamed[1].FileSD.Files[0] != "/etc/pue/sd/*.json" {
 		t.Errorf("got the names %q and %q and the file %q, %v; want kubernetes_0, file_sd_1 and a path from the file's directory", unnamed[0].Name, unnamed[1].Name, unnamed[1].FileSD.Files, err)
 	}
@@ -166,7 +167,7 @@ func TestFileSDReadsItsFilesAgain(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteIn(t, dir, "a.json", `[{"targets":["a:1"],"labels":{"team":"web"}}]`)
 	testutil.WriteIn(t, dir, "b.yml", "- targets: [b:2]\n")
-	a, s := testSource(t, DiscoveryConfig{FileSD: &FileSDConfig{Files: []string{filepath.Join(dir, "*.json"), filepath.Join(dir, "*.yml")}}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{FileSD: &FileSDConfig{Files: []string{filepath.Join(dir, "*.json"), filepath.Join(dir, "*.yml")}}}}, 10)
 	ctx := context.Background()
 	if !a.refreshSource(ctx, s) || !slices.Equal(addresses(s.found), []string{"a:1", "b:2"}) || s.found[0].Labels["team"] != "web" {
 		t.Fatalf("found %+v", s.found)
@@ -210,7 +211,7 @@ func TestHTTPSDKeepsItsLastGoodAnswer(t *testing.T) {
 	}
 	dir := t.TempDir()
 	token := testutil.WriteIn(t, dir, "token", "first\n")
-	a, s := testSource(t, DiscoveryConfig{HTTPSD: &HTTPSDConfig{URL: server.URL + "/sd", BearerTokenFile: token}}, 3)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{HTTPSD: &HTTPSDConfig{URL: server.URL + "/sd", BearerTokenFile: token}}}, 3)
 	ctx := context.Background()
 	if !a.refreshSource(ctx, s) || !slices.Equal(addresses(s.found), []string{"a:1"}) || gotAuth != "Bearer first" || gotRefresh != "60" {
 		t.Fatalf("found %v with Authorization %q and refresh %q", addresses(s.found), gotAuth, gotRefresh)
@@ -244,7 +245,7 @@ func TestHTTPSDKeepsItsLastGoodAnswer(t *testing.T) {
 // A source that never answered contributes no targets, and counts and
 // logs its failure.
 func TestASourceThatNeverAnsweredHasNoTargets(t *testing.T) {
-	a, s := testSource(t, DiscoveryConfig{HTTPSD: &HTTPSDConfig{URL: "http://127.0.0.1:1/sd"}}, 3)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{HTTPSD: &HTTPSDConfig{URL: "http://127.0.0.1:1/sd"}}}, 3)
 	a.sources["k"] = s
 	if a.refreshSource(context.Background(), s) || s.ok || s.failures != 1 {
 		t.Fatalf("ok %v, failures %d", s.ok, s.failures)
@@ -314,9 +315,9 @@ func newKubeAPI(t *testing.T) *kubeAPI {
 	host, port, _ := net.SplitHostPort(u.Host)
 	t.Setenv("KUBERNETES_SERVICE_HOST", host)
 	t.Setenv("KUBERNETES_SERVICE_PORT", port)
-	old := serviceAccountDir.Get()
-	serviceAccountDir.Set(k.dir)
-	t.Cleanup(func() { serviceAccountDir.Set(old) })
+	old := discovery.ServiceAccountDir.Get()
+	discovery.ServiceAccountDir.Set(k.dir)
+	t.Cleanup(func() { discovery.ServiceAccountDir.Set(old) })
 	return k
 }
 
@@ -340,7 +341,7 @@ func TestKubernetesFindsReadyEndpointsAtTheNamedPort(t *testing.T) {
 		 {"addresses":["10.0.0.3"],"conditions":{"ready":false},"targetRef":{"kind":"Pod","name":"pg-1"}}`) + `]}`
 	k.pages[path+"?next"] = `{"metadata":{},"items":[` + slice("postgres-b", `{"addresses":["10.0.0.1"],"conditions":{},"hostname":"pg-2"}`) + `,
 		{"metadata":{"name":"other","namespace":"db"},"ports":[{"name":"http","port":80}],"endpoints":[{"addresses":["10.0.0.9"]}]}]}`
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", LabelSelector: "app.kubernetes.io/name=pg"}, Labels: map[string]string{"pod": "__meta_kubernetes_pod_name"}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", LabelSelector: "app.kubernetes.io/name=pg"}, Labels: map[string]string{"pod": "__meta_kubernetes_pod_name"}}}, 10)
 	if !a.refreshSource(context.Background(), s) {
 		t.Fatalf("nothing found: %s", s.lastErr)
 	}
@@ -398,7 +399,7 @@ func TestKubernetesTakesTheSlicesOfItsAddressType(t *testing.T) {
 		"IPv6": {"[fd00::2]:9187"},
 		"any":  {"10.0.0.2:9187", "[fd00::2]:9187", "pg.example:9187"},
 	} {
-		a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", AddressType: addressType}}, 10)
+		a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", AddressType: addressType}}}, 10)
 		if !a.refreshSource(context.Background(), s) {
 			t.Fatalf("address_type %q: nothing found: %s", addressType, s.lastErr)
 		}
@@ -406,7 +407,7 @@ func TestKubernetesTakesTheSlicesOfItsAddressType(t *testing.T) {
 			t.Errorf("address_type %q found %v, want %v", addressType, got, want)
 		}
 	}
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", AddressType: "any"}, Labels: map[string]string{"family": "__meta_kubernetes_endpointslice_address_type"}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", AddressType: "any"}, Labels: map[string]string{"family": "__meta_kubernetes_endpointslice_address_type"}}}, 10)
 	a.refreshSource(context.Background(), s)
 	var families []string
 	for _, d := range s.found {
@@ -421,7 +422,7 @@ func TestKubernetesTakesTheSlicesOfItsAddressType(t *testing.T) {
 func TestKubernetesReadsTheTokenAgain(t *testing.T) {
 	k := newKubeAPI(t)
 	k.pages["/apis/discovery.k8s.io/v1/namespaces/db/endpointslices?"] = `{"items":[` + slice("a", `{"addresses":["10.0.0.1"]}`) + `]}`
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics"}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics"}}}, 10)
 	if !a.refreshSource(context.Background(), s) {
 		t.Fatalf("nothing found: %s", s.lastErr)
 	}
@@ -443,7 +444,7 @@ func TestKubernetesVerifiesTheAPIServer(t *testing.T) {
 	k.pages["/apis/discovery.k8s.io/v1/namespaces/a/endpointslices?"] = `{"items":[` + slice("a", `{"addresses":["10.0.0.1"]},{"addresses":["10.0.0.2"]}`) + `]}`
 	k.pages["/apis/discovery.k8s.io/v1/namespaces/b/endpointslices?"] = `{"items":[` + slice("b", `{"addresses":["10.0.0.3"]}`) + `]}`
 	k.pages["/apis/discovery.k8s.io/v1/endpointslices?"] = `{"items":[` + slice("c", `{"addresses":["10.0.0.4"]}`) + `]}`
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", Namespaces: []string{"a", "b"}}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", Namespaces: []string{"a", "b"}}}}, 10)
 	if !a.refreshSource(context.Background(), s) || !slices.Equal(addresses(s.found), []string{"10.0.0.1:9187", "10.0.0.2:9187", "10.0.0.3:9187"}) {
 		t.Fatalf("found %v (%s)", addresses(s.found), s.lastErr)
 	}
@@ -468,7 +469,7 @@ func TestKubernetesVerifiesTheAPIServer(t *testing.T) {
 // Without the environment of a pod the source fails, saying why.
 func TestKubernetesOutsideAPod(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics"}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics"}}}, 10)
 	if a.refreshSource(context.Background(), s) || !strings.Contains(s.lastErr, "KUBERNETES_SERVICE_HOST") {
 		t.Errorf("got %q", s.lastErr)
 	}
@@ -489,7 +490,7 @@ func TestKubernetesListsInPagesOf100(t *testing.T) {
 		}
 		k.pages[path+"?"+token] = `{"metadata":{"continue":"` + next + `"},"items":[` + slice(fmt.Sprintf("postgres-%d", i), fmt.Sprintf(`{"addresses":["10.0.0.%d"]}`, i+1)) + `]}`
 	}
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics"}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics"}}}, 10)
 	if !a.refreshSource(context.Background(), s) {
 		t.Fatalf("nothing found: %s", s.lastErr)
 	}
@@ -553,7 +554,7 @@ func worstCaseSlice(i, n int) map[string]any {
 // answer may hold, so a large cluster's listing does not fail at every
 // refresh as one of pages of 500 did.
 func TestAKubernetesPageOfTheWorstCaseFits(t *testing.T) {
-	items := make([]map[string]any, kubernetesPageSize)
+	items := make([]map[string]any, discovery.KubernetesPageSize)
 	for i := range items {
 		items[i] = worstCaseSlice(i, 100)
 	}
@@ -561,19 +562,23 @@ func TestAKubernetesPageOfTheWorstCaseFits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("a page of %d slices is %d bytes, %d per slice", kubernetesPageSize, len(raw), len(raw)/kubernetesPageSize)
+	t.Logf("a page of %d slices is %d bytes, %d per slice", discovery.KubernetesPageSize, len(raw), len(raw)/discovery.KubernetesPageSize)
 	if len(raw) > maxDiscoveryAnswerBytes {
-		t.Fatalf("a page of %d slices is %d bytes, more than the %d an answer may hold", kubernetesPageSize, len(raw), maxDiscoveryAnswerBytes)
+		t.Fatalf("a page of %d slices is %d bytes, more than the %d an answer may hold", discovery.KubernetesPageSize, len(raw), maxDiscoveryAnswerBytes)
 	}
-	page, err := readBounded(bytes.NewReader(raw), "a page of EndpointSlices")
+	page, err := discovery.ReadBounded(bytes.NewReader(raw), "a page of EndpointSlices")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var list endpointSliceList
-	if err := json.Unmarshal(page, &list); err != nil || len(list.Items) != kubernetesPageSize || len(list.Items[0].Endpoints) != 100 {
+	var list struct {
+		Items []struct {
+			Endpoints []json.RawMessage `json:"endpoints"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(page, &list); err != nil || len(list.Items) != discovery.KubernetesPageSize || len(list.Items[0].Endpoints) != 100 {
 		t.Fatalf("the page reads as %d slices: %v", len(list.Items), err)
 	}
-	if per := len(raw) / kubernetesPageSize; 500*per <= maxDiscoveryAnswerBytes {
+	if per := len(raw) / discovery.KubernetesPageSize; 500*per <= maxDiscoveryAnswerBytes {
 		t.Errorf("a slice is %d bytes, so 500 of them would fit too: the case is not the worst a page of 500 met", per)
 	}
 }
@@ -586,15 +591,15 @@ func TestAKubernetesPageOfTheWorstCaseFits(t *testing.T) {
 func TestAKubernetesListingOfLargeSlicesFallsToSmallerPages(t *testing.T) {
 	s := kubetest.New(t)
 	s.InCluster(t)
-	old := serviceAccountDir.Get()
-	serviceAccountDir.Set(s.Dir)
-	t.Cleanup(func() { serviceAccountDir.Set(old) })
+	old := discovery.ServiceAccountDir.Get()
+	discovery.ServiceAccountDir.Set(s.Dir)
+	t.Cleanup(func() { discovery.ServiceAccountDir.Set(old) })
 	items := make([]map[string]any, 60)
 	for i := range items {
 		items[i] = worstCaseSlice(i, 300)
 	}
 	s.Serve("/apis/discovery.k8s.io/v1/namespaces/monitoring/endpointslices", kubetest.List{Kind: "EndpointSliceList", APIVersion: "discovery.k8s.io/v1", Items: items})
-	a, src := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", AddressType: "IPv6", RefreshInterval: model.Duration(time.Minute), Timeout: model.Duration(30 * time.Second)}}, 60*300)
+	a, src := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", AddressType: "IPv6", RefreshInterval: model.Duration(time.Minute), Timeout: model.Duration(30 * time.Second)}}}, 60*300)
 	var logs bytes.Buffer
 	a.logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	if !a.refreshSource(context.Background(), src) {
@@ -630,8 +635,8 @@ func TestAnUnsetTimeoutIsCutToTheRefreshInterval(t *testing.T) {
 		{model.Duration(5 * time.Second), model.Duration(3 * time.Second), 3 * time.Second},
 	} {
 		for _, d := range []DiscoveryConfig{
-			{HTTPSD: &HTTPSDConfig{URL: "https://cmdb.example/sd", RefreshInterval: c.refresh, Timeout: c.timeout}},
-			{Kubernetes: &KubernetesConfig{Port: "metrics", RefreshInterval: c.refresh, Timeout: c.timeout}},
+			{DiscoverySource: model.DiscoverySource{HTTPSD: &HTTPSDConfig{URL: "https://cmdb.example/sd", RefreshInterval: c.refresh, Timeout: c.timeout}}},
+			{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", RefreshInterval: c.refresh, Timeout: c.timeout}}},
 		} {
 			if err := checkDiscovery([]DiscoveryConfig{d}, "/", 0); err != nil {
 				t.Errorf("%s every %s with the timeout %s: refused, %v", d.kind(), time.Duration(c.refresh), time.Duration(c.timeout), err)
@@ -645,7 +650,7 @@ func TestAnUnsetTimeoutIsCutToTheRefreshInterval(t *testing.T) {
 	// An http_sd source asked every second, its timeout left out, gives up
 	// on an answer that takes longer.
 	server := testutil.SlowTarget(t, 3*time.Second, http.StatusOK, "", `[{"targets":["a:1"]}]`)
-	a, s := testSource(t, DiscoveryConfig{HTTPSD: &HTTPSDConfig{URL: server.URL + "/sd", RefreshInterval: model.Duration(time.Second)}}, 3)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{HTTPSD: &HTTPSDConfig{URL: server.URL + "/sd", RefreshInterval: model.Duration(time.Second)}}}, 3)
 	start := time.Now()
 	if a.refreshSource(context.Background(), s) || s.failures != 1 {
 		t.Errorf("an answer later than the refresh interval was taken")
@@ -667,7 +672,7 @@ func TestAKubernetesListingIsBoundedWhole(t *testing.T) {
 	k.pages[path+"?p2"] = `{"metadata":{"continue":"p3"},"items":[]}`
 	k.pages[path+"?p3"] = `{"metadata":{"continue":"p4"},"items":[]}`
 	k.pages[path+"?p4"] = `{"metadata":{},"items":[` + slice("postgres", `{"addresses":["10.0.0.1"]}`) + `]}`
-	a, s := testSource(t, DiscoveryConfig{Kubernetes: &KubernetesConfig{Port: "metrics", RefreshInterval: model.Duration(time.Second)}}, 10)
+	a, s := testSource(t, DiscoveryConfig{DiscoverySource: model.DiscoverySource{Kubernetes: &KubernetesConfig{Port: "metrics", RefreshInterval: model.Duration(time.Second)}}}, 10)
 	if a.refreshSource(context.Background(), s) || !strings.Contains(s.lastErr, "took longer than the timeout, 1s") {
 		t.Errorf("a listing of 4 pages of 400ms each with a 1s timeout found %v, failing with %q", addresses(s.found), s.lastErr)
 	}

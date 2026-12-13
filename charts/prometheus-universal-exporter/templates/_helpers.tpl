@@ -1312,13 +1312,20 @@ true
        each as written, as JSON under "sources". A document that is no YAML
        has none here; the allocator says what is wrong with it. */ -}}
 {{- define "prometheus-universal-exporter.allocatorDiscoverySources" -}}
+{{- $allocator := .Values.allocator | default dict -}}
+{{- include "prometheus-universal-exporter.discoverySourcesOf" (dict "data" ($allocator.staticTargets | default dict).data "probeJobs" $allocator.probeJobs "observers" $allocator.observers) -}}
+{{- end }}
+{{- /* The discovery sources of a static target document, data, and of
+       probeJobs and observers beside it, as JSON under "sources": each
+       entry's and job's discovery sources, and the observers of the
+       document and of observers. */ -}}
+{{- define "prometheus-universal-exporter.discoverySourcesOf" -}}
 {{- $sources := list -}}
 {{- $owners := list -}}
-{{- $allocator := .Values.allocator | default dict -}}
-{{- range $job := $allocator.probeJobs | default list -}}
+{{- range $job := .probeJobs | default list -}}
 {{- if kindIs "map" $job -}}{{- $owners = append $owners $job -}}{{- end -}}
 {{- end -}}
-{{- $static := (($allocator.staticTargets | default dict).data | default "" | toString | fromYaml) | default dict -}}
+{{- $static := (.data | default "" | toString | fromYaml) | default dict -}}
 {{- $entries := get $static "discovered_targets" -}}
 {{- if kindIs "slice" $entries -}}
 {{- range $entry := $entries -}}
@@ -1335,10 +1342,10 @@ true
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- /* The observers of the static target file and of allocator.observers,
-       which an image built with the discovery_rules tag reads
+{{- /* The observers of the static target file and of observers, which an
+       image built with the discovery_rules tag reads
        (docs/DISCOVERY-RULES.md), are sources too. */ -}}
-{{- range $observers := list (get $static "observers") $allocator.observers -}}
+{{- range $observers := list (get $static "observers") .observers -}}
 {{- if kindIs "slice" $observers -}}
 {{- range $observer := $observers -}}
 {{- if kindIs "map" $observer -}}{{- $sources = append $sources $observer -}}{{- end -}}
@@ -1350,13 +1357,149 @@ true
 {{- /* The kubernetes discovery sources of the allocator's inputs, each the
        source's kubernetes block, as JSON under "sources". */ -}}
 {{- define "prometheus-universal-exporter.allocatorKubernetesSources" -}}
+{{- include "prometheus-universal-exporter.kubernetesSourcesOf" (include "prometheus-universal-exporter.allocatorDiscoverySources" . | fromJson).sources -}}
+{{- end }}
+{{- /* The kubernetes blocks of a list of discovery sources, as JSON under
+       "sources". */ -}}
+{{- define "prometheus-universal-exporter.kubernetesSourcesOf" -}}
 {{- $sources := list -}}
-{{- range $source := (include "prometheus-universal-exporter.allocatorDiscoverySources" . | fromJson).sources -}}
+{{- range $source := . -}}
 {{- if hasKey $source "kubernetes" -}}
 {{- $sources = append $sources ((get $source "kubernetes") | default dict) -}}
 {{- end -}}
 {{- end -}}
 {{- toJson (dict "sources" $sources) -}}
+{{- end }}
+{{- /* The kubernetes discovery sources and observers the exporter asks
+       itself, of staticTargets.data, as JSON under "sources": none in
+       allocator mode, where the allocator asks them. */ -}}
+{{- define "prometheus-universal-exporter.exporterKubernetesSources" -}}
+{{- if and .Values.staticTargets.enabled (not (and .Values.allocator .Values.allocator.enabled)) -}}
+{{- include "prometheus-universal-exporter.kubernetesSourcesOf" (include "prometheus-universal-exporter.discoverySourcesOf" (dict "data" .Values.staticTargets.data) | fromJson).sources -}}
+{{- else -}}
+{{- toJson (dict "sources" (list)) -}}
+{{- end -}}
+{{- end }}
+{{- /* Whether the exporter lists Kubernetes objects for its discovery, and
+       so mounts its ServiceAccount's token. */ -}}
+{{- define "prometheus-universal-exporter.exporterUsesKubernetes" -}}
+{{- if (include "prometheus-universal-exporter.exporterKubernetesSources" . | fromJson).sources -}}
+true
+{{- end -}}
+{{- end }}
+{{- /* Whether the exporter's pods mount their ServiceAccount's token:
+       serviceAccount.automount, kubernetesAccess, or a kubernetes discovery
+       source or observer of its own. */ -}}
+{{- define "prometheus-universal-exporter.exporterToken" -}}
+{{- if or .Values.serviceAccount.automount (include "prometheus-universal-exporter.kubernetesAccess" .) (include "prometheus-universal-exporter.exporterUsesKubernetes" .) -}}
+true
+{{- end -}}
+{{- end }}
+{{- /* The RBAC objects that let account list what the kubernetes sources
+       list where they list them, and no more: discovery polls with list
+       requests, never getting one object nor watching. A source lists
+       EndpointSlices, and a kubernetes observer the objects of its role:
+       pods, EndpointSlices, Services, or nodes, which are of no namespace
+       and take a ClusterRole. A source without namespaces lists its own
+       pod's namespace; one with all_namespaces lists the cluster's, which
+       takes a ClusterRole. From a dict: root, sources (kubernetes blocks),
+       name, account and labels (the objects' labels, as YAML). */ -}}
+{{- define "prometheus-universal-exporter.discoveryRBAC" -}}
+{{- $root := .root -}}
+{{- $name := .name -}}
+{{- $account := .account -}}
+{{- $labels := .labels -}}
+{{- $namespace := include "prometheus-universal-exporter.namespace" $root -}}
+{{- $clusterResources := dict -}}
+{{- $resources := dict -}}
+{{- $namespaces := list -}}
+{{- range $source := .sources -}}
+{{- $role := get $source "role" | default "endpointslice" | toString -}}
+{{- $resource := get (dict "pod" "pods" "endpointslice" "endpointslices" "service" "services" "node" "nodes") $role | default "endpointslices" -}}
+{{- if eq $role "node" -}}
+{{- $_ := set $clusterResources $resource true -}}
+{{- else if get $source "all_namespaces" -}}
+{{- $_ := set $clusterResources $resource true -}}
+{{- else if get $source "namespaces" -}}
+{{- $_ := set $resources $resource true -}}
+{{- range $ns := get $source "namespaces" }}{{ $namespaces = append $namespaces (toString $ns) }}{{ end -}}
+{{- else -}}
+{{- $_ := set $resources $resource true -}}
+{{- $namespaces = append $namespaces $namespace -}}
+{{- end -}}
+{{- end -}}
+{{- /* A rule of each API group, its resources in order. */ -}}
+{{- $rulesOf := dict -}}
+{{- range $scope := list (dict "name" "cluster" "set" $clusterResources) (dict "name" "namespaced" "set" $resources) -}}
+{{- $rules := list -}}
+{{- $core := list -}}
+{{- range $r := list "nodes" "pods" "services" }}{{ if hasKey $scope.set $r }}{{ $core = append $core $r }}{{ end }}{{ end -}}
+{{- if $core }}{{ $rules = append $rules (dict "apiGroups" (list "") "resources" $core "verbs" (list "list")) }}{{ end -}}
+{{- if hasKey $scope.set "endpointslices" }}{{ $rules = append $rules (dict "apiGroups" (list "discovery.k8s.io") "resources" (list "endpointslices") "verbs" (list "list")) }}{{ end -}}
+{{- $_ := set $rulesOf $scope.name $rules -}}
+{{- end -}}
+{{- if $clusterResources }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "prometheus-universal-exporter.metadataAnnotations" (list $root) | nindent 4 }}
+rules:
+  {{- toYaml (get $rulesOf "cluster") | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "prometheus-universal-exporter.metadataAnnotations" (list $root) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-%s" $namespace $name | trunc 253 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ $namespace }}
+{{- end }}
+{{- range $ns := $namespaces | uniq | sortAlpha }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "prometheus-universal-exporter.metadataAnnotations" (list $root) | nindent 4 }}
+rules:
+  {{- toYaml (get $rulesOf "namespaced") | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    {{- include "prometheus-universal-exporter.metadataAnnotations" (list $root) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ $namespace }}
+{{- end }}
 {{- end }}
 {{- /* Whether the allocator has a discovery source, and so runs its
        instances as peers (--peers): only the leader asks the sources, and the

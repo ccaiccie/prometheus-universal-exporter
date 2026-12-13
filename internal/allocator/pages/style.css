@@ -16,6 +16,7 @@ td.id { overflow-wrap: anywhere; min-width: 9em; }
 table.sources span.kind, table.sources td:last-child { white-space: nowrap; }
 table.sources td.owner { overflow-wrap: anywhere; min-width: 9em; }
 table.sources td.result { overflow-wrap: anywhere; min-width: 12em; }
+table.sources code.what { font-size: .85em; overflow-wrap: anywhere; }
 tfoot td { background: var(--panel); }
 /* Scrolled sideways, as on a phone, the spread keeps each row's member in
    view beside its counts and bar. */

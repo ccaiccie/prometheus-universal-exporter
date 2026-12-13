@@ -380,6 +380,18 @@ staticTargets:
   #         service_name: legacy-app
   #         resource_attributes:
   #           deployment.environment: production
+  # A kubernetes discovery source of the document's discovered_targets, or
+  # a kubernetes observer of its observers, has the exporter list
+  # EndpointSlices, or its role's objects, itself (docs/STATIC-TARGETS.md).
+  # The pods then mount their ServiceAccount's token, and with create the
+  # chart lets that account list them where the source lists them, and no
+  # more: a Role and RoleBinding <fullname>-discovery in each namespace a
+  # source lists (the release's when it lists none), and a ClusterRole and
+  # ClusterRoleBinding for one with all_namespaces or of the node role.
+  # Without, bind the account yourself. In allocator mode the allocator
+  # asks the sources (allocator.rbac).
+  rbac:
+    create: true
   # The ServiceMonitor (type: service) or PodMonitor (type: pod) that scrapes
   # the static targets endpoint, rendered when staticTargets.enabled is. It
   # needs the Prometheus Operator's CRDs; set enabled: false without them.

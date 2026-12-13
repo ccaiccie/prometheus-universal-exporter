@@ -325,8 +325,8 @@ const kubeProbes = `probe_jobs:
 func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	s := kubetest.New(t)
 	s.InCluster(t)
-	serviceAccountDir.Set(s.Dir)
-	t.Cleanup(func() { serviceAccountDir.Set("/var/run/secrets/kubernetes.io/serviceaccount") })
+	discovery.ServiceAccountDir.Set(s.Dir)
+	t.Cleanup(func() { discovery.ServiceAccountDir.Set("/var/run/secrets/kubernetes.io/serviceaccount") })
 	ready := []any{map[string]any{"type": "Ready", "status": "True"}}
 	pod := func(name, ip string, annotations map[string]any) map[string]any {
 		return map[string]any{"metadata": map[string]any{"name": name, "namespace": "monitoring", "uid": name + "-uid", "annotations": annotations},
@@ -371,6 +371,13 @@ func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	view, known := a.JobView("annotated", "", false)
 	if !known || view.Spread.Collector != "demo or other" || len(view.Sources) != 1 || view.Sources[0].Owner != "pods" || view.Targets.Total != 2 {
 		t.Errorf("the job's view is %+v, sources %+v", view.Spread, view.Sources)
+	}
+	// The sources table says what each observer lists.
+	home := page(t, a, "")
+	for _, want := range []string{">kubernetes pods of its own namespace</code>", ">kubernetes nodes</code>"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("the page lacks %q", want)
+		}
 	}
 	member, _ := a.MemberView("r1", "")
 	var collectors []string

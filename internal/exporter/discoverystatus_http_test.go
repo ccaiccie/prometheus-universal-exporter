@@ -83,12 +83,12 @@ discovered_targets:
 	requireContains(t, getPage(t, server, "/static-targets/status"),
 		`<h2 id="discovery">Discovery</h2>`, `<span class="muted">discovered by entry</span> <a href="#discovery">node</a>`,
 		`<tr id="source-node/dns_sd_0">`, "static targets of the entry <strong>node</strong><br><span class=\"muted\">2 in force</span>",
-		`A <code>node.test</code>`, "2 targets", "not yet answered", "next ask in",
+		`<code>dns_sd A node.test</code>`, "2 targets", "not yet answered", "next ask in",
 		`<p class="bad" id="discovery-failing">Discovery is failing: <code>gone/dns_sd_0</code>.`)
 
 	landing := getPage(t, server, "/")
 	requireContains(t, landing, "<h2>Discovery</h2>",
-		"2 <code>discovered_targets</code> entries ask 2 <code>dns_sd</code> sources, which make 2 of the static targets.",
+		"2 <code>discovered_targets</code> entries ask 2 discovery sources, which make 2 of the static targets.",
 		"Failing: <code>gone/dns_sd_0</code>.",
 		`<a href="static-targets/status#discovery">See each source</a>.`)
 	if strings.Contains(landing, "left out") {

@@ -114,7 +114,7 @@ type landingPage struct {
 }
 
 // landingDiscovery is the landing page's summary of discovery: how many
-// discovered_targets entries ask how many dns_sd sources, how many rules
+// discovered_targets entries ask how many discovery sources, how many rules
 // read how many observers, the targets they make, which sources or
 // observers are failing (a few named, More counted), how many have not
 // answered yet, and how many targets were left out.

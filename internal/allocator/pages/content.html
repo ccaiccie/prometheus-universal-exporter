@@ -3,6 +3,10 @@
 {{- if .Partial}}{{with .Peers}}
 <p class="notice">This instance {{if eq .Role "follower"}}follows the leader, <strong>{{.Leader}}</strong>{{else}}has not yet chosen its leader{{end}}, and runs with <code class="flag">--peers.leader-only</code>: the members, the spread of the targets and the discovery sources are on the leader's page, and in the leader's metrics. Below are this instance and its peers.</p>
 {{- end}}{{end}}
+{{- with .Members}}{{$lacking := false}}{{range .List}}{{if and .Live .MissingRequestTypes}}{{$lacking = true}}{{end}}{{end}}
+{{- if $lacking}}
+<p class="notice" id="members-lacking-types"><span class="bad">Exporters kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .MissingRequestTypes}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, whose build lacks {{range $j, $t := .MissingRequestTypes}}{{if $j}}, {{end}}<code>{{$t}}</code>{{end}}{{end}}{{end}}. Such an exporter would refuse every bundle, so it gets no targets until it runs a build with those request types (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type), or the configuration no longer has collectors of them.</p>
+{{- end}}{{end}}
 {{- $failing := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{end}}{{end}}
 {{- if $failing}}
 <p class="notice" id="sources-failing"><span class="bad">Discovery is failing:</span> {{$i := 0}}{{range .Sources}}{{if eq .Result "failing"}}{{if $i}}, {{end}}{{$i = 1}}<strong>{{if .Name}}{{.Name}}{{else}}an unnamed {{.Type}}{{end}}</strong>{{end}}{{end}}. A failing source keeps what it last found. See the <a href="#sources">discovery sources</a>.</p>
@@ -257,7 +261,7 @@
 <tbody>
 {{- range .Sources}}
 <tr{{if eq .Kind "observer"}} id="observer-{{.Owner}}"{{end}}>
-<td class="id"><strong>{{if .Name}}{{.Name}}{{else}}<span class="muted">unnamed</span>{{end}}</strong><br><span class="muted kind">{{.Type}}</span></td>
+<td class="id"><strong>{{if .Name}}{{.Name}}{{else}}<span class="muted">unnamed</span>{{end}}</strong><br>{{if .What}}<code class="what" title="what the {{.Type}} source asks for">{{.What}}</code>{{else}}<span class="muted kind">{{.Type}}</span>{{end}}</td>
 <td class="owner">{{if eq .Kind "observer"}}endpoints<br><span class="muted kind">of the observer, read by</span> {{range $i, $r := .ReadBy}}{{if $i}}, {{end}}{{template "ruleLink" $r}}{{else}}<span class="muted">no rule</span>{{end}}{{else if eq .Kind "probe"}}<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job={{.Owner}}" title="the targets of the probe job {{.Owner}}">{{.Owner}}</a>{{else}}<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry={{.Owner}}" title="the static targets of the discovered_targets entry {{.Owner}}">{{.Owner}}</a>{{end}}</td>
 <td class="result">{{template "result" .Result}}{{if .OtherVersion}}<br><span class="bad other-version">the leader's snapshot is of another version's format</span> <span class="muted">this instance keeps the endpoints it holds</span>{{end}}{{if eq .Result "failing"}}{{if .LastSuccess}}, keeping its last answer{{end}}<br><span class="muted">{{.Error}}</span>{{end}}{{if .WeightFallbacks}}<br><span class="bad">{{.WeightFallbacks}} weight{{if ne .WeightFallbacks 1}}s{{end}} fell back</span> <span class="muted">on the owner's: their weight label gave no weight</span>{{end}}</td>
 <td class="num">{{.Found}}</td>

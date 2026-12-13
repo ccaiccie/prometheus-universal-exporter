@@ -15,7 +15,7 @@ import (
 // its discovered_targets entries, what the last expansion in force left out,
 // and which entry or rule made each target.
 
-// DiscoverySourceStatus is a dns_sd source of the static target file as
+// DiscoverySourceStatus is a discovery source of the static target file as
 // the pages show it, in the shape of the allocator's sources: a
 // discovered_targets entry's (Kind static, Owner the entry), or an observer
 // (Kind observer, Owner its name), which the rules read.
@@ -23,7 +23,7 @@ type DiscoverySourceStatus struct {
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
 	Owner string `json:"owner"`
-	// Type is the source's kind, dns_sd.
+	// Type is the source's kind, such as dns_sd.
 	Type string `json:"type"`
 	// Result is ok, failing (it keeps what it last found) or pending (it
 	// has not answered yet), and Error the last failure's text while it
@@ -41,10 +41,12 @@ type DiscoverySourceStatus struct {
 	NextAsk        string  `json:"next_ask,omitempty"`
 	// ReadBy are the rules that read an observer, in file order.
 	ReadBy []discovery.RuleRef `json:"read_by,omitempty"`
-	// Names and RecordType are its lookup: the names asked, and the record
-	// type, SRV, A or AAAA; Successes and Failures count its asks.
-	Names      []string `json:"names"`
-	RecordType string   `json:"record_type"`
+	// What is what it asks, in a few words (discovery.Describe). Names and
+	// RecordType are a dns_sd source's lookup: the names asked, and the
+	// record type, SRV, A or AAAA. Successes and Failures count its asks.
+	What       string   `json:"what"`
+	Names      []string `json:"names,omitempty"`
+	RecordType string   `json:"record_type,omitempty"`
 	Successes  uint64   `json:"successes"`
 	Failures   uint64   `json:"failures"`
 }
@@ -52,7 +54,7 @@ type DiscoverySourceStatus struct {
 // The kind of a source that is an observer, beside discovery.FileStatic's.
 const sourceKindObserver = "observer"
 
-// DiscoveryStatus is the dns_sd sources of the static target file, its
+// DiscoveryStatus is the discovery sources of the static target file, its
 // discovered_targets entries' by entry and name and then its observers by
 // name, and what the last expansion of the file in force left out, a
 // sentence each, with what reads as a credential masked.
@@ -67,15 +69,15 @@ func (m *Manager) DiscoveryStatus() ([]DiscoverySourceStatus, []string) {
 	defer m.discovery.mu.Unlock()
 	var out []DiscoverySourceStatus
 	for _, s := range m.discovery.sources {
-		if s.source.DNSSD == nil {
-			continue
-		}
 		refresh, _ := discoveryRefresh(&s.source)
 		st := DiscoverySourceStatus{
-			Name: s.source.Name, Kind: discovery.FileStatic, Owner: s.entry, Type: discovery.KindDNSSD,
+			Name: s.source.Name, Kind: discovery.FileStatic, Owner: s.entry, Type: discovery.Kind(&s.source),
 			Result: discovery.SourceResult(s.answered, s.lastErr), Error: fetch.RedactText(s.lastErr), Found: len(s.found),
-			RefreshSeconds: refresh.Seconds(), Refresh: refresh.String(),
-			Names: s.source.DNSSD.Names, RecordType: cmp.Or(s.source.DNSSD.Type, "SRV"), Successes: s.successes, Failures: s.failures,
+			RefreshSeconds: refresh.Seconds(), Refresh: refresh.String(), What: discovery.Describe(&s.source),
+			Successes: s.successes, Failures: s.failures,
+		}
+		if d := s.source.DNSSD; d != nil {
+			st.Names, st.RecordType = d.Names, cmp.Or(d.Type, "SRV")
 		}
 		if s.entry == "" {
 			st.Kind, st.Owner = sourceKindObserver, s.source.Name

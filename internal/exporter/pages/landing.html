@@ -25,7 +25,7 @@
 
 <h2>Discovery</h2>
 <p>
-{{- if .Entries}}{{.Entries}} <code>discovered_targets</code> entr{{if eq .Entries 1}}y asks{{else}}ies ask{{end}} {{.Sources}} <code>dns_sd</code> source{{if ne .Sources 1}}s{{end}}{{end}}
+{{- if .Entries}}{{.Entries}} <code>discovered_targets</code> entr{{if eq .Entries 1}}y asks{{else}}ies ask{{end}} {{.Sources}} discovery source{{if ne .Sources 1}}s{{end}}{{end}}
 {{- if and .Entries .Rules}}, and {{end}}
 {{- if .Rules}}{{.Rules}} discovery rule{{if eq .Rules 1}} reads{{else}}s read{{end}} the endpoints of {{.Observers}} observer{{if ne .Observers 1}}s{{end}}{{end}}
 {{- if .Rules}}{{if .Entries}}; together they make{{else}}, which make{{end}}{{else}}, which make{{end}} {{.Targets}} of the static targets.

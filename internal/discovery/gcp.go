@@ -1,4 +1,4 @@
-package allocator
+package discovery
 
 import (
 	"context"
@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -33,50 +32,40 @@ import (
 // or organizations/<number>; __meta_gcp_project_display_name; and
 // __meta_gcp_project_label_<name> for each of the project's labels.
 
-// GCPProjectsConfig is a gcp_projects source.
-type GCPProjectsConfig struct {
-	// Parents are folders/<number> and organizations/<number>, whose
-	// direct children are listed; none lists every project the account
-	// may see.
-	Parents []string `yaml:"parents"`
-	// Query is more of projects.search's query, ANDed with the parents
-	// and state:ACTIVE, such as labels.env:prod.
-	Query           string         `yaml:"query"`
-	CredentialsFile string         `yaml:"credentials_file"`
-	APIURL          string         `yaml:"api_url"`
-	RefreshInterval model.Duration `yaml:"refresh_interval"`
-	Timeout         model.Duration `yaml:"timeout"`
-}
-
 const (
 	// DefaultGCPProjectsRefresh is how often a gcp_projects source lists
 	// again: projects are made seldom.
 	DefaultGCPProjectsRefresh = 5 * time.Minute
 	defaultResourceManagerURL = "https://cloudresourcemanager.googleapis.com"
-	gcpReadOnlyScope          = "https://www.googleapis.com/auth/cloud-platform.read-only"
-	maxGCPParents             = 100
+	// GCPReadOnlyScope is the scope of a gcp_projects source's token.
+	GCPReadOnlyScope = "https://www.googleapis.com/auth/cloud-platform.read-only"
+	// MaxGCPParents bounds gcp_projects.parents.
+	MaxGCPParents = 100
 )
 
 var (
-	gcpParent = regexp.MustCompile(`^(folders|organizations)/[0-9]{1,20}$`)
-	// gcpQuery holds what a query may: projects.search's terms, without a
+	// GCPParent is a folder or an organization of gcp_projects.parents.
+	GCPParent = regexp.MustCompile(`^(folders|organizations)/[0-9]{1,20}$`)
+	// GCPQuery holds what a query may: projects.search's terms, without a
 	// control character.
-	gcpQuery = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
+	GCPQuery = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
 )
 
-func (g *GCPProjectsConfig) check(base string, refresh time.Duration, refreshText string) error {
-	if len(g.Parents) > maxGCPParents {
-		return fmt.Errorf("gcp_projects.parents has %d entries, more than %d", len(g.Parents), maxGCPParents)
+// CheckGCPProjects checks a gcp_projects source, its files taken against
+// base.
+func CheckGCPProjects(g *model.GCPProjectsConfig, base string, refresh time.Duration, refreshText string) error {
+	if len(g.Parents) > MaxGCPParents {
+		return fmt.Errorf("gcp_projects.parents has %d entries, more than %d", len(g.Parents), MaxGCPParents)
 	}
 	for i, p := range g.Parents {
-		if !gcpParent.MatchString(p) {
+		if !GCPParent.MatchString(p) {
 			return fmt.Errorf("gcp_projects.parents[%d] %q is no folder or organization; write folders/<number> or organizations/<number>", i, p)
 		}
 		if slices.Contains(g.Parents[:i], p) {
 			return fmt.Errorf("gcp_projects.parents lists %s twice", p)
 		}
 	}
-	if !gcpQuery.MatchString(g.Query) {
+	if !GCPQuery.MatchString(g.Query) {
 		return errors.New("gcp_projects.query has a control character")
 	}
 	if g.APIURL == "" {
@@ -89,8 +78,8 @@ func (g *GCPProjectsConfig) check(base string, refresh time.Duration, refreshTex
 	if fetch.IsSecretReference(g.CredentialsFile) {
 		return errors.New("gcp_projects.credentials_file is a reference to a secret store; name the service account's key file")
 	}
-	g.CredentialsFile = resolvePath(base, g.CredentialsFile)
-	return discovery.CheckTimeout("gcp_projects", g.Timeout, refresh, refreshText)
+	g.CredentialsFile = ResolvePath(base, g.CredentialsFile)
+	return CheckTimeout("gcp_projects", g.Timeout, refresh, refreshText)
 }
 
 // gcpProject is a project of projects.search's answer.
@@ -105,7 +94,7 @@ type gcpProject struct {
 
 // gcpProjectsQuery is the query of a search: the parents, ORed, the
 // active state, and g's own query.
-func gcpProjectsQuery(g *GCPProjectsConfig) string {
+func gcpProjectsQuery(g *model.GCPProjectsConfig) string {
 	var parts []string
 	if len(g.Parents) > 0 {
 		var parents []string
@@ -121,13 +110,13 @@ func gcpProjectsQuery(g *GCPProjectsConfig) string {
 	return strings.Join(parts, " AND ")
 }
 
-// refreshGCPProjects lists g's projects, every page, within timeout, as
+// RefreshGCPProjects lists g's projects, every page, within timeout, as
 // targets with their labels, the labels mapping applied. More than limit
 // is refused.
-func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[string]string, limit int, timeout time.Duration) ([]discovered, error) {
+func RefreshGCPProjects(ctx context.Context, g *model.GCPProjectsConfig, mapping map[string]string, limit int, timeout time.Duration) ([]Target, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	tokens, err := fetch.SharedGCPTokens(g.CredentialsFile, gcpReadOnlyScope)
+	tokens, err := fetch.SharedGCPTokens(g.CredentialsFile, GCPReadOnlyScope)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +124,7 @@ func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[s
 	if err != nil {
 		return nil, err
 	}
-	var out []discovered
+	var out []Target
 	pageToken := ""
 	for retried := false; ; {
 		token, kept, err := tokens.Token(ctx)
@@ -153,9 +142,9 @@ func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[s
 		req.Header.Set("Authorization", "Bearer "+token)
 		resp, err := client.Do(req) //nolint:gosec // G704: the API the source names
 		if err != nil {
-			return nil, redactSDError(err)
+			return nil, redactURLError(err)
 		}
-		raw, readErr := readBounded(resp.Body, "the answer")
+		raw, readErr := ReadBounded(resp.Body, "the answer")
 		_ = resp.Body.Close()
 		if readErr != nil {
 			return nil, readErr
@@ -190,12 +179,12 @@ func refreshGCPProjects(ctx context.Context, g *GCPProjectsConfig, mapping map[s
 			}
 			// In the labels' order, as a kubernetes source's.
 			for _, k := range model.SortedKeys(p.Labels) {
-				labels["__meta_gcp_project_label_"+sanitizeLabelName(k)] = p.Labels[k]
+				labels["__meta_gcp_project_label_"+SanitizeLabelName(k)] = p.Labels[k]
 			}
-			out = append(out, discovered{Address: "projects/" + p.ProjectID, Labels: discovery.MapLabels(labels, mapping)})
+			out = append(out, Target{Address: "projects/" + p.ProjectID, Labels: MapLabels(labels, mapping)})
 		}
 		if page.NextPageToken == "" {
-			slices.SortFunc(out, func(a, b discovered) int { return strings.Compare(a.Address, b.Address) })
+			slices.SortFunc(out, func(a, b Target) int { return strings.Compare(a.Address, b.Address) })
 			return out, nil
 		}
 		pageToken, retried = page.NextPageToken, false

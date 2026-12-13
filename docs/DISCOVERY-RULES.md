@@ -198,8 +198,8 @@ The target is the endpoint's own host and port, `http://<host>:<port>` for an
 `http` collector. Annotations never set a URL, a host, credentials or labels.
 An annotation under the prefix of any other name, a collector not in the
 list, a port the pod does not declare, or a path of another request type
-makes no target, and is the rule's error on that endpoint. Only the
-allocator takes `from_annotations`.
+makes no target, and is the rule's error on that endpoint. The allocator and
+the exporter both take `from_annotations`.
 
 ```yaml
 probe_jobs:
@@ -292,11 +292,13 @@ probe_jobs:
 
 ## In the exporter alone
 
-The exporter reads `dns_sd` observers and rules of `match` or `when`, with
-templates, `labels_from_endpoint`, `exclusive` and `max_targets`. It refuses
-`kubernetes`, `file_sd` and `http_sd` observers and `from_annotations`, which
-are the allocator's, and leaves `shard_key` and `weight_template` out of the
-targets it makes.
+The exporter reads every kind of observer, the files relative to the static
+target file, and rules of `match`, `when` or `from_annotations`, with
+templates, `labels_from_endpoint`, `exclusive` and `max_targets`, and leaves
+`shard_key` and `weight_template` out of the targets it makes. A
+`kubernetes` observer lists the cluster the exporter runs in, with its pod's
+service account, which needs `list` on its role's objects; the Helm chart
+grants it from `staticTargets.data` (`staticTargets.rbac.create`).
 
 ```yaml
 # exporter static target file
@@ -305,6 +307,8 @@ observers:
   - name: nodes
     dns_sd:
       names: [_metrics._tcp.nodes.example.com]
+  - name: pods
+    kubernetes: {role: pod}
 discovered_targets:
   - name: node
     observers: [nodes]
@@ -313,7 +317,14 @@ discovered_targets:
     target_template: "http://{{endpoint.address}}"
     labels:
       service: "{{endpoint.dns.name}}"
+  - name: annotated
+    observers: [pods]
+    from_annotations: {prefix: prometheus.io/, collectors: [node_metrics]}
 ```
+
+The exporter's [static target status page](ENDPOINTS.md#status-page) lists
+its observers among its discovery sources, with what each lists, and its
+rules, as the allocator's page does.
 
 ## Status and explanations
 
