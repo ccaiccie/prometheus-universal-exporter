@@ -3,12 +3,14 @@ package bacnet
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/bacnettest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/bacnetwire"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -142,5 +144,45 @@ func TestBACnetConfigurationRules(t *testing.T) {
 		if err := fetch.CheckTarget(c, target, false); (err != nil) != refused {
 			t.Errorf("target %q: %v", target, err)
 		}
+	}
+}
+
+// A device's unconfirmed message, as an I-Am, which carries no invoke ID,
+// is no answer to a request, even to one whose invoke ID is 0, as one is
+// after the byte wraps: the answer that follows it is read.
+func TestAnUnconfirmedMessageIsNoAnswer(t *testing.T) {
+	var lc net.ListenConfig
+	device, err := lc.ListenPacket(context.Background(), "udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = device.Close() })
+	iAm := []byte{0x81, 0x0a, 0, 19, 0x01, 0x00, 0x10, 0x00, 0xc4, 0x02, 0x00, 0x03, 0xe9, 0x22, 0x05, 0xc4, 0x91, 0x03, 0x21, 0x0f}
+	iAm[3] = byte(len(iAm))
+	go func() {
+		buf := make([]byte, 1500)
+		n, from, err := device.ReadFrom(buf)
+		if err != nil || n < 9 {
+			return
+		}
+		invoke := buf[8]
+		// analog-input:3 present-value 21.5
+		ack := []byte{0x30, invoke, 14, 0x0c, 0x00, 0x00, 0x00, 0x03, 0x1e, 0x29, 85, 0x4e, 0x44, 0x41, 0xac, 0x00, 0x00, 0x4f, 0x1f}
+		reply := append([]byte{0x81, 0x0a, 0, 0, 0x01, 0x00}, ack...)
+		reply[3] = byte(len(reply))
+		_, _ = device.WriteTo(iAm, from)
+		_, _ = device.WriteTo(reply, from)
+	}()
+	conn, err := net.Dial("udp", device.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	refs := []bacnetwire.Reference{{Object: bacnetwire.Object{Type: 0, Instance: 3}, Property: bacnetwire.PresentValue}}
+	results, _, err := readBatch(ctx, conn, bacnetwire.Address{}, 0, refs)
+	if err != nil || len(results) != 1 || results[0].Values[0] != 21.5 {
+		t.Fatalf("%+v, %v", results, err)
 	}
 }

@@ -60,21 +60,21 @@ const DefaultMaxProbeTimeout = 5 * time.Minute
 // the probe may take. A missing, unparseable, non-positive or non-finite
 // header gives no budget, so a probe from something other than Prometheus
 // behaves as before. Inf is no length of time to wait; counted as the
-// longest one, it would bound the probe by an hour in place of
+// longest one, it would bound the probe by most in place of
 // --probe.default-timeout. An offset larger than the timeout would leave
 // nothing, so the probe then keeps half the timeout rather than failing at
-// once. A timeout above most counts as most. Any positive
-// timeout is a budget, however small. One below a nanosecond, which rounds
-// to none, is a nanosecond and ends the probe at once, rather than counting
-// as no header at all and thirty seconds.
-func probeBudget(h http.Header, offset, most time.Duration) time.Duration {
+// once. A timeout above most counts as most, and capped says so. Any
+// positive timeout is a budget, however small. One below a nanosecond,
+// which rounds to none, is a nanosecond and ends the probe at once, rather
+// than counting as no header at all and thirty seconds.
+func probeBudget(h http.Header, offset, most time.Duration) (budget time.Duration, capped bool) {
 	raw := strings.TrimSpace(h.Get(scrapeTimeoutHeader))
 	if raw == "" {
-		return 0
+		return 0, false
 	}
 	seconds, err := strconv.ParseFloat(raw, 64)
 	if err != nil || seconds <= 0 || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
-		return 0
+		return 0, false
 	}
 	// Whoever reaches /probe sends the header, so it is bounded: a scrape
 	// timeout of years would hold a slot of max_concurrent_probes for as
@@ -83,13 +83,14 @@ func probeBudget(h http.Header, offset, most time.Duration) time.Duration {
 	if most <= 0 {
 		most = DefaultMaxProbeTimeout // a Server not made by NewServer
 	}
+	capped = seconds > most.Seconds()
 	seconds = min(seconds, most.Seconds())
 	timeout := time.Duration(seconds * float64(time.Second))
-	budget := timeout - offset
+	budget = timeout - offset
 	if budget < timeout/2 {
 		budget = timeout / 2
 	}
-	return max(budget, time.Nanosecond)
+	return max(budget, time.Nanosecond), capped
 }
 
 // ValidateTimeoutOffset refuses a negative --probe.timeout-offset.
@@ -140,7 +141,10 @@ func (s *Server) SetDefaultProbeTimeout(timeout time.Duration) { s.defaultProbeT
 // was capped when it asked for more, so an error at the default's end does
 // not read as if the parameter had been ignored.
 func (s *Server) probeDeadline(h http.Header, overrides fetch.RequestOverrides) (budget time.Duration, source string) {
-	if budget := probeBudget(h, s.timeoutOffset, s.maxProbeTimeout); budget > 0 {
+	if budget, capped := probeBudget(h, s.timeoutOffset, s.maxProbeTimeout); budget > 0 {
+		if capped {
+			return budget, budgetFromScrapeTimeout + ", the scrape timeout capped to --probe.max-timeout"
+		}
 		return budget, budgetFromScrapeTimeout
 	}
 	if s.defaultProbeTimeout > 0 {

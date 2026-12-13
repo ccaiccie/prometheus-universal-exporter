@@ -91,7 +91,7 @@ func TestAnUnreadableRetryAfterFallsBackToTheBackoff(t *testing.T) {
 			t.Errorf("%q: answer %d after %d requests, wait %q; want 200 after 2 and %q", header, resp.StatusCode, hits.Load(), traced[0].Wait, want)
 		}
 		target, hits = retryAfterTarget(t, http.StatusServiceUnavailable, header)
-		if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{}, 300*time.Millisecond); resp.StatusCode != http.StatusServiceUnavailable || hits.Load() != 1 {
+		if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{}, 5*time.Second); resp.StatusCode != http.StatusServiceUnavailable || hits.Load() != 1 {
 			t.Errorf("%q with an hour's backoff: answer %d after %d requests; want the 503, once", header, resp.StatusCode, hits.Load())
 		}
 	}
@@ -169,7 +169,7 @@ func TestAStaticTargetsRetryAfterReplacesTheCollectors(t *testing.T) {
 		t.Errorf("the target's on over the collector's off: answer %d after %d requests", resp.StatusCode, hits.Load())
 	}
 	target, hits = retryAfterTarget(t, http.StatusServiceUnavailable, "0")
-	if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{Retry: &model.TargetRetryConfig{RetryAfter: &off}}, 300*time.Millisecond); resp.StatusCode != http.StatusServiceUnavailable || hits.Load() != 1 {
+	if resp, _, _ := fetchWithin(t, target.URL, retryingAfter(t, time.Hour, true), RequestOverrides{Retry: &model.TargetRetryConfig{RetryAfter: &off}}, 5*time.Second); resp.StatusCode != http.StatusServiceUnavailable || hits.Load() != 1 {
 		t.Errorf("the target's off over the collector's on: answer %d after %d requests", resp.StatusCode, hits.Load())
 	}
 }

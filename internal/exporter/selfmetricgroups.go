@@ -54,7 +54,7 @@ var familyGroups = map[string]model.SelfMetricGroup{
 }
 
 // familyPrefixes are the groups of the families named with a prefix, of
-// those familyGroups does not name, the longest prefix first.
+// those familyGroups does not name; no prefix is another's.
 var familyPrefixes = []struct {
 	prefix string
 	group  model.SelfMetricGroup

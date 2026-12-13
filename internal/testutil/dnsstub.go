@@ -59,6 +59,8 @@ type DNSStub struct {
 	// no record; silent answers nothing at all.
 	rcode  int
 	silent bool
+	// once ends rcode and silent once a question has had them (SetOnce).
+	once bool
 	// truncate answers every question over UDP with no record, marked
 	// truncated, as a server does an answer too long for UDP.
 	truncate bool
@@ -260,6 +262,14 @@ func (s *DNSStub) SetRcode(rcode int) {
 	s.rcode = rcode
 }
 
+// SetOnce has the rcode or the silence set answer the next question alone;
+// the questions after it are answered as the records say.
+func (s *DNSStub) SetOnce() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.once = true
+}
+
 // SetSilent answers no question from now on, or answers them again.
 func (s *DNSStub) SetSilent(silent bool) {
 	s.mu.Lock()
@@ -327,6 +337,9 @@ func (s *DNSStub) answer(query []byte, network string) []byte {
 	opt := query[questionEnd:]
 	s.dnssec = append(s.dnssec, binary.BigEndian.Uint16(query[10:12]) > 0 && len(opt) >= 11 && opt[0] == 0 && binary.BigEndian.Uint16(opt[1:]) == 41 && opt[7]&0x80 != 0)
 	records, rcode, silent, truncated := s.records, s.rcode, s.silent, s.truncate && network == "udp"
+	if s.once && (rcode != 0 || silent) {
+		s.rcode, s.silent, s.once = 0, false, false
+	}
 	authoritative, authentic := s.authoritative, s.authentic
 	if s.noEDNS && binary.BigEndian.Uint16(query[10:12]) > 0 {
 		rcode = 1 // FORMERR

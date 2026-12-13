@@ -106,12 +106,13 @@ written as a probe's target is. Its `request` may set `timeout`.
 
 ## Discovering the devices
 
-A `bacnet_who_is` source broadcasts a Who-Is, and each
-device whose I-Am comes back within `wait` is a target:
-`bacnet://<address>:<port>`, and `/<network>:<mac>` after it for a device
-behind a router, which `global: true` asks too. The source is read by an exporter on its own, in its static target file's
-`discovered_targets` ([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
-as by the target allocator, and only by a build with the `bacnet` type.
+A `bacnet_who_is` source broadcasts a Who-Is, and each device whose I-Am
+comes back within `wait` is a target: `bacnet://<address>:<port>`, and
+`/<network>:<mac>` after it for a device behind a router, which
+`global: true` asks too. The source is read by an exporter on its own, in
+its static target file's `discovered_targets`
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)), as by the
+target allocator, and only by a build with the `bacnet` type.
 
 ```yaml
 discovered_targets:
@@ -138,9 +139,10 @@ Each target has `__meta_bacnet_device_instance`, `__meta_bacnet_vendor_id`,
 `__meta_bacnet_max_apdu`, `__meta_bacnet_network` and `__meta_bacnet_mac`
 (empty for a device on IP), and `__meta_bacnet_address`, the address the
 I-Am came from, or the device's own when a BBMD forwarded it. A Who-Is is a
-broadcast, which no IP router passes on: the allocator must be on the
-devices' network, or on one whose BBMD forwards it to theirs, and with the
-default `listen` nothing else on its host may hold port 47808.
+broadcast, which no IP router passes on: the process that asks the source,
+the allocator or an exporter on its own, must be on the devices' network,
+or on one whose BBMD forwards it to theirs, and with the default `listen`
+nothing else on its host may hold port 47808.
 
 ## Limits
 

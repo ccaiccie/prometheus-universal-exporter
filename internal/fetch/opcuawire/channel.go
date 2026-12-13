@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/rsa"
 	"encoding/binary"
 	"errors"
@@ -391,24 +392,13 @@ func (c *channel) openSymmetric(msg []byte) ([]byte, error) {
 		return nil, errShort
 	}
 	plain, signature := rest[:len(rest)-32], rest[len(rest)-32:]
-	if !hmacEqual(signature, hmacSHA256(c.remote.sign, head, plain)) {
+	if !hmac.Equal(signature, hmacSHA256(c.remote.sign, head, plain)) {
 		return nil, errors.New("a message whose signature does not verify")
 	}
 	if c.sec.Mode == ModeSignAndEncrypt {
 		return unpad(plain, false)
 	}
 	return plain, nil
-}
-
-func hmacEqual(a, b []byte) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	var v byte
-	for i := range a {
-		v |= a[i] ^ b[i]
-	}
-	return v == 0
 }
 
 // requestHeader writes a request's header: the session's authentication

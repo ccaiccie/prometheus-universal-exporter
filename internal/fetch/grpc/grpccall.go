@@ -826,11 +826,22 @@ var (
 // So the wait is ended again every quarter second for as long as the failure
 // is reported. While the target stays down, that is at most four attempts to
 // connect in the second instead of one.
+//
+// grpc-go hands its calls the picker of a failed connection before it says
+// the state is TRANSIENT_FAILURE, so an attempt can fail while the state
+// still reads CONNECTING; the retry after it would then find no wait to end,
+// and fail at once with no dial. A connection still connecting is therefore
+// waited for, within the same second, before its state is read.
 func reconnectNow(ctx context.Context, conn reconnecting) {
+	end := time.Now().Add(reconnectWait.Get())
+	if conn.GetState() == connectivity.Connecting {
+		turn, done := context.WithDeadline(ctx, end)
+		conn.WaitForStateChange(turn, connectivity.Connecting)
+		done()
+	}
 	if conn.GetState() != connectivity.TransientFailure {
 		return
 	}
-	end := time.Now().Add(reconnectWait.Get())
 	for {
 		conn.ResetConnectBackoff()
 		next := time.Now().Add(reconnectAgain)

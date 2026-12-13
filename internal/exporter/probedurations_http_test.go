@@ -166,9 +166,9 @@ func TestTheProbeDurationHistogramHasNativeAndExponentialBuckets(t *testing.T) {
 // whose trace was dropped, makes none.
 func TestAnExportedProbeIsItsProbeDurationBucketsExemplar(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
+	slow := testutil.SlowTarget(t, 600*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
-	server := tracesServer(t, receiver, 40*time.Millisecond, nil, nil)
+	server := tracesServer(t, receiver, 300*time.Millisecond, nil, nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(slow.URL), nil)
 	exportTracesNow(server)
@@ -188,7 +188,7 @@ func TestAnExportedProbeIsItsProbeDurationBucketsExemplar(t *testing.T) {
 	if len(found) != 1 || found[0][2] != root.TraceID || found[0][3] != root.SpanID {
 		t.Fatalf("the exemplars are %q, want one of trace %s span %s:\n%s", found, root.TraceID, root.SpanID, om)
 	}
-	if le, _ := strconv.ParseFloat(found[0][1], 64); le < 0.05 {
+	if le, _ := strconv.ParseFloat(found[0][1], 64); le < 0.5 {
 		t.Errorf("the exemplar is on the bucket le=%s, under the slow probe's time", found[0][1])
 	}
 }

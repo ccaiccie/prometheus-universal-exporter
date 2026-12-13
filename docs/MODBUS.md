@@ -86,6 +86,7 @@ collectors:
 | `type` | — | **Required.** `modbus`. |
 | `unit` | `1` | The unit id, 0 to 255, which tells the devices behind a gateway apart. A target may name its own. |
 | `read` | — | **Required.** Up to 64 [reads](#reads). |
+| `retry` | — | A connection that could not be made is made again ([Retrying connections](REQUESTS-RETRIES.md#retrying-connections)). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
 
 A probe takes `timeout` and `param_<name>` parameters for the collector's
@@ -217,8 +218,9 @@ MUST send no function but 1, 2, 3 and 4.
 | `read[].count` | `1` | How many values; of a `string`, its registers. A read MUST ask for at most 125 registers or 2000 bits. |
 | `read[].order` | `abcd` | `abcd`, `badc`, `cdab` or `dcba`; not for a table of bits. |
 
-Of the common part it takes `allowed_targets` and `denied_targets`; a
-static target's request block takes `timeout`.
+Of the common part it takes `retry`, `allowed_targets` and
+`denied_targets`; a static target's request block takes `timeout` and
+`retry`.
 
 - A target MUST be `host`, `host:port` or `modbus://host:port`, port 502,
   and MAY end in `/<unit>`, 0 to 255, which replaces the collector's

@@ -209,7 +209,8 @@ and `retry.statuses` and `retry.retry_after` are refused for `grpc`. See
 The types that reach a server over TCP and speak its own protocol retry the
 connections they make: `tcp`, `redis`, `tlscert`, `ldap`, `whois`,
 `sshfile`, `sshexec`, `sql` and `mongodb`, and the opt-in `kafka`, `smtp`,
-`modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `amqp` and `nats`. A
+`modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`, `amqp`, `nats`,
+`modbusrtu` (through a gateway), `solarmanv5`, `opcua` and `gnmi`. A
 connection, over TCP or a `tcp` collector's `unix_socket`, is made again,
 after the same waits and within the probe's deadline as above, when:
 

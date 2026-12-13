@@ -94,13 +94,15 @@ may set `timeout` and `retry`.
 
 ## Discovering the loggers
 
-A `solarman_scan` source broadcasts the scan that the
-loggers' Wi-Fi modules answer, `WIFIKIT-214028-READ` to UDP port 48899, and
-each logger that answers within `wait` with its address, MAC address and
-serial number is a target, `solarmanv5://<address>:8899/<serial>`: the
-serial number need not be typed. The source is read by an exporter on its own, in its static target file's
-`discovered_targets` ([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
-as by the target allocator, and only by a build with the `solarmanv5` type.
+A `solarman_scan` source broadcasts the scan that the loggers' Wi-Fi
+modules answer, `WIFIKIT-214028-READ` to UDP port 48899, and each logger
+that answers within `wait` with its address, MAC address and serial number
+is a target, `solarmanv5://<address>:8899/<serial>`: the serial number need
+not be typed, and is written without the leading zeros some modules send.
+The source is read by an exporter on its own, in its static target file's
+`discovered_targets`
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)), as by the
+target allocator, and only by a build with the `solarmanv5` type.
 
 ```yaml
 discovered_targets:
@@ -122,7 +124,8 @@ discovered_targets:
 
 Each target has `__meta_solarman_serial`, `__meta_solarman_mac`, in lower
 case, and `__meta_solarman_address`, the address the answer came from. A
-broadcast stays on its network: the allocator must be on the loggers'. A
+broadcast stays on its network: the process that asks the source, the
+allocator or an exporter on its own, must be on the loggers'. A
 logger whose module answers no scan is listed as a static target instead.
 
 ## Limits

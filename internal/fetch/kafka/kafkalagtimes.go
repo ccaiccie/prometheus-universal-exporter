@@ -194,7 +194,7 @@ func kafkaBatchTime(records []byte, offset int64) (int64, bool) {
 }
 
 // kafkaLagSince is the seconds from the Unix milliseconds written to at,
-// none for a time past it, as a producer's clock ahead of the exporter's
+// 0 for a time past it, as a producer's clock ahead of the exporter's
 // gives.
 func kafkaLagSince(written int64, at time.Time) *float64 {
 	lag := max(float64(at.UnixMilli()-written)/1000, 0)

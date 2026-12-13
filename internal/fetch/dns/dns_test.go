@@ -414,15 +414,9 @@ func TestADNSQuestionAnsweredSERVFAILIsAskedAgain(t *testing.T) {
 	c := dnsCollector(t, s.Addr, "A", func(c *model.Collector) {
 		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(400 * time.Millisecond)}
 	})
+	// The first question alone is answered SERVFAIL.
 	s.SetRcode(2)
-	// The server answers again once it has answered the first question
-	// SERVFAIL, before the retry's wait of 200ms to 400ms is over.
-	go func() {
-		for len(s.Questions()) == 0 {
-			time.Sleep(5 * time.Millisecond)
-		}
-		s.SetRcode(0)
-	}()
+	s.SetOnce()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var counts fetch.RetryCounts
@@ -450,14 +444,9 @@ func TestADNSServerThatDoesNotAnswerIsAskedAgainAfterTheAttemptTimeout(t *testin
 	c := dnsCollector(t, s.Addr, "A", func(c *model.Collector) {
 		c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(300 * time.Millisecond)}
 	})
+	// The first question alone is let go.
 	s.SetSilent(true)
-	// The server answers again once it has let the first question go.
-	go func() {
-		for len(s.Questions()) == 0 {
-			time.Sleep(5 * time.Millisecond)
-		}
-		s.SetSilent(false)
-	}()
+	s.SetOnce()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var counts fetch.RetryCounts

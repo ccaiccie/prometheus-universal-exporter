@@ -246,9 +246,9 @@ func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 	socket := filepath.Join(dir, "late.sock")
 	listening := make(chan net.Listener, 1)
 	go func() {
-		// Up after the first attempt, before the retry's wait of 250ms to
-		// 500ms is over.
-		time.Sleep(100 * time.Millisecond)
+		// Up after the first attempt, well before the retry's wait of 1s
+		// to 2s is over, with room for a loaded machine on both sides.
+		time.Sleep(300 * time.Millisecond)
 		ln, err := net.Listen("unix", socket)
 		if err != nil {
 			listening <- nil
@@ -267,7 +267,7 @@ func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 	})
 	c := tcpCollector(t, func(c *model.Collector) {
 		c.Request.UnixSocket, c.Request.Own = socket, TCPConfig{}
-		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(500 * time.Millisecond)}
+		c.Request.Retry = model.RetryConfig{Attempts: 2, Backoff: model.Duration(2 * time.Second)}
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

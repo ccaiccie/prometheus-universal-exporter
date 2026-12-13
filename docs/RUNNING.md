@@ -741,11 +741,12 @@ collector legacy_text http failed: HTTP request failed: ... context deadline exc
 ```
 
 - A scrape timeout above `--probe.max-timeout`, 5 minutes by default,
-  counts as that. Whoever can reach `/probe` sends the header, and a
-  timeout of years would hold a slot of `max_concurrent_probes` for as long
-  as a target hangs. Raise the flag for a Prometheus job whose
-  `scrape_timeout` is longer. It must be no shorter than
-  `--probe.default-timeout`.
+  counts as that, and the error that the budget ran out says so (`the
+  scrape timeout capped to --probe.max-timeout`). Whoever can reach
+  `/probe` sends the header, and a timeout of years would hold a slot of
+  `max_concurrent_probes` for as long as a target hangs. Raise the flag for
+  a Prometheus job whose `scrape_timeout` is longer. It must be no shorter
+  than `--probe.default-timeout`.
 - A header that is not a positive, finite number (`0`, `-1`, `NaN`, `Inf`,
   text) is not a scrape timeout, and the probe is bounded like one without
   the header. A positive value is a budget however small: `1e-10` ends the

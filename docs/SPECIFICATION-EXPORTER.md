@@ -216,7 +216,8 @@ file read, decoding, transforms and scripts — by that timeout less
 negative value as a command-line error (exit 2, before `--dry-run` or startup).
 A timeout above `--probe.max-timeout`, which MUST default to 5 minutes and
 MUST reject a value that is not positive as a command-line error, MUST count
-as it, never overflowing.
+as it, never overflowing, and the error of a budget that runs out MUST then
+say the timeout was capped.
 When the offset would leave less than half the timeout, the probe MUST keep
 half. When the budget runs out the probe MUST fail in the stage that was
 running, and the error MUST say that the probe's budget, with its length, ran
@@ -280,7 +281,8 @@ are, when it is left out, the transient statuses `408`, `425`, `429`, and
 The types that reach a server over TCP in a protocol of its own (`tcp`,
 `redis`, `tlscert`, `ldap`, `whois`, `sshfile`, `sshexec`, `sql`, `mongodb`,
 `kafka`, `smtp`, `modbus`, `mqtt`, `websocket`, `ftp`, `imap`, `pop3`,
-`amqp` and `nats`) MUST take `retry` with `attempts`, `backoff`,
+`amqp`, `nats`, `modbusrtu` through a gateway, `solarmanv5`, `opcua` and
+`gnmi`) MUST take `retry` with `attempts`, `backoff`,
 `max_backoff`, `attempt_timeout` and `budget` alone, in a collector and a
 static target (`budget` in a collector alone), and MUST make a TCP
 connection, or a `tcp` collector's Unix socket, again when it could not be

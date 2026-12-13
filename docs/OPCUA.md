@@ -140,12 +140,13 @@ and `retry`.
 
 ## Discovering the servers
 
-A `opcua_find_servers` source asks a discovery server,
-such as a local discovery server (LDS), for the servers it knows, with
-FindServers on a channel of policy None. Each `opc.tcp` discovery URL of a
-server is a target; clients and discovery servers are left out. The source is read by an exporter on its own, in its static target file's
-`discovered_targets` ([Discovering targets](STATIC-TARGETS.md#discovering-targets)),
-as by the target allocator, and only by a build with the `opcua` type.
+An `opcua_find_servers` source asks a discovery server, such as a local
+discovery server (LDS), for the servers it knows, with FindServers on a
+channel of policy None. Each `opc.tcp` discovery URL of a server is a
+target; clients and discovery servers are left out. The source is read by
+an exporter on its own, in its static target file's `discovered_targets`
+([Discovering targets](STATIC-TARGETS.md#discovering-targets)), as by the
+target allocator, and only by a build with the `opcua` type.
 
 ```yaml
 discovered_targets:

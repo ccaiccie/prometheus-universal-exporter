@@ -1112,8 +1112,12 @@ and says so: each replica has its own page. It names the member that the
 replica is, linked to the allocator's view of it
 (`<--allocator.url>/?member=<name>`,
 [A member's targets](ALLOCATOR.md#a-members-targets)), says which bundle is
-in force and since when, and when the allocator was last heard from. The
-JSON has these as `allocator`:
+in force and since when, and when the allocator was last heard from. While
+the allocator keeps the replica out of its members, because its build lacks
+request types of the configuration's collectors
+([Members and allocation](ALLOCATOR.md#members-and-allocation)), a line at
+the top of the page names them. The JSON has these as `allocator`, the types
+as `missing_request_types` while there are any:
 
 ```json
 "allocator": {"member": "pod-0", "member_view": "http://pue-allocator:9116/?member=pod-0",

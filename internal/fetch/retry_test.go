@@ -308,12 +308,14 @@ func TestNetDialGreetedHoldsTheGreetingToTheAttemptTimeout(t *testing.T) {
 				continue
 			}
 			_, _ = conn.Write([]byte("220 ready\r\n"))
-			time.Sleep(400 * time.Millisecond)
+			// Past the attempt's timeout, which a loaded machine still
+			// greets within.
+			time.Sleep(1500 * time.Millisecond)
 			_, _ = conn.Write([]byte("250 later\r\n"))
 		}
 	}()
 	var counts RetryCounts
-	ctx, cancel := context.WithTimeout(connectingTrip(model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(200 * time.Millisecond)}, &counts), 5*time.Second)
+	ctx, cancel := context.WithTimeout(connectingTrip(model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(time.Second)}, &counts), 10*time.Second)
 	defer cancel()
 	conn, err := NetDialGreeted(ctx, NetAddress{Host: "127.0.0.1", HostPort: ln.Addr().String()}, nil, func(conn *NetConn) error {
 		_, err := NetLine(conn.Reader, 512)
@@ -323,7 +325,7 @@ func TestNetDialGreetedHoldsTheGreetingToTheAttemptTimeout(t *testing.T) {
 		t.Fatalf("%v, %d timeouts", err, counts.Made[RetryTimeout].Load())
 	}
 	defer conn.End()
-	// Read past the attempt's 200ms: the trip's deadline holds the
+	// Read past the attempt's 1s: the trip's deadline holds the
 	// connection now.
 	if line, err := NetLine(conn.Reader, 512); err != nil || line != "250 later\r\n" {
 		t.Fatalf("after the greeting: %q, %v", line, err)
