@@ -38,7 +38,7 @@ func LoadStaticTargets(path string, opts ...LoadOption) (*model.StaticTargetFile
 // DiscoveredTargetsKey is the static target file's key for the targets that
 // discovery finds. The target allocator (cmd/pue-allocator) reads every kind
 // of source, and expands each entry into written targets before it hands a
-// replica its share. The exporter reads an entry of dns_sd sources and asks
+// replica its share. The exporter reads every kind of source too, and asks
 // them itself (staticdiscovery.go).
 const DiscoveredTargetsKey = "discovered_targets"
 

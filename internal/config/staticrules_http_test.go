@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
+	"github.com/eenchev/prometheus-universal-exporter/internal/kubetest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -99,23 +101,24 @@ func TestTheExporterEvaluatesItsRules(t *testing.T) {
 	}
 }
 
-// The exporter takes dns_sd, file_sd and http_sd observers, refuses a
-// kubernetes one, a rule of from_annotations, an observer no rule names
-// and a rule naming no observer, and checks each rule's sample target against the
-// configuration.
+// The exporter refuses a kubernetes observer of a role it has not or with
+// a port, a rule of from_annotations naming no collector of the
+// configuration, an observer no rule names and a rule naming no observer,
+// and checks each rule's sample target against the configuration.
 func TestTheExporterChecksItsRules(t *testing.T) {
 	base := ruleTargets("127.0.0.1:53")
-	for text, want := range map[string]string{
-		strings.Replace(base, "    dns_sd:\n", "    kubernetes: {role: pod}\n    dns_sd:\n", 1):                                              "a kubernetes observer, whose roles and from_annotations rules the target allocator",
-		strings.Replace(base, "    match: {dns.srv_port: \"~91..\"}\n", "    from_annotations: {prefix: a.example/, collectors: [a]}\n", 1):  "from_annotations is the allocator's",
-		strings.Replace(base, "observers: [nodes]", "observers: [other]", 1):                                                                 `observers names "other"`,
-		strings.Replace(base, "  - name: nodes\n", "  - name: spare\n    dns_sd: {names: [a.test], type: A, port: 1}\n  - name: nodes\n", 1): `observer "spare" is named by no rule`,
-		strings.Replace(base, "    match:", "    max_endpoints: 1\n    match:", 1):                                                           "max_endpoints",
-		strings.Replace(base, "    dns_sd:\n", "    bogus: 1\n    dns_sd:\n", 1):                                                             "line 8: an observer has no key bogus",
-		strings.Replace(base, "      refresh_interval: 1s\n", "      ports: 1\n", 1):                                                         "line 11: dns_sd has no key ports",
-		strings.Replace(base, "target_template: \"http://", "target_template: \"ftp://", 1):                                                  "made of a sample endpoint",
-		base + "  - name: node_x\n    collector: a\n    discovery: [{dns_sd: {names: [b.test], type: A, port: 1}}]\n":                        `begins with entry "node"'s name`,
-	} {
+	cases := map[string]string{}
+	cases[kubeRuleTargets("{role: pod, port: 80}")] = "kubernetes has no key port"
+	cases[kubeRuleTargets("{role: pods}")] = "role"
+	cases[strings.Replace(kubeRuleTargets("{role: pod}"), "collectors: [a]", "collectors: [b]", 1)] = `names "b", which is no collector of the configuration`
+	cases[strings.Replace(base, "observers: [nodes]", "observers: [other]", 1)] = `observers names "other"`
+	cases[strings.Replace(base, "  - name: nodes\n", "  - name: spare\n    dns_sd: {names: [a.test], type: A, port: 1}\n  - name: nodes\n", 1)] = `observer "spare" is named by no rule`
+	cases[strings.Replace(base, "    match:", "    max_endpoints: 1\n    match:", 1)] = "max_endpoints"
+	cases[strings.Replace(base, "    dns_sd:\n", "    bogus: 1\n    dns_sd:\n", 1)] = "line 8: an observer has no key bogus"
+	cases[strings.Replace(base, "      refresh_interval: 1s\n", "      ports: 1\n", 1)] = "line 11: dns_sd has no key ports"
+	cases[strings.Replace(base, "target_template: \"http://", "target_template: \"ftp://", 1)] = "checked with a sample endpoint"
+	cases[base+"  - name: node_x\n    collector: a\n    discovery: [{dns_sd: {names: [b.test], type: A, port: 1}}]\n"] = `begins with entry "node"'s name`
+	for text, want := range cases {
 		f, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", text))
 		if err == nil {
 			err = ValidateStaticTargetsAgainst(f, loadText(t, oneCollector))
@@ -133,6 +136,60 @@ func TestTheExporterChecksItsRules(t *testing.T) {
 	f, err = LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", strings.Replace(base, "      refresh_interval: 1s\n", "", 1)))
 	if err != nil || time.Duration(f.Observers[0].DNSSD.RefreshInterval) != 10*time.Second {
 		t.Errorf("%v: asked every %s", err, time.Duration(f.Observers[0].DNSSD.RefreshInterval))
+	}
+}
+
+// kubeRuleTargets is a static target file of a kubernetes observer of the
+// settings and a from_annotations rule of it.
+func kubeRuleTargets(settings string) string {
+	return `interval: 1m
+observers:
+  - name: pods
+    kubernetes: ` + settings + `
+discovered_targets:
+  - name: annotated
+    observers: [pods]
+    from_annotations: {prefix: example.com/, collectors: [a]}
+`
+}
+
+// The exporter lists the pods of a kubernetes observer and makes a target
+// of each that asks for one by its annotations, as the allocator does.
+func TestTheExporterReadsTheAnnotationsOfAKubernetesObserver(t *testing.T) {
+	s := kubetest.New(t)
+	s.InCluster(t)
+	old := discovery.ServiceAccountDir.Get()
+	discovery.ServiceAccountDir.Set(s.Dir)
+	t.Cleanup(func() { discovery.ServiceAccountDir.Set(old) })
+	pod := func(name, ip string, annotations map[string]any) map[string]any {
+		return map[string]any{"metadata": map[string]any{"name": name, "namespace": "monitoring", "uid": name + "-uid", "annotations": annotations},
+			"spec":   map[string]any{"containers": []any{map[string]any{"name": "c", "ports": []any{map[string]any{"name": "http", "containerPort": 8080}}}}},
+			"status": map[string]any{"phase": "Running", "podIP": ip, "conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}}
+	}
+	s.Serve("/api/v1/namespaces/monitoring/pods", kubetest.List{Kind: "PodList", APIVersion: "v1", Items: []map[string]any{
+		pod("a", "10.0.0.1", map[string]any{"example.com/scrape": "true", "example.com/collector": "a", "example.com/port": "http", "example.com/path": "/status"}),
+		pod("b", "10.0.0.2", nil),
+	}})
+	p := newPair(t, oneCollector, kubeRuleTargets("{role: pod}"))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	deadline := time.Now().Add(10 * time.Second)
+	for len(p.manager.StaticTargetFile().Targets) != 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("targets %q", targetNames(p.manager.StaticTargetFile()))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if made := p.manager.StaticTargetFile().Targets[0]; made.Target != "http://10.0.0.1:8080" || made.Request.Path != "/status" || made.Collector != "a" {
+		t.Errorf("the target is %+v", made)
+	}
+	if text := metricsText(p.manager.DiscoveryMetrics()); !strings.Contains(text, `http_exporter_observer_endpoints{observer="pods",type="pod"} 2`) || strings.Contains(text, `type="dns"`) {
+		t.Errorf("not the pod endpoints alone in\n%s", text)
+	}
+	if observers, _ := p.manager.DiscoveryStatus(); len(observers) != 1 || observers[0].What != "kubernetes pods of its own namespace" || observers[0].Type != "kubernetes" {
+		t.Errorf("the status says %+v", observers)
 	}
 }
 

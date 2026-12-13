@@ -349,6 +349,13 @@ func Describe(d *model.DiscoverySource) string {
 		case len(k.Namespaces) > 0:
 			where = strings.Join(k.Namespaces, ", ")
 		}
+		switch d.Role {
+		case "":
+		case "node":
+			return "kubernetes nodes"
+		default:
+			return "kubernetes " + d.Role + "s of " + where
+		}
 		return "kubernetes EndpointSlices of " + where + ", port " + k.Port
 	case KindDNSSD:
 		return "dns_sd " + cmp.Or(d.DNSSD.Type, DefaultDNSSDType) + " " + strings.Join(d.DNSSD.Names, ", ")

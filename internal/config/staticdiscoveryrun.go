@@ -202,7 +202,13 @@ func (m *Manager) askSource(ctx context.Context, s *discoverySourceState) {
 		limit = DefaultMaxDiscoveredTargets
 	}
 	refresh, _ := discoveryRefresh(&s.source)
-	found, err := discovery.Refresh(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+	var found []discovery.Target
+	var err error
+	if s.entry == "" {
+		found, err = discovery.Observe(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+	} else {
+		found, err = discovery.Refresh(ctx, &s.source, refresh, discoveryTimeout(&s.source), limit, m.logger)
+	}
 	if ctx.Err() != nil {
 		return
 	}

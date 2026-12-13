@@ -3,13 +3,11 @@ package allocator
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +28,7 @@ import (
 //     found from the leader's snapshot, as they take every source's.
 //   - What an observer found travels as a source's answer does: each
 //     endpoint a discovered target whose address is its key and whose one
-//     label, endpointLabel, is its document. The label's name holds the
+//     label, discovery.EndpointLabel, is its document. The label's name holds the
 //     document's format version, so an instance that takes a snapshot of
 //     another version keeps what it holds (takeSnapshot).
 //   - Every instance evaluates the rules itself (expandRules), in file
@@ -39,8 +37,9 @@ import (
 //     files make the same targets, bundles and service discovery answers
 //     on every instance.
 
-// endpointLabel carries an endpoint's document in an observer's answer.
-var endpointLabel = "__pue_endpoint_v" + strconv.Itoa(discovery.EndpointVersion)
+// endpointLabel carries an endpoint's document in an observer's answer
+// (discovery.EndpointLabel).
+var endpointLabel = discovery.EndpointLabel
 
 // ObserverConfig is an observer of an input file: exactly one of the kinds
 // of discovery source, with their keys, and max_endpoints for max_targets.
@@ -53,13 +52,8 @@ type ObserverConfig struct {
 	MaxEndpoints int                       `yaml:"max_endpoints"`
 }
 
-// ObserverKubernetesConfig is a kubernetes observer: a kubernetes source's
-// keys, and the role it lists, pod, endpointslice (the default), service or
-// node.
-type ObserverKubernetesConfig struct {
-	KubernetesConfig `yaml:",inline"`
-	Role             string `yaml:"role"`
-}
+// ObserverKubernetesConfig is a kubernetes observer.
+type ObserverKubernetesConfig = model.ObserverKubernetesConfig
 
 // readObservers reads an observers list of file (static or probe), each
 // named, checked as a discovery source is, with base the file's directory.
@@ -78,7 +72,7 @@ func readObservers(node *yaml.Node, base string, defaultRefresh time.Duration) (
 		}
 		d := DiscoveryConfig{DiscoverySource: model.DiscoverySource{Name: o.Name, FileSD: o.FileSD, HTTPSD: o.HTTPSD, DNSSD: o.DNSSD, MaxTargets: o.MaxEndpoints}, observer: true}
 		if o.Kubernetes != nil {
-			d.Kubernetes, d.role = &o.Kubernetes.KubernetesConfig, cmp.Or(o.Kubernetes.Role, "endpointslice")
+			d.Kubernetes, d.Role = &o.Kubernetes.KubernetesConfig, cmp.Or(o.Kubernetes.Role, "endpointslice")
 		}
 		out = append(out, d)
 	}
@@ -104,82 +98,19 @@ func (d *DiscoveryConfig) defaultObserverRefresh() {
 
 // observerOf is the observer as the rules see it.
 func observerOf(d *DiscoveryConfig) discovery.Observer {
-	return discovery.Observer{Name: d.Name, Kind: d.kind(), Role: d.role}
+	return discovery.Observer{Name: d.Name, Kind: d.kind(), Role: d.Role}
 }
 
-// observe asks an observer once: its endpoints, as an answer (endpointLabel).
+// observe asks an observer once: its endpoints, as an answer
+// (discovery.Observe).
 func observe(ctx context.Context, d *DiscoveryConfig, limit int, logger *slog.Logger) ([]discovered, error) {
-	if discovery.Rules == nil {
-		return nil, discovery.RulesNotBuilt("an observer")
-	}
-	var endpoints []discovery.Endpoint
-	switch {
-	case d.Kubernetes != nil:
-		k := d.Kubernetes
-		addressType := cmp.Or(k.AddressType, DefaultAddressType)
-		if addressType == "any" {
-			addressType = ""
-		}
-		var err error
-		endpoints, err = discovery.Rules.ListKubernetes(ctx, discovery.KubernetesQuery{
-			Observer: d.Name, Role: d.role, Namespaces: k.Namespaces, AllNamespaces: k.AllNamespaces,
-			LabelSelector: k.LabelSelector, IncludeNotReady: k.IncludeNotReady, AddressType: addressType,
-			Timeout: d.timeout(), Limit: limit, ServiceAccountDir: discovery.ServiceAccountDir.Get(),
-			PageSize: discovery.KubernetesPageSize, MaxPageBytes: maxDiscoveryAnswerBytes,
-			Smaller: func(path string, size int) {
-				logger.Debug("a page of a kubernetes observer's listing was larger than a discovery answer may be; the listing asked for smaller pages", "observer", d.Name, "path", path, "bytes", maxDiscoveryAnswerBytes, "page_size", size)
-			},
-		})
-		if err != nil {
-			return nil, err
-		}
-	default:
-		var found []discovered
-		var err error
-		switch {
-		case d.DNSSD != nil:
-			found, err = discovery.RefreshDNSSD(ctx, d.DNSSD, nil, limit, d.timeout())
-		case d.FileSD != nil:
-			var groups []TargetGroup
-			if groups, err = discovery.RefreshFileSD(d.FileSD); err == nil {
-				found, err = discovery.Flatten(groups, nil, limit)
-			}
-		default:
-			var groups []TargetGroup
-			if groups, err = discovery.RefreshHTTPSD(ctx, d.HTTPSD, d.refresh(), d.timeout()); err == nil {
-				found, err = discovery.Flatten(groups, nil, limit)
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		endpoints = discovery.Rules.Endpoints(d.Name, d.kind(), found)
-	}
-	out := make([]discovered, len(endpoints))
-	for i := range endpoints {
-		doc, _ := json.Marshal(&endpoints[i])
-		out[i] = discovered{Address: endpoints[i].Key, Labels: map[string]string{endpointLabel: string(doc)}}
-	}
-	return out, nil
+	return discovery.Observe(ctx, &d.DiscoverySource, d.refresh(), d.timeout(), limit, logger)
 }
 
-// endpointsOf reads an observer's answer back into endpoints. ok is false
-// when an endpoint is not of this instance's format version, or not one at
-// all.
+// endpointsOf reads an observer's answer back into endpoints
+// (discovery.EndpointsOf).
 func endpointsOf(found []discovered) ([]discovery.Endpoint, bool) {
-	out := make([]discovery.Endpoint, 0, len(found))
-	for _, d := range found {
-		doc, has := d.Labels[endpointLabel]
-		if !has {
-			return nil, false
-		}
-		var e discovery.Endpoint
-		if json.Unmarshal([]byte(doc), &e) != nil || e.Key != d.Address {
-			return nil, false
-		}
-		out = append(out, e)
-	}
-	return out, true
+	return discovery.EndpointsOf(found)
 }
 
 // inputRules are the discovery rules of the inputs: their observers, and

@@ -51,6 +51,9 @@ type DiscoverySource struct {
 	// MaxTargets bounds the targets one answer may hold; an answer with
 	// more is refused as a failure. 0 takes the default.
 	MaxTargets int `yaml:"max_targets"`
+	// Role is a kubernetes observer's, read from its kubernetes block: what
+	// it lists, pod, endpointslice, service or node. A source has none.
+	Role string `yaml:"-" json:"role,omitempty"`
 }
 
 // FileSDConfig reads Prometheus file_sd files: JSON (.json) or YAML (.yml,
@@ -72,6 +75,14 @@ type HTTPSDConfig struct {
 	// again at every refresh so a rotated token is used.
 	BearerTokenFile string    `yaml:"bearer_token_file"`
 	TLS             TLSConfig `yaml:"tls"`
+}
+
+// ObserverKubernetesConfig is a kubernetes observer: a kubernetes source's
+// keys, and the role it lists, pod, endpointslice (the default), service or
+// node. Its port is not read: an endpoint carries every port.
+type ObserverKubernetesConfig struct {
+	KubernetesConfig `yaml:",inline"`
+	Role             string `yaml:"role"`
 }
 
 // KubernetesConfig lists EndpointSlices from the API server of the cluster

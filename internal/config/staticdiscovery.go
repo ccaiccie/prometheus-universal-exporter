@@ -251,7 +251,7 @@ var kindKeys = func() map[string][]string {
 // refusing a key a source does not take, each refusal with the line of the
 // file it is on.
 func decodeSources(node *yaml.Node, out *[]model.DiscoverySource) error {
-	if err := checkSourceKeys(node, "a source", discoverySourceKeys, "name, labels, max_targets and one of "+discovery.SourceKindsText); err != nil {
+	if err := checkSourceKeys(node, "a source", discoverySourceKeys, "name, labels, max_targets and one of "+discovery.SourceKindsText, kindKeys); err != nil {
 		return err
 	}
 	if err := node.Decode(out); err != nil {
@@ -262,8 +262,8 @@ func decodeSources(node *yaml.Node, out *[]model.DiscoverySource) error {
 
 // checkSourceKeys refuses, at its line, a key of a source of the list node,
 // what such as "a source", that is not one of keys, which listed names, and
-// a key its kind does not take.
-func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string) error {
+// a key its kind does not take, of kinds.
+func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string, kinds map[string][]string) error {
 	if node.Kind != yaml.SequenceNode {
 		return nil
 	}
@@ -276,7 +276,7 @@ func checkSourceKeys(node *yaml.Node, what string, keys []string, listed string)
 			if !slices.Contains(keys, key.Value) {
 				return fmt.Errorf("line %d: %s has no key %s; it has %s", key.Line, what, key.Value, listed)
 			}
-			own, isKind := kindKeys[key.Value]
+			own, isKind := kinds[key.Value]
 			if !isKind || value.Kind != yaml.MappingNode {
 				continue
 			}
@@ -319,6 +319,16 @@ func checkDiscoverySources(list []model.DiscoverySource, base string) error {
 }
 
 func checkDiscoverySource(d *model.DiscoverySource, base string) error {
+	return checkSource(d, base, false)
+}
+
+// checkObserverSource checks an observer as a source of its kind, with its
+// role.
+func checkObserverSource(d *model.DiscoverySource, base string) error {
+	return checkSource(d, base, true)
+}
+
+func checkSource(d *model.DiscoverySource, base string, observer bool) error {
 	if d.MaxTargets < 0 {
 		return fmt.Errorf("max_targets must not be negative; leave it out, or 0, for %d", DefaultMaxDiscoveredTargets)
 	}
@@ -329,7 +339,7 @@ func checkDiscoverySource(d *model.DiscoverySource, base string) error {
 	if refresh < time.Second {
 		return fmt.Errorf("refresh_interval %s is under the least, 1s", refresh)
 	}
-	return discovery.CheckSource(d, base, refresh, text, false, "")
+	return discovery.CheckSource(d, base, refresh, text, observer, d.Role)
 }
 
 // discoveryRefresh is how often a source is asked, its refresh_interval or

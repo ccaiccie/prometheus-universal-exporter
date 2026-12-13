@@ -229,7 +229,7 @@ func (a *Allocator) missingTypes(m *member) []string {
 	}
 	var missing []string
 	for i := range a.inputs.Config.Collectors {
-		if t := a.inputs.Config.Collectors[i].Request.Type; t != "" && !slices.Contains(m.requestTypes, t) && !slices.Contains(missing, t) {
+		if t := a.inputs.Config.Collectors[i].Request.Type; !slices.Contains(m.requestTypes, t) && !slices.Contains(missing, t) {
 			missing = append(missing, t)
 		}
 	}

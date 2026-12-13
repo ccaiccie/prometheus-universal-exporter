@@ -151,17 +151,23 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   allocator asks, in its static target file's `discovered_targets`:
   `file_sd`, `http_sd`, `kubernetes`, `gcp_projects`, `bacnet_who_is`,
   `opcua_find_servers` and `solarman_scan` beside `dns_sd`, with the same
-  keys and checks, and `file_sd` and `http_sd` observers beside `dns_sd`
-  ones ([Discovering targets](docs/STATIC-TARGETS.md#discovering-targets)).
+  keys and checks, and `file_sd`, `http_sd` and `kubernetes` observers, and
+  rules of `from_annotations`, beside `dns_sd` ones
+  ([Discovering targets](docs/STATIC-TARGETS.md#discovering-targets)). Its
+  status page says what each source asks for, as the allocator's now does.
   A source that finds one request type's targets is refused at startup by a
   build without that type, the exporter's or the allocator's, saying how to
-  build with it.
+  build with it. The Helm chart lets the exporter's ServiceAccount list
+  what its own `kubernetes` sources and observers list, and mounts its
+  token (`staticTargets.rbac.create`).
 - The target allocator keeps an exporter whose build lacks a request type
   of the configuration's collectors, which would refuse every bundle, out of
   its member list, so its share goes to the others: the exporters' heartbeats
   say their build's types, and the allocator logs it, shows it on the
-  member, counts it in `pue_allocator_members_missing_request_types` and
-  tells the exporter, which logs how to build with the types.
+  member, counts it in `pue_allocator_members_missing_request_types`, names
+  the exporters kept out at the top of its status page, and tells the
+  exporter, which logs how to build with the types, says them on its static
+  target status page and in `http_exporter_allocator_missing_request_type`.
 - Every request type has self-metric counters of its own,
   `http_exporter_<type>_<what>_total`, in its `types.<type>` group: the
   answers of `http`, `graphite`, `jmx`, `gcpmonitoring` and `kubernetes` by

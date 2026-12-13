@@ -189,6 +189,9 @@ type Status struct {
 	LastSync   time.Time
 	SyncErrors map[string]uint64
 	Refused    uint64
+	// MissingRequestTypes are the request types the allocator's last answer
+	// said this build lacks, which keep it out of the members.
+	MissingRequestTypes []string
 }
 
 // Client heartbeats to the allocator and keeps the bundle in the cache
@@ -398,7 +401,11 @@ func (c *Client) Status() Status {
 	for stage, n := range c.syncErrors {
 		errs[stage] = n
 	}
-	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal}
+	var missing []string
+	if c.missing != "" {
+		missing = strings.Split(c.missing, ",")
+	}
+	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing}
 }
 
 // event tells Options.Event of e.

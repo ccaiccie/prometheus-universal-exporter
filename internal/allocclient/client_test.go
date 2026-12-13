@@ -51,6 +51,8 @@ type fakeAllocator struct {
 	// sameName is what heartbeat replies say of another process under the
 	// replica's name.
 	sameName bool
+	// missing are the request types heartbeat replies say the build lacks.
+	missing []string
 	// heartbeats and bundleRequests are what the allocator was sent.
 	heartbeats     chan sentHeartbeat
 	bundleRequests chan *http.Request
@@ -84,9 +86,9 @@ func (a *fakeAllocator) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.mu.Lock()
-		generation, announce, sameName := a.bundle.Generation, a.announce, a.sameName
+		generation, announce, sameName, missing := a.bundle.Generation, a.announce, a.sameName, a.missing
 		a.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(allocapi.HeartbeatReply{Generation: generation, HeartbeatIntervalSeconds: announce, SameName: sameName})
+		_ = json.NewEncoder(w).Encode(allocapi.HeartbeatReply{Generation: generation, HeartbeatIntervalSeconds: announce, SameName: sameName, MissingRequestTypes: missing})
 	case allocapi.BundlePath:
 		select {
 		case a.bundleRequests <- r.Clone(context.Background()):

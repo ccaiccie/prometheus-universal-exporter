@@ -372,6 +372,13 @@ func TestKubernetesObserversAndAnnotations(t *testing.T) {
 	if !known || view.Spread.Collector != "demo or other" || len(view.Sources) != 1 || view.Sources[0].Owner != "pods" || view.Targets.Total != 2 {
 		t.Errorf("the job's view is %+v, sources %+v", view.Spread, view.Sources)
 	}
+	// The sources table says what each observer lists.
+	home := page(t, a, "")
+	for _, want := range []string{">kubernetes pods of its own namespace</code>", ">kubernetes nodes</code>"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
 	member, _ := a.MemberView("r1", "")
 	var collectors []string
 	for _, target := range member.Probes.List {

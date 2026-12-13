@@ -142,7 +142,7 @@ type Manager struct {
 	// bundle. What a reload puts in force carries it (install). It changes
 	// with the files, under reloadMu (ReloadReplacing, SetGeneration).
 	generation string
-	// discovery is the dns_sd sources of the static target file's
+	// discovery is the discovery sources of the static target file's
 	// discovered_targets (staticdiscoveryrun.go).
 	discovery staticDiscovery
 	// lastReload is what the last reload that put something in force

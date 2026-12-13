@@ -483,6 +483,18 @@ list only the resources its observers and sources use. Without such a source
 none of them MUST be rendered, and the allocator's pods MUST run as the
 exporter's ServiceAccount with `serviceAccount.automount`.
 
+Outside allocator mode, while `staticTargets.data` has a `kubernetes`
+discovery source or observer, which the exporter asks itself, the
+exporter's pods MUST set `automountServiceAccountToken: true`, as MUST the
+ServiceAccount the chart creates; with `staticTargets.rbac.create`, true by
+default, the chart MUST render, for the exporter's ServiceAccount, the Roles,
+RoleBindings, ClusterRole and ClusterRoleBinding the allocator's sources
+take above, named `<fullname>-discovery` and
+`<namespace>-<fullname>-discovery`, beside those of `kubernetesAccess`; with
+it false none of them MUST be rendered. A `kubernetesAccess`,
+`serviceAccount.automount` or such a source MUST put the service account
+token's directory among the paths no `extraVolumeMounts` entry may take.
+
 `allocator.serviceAccount.name`, empty by default, when set MUST run the
 allocator's pods as the existing account it names, with or without a
 `kubernetes` source, and the chart MUST NOT render `<fullname>-allocator`.

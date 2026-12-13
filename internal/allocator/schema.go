@@ -230,8 +230,7 @@ func observersSchema() map[string]any {
 	rules["[]"]["required"] = []string{"name"}
 	rules["[]"]["description"] = "One observer: a name and exactly one of file_sd, http_sd, kubernetes and dns_sd."
 	rules["[].max_endpoints"] = map[string]any{"minimum": 0, "description": "How many endpoints one answer may hold; one with more is a failure. 0 or left out takes --discovery.max-targets."}
-	rules["[].kubernetes.role"] = map[string]any{"enum": config.OptionalEnum([]string{"pod", "endpointslice", "service", "node"}), "description": "What is listed: pod, endpointslice (the default), service or node. Each needs the list permission on its objects; node a ClusterRole."}
-	rules["[].kubernetes.address_type"] = map[string]any{"enum": config.OptionalEnum([]string{"IPv4", "IPv6", "any"}), "description": "The endpointslice role's: the addressType of the EndpointSlices taken, IPv4, the default, IPv6, or any."}
+	maps.Copy(rules, config.ObserverKubernetesRules())
 	schema := config.SchemaOf(reflect.TypeOf([]ObserverConfig{}), rules)
 	// A kubernetes observer is a kubernetes source's keys, inline, but
 	// port, and its role.

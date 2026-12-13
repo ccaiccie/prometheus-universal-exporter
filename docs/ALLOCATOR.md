@@ -999,10 +999,13 @@ the member list, so its share of the static targets goes to the others and
 no probe is routed to it. It logs `a replica is kept out of the member
 list`, once while the missing types stay the same, with the member and the
 types, marks the member `missing_request_types` in the
-[status](#status-page) and the page, counts it in
+[status](#status-page), and on the page names it at the top, with the types,
+and shows it `kept out` among the members. It counts it in
 `pue_allocator_members_missing_request_types`, and says the types in its
 answers, which the exporter logs once as an error, saying to build it with
-them (`OPT_IN_REQUEST_TYPES` for an opt-in type). Once the exporter's build
+them (`OPT_IN_REQUEST_TYPES` for an opt-in type), says on its own static
+target status page, and exposes as
+`http_exporter_allocator_missing_request_type{request_type}`. Once the exporter's build
 has them, or the configuration no longer has collectors of them, it is a
 member again after the settle time.
 
@@ -1653,7 +1656,9 @@ with its age in seconds beside it. The fields are:
   - `static_written`, `static_discovered` and `static_sources`,
     `probe_listed`, `probe_discovered` and `probe_sources`: the counts and
     the names of the sources of the summary above the table;
-- `sources`: `name`, `kind`, `owner`, `type`, `result` (`ok`, `failing` or
+- `sources`: `name`, `kind`, `owner`, `type`, `what` (what it asks for, in
+  a few words, such as `kubernetes pods of shop`, as the page shows it under
+  its kind), `result` (`ok`, `failing` or
   `pending`), `error` (with what reads as a credential masked), `found`
   (the targets, or an observer's endpoints, of its last good answer),
   `refresh_interval_seconds`,

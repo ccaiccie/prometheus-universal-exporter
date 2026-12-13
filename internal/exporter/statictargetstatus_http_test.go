@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -294,6 +295,16 @@ func TestTheStatusPageLinksTheAllocatorsViewAndSaysTheBundleInForce(t *testing.T
 	}
 	if strings.Contains(getPage(t, server, "/static-targets/status"), "in force since") {
 		t.Error("the page says when a bundle other than the one in force came")
+	}
+	if strings.Contains(getPage(t, server, "/static-targets/status"), "missing-request-types") {
+		t.Error("the page says the build lacks types while the allocator says none")
+	}
+	// The allocator keeps a build that lacks a type out of its members.
+	st.MissingRequestTypes = []string{"solarmanv5"}
+	requireContains(t, getPage(t, server, "/static-targets/status"),
+		`<p class="bad" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of <code>solarmanv5</code>, which this build lacks`)
+	if b := statusJSON(t, server, "/static-targets/status").Bundle; !slices.Equal(b.MissingRequestTypes, []string{"solarmanv5"}) {
+		t.Errorf("the JSON's allocator is %+v", b)
 	}
 	if strings.Contains(newStaticServerJSON(t), `"allocator"`) {
 		t.Error("outside allocator mode the JSON has an allocator")

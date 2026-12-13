@@ -1065,7 +1065,9 @@ stay the same, shown as `missing_request_types` in the status and on the
 status page, and counted in `pue_allocator_members_missing_request_types`;
 a heartbeat that says no types MUST be taken as of a build with every one.
 An exporter so answered MUST log the types once as an error, saying how to
-build with them, and once more when it is taken again.
+build with them, and once more when it is taken again, and while so
+answered MUST say the types on its static target status page and in
+`http_exporter_allocator_missing_request_type`.
 A refusal a heartbeat reports
 MUST be logged once while the member keeps reporting it, and again when it
 reports one after a heartbeat without. A change of the live members MUST take effect when it has
@@ -1272,7 +1274,8 @@ or more standard deviations of a member's count, √(targets × (1 −
 1/members) ÷ members), so the noise of hashing a few targets is not
 marked, and its discovery sources with their result; and every
 discovery source with
-its kind, owner, source kind, result (`ok`, `failing` with its error, or
+its kind, owner, source kind, what it asks for (`what`, as the exporter's
+page says it), result (`ok`, `failing` with its error, or
 `pending`), the targets whose weight fell back on their owner's
 (`weight_fallbacks`), which the page MUST show beside the result, targets, the interval it is asked at
 (`refresh_interval_seconds`: its `refresh_interval`, else
@@ -1634,6 +1637,7 @@ http_exporter_allocator_generation_info{generation}     gauge
 http_exporter_allocator_last_sync_timestamp_seconds     gauge
 http_exporter_allocator_sync_errors_total{stage}        counter
 http_exporter_allocator_bundle_refused_total            counter
+http_exporter_allocator_missing_request_type{request_type} gauge
 ```
 
 `generation_info` MUST be 1 for the generation of the bundle whose
@@ -1741,9 +1745,13 @@ Shares MUST hold plain static targets, without observers, rule keys or
 placeholders. A probe job rule's targets MUST each carry its own
 `__param_collector` and parameters.
 
-**The exporter.** The exporter MUST take `dns_sd`, `file_sd` and `http_sd`
-observers and rules of `match` or `when`, refuse `kubernetes` observers and
-`from_annotations`, and leave `shard_key` and `weight_template` out.
+**The exporter.** The exporter MUST take `dns_sd`, `file_sd`, `http_sd` and
+`kubernetes` observers and rules of `match`, `when` or `from_annotations`,
+and leave `shard_key` and `weight_template` out. It reads its rules before
+it has the configuration they are checked against: it MUST check each
+rule's sample targets, and the collectors `from_annotations` names, against
+the configuration as an inline entry's sample is, and MUST make an
+annotation's target by the request type of its collector in force.
 
 **Status and metrics.** The allocator's status page and `/v1/status` MUST
 list the rules, each linking its observers, and its observers among the

@@ -439,10 +439,12 @@ type SourceStatus struct {
 	// Kind is probe or static, Owner the probe job or discovered_targets
 	// entry, and Type the source's kind, file_sd, http_sd, kubernetes,
 	// dns_sd, gcp_projects, bacnet_who_is, opcua_find_servers or
-	// solarman_scan.
+	// solarman_scan. What is what it asks for, in a few words, its kind
+	// first, as the exporter's status page says it (discovery.Describe).
 	Kind  string `json:"kind"`
 	Owner string `json:"owner"`
 	Type  string `json:"type"`
+	What  string `json:"what"`
 	// Result is ok, failing (it keeps the targets of its last good answer)
 	// or pending (it has not answered yet); Error is the last failure's
 	// text while it fails, with what reads as a credential masked.
@@ -935,7 +937,7 @@ func (a *Allocator) sourcesStatus(now time.Time) []SourceStatus {
 	out := make([]SourceStatus, 0, len(a.sources))
 	for _, s := range a.sources {
 		st := SourceStatus{Name: s.spec.cfg.Name, Kind: s.spec.kind, Owner: s.spec.owner, Type: s.spec.cfg.kind(),
-			RefreshIntervalSeconds: s.interval().Seconds()}
+			What: discovery.Describe(&s.spec.cfg.DiscoverySource), RefreshIntervalSeconds: s.interval().Seconds()}
 		st.Result, st.Error = discovery.SourceResult(s.ok, s.lastErr), fetch.RedactText(s.lastErr)
 		if s.ok {
 			st.Found = len(s.found)

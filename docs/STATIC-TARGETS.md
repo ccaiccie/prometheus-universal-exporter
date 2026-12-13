@@ -434,7 +434,7 @@ labels are the [target allocator's](ALLOCATOR.md#sources):
 | `dns_sd` | SRV, A or AAAA records, below |
 | `file_sd` | Prometheus `file_sd` files, relative to this file |
 | `http_sd` | target groups from a URL, as Prometheus's HTTP service discovery |
-| `kubernetes` | the EndpointSlices of the cluster the exporter runs in, with its pod's service account, which needs the list permission on them |
+| `kubernetes` | the EndpointSlices of the cluster the exporter runs in, with its pod's service account, which needs the list permission on them; the Helm chart grants it (`staticTargets.rbac.create`) |
 | `gcp_projects` | Google Cloud projects, for [`gcpmonitoring`](GCPMONITORING.md#discovering-the-projects) collectors |
 | `bacnet_who_is` | BACnet devices, for [`bacnet`](BACNET.md#discovering-the-devices) collectors |
 | `opcua_find_servers` | OPC UA servers, for [`opcua`](OPCUA.md#discovering-the-servers) collectors |
@@ -505,8 +505,8 @@ In a build with the discovery rules, the file may also have `observers`, and
 `discovered_targets` entries that name them in place of `discovery`: a rule
 matches the endpoints its observers find, by their fields or a jq program,
 and makes a target of each, its fields filled into the target and the
-labels. The exporter reads `dns_sd`, `file_sd` and `http_sd` observers; a
-`kubernetes` observer is the allocator's. See
+labels. The exporter reads `dns_sd`, `file_sd`, `http_sd` and `kubernetes`
+observers, and rules of `match`, `when` or `from_annotations`. See
 [Discovery rules](DISCOVERY-RULES.md).
 
 ## Credentials and TLS of a target

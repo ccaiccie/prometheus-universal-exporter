@@ -403,3 +403,101 @@ func TestChartRendersProbeJobRulesAndTheirObservers(t *testing.T) {
 		}
 	}
 }
+
+// exporterDiscoveryRBAC are the RBAC objects rendered for the exporter's own
+// discovery, by "Kind/name" or "Kind/namespace/name" for a Role and a
+// RoleBinding.
+func exporterDiscoveryRBAC(t *testing.T, helm string, args ...string) []string {
+	t.Helper()
+	var out []string
+	for _, doc := range renderedDocuments(t, helm, args...) {
+		kind, name := text(path(doc, "kind")), text(path(doc, "metadata", "name"))
+		if !strings.HasSuffix(name, "-discovery") {
+			continue
+		}
+		switch kind {
+		case "Role", "RoleBinding":
+			out = append(out, kind+"/"+text(path(doc, "metadata", "namespace"))+"/"+name)
+		case "ClusterRole", "ClusterRoleBinding":
+			out = append(out, kind+"/"+name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Outside allocator mode the exporter asks the kubernetes sources and
+// observers of its static target document itself: its pods mount their
+// token, and its ServiceAccount may list what they list where they list
+// it, EndpointSlices of a source and the objects of an observer's role, in
+// Roles of their own beside kubernetesAccess's, cluster-wide for nodes.
+// Without such a source, or in allocator mode, where the allocator asks
+// them, nothing of it is rendered and the pods mount no token.
+func TestChartGrantsTheExporterItsKubernetesDiscovery(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	const name = "test-prometheus-universal-exporter"
+	automount := func(docs map[string]*yaml.Node) string {
+		return text(path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec", "automountServiceAccountToken"))
+	}
+	static := func(data string) []string {
+		return []string{"--set", "staticTargets.enabled=true", "--set", "staticTargets.monitor.enabled=false", "--set-string", "staticTargets.data=" + data}
+	}
+	const kubernetes = `interval: 1m
+discovered_targets:
+  - name: databases
+    collector: example
+    discovery:
+      - kubernetes: {namespaces: [db], port: metrics}
+observers:
+  - name: nodes
+    kubernetes: {role: node}
+`
+	const dns = "interval: 1m\ndiscovered_targets:\n  - name: nodes\n    collector: example\n    discovery:\n      - dns_sd: {names: [_m._tcp.example.com]}\n"
+	for what, args := range map[string][]string{
+		"dns_sd alone":   static(dns),
+		"allocator mode": {"--set", "allocator.enabled=true", "--set-string", "allocator.staticTargets.data=" + kubernetes},
+	} {
+		if got := exporterDiscoveryRBAC(t, helm, args...); len(got) != 0 {
+			t.Errorf("%s: rendered %v", what, got)
+		}
+		if got := automount(manifests(t, helm, args...)); got != "false" {
+			t.Errorf("%s: the exporter's pods mount their token (%s)", what, got)
+		}
+	}
+	args := static(kubernetes)
+	want := []string{
+		"ClusterRole/default-" + name + "-discovery", "ClusterRoleBinding/default-" + name + "-discovery",
+		"Role/db/" + name + "-discovery", "RoleBinding/db/" + name + "-discovery",
+	}
+	if got := exporterDiscoveryRBAC(t, helm, args...); !slices.Equal(got, want) {
+		t.Fatalf("rendered %v, want %v", got, want)
+	}
+	docs := manifests(t, helm, args...)
+	if got := automount(docs); got != "true" {
+		t.Errorf("the exporter's pods mount no token (%s)", got)
+	}
+	rules := func(key string) string {
+		out, _ := yaml.Marshal(path(manifest(t, docs, key), "rules"))
+		return string(out)
+	}
+	if got := rules("ClusterRole/default-" + name + "-discovery"); !strings.Contains(got, "- nodes") || strings.Contains(got, "endpointslices") {
+		t.Errorf("the ClusterRole grants\n%s", got)
+	}
+	for _, doc := range renderedDocuments(t, helm, args...) {
+		if text(path(doc, "kind")) == "Role" && text(path(doc, "metadata", "namespace")) == "db" {
+			out, _ := yaml.Marshal(path(doc, "rules"))
+			if got := string(out); !strings.Contains(got, "discovery.k8s.io") || !strings.Contains(got, "- list") || strings.Contains(got, "nodes") {
+				t.Errorf("the Role grants\n%s", got)
+			}
+		}
+		if kind := text(path(doc, "kind")); (kind == "RoleBinding" || kind == "ClusterRoleBinding") && strings.HasSuffix(text(path(doc, "metadata", "name")), "-discovery") {
+			if subject := text(path(doc, "subjects", "0", "name")); subject != name {
+				t.Errorf("%s binds %s, want the exporter's account", kind, subject)
+			}
+		}
+	}
+	if got := exporterDiscoveryRBAC(t, helm, append(args, "--set", "staticTargets.rbac.create=false")...); len(got) != 0 {
+		t.Errorf("without rbac.create, rendered %v", got)
+	}
+}

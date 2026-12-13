@@ -15,7 +15,7 @@ import (
 // its discovered_targets entries, what the last expansion in force left out,
 // and which entry or rule made each target.
 
-// DiscoverySourceStatus is a dns_sd source of the static target file as
+// DiscoverySourceStatus is a discovery source of the static target file as
 // the pages show it, in the shape of the allocator's sources: a
 // discovered_targets entry's (Kind static, Owner the entry), or an observer
 // (Kind observer, Owner its name), which the rules read.
@@ -54,7 +54,7 @@ type DiscoverySourceStatus struct {
 // The kind of a source that is an observer, beside discovery.FileStatic's.
 const sourceKindObserver = "observer"
 
-// DiscoveryStatus is the dns_sd sources of the static target file, its
+// DiscoveryStatus is the discovery sources of the static target file, its
 // discovered_targets entries' by entry and name and then its observers by
 // name, and what the last expansion of the file in force left out, a
 // sentence each, with what reads as a credential masked.

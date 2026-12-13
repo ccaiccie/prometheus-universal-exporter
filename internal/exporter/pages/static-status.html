@@ -250,6 +250,9 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- with .Bundle}}
 <p>This exporter runs in allocator mode as the member {{if .MemberView}}<a href="{{.MemberView}}" title="the allocator's view of {{.Member}}">{{.Member}}</a>{{else}}{{.Member}}{{end}}: these are the static targets the allocator gave this replica, not every target the allocator holds, and the probes this replica answered.</p>
 <p class="meta" id="bundle">{{if .Generation}}The bundle in force is generation <code>{{.Generation}}</code>{{if .InForceSince}}, in force since {{template "at" .InForceSince}} ({{.InForceAge}} ago){{end}}.{{else}}No bundle from the allocator is in force yet.{{end}}{{if .LastSync}} The allocator was last heard from at {{template "at" .LastSync}} ({{.LastSyncAge}} ago).{{end}}</p>
+{{- if .MissingRequestTypes}}
+<p class="bad" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of {{range $i, $t := .MissingRequestTypes}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}, which this build lacks, so it would refuse every bundle and is given no targets. Run a build with {{if eq (len .MissingRequestTypes) 1}}that request type{{else}}those request types{{end}} (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type).</p>
+{{- end}}
 {{- end}}
 {{- if .OTLP.Enabled}}{{if .OTLP.Failing}}
 <p class="bad">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>
@@ -325,11 +328,11 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 
 {{- if or .DiscoverySources .DiscoveryLeftOut .Rules}}
 <h2 id="discovery">Discovery</h2>
-<p>The <code>dns_sd</code> sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>
+<p>The discovery sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>
 {{- if .DiscoverySources}}
 <div class="scroll">
 <table id="discovery-sources">
-<thead><tr><th>Source</th><th>Feeds</th><th>Looks up</th><th>Found</th><th>Last answer</th><th>Asks</th><th>Last error</th></tr></thead>
+<thead><tr><th>Source</th><th>Feeds</th><th>Asks for</th><th>Found</th><th>Last answer</th><th>Asks</th><th>Last error</th></tr></thead>
 <tbody>
 {{- range .DiscoverySources}}
 {{- $entry := eq .Kind "static"}}

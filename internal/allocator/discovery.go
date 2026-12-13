@@ -20,9 +20,8 @@ import (
 type DiscoveryConfig struct {
 	model.DiscoverySource `yaml:",inline"`
 	// observer says the source is an observer (observers.go), whose answer
-	// is endpoints, and role is a kubernetes observer's role.
+	// is endpoints.
 	observer bool
-	role     string
 	// defaultRefresh is --discovery.refresh-interval, which checkDiscovery
 	// fills: the refresh_interval of a source that sets none, 0 for its
 	// kind's own.
@@ -195,5 +194,5 @@ func (d *DiscoveryConfig) check(base string) error {
 	if d.refresh() < MinDiscoveryRefresh {
 		return fmt.Errorf("refresh_interval %s is under the least, %s", d.refresh(), MinDiscoveryRefresh)
 	}
-	return discovery.CheckSource(&d.DiscoverySource, base, d.refresh(), d.refreshText(), d.observer, d.role)
+	return discovery.CheckSource(&d.DiscoverySource, base, d.refresh(), d.refreshText(), d.observer, d.Role)
 }

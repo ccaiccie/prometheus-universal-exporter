@@ -88,7 +88,7 @@ discovered_targets:
 
 	landing := getPage(t, server, "/")
 	requireContains(t, landing, "<h2>Discovery</h2>",
-		"2 <code>discovered_targets</code> entries ask 2 <code>dns_sd</code> sources, which make 2 of the static targets.",
+		"2 <code>discovered_targets</code> entries ask 2 discovery sources, which make 2 of the static targets.",
 		"Failing: <code>gone/dns_sd_0</code>.",
 		`<a href="static-targets/status#discovery">See each source</a>.`)
 	if strings.Contains(landing, "left out") {

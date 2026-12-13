@@ -312,7 +312,7 @@ func allocatorStatus(client *allocclient.Client, allocatorURL, member string) fu
 	return func() exporter.AllocatorStatus {
 		st := client.Status()
 		return exporter.AllocatorStatus{LastSync: st.LastSync, SyncErrors: st.SyncErrors, Refused: st.Refused,
-			URL: allocatorURL, Member: member, Generation: st.Generation, InForceAt: st.InForceAt}
+			URL: allocatorURL, Member: member, Generation: st.Generation, InForceAt: st.InForceAt, MissingRequestTypes: st.MissingRequestTypes}
 	}
 }
 

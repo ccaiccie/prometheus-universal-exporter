@@ -234,7 +234,7 @@ func (in *Inputs) discoverySources() []sourceSpec {
 		for _, d := range list {
 			text, _ := json.Marshal(d)
 			// A kubernetes observer's role is part of what it is asked.
-			out = append(out, sourceSpec{key: kind + "/" + owner + "/" + d.Name + "\x00" + string(text) + "\x00" + weightLabel + "\x00" + d.role, kind: kind, owner: owner, cfg: d, weightLabel: weightLabel})
+			out = append(out, sourceSpec{key: kind + "/" + owner + "/" + d.Name + "\x00" + string(text) + "\x00" + weightLabel + "\x00" + d.Role, kind: kind, owner: owner, cfg: d, weightLabel: weightLabel})
 		}
 	}
 	if in.Probes != nil {

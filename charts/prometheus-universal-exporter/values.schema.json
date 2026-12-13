@@ -314,6 +314,13 @@
           "not": {"enum": ["/probe", "/health", "/ready", "/collectors", "/-/reload"]}
         },
         "data": {"type": "string", "description": "The static target document, YAML."},
+        "rbac": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {"type": "boolean", "description": "Outside allocator mode, with a kubernetes discovery source or observer in data, let the exporter's ServiceAccount list what it lists where it lists it."}
+          }
+        },
         "expandEnv": {"type": "boolean", "description": "Rendered as --static-targets.expand-env with enabled: expands ${NAME} environment references in the static target document."},
         "monitor": {
           "type": "object",

@@ -207,9 +207,6 @@ func (r *rule) readObservers(node *yaml.Node, o *discovery.RuleOptions) error {
 }
 
 func (r *rule) readAnnotations(values map[string]*yaml.Node, o *discovery.RuleOptions) error {
-	if o.Standalone {
-		return errors.New("from_annotations is the allocator's: the exporter has no kubernetes observer to read annotations of")
-	}
 	r.annotations = &annotationRule{}
 	if err := decodeStrict(values[keyFromAnnotations], r.annotations); err != nil {
 		return fmt.Errorf("from_annotations: %w", err)

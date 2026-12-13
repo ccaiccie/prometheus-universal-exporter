@@ -68,6 +68,9 @@ type AllocatorStatus struct {
 	// manager's generation only when the two are the same bundle.
 	URL, Member, Generation string
 	InForceAt               time.Time
+	// MissingRequestTypes are the request types the allocator said this
+	// build lacks, which keep it out of the members.
+	MissingRequestTypes []string
 }
 
 // SetAllocatorStatus makes status the source of the allocator self-metrics,
@@ -97,6 +100,9 @@ func (s *Server) allocatorStatusMetrics() []model.Metric {
 	sort.Strings(stages)
 	for _, stage := range stages {
 		out = append(out, metric("http_exporter_allocator_sync_errors_total", model.CounterMetricType, float64(st.SyncErrors[stage]), map[string]string{"stage": stage}))
+	}
+	for _, t := range st.MissingRequestTypes {
+		out = append(out, metric("http_exporter_allocator_missing_request_type", model.GaugeMetricType, 1, map[string]string{"request_type": t}))
 	}
 	return append(out, metric("http_exporter_allocator_bundle_refused_total", model.CounterMetricType, float64(st.Refused), nil))
 }
