@@ -113,6 +113,12 @@ func takeSeriesOf(ctx context.Context, metrics []model.Metric, charge int) error
 	}
 	n := len(metrics) + charge
 	if budget.made+n > budget.limit {
+		// The series up to the first past the limit are counted by name,
+		// as one at a time would have counted them, so the error names the
+		// metric that made the most.
+		for _, m := range metrics[:min(len(metrics), budget.limit-budget.made+1)] {
+			budget.byName[m.Name]++
+		}
 		budget.made = budget.limit + 1
 		return budget.overError("")
 	}

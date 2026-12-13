@@ -67,7 +67,8 @@ func TestADeadlineInsideARuleFailsTheProbe(t *testing.T) {
 		server.SetTimeoutOffset(offset)
 		query := "collector=" + c.Name + "&target=" + url.QueryEscape(target.URL+path)
 		scrapeTimeout := strconv.FormatFloat((budget + offset).Seconds(), 'f', -1, 64)
-		ranOut := "ran out of its " + probeBudget(http.Header{scrapeTimeoutHeader: {scrapeTimeout}}, offset, DefaultMaxProbeTimeout).String() + " budget"
+		given, _ := probeBudget(http.Header{scrapeTimeoutHeader: {scrapeTimeout}}, offset, DefaultMaxProbeTimeout)
+		ranOut := "ran out of its " + given.String() + " budget"
 		for probe := 1; probe <= 2; probe++ {
 			response := probeWithScrapeTimeout(t, server, query, scrapeTimeout)
 			body := response.Body.String()

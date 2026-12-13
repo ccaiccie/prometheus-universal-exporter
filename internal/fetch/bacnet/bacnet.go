@@ -297,8 +297,8 @@ func readBatch(ctx context.Context, conn net.Conn, to bacnetwire.Address, invoke
 			if err != nil {
 				return nil, sent, err
 			}
-			if answer.InvokeID != invoke || to.Routed() && answer.From.String() != to.String() {
-				continue // an answer to another request, or of another device
+			if !answer.Reply || answer.InvokeID != invoke || to.Routed() && answer.From.String() != to.String() {
+				continue // no answer, an answer to another request, or of another device
 			}
 			results, err := answer.Results(invoke)
 			return results, sent, err

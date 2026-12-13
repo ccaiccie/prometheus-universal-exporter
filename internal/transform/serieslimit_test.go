@@ -231,3 +231,16 @@ func TestTheSeriesLimitsNameTheMetric(t *testing.T) {
 		t.Errorf("a pass-through past limits.max_series_per_metric: %v", err)
 	}
 }
+
+// Series counted at once past limits.max_metrics name the metric that made
+// the most of them, as series counted one at a time do.
+func TestSeriesCountedAtOnceNameTheMetric(t *testing.T) {
+	ctx := withSeriesBudget(context.Background(), 3, 0)
+	if err := takeSeries(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	batch := []model.Metric{{Name: "b"}, {Name: "b"}, {Name: "b"}, {Name: "c"}}
+	if err := takeSeriesOf(ctx, batch, 0); err == nil || err.Error() != `metric count 4 exceeds limit 3; metric "b" made 3 of them, the most` {
+		t.Errorf("past the limit at once: %v", err)
+	}
+}

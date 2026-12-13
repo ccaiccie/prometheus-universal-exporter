@@ -50,23 +50,23 @@ func TestProbeBudget(t *testing.T) {
 		if header != "" {
 			h.Set(scrapeTimeoutHeader, header)
 		}
-		if got := probeBudget(h, DefaultTimeoutOffset, DefaultMaxProbeTimeout); got != want {
+		if got, _ := probeBudget(h, DefaultTimeoutOffset, DefaultMaxProbeTimeout); got != want {
 			t.Errorf("%q: budget %s, want %s", header, got, want)
 		}
 	}
 	// Surrounding blanks are ignored.
-	if got := probeBudget(http.Header{scrapeTimeoutHeader: {"  2.5  "}}, DefaultTimeoutOffset, DefaultMaxProbeTimeout); got != 2*time.Second {
+	if got, _ := probeBudget(http.Header{scrapeTimeoutHeader: {"  2.5  "}}, DefaultTimeoutOffset, DefaultMaxProbeTimeout); got != 2*time.Second {
 		t.Errorf("padded header: %s", got)
 	}
 	h := http.Header{scrapeTimeoutHeader: {"10"}}
-	if got := probeBudget(h, 0, DefaultMaxProbeTimeout); got != 10*time.Second {
+	if got, capped := probeBudget(h, 0, DefaultMaxProbeTimeout); got != 10*time.Second || capped {
 		t.Errorf("no offset: %s", got)
 	}
 	// --probe.max-timeout bounds the header, the offset taken from it.
-	if got := probeBudget(http.Header{scrapeTimeoutHeader: {"3600"}}, DefaultTimeoutOffset, time.Hour); got != time.Hour-500*time.Millisecond {
+	if got, capped := probeBudget(http.Header{scrapeTimeoutHeader: {"3600"}}, DefaultTimeoutOffset, time.Hour); got != time.Hour-500*time.Millisecond || capped {
 		t.Errorf("a longer --probe.max-timeout: %s", got)
 	}
-	if got := probeBudget(h, DefaultTimeoutOffset, 2*time.Second); got != 1500*time.Millisecond {
+	if got, capped := probeBudget(h, DefaultTimeoutOffset, 2*time.Second); got != 1500*time.Millisecond || !capped {
 		t.Errorf("a shorter --probe.max-timeout: %s", got)
 	}
 	if ValidateMaxProbeTimeout(0, 0) == nil || ValidateMaxProbeTimeout(-time.Second, 0) == nil || ValidateMaxProbeTimeout(time.Second, 0) != nil {
@@ -223,15 +223,16 @@ func TestWhichDeadlineAProbeGets(t *testing.T) {
 		wantBudget time.Duration
 		wantSource string
 	}{
-		"Prometheus's scrape timeout":              {header: withHeader, wantBudget: 9500 * time.Millisecond, wantSource: budgetFromScrapeTimeout},
-		"the header wins over a timeout":           {header: withHeader, overrides: fetch.RequestOverrides{Timeout: time.Second}, wantBudget: 9500 * time.Millisecond, wantSource: budgetFromScrapeTimeout},
-		"no deadline named":                        {wantBudget: 30 * time.Second, wantSource: budgetFromDefault},
-		"a short timeout keeps the default budget": {overrides: fetch.RequestOverrides{Timeout: time.Second}, wantBudget: 30 * time.Second, wantSource: budgetFromDefault},
-		"a long timeout cannot lift the default":   {overrides: fetch.RequestOverrides{Timeout: 24 * time.Hour}, wantBudget: 30 * time.Second, wantSource: budgetFromDefault + "; its timeout parameter, 24h0m0s, is capped to it"},
-		"a default of 0 leaves the probe unbound":  {noDefault: true},
+		"Prometheus's scrape timeout":               {header: withHeader, wantBudget: 9500 * time.Millisecond, wantSource: budgetFromScrapeTimeout},
+		"the header wins over a timeout":            {header: withHeader, overrides: fetch.RequestOverrides{Timeout: time.Second}, wantBudget: 9500 * time.Millisecond, wantSource: budgetFromScrapeTimeout},
+		"no deadline named":                         {wantBudget: 30 * time.Second, wantSource: budgetFromDefault},
+		"a short timeout keeps the default budget":  {overrides: fetch.RequestOverrides{Timeout: time.Second}, wantBudget: 30 * time.Second, wantSource: budgetFromDefault},
+		"a long timeout cannot lift the default":    {overrides: fetch.RequestOverrides{Timeout: 24 * time.Hour}, wantBudget: 30 * time.Second, wantSource: budgetFromDefault + "; its timeout parameter, 24h0m0s, is capped to it"},
+		"a default of 0 leaves the probe unbound":   {noDefault: true},
+		"a header past --probe.max-timeout says so": {header: http.Header{scrapeTimeoutHeader: {"3600"}}, wantBudget: 5*time.Minute - 500*time.Millisecond, wantSource: budgetFromScrapeTimeout + ", the scrape timeout capped to --probe.max-timeout"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &Server{timeoutOffset: 500 * time.Millisecond, defaultProbeTimeout: 30 * time.Second}
+			s := &Server{timeoutOffset: 500 * time.Millisecond, defaultProbeTimeout: 30 * time.Second, maxProbeTimeout: DefaultMaxProbeTimeout}
 			if tc.noDefault {
 				s.defaultProbeTimeout = 0
 			}

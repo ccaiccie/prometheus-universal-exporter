@@ -158,11 +158,16 @@ func broadcastAsk(ctx context.Context, timeout time.Duration, listen, broadcast 
 		until = deadline
 	}
 	_ = conn.SetReadDeadline(until)
+	// Canceled, as at shutdown, it stops waiting at once.
+	defer context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })()
 	targets := map[string]Target{}
 	buf := make([]byte, 1500)
 	for {
 		n, from, err := conn.ReadFrom(buf)
 		if errors.Is(err, os.ErrDeadlineExceeded) {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return nil, ctx.Err()
+			}
 			return sortedFound(targets), nil
 		}
 		if err != nil {
@@ -292,12 +297,14 @@ func RefreshSolarman(ctx context.Context, s *model.SolarmanScanConfig, mapping m
 		if err != nil || serial == 0 || !ok {
 			return Target{}, false
 		}
+		// Written as a target writes it, without leading zeros.
+		serialText := strconv.FormatUint(serial, 10)
 		address := net.JoinHostPort(udp.IP.String(), solarmanV5Port)
 		labels := map[string]string{
-			"__meta_solarman_serial":  fields[2],
+			"__meta_solarman_serial":  serialText,
 			"__meta_solarman_mac":     strings.ToLower(fields[1]),
 			"__meta_solarman_address": udp.IP.String(),
 		}
-		return Target{Address: "solarmanv5://" + address + "/" + fields[2], Labels: MapLabels(labels, mapping)}, true
+		return Target{Address: "solarmanv5://" + address + "/" + serialText, Labels: MapLabels(labels, mapping)}, true
 	})
 }

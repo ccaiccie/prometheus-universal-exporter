@@ -216,7 +216,8 @@ file read, decoding, transforms and scripts — by that timeout less
 negative value as a command-line error (exit 2, before `--dry-run` or startup).
 A timeout above `--probe.max-timeout`, which MUST default to 5 minutes and
 MUST reject a value that is not positive as a command-line error, MUST count
-as it, never overflowing.
+as it, never overflowing, and the error of a budget that runs out MUST then
+say the timeout was capped.
 When the offset would leave less than half the timeout, the probe MUST keep
 half. When the budget runs out the probe MUST fail in the stage that was
 running, and the error MUST say that the probe's budget, with its length, ran

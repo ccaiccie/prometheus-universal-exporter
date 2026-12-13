@@ -253,13 +253,14 @@ func appendContextUnsigned(b []byte, tag byte, value uint32) []byte {
 	return b
 }
 
-// Answer is what a datagram held of a confirmed request: the APDU of the
-// device's answer, its type and invoke ID, the routed address it came
+// Answer is what a datagram held: the APDU, its type and, of an answer to
+// a confirmed request (Reply), its invoke ID, the routed address it came
 // from, when it came through a router, and Origin, the BACnet/IP address
 // of the node that sent it, when a BBMD forwarded it (Forwarded-NPDU).
 type Answer struct {
 	PDU      byte
 	InvokeID byte
+	Reply    bool
 	From     Address
 	Origin   netip.AddrPort
 	apdu     []byte
@@ -329,7 +330,7 @@ func Parse(b []byte) (Answer, error) {
 	a.PDU, a.apdu = b[0]>>4, b
 	switch a.PDU {
 	case pduComplexAck, pduError, pduReject, pduAbort:
-		a.InvokeID = b[1]
+		a.InvokeID, a.Reply = b[1], true
 	}
 	return a, nil
 }

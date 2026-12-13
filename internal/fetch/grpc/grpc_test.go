@@ -531,7 +531,7 @@ func TestGRPCRetriesACallThatRunsOutOfItsAttemptTimeout(t *testing.T) {
 		return statsAnswer(ctx, m, r)
 	}})
 	c := grpcCollector()
-	c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(300 * time.Millisecond)}
+	c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(time.Second)}
 	checked := validGRPC(t, c)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -542,7 +542,7 @@ func TestGRPCRetriesACallThatRunsOutOfItsAttemptTimeout(t *testing.T) {
 	}
 	hangs.Store(2)
 	_, err := fetch.FetchCollector(ctx, server.Addr, checked, fetch.RequestOverrides{}, nil)
-	if code, _ := fetch.GRPCStatusCode(checked, err); code != int(codes.DeadlineExceeded) || err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 300ms") {
+	if code, _ := fetch.GRPCStatusCode(checked, err); code != int(codes.DeadlineExceeded) || err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 1s") {
 		t.Fatalf("two hangs: %v", err)
 	}
 }

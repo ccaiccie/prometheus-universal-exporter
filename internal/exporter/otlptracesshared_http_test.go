@@ -88,6 +88,9 @@ func TestASharedTripsSpansAreInTheTraceOfEveryProbeThatUsedIt(t *testing.T) {
 	<-arrived
 	doneB := probeAsync(context.Background(), server, path, nil)
 	waitForWaiters(t, server, 2)
+	// Both probes are exported for being slow, so they last past the
+	// threshold, a millisecond, which one that ends at once may not.
+	time.Sleep(5 * time.Millisecond)
 	leaveA()
 	waitOutcome(t, doneA, "the probe whose caller left")
 	release()

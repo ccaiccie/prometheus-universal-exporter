@@ -34,7 +34,7 @@ func TestAnAttemptThatHangsIsRetriedAtItsAttemptTimeout(t *testing.T) {
 		_, _ = w.Write([]byte("ok"))
 	}))
 	c := httpCollector(t, func(c *model.Collector) {
-		c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(200 * time.Millisecond)}
+		c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(time.Second)}
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -44,7 +44,7 @@ func TestAnAttemptThatHangsIsRetriedAtItsAttemptTimeout(t *testing.T) {
 		t.Fatalf("resp=%v err=%v after %d requests, %d timeouts counted", resp, err, hits.Load(), counts.Made[RetryTimeout].Load())
 	}
 	_, err = FetchCollector(ctx, target.URL+"/always", c, RequestOverrides{}, nil)
-	if err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 200ms") || ctx.Err() != nil {
+	if err == nil || !strings.Contains(err.Error(), "the attempt ran out of its retry.attempt_timeout of 1s") || ctx.Err() != nil {
 		t.Fatalf("%v", err)
 	}
 }

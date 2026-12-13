@@ -4,17 +4,18 @@ package allocator
 
 import (
 	"context"
-	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"net"
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/discovery"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
 // A solarman_scan source broadcasts the loggers' scan and takes each logger
 // that answers, ip,mac,serial, as a target for a solarmanv5 collector, at
-// the address the answer came from; an answer of another form is passed
+// the address the answer came from, its serial number written as a target
+// takes it, without leading zeros; an answer of another form is passed
 // over.
 func TestASolarmanScanSourceFindsTheLoggers(t *testing.T) {
 	logger, err := net.ListenPacket("udp", "127.0.0.1:0")
@@ -32,6 +33,7 @@ func TestASolarmanScanSourceFindsTheLoggers(t *testing.T) {
 			if string(buf[:n]) == "WIFIKIT-214028-READ" {
 				_, _ = logger.WriteTo([]byte("not,an answer"), from)
 				_, _ = logger.WriteTo([]byte("127.0.0.1,ACCF23AABBCC,2712345678"), from)
+				_, _ = logger.WriteTo([]byte("127.0.0.1,ACCF23AABBCD,0012345\r\n"), from)
 			}
 		}
 	}()
@@ -47,11 +49,11 @@ func TestASolarmanScanSourceFindsTheLoggers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(found) != 1 || found[0].Address != "solarmanv5://127.0.0.1:8899/2712345678" {
+	if len(found) != 2 || found[0].Address != "solarmanv5://127.0.0.1:8899/12345" || found[1].Address != "solarmanv5://127.0.0.1:8899/2712345678" || found[0].Labels["serial"] != "12345" {
 		t.Fatalf("found %+v", found)
 	}
 	for name, want := range map[string]string{"__meta_solarman_serial": "2712345678", "__meta_solarman_mac": "accf23aabbcc", "__meta_solarman_address": "127.0.0.1", "serial": "2712345678"} {
-		if got := found[0].Labels[name]; got != want {
+		if got := found[1].Labels[name]; got != want {
 			t.Errorf("%s is %q, want %q", name, got, want)
 		}
 	}
