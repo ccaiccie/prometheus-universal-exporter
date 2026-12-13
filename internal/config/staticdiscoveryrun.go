@@ -3,6 +3,7 @@ package config
 import (
 	"cmp"
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -83,29 +84,52 @@ func (m *Manager) wakeDiscovery() {
 
 // syncDiscovery makes the sources asked those of f's entries: a source
 // whose key f keeps goes on with what it found, a new one is asked at once,
-// and one f no longer has is dropped. reloadMu is held.
+// and one f no longer has is dropped. A new source of the same entry (or an
+// observer), kind and name as one dropped, one whose settings the reload
+// changed, starts with what that one found and its counts, as the
+// allocator's does (syncSources): its targets stay in force until it
+// answers itself. reloadMu is held.
 func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
 	m.discovery.mu.Lock()
-	kept := map[string]*discoverySourceState{}
+	wanted := map[string]bool{}
 	for i := range f.Discovered {
 		e := &f.Discovered[i]
 		for j := range e.Sources {
-			key := discoverySourceKey(e, &e.Sources[j])
-			s := m.discovery.sources[key]
-			if s == nil {
-				s = &discoverySourceState{key: key, entry: e.Name, source: e.Sources[j], next: discoveryNow()}
+			wanted[discoverySourceKey(e, &e.Sources[j])] = true
+		}
+	}
+	for i := range f.Observers {
+		wanted[observerSourceKey(&f.Observers[i])] = true
+	}
+	replaced := map[string]*discoverySourceState{}
+	for key, s := range m.discovery.sources {
+		if !wanted[key] {
+			replaced[sourceIdentity(s.entry, &s.source)] = s
+		}
+	}
+	kept := map[string]*discoverySourceState{}
+	take := func(key, entry string, source *model.DiscoverySource) {
+		s := m.discovery.sources[key]
+		if s == nil {
+			s = &discoverySourceState{key: key, entry: entry, source: *source, next: discoveryNow()}
+			if old := replaced[sourceIdentity(entry, source)]; old != nil {
+				// Its failure is left behind: the new settings' first
+				// failure is logged, even one of the same text.
+				s.found, s.answered = old.found, old.answered
+				s.successes, s.failures, s.lastSuccess = old.successes, old.failures, old.lastSuccess
 			}
-			kept[key] = s
+		}
+		kept[key] = s
+	}
+	for i := range f.Discovered {
+		e := &f.Discovered[i]
+		for j := range e.Sources {
+			take(discoverySourceKey(e, &e.Sources[j]), e.Name, &e.Sources[j])
 		}
 	}
 	for i := range f.Observers {
 		o := &f.Observers[i]
-		key := observerSourceKey(o)
-		s := m.discovery.sources[key]
-		if s == nil {
-			s = &discoverySourceState{key: key, source: *o, next: discoveryNow()}
-		}
-		kept[key] = s
+		take(observerSourceKey(o), "", o)
 	}
 	changed := len(kept) != len(m.discovery.sources)
 	for key := range kept {
@@ -120,6 +144,12 @@ func (m *Manager) syncDiscovery(f *model.StaticTargetFile) {
 	}
 }
 
+// sourceIdentity is what stays of a source whose settings change: its
+// entry ("" for an observer), its kind and its name.
+func sourceIdentity(entry string, d *model.DiscoverySource) string {
+	return entry + "\x00" + discovery.Kind(d) + "\x00" + d.Name
+}
+
 // discovered is f with the targets its entries make of every source's last
 // answer, checked against c, logging what is left out once while it stays
 // the same. Its rules' evaluation is kept for the file it returns, and
@@ -130,13 +160,33 @@ func (m *Manager) discovered(f *model.StaticTargetFile, c *model.Config) *model.
 		return f
 	}
 	found := map[string][]discovery.Target{}
+	byIdentity := map[string][]discovery.Target{}
 	m.discovery.mu.Lock()
 	for key, s := range m.discovery.sources {
 		if s.answered {
 			found[key] = s.found
+			byIdentity[sourceIdentity(s.entry, &s.source)] = s.found
 		}
 	}
 	m.discovery.mu.Unlock()
+	// A source a reload changes, not yet synced, has what the source it
+	// replaces found (syncDiscovery).
+	carry := func(key, entry string, d *model.DiscoverySource) {
+		if _, has := found[key]; !has {
+			if old, had := byIdentity[sourceIdentity(entry, d)]; had {
+				found[key] = old
+			}
+		}
+	}
+	for i := range f.Discovered {
+		e := &f.Discovered[i]
+		for j := range e.Sources {
+			carry(discoverySourceKey(e, &e.Sources[j]), e.Name, &e.Sources[j])
+		}
+	}
+	for i := range f.Observers {
+		carry(observerSourceKey(&f.Observers[i]), "", &f.Observers[i])
+	}
 	out, skipped, checks := expandDiscovered(f, found, c, m.discovery.checks)
 	rules, ruleSkipped := expandRules(f, out, found, c, m.discovery.checks, checks, nil)
 	skipped = append(skipped, ruleSkipped...)
@@ -254,9 +304,10 @@ func (m *Manager) rediscover() {
 		return
 	}
 	out := m.discovered(f, m.Get())
-	if slices.EqualFunc(out.Targets, f.Targets, func(a, b model.StaticTarget) bool {
-		return a.Name == b.Name && a.Target == b.Target && mapsEqual(a.Labels, b.Labels)
-	}) {
+	// Every key of a target counts: a rule's from_annotations or params can
+	// change a target's collector, interval, path or parameters while its
+	// name, address and labels stay the same.
+	if reflect.DeepEqual(out.Targets, f.Targets) {
 		// The same targets: the file in force stays, and its rules'
 		// evaluation, of what the sources found now, is noted.
 		m.noteRules(m.takePending(out))

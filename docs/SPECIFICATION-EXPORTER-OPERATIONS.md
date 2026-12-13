@@ -1407,7 +1407,7 @@ host MUST be checked as it is dialed. A host is an IP address — an IPv6
 address MAY carry a zone — or a name, and a name is made of ASCII letters,
 digits, `.`, `-` and `_` alone. Such a name is dialed as
 written, so it MUST be checked as written, in lower case and without a final
-dot, and MUST NOT be refused for what a registered domain may not hold: an
+dot, a dot alone MUST be refused as naming no host, and it MUST NOT be refused for what a registered domain may not hold: an
 underscore (`my_service`), hyphens in its third and fourth place
 (`db--primary`) or a hyphen first (`-edge`).
 

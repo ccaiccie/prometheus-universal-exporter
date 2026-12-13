@@ -194,7 +194,8 @@ func TestTheDebugReportOfAChain(t *testing.T) {
 		"\nChain\n",
 		"  first       ok          GET "+target.URL+"/api/json -> 200 in ",
 		`              read: jobs=["api","web","db"]`,
-		"  last_build  FAILED      3 items, 1 failed, in ",
+		// Item 3 is asked for or not as the item failing before it goes.
+		"  last_build  FAILED      3 items, 1 failed, ",
 		"(step last_build, item 2) -> 404 Not Found",
 		"/api/json (step first) -> 200 OK",
 		`              item 2 (web): GET `+target.URL+`/job/web/lastBuild/api/json -> received HTTP status 404`,

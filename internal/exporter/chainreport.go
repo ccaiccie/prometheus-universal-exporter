@@ -156,7 +156,7 @@ func (s *Server) logChainStep(ctx context.Context, rec statsRecorder, c *model.C
 		return
 	}
 	for _, item := range step.Items {
-		s.tripDebug(ctx, "chain request", append(attrs, "item", item.Index+1, "items", len(step.Items), "method", step.Method, "url", item.URL, "status", item.Status, "duration", item.Duration.Round(time.Millisecond).String())...)
+		s.tripDebug(ctx, "chain request", append(attrs, "item", item.Index+1, "items", step.ItemsTotal-step.ItemsCut, "method", step.Method, "url", item.URL, "status", item.Status, "duration", item.Duration.Round(time.Millisecond).String())...)
 	}
 }
 

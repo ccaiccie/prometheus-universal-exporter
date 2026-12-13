@@ -1623,7 +1623,8 @@ with its age in seconds beside it. The fields are:
 - `members`: `formed`, `in_list`, `live`, `heartbeat_interval_seconds`,
   `member_ttl_seconds`, `settle_seconds`, and `list`, each member with `id`,
   `address`, `static_targets_path` (the one its last heartbeat said, left
-  out when it said none that the page can link), `last_heartbeat`, `late`,
+  out when it said none that the page can link), `last_heartbeat` and how
+  long ago it was, `last_heartbeat_age_seconds`, `late`,
   `live`, `in_list`, `shutting_down`, `same_name` (there and `true` while
   two exporters heartbeat under the member's name), `generation`,
   `current`, `up_to_date`, `refused`, `missing_request_types` (there while

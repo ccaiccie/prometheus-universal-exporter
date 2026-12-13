@@ -369,7 +369,9 @@ which needs no lookup, so it is refused before anything is sent.
 
 A host is checked as it will be dialed. It is an IP address or a name. A
 name is letters, digits, `.`, `-` and `_`, and is dialed as written, so it
-is checked as written, in lower case and without a final dot. `my_service`,
+is checked as written, in lower case and without a final dot; a dot alone
+names no host, and is refused, rather than dialed as the local host.
+`my_service`,
 `db--primary.internal` and `-edge.internal` are not names that a registrar
 would sell, but Docker Compose, Kubernetes and a hosts file produce such
 names, and they are reached and matched like any other.

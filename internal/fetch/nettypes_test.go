@@ -4,8 +4,9 @@ import "testing"
 
 // A target of these types is host, host:port, an IPv6 address in brackets
 // or one of the type's schemes, its port the scheme's when it names none;
-// a user, a fragment, another scheme, a port that is none and, for a type
-// with no use for one, a path are refused.
+// a user, a fragment, another scheme, a port that is none, a host that is a
+// dot alone, which names none and would be dialed as the local host, and,
+// for a type with no use for one, a path are refused.
 func TestANetTargetIsParsed(t *testing.T) {
 	ports := map[string]int{"": 25, "smtp": 25, "smtps": 465}
 	for target, want := range map[string]string{
@@ -20,7 +21,7 @@ func TestANetTargetIsParsed(t *testing.T) {
 			t.Errorf("%q: %q, %v; want %s", target, a.HostPort, err, want)
 		}
 	}
-	for _, target := range []string{"", "imap://mail.example", "mail.example/inbox", "user@mail.example", "mail.example:0", "mail.example:port", "mail.example:070", "2001:db8::1:25x", "smtp://", "mail.example#x", "://mail.example"} {
+	for _, target := range []string{"", "imap://mail.example", "mail.example/inbox", "user@mail.example", "mail.example:0", "mail.example:port", "mail.example:070", "2001:db8::1:25x", "smtp://", "mail.example#x", "://mail.example", ".", ".:25", "smtp://.:25"} {
 		if a, err := ParseNetTarget("smtp", target, ports, false); err == nil {
 			t.Errorf("%q is taken, as %+v", target, a)
 		}

@@ -487,7 +487,12 @@ the source's.
   entry's targets come once its first answer does.
 - A reload that keeps an entry's name and a source's settings keeps what
   the source found, so its targets stay in force through the reload. A
-  source the reload changed is asked at once.
+  source the reload changed (its `refresh_interval` or its `label_selector`,
+  say) is asked at once, and, when it keeps its entry, its kind and its
+  name, starts with what it found under its old settings, as the
+  allocator's does: its targets stay in force until it answers, and a
+  failure before then keeps them. A source renamed, or of another kind,
+  starts with no targets.
 - A discovered target that the checks refuse, or whose name another target
   has, is left out, and is logged once while the reason stays the same.
 
@@ -977,19 +982,20 @@ page at the static targets path followed by `/status`,
 the static targets first, then the recent probes and the state of the OTLP
 export, which [Status page](ENDPOINTS.md#status-page) in Endpoints describes
 together with the page as a whole. With `discovered_targets` entries or [discovery rules](DISCOVERY-RULES.md),
-a *Discovery* section lists each `dns_sd` source of the file: its name,
+a *Discovery* section lists each discovery source of the file: its name,
 what it feeds (an entry's static targets, with how many are in force, or
-an observer's endpoints, with the rules that read them), what it looks up
+an observer's endpoints, with the rules that read them), what it asks for
 and how often, what its last answer found and when it came, when it is
 asked next, how many asks it answered and how many failed, and its last
 error. Then it lists what the targets in force left out, a reason a line,
 the first 20. `?format=json` has them all, as `discovery_left_out`, and
 the sources as `discovery_sources`, in the shape of the allocator's
 `sources` (`name`, `kind` `static` or `observer`, `owner` the entry or the
-observer, `type` `dns_sd`, `result` `ok`, `failing` or `pending`, `error`,
+observer, `type` the source's kind, such as `dns_sd`, `what` what it asks
+for in a few words, `result` `ok`, `failing` or `pending`, `error`,
 `found`, `last_success`, `refresh_interval_seconds` and an observer's
-`read_by`), with `names`, `record_type`, `successes`, `failures` and
-`next_ask`. A failing source is also named at the top of the page. With discovery rules, a table of the rules follows, each linking its
+`read_by`), with a `dns_sd` source's `names` and `record_type`, and
+`successes`, `failures` and `next_ask`. A failing source is also named at the top of the page. With discovery rules, a table of the rules follows, each linking its
 observers, and a form under it explains what a rule makes of an endpoint,
 in place (`?rule=<name>&endpoint=<key>`, which a refresh keeps, the
 page's other settings, such as its auto-refresh, kept too), and with
