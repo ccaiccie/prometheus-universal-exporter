@@ -467,15 +467,15 @@ type mqttSettings struct {
 // message that comes before the subscription is acknowledged to got.
 func mqttOpen(ctx context.Context, s mqttSettings, got func(mqttMessage)) (*mqttLink, error) {
 	c := s.collector
+	ctx, err := fetch.NetGuard(ctx, c, "mqtt", s.address.HostPort)
+	if err != nil {
+		return nil, err
+	}
 	password, err := fetch.NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
 	cfg, err := fetch.NetTLSConfig(c, s.secure)
-	if err != nil {
-		return nil, err
-	}
-	ctx, err = fetch.NetGuard(ctx, c, "mqtt", s.address.HostPort)
 	if err != nil {
 		return nil, err
 	}

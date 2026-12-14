@@ -473,3 +473,37 @@ func TestChartRefusesAProbeMaxTimeoutOfZero(t *testing.T) {
 		t.Errorf("probeMaxTimeout 0.5s: ok=%v, want it rendered:\n%s", ok, out)
 	}
 }
+
+// A probe's default timeout longer than its longest, server.probeMaxTimeout
+// or the exporter's own 5m when that is left out, is refused when the chart
+// renders, as the exporter would refuse it only once it starts; however
+// each is written, they are compared as durations.
+func TestChartRefusesAProbeDefaultTimeoutLongerThanTheMax(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	for _, values := range [][]string{
+		{"server.probeDefaultTimeout=10m", "server.probeMaxTimeout=5m"},
+		{"server.probeDefaultTimeout=2m", "server.probeMaxTimeout=90s"},
+		{"server.probeDefaultTimeout=1h0m0.001s", "server.probeMaxTimeout=1h"},
+	} {
+		out, ok := helmTemplate(t, helm, chartDir, "--set-string", strings.Join(values, ","))
+		if ok || !strings.Contains(out, "server.probeDefaultTimeout "+strings.TrimPrefix(values[0], "server.probeDefaultTimeout=")+" is longer than server.probeMaxTimeout "+strings.TrimPrefix(values[1], "server.probeMaxTimeout=")) {
+			t.Errorf("%v: ok=%v, want it refused:\n%s", values, ok, out)
+		}
+	}
+	out, ok := helmTemplate(t, helm, chartDir, "--set-string", "server.probeDefaultTimeout=300.5s")
+	if ok || !strings.Contains(out, "server.probeDefaultTimeout 300.5s is longer than 5m, the exporter's default when server.probeMaxTimeout is left out") {
+		t.Errorf("300.5s without a max: ok=%v, want it refused:\n%s", ok, out)
+	}
+	for _, values := range []string{
+		"server.probeDefaultTimeout=5m",
+		"server.probeDefaultTimeout=0",
+		"server.probeDefaultTimeout=1h,server.probeMaxTimeout=60m",
+		"server.probeDefaultTimeout=10m,server.probeMaxTimeout=15m",
+	} {
+		out, ok := helmTemplate(t, helm, chartDir, "--set-string", values)
+		if !ok || !strings.Contains(out, `"--probe.default-timeout=`) {
+			t.Errorf("%s: ok=%v, want it rendered:\n%s", values, ok, out)
+		}
+	}
+}

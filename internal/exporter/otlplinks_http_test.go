@@ -67,10 +67,10 @@ func recordOf(t *testing.T, records []otlpLogRecord, msg, address string) otlpLo
 // none of them; with otlp.traces off no record does. stderr's lines are as
 // they were: no trace or span id, linked or not.
 func TestALogRecordIsLinkedToItsProbesTraceOnlyWhenExported(t *testing.T) {
-	slow := testutil.SlowTarget(t, 600*time.Millisecond, http.StatusInternalServerError, "text/plain", "value=3\n")
+	slow := testutil.SlowTarget(t, 2*time.Second, http.StatusInternalServerError, "text/plain", "value=3\n")
 	fast := testutil.Target(t, http.StatusInternalServerError, "text/plain", "value=3\n")
 	receiver := newLogReceiver(t)
-	server, stderr := linkedServer(t, receiver, 300*time.Millisecond, nil)
+	server, stderr := linkedServer(t, receiver, time.Second, nil)
 	for _, target := range []string{slow.URL, fast.URL} {
 		if answer := probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(target), nil); answer.Code != http.StatusBadGateway {
 			t.Fatalf("the probe of %s is answered %d", target, answer.Code)
@@ -371,9 +371,9 @@ func TestTheOTLPHistogramPointsCarryTheExemplars(t *testing.T) {
 // none.
 func TestAnExportedProbesTripIsItsBucketsExemplar(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := testutil.SlowTarget(t, 600*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
+	slow := testutil.SlowTarget(t, 2*time.Second, http.StatusOK, "text/plain", "value=3\n")
 	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
-	server := tracesServer(t, receiver, 300*time.Millisecond, func(c *model.Config) { c.Web.SelfMetrics = testutil.EverySelfMetric() }, nil)
+	server := tracesServer(t, receiver, time.Second, func(c *model.Config) { c.Web.SelfMetrics = testutil.EverySelfMetric() }, nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil)
 	probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(slow.URL), nil)
 	exportTracesNow(server)

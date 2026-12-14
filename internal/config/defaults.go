@@ -72,9 +72,13 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 		// goes direct, takes none of them: they would go to a proxy they were
 		// not meant for. Credentials given without a proxy are for the
 		// collectors that name their own. A collector that goes direct has no
-		// proxy to send them to.
+		// proxy to send them to, nor one to leave its names to, so it takes
+		// no proxy_resolve either.
 		if slices.Contains(written, "request.proxy_url") && (x.Request.ProxyURL == model.ProxyDirect || slices.Contains(defaults.Keys, "request.proxy_url")) {
 			written = append(written, "request.proxy_basic_auth_file")
+		}
+		if slices.Contains(written, "request.proxy_url") && x.Request.ProxyURL == model.ProxyDirect {
+			written = append(written, "request.proxy_resolve")
 		}
 		// A collector whose requests go to a Unix socket or a FastCGI
 		// application takes no proxy, which they stand in place of
@@ -118,6 +122,9 @@ func applyDefaults(defaults *model.CollectorDefaults, root *yaml.Node, collector
 				if slices.Contains(defaults.Keys, "request.proxy_url") {
 					how = "sets " + key + " itself, or names a request.proxy_url of its own, and the credentials are for defaults.request.proxy_url alone"
 				}
+			}
+			if key == "request.proxy_resolve" {
+				how += ", or goes direct with request.proxy_url: " + model.ProxyDirect
 			}
 			errs = append(errs, fmt.Errorf("defaults.%s applies to no collector of the file: each collector it would apply to %s; remove it from defaults", key, how))
 			continue

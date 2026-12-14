@@ -424,8 +424,24 @@ func (d *decoder) dataValues(want int) ([]DataValue, error) {
 	return values, nil
 }
 
-// Close closes the session and the channel.
+// closeWait is the longest Close waits for the CloseSession response: the
+// scrape's values are read by then, and a server that never answers would
+// otherwise hold the finished scrape until its deadline.
+const closeWait = time.Second
+
+// Close closes the session and the channel, waiting for the server's
+// answer no longer than closeWait or ctx's deadline, whichever is sooner.
 func (s *Session) Close(ctx context.Context) {
+	wait := time.Now().Add(closeWait)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(wait) {
+		wait = deadline
+	}
+	_ = s.c.conn.SetReadDeadline(wait)
+	// A scrape cancelled meanwhile set a deadline long past, which the
+	// line above may have moved forward.
+	if ctx.Err() != nil {
+		_ = s.c.conn.SetReadDeadline(time.Unix(1, 0))
+	}
 	_, _ = s.c.call(ctx, "MSG", s.token, idCloseSessionReq, idCloseSessionResp, func(e *encoder) { e.boolean(true) })
 	s.c.close(ctx)
 }

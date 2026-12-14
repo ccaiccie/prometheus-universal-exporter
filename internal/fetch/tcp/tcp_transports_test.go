@@ -247,8 +247,9 @@ func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 	listening := make(chan net.Listener, 1)
 	go func() {
 		// Up after the first attempt, well before the retry's wait of 1s
-		// to 2s is over, with room for a loaded machine on both sides.
-		time.Sleep(300 * time.Millisecond)
+		// to 2s is over, with half a second's room for a loaded machine
+		// on both sides.
+		time.Sleep(500 * time.Millisecond)
 		ln, err := net.Listen("unix", socket)
 		if err != nil {
 			listening <- nil
@@ -277,12 +278,9 @@ func TestATCPCollectorRetriesAConnectionThatCouldNotBeMade(t *testing.T) {
 		t.Fatalf("resp=%v err=%v, %d retries counted", resp, err, counts.Made[fetch.RetryConnection].Load())
 	}
 
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := closed.Addr().String()
-	_ = closed.Close()
+	// Not a closed listener's port, which another test's server can be
+	// given before the retries.
+	address := testutil.RefusingAddress(t)
 	tcp := tcpCollector(t, func(c *model.Collector) {
 		c.Request.Own = TCPConfig{Send: "stats\r\n"}
 		c.Request.Retry = model.RetryConfig{Attempts: 2}

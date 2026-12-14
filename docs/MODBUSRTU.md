@@ -152,7 +152,11 @@ request.read[1] (energy_kwh) of modbusrtu:/dev/ttyUSB0/17: the device answered w
 ```
 
 So does a unit that does not answer (`unit 17 did not answer`), an answer
-whose CRC does not match, and an answer of another unit or function. With
+whose CRC does not match, and an answer of another unit or function. An
+answer whose count of data bytes is not what the read asks for fails as
+soon as its first three bytes arrive, without waiting for the bytes it
+says (`the answer says it holds 200 bytes of data, where 1 registers take
+2`). With
 the `types.modbusrtu` [self-metric group](SELF-METRICS.md#groups), on by
 default, `http_exporter_modbusrtu_reads_total`,
 `http_exporter_modbusrtu_exceptions_total` and
@@ -174,8 +178,9 @@ with its target's URL and `READ`.
 - **`unit 17 did not answer`**: the unit address, the baud, the parity or
   the stop bits are not the device's, or the line's A and B are swapped.
   Check the line's termination at both ends of a long line.
-- **`the answer's CRC does not match`**: noise, a missing termination, or a
-  second master on the line.
+- **`the answer's CRC does not match`**, **`the answer says it holds ...
+  bytes of data`**: noise, a missing termination, or a second master on
+  the line.
 - **`opening the serial port ...: permission denied`**: the exporter is not
   in the port's group, such as `dialout`.
 - **`it is not a serial port`**: `serial.device` names a file that is no
@@ -230,7 +235,10 @@ block takes `timeout` and `retry`.
   CRC-16 (0xA001, from 0xFFFF), low byte first. An answer MUST be taken only
   when its CRC matches and its unit and function are the request's, and it
   holds as many bytes as the registers or bits asked take; otherwise, and
-  for an exception, the scrape MUST fail as `modbus`'s does.
+  for an exception, the scrape MUST fail as `modbus`'s does. An answer of
+  the request's function whose byte count is not that MUST fail once its
+  first three bytes are read, without waiting for the bytes the count
+  says.
 - The values and the document MUST be `modbus`'s. The deadline MUST bound
   the whole scrape, 10 seconds when none is set. The per-request `url` label
   MUST be `modbusrtu://host:port/<unit>` or `modbusrtu:<device>/<unit>`, and

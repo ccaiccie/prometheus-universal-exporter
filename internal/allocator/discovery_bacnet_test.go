@@ -31,7 +31,7 @@ func TestABACnetWhoIsSourceFindsTheDevices(t *testing.T) {
 		{plain, false, "bacnet://" + plain.Addr, map[string]string{"__meta_bacnet_device_instance": "1001", "__meta_bacnet_vendor_id": "15", "__meta_bacnet_max_apdu": "1476", "__meta_bacnet_network": "", "__meta_bacnet_address": plain.Addr}},
 		{routed, true, "bacnet://" + routed.Addr + "/2001:0a", map[string]string{"__meta_bacnet_device_instance": "2002", "__meta_bacnet_network": "2001", "__meta_bacnet_mac": "0a"}},
 	} {
-		list := []DiscoveryConfig{{DiscoverySource: model.DiscoverySource{BACnetWhoIs: &BACnetWhoIsConfig{Broadcast: c.device.Addr, Listen: "127.0.0.1:0", Global: c.global, Wait: model.Duration(500 * time.Millisecond)}}}}
+		list := []DiscoveryConfig{{DiscoverySource: model.DiscoverySource{BACnetWhoIs: &BACnetWhoIsConfig{Broadcast: c.device.Addr, Listen: "127.0.0.1:0", Global: c.global, Wait: model.Duration(1500 * time.Millisecond)}}}}
 		if err := checkDiscovery(list, "/", 0); err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestABACnetWhoIsSourceFindsTheDevices(t *testing.T) {
 		if d.Name != "bacnet_who_is_0" || d.refresh() != DefaultBACnetWhoIsRefresh {
 			t.Errorf("name %q, refresh %s", d.Name, d.refresh())
 		}
-		found, err := discovery.RefreshBACnet(context.Background(), d.BACnetWhoIs, nil, 10, time.Second)
+		found, err := discovery.RefreshBACnet(context.Background(), d.BACnetWhoIs, nil, 10, 5*time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -513,12 +513,9 @@ func TestAGNMIScrapesTraceShowsTheGet(t *testing.T) {
 // the target policy refuses a target it does not allow before anything is
 // sent.
 func TestAnUnreachableOrRefusedDevice(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
+	// Not a closed listener's port, which another test's server can be
+	// given before the scrape.
+	addr := testutil.RefusingAddress(t)
 	c := collectorOf(t, GNMIConfig{Paths: []string{"/a"}}, model.RequestConfig{})
 	if _, _, err := scrape(t, c, addr); err == nil || !strings.Contains(err.Error(), "connecting to") {
 		t.Errorf("%v, want a connection failure", err)

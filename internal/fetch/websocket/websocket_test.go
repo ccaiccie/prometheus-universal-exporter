@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -413,10 +414,14 @@ func TestAWebSocketCollectorsFilesAreCheckedForADryRun(t *testing.T) {
 }
 
 // A server among the collector's denied targets is refused before it is
-// connected to.
+// connected to, and before its account's files are read:
+// a missing one does not hide the refusal.
 func TestAWebSocketCollectorHoldsTheTargetPolicy(t *testing.T) {
 	s := newWSServer(t, false)
-	c := wsCollector(t, WebSocketConfig{}, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
+	c := wsCollector(t, WebSocketConfig{}, func(r *model.RequestConfig) {
+		r.BearerTokenFile = filepath.Join(t.TempDir(), "none")
+		r.DeniedTargets = []string{"127.0.0.0/8"}
+	})
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}

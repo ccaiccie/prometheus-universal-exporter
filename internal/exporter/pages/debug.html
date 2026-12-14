@@ -488,7 +488,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 <div id="timeline-part" hidden>
 <h3>Timeline</h3>
-<p class="note">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is the time between two requests, with what the trip waited for when it says.</p>
+<p class="note">Each request from the run's start, as long as it took, with the phases it timed: a phase that was not timed, as on a connection kept from before, is said to be, never drawn as nothing. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
 <div class="timeline" id="timeline"></div>
 <p class="tl-key" aria-hidden="true"><span><i></i>request</span><span><i class="tl-dns"></i>dns</span><span><i class="tl-connect"></i>connect</span><span><i class="tl-tls"></i>tls or handshake</span><span><i class="tl-first-byte"></i>first byte</span><span><i class="tl-gap"></i>between requests</span></p>
 <p class="note" id="answer-facts" hidden></p>
@@ -2852,7 +2852,7 @@ function showTimeline(answer) {
       else said.push((r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
       for (const phase of row.phases) said.push(phase.name.replace(/^connection\./, "") + " " + msText(phase.end - phase.start));
       if (row.firstByte !== null) said.push("first byte at " + msText(row.firstByte - row.start));
-      if (row.sent && row.untimed.length > 0) said.push((row.phases.length === 0 && row.firstByte === null ? "no phase timed, as on a connection kept from before: " : "not timed: ") + row.untimed.map((name) => phaseNames[name]).join(", "));
+      if (row.sent && row.untimed.length > 0) said.push((row.kept ? "no phase timed, as on a connection kept from before: " : row.phases.length === 0 && row.firstByte === null ? "no phase timed before it failed: " : "not timed: ") + row.untimed.map((name) => phaseNames[name]).join(", "));
       facts.textContent = said.join(" · ");
       label.append(facts);
       if (row.sent) {

@@ -651,10 +651,14 @@ the run's start, a row each:
   database's TLS handshake and login; a datagram type's lookup alone), and
   its first byte as a mark;
 - beside it, its outcome, its time, when it began, each phase's time, and
-  the phases that were not timed, as on a connection kept from before or
-  `dns` for an address: those are said to be not timed, never drawn as 0;
-- between two requests, the time between them, with what the trip waited
-  for when the report says, `then waited 211ms, retry.backoff`.
+  the phases that were not timed, as on a connection kept from before, of
+  a request that failed before its first phase ended, such as one whose
+  connection was refused, or `dns` for an address: those are said to be
+  not timed, never drawn as 0;
+- between two requests, the time no request was in flight, with what the
+  trip waited for when the report says, `then waited 211ms, retry.backoff`;
+  requests sent at once, as a chain's fan-out sends them, have no gap
+  between them while any of them is still waiting for its answer.
 
 Retries, redirects, a login's requests, pages and a chain's steps are rows
 of their own, named as the *Requests* section names them. Below the rows,

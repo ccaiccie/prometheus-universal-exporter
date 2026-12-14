@@ -224,7 +224,9 @@ const waterfallPhases = ["dns", "connect", "tls"];
 // (wait). A phase that was not timed is listed as such, never drawn as 0:
 // an HTTP request on a kept connection times no dns, connect or tls, and a
 // plain HTTP one no tls. A request that was never sent is a row with no
-// bar. end is where the axis ends, the last moment it shows.
+// bar, and one sent of which nothing was timed says whether that is because
+// its connection was kept (kept) or because it failed first. end is where
+// the axis ends, the last moment it shows.
 function waterfallOf(requests) {
   const rows = [];
   let end = 0, last = null;
@@ -251,9 +253,16 @@ function waterfallOf(requests) {
       const expected = /^https:/i.test(request.url) ? waterfallPhases : waterfallPhases.filter((name) => name !== "tls");
       untimed = [...expected, "first_byte"].filter((name) => !timed.has(name));
     }
-    rows.push({ kind: "request", request, sent: true, start, end: stop, phases, firstByte, untimed });
+    // kept: nothing was timed of a request that went through, as on a
+    // connection kept from before; one that failed with nothing timed, as
+    // a refused connection does, failed before its first phase ended.
+    const kept = untimed.length > 0 && phases.length === 0 && firstByte === null && !request.failed;
+    rows.push({ kind: "request", request, sent: true, start, end: stop, phases, firstByte, untimed, kept });
     end = Math.max(end, stop);
-    last = { request, stop };
+    // A gap is time no request was in flight: requests sent at once, as a
+    // chain's fan-out sends them, may end in another order than they are
+    // listed, so the next gap begins at the latest end so far.
+    if (!last || stop >= last.stop) last = { request, stop };
   }
   return { end, rows };
 }

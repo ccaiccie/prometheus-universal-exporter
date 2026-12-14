@@ -371,6 +371,9 @@ func exchange(ctx context.Context, line rtuLine, unit byte, read modbusregs.Read
 	if _, err := io.ReadFull(line.r, answer); err != nil {
 		return nil, readFailure(ctx, unit, err, "before it answered")
 	}
+	if err := modbusregs.RTUHead(read, answer); err != nil {
+		return nil, fmt.Errorf("%w; check the line's baud, parity and stop bits, its termination, and that no other master speaks on it", err)
+	}
 	answer = answer[:modbusregs.RTULength(answer)]
 	if _, err := io.ReadFull(line.r, answer[3:]); err != nil {
 		return nil, readFailure(ctx, unit, err, "in the middle of its answer")

@@ -37,7 +37,7 @@ func TestASolarmanScanSourceFindsTheLoggers(t *testing.T) {
 			}
 		}
 	}()
-	list := []DiscoveryConfig{{DiscoverySource: model.DiscoverySource{SolarmanScan: &SolarmanScanConfig{Broadcast: logger.LocalAddr().String(), Wait: model.Duration(500 * time.Millisecond)}}}}
+	list := []DiscoveryConfig{{DiscoverySource: model.DiscoverySource{SolarmanScan: &SolarmanScanConfig{Broadcast: logger.LocalAddr().String(), Wait: model.Duration(1500 * time.Millisecond)}}}}
 	if err := checkDiscovery(list, "/", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestASolarmanScanSourceFindsTheLoggers(t *testing.T) {
 	if d.Name != "solarman_scan_0" || d.refresh() != DefaultSolarmanScanRefresh {
 		t.Errorf("name %q, refresh %s", d.Name, d.refresh())
 	}
-	found, err := discovery.RefreshSolarman(context.Background(), d.SolarmanScan, map[string]string{"serial": "__meta_solarman_serial"}, 10, time.Second)
+	found, err := discovery.RefreshSolarman(context.Background(), d.SolarmanScan, map[string]string{"serial": "__meta_solarman_serial"}, 10, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

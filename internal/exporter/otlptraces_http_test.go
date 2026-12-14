@@ -134,9 +134,9 @@ var (
 // masked, as an error in the log quotes one.
 func TestTheTraceOfASlowProbeIsExported(t *testing.T) {
 	receiver := newLogReceiver(t)
-	slow := testutil.SlowTarget(t, 60*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
+	slow := testutil.SlowTarget(t, 2*time.Second, http.StatusOK, "text/plain", "value=3\n")
 	fast := testutil.Target(t, http.StatusOK, "text/plain", "value=3\n")
-	server := tracesServer(t, receiver, 40*time.Millisecond, nil, nil)
+	server := tracesServer(t, receiver, time.Second, nil, nil)
 	withSecrets := strings.Replace(slow.URL, "http://", "http://user:hunter2@", 1) + "/metrics?token=s3cret&tenant=a"
 	if answer := probeOnce(t, server, "/probe?collector=text&target="+url.QueryEscape(fast.URL), nil); answer.Code != http.StatusOK {
 		t.Fatalf("the fast probe is answered %d", answer.Code)

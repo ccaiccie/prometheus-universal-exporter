@@ -173,8 +173,9 @@ Each target has `__meta_opcua_application_uri`,
 
 A scrape ends at its deadline: the probe's `timeout` or the scrape timeout,
 or 10 seconds when it has neither. Each scrape makes its own connection and
-session, two connections with Basic256Sha256, and closes them; a server
-that takes few sessions at once takes few scrapes at once. One Read holds
+session, two connections with Basic256Sha256, and closes them, waiting at
+most a second for the server to answer the close; a server that takes few
+sessions at once takes few scrapes at once. One Read holds
 every node: a server that takes fewer nodes a Read answers
 `BadTooManyOperations`, and two collectors split them. A message of the
 server's is at most 16 MiB.
@@ -276,7 +277,9 @@ MUST fail the scrape before anything is sent.
   document with each node's value under its name; a float that is no number
   MUST be `null`. The decoder MUST be `json`.
 - The deadline MUST bound the whole scrape, 10 seconds when none is set.
-  The per-request `url` label MUST be the endpoint URL and `http_method`
+  Once the values are read, the CloseSession response MUST be waited for
+  no longer than a second, nor past the deadline, and MUST NOT change the
+  scrape's result. The per-request `url` label MUST be the endpoint URL and `http_method`
   `READ`.
 - The `opcua_find_servers` source MUST ask its `url` with
   FindServers on a channel of policy None, and take each `opc.tcp`

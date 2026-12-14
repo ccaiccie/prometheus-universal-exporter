@@ -571,7 +571,8 @@ exported, and the other is left out and logged.
 
 The exporter's own duration histograms,
 `http_exporter_probe_duration_seconds` (see
-[Probe durations](SELF-METRICS.md#probe-durations)) and, with the per-request self-metrics,
+[Probe durations](SELF-METRICS.md#probe-durations)) and, with the
+[`histograms` group](SELF-METRICS.md#groups),
 `http_exporter_collector_scrape_duration_seconds` (see
 [Scrape-time histograms](SELF-METRICS.md#scrape-time-histograms)), are kept in
 fixed buckets and in exponential ones. They are exported with their fixed

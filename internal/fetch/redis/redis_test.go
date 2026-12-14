@@ -381,7 +381,8 @@ func TestARedisCollectorSpeaksTLS(t *testing.T) {
 }
 
 // allowed_targets and denied_targets are kept to, and the cloud metadata
-// service is refused without them: a refused target is never connected to.
+// service is refused without them: a refused target is never connected to,
+// and is refused before request.password_file is read.
 func TestARedisCollectorKeepsToItsTargetLists(t *testing.T) {
 	if _, err := redisScrape(t, redisCollector(t), "169.254.169.254:6379", nil); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("the metadata service: %v", err)
@@ -389,7 +390,10 @@ func TestARedisCollectorKeepsToItsTargetLists(t *testing.T) {
 	server := redistest.New(t)
 	server.SetInfo(redisInfo...)
 	for name, edit := range map[string]func(*model.Collector){
-		"denied":      func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} },
+		"denied": func(c *model.Collector) {
+			c.Request.PasswordFile = filepath.Join(t.TempDir(), "none")
+			c.Request.DeniedTargets = []string{"127.0.0.0/8"}
+		},
 		"not allowed": func(c *model.Collector) { c.Request.AllowedTargets = []string{"10.0.0.0/8"} },
 	} {
 		if _, err := redisScrape(t, redisCollector(t, edit), server.Addr, nil); !errors.Is(err, fetch.ErrTargetRefused) {

@@ -304,18 +304,18 @@ func (webSocketRequester) Fetch(ctx context.Context, target string, c *model.Col
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := fetch.NetBudget(ctx, overrides, webSocketTimeout)
+	defer cancel()
+	scheme := map[bool]string{false: "ws", true: "wss"}[secure]
+	if ctx, err = fetch.NetGuard(ctx, c, scheme, address.HostPort); err != nil {
+		return nil, err
+	}
 	authorization, err := fetch.RequestAuthorization(c)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := fetch.NetBudget(ctx, overrides, webSocketTimeout)
-	defer cancel()
 	cfg, err := fetch.NetTLSConfig(c, secure)
 	if err != nil {
-		return nil, err
-	}
-	scheme := map[bool]string{false: "ws", true: "wss"}[secure]
-	if ctx, err = fetch.NetGuard(ctx, c, scheme, address.HostPort); err != nil {
 		return nil, err
 	}
 	label := webSocketURL(address, secure, u)

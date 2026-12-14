@@ -163,7 +163,8 @@ server:
   # How long a probe may take without a scrape timeout header, as from curl
   # or a script; a timeout parameter cannot lift it. Prometheus
   # always sends one, so this does not change its scrapes. A Go duration of
-  # zero or more, 0 leaving such a probe unbounded; empty keeps the exporter's
+  # zero or more, 0 leaving such a probe unbounded, and no longer than
+  # probeMaxTimeout (5m when that is empty); empty keeps the exporter's
   # default, 30s, and leaves the flag out.
   probeDefaultTimeout: ""
   # The longest a probe may take, however long the scrape timeout it is sent

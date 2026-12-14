@@ -27,7 +27,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   proxy that must look the names up itself, that allows targets by name
   alone, or that tunnels to port 443 alone, sets the new
   `request.proxy_resolve: proxy`, in the collector or in its file's
-  `defaults`; `http`, `graphite`, `jmx`, `gcpmonitoring` and `grpc` take it.
+  `defaults`; `http`, `graphite`, `jmx`, `gcpmonitoring` and `grpc` take it,
+  and a collector that writes `proxy_url: direct` does not take it from
+  `defaults` and is refused if it sets it.
   `$remote_ip` is the address the proxy was asked for, where it was `null`.
 - A probe is given at most 5 minutes, `--probe.max-timeout`, however long
   the scrape timeout it is sent says, where it was given up to an hour:
@@ -236,7 +238,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   behind a proxy, a target the exporter cannot look up is then refused
   ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)).
 - `--probe.max-timeout` sets the longest scrape timeout a probe is given, 5
-  minutes by default, the chart's `server.probeMaxTimeout` too, and startup
+  minutes by default, the chart's `server.probeMaxTimeout` too, which
+  refuses to render a `server.probeDefaultTimeout` longer than it, and startup
   warns when `--probe.max-concurrent` is 0 and `/probe` asks for no
   credential ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).
 - A `kafka` collector with `lag_timestamps` reads a lagging group's
@@ -358,6 +361,21 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   removed; it is now closed at the reload. One that a scrape was making as
   the reload came, of a collector removed or changed, was kept for good with
   `idle_timeout: 0`; it is now closed once that scrape has read it.
+- A collector that asks over UDP (`snmp`, `radius`, `ntp`, `sip`, `ipmi`,
+  `bacnet`, `chrony`, or `tcp` with `udp: true`) sent its request to a
+  broadcast address or a multicast group a probe named as its target, such as
+  `255.255.255.255` or the pod network's own broadcast address, and so its
+  SNMP community or RADIUS request to every host of the network; such a
+  target is now refused (`403`) before anything is sent.
+- An `mqtt`, `websocket`, `smtp`, `imap`, `pop3`, `ftp` or `redis` scrape
+  read its `password_file` (`websocket`: its `bearer_token_file`) before it
+  held the target to `allowed_targets` and `denied_targets`, so a refused
+  target with a missing or unreadable file failed on the file; the target is
+  now checked first, as the other types do, and is reported as refused.
+- On the static target status page, a chained collector's diagram below the
+  table drew its arrows without arrowheads while a chained target's diagram
+  in the table was folded away: every diagram named its arrowhead by one
+  shared id. Each arrow now draws its own.
 
 ## chart 2.4.0
 

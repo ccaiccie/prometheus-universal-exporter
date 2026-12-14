@@ -79,6 +79,37 @@ func TestASessionOfPolicyNoneReads(t *testing.T) {
 	checkValues(t, values)
 }
 
+// A server that never answers the CloseSession holds Close no longer than
+// a second, though the scrape's deadline is far off: the values are read
+// by then.
+func TestCloseWaitsBrieflyForAServerThatNeverAnswers(t *testing.T) {
+	s := standIn(t, func(s *StandIn) { s.SilentClose = true })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	session, err := Connect(ctx, dial(t, s.Addr), Config{EndpointURL: s.URL, Security: Security{Policy: PolicyNone, Mode: ModeNone}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ParseNodeID("ns=2;s=Temperature")
+	if values, err := session.Read(ctx, []NodeID{id}); err != nil || values[0].Value != 21.5 {
+		t.Fatalf("values %v, err %v", values, err)
+	}
+	start := time.Now()
+	closed := make(chan struct{})
+	go func() {
+		session.Close(ctx)
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		if took := time.Since(start); took < closeWait/2 {
+			t.Errorf("Close took %s; the stand-in should have been waited for", took)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Close still waits for the CloseSession response after 10s")
+	}
+}
+
 // Over Basic256Sha256, signed and signed and encrypted, a session logs in
 // with a user name, its password encrypted for the server's certificate;
 // the server's certificate goes to CheckCertificate, and a wrong password

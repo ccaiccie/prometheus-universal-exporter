@@ -152,7 +152,9 @@ func TestAListingThatFailsPartWayIsNotKept(t *testing.T) {
 func TestOneTypeIsListedAsAPrefixOfItsName(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
-	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 50 * time.Millisecond })
+	// Calls long enough that the four scrapes start while the first
+	// listing is made, on a loaded machine.
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 500 * time.Millisecond })
 	c := gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) {
 		r.Metrics = []Metric{{Type: "compute.googleapis.com/instance/uptime"}, {Type: "compute.googleapis.com/instance/none"}}
 	})

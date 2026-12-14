@@ -273,7 +273,9 @@ are skipped and the text checks of the templates still run:
    `server.logLevel`, `server.probeTimeoutOffset` and
    `server.probeDefaultTimeout` set MUST render `--log.level`,
    `--probe.timeout-offset` and `--probe.default-timeout`; an unknown level
-   and a negative offset or default timeout MUST fail rendering; the default
+   and a negative offset or default timeout MUST fail rendering, and so MUST
+   a `server.probeDefaultTimeout` longer than `server.probeMaxTimeout`, or
+   than the exporter's 5m when that is left out, naming both; the default
    MUST render `--log.level=info` and neither timeout flag.
 9a. Static targets enabled, which MUST add the `--static-targets-file`
    argument and render the target document into its own ConfigMap, mounted

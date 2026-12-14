@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -204,12 +205,24 @@ func NetDial(ctx context.Context, address NetAddress, cfg *tls.Config) (*NetConn
 // (ConnTiming.LookupPhases).
 func DialUDP(ctx context.Context, hostPort string) (conn net.Conn, lookup []TracedPhase, err error) {
 	timed, timing := WithConnTiming(ctx)
-	conn, err = PolicyDialer((&net.Dialer{}).DialContext)(timed, "udp", hostPort)
+	conn, err = PolicyDialer(UDPDialer().DialContext)(timed, "udp", hostPort)
 	if err != nil && !errors.Is(err, ErrTargetRefused) {
 		err = NetFailure(ctx, fmt.Errorf("connecting to %s: %w", hostPort, err))
 	}
 	return conn, timing.LookupPhases(), err
 }
+
+// noBroadcast, where the system has one (udpbroadcast_unix.go), clears a
+// datagram socket's SO_BROADCAST before it is connected.
+var noBroadcast func(network, address string, c syscall.RawConn) error
+
+// UDPDialer is the dialer of a scrape's UDP socket, which may not be
+// connected to a broadcast address: Go lets every datagram socket send to
+// one, and a scrape asks one host, so a target that is a network's
+// broadcast address would send the request, and the community or secret in
+// it, to every host of that network instead. PolicyDialer refuses the
+// connection then, and to a multicast address.
+func UDPDialer() *net.Dialer { return &net.Dialer{Control: noBroadcast} }
 
 // NetDialFor is NetDial for a type that records the first request sent on
 // the connection after making it: that request begins with the

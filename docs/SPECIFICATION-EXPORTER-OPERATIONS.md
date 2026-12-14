@@ -1459,6 +1459,10 @@ whether or not a proxy is in between.
   or not, unless `allowed_targets` lists that exact name, a glob matching it
   not lifting the refusal; a `dns` collector's question and an `s3file`
   collector's bucket, which nothing connects to, MUST NOT be refused so.
+- A collector that asks over UDP MUST refuse, whatever the lists say and
+  before anything is sent, a target whose address is a broadcast address
+  (`255.255.255.255`, or that of a network the exporter is on) or a
+  multicast group.
 - A target MUST be refused when its host matches `denied_targets` by name, or
   any address it resolves to is in a denied network.
 - With `allowed_targets` set, a target MUST be refused unless its host
