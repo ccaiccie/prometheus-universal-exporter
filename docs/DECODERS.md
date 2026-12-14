@@ -53,7 +53,10 @@ metrics:
   `none` is refused with it when the configuration loads, like any decoder a
   transform cannot read.
 - The body is still read, up to `max_response_bytes`. Use `method: HEAD` to
-  keep the target from sending it.
+  keep the target from sending it. The `json` and `xml` decoders fail on the
+  empty body of a HEAD answer, so a collector, or a static target, that
+  sends `HEAD` for a collector with either is refused when the
+  configuration loads.
 - A request type whose answer is JSON (`grpc`, `dns` and the others) and a
   paginated collector keep `json` and refuse `none`, like any other decoder.
 

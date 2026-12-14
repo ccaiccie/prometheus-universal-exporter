@@ -817,6 +817,8 @@ value MUST be refused when the configuration loads, naming the two. Under
   OpenMetrics alike; `underscores` as `underscores` above; `values` as
   `values` above; and `dots` with `.` as `_dot_`, `_` as `__` and every
   other character a classic name may not have at its position as `__`. A
+  label name that `underscores` or `dots` would write starting with `__`
+  MUST be written as `values` writes it instead. A
   range without the parameter, or with another value, MUST be answered as
   `underscores`, Prometheus's default. A classic name MUST NOT be escaped
   under any of them, `dots` included, label values MUST NOT be, and a

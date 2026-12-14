@@ -468,7 +468,10 @@ A file over the size limit counts in
 lists refuse counts in `http_exporter_targets_refused_total` and is answered
 `403`. Transforms see the file as a `localfile` file: no status (`$status`
 is `null`, and Python's `response.status_code` is `None`), `Content-Type`
-from the extension, `Content-Length` and `Last-Modified`.
+from the extension, `Content-Length` and `Last-Modified`. As for
+`localfile`, a file whose extension picks a decoder the transform cannot
+read, `meters.csv` with `jq`, is refused when the configuration loads
+([Formats](LOCALFILE.md#formats)).
 
 A [debug probe](DEBUGGING.md#debug-probes) shows the read in its request
 section (the host and the file as an `sftp://` URL, the account, and whether
@@ -728,7 +731,8 @@ the same response. Its keys:
 - A read MUST be presented as a `localfile` read is: no status (`$status`
   `null`, `response.status_code` `None`), `Content-Type` by the extension,
   `Content-Length` and `Last-Modified`, and a directory as § 5.1a's answer
-  with the same `localfile_*` series. A failed read MUST be reported in the
+  with the same `localfile_*` series. A decoder the extension picks MUST be
+  checked at load as for `localfile`. A failed read MUST be reported in the
   `ssh` stage, follow `on_fetch_error`, and name the host once. A file that does
   not exist, one outside `root`, one too large (a limit error) and one older
   than `max_age` MUST each be named as such.

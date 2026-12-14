@@ -346,7 +346,8 @@ func parseCarbonLines(body []byte, now time.Time, skip bool, report *GraphiteRep
 }
 
 // parseCarbonLine reads one carbon line. Its value and its timestamp are
-// read as a rule reads a number in text (model.ParseFloat). Go's other ways
+// read as a rule reads a number in text (model.ParseFloat), and the
+// timestamp must be finite. Go's other ways
 // of writing a number are not numbers here: digits separated by underscores
 // (1_000) and hexadecimal floating-point (0x1p-2). A line with them is not a
 // carbon line.
@@ -367,7 +368,9 @@ func parseCarbonLine(line string, now time.Time) (string, map[string]string, gra
 	if len(fields) == 3 {
 		stamp, err := model.ParseFloat(fields[2])
 		switch {
-		case err != nil:
+		// NaN and the infinities are numbers to a rule but no time: a line
+		// stamped with one was left out as a series without points.
+		case err != nil, math.IsNaN(stamp), math.IsInf(stamp, 0):
 			return "", nil, graphitePoint{}, model.Errorf("the timestamp %s is not a number of Unix seconds", model.Quoted(fields[2]))
 		case stamp >= carbonMillisecondsAbove:
 			return "", nil, graphitePoint{}, model.Errorf("the timestamp %s is in milliseconds, it seems; carbon lines take Unix seconds", model.Quoted(fields[2]))

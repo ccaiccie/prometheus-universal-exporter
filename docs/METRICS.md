@@ -270,6 +270,10 @@ cannot have as `__`, so that the name can be read back.
 
 - A classic name is written unchanged under all four schemes, including
   `dots`, and so is every label value.
+- A label name that `underscores` or `dots` would write starting with `__`,
+  which Prometheus reserves, is written as `values` escapes it, starting
+  with `U__`: `é_name__` is `U___e9___name____` rather than `__name__`
+  under `underscores`, and `é` is `U___e9_` rather than `__` under `dots`.
 - The quoted form is written in OpenMetrics as in the text format. A
   histogram's `_bucket`, `_sum` and `_count` follow its family's name:
   `{"my.latency_bucket",le="0.1"}` quoted, `my_latency_bucket` under

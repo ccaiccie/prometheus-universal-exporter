@@ -672,6 +672,28 @@ func TestParametersThatDoNotMakeTheRequestShareACacheEntry(t *testing.T) {
 	}
 }
 
+// The blanks around a target are no part of its address: the request is
+// sent to the target without them, so probes differing only in them are one
+// request, keyed and cached once. Otherwise " x", "x ", "x\n", ... would
+// each go to the target past cache.ttl and fill the cache with copies.
+func TestBlanksAroundATargetShareACacheEntry(t *testing.T) {
+	testutil.CaptureLogs(t)
+	flaky, target := newFlakyTarget(t)
+	flaky.value.Store(1)
+	server, _ := newCacheTestServer(t, staleCollector(time.Minute, 0))
+	for _, written := range []string{target.URL, " " + target.URL, target.URL + " ", "\t" + target.URL + "\n"} {
+		if r := probeOnce(t, server, "/probe?collector=flaky&target="+url.QueryEscape(written), nil); r.Code != http.StatusOK {
+			t.Fatalf("%q answered %d: %s", written, r.Code, r.Body)
+		}
+	}
+	if calls := flaky.calls.Load(); calls != 1 {
+		t.Fatalf("probes differing in the blanks around their target went to the target %d times, want once", calls)
+	}
+	if n := len(server.cache.entries); n != 1 {
+		t.Fatalf("%d cache entries, want 1", n)
+	}
+}
+
 // A probe whose trip finds the cache filled by a probe that finished while
 // it waited to start (probeTrip) is answered from the cache as a probe that
 // found it before is, and its answer is queued for OTLP as that one's is:

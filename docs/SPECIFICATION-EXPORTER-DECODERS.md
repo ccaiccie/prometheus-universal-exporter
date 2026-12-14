@@ -98,7 +98,25 @@ fail whatever the target answered. A `jq` or `yq` transform with a
 `pre_script` MUST be exempt: its rules read the mapping or list the script
 leaves, whatever was decoded (§ 16); for any other transform a `pre_script`
 MUST NOT lift the check. A decoder left to each response (`auto`) MUST be
-checked against the same table on the scrape.
+checked against the same table on the scrape. For a request type that reads
+files (`localfile`, `sshfile`, `s3file`, `ftp`), a decoder left to each file
+MUST also be checked at load, with the same exemption, against the decoder
+the extension of the file the configuration names picks: the collector's
+`request.path`, each of its `request.files` patterns, and a static target's
+`request.path`, each on its own. The message MUST be the one an explicit
+`decoder.type` gets, saying the decoder was chosen by the extension of that
+key and naming its value. A name whose extension a placeholder or, in a
+pattern, a glob character can change, and an extension that picks no decoder,
+MUST be left to the scrape, as MUST a file a probe's `path` parameter names.
+A collector whose answer is Prometheus text the exporter makes (jmx's
+`format: jmx_exporter`, gcpmonitoring's `stackdriver_exporter` and
+`prometheus`) MUST likewise, with `decoder.type` auto, be checked at load as
+decoding with `prometheus`, the message naming the format and not advising
+another `decoder.type`, which such a collector refuses. An `http` collector
+sending `HEAD`, or a static target setting `request.method` HEAD, whose
+`decoder.type` is `json` or `xml`, MUST be refused at load, since those
+decoders fail on the empty body a HEAD answer has; a chain's and a FastCGI
+collector's answer MUST NOT be so refused.
 
 A setting that belongs to a decoder or a transform the collector does not
 have MUST be refused at load rather than ignored, naming the setting and the
@@ -1889,7 +1907,8 @@ The `graphite` decoder MUST read Graphite series from either of:
 - carbon plaintext lines, `<path> <value> [<timestamp>]` one a line, blank and
   `#` lines skipped. A missing timestamp, or `-1`, MUST be the time of the
   decode. A timestamp of 10¹¹ or more MUST be refused as one in milliseconds,
-  naming the line. A value or a timestamp with an underscore (`1_000`) or in
+  naming the line, and so MUST a timestamp that is NaN or infinite, which is
+  no time. A value or a timestamp with an underscore (`1_000`) or in
   hexadecimal form (`0x1p-2`) MUST NOT be read as a number, as text a rule
   reads is not (§ 18.1): its line is not a carbon line, in a body still
   recognised as carbon lines by its content (§ 6). Lines of one path and

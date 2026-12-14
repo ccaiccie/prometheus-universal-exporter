@@ -381,6 +381,18 @@ func normalizeFormats(x *model.Collector) error {
 	if err := transform.CheckDecoder(x); err != nil {
 		return err
 	}
+	// So would one a file's extension picks for it, or one the answer the
+	// exporter makes is always decoded with.
+	if err := checkFileDecoders(x); err != nil {
+		return err
+	}
+	if x.Decoder.Type == "auto" && rt.PromTextAnswer != nil {
+		if chosen := rt.PromTextAnswer(x); chosen != "" {
+			if err := transform.CheckAutoDecoder(x, "prometheus", chosen+", which answers Prometheus text,", false); err != nil {
+				return err
+			}
+		}
+	}
 	return checkSettingsApply(x)
 }
 

@@ -60,26 +60,54 @@ func validateTransformInput(d *decode.Decoded, transformType string) error {
 // CheckDecoder refuses, at configuration load, a decoder.type that the
 // collector's transform can never read, since every scrape would fail
 // whatever the target answered. A decoder chosen per response (auto) is
-// checked at scrape time instead. A jq or yq transform with a pre_script is
+// checked at scrape time instead, unless a file's extension picks it
+// (CheckAutoDecoder). A jq or yq transform with a pre_script is
 // not checked: its rules read the mapping or list the script leaves,
 // whatever was decoded (applyPreScript). For every other transform the
 // script's result is read as the decoder's own kind of document.
 func CheckDecoder(x *model.Collector) error {
+	if x.Decoder.Type == "" || x.Decoder.Type == "auto" {
+		return nil
+	}
+	return checkDecoderRead(x, x.Decoder.Type, ",", true)
+}
+
+// CheckAutoDecoder is CheckDecoder for a collector whose decoder.type is
+// auto but whose every answer is decoded with decoder, as chosen says: the
+// extension of the file it names, such as its request.path "a.csv", or what
+// makes its answer, such as request.format jmx_exporter. settable says
+// whether another decoder.type can be written, which the advice then names.
+func CheckAutoDecoder(x *model.Collector, decoder, chosen string, settable bool) error {
+	return checkDecoderRead(x, decoder, ", chosen by "+chosen+" as decoder.type is auto,", settable)
+}
+
+// checkDecoderRead refuses decoder when the collector's transform can never
+// read it. chosen, written after the decoder, says how it was chosen and ends
+// in a comma.
+func checkDecoderRead(x *model.Collector, decoder, chosen string, settable bool) error {
 	input, listed := transformInputs[x.Transform.Type]
-	if !listed || x.Decoder.Type == "" || x.Decoder.Type == "auto" || slices.Contains(input.decoders, x.Decoder.Type) {
+	if !listed || slices.Contains(input.decoders, decoder) {
 		return nil
 	}
 	if jqFamily(x.Transform.Type) && strings.TrimSpace(x.Transform.PreScript) != "" {
 		return nil
 	}
-	advice := "set decoder.type to " + input.decoders[0]
-	if len(input.decoders) > 1 {
-		advice = "set decoder.type to one of them"
+	var advice []string
+	switch {
+	case !settable:
+	case len(input.decoders) > 1:
+		advice = append(advice, "set decoder.type to one of them")
+	default:
+		advice = append(advice, "set decoder.type to "+input.decoders[0])
 	}
 	if jqFamily(x.Transform.Type) {
-		advice += ", give the transform a pre_script that leaves its rules a mapping or a list"
+		advice = append(advice, "give the transform a pre_script that leaves its rules a mapping or a list")
 	}
-	return fmt.Errorf("collector %q decodes with %s, which its %s transform cannot read: it reads %s; %s, or use a transform that reads %s: %s", x.Name, x.Decoder.Type, x.Transform.Type, englishList(input.decoders), advice, x.Decoder.Type, englishList(transformsReading(x.Decoder.Type)))
+	advice = append(advice, "use a transform that reads "+decoder+": "+englishList(transformsReading(decoder)))
+	if len(advice) > 1 {
+		advice[len(advice)-1] = "or " + advice[len(advice)-1]
+	}
+	return fmt.Errorf("collector %q decodes with %s%s which its %s transform cannot read: it reads %s; %s", x.Name, decoder, chosen, x.Transform.Type, englishList(input.decoders), strings.Join(advice, ", "))
 }
 
 // transformsReading is the transforms that read a decoder's document, in the

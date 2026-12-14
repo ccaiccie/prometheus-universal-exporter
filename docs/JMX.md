@@ -104,7 +104,9 @@ curl 'http://localhost:8080/probe?collector=jvm&target=http://app1:8778'
 
 With `document`, the decoder is `json`, and the transform `jq`, `yq` or
 `python`. With `jmx_exporter`, it is `prometheus`, which `decoder.type`
-left out picks.
+left out picks, and a transform that cannot read it, such as `jq` without a
+`pre_script` or `xpath`, is refused when the configuration loads rather
+than failing every scrape: use `prometheus` or `python`.
 
 ## What a scrape asks
 
@@ -344,7 +346,7 @@ MUST ask for nothing but `version` and `read`.
 | Key | Default | Rule |
 | --- | --- | --- |
 | `mbeans` | `[{mbean: "*:*"}]` | 1 to 100 entries. Each `mbean` MUST be an ObjectName or a pattern as `javax.management.ObjectName` reads one, without a control character or a placeholder. `attributes`, when set, MUST be 1 to 1,000 names, none empty and none twice. |
-| `format` | `document` | `document` or `jmx_exporter`. With `jmx_exporter`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load. |
+| `format` | `document` | `document` or `jmx_exporter`. With `jmx_exporter`, a `decoder.type` other than `auto` or `prometheus` MUST be refused at load, and so MUST, with `auto`, a transform that does not read `prometheus` (SPECIFICATION-EXPORTER-DECODERS.md's table, a `jq` or `yq` transform with a `pre_script` exempt). |
 | `path` | `/jolokia/` | As for `http`. |
 
 - The connection's keys MUST be `http`'s, checked as `http` checks them:

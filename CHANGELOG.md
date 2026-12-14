@@ -16,7 +16,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- A configuration whose collectors could never scrape is now refused when it
+  loads, at startup and on a reload, where it loaded before and then failed
+  every scrape: a file collector whose file's extension picks a decoder its
+  transform cannot read, a `jmx` or `gcpmonitoring` collector answering
+  Prometheus text to a transform that cannot read it, and `method: HEAD`
+  with `decoder.type: json` or `xml` (see Fixed). `--dry-run` names each.
 
 ### New
 
@@ -40,6 +45,42 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   the list for a build lacking request types of the configuration's
   collectors included, which would fail them; it routes them only to
   exporters not kept out, and to none when every one is.
+- A `localfile`, `sshfile`, `s3file` or `ftp` collector without a
+  `decoder.type` whose `request.path`, `request.files` pattern or static
+  target `request.path` ends in an extension that picks a decoder its
+  transform cannot read, such as `meters.csv` with `jq` or `a.json` with
+  `xpath`, loaded and then failed every scrape with `transform "jq" cannot
+  map response format "csv"`; it is refused when the configuration loads,
+  as that `decoder.type` written out is, the message saying the extension
+  chose it.
+- A `jmx` collector with `format: jmx_exporter`, or a `gcpmonitoring` one
+  with `format: stackdriver_exporter` or `prometheus`, without a
+  `decoder.type` and with a transform that cannot read Prometheus text,
+  such as `jq` without a `pre_script` or `xpath`, loaded and then failed
+  every scrape; it is refused when the configuration loads.
+- An `http` collector, or a static target, sending `method: HEAD` with
+  `decoder.type: json` or `xml` loaded and then failed every scrape on the
+  empty body (`JSON decode: EOF`); it is refused when the configuration
+  loads, the message advising `decoder.type: none`.
+- Under `metric_name_validation_scheme: utf8`, a scraper asking for
+  `escaping=underscores` (or none) or `escaping=dots` could get a label
+  name starting with `__`: `é_name__` became `__name__`, which every
+  Prometheus parser refuses, failing the scrape, and `_é` or `é` became
+  `__`. Such a name is now written as `values` escapes it, starting with
+  `U__` ([Keeping UTF-8 names](docs/METRICS.md#keeping-utf-8-names)).
+- A carbon line whose timestamp is `NaN` or infinite was left out as a
+  series without points, its value lost without an error; it now fails the
+  decode, naming the line, or is skipped and counted under
+  `invalid_lines: skip`.
+- Probes whose `target` differed only in blanks around it, such as
+  `%20host:8080` and `host:8080`, sent the same request but had keys of
+  their own: each went to the target past `cache.ttl`, took a cache entry
+  of its own, shared no trip and backed off apart. The blanks are now left
+  out of the target, as the request leaves them out.
+- A static target whose `params` entry was empty sent the same request as
+  the probe without that `param_<name>`, but did not share its cache entry
+  or `failure_backoff` state with it; an empty entry is now keyed as one not
+  given, as a probe's empty `param_<name>` is.
 
 ## chart 2.5.0
 
