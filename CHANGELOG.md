@@ -271,6 +271,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   attributes the agent could not read, and counts them over every MBean in
   `unread_attributes`, where one an entry did not name in `attributes`
   left no trace.
+- `otlp.retry_jitter`, a fraction from 0 to 1, leaves a random part, up to
+  that fraction, out of each backoff wait between an export request's
+  retries, so replicas whose exports failed together do not retry together; 0, the default, waits
+  exactly as before, and a `Retry-After` is waited in full
+  ([Delivery](docs/OTLP.md#delivery)).
 
 ### Fixed
 

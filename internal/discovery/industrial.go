@@ -87,12 +87,19 @@ func CheckOPCUAFindServers(o *model.OPCUAFindServersConfig, refresh time.Duratio
 	if err != nil || u.Scheme != "opc.tcp" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("opcua_find_servers.url %q must be opc.tcp://host:port of a discovery server, without credentials, query or fragment", o.URL)
 	}
+	if _, err := hostPort(u.Host, 4840); err != nil {
+		return fmt.Errorf("opcua_find_servers.url: %w", err)
+	}
 	return CheckTimeout("opcua_find_servers", o.Timeout, refresh, refreshText)
 }
 
-// hostPort is address as host:port, port when it names none.
+// hostPort is address as host:port, port when it names none. A port it
+// names is a number, 0 to 65535, which the ask could use.
 func hostPort(address string, port int) (string, error) {
-	if _, _, err := net.SplitHostPort(address); err == nil {
+	if _, p, err := net.SplitHostPort(address); err == nil {
+		if _, err := strconv.ParseUint(p, 10, 16); err != nil {
+			return "", fmt.Errorf("%q has the port %q, which is no number from 0 to 65535", address, p)
+		}
 		return address, nil
 	}
 	if net.ParseIP(strings.Trim(address, "[]")) == nil && strings.Contains(address, ":") {

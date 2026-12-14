@@ -439,7 +439,7 @@ func callError(ctx context.Context, err error, limit int64, secure bool) error {
 	name := codeName(st.Code())
 	switch st.Code() {
 	case codes.Unimplemented:
-		return fmt.Errorf("the device answered %s: %s; it serves no gNMI Get, or not in the encoding asked: request.encoding names another, json_ietf, json, proto or ascii", name, said)
+		return fmt.Errorf("the device answered %s: %s; it serves no gNMI Get, or not in the encoding asked: request.encoding names another, json_ietf, json, proto, ascii or bytes", name, said)
 	case codes.Unauthenticated, codes.PermissionDenied:
 		return fmt.Errorf("the device answered %s: %s; check request.username and password_file, and the account's rights on the device", name, said)
 	case codes.NotFound, codes.InvalidArgument:

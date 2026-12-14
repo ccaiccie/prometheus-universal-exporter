@@ -217,7 +217,7 @@ A Get that ends with a gRPC status other than OK fails the scrape, saying
 the status, the device's message and what to do:
 
 ```text
-the device answered UNIMPLEMENTED: unsupported encoding JSON; it serves no gNMI Get, or not in the encoding asked: request.encoding names another, json_ietf, json, proto or ascii
+the device answered UNIMPLEMENTED: unsupported encoding JSON; it serves no gNMI Get, or not in the encoding asked: request.encoding names another, json_ietf, json, proto, ascii or bytes
 ```
 
 `UNAUTHENTICATED` and `PERMISSION_DENIED` say to check `username`,

@@ -490,3 +490,28 @@ func TestAStepsBodySaysWhatItIs(t *testing.T) {
 		t.Fatalf("the steps were sent %v, want %v", types, want)
 	}
 }
+
+// A traced fan-out records each item's request, in the order of its items
+// after the first request, with its own answer, whichever of the items sent
+// at once answered first.
+func TestATracedFanOutRecordsEachItemsRequestWithItsAnswer(t *testing.T) {
+	server := newJobsServer(t, 6, "job2a")
+	c := fanOutCollector(t, model.ChainStep{Concurrency: 3, OnItemError: model.ChainItemSkip})
+	ctx, trace := WithRequestTrace(context.Background())
+	if _, err := FetchCollector(ctx, server.URL, c, RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	requests := trace.Requests()
+	if len(requests) != 7 || !strings.HasSuffix(requests[0].URL, "/jobs") {
+		t.Fatalf("%d requests traced: %+v", len(requests), requests)
+	}
+	for i, r := range requests[1:] {
+		want := http.StatusOK
+		if i == 2 {
+			want = http.StatusNotFound
+		}
+		if !strings.HasSuffix(r.URL, fmt.Sprintf("/job/job%da", i)) || r.Status != want {
+			t.Errorf("request %d: %s answered %d, want job%da answered %d", i+1, r.URL, r.Status, i, want)
+		}
+	}
+}

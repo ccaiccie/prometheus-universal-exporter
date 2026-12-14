@@ -186,3 +186,37 @@ func TestAnUnconfirmedMessageIsNoAnswer(t *testing.T) {
 		t.Fatalf("%+v, %v", results, err)
 	}
 }
+
+// A property of no value is null, and one of several values a list.
+func TestABACnetPointOfNoneOrSeveralValues(t *testing.T) {
+	d := bacnettest.NewStandIn(t, func(d *bacnettest.StandIn) {
+		d.Properties["analog-value:1 present-value"] = nil
+		d.Properties["analog-value:2 present-value"] = append(bacnettest.Real(1.5), bacnettest.Real(2.5)...)
+	})
+	c := bacnetCollector(t, BACnetConfig{Points: []BACnetPoint{{Name: "none", Object: "analog-value:1"}, {Name: "two", Object: "analog-value:2"}}})
+	doc, err := scrape(t, c, d.Addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(doc); string(got) != `{"none":null,"two":[1.5,2.5]}` {
+		t.Errorf("document %s", got)
+	}
+}
+
+// An answer of other results than the points asked, fewer or of another
+// property, fails the scrape rather than putting a value under the wrong
+// name.
+func TestABACnetAnswerOfOtherResultsFails(t *testing.T) {
+	points := []BACnetPoint{{Name: "temp", Object: "analog-input:3", Property: "present-value"}}
+	object, _ := bacnetwire.ParseObject("analog-input:3")
+	property, _ := bacnetwire.ParseProperty("present-value")
+	refs := []bacnetwire.Reference{{Object: object, Property: property}}
+	if err := bacnetValues(context.Background(), map[string]any{}, points, refs, nil); err == nil || !strings.Contains(err.Error(), "the device answered 0 results to 1 points asked") {
+		t.Errorf("no results: %v", err)
+	}
+	other := []bacnetwire.Result{{Reference: bacnetwire.Reference{Object: object, Property: property + 1}, Values: []any{1.0}}}
+	values := map[string]any{}
+	if err := bacnetValues(context.Background(), values, points, refs, other); err == nil || !strings.Contains(err.Error(), "result 0 is of analog-input:3") || len(values) != 0 {
+		t.Errorf("another property's result: %v, %v", err, values)
+	}
+}

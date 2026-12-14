@@ -637,6 +637,8 @@ func TestSchemaAndExporterAgreeOnEnabled(t *testing.T) {
 			return "true"
 		case field.Type.Kind() == reflect.Int:
 			return "1"
+		case field.Type.Kind() == reflect.Float64:
+			return "0.5"
 		case field.Type.Kind() == reflect.Map:
 			return "{a: b}"
 		case field.Type == reflect.TypeOf(model.OTLPLogsConfig{}), field.Type == reflect.TypeOf(model.OTLPTracesConfig{}):

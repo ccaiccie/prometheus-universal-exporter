@@ -2,7 +2,9 @@ package opcuawire
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
 	"net"
 	"reflect"
 	"strings"
@@ -262,5 +264,72 @@ func TestForgedLengthsAreRefusedBeforeTheyAreAllocated(t *testing.T) {
 	values, err := newDecoder(e.bytes()).dataValues(2)
 	if err == nil || err.Error() != "the server answered 1048576 values to 2 nodes asked" || values != nil {
 		t.Errorf("%d values, %v", len(values), err)
+	}
+}
+
+// tampered is a connection whose first chunk of kind from the server has
+// the last byte of its signature changed on the way.
+type tampered struct {
+	net.Conn
+	kind    string
+	pending []byte
+	done    bool
+}
+
+func (c *tampered) Read(b []byte) (int, error) {
+	if len(c.pending) == 0 {
+		head := make([]byte, 8)
+		if _, err := io.ReadFull(c.Conn, head); err != nil {
+			return 0, err
+		}
+		chunk := make([]byte, binary.LittleEndian.Uint32(head[4:]))
+		copy(chunk, head)
+		if _, err := io.ReadFull(c.Conn, chunk[8:]); err != nil {
+			return 0, err
+		}
+		if !c.done && string(head[:3]) == c.kind {
+			chunk[len(chunk)-1] ^= 0x01
+			c.done = true
+		}
+		c.pending = chunk
+	}
+	n := copy(b, c.pending)
+	c.pending = c.pending[n:]
+	return n, nil
+}
+
+// A secured channel refuses a chunk changed on the way: the server's
+// OpenSecureChannel, encrypted to the exporter's key, and a message, signed
+// with the channel's, in either mode.
+func TestASecuredChannelRefusesAChunkChangedOnTheWay(t *testing.T) {
+	s := standIn(t, func(s *StandIn) { s.Secure = true })
+	endpoints, err := GetEndpoints(context.Background(), dial(t, s.Addr), s.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, certificate, _ := SelfSigned("urn:exporter:test")
+	for _, c := range []struct {
+		kind string
+		mode Mode
+		want string
+	}{
+		{"OPN", ModeSign, "the message does not decrypt with the exporter's key"},
+		{"MSG", ModeSign, "a message whose signature does not verify"},
+		{"MSG", ModeSignAndEncrypt, "CreateSession: a message whose signature does not verify"},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		peer := endpoints[1].Certificate
+		if c.mode == ModeSignAndEncrypt {
+			peer = endpoints[2].Certificate
+		}
+		_, err := Connect(ctx, &tampered{Conn: dial(t, s.Addr), kind: c.kind}, Config{
+			EndpointURL:      s.URL,
+			Security:         Security{Policy: PolicyBasic256Sha256, Mode: c.mode, Certificate: certificate, Key: key, Peer: peer},
+			CheckCertificate: func([]byte) error { return nil },
+		})
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s changed, mode %s: %v, want %q", c.kind, c.mode, err, c.want)
+		}
 	}
 }

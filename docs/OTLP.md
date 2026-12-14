@@ -14,6 +14,7 @@ otlp:
   # batch_max_size: 8192
   # batch_max_bytes: 4MiB
   # unready_after_failures: 0
+  # retry_jitter: 0
   # headers:
   #   X-OTLP-Tenant: production
   # tls:
@@ -327,6 +328,15 @@ again. The waits are 1 second, then 2, 4, and so on up to 16, or the
 `Retry-After` that the endpoint asks for. Retries go on while another
 attempt can still start within `otlp.interval`, so an export never runs into
 the next one.
+
+`otlp.retry_jitter`, a fraction from 0 to 1, leaves a
+random part of each of those waits out, up to that fraction of it:
+`retry_jitter: 0.5` waits anywhere from half a backoff to all of it, from
+0.5 to 1 second before the first retry. Replicas whose exports failed
+together, as when the collector restarted, then do not all retry at the same
+moment. 0, the default, waits exactly. A `Retry-After` the endpoint asks for
+is waited in full, and the log and trace exports, which share the block's
+settings, wait the same way.
 
 An export whose requests fail so keeps its data points for the next export.
 Its failure is a [repeated failure](LOGGING.md#repeated-failures): an

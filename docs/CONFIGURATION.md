@@ -1772,6 +1772,7 @@ exporter refuses:
     `prometheus` or `otel`, and a `scope` without a name;
   - a negative `max_pending_points`, `unready_after_failures` or
     `batch_max_size`, and an `unready_after_failures` over 1000;
+  - a `retry_jitter` outside 0 to 1;
   - a `batch_max_bytes` under its minimum.
 
   Only a value that is not of its key's type at all (text for a number, a

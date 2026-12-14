@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -224,4 +225,50 @@ func TestASolarmanV5ScrapesTraceShowsEachRead(t *testing.T) {
 		t.Errorf("traced\n%s\nwant\n%s", strings.Join(shown, "\n"), strings.Join(want, "\n"))
 	}
 	fetchtest.RequireFacts(t, "the last read", fetchtest.FactsOf(t, requests[len(requests)-1]), map[string]string{"solarmanv5.reads": "2", "solarmanv5.unit": "1"})
+}
+
+// An answer is read past the logger's own frames and the answer to an
+// earlier request; what is no V5 frame, a frame with a wrong checksum, a
+// frame cut short and one of another serial number each fail saying so.
+func TestASolarmanV5AnswerIsReadPastOthersAndCheckedFrameByFrame(t *testing.T) {
+	ctx := context.Background()
+	answered := frame(controlResponse, 7, []byte{frameTypeInverter, 0x01})
+	stale := frame(controlResponse, 6, []byte{frameTypeInverter, 0x09})
+	heartbeat := frame(0x4710, 7, []byte{0x00})
+	payload, err := answer(ctx, bytes.NewReader(slices.Concat(heartbeat, stale, answered)), testSerial, 7)
+	if err != nil || !bytes.Equal(payload, []byte{frameTypeInverter, 0x01}) {
+		t.Fatalf("past a heartbeat and a stale answer: % x, %v", payload, err)
+	}
+	broken := slices.Clone(answered)
+	broken[len(broken)-2]++
+	other := slices.Clone(answered)
+	binary.LittleEndian.PutUint32(other[7:], 1234)
+	other[len(other)-2] = checksum(other[:len(other)-2])
+	for name, c := range map[string]struct {
+		stream []byte
+		want   string
+	}{
+		"no V5 frame":        {[]byte("HTTP/1.1 400 Bad\r\n"), "which is no Solarman V5 frame"},
+		"a wrong checksum":   {broken, "has a wrong checksum or end"},
+		"cut short":          {answered[:len(answered)-1], "the logger closed the connection before it answered"},
+		"another serial":     {other, "the logger answered as serial number 1234, not 2712345678"},
+		"a header cut short": {answered[:5], "the logger closed the connection before it answered"},
+	} {
+		if _, err := answer(ctx, bytes.NewReader(c.stream), testSerial, 7); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}
+
+// A logger that never answers fails the scrape when its time runs out,
+// saying what most often causes it.
+func TestASilentSolarmanLoggerFailsWhenTheTimeRunsOut(t *testing.T) {
+	addr := testutil.NewTCPStub(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) }).Addr
+	c := collector(t, nil, modbusregs.Read{Name: "soc", Address: 588})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err := fetch.FetchCollector(ctx, addr+"/2712345678", c, fetch.RequestOverrides{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "the logger did not answer; check the serial number in the target") {
+		t.Fatalf("a silent logger: %v", err)
+	}
 }

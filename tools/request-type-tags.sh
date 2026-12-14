@@ -4,8 +4,7 @@
 # type's opt-in database drivers given as a second comma-separated list, such
 # as "oracle,snowflake", and with the opt-in request types given as a third.
 # With no request types, or an empty list, every request type but the
-# opt-in ones is built, which is every type of the tree now, none being
-# opt-in; with no drivers, the sql type has its three default ones (mysql,
+# opt-in ones is built; with no drivers, the sql type has its three default ones (mysql,
 # postgres, sqlserver); an opt-in type, one made with make new-request-type
 # OPT_IN=1, is built only when the third list, or the first, names it. A
 # fourth comma-separated list names opt-in features, each built under a tag

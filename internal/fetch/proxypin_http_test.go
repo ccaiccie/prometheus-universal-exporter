@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -266,5 +267,72 @@ func TestAnUncheckedHostIsNotSentToTheProxy(t *testing.T) {
 	}
 	if asked, _ := environment.seen(); len(asked) != 0 {
 		t.Fatalf("the proxy was asked %q", asked)
+	}
+}
+
+// A pinned tunnel carries the proxy's credentials from its files, as Go's
+// own CONNECT would; a proxy that cannot be reached fails as a proxyconnect
+// error; and a proxy that never answers the CONNECT is given up on when the
+// request's time runs out.
+func TestAPinnedTunnelsCredentialsAndFailures(t *testing.T) {
+	proxyEnvironment(t)
+	pinnedNames(t)
+	target := testutil.Serving(t, "", "value=4\n")
+	_, port, _ := net.SplitHostPort(target.Listener.Addr().String())
+	targetURL := "http://api.example:" + port + "/status"
+
+	proxy := newTestProxy(t)
+	c := proxiedCollector(t, "api", proxy.URL)
+	c.Request.ProxyResolve = ""
+	c.Request.ProxyBasicAuthFile = proxyCredentials(t, "scraper", "s3cret")
+	if err := ValidateRequest(c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FetchCollector(context.Background(), targetURL, c, RequestOverrides{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	asked, auth := proxy.seen()
+	if len(asked) != 1 || asked[0] != "CONNECT 127.0.0.1:"+port || auth[0] != "Basic c2NyYXBlcjpzM2NyZXQ=" {
+		t.Fatalf("the proxy was asked %q with %q, want the address with the credentials", asked, auth)
+	}
+
+	refusing := proxiedCollector(t, "api", "http://"+testutil.RefusingAddress(t))
+	refusing.Request.ProxyResolve = ""
+	_, err := FetchCollector(context.Background(), targetURL, refusing, RequestOverrides{}, nil)
+	var opErr *net.OpError
+	if !errors.As(err, &opErr) || opErr.Op != "proxyconnect" {
+		t.Fatalf("an unreachable proxy: %v, want a proxyconnect error", err)
+	}
+
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = silent.Close() })
+	go func() {
+		for {
+			conn, err := silent.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+		}
+	}()
+	mute := proxiedCollector(t, "api", "http://"+silent.Addr().String())
+	mute.Request.ProxyResolve = ""
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := FetchCollector(ctx, targetURL, mute, RequestOverrides{}, nil)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("a proxy that never answers: %v, want the request's deadline", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("a proxy that never answers the CONNECT held the request past its deadline")
 	}
 }

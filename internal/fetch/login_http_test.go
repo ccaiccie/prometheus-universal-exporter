@@ -1152,3 +1152,25 @@ func TestOAuth2LoginUsesTheRefreshTokenGrant(t *testing.T) {
 		t.Errorf("warnings %v", warnings)
 	}
 }
+
+// A 401 whose new login fails fails the request in the login stage, with
+// the login's own failure, rather than answering with the 401.
+func TestA401WhoseNewLoginFailsFailsAsTheLogin(t *testing.T) {
+	freshLogins(t)
+	server := newLoginServer(t, func(w http.ResponseWriter, n int64) {
+		if n > 1 {
+			http.Error(w, `{"error": "locked"}`, http.StatusForbidden)
+			return
+		}
+		tokenAnswer(0)(w, n)
+	}, bearer("tok2"))
+	c := loginCollector(t, model.LoginConfig{Type: "json", URL: "/login", Token: ".access_token", FieldFiles: secretFiles(t, map[string]string{"password": "p"})})
+	_, err := FetchCollector(context.Background(), server.URL+"/data", c, RequestOverrides{}, nil)
+	var stage *StageError
+	if !errors.As(err, &stage) || stage.Stage != "login" || !strings.Contains(err.Error(), "HTTP status 403") {
+		t.Fatalf("got %v, want the second login's failure", err)
+	}
+	if server.logins.Load() != 2 || server.requests.Load() != 1 {
+		t.Errorf("made %d logins and %d requests, want 2 logins and 1 request", server.logins.Load(), server.requests.Load())
+	}
+}

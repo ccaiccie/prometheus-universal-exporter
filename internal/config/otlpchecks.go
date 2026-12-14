@@ -124,6 +124,9 @@ func validateOTLPBatches(o *model.OTLPConfig) error {
 	case o.UnreadyAfterFailures > model.MaxOTLPUnreadyAfterFailures:
 		return fmt.Errorf("otlp.unready_after_failures is %d, over the most, %d", o.UnreadyAfterFailures, model.MaxOTLPUnreadyAfterFailures)
 	}
+	if !(o.RetryJitter >= 0 && o.RetryJitter <= 1) {
+		return fmt.Errorf("otlp.retry_jitter is %v; set a fraction from 0, waiting exactly, the default, to 1, a wait anywhere up to the backoff", o.RetryJitter)
+	}
 	return nil
 }
 

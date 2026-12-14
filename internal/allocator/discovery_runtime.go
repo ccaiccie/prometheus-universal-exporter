@@ -367,8 +367,7 @@ func (a *Allocator) putInForce(base *Inputs, discovered bool, leader *peerSnapsh
 	return !same
 }
 
-// sourceMetrics are what /metrics shows of each source, in order of kind,
-// owner and name.
+// sourceMetric is what /metrics shows of a source.
 type sourceMetric struct {
 	kind, owner, name   string
 	found               int
@@ -376,6 +375,8 @@ type sourceMetric struct {
 	lastGood            time.Time
 }
 
+// sourceMetrics are the sources' sourceMetric, in order of kind, owner and
+// name.
 func (a *Allocator) sourceMetrics() []sourceMetric {
 	a.dmu.Lock()
 	defer a.dmu.Unlock()

@@ -427,7 +427,7 @@ func (a ldapAddress) security(c *model.Collector) (ldapSecurity, error) {
 	return ldapPlain, nil
 }
 
-// HostPort is what a scrape of a dials, port 636 for TLS from the start
+// hostPort is what a scrape of a dials, port 636 for TLS from the start
 // and 389 otherwise when the target names none.
 func (a ldapAddress) hostPort(security ldapSecurity) string {
 	port := a.port

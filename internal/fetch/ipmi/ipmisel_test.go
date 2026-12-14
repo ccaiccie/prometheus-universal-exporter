@@ -144,3 +144,50 @@ func TestAnIPMIScrapeReadsTheEventLog(t *testing.T) {
 		t.Errorf("the reads left out include sel_entries: %q", own.Reads)
 	}
 }
+
+// A log whose times the BMC does not know is read whole at each scrape, as
+// nothing tells it changed; an OEM entry with a time keeps it; a log that
+// lists an entry twice, and a Get SEL Entry the BMC refuses, are errors of
+// the document rather than reads without end.
+func TestAnIPMIEventLogOfUnknownTimesOrALoop(t *testing.T) {
+	bmc := serverBMC(t)
+	stamped := append([]byte{7, 0, 0xc0}, ipmitest.SystemEvent(7, 1_700_000_000, 0, 0, 0, 0)[3:]...)
+	bmc.Edit(func(b *ipmitest.BMC) {
+		b.SELEntries = [][]byte{ipmitest.SystemEvent(1, 1_700_000_000, 0x0c, 0x10, 0x6f, 0x03), stamped}
+		b.SEL = ipmitest.SELInfo(2, 0xffffffff, 0xffffffff)
+	})
+	c := ipmiCollector(t, "secret", func(_ *model.Collector, own *IPMIConfig) { own.Reads = []string{"sel_entries"} })
+	entries := func() int {
+		n := 0
+		for _, a := range bmc.Asked() {
+			if a.NetFn == ipmitest.NetFnStorage && a.Cmd == ipmitest.CmdGetSELEntry {
+				n++
+			}
+		}
+		return n
+	}
+	for range 2 {
+		doc, err := ipmiDoc(t, c, bmc.Addr, 0)
+		if err != nil || len(doc.Errors) != 0 || len(doc.SEL.Events) != 2 || doc.SEL.Events[0].Type != "oem_timestamped" || doc.SEL.Events[0].Timestamp == nil {
+			t.Fatalf("%v, errors %q, sel %+v", err, doc.Errors, doc.SEL)
+		}
+	}
+	if n := entries(); n != 4 {
+		t.Errorf("%d entries asked over two scrapes, want the log read whole at each", n)
+	}
+
+	bmc.Edit(func(b *ipmitest.BMC) {
+		b.SELEntries = [][]byte{ipmitest.SystemEvent(1, 1_700_000_000, 0x0c, 0x10, 0x6f, 0x03), ipmitest.SystemEvent(1, 1_700_000_001, 0x0c, 0x10, 0x6f, 0x03)}
+	})
+	doc, err := ipmiDoc(t, c, bmc.Addr, 0)
+	if err != nil || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "lists entry 1 twice") {
+		t.Errorf("a log that loops: %v, errors %q", err, doc.Errors)
+	}
+	bmc.Edit(func(b *ipmitest.BMC) {
+		b.Codes = map[[2]byte]byte{{ipmitest.NetFnStorage, ipmitest.CmdGetSELEntry}: 0xd5}
+	})
+	doc, err = ipmiDoc(t, c, bmc.Addr, 0)
+	if err != nil || len(doc.Errors) != 1 || !strings.Contains(doc.Errors[0], "Get SEL Entry of entry 0") {
+		t.Errorf("a refused Get SEL Entry: %v, errors %q", err, doc.Errors)
+	}
+}

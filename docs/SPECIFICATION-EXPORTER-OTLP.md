@@ -364,7 +364,11 @@ for an attempt.
 A request that fails with a network error, `429`, `502`, `503` or `504` — the
 responses the OTLP/HTTP specification makes retryable — MUST be retried with
 exponential backoff, 1 second doubling up to 16, or after the delay a
-`Retry-After` header gives in seconds or as an HTTP date. `otlp.timeout` MUST
+`Retry-After` header gives in seconds or as an HTTP date. With
+`otlp.retry_jitter` J, from 0 to 1 (0 by default; outside it the
+configuration MUST be refused once the block is switched on), each backoff
+wait W MUST be a random wait from W×(1−J) to W; a `Retry-After` delay MUST
+be waited in full. `otlp.timeout` MUST
 bound each attempt. Retries MUST stop when another attempt could not start
 within `otlp.interval` of the export's start, so one export never runs into the
 next, and MUST stop at once when the exporter shuts down.

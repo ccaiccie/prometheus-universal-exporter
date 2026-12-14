@@ -221,3 +221,36 @@ func TestModbusRTUConfigurationRules(t *testing.T) {
 		t.Errorf("a gateway's empty target: %v", err)
 	}
 }
+
+// A line that closes before the answer or in its middle, and a unit that
+// never answers, fail the scrape saying which.
+func TestAModbusRTUScrapeOfALineThatEndsSaysWhen(t *testing.T) {
+	c := rtuCollector(t, rtuConfig{Read: []modbusregs.Read{{Name: "volts", Address: 99}}})
+	for want, cut := range map[string]int{"the line closed before it answered": 2, "the line closed in the middle of its answer": 4} {
+		stub := testutil.NewTCPStub(t, func(conn net.Conn) {
+			var buf bytes.Buffer
+			rtuDevice{units: map[byte]bool{1: true}, holding: map[uint16]uint16{99: 1}}.serve(io.LimitReader(conn, 8), &buf)
+			_, _ = conn.Write(buf.Bytes()[:cut])
+		})
+		if _, err := scrape(t, c, stub.Addr); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v, want %q", err, want)
+		}
+	}
+	silent := gateway(t, rtuDevice{units: map[byte]bool{2: true}})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, silent.Addr, c, fetch.RequestOverrides{}, nil); err == nil || !strings.Contains(err.Error(), "unit 1 did not answer") {
+		t.Errorf("a unit that never answers: %v", err)
+	}
+}
+
+// The quiet before a frame is 3.5 characters of 11 bits, and 1.75ms above
+// 19200 baud.
+func TestTheSilenceBeforeAFrame(t *testing.T) {
+	if got := silence(9600); got < 4*time.Millisecond || got > 4100*time.Microsecond {
+		t.Errorf("at 9600 baud %s", got)
+	}
+	if got := silence(115200); got != 1750*time.Microsecond {
+		t.Errorf("at 115200 baud %s", got)
+	}
+}

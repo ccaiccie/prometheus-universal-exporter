@@ -138,6 +138,10 @@ func TestTheExporterChecksItsRules(t *testing.T) {
 	cases[strings.Replace(base, "    dns_sd:\n", "    bogus: 1\n    dns_sd:\n", 1)] = "line 8: an observer has no key bogus"
 	cases[strings.Replace(base, "      refresh_interval: 1s\n", "      ports: 1\n", 1)] = "line 11: dns_sd has no key ports"
 	cases[strings.Replace(base, "target_template: \"http://", "target_template: \"ftp://", 1)] = "checked with a sample endpoint"
+	cases[strings.Replace(base, "discovered_targets:\n", "  - name: nodes\n    dns_sd: {names: [a.test], type: A, port: 1}\ndiscovered_targets:\n", 1)] = `observer "nodes" is defined twice`
+	cases[strings.Replace(base, "  - name: nodes\n", "  - name: nodes\n    max_endpoints: -1\n", 1)] = "observer 0: max_endpoints must be a whole number, 0 or more"
+	cases[strings.Replace(base, "      names: [_metrics._tcp.nodes.test]\n", "      names: _metrics._tcp.nodes.test\n", 1)] = "observer 0 dns_sd: "
+	cases[strings.Replace(base, "observers:\n  - name: nodes\n    dns_sd:\n      names: [_metrics._tcp.nodes.test]\n      server: 127.0.0.1:53\n      refresh_interval: 1s\n", "observers: []\n", 1)] = "observers must be a list of observers"
 	cases[base+"  - name: node_x\n    collector: a\n    discovery: [{dns_sd: {names: [b.test], type: A, port: 1}}]\n"] = `begins with entry "node"'s name`
 	for text, want := range cases {
 		f, err := LoadStaticTargets(testutil.WriteFile(t, "targets.yaml", text))

@@ -654,3 +654,51 @@ func TestAnAnswerOfTooManyUpdatesIsRefusedAsItIsRead(t *testing.T) {
 		t.Errorf("%d empty updates: %v", maxLeaves, err)
 	}
 }
+
+// The values TypedValue and the deprecated Value hold that the scrapes
+// above send none of: a float, the infinities, a leaf-list of JSON values,
+// a deprecated value in ASCII, BYTES or JSON without bytes, and a path of
+// the deprecated string elements; a leaf-list nested past any device's is
+// refused.
+func TestTheRarerValuesAndPathsAreRead(t *testing.T) {
+	fixed32 := func(num protowire.Number, v uint32) []byte {
+		return protowire.AppendFixed32(protowire.AppendTag(nil, num, protowire.Fixed32Type), v)
+	}
+	for name, c := range map[string]struct {
+		typed []byte
+		want  any
+	}{
+		"a float":     {fixed32(6, math.Float32bits(1.5)), 1.5},
+		"+Inf":        {fixed64Field(14, math.Float64bits(math.Inf(1))), "+Inf"},
+		"-Inf":        {fixed32(6, math.Float32bits(float32(math.Inf(-1)))), "-Inf"},
+		"a json list": {bytesField(8, message(bytesField(1, bytesField(11, []byte(`7`))), bytesField(1, bytesField(10, []byte(`"x"`))))), []any{json.Number("7"), "x"}},
+	} {
+		value, blob, err := typedValue(c.typed, 0)
+		if err != nil || blob != nil || !reflect.DeepEqual(value, c.want) {
+			t.Errorf("%s: %#v %q %v, want %#v", name, value, blob, err, c.want)
+		}
+	}
+	nested := bytesField(1, varintField(3, 1))
+	for range maxLeafListDepth + 1 {
+		nested = bytesField(1, bytesField(8, nested))
+	}
+	if _, _, err := typedValue(nested[2:], 0); !errors.Is(err, errMalformed) {
+		t.Errorf("a leaf-list nested %d deep: %v", maxLeafListDepth+1, err)
+	}
+	for encoding, want := range map[uint64]any{3: "up", 1: "dXA=", 2: "dXA="} {
+		value, blob, err := legacyValue(message(bytesField(1, []byte("up")), varintField(2, encoding)))
+		if err != nil || blob != nil || value != want {
+			t.Errorf("the deprecated value of encoding %d: %v %q %v, want %v", encoding, value, blob, err, want)
+		}
+	}
+	if value, blob, err := legacyValue(varintField(2, 4)); err != nil || value != nil || string(blob) != "null" {
+		t.Errorf("a deprecated JSON value without bytes: %v %q %v", value, blob, err)
+	}
+	p, target, err := readPath(message(bytesField(1, []byte("system")), bytesField(1, []byte("state")), bytesField(4, []byte("leaf1"))))
+	if err != nil || p.String() != "/system/state" || target != "leaf1" {
+		t.Errorf("a path of string elements: %s %q %v", p, target, err)
+	}
+	if _, _, err := readPath([]byte{0x1a, 0x05, 0x01}); !errors.Is(err, errMalformed) {
+		t.Errorf("a path cut short: %v", err)
+	}
+}

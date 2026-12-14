@@ -308,3 +308,25 @@ func TestAPromQLSeriesTimeIsWholeMilliseconds(t *testing.T) {
 		t.Errorf("the series' time is %v, want %v", s.Time, want)
 	}
 }
+
+// A warning Cloud Monitoring answers a query with is an error of the
+// document, naming the query, and its series are kept, under the entry's
+// name; an answer that is no instant vector or scalar of its type fails
+// the query.
+func TestAPromQLQuerysWarningsAndMalformedAnswers(t *testing.T) {
+	freshState(t)
+	api := promAPI(t)
+	stamp := strconv.FormatFloat(float64(now.Unix()), 'f', -1, 64)
+	api.Edit(func(a *gcpmonitoringtest.API) {
+		a.PromQL["scope-eu"]["warned"] = gcpmonitoringtest.PromAnswer{Body: `{"status":"success","warnings":["the result is partial"],"data":{"resultType":"vector","result":[{"metric":{"__name__":"w"},"value":[` + stamp + `,"2"]}]}}`}
+		a.PromQL["scope-eu"]["bad vector"] = gcpmonitoringtest.PromAnswer{Body: `{"status":"success","data":{"resultType":"vector","result":{"x":1}}}`}
+		a.PromQL["scope-eu"]["bad scalar"] = gcpmonitoringtest.PromAnswer{Body: `{"status":"success","data":{"resultType":"scalar","result":"x"}}`}
+	})
+	doc := promDoc(t, promCollector(t, api, nil, PromQL{Query: "warned", Name: "partial"}, PromQL{Query: "bad vector"}, PromQL{Query: "bad scalar", Name: "s"}), "scope-eu", nil)
+	if len(doc.Series) != 1 || doc.Series[0].Name != "partial" || len(doc.Errors) != 3 ||
+		!strings.Contains(doc.Errors[0], "asking partial, Cloud Monitoring warns: the result is partial") ||
+		!strings.Contains(doc.Errors[1], "asking promql[1]: the answer is no instant vector") ||
+		!strings.Contains(doc.Errors[2], "asking s: the answer is no scalar") {
+		t.Errorf("document %+v", doc)
+	}
+}

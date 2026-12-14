@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -243,7 +245,7 @@ func (s *Server) deliverOTLPOf(ctx context.Context, signal otlpSignal, cfg model
 		}
 		wait := answer.wait
 		if wait <= 0 {
-			wait = otlpBackoff(retries)
+			wait = otlpJittered(otlpBackoff(retries), cfg.RetryJitter)
 		}
 		// Another attempt is only worth starting if it has time to finish.
 		if time.Until(deadline) < wait+otlpMinAttempt {
@@ -280,6 +282,19 @@ func otlpBackoff(retries int) time.Duration {
 	wait := time.Duration(otlpRetryBackoff.Load()) << min(retries, 8)
 	return min(wait, otlpMaxBackoff)
 }
+
+// otlpJittered is wait less a random fraction of it, up to jitter
+// (otlp.retry_jitter), so exporters whose exports failed together do not
+// retry together.
+func otlpJittered(wait time.Duration, jitter float64) time.Duration {
+	if jitter <= 0 {
+		return wait
+	}
+	return wait - time.Duration(otlpRandom.Get()()*jitter*float64(wait))
+}
+
+// otlpRandom gives a random number in [0, 1); tests set it.
+var otlpRandom = hook.New(rand.Float64)
 
 // otlpRefusedError is a response the endpoint will give again: the data is
 // dropped rather than sent again. body is the start of the endpoint's
