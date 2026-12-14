@@ -192,7 +192,7 @@ func TestAnExporterToldToRunTheAllocatorsVersionSaysSo(t *testing.T) {
 	a.mu.Lock()
 	a.required = ""
 	a.mu.Unlock()
-	const taken = "it runs the allocator's version, or the allocator no longer requires it"
+	const taken = "no longer requires another version of this exporter"
 	for (c.Status().RequiredVersion != "" || !strings.Contains(logs.String(), taken)) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}

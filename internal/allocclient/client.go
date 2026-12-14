@@ -765,7 +765,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		c.o.Logger.Error("the target allocator keeps this exporter out of its members: it takes only exporters of its own version (--members.same-version), and this exporter runs another; run it at the allocator's version", "version", c.o.Version, "allocator_version", required, "allocator", c.base.String())
 	}
 	if requiredNews && required == "" {
-		c.o.Logger.Info("the target allocator takes this exporter as a member again: it runs the allocator's version, or the allocator no longer requires it", "version", c.o.Version, "allocator", c.base.String())
+		c.o.Logger.Info("the target allocator no longer requires another version of this exporter; it takes it as a member again", "version", c.o.Version, "allocator", c.base.String())
 	}
 	if missingNews && missing != "" {
 		c.o.Logger.Error("the target allocator keeps this exporter out of its members: the configuration it serves has collectors of request types this build does not include, so it would refuse the bundle; build it with those types (OPT_IN_REQUEST_TYPES for an opt-in type)", "missing_request_types", missing, "built_request_types", strings.Join(fetch.BuiltRequestTypes(), ","), "allocator", c.base.String())

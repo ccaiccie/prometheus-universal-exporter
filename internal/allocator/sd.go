@@ -104,7 +104,9 @@ func (a *Allocator) probeJob(name string) *ProbeJob {
 }
 
 // routing are the members j's probes are routed among, sorted; none while
-// the member list has not been formed or no member is live.
+// the member list has not been formed or no member is live. While no member
+// of the list is live, they are the live members not kept out (keptOut),
+// which would refuse their bundle or run another version.
 func (a *Allocator) routing(j *ProbeJob) []string {
 	if !a.settled {
 		return nil
@@ -115,7 +117,9 @@ func (a *Allocator) routing(j *ProbeJob) []string {
 		if !a.live(m, now) {
 			continue
 		}
-		all = append(all, name)
+		if !a.keptOut(m) {
+			all = append(all, name)
+		}
 		if slices.Contains(a.effective, name) {
 			base = append(base, name)
 		}

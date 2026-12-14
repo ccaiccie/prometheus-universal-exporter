@@ -609,10 +609,11 @@ type allocatorBundleStatus struct {
 	// MissingRequestTypes are the request types the allocator said this
 	// build lacks, which keep it out of the members.
 	MissingRequestTypes []string `json:"missing_request_types,omitempty"`
-	// RequiredVersion is the allocator's version, said while it keeps
-	// this exporter, of another (Version), out of the members.
+	// Version is this exporter's, and RequiredVersion the allocator's,
+	// said while it keeps this exporter, of another, out of the members
+	// (--members.same-version).
+	Version         string `json:"version"`
 	RequiredVersion string `json:"required_version,omitempty"`
-	Version         string `json:"version,omitempty"`
 	// InForceAge and LastSyncAge are how long ago, as the page writes it.
 	InForceAge  string `json:"-"`
 	LastSyncAge string `json:"-"`
@@ -621,10 +622,8 @@ type allocatorBundleStatus struct {
 // allocatorBundleFor is the page's allocatorBundleStatus of st, the
 // manager's bundle in force being generation.
 func allocatorBundleFor(st AllocatorStatus, generation string, now time.Time) *allocatorBundleStatus {
-	b := &allocatorBundleStatus{Member: st.Member, Generation: generation, MissingRequestTypes: st.MissingRequestTypes, RequiredVersion: st.RequiredVersion}
-	if st.RequiredVersion != "" {
-		b.Version = BuildVersion().Version
-	}
+	b := &allocatorBundleStatus{Member: st.Member, Generation: generation, MissingRequestTypes: st.MissingRequestTypes,
+		Version: BuildVersion().Version, RequiredVersion: st.RequiredVersion}
 	if st.URL != "" {
 		b.MemberView = strings.TrimSuffix(st.URL, "/") + "/?member=" + url.QueryEscape(st.Member)
 	}

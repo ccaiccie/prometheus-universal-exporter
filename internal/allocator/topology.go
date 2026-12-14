@@ -20,7 +20,7 @@ import (
 // leader's; a peer's line says how long ago this instance last checked it.
 // A line is dashed, and its text says why, for an overdue heartbeat, a
 // member silent, gone, shutting down, kept out for the request types its
-// build lacks, heartbeating from two exporters or refusing its bundle,
+// build lacks or for running another version, heartbeating from two exporters or refusing its bundle,
 // and a peer whose last check failed, down or never checked. Of more than
 // topologyMost members, those not well are drawn first (shownMembers). With
 // the spread, a member's box has two more lines, the static targets it owns
@@ -340,14 +340,20 @@ func memberEdgeText(m MemberStatus) (text, tip, class string) {
 		return "gone, " + ago, tip + "; the member has gone", "down"
 	case m.Late:
 		return ago + ", overdue", tip + "; a heartbeat is overdue", "late"
-	case m.WrongVersion:
-		v := m.Version
-		if v == "" {
-			v = "no version said"
+	case m.OtherVersion || len(m.MissingRequestTypes) > 0:
+		text = ago + ", kept out"
+		if m.OtherVersion {
+			text = ago + ", other version"
+			if m.Version == "" {
+				tip += "; it says no version, and --members.same-version takes only the allocator's"
+			} else {
+				tip += "; it runs " + m.Version + ", not the allocator's version (--members.same-version)"
+			}
 		}
-		return ago + ", other version", tip + "; it runs " + v + ", not the allocator's version, so it is kept out of the member list (--members.same-version)", "down"
-	case len(m.MissingRequestTypes) > 0:
-		return ago + ", kept out", tip + "; its build lacks " + strings.Join(m.MissingRequestTypes, ", ") + ", so it is kept out of the member list", "down"
+		if len(m.MissingRequestTypes) > 0 {
+			tip += "; its build lacks " + strings.Join(m.MissingRequestTypes, ", ")
+		}
+		return text, tip + ", so it is kept out of the member list", "down"
 	case m.SameName:
 		return ago + ", two exporters", tip + "; two exporters heartbeat under this member name, and each scrapes its share", "late"
 	case m.Refused != "":

@@ -489,8 +489,8 @@ then one of the OTLP export. Of the static targets:
   The JSON MUST have them as `allocator`, with `member`, `member_view`,
   `generation`, `in_force_since` and `last_sync`, and the request types the
   allocator instances last said the build lacks as `missing_request_types`,
-  and the version they require of it as `required_version` with its own as
-  `version`, a value missing left out, and MUST NOT have `allocator` outside allocator mode.
+  the exporter's version as `version`, and the version the instances
+  require of it as `required_version`, a value missing left out, and MUST NOT have `allocator` outside allocator mode.
 - Each row's collector MUST link its section of the collectors page,
   `#collector-<name>`, relative to the page.
 - The page MUST be served with or without static targets in force; without
@@ -1078,16 +1078,19 @@ every instance's last answer together, so instances that disagree for a
 while, as during a rollout, MUST NOT make the log repeat at each answer.
 A heartbeat MUST say the exporter's version (`version`). With
 `--members.same-version`, off by default, a live member whose version is
-not the allocator's, or that says none, MUST be kept out of the member list
-as one lacking a type is, MUST be answered with the allocator's version
+not the allocator's, compared as written, or that says none, MUST be kept
+out of the member list as one lacking a type is, from the next member list
+that takes effect, MUST be answered with the allocator's version
 (`required_version`), logged once while its version stays the same and once
-more when it is a member again, shown as `wrong_version` in the status and
+more when it is a member again, shown as `other_version` in the status and
 as `kept out: other version` on the status page and in the diagram, and
 counted in `pue_allocator_members_other_version`. An exporter so answered
 MUST log both versions once as an error and once more when it is taken
 again, and while so answered MUST say them on its static target status page
 and in `http_exporter_allocator_required_version`. Without the flag the
-version MUST NOT keep any member out.
+version MUST NOT keep any member out. While no member of the member list
+is live, probes MUST be routed only to live members not kept out, for
+their build or their version, and to none when every one is.
 A refusal a heartbeat reports
 MUST be logged once while the member keeps reporting it, and again when it
 reports one after a heartbeat without. A change of the live members MUST take effect when it has

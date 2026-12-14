@@ -33,6 +33,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The chart's `allocator.sameVersion`, `false` by default, renders
   `--members.same-version`.
 
+### Fixed
+
+- While no member of the target allocator's member list was live, service
+  discovery routed probes to every live exporter, those it keeps out of
+  the list for a build lacking request types of the configuration's
+  collectors included, which would fail them; it routes them only to
+  exporters not kept out, and to none when every one is.
+
 ## chart 2.5.0
 
 ### What changed for you

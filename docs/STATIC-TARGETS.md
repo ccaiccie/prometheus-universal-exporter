@@ -1129,12 +1129,13 @@ the top of the page names them, and so it does while the allocator, run
 with `--members.same-version`, keeps it out for running another version
 ([Exporters of another version](ALLOCATOR.md#exporters-of-another-version)).
 The JSON has these as `allocator`, the types as `missing_request_types`
-while there are any, and the allocator's version as `required_version`,
-with the exporter's as `version`, while it is kept out for it:
+while there are any, the exporter's version as `version`, and the
+allocator's as `required_version` while it is kept out for running another:
 
 ```json
 "allocator": {"member": "pod-0", "member_view": "http://pue-allocator:9116/?member=pod-0",
-              "generation": "a1b2c3", "in_force_since": "2026-10-24T08:40:12Z", "last_sync": "2026-10-24T08:59:58Z"}
+              "generation": "a1b2c3", "in_force_since": "2026-10-24T08:40:12Z", "last_sync": "2026-10-24T08:59:58Z",
+              "version": "2.5.0"}
 ```
 
 `generation` is that of the bundle that the probes are answered from.

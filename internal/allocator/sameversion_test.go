@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -47,8 +48,8 @@ func TestAReplicaOfAnotherVersionIsKeptOut(t *testing.T) {
 	}
 	status := a.Status()
 	for _, m := range status.Members.List {
-		if want := m.ID != "same"; m.WrongVersion != want || !m.Live {
-			t.Errorf("member %s: wrong version %v, live %v", m.ID, m.WrongVersion, m.Live)
+		if want := m.ID != "same"; m.OtherVersion != want || !m.Live {
+			t.Errorf("member %s: other version %v, live %v", m.ID, m.OtherVersion, m.Live)
 		}
 	}
 	if status.Members.RequiredVersion != "2.5.0" {
@@ -80,7 +81,7 @@ func TestAReplicaOfAnotherVersionIsKeptOut(t *testing.T) {
 	if got := effective(a); !slices.Equal(got, []string{"older", "same"}) {
 		t.Errorf("members %v once older runs 2.5.0", got)
 	}
-	if n := keptOut(); n != 2 || !strings.Contains(logs.String(), `"msg":"a replica runs the allocator's version again; it is a member","member":"older"`) {
+	if n := keptOut(); n != 2 || !strings.Contains(logs.String(), `"msg":"a replica runs the allocator's version; it is a member again","member":"older"`) {
 		t.Errorf("the return is not logged once:\n%s", logs)
 	}
 }
@@ -107,8 +108,70 @@ func TestAReplicaOfAnotherVersionIsAMemberByDefault(t *testing.T) {
 		t.Errorf("the status requires %q", status.Members.RequiredVersion)
 	}
 	for _, m := range status.Members.List {
-		if m.WrongVersion {
-			t.Errorf("%s is said to be of the wrong version", m.ID)
+		if m.OtherVersion {
+			t.Errorf("%s is said to be of another version", m.ID)
 		}
+	}
+}
+
+// A member that moves from one other version to another is logged again;
+// one whose build also lacks a type is kept out for both, its line saying
+// both; and a version too long, or with a control character, is none.
+func TestAReplicaOfAnotherVersionIsLoggedForEachVersion(t *testing.T) {
+	clock := newFakeClock()
+	logs := testutil.CaptureLogs(t)
+	a := New(nil, Options{Settle: time.Second, Clock: clock, Logger: slog.Default(), Version: "2.5.0", SameVersion: true})
+	a.mu.Lock()
+	a.inputs = &Inputs{Config: &model.Config{Collectors: []model.Collector{{Name: "router", Request: model.RequestConfig{Type: "gnmi"}}}}}
+	a.mu.Unlock()
+	for _, version := range []string{"2.4.0", "2.4.0", "2.4.1"} {
+		clock.Advance(allocapi.DefaultHeartbeatInterval)
+		if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: "r", Advertise: "r:9115", Version: version, RequestTypes: []string{"http"}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), "its version is not the allocator's"); n != 2 || !strings.Contains(logs.String(), `"version":"2.4.1"`) {
+		t.Errorf("logged %d times, want once for each version:\n%s", n, logs)
+	}
+	m := a.Status().Members.List[0]
+	text, tip, class := memberEdgeText(m)
+	if !strings.HasSuffix(text, ", other version") || !strings.Contains(tip, "it runs 2.4.1, not the allocator's version") || !strings.Contains(tip, "its build lacks gnmi") || class != "down" {
+		t.Errorf("the line says %q, %q, %q", text, tip, class)
+	}
+	for _, version := range []string{strings.Repeat("9", maxVersionBytes+1), "2.5.0\n"} {
+		if got := keptVersion(version); got != "" {
+			t.Errorf("version %q is kept as %q", version, got)
+		}
+	}
+	if got := keptVersion("2.5.0+dirty"); got != "2.5.0+dirty" {
+		t.Errorf("a version is kept as %q", got)
+	}
+}
+
+// While no member of the list is live, probes go to the live members, but
+// never to one kept out for its version or its build.
+func TestProbesNeverGoToAMemberKeptOut(t *testing.T) {
+	a, clock := membershipAllocator(t, time.Second)
+	a.version, a.sameVersion = "2.5.0", true
+	send := func(member, version string) {
+		t.Helper()
+		if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: member, Advertise: member + ":9115", Version: version})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 4 {
+		clock.Advance(allocapi.DefaultHeartbeatInterval)
+		send("same", "2.5.0")
+		send("older", "2.4.0")
+	}
+	for range 4 {
+		clock.Advance(allocapi.DefaultHeartbeatInterval)
+		send("older", "2.4.0")
+	}
+	a.mu.Lock()
+	got := a.routing(&ProbeJob{})
+	a.mu.Unlock()
+	if len(got) != 0 {
+		t.Errorf("with the member list's only member gone, probes go to %v, want none", got)
 	}
 }

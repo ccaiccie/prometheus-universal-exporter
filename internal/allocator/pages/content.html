@@ -7,9 +7,9 @@
 {{- if $lacking}}
 <p class="notice" id="members-lacking-types"><span class="bad">Exporters kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .MissingRequestTypes}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, whose build lacks {{range $j, $t := .MissingRequestTypes}}{{if $j}}, {{end}}<code>{{$t}}</code>{{end}}{{end}}{{end}}. Such an exporter would refuse every bundle, so it gets no targets until it runs a build with those request types (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type), or the configuration no longer has collectors of them.</p>
 {{- end}}
-{{- $other := false}}{{range .List}}{{if and .Live .WrongVersion}}{{$other = true}}{{end}}{{end}}
+{{- $other := false}}{{range .List}}{{if and .Live .OtherVersion}}{{$other = true}}{{end}}{{end}}
 {{- if $other}}
-<p class="notice" id="members-other-version"><span class="bad">Exporters of another version kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .WrongVersion}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, {{if .Version}}version <code>{{.Version}}</code>{{else}}which says no version{{end}}{{end}}{{end}}. With <code class="flag">--members.same-version</code>, only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, get targets; run them at it.</p>
+<p class="notice" id="members-other-version"><span class="bad">Exporters of another version kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .OtherVersion}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, {{if .Version}}version <code>{{.Version}}</code>{{else}}which says no version{{end}}{{end}}{{end}}. With <code class="flag">--members.same-version</code>, only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, get targets; run them at it.</p>
 {{- end}}{{end}}
 {{- $failing := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{end}}{{end}}
 {{- if $failing}}
