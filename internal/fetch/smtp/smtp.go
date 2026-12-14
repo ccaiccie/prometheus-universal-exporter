@@ -346,7 +346,7 @@ func (s *smtpSession) command(line, shown string) (smtpReply, error) {
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return reply, err
 	}
-	fetch.TraceOutcome(s.ctx, strconv.Itoa(reply.Code)+" "+reply.Text)
+	fetch.TraceAnswer(s.ctx, strconv.Itoa(reply.Code)+" "+reply.Text, reply.Code >= 400)
 	fetch.TraceFacts(s.ctx, fetch.IntFact("smtp.reply.code", reply.Code))
 	if reply.Code >= 400 {
 		fetch.CountType(s.ctx, "refused_total", "", 1)
@@ -408,7 +408,7 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	defer conn.End()
 	doc := smtpDocument{TLS: implicit, RcptTo: []smtpAnswered{}}
-	fetch.TraceOutcome(ctx, strconv.Itoa(greeting.Code)+" "+greeting.Text)
+	fetch.TraceAnswer(ctx, strconv.Itoa(greeting.Code)+" "+greeting.Text, greeting.Code != 220)
 	if greeting.Code != 220 {
 		return nil, model.Errorf("the server %s greeted with %d %s, not 220: it does not serve this client", address.HostPort, greeting.Code, model.Bare(greeting.Text))
 	}

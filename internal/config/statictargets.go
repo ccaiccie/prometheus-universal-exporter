@@ -462,11 +462,32 @@ func ValidateStaticTargetsAgainst(f *model.StaticTargetFile, c *model.Config) er
 	// sample address, as when the file was read.
 	for i := range f.Discovered {
 		e := &f.Discovered[i]
-		if err := checkTargetsAgainst([]model.StaticTarget{e.Sample}, c); err != nil {
-			return fmt.Errorf("%s entry %q, checked with the address %s in place of a discovered one: %w", DiscoveredTargetsKey, e.Name, discovery.SampleOf(e.Sources), err)
+		sample, address := DiscoverySample(e.Sample, e.Template, discovery.SampleOf(e.Sources), c)
+		if err := checkTargetsAgainst([]model.StaticTarget{sample}, c); err != nil {
+			return fmt.Errorf("%s entry %q, checked with the address %s in place of a discovered one: %w", DiscoveredTargetsKey, e.Name, address, err)
 		}
 	}
 	return checkRuleSamples(f, c)
+}
+
+// DiscoverySample is sample, the target a discovered_targets entry makes of
+// the sample address, as it is checked against c, and that address: for an
+// entry without a target_template whose collector's type takes names and no
+// host and port, the type's own sample (fetch.RequestType.DiscoverySample),
+// as whois's domain, which is then the address.
+func DiscoverySample(sample model.StaticTarget, template, address string, c *model.Config) (model.StaticTarget, string) {
+	if template != "" {
+		return sample, address
+	}
+	collector := collectorsByName(c)[sample.Collector]
+	if collector == nil {
+		return sample, address
+	}
+	if rt := fetch.RequestTypes[collector.Request.Type]; rt != nil && rt.DiscoverySample != "" {
+		sample.Target = rt.DiscoverySample
+		return sample, rt.DiscoverySample
+	}
+	return sample, address
 }
 
 // checkTargetsAgainst is what ValidateStaticTargetsAgainst checks of each

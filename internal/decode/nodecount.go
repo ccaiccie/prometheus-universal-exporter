@@ -45,11 +45,12 @@ func countNodes(d *Decoded, limit int) error {
 			}
 		}
 	default:
+		// The json decoder's documents are counted as read; rows, binary
+		// fields, Graphite's series, an exposition and text are none.
 		switch d.Kind {
-		case "json", "ndjson", "protobuf":
-			return nil // counted as read
+		case "yaml", "toml", "ini", "logfmt", "influx":
+			n = countValues(data, limit)
 		}
-		n = countValues(data, limit)
 	}
 	if n > limit {
 		return TooManyNodes(limit)

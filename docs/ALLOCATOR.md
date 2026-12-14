@@ -352,8 +352,10 @@ other key (`collector`, `interval`, `request`, `labels`, `params`,
 target that the entry makes. It is checked at load as such a target, with
 the address `192.0.2.1:9100` in place of a discovered one, or
 `projects/sample-project` when its sources are all `gcp_projects`, so an
-`http` collector without a `target_template` that makes a URL is refused
-then.
+`http` or `websocket` collector without a `target_template` that makes a
+URL is refused then. A `whois` collector's entry without a
+`target_template` is checked with `example.com` instead, its targets being
+the domains a `file_sd` or `http_sd` source lists.
 
 **Names.** Each target that it makes is named `<name>_<address>`, with the
 address escaped so that no two addresses share a name:
@@ -1002,7 +1004,9 @@ types, marks the member `missing_request_types` in the
 [status](#status-page), and on the page names it at the top, with the types,
 and shows it `kept out` among the members. It counts it in
 `pue_allocator_members_missing_request_types`, and says the types in its
-answers, which the exporter logs once as an error, saying to build it with
+answers, which the exporter logs once as an error (those of every
+instance's last answer together, so instances that disagree during a rollout
+do not repeat it), saying to build it with
 them (`OPT_IN_REQUEST_TYPES` for an opt-in type), says on its own static
 target status page, and exposes as
 `http_exporter_allocator_missing_request_type{request_type}`. Once the exporter's build
@@ -1443,7 +1447,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     page draws the members joined to the follower, with the heartbeats that
     it receives, as the leader's does to the leader;
   - a line is dashed and red, and its text says why, for an overdue
-    heartbeat, a member that is silent, gone or shutting down or whose name
+    heartbeat, a member that is silent, gone or shutting down, kept out for
+    the request types its build lacks, refusing its bundle, or whose name
     two exporters heartbeat under, and a peer whose last check failed, that
     is down or that is not yet checked. The box of a member that is not live
     or is shutting down, and of a peer that is not live, has a dashed red

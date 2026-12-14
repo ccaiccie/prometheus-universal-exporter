@@ -55,3 +55,23 @@ func TestAListingTellsSmallerOnceAPathWithTheSizeItFellTo(t *testing.T) {
 		t.Errorf("Smaller was told %v, want %v", told, want)
 	}
 }
+
+// A listing that cannot start says what is wrong without naming the
+// allocator: an exporter lists with it too, and shows the error on its
+// status page.
+func TestAListingThatCannotStartNamesNoAllocator(t *testing.T) {
+	s := kubetest.New(t)
+	listing := InClusterListing{ServiceAccountDir: s.Dir, Group: "/api/v1", Resource: "pods", What: "pods", Namespaced: true, Timeout: time.Second}
+	none := func(string, []byte) (string, error) { return "", nil }
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	err := listing.List(context.Background(), none)
+	if err == nil || !strings.Contains(err.Error(), "does not run in a Kubernetes pod") || strings.Contains(err.Error(), "allocator") {
+		t.Errorf("outside a pod: %v", err)
+	}
+	s.InCluster(t)
+	s.Write(t, "namespace", "")
+	err = listing.List(context.Background(), none)
+	if err == nil || !strings.Contains(err.Error(), "own namespace cannot be read") || strings.Contains(err.Error(), "allocator") {
+		t.Errorf("without a namespace: %v", err)
+	}
+}

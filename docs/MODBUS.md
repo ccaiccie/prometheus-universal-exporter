@@ -163,9 +163,12 @@ request.read[2] (energy_total) of modbus://10.0.4.20:502/1: the device answered 
 ```
 
 So does an answer that is not the request's: another transaction, unit or
-function, or fewer bytes than the registers asked for take. With
-`web.self_metrics.groups.per_request`, a scrape is labelled with
-`modbus://host:port/<unit>` and `READ`.
+function, or fewer bytes than the registers asked for take. With the
+`types.modbus` [self-metric group](SELF-METRICS.md#groups), on by default,
+`http_exporter_modbus_reads_total` and
+`http_exporter_modbus_exceptions_total` count the reads and the exceptions
+the devices answered with. With `web.self_metrics.groups.per_request`, a
+scrape is labelled with `modbus://host:port/<unit>` and `READ`.
 
 ## Limitations
 

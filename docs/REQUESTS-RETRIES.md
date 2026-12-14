@@ -69,8 +69,10 @@ request:
   spent: 14 retries in the last 10s, of 20 requests, the most retry.budget
   allows (ratio 0.2, min_per_second 1)`.
 - `http_exporter_retries_refused_total{collector}` counts those.
-- `ratio: 10` never refuses a retry, since a request makes at most 10, and
-  `ratio: 0` with `min_per_second: 0` refuses them all. Both are at most 10.
+- `ratio: 10` refuses no retry made within 10 seconds of its request,
+  since a request makes at most 10; one made later, after long waits, is
+  counted against the requests sent since and `min_per_second`. `ratio: 0`
+  with `min_per_second: 0` refuses them all. Both are at most 10.
 - The budget is the collector's: a static target cannot set its own. A
   reload starts every collector's budget afresh. A
   [debug probe](DEBUGGING.md#debug-probes) is held to the budget as it

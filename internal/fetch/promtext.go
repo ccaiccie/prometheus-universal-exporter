@@ -25,8 +25,10 @@ var (
 	valueEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`, `"`, `\"`)
 )
 
-// Comment writes a comment line, which the decoders pass over.
-func (t *PromText) Comment(text string) { t.line("# ", text) }
+// Comment writes a comment line, which the decoders pass over. A line feed
+// in text, which may come from the target's answer, is escaped as in help,
+// so that it cannot end the comment and begin a sample.
+func (t *PromText) Comment(text string) { t.line("# ", helpEscaper.Replace(text)) }
 
 // line writes parts and a line feed.
 func (t *PromText) line(parts ...string) {

@@ -238,6 +238,9 @@ func blockHeight(block chainBlock) int {
 // theme and #d29922 in a dark one (light-dark), each 4.5:1 or more against
 // the page and the panel, where one amber for both stood out from neither
 // a white page nor a dark one; a browser without light-dark keeps #9a6700.
+// The diagram is at most as wide as its box, its height and text scaled
+// with it, so a phone's narrow page shows it whole instead of scrolling
+// sideways to its blocks' right edge.
 var chainDiagramStyle = pageFile("chain-diagram.css")
 
 // chainBlocks are the blocks of report's diagram.

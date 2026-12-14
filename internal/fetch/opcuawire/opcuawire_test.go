@@ -207,3 +207,29 @@ func TestSignAndEncryptHidesTheSession(t *testing.T) {
 		}
 	}
 }
+
+// A forged reply cannot make the client allocate past what it holds: an
+// array of Null values, which take no bytes, is refused, and so is a count
+// of results other than the nodes asked, before any is read.
+func TestForgedLengthsAreRefusedBeforeTheyAreAllocated(t *testing.T) {
+	var e encoder
+	e.u8(0x80).i32(1 << 20).raw(make([]byte, 1<<20))
+	d := newDecoder(e.bytes())
+	if v, err := d.variant(0); err == nil || v != nil {
+		t.Errorf("an array of 1M Nulls: %T, %v", v, err)
+	}
+	for _, empty := range []int32{0, -1} {
+		var e encoder
+		e.u8(0x80).i32(empty)
+		if v, err := newDecoder(e.bytes()).variant(0); err != nil || (empty == 0) != (v != nil) {
+			t.Errorf("an array of %d Nulls: %#v, %v", empty, v, err)
+		}
+	}
+
+	e = encoder{}
+	e.i32(1 << 20).raw(make([]byte, 1<<20)).i32(0)
+	values, err := newDecoder(e.bytes()).dataValues(2)
+	if err == nil || err.Error() != "the server answered 1048576 values to 2 nodes asked" || values != nil {
+		t.Errorf("%d values, %v", len(values), err)
+	}
+}

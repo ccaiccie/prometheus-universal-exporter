@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -398,5 +399,18 @@ func TestAPointOfNaNOrAnInfinityIsRead(t *testing.T) {
 	resp, err = scrape(t, text, "prod-a", nil)
 	if err != nil || !strings.Contains(string(resp.Body), `instance_name="odd-0"`) || !strings.Contains(string(resp.Body), "} NaN\n") || !strings.Contains(string(resp.Body), "} +Inf\n") {
 		t.Errorf("%v, text %s", err, resp.Body)
+	}
+}
+
+// A value written null, as a distribution's mean may be, reads as a
+// float64's would, as nothing, not as an answer that is not the API's.
+func TestANullNumberReadsAsNothing(t *testing.T) {
+	var d distribution
+	if err := json.Unmarshal([]byte(`{"count": "0", "mean": null}`), &d); err != nil || d.Mean != 0 {
+		t.Errorf("mean null: %v, %v", d.Mean, err)
+	}
+	var v number
+	if err := json.Unmarshal([]byte(`"-Infinity"`), &v); err != nil || !math.IsInf(float64(v), -1) {
+		t.Errorf("-Infinity: %v, %v", v, err)
 	}
 }

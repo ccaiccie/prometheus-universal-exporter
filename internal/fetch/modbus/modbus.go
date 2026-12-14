@@ -164,19 +164,13 @@ func (modbusRequester) Fetch(ctx context.Context, target string, c *model.Collec
 	}
 	defer conn.End()
 	fetch.TraceOutcome(ctx, "connected")
-	values := map[string]any{}
-	for i, read := range c.Request.Read {
-		shown := fmt.Sprintf("%s %s %d", read.Name, read.Table, read.Address)
-		fetch.TraceRequest(ctx, "READ", label, http.Header{"Modbus-Read": {shown}}, "", false)
-		fetch.CountType(ctx, "reads_total", "", 1)
-		data, err := modbusExchange(ctx, conn, uint16(i+1), unit, read)
-		if err != nil {
-			err = fmt.Errorf("request.read[%d] (%s) of %s: %w", i, read.Name, label, err)
-			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, err
-		}
-		fetch.TraceOutcome(ctx, strconv.Itoa(len(data))+" bytes")
-		values[read.Name] = modbusregs.Values(read, data)
+	var transaction uint16
+	values, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
+		transaction++
+		return modbusExchange(ctx, conn, transaction, unit, read)
+	})
+	if err != nil {
+		return nil, err
 	}
 	body, err := json.Marshal(values)
 	if err != nil {
@@ -222,9 +216,5 @@ func modbusExchange(ctx context.Context, conn *fetch.NetConn, transaction uint16
 		}
 		return nil, fetch.NetFailure(ctx, err)
 	}
-	data, err := modbusregs.Data(read, answer)
-	if errors.As(err, new(modbusregs.Exception)) {
-		fetch.CountType(ctx, "exceptions_total", "", 1)
-	}
-	return data, err
+	return modbusregs.Data(read, answer)
 }

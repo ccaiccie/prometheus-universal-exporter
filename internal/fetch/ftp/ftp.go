@@ -240,7 +240,7 @@ func (s *ftpSession) command(line, shown string) (ftpReply, error) {
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return reply, err
 	}
-	fetch.TraceOutcome(s.ctx, strconv.Itoa(reply.code)+" "+reply.text)
+	fetch.TraceAnswer(s.ctx, strconv.Itoa(reply.code)+" "+reply.text, reply.code >= 400)
 	return reply, nil
 }
 

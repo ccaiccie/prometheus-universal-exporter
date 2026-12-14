@@ -58,8 +58,8 @@ func CheckRetry(r model.RetryConfig) error {
 }
 
 // maxRetryBudget bounds the budget's ratio and least retries a second. A
-// request retries at most MaxRetryAttempts times, so a ratio of it never
-// refuses one.
+// request retries at most MaxRetryAttempts times, so a ratio of it refuses
+// none of the retries made within retryBudgetWindow of their request.
 const maxRetryBudget = MaxRetryAttempts
 
 // RetryWait is the wait before retry n of r, the first being 0: a random

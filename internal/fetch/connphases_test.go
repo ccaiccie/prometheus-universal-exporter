@@ -108,3 +108,19 @@ func TestANetConnectionIsTimed(t *testing.T) {
 		t.Errorf("STARTTLS: %s", got)
 	}
 }
+
+// A request ended already, as STARTTLS's once its reply is read, is
+// lengthened to the end of a phase added to it later, its handshake, so its
+// bar and span hold it.
+func TestARequestEndedHoldsThePhasesAddedToIt(t *testing.T) {
+	ctx, trace := fetch.WithSpanTrace(context.Background())
+	fetch.TraceRequest(ctx, "STARTTLS", "smtp://x", nil, "", false)
+	fetch.TraceOutcome(ctx, "220 ready")
+	start := time.Now().Add(time.Millisecond)
+	end := start.Add(5 * time.Millisecond)
+	fetch.TraceAddPhases(ctx, []fetch.TracedPhase{{Name: "connection.tls", Start: start, End: end}})
+	r := trace.Requests()[0]
+	if r.Start().After(start) || r.Start().Add(r.Duration).Before(end) {
+		t.Errorf("the request from %v for %v holds not its phase %v-%v", r.Start(), r.Duration, start, end)
+	}
+}

@@ -64,6 +64,9 @@ var familyPrefixes = []struct {
 	{"http_exporter_allocator_", model.SelfMetricsAllocator},
 	{"http_exporter_discovery_", model.SelfMetricsDiscovery},
 	{"http_exporter_observer_", model.SelfMetricsDiscovery},
+	// The discovery rules' families (discovery.RuleFamilies);
+	// http_exporter_rule_failures_total, named above, is not one.
+	{"http_exporter_rule_", model.SelfMetricsDiscovery},
 	{"http_exporter_request_", model.SelfMetricsPerRequest},
 	{"http_exporter_answer_", model.SelfMetricsAnswers},
 	{"http_exporter_otlp_", model.SelfMetricsOTLP},

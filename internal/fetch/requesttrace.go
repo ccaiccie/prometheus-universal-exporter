@@ -298,6 +298,16 @@ func TraceRequestAt(ctx context.Context, method, url string, header http.Header,
 	return TracedAt{t: t, i: len(t.requests) - 1}
 }
 
+// TraceUnsent records a request that failed before it was sent, begun at
+// since: the first operation of a connection that could not be made, so a
+// debug report's timeline and the trip's spans show the time spent trying
+// and why it failed, rather than nothing.
+func TraceUnsent(ctx context.Context, method, url string, header http.Header, since time.Time, outcome string) {
+	at := TraceRequestAt(ctx, method, url, header, "", false)
+	at.edit(func(r *TracedRequest) { r.started = earlier(r.started, since) })
+	at.Outcome(outcome, true)
+}
+
 // edit edits the request a is, under the trace's lock.
 func (a TracedAt) edit(edit func(r *TracedRequest)) {
 	if a.t == nil {
@@ -404,6 +414,18 @@ func TraceFailedOutcome(ctx context.Context, outcome string) {
 	}
 	t.mu.Unlock()
 	TraceOutcome(ctx, outcome)
+}
+
+// TraceAnswer is TraceOutcome of a request answered, failed when the answer
+// refused it, as a mail or FTP server's reply of 400 or more, an IMAP NO or
+// BAD or a POP3 -ERR does: the type's counterpart of an HTTP status of 400
+// or more, which a debug report's timeline shows as failed.
+func TraceAnswer(ctx context.Context, outcome string, refused bool) {
+	if refused {
+		TraceFailedOutcome(ctx, outcome)
+	} else {
+		TraceOutcome(ctx, outcome)
+	}
 }
 
 // traceHTTPOutcome is TraceOutcome of an HTTP answer, whose status it

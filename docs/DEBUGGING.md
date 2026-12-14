@@ -518,7 +518,7 @@ The probe parameters are rows of a name and a value, like the headers.
 - The page reads each collector's form again with its YAML from
   `/debug/collector`, so it follows a reload.
 
-The target is probed as `/probe?debug=true` probes it, and the page says
+The target is probed as `/probe?debug=true` would probe it, and the page says
 through which collector: *Probed through status_json, the collector chosen.*
 
 *Copy as*, below the parameters, gives the probe in the form used to request
@@ -585,7 +585,7 @@ row has (in alphabetical order), `value` as the text writes it (`NaN`,
 - **Size**: at most 2000 rows are drawn, so that a large answer leaves the
   page responsive. Beyond that the page says so, and the filter narrows the
   rows. The text has all of them, and so does the CSV export.
-- **A large run**: a run whose series are more than 1 MB of text, some ten
+- **A large run**: a run whose series are more than 1 MiB of text, some ten
   thousand series, brings the first megabyte of them, and the page says
   how much it has of how much: `The page has 1.0 MB of the run's 7.2 MB of
   series, 14583 series`. *Load the next page* and *Load them all* bring the
@@ -643,7 +643,9 @@ none of is disabled.
 the run's start, a row each:
 
 - a bar from the request's start to its end, red for a request that failed
-  or was answered with a status of 400 or more;
+  or was answered with a status of 400 or more, or with a reply that
+  refused it (an smtp or ftp reply of 400 or more, an imap `NO` or `BAD`, a
+  pop3 `-ERR`);
 - the phases it timed drawn in it, `dns`, `connect` and `tls` (for another
   type, its connection's lookup, connection and TLS or SSH handshake, or a
   database's TLS handshake and login; a datagram type's lookup alone), and
@@ -885,7 +887,7 @@ refuses it.
 
 - `ok`, and `verdict` (what a probe would have answered);
 - `series` (Prometheus text), which the page's table reads its rows from.
-  Series of more than 1 MB are answered a page at a time: `series` is the
+  Series of more than 1 MiB are answered a page at a time: `series` is the
   first page, whole lines, and `series_more` has `bytes`, what they come to
   in all, `next`, where the next page begins, and `id`, under which the
   exporter holds them for 10 minutes, left out when they are more than its
@@ -897,8 +899,9 @@ refuses it.
   its `step`, and a fan-out item's its `item`. A request sent has its
   `start_ms` and `duration_ms`, from the run's start, and the `phases` it
   timed, each a `name` with its `start_ms` and `end_ms`; `failed` when it
-  failed or was answered with a status of 400 or more, and its `attempt`
-  under `request.retry`, from 0;
+  failed or was answered with a status of 400 or more, or with a reply that
+  refused it (an smtp or ftp reply of 400 or more, an imap `NO` or `BAD`, a
+  pop3 `-ERR`), and its `attempt` under `request.retry`, from 0;
 - for a chain, `chain`: `diagram`, the workflow diagram as the elements the
   page makes of it (each a `tag`, its `attrs`, `text` and `children`), and
   `steps`, each step's details by its `id`, `title` and `lines`;

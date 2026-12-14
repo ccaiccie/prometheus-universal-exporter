@@ -410,8 +410,11 @@ on its own.
   `export_via_otlp`, `otlp`) is the static target's own, written into every
   target that the entry makes.
 - It is checked at load as such a target, with the address `192.0.2.1:9100`
-  in place of a discovered one. So an `http` collector without a
-  `target_template` that makes a URL is refused then.
+  in place of a discovered one. So an `http` or `websocket` collector
+  without a `target_template` that makes a URL is refused then. A `whois`
+  collector's entry without a `target_template` is checked with
+  `example.com` instead, its targets being the domains a `file_sd` or
+  `http_sd` source lists.
 - `target_template` makes the target from the address a source found,
   `{{address}}` standing for it. Without one, the address is the target.
 - `shard_key: address` is the allocator's, and the exporter, which scrapes

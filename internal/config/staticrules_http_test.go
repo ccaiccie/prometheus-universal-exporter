@@ -101,6 +101,27 @@ func TestTheExporterEvaluatesItsRules(t *testing.T) {
 	}
 }
 
+// A target the file writes under the name a rule would give its target
+// takes that name, in the targets in force and in the explanation alike:
+// its name begins with the rule's and _, and still is no rule's.
+func TestTheExplanationKnowsAWrittenTargetOfARuleName(t *testing.T) {
+	stub := testutil.NewDNSStub(t, testutil.DNSSRV("_metrics._tcp.nodes.test", 0, 0, 9100, "node-a.test"))
+	text := strings.Replace(ruleTargets(stub.Addr), "  - name: ta\n", "  - name: node_node_2Da_test_3A9100\n", 1)
+	p := newPair(t, oneCollector, text)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.manager.DiscoveryLoop(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	testutil.WaitFor(t, "the rule to find its name taken", func() bool {
+		rules := p.manager.RulesStatus()
+		return len(rules) == 1 && rules[0].Skipped["name_clash"] == 1
+	})
+	lines, _ := p.manager.ExplainRule("node", "node-a.test:9100")
+	if text := strings.Join(lines, "\n"); !strings.Contains(text, "name_clash") || strings.Contains(text, "makes the target") {
+		t.Errorf("explained %v", lines)
+	}
+}
+
 // The exporter refuses a kubernetes observer of a role it has not or with
 // a port, a rule of from_annotations naming no collector of the
 // configuration, an observer no rule names and a rule naming no observer,

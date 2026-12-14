@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -391,5 +392,53 @@ func TestAnFTPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	c := ftpCollector(t, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, berlin, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
+	}
+}
+
+// A scrape's trace, a debug report's timeline, has a request per command:
+// AUTH TLS's holds the control connection's handshake, the passive data
+// connection is a CONNECT of its own to ftp-data://, its handshake under
+// the RETR it was begun for, and a refused PASS is failed and shows no
+// password.
+func TestAnFTPScrapesTrace(t *testing.T) {
+	s := newFTPServer(t)
+	s.set(func() { s.user, s.pass = "exporter", "s3cret" })
+	s.files["/exports/berlin/meters.csv"] = "a,1\n"
+	c := ftpCollector(t, testutil.WithAccount("exporter", testutil.WriteFile(t, "password", "s3cret\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, s.Addr, c, berlin, nil); err != nil {
+		t.Fatal(err)
+	}
+	var methods []string
+	phases := map[string]string{}
+	for _, r := range trace.Requests() {
+		methods = append(methods, r.Method)
+		for _, p := range r.Phases {
+			phases[r.Method] += p.Name + " "
+			if p.Start.Before(r.Start()) || p.End.After(r.Start().Add(r.Duration)) {
+				t.Errorf("%s's phase %s lies outside it", r.Method, p.Name)
+			}
+		}
+		if r.Failed {
+			t.Errorf("%s failed: %s", r.Method, r.Outcome)
+		}
+		if r.Method == http.MethodConnect && strings.HasPrefix(r.URL, "ftp-data://") {
+			methods[len(methods)-1] = "CONNECT-data"
+		}
+	}
+	if got := strings.Join(methods, ","); got != "CONNECT,AUTH,USER,PASS,PBSZ,PROT,TYPE,SIZE,MDTM,EPSV,CONNECT-data,RETR,QUIT" {
+		t.Errorf("the requests are %s", got)
+	}
+	if phases["AUTH"] != "connection.tls " || phases["RETR"] != "connection.tls " || !strings.Contains(phases["CONNECT"], "connection.connect") {
+		t.Errorf("the phases are %v", phases)
+	}
+	wrong := ftpCollector(t, testutil.WithAccount("exporter", testutil.WriteFile(t, "wrong", "hunter2\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
+	ctx, trace = fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, s.Addr, wrong, berlin, nil); err == nil {
+		t.Fatal("a wrong password was taken")
+	}
+	requests := trace.Requests()
+	if last := requests[len(requests)-1]; last.Method != "PASS" || !last.Failed || strings.Contains(fmt.Sprint(requests), "hunter2") {
+		t.Errorf("the last request is %+v", last)
 	}
 }

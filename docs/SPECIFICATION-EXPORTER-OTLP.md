@@ -577,7 +577,9 @@ it. `otlp.traces` is a block `enabled` switches (§ 42.1), as
   whose connection is made for it; of the first command, operation or
   call sent on an ldap or redis connection, a redis Sentinel's and its
   primary's each their own, and `connection.tls` of ldap's StartTLS that
-  of the STARTTLS operation; of the first request of the sshexec or
+  of the STARTTLS operation, an ldap or sip connection that could not be
+  made being its first operation's span, ldap's `STARTTLS` or `BIND` and
+  sip's `OPTIONS`, failed, from when connecting began; of the first request of the sshexec or
   sshfile scrape that began making its connection, none of another scrape
   that came to wait for it, and none on one kept; of the grpc call during
   which grpc-go made its connection, not one it made before the call, without

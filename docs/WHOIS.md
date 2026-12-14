@@ -168,6 +168,20 @@ targets:
     target: example.com
 ```
 
+The domains may come from a `discovered_targets` entry instead, whose
+`file_sd` or `http_sd` source lists them as its targets: the entry is
+checked at load with `example.com` in place of a discovered one.
+
+```yaml
+interval: 12h
+discovered_targets:
+  - name: domain
+    collector: domain
+    discovery:
+      - file_sd:
+          files: [domains.json]   # [{"targets": ["example.com", "example.org"]}]
+```
+
 ## Limits
 
 A scrape is bounded by its deadline, the probe's `timeout` or the scrape's

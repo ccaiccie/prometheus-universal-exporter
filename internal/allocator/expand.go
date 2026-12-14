@@ -142,7 +142,9 @@ func readDiscoveredEntry(node *yaml.Node, head []*yaml.Node, conf *model.Config,
 	sample := sampleOf(e.discovery)
 	t, err := checkStaticTarget(head, e.node(e.name, discovery.FromTemplate(e.template, sample), nil))
 	if err == nil {
-		err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{*t}}, conf)
+		var checked model.StaticTarget
+		checked, sample = config.DiscoverySample(*t, e.template, sample, conf)
+		err = config.ValidateStaticTargetsAgainst(&model.StaticTargetFile{Targets: []model.StaticTarget{checked}}, conf)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("entry %q, checked with the address %s in place of a discovered one: %w", e.name, sample, err)

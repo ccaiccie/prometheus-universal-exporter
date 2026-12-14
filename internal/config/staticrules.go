@@ -447,8 +447,7 @@ func (m *Manager) ExplainRule(rule, key string) ([]string, bool) {
 	if f == nil || discovery.Rules == nil {
 		return nil, false
 	}
-	fr, ok := f.Rules.(*fileRules)
-	if !ok {
+	if _, ok := f.Rules.(*fileRules); !ok {
 		return nil, false
 	}
 	found := map[string][]discovery.Target{}
@@ -461,25 +460,11 @@ func (m *Manager) ExplainRule(rule, key string) ([]string, bool) {
 	checks := m.discovery.checks
 	m.discovery.mu.Unlock()
 	// The targets before the rules' are those the file writes and those
-	// its inline entries make.
-	out := &model.StaticTargetFile{}
-	for _, t := range f.Targets {
-		if !fr.ownsTarget(t.Name) {
-			out.Targets = append(out.Targets, t)
-		}
-	}
+	// its inline entries make, as discovered makes them. A target the file
+	// writes may have a name that begins with a rule's and _, and still
+	// takes its name from that rule's target.
+	out, _, _ := expandDiscovered(f, found, c, checks)
 	trace := &discovery.Trace{Rule: rule, Key: key}
 	expandRules(f, out, found, c, checks, discoveryChecks{targets: map[string]discoveryCheck{}}, trace)
 	return trace.Lines, trace.Known
-}
-
-// ownsTarget says a target's name is one a rule of the file makes: its
-// rule's name and _.
-func (fr *fileRules) ownsTarget(name string) bool {
-	for _, r := range fr.set.Names() {
-		if strings.HasPrefix(name, r+"_") {
-			return true
-		}
-	}
-	return false
 }

@@ -3,6 +3,7 @@ package allocator
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
@@ -18,7 +19,8 @@ import (
 // its last heartbeat to this instance came, on a follower's page as on the
 // leader's; a peer's line says how long ago this instance last checked it.
 // A line is dashed, and its text says why, for an overdue heartbeat, a
-// member silent, gone, shutting down or heartbeating from two exporters,
+// member silent, gone, shutting down, kept out for the request types its
+// build lacks, heartbeating from two exporters or refusing its bundle,
 // and a peer whose last check failed, down or never checked. Of more than
 // topologyMost members, those not well are drawn first (shownMembers). With
 // the spread, a member's box has two more lines, the static targets it owns
@@ -338,8 +340,12 @@ func memberEdgeText(m MemberStatus) (text, tip, class string) {
 		return "gone, " + ago, tip + "; the member has gone", "down"
 	case m.Late:
 		return ago + ", overdue", tip + "; a heartbeat is overdue", "late"
+	case len(m.MissingRequestTypes) > 0:
+		return ago + ", kept out", tip + "; its build lacks " + strings.Join(m.MissingRequestTypes, ", ") + ", so it is kept out of the member list", "down"
 	case m.SameName:
 		return ago + ", two exporters", tip + "; two exporters heartbeat under this member name, and each scrapes its share", "late"
+	case m.Refused != "":
+		return ago + ", bundle refused", tip + "; it refused its last bundle and keeps the one before", "late"
 	}
 	return ago, tip, ""
 }

@@ -96,6 +96,7 @@ func init() {
 		Requester:         whoisRequester{},
 		JSONAnswer:        true,
 		TargetHint:        func(*model.Collector) (string, string) { return "Domain", "example.com" },
+		DiscoverySample:   "example.com",
 		AnswerHint:        "Paste the answer as the JSON document the exporter makes of it, as the Response of a run shows it",
 		UnusedParams: func(c *model.Collector, _ fetch.RequestOverrides, unused string) error {
 			return fetch.UnusedParamsIn(c, unused, "its label values")

@@ -76,6 +76,14 @@ func TestTheDiagramFitsItsNodes(t *testing.T) {
 	if text, _, _ := memberEdgeText(MemberStatus{ShuttingDown: true, Live: true, LastHeartbeatAgeSeconds: 4}); text != "shutting down, 4s ago" {
 		t.Errorf("a member shutting down says %q", text)
 	}
+	// A member kept out for the types its build lacks needs attention, as
+	// one refusing its bundle does; the former's reason comes first.
+	if text, tip, class := memberEdgeText(MemberStatus{Live: true, LastHeartbeatAgeSeconds: 1, MissingRequestTypes: []string{"gnmi"}, Refused: "551232d0"}); text != "1s ago, kept out" || !strings.Contains(tip, "lacks gnmi") || class != "down" {
+		t.Errorf("a member kept out says %q, %q, %q", text, tip, class)
+	}
+	if text, _, class := memberEdgeText(MemberStatus{Live: true, LastHeartbeatAgeSeconds: 1, Refused: "551232d0"}); text != "1s ago, bundle refused" || class != "late" {
+		t.Errorf("a member refusing its bundle says %q, %q", text, class)
+	}
 }
 
 // Before the instances have chosen their leader no box is filled, and the

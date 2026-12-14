@@ -98,10 +98,13 @@ func TestAGRPCCallsFailureIsRecognisedWithoutWhatBelongsToOneConnection(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
+		before := time.Now()
 		a, _ := fetchFailures(t, validGRPC(t, protosetCollector(t)), "grpcs://"+listener.Addr().String())
 		said := `gRPC call failed: UNAVAILABLE: connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time `
 		validTo := " is after " + leaf.NotAfter.Format(time.RFC3339) + `"`
-		if !strings.HasPrefix(a.Error(), said+time.Now().Format("2006-01-02T")) || !strings.HasSuffix(a.Error(), validTo) {
+		// The day of the attempt, whichever side of midnight the fetch fell.
+		day := strings.HasPrefix(a.Error(), said+before.Format("2006-01-02T")) || strings.HasPrefix(a.Error(), said+time.Now().Format("2006-01-02T"))
+		if !day || !strings.HasSuffix(a.Error(), validTo) {
 			t.Fatalf("the failure reads %v, want it to say %q, the time and %q", a, said, validTo)
 		}
 		if want := said + model.MovingMark + validTo; model.SameFailureText(a) != want {

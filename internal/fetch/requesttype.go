@@ -338,6 +338,12 @@ type RequestType struct {
 	// configuration names, and the collectors page and the debug page say
 	// so in place of asking for one.
 	NoTarget bool
+	// DiscoverySample is the target a discovered_targets entry of the
+	// type's collectors without a target_template is checked with, in place
+	// of a discovered address, for a type whose targets are names and no
+	// host and port: whois's domains, which a file_sd or http_sd source
+	// lists. Empty for a type that takes the sample address.
+	DiscoverySample string
 	// AnswerHint says what a response of the type pasted on the debug page
 	// is, as the body's field there asks for it: what the target answers,
 	// for http; the rows as JSON, for sql. Required.

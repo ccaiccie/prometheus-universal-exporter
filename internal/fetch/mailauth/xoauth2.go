@@ -279,9 +279,11 @@ func AccessToken(ctx context.Context, collector string, o *model.XOAuth2Config) 
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, netOAuthAnswerLimit))
 	if err != nil {
-		return "", fmt.Errorf("reading the answer of %s: %w", shown, fetch.NetFailure(ctx, err))
+		err = fmt.Errorf("reading the answer of %s: %w", shown, fetch.NetFailure(ctx, err))
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+		return "", err
 	}
-	fetch.TraceOutcome(ctx, resp.Status)
+	fetch.TraceAnswer(ctx, resp.Status, resp.StatusCode >= 400)
 	var answer struct {
 		AccessToken string  `json:"access_token"`
 		ExpiresIn   float64 `json:"expires_in"`

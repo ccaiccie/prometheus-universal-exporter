@@ -402,17 +402,24 @@ func (s *Session) read(ctx context.Context, nodes []NodeID) ([]DataValue, error)
 	if err != nil {
 		return nil, err
 	}
-	n := d.length(1)
-	values := make([]DataValue, 0, max(n, 0))
-	for range max(n, 0) {
+	return d.dataValues(len(nodes))
+}
+
+// dataValues reads the results of a Read of want nodes, and past its
+// diagnostic infos. A count of results other than want fails before any is
+// read, so a forged count cannot make a big allocation.
+func (d *decoder) dataValues(want int) ([]DataValue, error) {
+	n := max(d.length(1), 0)
+	if d.err == nil && n != want {
+		return nil, fmt.Errorf("the server answered %d values to %d nodes asked", n, want)
+	}
+	values := make([]DataValue, 0, n)
+	for range n {
 		values = append(values, d.dataValue(0))
 	}
 	d.diagnosticInfos()
 	if d.err != nil {
 		return nil, d.err
-	}
-	if len(values) != len(nodes) {
-		return nil, fmt.Errorf("the server answered %d values to %d nodes asked", len(values), len(nodes))
 	}
 	return values, nil
 }
@@ -482,6 +489,13 @@ func (d *decoder) variant(depth int) (any, error) {
 		return v, failure
 	}
 	n := d.length(1)
+	if kind == 0 && n > 0 && d.err == nil {
+		// A Null takes no bytes, so each value of a Read could be an
+		// array as long as the rest of the message, allocated again and
+		// again from a few bytes each.
+		d.err = errors.New("an array of Null values")
+		return nil, d.err
+	}
 	list := make([]any, 0, max(n, 0))
 	for range max(n, 0) {
 		list = append(list, read())

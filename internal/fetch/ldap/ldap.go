@@ -646,6 +646,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
 	}
 	label := address.url(security)
+	connecting := time.Now()
 	timedCtx, timing := fetch.WithConnTiming(ctx)
 	dialer := &net.Dialer{}
 	// Connecting, and the TLS handshake made at once, are retried under
@@ -672,6 +673,10 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		return tlsConn, nil
 	})
 	if err != nil {
+		// The operation the connection was for, STARTTLS or BIND, failed:
+		// the report shows it, and the time spent connecting.
+		method, header := ldapFirstOperation(c, security)
+		fetch.TraceUnsent(ctx, method, label, header, connecting, "error: "+err.Error())
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
@@ -753,6 +758,22 @@ func ldapStartTLSOn(ctx context.Context, session *ldapConn, label string, cfg *t
 	return nil
 }
 
+// ldapShownExternal is a SASL EXTERNAL bind as a debug report shows it.
+const ldapShownExternal = "BIND SASL EXTERNAL"
+
+// ldapFirstOperation is the operation sent first on a connection, and its
+// Ldap-Operation header as a debug report shows it: STARTTLS, or the bind.
+func ldapFirstOperation(c *model.Collector, security ldapSecurity) (string, http.Header) {
+	shown := ldapShownBind(ldapRequest(c).BindDN)
+	switch {
+	case security == ldapStartTLS:
+		return "STARTTLS", http.Header{"Ldap-Operation": {"STARTTLS"}}
+	case ldapRequest(c).SASLExternal:
+		shown = ldapShownExternal
+	}
+	return "BIND", http.Header{"Ldap-Operation": {shown}}
+}
+
 // ldapShownBind is a bind as a debug report and a failure show it: its DN,
 // or anonymous, and its password as ***.
 func ldapShownBind(dn string) string {
@@ -797,7 +818,7 @@ func ldapBind(ctx context.Context, session *ldapConn, label, dn, password string
 // identity is the one TLS established, the client certificate's, and no
 // authorization identity is asked for.
 func ldapExternalBind(ctx context.Context, session *ldapConn, label string) error {
-	const shown = "BIND SASL EXTERNAL"
+	const shown = ldapShownExternal
 	fetch.TraceRequest(ctx, "BIND", label, http.Header{"Ldap-Operation": {shown}}, "", false)
 	op := ber.Element(ldapBindRequest, ber.Int(berInteger, 3), berString(berOctetString, ""), ber.Element(ldapSASLAuth, berString(berOctetString, "EXTERNAL")))
 	result, err := ldapOperation(session, op, ldapBindResponse)

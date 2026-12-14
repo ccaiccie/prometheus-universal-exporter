@@ -430,6 +430,39 @@ func TestARefusalIsLoggedAgainAfterOneIsOver(t *testing.T) {
 	}
 }
 
+// The refusal of a replica kept out for the request types its build lacks
+// is not blamed on the configuration: the log that it is kept out says to
+// fix the build.
+func TestTheRefusalOfAKeptOutReplicaDoesNotBlameTheConfiguration(t *testing.T) {
+	clock := newFakeClock()
+	logs := testutil.CaptureLogs(t)
+	a := New(nil, Options{Clock: clock, Logger: slog.Default()})
+	a.mu.Lock()
+	a.inputs = &Inputs{Config: &model.Config{Collectors: []model.Collector{
+		{Name: "router", Request: model.RequestConfig{Type: "gnmi"}},
+	}}}
+	a.mu.Unlock()
+	for _, member := range []string{"plain", "full"} {
+		types := []string{"http"}
+		if member == "full" {
+			types = append(types, "gnmi")
+		}
+		hb := allocapi.Heartbeat{Member: member, Advertise: member + ":9115", RequestTypes: types, Refused: &allocapi.Refusal{Generation: "g1", Error: "bad"}}
+		if _, err := a.Heartbeat(stamp(hb)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var blamed []string
+	for line := range strings.Lines(logs.String()) {
+		if strings.Contains(line, "fix the configuration the allocator serves") {
+			blamed = append(blamed, line)
+		}
+	}
+	if len(blamed) != 1 || !strings.Contains(blamed[0], `"member":"full"`) {
+		t.Errorf("the configuration was blamed for %d refusals, want full's alone:\n%s", len(blamed), logs)
+	}
+}
+
 // An instance started with a shorter --heartbeat.interval, 5s, than the
 // instances before it said, 40s, hears each replica first at the replica's
 // next heartbeat on the old interval. The first replica's heartbeat says 40s,

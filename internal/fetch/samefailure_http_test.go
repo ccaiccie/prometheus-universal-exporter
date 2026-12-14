@@ -276,10 +276,15 @@ func TestAnExpiredCertificateIsRecognisedWhateverTheTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	before := time.Now()
 	a, _ := fetchFailures(t, httpCollector(t, func(c *model.Collector) { c.Request.AllowedSchemes = []string{"https"} }), server.URL)
 	said := "tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time "
 	validTo := " is after " + leaf.NotAfter.Format(time.RFC3339)
-	if !strings.Contains(a.Error(), said+time.Now().Format("2006-01-02T")) || !strings.HasSuffix(a.Error(), validTo) {
+	// The day of the attempt, whichever side of midnight the fetch fell.
+	day := func(text string) bool {
+		return strings.Contains(text, said+before.Format("2006-01-02T")) || strings.Contains(text, said+time.Now().Format("2006-01-02T"))
+	}
+	if !day(a.Error()) || !strings.HasSuffix(a.Error(), validTo) {
 		t.Fatalf("the failure reads %v, want it to say %q, the time and %q", a, said, validTo)
 	}
 	if want := `HTTP request failed: Get "` + server.URL + `": ` + said + model.MovingMark + validTo; model.SameFailureText(a) != want {
