@@ -274,13 +274,16 @@ func filterPrometheus(ctx context.Context, in model.MetricSet, t model.Transform
 		if !included {
 			continue
 		}
+		// Counted by the name it is exported under, which several names
+		// renamed to one share (limits.max_series_per_metric).
+		if renamed, ok := t.Rename[name]; ok {
+			name = renamed
+		}
 		if err := takeSeries(ctx, name); err != nil {
 			return nil, err
 		}
 		out.Metrics = append(out.Metrics, in.Metrics[i])
-		if renamed, ok := t.Rename[name]; ok {
-			out.Metrics[len(out.Metrics)-1].Name = renamed
-		}
+		out.Metrics[len(out.Metrics)-1].Name = name
 	}
 	return noSeriesIsNil(&out), nil
 }

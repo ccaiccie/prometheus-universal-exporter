@@ -456,3 +456,20 @@ ratios:
 		}
 	}
 }
+
+// A probe's longest timeout of zero, however written, is refused when the
+// chart renders, as the exporter would refuse it only once it starts.
+func TestChartRefusesAProbeMaxTimeoutOfZero(t *testing.T) {
+	tier.Slow(t)
+	helm := requireHelm(t)
+	for _, written := range []string{"0s", "0.0m", "0h0m", "00ms"} {
+		out, ok := helmTemplate(t, helm, chartDir, "--set-string", "server.probeMaxTimeout="+written)
+		if ok || !strings.Contains(out, "must be a positive Go duration") {
+			t.Errorf("probeMaxTimeout %s: ok=%v, want it refused:\n%s", written, ok, out)
+		}
+	}
+	out, ok := helmTemplate(t, helm, chartDir, "--set-string", "server.probeMaxTimeout=0.5s")
+	if !ok || !strings.Contains(out, `"--probe.max-timeout=0.5s"`) {
+		t.Errorf("probeMaxTimeout 0.5s: ok=%v, want it rendered:\n%s", ok, out)
+	}
+}

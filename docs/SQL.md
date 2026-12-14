@@ -65,9 +65,10 @@ collectors:
 | `max_response_bytes` | limit | The most bytes the rows may hold: each value, text and binary data by its length and every other value as 8, with its column's name's length, which the rows the transforms read have in each row the column has a value in; a `NULL`, left out of its row, counts nothing. A driver reads a row before the limit sees it: how much a row larger than the limit costs is under [Limitations](#limitations). |
 | `connections` | — | How connections to a target are kept (see [Connections](#connections)). |
 | `allowed_targets`, `denied_targets` | — | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on every connection. |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 No other request key applies, and setting one (`method`, `headers`,
-`retry`, `passphrase_file`) is a startup error. The file keys name files on
+`passphrase_file`) is a startup error. The file keys name files on
 the exporter's own filesystem, such as a mounted Secret, and take no
 placeholders. They are read each time a connection is made, not when the
 configuration loads: the next connection sends a password replaced on disk,
@@ -993,6 +994,7 @@ of objects, one a row, of its columns by name. Its keys:
 | `max_response_bytes` | limit | § 20. |
 | `connections` | defaults | Below. |
 | `allowed_targets`, `denied_targets` | none | § 26.1. |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - **Drivers.** `mysql` (go-sql-driver/mysql), `postgres` (pgx, through its
   `database/sql` adapter) and `sqlserver` (go-mssqldb) MUST be built in with
@@ -1357,7 +1359,7 @@ of objects, one a row, of its columns by name. Its keys:
   deadline, or the statement ended before its rows were all read) MUST then
   be closed, not given back, unless its driver's connection both resets its
   session and says whether it is valid.
-- **Static targets** MAY set `timeout`, `username`, `password_file`,
+- **Static targets** MAY set `timeout`, `retry`, `username`, `password_file`,
   `private_key_file` (either credential file replacing the collector's),
   `tls` and `connections`; `params` fills the placeholders of `args` and
   `database`. A

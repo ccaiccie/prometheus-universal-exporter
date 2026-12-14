@@ -956,6 +956,10 @@ A `chrony` collector asks chronyd over UDP port 323. chronyd listens there on lo
 
 A `gnmi` collector reads a router or switch over gRPC, port 9339 unless the target names another. Mount the device account's password from a Secret as for an [IPMI collector](#ipmi-collectors), name it in `password_file` beside `username`, and use `grpcs://` targets or a `tls` block, with the device's CA mounted as [TLS files](#tls-files) shows: the password is sent over plaintext only with `allow_plaintext`. With `networkPolicy.egress` rules, add one for the devices' gNMI port. The request's keys are described in [gNMI](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/GNMI.md).
 
+### Industrial and building collectors
+
+`bacnet` reads devices over UDP port 47808, `opcua` servers over TCP port 4840, `solarmanv5` loggers over TCP port 8899 and `modbusrtu` an RTU-over-TCP gateway at the port its target names; with `networkPolicy.egress` rules, add one for each. A `modbusrtu` collector's `serial` port is not for the chart as it is: the pod would need the node's device and its group, which the chart does not give it, so read the line through a gateway, or from an exporter on the machine the line is attached to. A `bacnet_who_is` or `solarman_scan` discovery source, the allocator's or the exporter's own, broadcasts on the pod's network, which the devices are seldom on, so it finds them only from a pod on their network; otherwise list the devices as targets. The request's keys are described in [Modbus RTU](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/MODBUSRTU.md), [BACnet](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/BACNET.md), [OPC UA](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/OPCUA.md) and [Solarman V5](https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/SOLARMANV5.md).
+
 ## Common configuration
 
 ### Exporter flags

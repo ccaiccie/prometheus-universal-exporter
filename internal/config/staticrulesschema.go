@@ -9,9 +9,9 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// The schemas describe the discovery rules' keys whether the build has them
-// or not: a file is written for the build that reads it, and an editor
-// cannot tell which that is (docs/DISCOVERY-RULES.md).
+// The schemas of a build with the discovery_rules tag describe the
+// discovery rules' keys; the committed schemas are the default build's,
+// without them (docs/DISCOVERY-RULES.md).
 
 // rulesNote ends the description of each key of the discovery rules.
 const rulesNote = " Read by a build with the discovery_rules tag alone. See docs/DISCOVERY-RULES.md."

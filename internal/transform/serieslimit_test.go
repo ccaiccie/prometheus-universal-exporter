@@ -244,3 +244,20 @@ func TestSeriesCountedAtOnceNameTheMetric(t *testing.T) {
 		t.Errorf("past the limit at once: %v", err)
 	}
 }
+
+// limits.max_series_per_metric counts a prometheus transform's series by
+// the name transform.rename gives them, so two names renamed to one are one
+// metric, and the error names it as it is exported.
+func TestRenamedSeriesCountUnderTheirNewName(t *testing.T) {
+	c := model.Collector{Name: "renamed", Decoder: model.DecoderConfig{Type: "prometheus"}, Limits: model.Limits{MaxSeriesPerMetric: 3},
+		Transform: model.TransformConfig{Type: "prometheus", Rename: map[string]string{"a": "joined", "b": "joined"}}}
+	body := "a{i=\"1\"} 1\na{i=\"2\"} 1\nb{i=\"1\"} 1\nb{i=\"2\"} 1\n"
+	r := &fetch.HTTPResponse{Body: []byte(body), Headers: http.Header{}}
+	d, err := decode.Decode(r, &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Transform(context.Background(), d, r, &c, ""); err == nil || err.Error() != `metric "joined" has 4 series, more than limits.max_series_per_metric 3` {
+		t.Errorf("two names renamed to one past limits.max_series_per_metric: %v", err)
+	}
+}

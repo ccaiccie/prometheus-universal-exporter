@@ -128,8 +128,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   its server statistics, in `reports`, handed to the transforms as a JSON
   document ([chrony](docs/CHRONY.md)).
 - The opt-in `gnmi` request type reads a network device's state with gNMI's
-  Get: the paths a collector names, in JSON_IETF, JSON, PROTO or ASCII,
-  flattened into leaves with their paths and list keys for the
+  Get: the paths a collector names, in JSON_IETF, JSON, PROTO, ASCII or
+  BYTES, flattened into leaves with their paths and list keys for the
   transforms, with the account as gRPC metadata, sent over plaintext only
   with `allow_plaintext`, TLS, a traced Get and
   `http_exporter_gnmi_gets_total` ([gNMI](docs/GNMI.md)).
@@ -200,8 +200,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   and on a phone the page no longer scrolls sideways. A run's requests in
   `/debug/run` have `start_ms`, `duration_ms`, `phases`, `failed` and
   `attempt` for it.
-- A debug page run with more than 1 MB of series answers the first
-  megabyte, and the page loads the rest on demand, a megabyte at a time,
+- A debug page run with more than 1 MiB of series answers the first
+  MiB, and the page loads the rest on demand, a MiB at a time,
   from the new `GET /debug/series`; the exporter holds them for 10
   minutes, up to 64 MiB of runs' series in all.
 - `request.retry.attempt_timeout` bounds each attempt, so a target that
@@ -236,9 +236,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   behind a proxy, a target the exporter cannot look up is then refused
   ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)).
 - `--probe.max-timeout` sets the longest scrape timeout a probe is given, 5
-  minutes by default, and startup warns when `--probe.max-concurrent` is 0 and
-  `/probe` asks for no credential
-  ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).
+  minutes by default, the chart's `server.probeMaxTimeout` too, and startup
+  warns when `--probe.max-concurrent` is 0 and `/probe` asks for no
+  credential ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).
 - A `kafka` collector with `lag_timestamps` reads a lagging group's
   `lag_seconds` from the time the message at its committed offset was
   written, as its record batch's header says, exact from the first scrape
@@ -346,6 +346,18 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   one meta label, as `app.tier` and `app_tier`, the target allocator's
   `kubernetes` and `gcp_projects` sources took either at random at each
   refresh; they now take the later in the names' order every time.
+- An `mqtt` collector with `keep_connection` whose `idle_timeout` was
+  shorter than its `window` closed the connection as unused while the
+  scrape that made it was still reading it, failing that scrape with "ended
+  as soon as it was made"; the window is now no idle time.
+- A reload that kept an `mqtt` collector with `keep_connection` but changed
+  its topics, account, `tls`, `client_id`, `qos`, `keep_alive`,
+  `max_messages`, `idle_timeout`, response limit or target policy left the
+  connection made under the old settings open, subscribed and pinged, until
+  `idle_timeout`, and with `idle_timeout: 0` until the collector was
+  removed; it is now closed at the reload. One that a scrape was making as
+  the reload came, of a collector removed or changed, was kept for good with
+  `idle_timeout: 0`; it is now closed once that scrape has read it.
 
 ## chart 2.4.0
 

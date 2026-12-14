@@ -66,6 +66,7 @@ collectors:
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the messages read may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `send_text`, the header values and the collector's
@@ -198,9 +199,9 @@ Of the common part it takes `headers`, whose values MAY hold placeholders
 and whose names may not, and which MUST NOT set `Host`, `Upgrade`,
 `Connection` or a `Sec-WebSocket-` header, nor `Authorization` beside
 `bearer_token_file`;
-`bearer_token_file`, `tls`, `max_response_bytes`, `allowed_targets` and
-`denied_targets`. A static target's request block takes `timeout` and
-`tls`.
+`bearer_token_file`, `tls`, `retry`, `max_response_bytes`,
+`allowed_targets` and `denied_targets`. A static target's request block
+takes `timeout`, `retry` and `tls`.
 
 - A target MUST be `ws://host[:port][/path][?query]` or `wss://`, ports 80
   and 443, or the same without a scheme, which MUST be `wss` for a

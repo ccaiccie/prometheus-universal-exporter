@@ -99,6 +99,7 @@ sum; a server that has had no get yet has no ratio.
 | `tls` | none | Speak TLS, verifying the server: see [TLS](#tls). With `starttls`, the settings of the TLS it begins. |
 | `max_response_bytes` | `10MiB` | The most bytes of the answer: see [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | none | The services the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 No other request key applies, and setting one is a startup error. A key
 written `""` is the same as leaving it out.
@@ -1326,6 +1327,7 @@ body is handed to them. Its keys:
 | `connect_timeout` | `5s` | With `connect_only`, how long the connection and its handshake may take; at least `10ms`. |
 | `ports` | none | With `connect_only`, up to 64 distinct ports from 1 to 65535 of the target's host, dialed at once. |
 | `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - `send_hex` MUST be refused at load beside `send`, with a placeholder, with
   a character that is no hexadecimal digit or blank (naming it), with an odd

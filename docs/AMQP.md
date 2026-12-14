@@ -74,6 +74,7 @@ collectors:
 | `username`, `password_file` | `guest` and `guest` | The account logged in with, both or neither. The file is read at each scrape. A broker out of the box takes `guest` from its own host alone. On RabbitMQ the account needs access to the virtual host and no permission in it. |
 | `tls` | — | For an `amqps://` target, how the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 No other request key applies, and setting one is a startup error. The
 queues, the virtual host and the account take no placeholder. A probe takes
@@ -243,11 +244,12 @@ opt-in, built only under the tag `request_type_amqp`.
 | `username`, `password_file` | `guest`, `guest` | Both or neither; the file is read at each scrape, and an empty one fails it. |
 | `tls` | — | As for `http` (§ 42.14), used for an `amqps://` target; `cert_file` and `key_file` together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the broker's name before the connection and on the address it is made to (§ 26.1). |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - Any other request key MUST be refused at load, and so MUST a placeholder
   in `queues`, `vhost`, `username` or `password_file`. A probe MUST take
   `timeout` and `param_<name>` parameters, and a static target's request
-  block `timeout`.
+  block `timeout` and `retry`.
 - A target MUST be `host`, `host:port`, `amqp://host[:port]` or
   `amqps://host[:port]`, port 5672, and 5671 for `amqps`. Another scheme, a
   path, a query or a user MUST be refused, a probe's with `400` before

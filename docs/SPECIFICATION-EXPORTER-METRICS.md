@@ -352,10 +352,10 @@ cancellation; what the trip had done by then, its request and its decode,
 MUST stay counted.
 
 `max_series_per_metric`, when above 0, MUST bound the series of one metric
-name, as the rules name them before `metrics_prefix`, counted as
-`max_metrics` counts them: a scrape that makes one past it MUST stop there
-and fail as `max_metrics` fails, with `metric "X" has N series, more than
-limits.max_series_per_metric M`.
+name, as the rules, or a prometheus transform's `rename`, name them before
+`metrics_prefix`, counted as `max_metrics` counts them: a scrape that makes
+one past it MUST stop there and fail as `max_metrics` fails, with `metric
+"X" has N series, more than limits.max_series_per_metric M`.
 
 `max_document_nodes`, when above 0, MUST bound the values a decoded
 document holds: objects, arrays and scalars of JSON, NDJSON, protobuf's

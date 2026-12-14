@@ -627,7 +627,7 @@ true
 {{- /* Empty leaves the flag out, as for probeTimeoutOffset. */ -}}
 {{- $timeout := .Values.server.probeMaxTimeout | default "" | toString -}}
 {{- if $timeout -}}
-{{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" $timeout) -}}
+{{- if or (not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" $timeout)) (regexMatch "^(0+(\\.0+)?(ns|us|ms|s|m|h))+$" $timeout) -}}
 {{- fail (printf "server.probeMaxTimeout %q must be a positive Go duration, for example \"5m\" or \"15m\"" $timeout) -}}
 {{- end -}}
 {{- $timeout -}}

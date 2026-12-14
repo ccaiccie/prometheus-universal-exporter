@@ -78,6 +78,7 @@ collectors:
 | `tls` | — | How the broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the messages of a scrape may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `topics` and the collector's
@@ -161,7 +162,9 @@ of topics, with placeholders filled.
 - It is pinged twice in each `keep_alive`, and made again by the next scrape
   when it has ended.
 - It is closed when no scrape has used it for `idle_timeout`, when a reload
-  removes its collector, and at shutdown.
+  removes its collector or changes how it connects or reads (its topics,
+  account, `tls`, `client_id`, `qos`, `keep_alive`, `max_messages`,
+  `idle_timeout`, response limit or target policy), and at shutdown.
 - `connection.new` is `true` on the scrape that made it. `received` counts
   its messages, and `dropped` those of topics beyond `max_messages` or
   beyond `max_response_bytes`, counted as the document holds them.
@@ -262,10 +265,10 @@ are CONNECT, SUBSCRIBE, PUBACK, PINGREQ and DISCONNECT.
 | `keep_alive` | `30s` | Not negative; told to the broker in whole seconds, a part of one counted as one, and 65535 at most. |
 
 Of the common part it takes `username`, `password_file` (only beside
-`username`), `tls`, `max_response_bytes`, `allowed_targets`,
+`username`), `tls`, `retry`, `max_response_bytes`, `allowed_targets`,
 `denied_targets` and `idle_timeout` (only beside `keep_connection`, not
 negative, 5m when left out, 0 never closing an idle connection); a static target's request block takes
-`timeout`, `username`, `password_file` and `tls`.
+`timeout`, `retry`, `username`, `password_file` and `tls`.
 
 - A target MUST be `host`, `host:port`, `mqtt://host:port` or
   `mqtts://host:port`, port 1883, and 8883 for `mqtts://`. `mqtts://`, and
@@ -302,7 +305,8 @@ negative, 5m when left out, 0 never closing an idle connection); a static target
   half `keep_alive`, and give the connection up when the broker sent
   nothing for one and a half; MUST close it with DISCONNECT once no scrape
   has used it for `idle_timeout`, when a configuration no longer has its
-  collector with `keep_connection`, and at shutdown; and MUST keep at most
+  collector with `keep_connection` or has it with other settings than the
+  connection was made with, and at shutdown; and MUST keep at most
   256 such connections, a scrape that would make another failing.
   `messages` MUST be sorted by topic, each with `count`, the messages of
   its topic that came.

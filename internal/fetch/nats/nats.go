@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -326,10 +327,10 @@ type natsMessage struct {
 	payload []byte
 }
 
-// next reads what the server sends until one of want arrives. It answers
-// the server's PINGs and skips its +OK and INFO. An -ERR fails the scrape
-// with its text. It returns the line that arrived and, for a message, the
-// message.
+// next reads what the server sends until one of want, verbs in upper case,
+// arrives. It answers the server's PINGs and skips its +OK and INFO. An -ERR
+// fails the scrape with its text. It returns the line that arrived and, for
+// a message, the message.
 func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 	for {
 		line, err := c.line()
@@ -345,13 +346,13 @@ func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 			}
 			continue
 		case "+OK", "INFO":
-			if !containsFold(want, verb) {
+			if !slices.Contains(want, verb) {
 				continue
 			}
 		case "-ERR":
 			return "", nil, fmt.Errorf("%s refused: %s", c.address.HostPort, fetch.BrokerSaid(strings.Trim(rest, "' ")))
 		}
-		if !containsFold(want, verb) {
+		if !slices.Contains(want, verb) {
 			return "", nil, fmt.Errorf("%s sent %s where %s was expected, which is %w", c.address.HostPort, strconv.Quote(model.CutTo(line, 80, false)), strings.Join(want, " or "), errNATSProtocol)
 		}
 		if verb != "MSG" && verb != "HMSG" {
@@ -392,15 +393,6 @@ func (c *natsConn) next(want ...string) (string, *natsMessage, error) {
 		}
 		return line, message, nil
 	}
-}
-
-func containsFold(list []string, value string) bool {
-	for _, item := range list {
-		if strings.EqualFold(item, value) {
-			return true
-		}
-	}
-	return false
 }
 
 // natsAsk connects, logs in, times a PING and asks JetStream what the

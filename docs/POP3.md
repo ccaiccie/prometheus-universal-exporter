@@ -71,6 +71,7 @@ collectors:
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the server's responses may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `retry` | — | A connection that could not be made, or that the server closed before it greeted, is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 collector's [label values](REQUESTS-PATH-PARAMETERS.md#in-label-values).
@@ -294,7 +295,7 @@ library, and MUST be opt-in: in no build that does not ask for it with
 | `list` | `false` | It MUST need `username`. |
 
 Of the common part it takes `username`,
-`password_file`, `auth`, `xoauth2`, `allow_plaintext`, `tls`,
+`password_file`, `auth`, `xoauth2`, `allow_plaintext`, `tls`, `retry`,
 `max_response_bytes`, `allowed_targets` and `denied_targets`. `auth` MUST
 be `user`, `apop`, `plain`, `login`, `cram-md5`, `xoauth2` or
 `oauthbearer`; it MUST need `username`, each but `xoauth2` and
@@ -302,8 +303,8 @@ be `user`, `apop`, `plain`, `login`, `cram-md5`, `xoauth2` or
 `xoauth2` block and no `password_file`, the block held to the rules of the
 [`smtp` type's](SMTP.md#specification) and a token got and kept as there.
 `username` MUST hold no placeholder, and no blank with `apop`. A static
-target's request block takes `timeout`, `username`, `password_file` and
-`tls`.
+target's request block takes `timeout`, `retry`, `username`,
+`password_file` and `tls`.
 
 - A target MUST be `host`, `host:port`, `pop3://host:port` or
   `pop3s://host:port`, port 110, and 995 for `pop3s://`; anything else, a

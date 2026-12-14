@@ -158,9 +158,9 @@ func (t *requestTracker) adopt(key requestKey, staged, collector *serverStats) {
 		return
 	}
 	if kept := t.adoptLocked(key, staged); kept != nil && kept != staged {
-		staged.mu.Lock()
-		values := staged.statsValues
-		staged.mu.Unlock()
+		// A copy of its own, typeCounts included, as a later update of
+		// staged may write it (commit).
+		values := staged.snapshot()
 		kept.mu.Lock()
 		kept.absorb(values)
 		kept.mu.Unlock()

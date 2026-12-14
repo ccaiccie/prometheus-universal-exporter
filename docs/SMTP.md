@@ -94,6 +94,7 @@ collectors:
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The most the server's replies may be, together. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `retry` | — | A connection that could not be made, or that the server closed before it greeted, is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 A probe takes `timeout` and `param_<name>` parameters, which fill the
 placeholders of `mail_from`, `rcpt_to` and the collector's
@@ -347,8 +348,8 @@ with `request_type_smtp`.
 | `rcpt_to` | — | At most 20 addresses, never `<>`, only beside `mail_from`; each MAY hold placeholders. |
 
 Of the common part it takes `username`, `password_file`, `auth`, `xoauth2`,
-`tls`, `max_response_bytes`, `allowed_targets` and `denied_targets`, the
-login's keys as [`imap` does](IMAP.md#specification). `auth` MUST be
+`tls`, `retry`, `max_response_bytes`, `allowed_targets` and
+`denied_targets`, the login's keys as [`imap` does](IMAP.md#specification). `auth` MUST be
 `plain`, `login`, `cram-md5`, `xoauth2` or `oauthbearer`, which the schema
 MUST hold it to for the type, and left out is `plain` where the server
 offers it, else `login`. It MUST need `username`; `plain`, `login` and
@@ -360,7 +361,7 @@ left out, `refresh_token_file` and optionally `client_secret_file`; for
 `client_credentials`, `client_secret_file` and no `refresh_token_file`;
 optionally `scopes`. Both sources together, and another `grant`, MUST be
 refused. The block implies `auth: xoauth2`. A static target's request
-block takes `timeout`, `username`, `password_file` and `tls`; under a
+block takes `timeout`, `retry`, `username`, `password_file` and `tls`; under a
 collector that logs in with a token its `password_file` MUST be refused at
 load, and its `username` alone MUST be the account a scrape of it logs in
 to with the collector's token.
