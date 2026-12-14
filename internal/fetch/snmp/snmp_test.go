@@ -574,10 +574,10 @@ func TestAnSNMPv3AnswerIsHeldToTheRequestsSecurityLevel(t *testing.T) {
 // still, of v3 as of v2c, though each sending of v3 has a msgID of its
 // own.
 func TestAnSNMPAnswerToAnEarlierSendingIsTaken(t *testing.T) {
-	agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{EngineID: []byte{0x80, 0, 0x1f, 0x88, 4, 'l'}, Values: switchValues, Late: 150 * time.Millisecond, Users: map[string]testutil.SNMPAgentUser{"exporter": {}}})
+	agent := testutil.NewSNMPAgent(t, testutil.SNMPAgentConfig{EngineID: []byte{0x80, 0, 0x1f, 0x88, 4, 'l'}, Values: switchValues, Late: 300 * time.Millisecond, Users: map[string]testutil.SNMPAgentUser{"exporter": {}}})
 	c := snmpV3Collector(t, snmpNoAuthNoPriv, "", "")
 	r := snmpRequest(c)
-	r.RequestTimeout = model.Duration(100 * time.Millisecond)
+	r.RequestTimeout = model.Duration(200 * time.Millisecond)
 	c.Request.Own = r
 	doc, err := snmpScrape(t, c, agent.Addr, fetch.RequestOverrides{})
 	if err != nil || doc.Get["sysName"].Value != "sw1" || doc.Requests != 3 {

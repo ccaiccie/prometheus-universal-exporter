@@ -1,21 +1,25 @@
 // Package modbusregs is what the modbus, modbusrtu and solarmanv5 request
 // types share: the reads a collector writes, how a read is checked, the
-// request data unit that asks for it, how its answer is checked, and how
-// its values are read. Modbus TCP and Modbus RTU carry the same protocol
-// data units, the one in an MBAP header, the other between a unit address
-// and a CRC, an RTU frame, which solarmanv5 wraps in a frame of its own.
+// request data unit that asks for it, how its answer is checked, how its
+// values are read, and the loop of a scrape's reads (ReadAll). Modbus TCP
+// and Modbus RTU carry the same protocol data units, the one in an MBAP
+// header, the other between a unit address and a CRC, an RTU frame, which
+// solarmanv5 wraps in a frame of its own.
 // The package registers nothing, so a build with one of the types carries
 // the others' code no more than it does.
 package modbusregs
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -136,6 +140,32 @@ func UnitAfter(target, rest string, unit, lowest, highest int, example string) (
 		return 0, fmt.Errorf("target %q has %q after its port, which is not a unit id, %d to %d, as %s has one", target, rest, lowest, highest, example)
 	}
 	return n, nil
+}
+
+// ReadAll performs reads one after another, each a request of the trace
+// to label, exchange sending it and returning the data bytes of its
+// answer, and returns each read's values under its name. It counts each
+// read (reads_total) and each exception (exceptions_total); a failure
+// ends it, naming the read.
+func ReadAll(ctx context.Context, label string, reads []Read, exchange func(Read) ([]byte, error)) (map[string]any, error) {
+	values := map[string]any{}
+	for i, read := range reads {
+		shown := fmt.Sprintf("%s %s %d", read.Name, read.Table, read.Address)
+		fetch.TraceRequest(ctx, "READ", label, http.Header{"Modbus-Read": {shown}}, "", false)
+		fetch.CountType(ctx, "reads_total", "", 1)
+		data, err := exchange(read)
+		if err != nil {
+			if errors.As(err, new(Exception)) {
+				fetch.CountType(ctx, "exceptions_total", "", 1)
+			}
+			err = fmt.Errorf("request.read[%d] (%s) of %s: %w", i, read.Name, label, err)
+			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+			return nil, err
+		}
+		fetch.TraceOutcome(ctx, strconv.Itoa(len(data))+" bytes")
+		values[read.Name] = Values(read, data)
+	}
+	return values, nil
 }
 
 // quantity is how many registers or bits a read asks for.

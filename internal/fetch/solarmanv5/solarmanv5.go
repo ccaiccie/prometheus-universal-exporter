@@ -204,20 +204,12 @@ func (v5Requester) Fetch(ctx context.Context, raw string, c *model.Collector, ov
 	defer conn.End()
 	fetch.TraceOutcome(ctx, "connected")
 	sequence := rand.N(byte(255)) // #nosec G404 -- tells the answers apart, no secret
-	values := map[string]any{}
-	for i, read := range c.Request.Read {
-		shown := fmt.Sprintf("%s %s %d", read.Name, read.Table, read.Address)
-		fetch.TraceRequest(ctx, "READ", label, http.Header{"Modbus-Read": {shown}}, "", false)
-		fetch.CountType(ctx, "reads_total", "", 1)
+	values, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
 		sequence++
-		data, err := exchange(ctx, conn, target, sequence, read)
-		if err != nil {
-			err = fmt.Errorf("request.read[%d] (%s) of %s: %w", i, read.Name, label, err)
-			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, err
-		}
-		fetch.TraceOutcome(ctx, strconv.Itoa(len(data))+" bytes")
-		values[read.Name] = modbusregs.Values(read, data)
+		return exchange(ctx, conn, target, sequence, read)
+	})
+	if err != nil {
+		return nil, err
 	}
 	body, err := json.Marshal(values)
 	if err != nil {
@@ -247,11 +239,7 @@ func exchange(ctx context.Context, conn *fetch.NetConn, t v5Target, sequence byt
 		fetch.CountType(ctx, "no_answers_total", "", 1)
 		return nil, fmt.Errorf("the logger answered without the device's answer: nothing answered as unit %d on its RS-485 port; check the unit and the line between the logger and the device", t.unit)
 	}
-	data, err := modbusregs.RTUAnswer(read, t.unit, frame[:modbusregs.RTULength(frame)])
-	if errors.As(err, new(modbusregs.Exception)) {
-		fetch.CountType(ctx, "exceptions_total", "", 1)
-	}
-	return data, err
+	return modbusregs.RTUAnswer(read, t.unit, frame[:modbusregs.RTULength(frame)])
 }
 
 // request is the V5 frame of rtu to the logger of serial.

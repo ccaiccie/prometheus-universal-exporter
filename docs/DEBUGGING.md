@@ -585,7 +585,7 @@ row has (in alphabetical order), `value` as the text writes it (`NaN`,
 - **Size**: at most 2000 rows are drawn, so that a large answer leaves the
   page responsive. Beyond that the page says so, and the filter narrows the
   rows. The text has all of them, and so does the CSV export.
-- **A large run**: a run whose series are more than 1 MB of text, some ten
+- **A large run**: a run whose series are more than 1 MiB of text, some ten
   thousand series, brings the first megabyte of them, and the page says
   how much it has of how much: `The page has 1.0 MB of the run's 7.2 MB of
   series, 14583 series`. *Load the next page* and *Load them all* bring the
@@ -887,7 +887,7 @@ refuses it.
 
 - `ok`, and `verdict` (what a probe would have answered);
 - `series` (Prometheus text), which the page's table reads its rows from.
-  Series of more than 1 MB are answered a page at a time: `series` is the
+  Series of more than 1 MiB are answered a page at a time: `series` is the
   first page, whole lines, and `series_more` has `bytes`, what they come to
   in all, `next`, where the next page begins, and `id`, under which the
   exporter holds them for 10 minutes, left out when they are more than its

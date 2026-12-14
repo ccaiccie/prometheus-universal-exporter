@@ -107,7 +107,7 @@ func answerDocument(notifications []notification) (*document, error) {
 			doc.Deletes = append(doc.Deletes, newLeaf(n.prefix.join(d), n.target, n.timestamp, nil))
 		}
 		if len(doc.Updates)+len(doc.Deletes) > maxLeaves {
-			return nil, fmt.Errorf("the answer has more than %d leaves; ask for narrower paths", maxLeaves)
+			return nil, errTooManyLeaves
 		}
 	}
 	return doc, nil
@@ -125,7 +125,7 @@ func jsonValue(b []byte) (any, error) {
 // flatten adds the leaves of v, a json value at p, to out.
 func flatten(out *[]leaf, p gnmiPath, target string, ts int64, v any) error {
 	if len(*out) > maxLeaves {
-		return fmt.Errorf("the answer has more than %d leaves; ask for narrower paths", maxLeaves)
+		return errTooManyLeaves
 	}
 	if len(p.elems) > maxDepth {
 		return fmt.Errorf("the json value of %s nests deeper than %d elements", gnmiPath{elems: p.elems[:8]}, maxDepth)

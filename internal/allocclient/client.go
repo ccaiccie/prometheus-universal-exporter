@@ -189,8 +189,8 @@ type Status struct {
 	LastSync   time.Time
 	SyncErrors map[string]uint64
 	Refused    uint64
-	// MissingRequestTypes are the request types the allocator's last answer
-	// said this build lacks, which keep it out of the members.
+	// MissingRequestTypes are the request types the allocator instances'
+	// last answers said this build lacks, which keep it out of the members.
 	MissingRequestTypes []string
 }
 
@@ -280,8 +280,8 @@ type Client struct {
 	// sameNameAt is when a heartbeat's answer last said another process
 	// heartbeats under this replica's name (allocapi.HeartbeatReply).
 	sameNameAt time.Time
-	// missing are the request types the last answer said this build lacks,
-	// comma-separated, so a change is logged once.
+	// missing are the request types the instances' last answers (says)
+	// said this build lacks, comma-separated, so a change is logged once.
 	missing string
 }
 
@@ -301,6 +301,8 @@ type said struct {
 	address  string
 	at       time.Time
 	answered bool
+	// missing are the request types it said this build lacks.
+	missing []string
 }
 
 // logKey is what an error is logged once for: a stage, and for a heartbeat
@@ -713,7 +715,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		if key == "" {
 			key = "address " + addr
 		}
-		s := &said{address: addr, at: c.now(), answered: true}
+		s := &said{address: addr, at: c.now(), answered: true, missing: reply.MissingRequestTypes}
 		if reply.HeartbeatIntervalSeconds != 0 {
 			s.interval = allocapi.ClampHeartbeatInterval(reply.HeartbeatIntervalSeconds)
 		}
@@ -730,12 +732,11 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		c.sameNameAt = now
 	}
 	// A build that lacks a type of the configuration's collectors: said
-	// once each time the types it lacks change.
-	missing := ""
-	if err == nil {
-		missing = strings.Join(reply.MissingRequestTypes, ",")
-	}
-	missingNews := err == nil && missing != c.missing
+	// once each time the types it lacks change. They are those of every
+	// instance's last answer, so instances whose configurations differ for
+	// a while, as during a rollout, do not flip it at every answer.
+	missing := c.missingSaid()
+	missingNews := missing != c.missing
 	if missingNews {
 		c.missing = missing
 	}
@@ -754,6 +755,17 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	}
 	c.event(Event{Kind: EventHeartbeat, Err: err})
 	return true
+}
+
+// missingSaid are the request types that any instance's last answer said
+// this build lacks, sorted and comma-separated. Called under mu.
+func (c *Client) missingSaid() string {
+	var missing []string
+	for _, s := range c.says {
+		missing = append(missing, s.missing...)
+	}
+	slices.Sort(missing)
+	return strings.Join(slices.Compact(missing), ",")
 }
 
 // takeAnnounced makes the shortest interval announced by the instances whose

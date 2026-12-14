@@ -14,8 +14,8 @@ import (
 )
 
 // InClusterListing lists one kind of object from the API server of the
-// cluster the allocator runs in, with the pod's service account: the
-// allocator's kubernetes discovery lists EndpointSlices with it, and a
+// cluster the process runs in, the allocator or an exporter, with the pod's
+// service account: a kubernetes source lists EndpointSlices with it, and a
 // kubernetes observer the objects of its role.
 type InClusterListing struct {
 	// ServiceAccountDir holds the pod's token, the cluster's CA and its
@@ -53,7 +53,7 @@ func (l InClusterListing) List(ctx context.Context, page func(where string, raw 
 	defer cancel()
 	server, err := kubeapi.InClusterServer()
 	if err != nil {
-		return fmt.Errorf("%w: the allocator does not run in a Kubernetes pod, so it cannot reach the API server", err)
+		return fmt.Errorf("%w: this process does not run in a Kubernetes pod, so it cannot reach the API server", err)
 	}
 	token, err := kubeapi.ReadToken(filepath.Join(l.ServiceAccountDir, kubeapi.TokenFile))
 	if err != nil {
@@ -65,7 +65,7 @@ func (l InClusterListing) List(ctx context.Context, page func(where string, raw 
 		if len(namespaces) == 0 {
 			own, err := kubeapi.OwnNamespace(l.ServiceAccountDir)
 			if err != nil {
-				return fmt.Errorf("the allocator's own namespace cannot be read from %s; list kubernetes.namespaces", filepath.Join(l.ServiceAccountDir, kubeapi.NamespaceFile))
+				return fmt.Errorf("the pod's own namespace cannot be read from %s; list kubernetes.namespaces", filepath.Join(l.ServiceAccountDir, kubeapi.NamespaceFile))
 			}
 			namespaces = []string{own}
 		}

@@ -2,12 +2,18 @@ package allocclient
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
 )
 
 // lockedBuffer is a log the client writes while the test reads it.
@@ -89,5 +95,68 @@ func TestAnExporterToldItsBuildLacksTypesSaysSo(t *testing.T) {
 	}
 	if got := c.Status().MissingRequestTypes; got != nil || !strings.Contains(logs.String(), "takes this exporter as a member again") {
 		t.Errorf("the status says %v missing once taken, and the log:\n%s", got, logs)
+	}
+}
+
+// lackingInTurn is one allocator address behind which two instances answer
+// in turn, as mid-rollout of a configuration with a collector of a type the
+// build lacks: instance p says the build lacks bacnet, instance q says
+// nothing. It counts the heartbeats.
+type lackingInTurn struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (f *lackingInTurn) RoundTrip(req *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	if req.URL.Path != allocapi.HeartbeatPath {
+		http.Error(rec, "no bundle here", http.StatusServiceUnavailable)
+		return rec.Result(), nil
+	}
+	_, _ = io.Copy(io.Discard, req.Body)
+	_ = req.Body.Close()
+	f.mu.Lock()
+	f.n++
+	n := f.n
+	f.mu.Unlock()
+	reply := `{"instance":"p","missing_request_types":["bacnet"]}`
+	if n%2 == 0 {
+		reply = `{"instance":"q"}`
+	}
+	_, _ = io.WriteString(rec, reply)
+	return rec.Result(), nil
+}
+
+// Two instances that disagree on the types the build lacks, answering in
+// turn, are logged once, with the types one of them says, and not again at
+// each answer: what each instance said last counts, not the last answer
+// alone.
+func TestInstancesThatDisagreeOnTheMissingTypesAreLoggedOnce(t *testing.T) {
+	transport := &lackingInTurn{}
+	logs := &lockedBuffer{}
+	c := startClient(t, newFakeAllocator(t), func(o *Options) {
+		o.URL = "http://pue-allocator.monitoring.svc:9116"
+		o.Transport = transport
+		o.Logger = slog.New(slog.NewJSONHandler(logs, nil))
+		// Long enough that no pause of the test's machine forgets what an
+		// instance said.
+		o.HeartbeatInterval = 200 * time.Millisecond
+		o.Resolve = func(context.Context, string) ([]string, error) { return []string{"10.1.0.9"}, nil }
+	})
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		transport.mu.Lock()
+		n := transport.n
+		transport.mu.Unlock()
+		if n >= 6 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if kept, again := strings.Count(logs.String(), "keeps this exporter out"), strings.Count(logs.String(), "as a member again"); kept != 1 || again != 0 {
+		t.Errorf("logged kept out %d times and taken again %d times, want once and never:\n%s", kept, again, logs)
+	}
+	if got := c.Status().MissingRequestTypes; !slices.Equal(got, []string{"bacnet"}) {
+		t.Errorf("the status says %v missing", got)
 	}
 }

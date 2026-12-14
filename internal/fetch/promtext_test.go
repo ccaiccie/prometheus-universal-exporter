@@ -31,3 +31,13 @@ x 1e+21
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A comment keeps to one line whatever its text holds: a line feed, as a
+// target's answer may put in it, is escaped, and cannot begin a sample.
+func TestPromTextCommentStaysOneLine(t *testing.T) {
+	var b PromText
+	b.Comment("of x\nevil 1")
+	if got, want := string(b.Bytes()), "# of x\\nevil 1\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

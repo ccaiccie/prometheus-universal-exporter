@@ -1004,7 +1004,9 @@ types, marks the member `missing_request_types` in the
 [status](#status-page), and on the page names it at the top, with the types,
 and shows it `kept out` among the members. It counts it in
 `pue_allocator_members_missing_request_types`, and says the types in its
-answers, which the exporter logs once as an error, saying to build it with
+answers, which the exporter logs once as an error (those of every
+instance's last answer together, so instances that disagree during a rollout
+do not repeat it), saying to build it with
 them (`OPT_IN_REQUEST_TYPES` for an opt-in type), says on its own static
 target status page, and exposes as
 `http_exporter_allocator_missing_request_type{request_type}`. Once the exporter's build

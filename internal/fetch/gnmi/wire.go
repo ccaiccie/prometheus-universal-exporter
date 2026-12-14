@@ -138,13 +138,16 @@ func fields(b []byte, each func(num protowire.Number, typ protowire.Type, v uint
 }
 
 // getResponse reads a GetResponse: notification 1, and the deprecated
-// error 2, which fails the scrape.
+// error 2, which fails the scrape. Its updates and deletes are held to
+// maxLeaves as they are read: an empty one takes two bytes of the answer,
+// and many times that once read.
 func getResponse(b []byte) ([]notification, error) {
 	var out []notification
+	leaves := 0
 	err := fields(b, func(num protowire.Number, typ protowire.Type, _ uint64, data []byte) error {
 		switch {
 		case num == 1 && typ == protowire.BytesType:
-			n, err := readNotification(data)
+			n, err := readNotification(data, &leaves)
 			if err != nil {
 				return err
 			}
@@ -173,10 +176,20 @@ func answerError(b []byte) error {
 	return fmt.Errorf("the server answered with an error, code %d: %s", code, message)
 }
 
-func readNotification(b []byte) (notification, error) {
+// errTooManyLeaves is an answer of more than maxLeaves updates and deletes.
+var errTooManyLeaves = fmt.Errorf("the answer has more than %d leaves; ask for narrower paths", maxLeaves)
+
+// readNotification reads a Notification, counting its updates and deletes
+// in leaves, which may not pass maxLeaves.
+func readNotification(b []byte, leaves *int) (notification, error) {
 	var n notification
 	err := fields(b, func(num protowire.Number, typ protowire.Type, v uint64, data []byte) error {
 		var err error
+		if (num == 4 || num == 5) && typ == protowire.BytesType {
+			if *leaves++; *leaves > maxLeaves {
+				return errTooManyLeaves
+			}
+		}
 		switch {
 		case num == 1 && typ == protowire.VarintType:
 			n.timestamp = int64(v) // #nosec G115 -- an int64 field

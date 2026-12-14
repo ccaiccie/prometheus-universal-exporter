@@ -282,6 +282,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   And an `ldap` or `sip` (TCP or TLS) connection that could not be made
   showed a request with no outcome or timing; it shows as its first
   operation, failed, with the time spent connecting.
+- The exporter's explanation of a discovery rule (the static targets page's
+  `?rule=…&endpoint=…`) said a rule made a target that a
+  target written under `targets:` with the same name kept out: the
+  explanation dropped every target whose name began with the rule's, where
+  the rule itself skips such a target as `name_clash`.
 - A target of `.`, `.:25` or `smtp://.:25` was taken by the types that
   reach a host over TCP or UDP: the dot stripped left no host, which the
   connection made the local host, and no name entry of the target lists

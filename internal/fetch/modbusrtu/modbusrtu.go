@@ -322,19 +322,11 @@ func (rtuRequester) Fetch(ctx context.Context, raw string, c *model.Collector, o
 		fetch.TraceOutcome(ctx, "connected")
 		line = rtuLine{Writer: conn, r: conn.Reader}
 	}
-	values := map[string]any{}
-	for i, read := range c.Request.Read {
-		shown := fmt.Sprintf("%s %s %d", read.Name, read.Table, read.Address)
-		fetch.TraceRequest(ctx, "READ", label, http.Header{"Modbus-Read": {shown}}, "", false)
-		fetch.CountType(ctx, "reads_total", "", 1)
-		data, err := exchange(ctx, line, target.unit, read)
-		if err != nil {
-			err = fmt.Errorf("request.read[%d] (%s) of %s: %w", i, read.Name, label, err)
-			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, err
-		}
-		fetch.TraceOutcome(ctx, strconv.Itoa(len(data))+" bytes")
-		values[read.Name] = modbusregs.Values(read, data)
+	values, err := modbusregs.ReadAll(ctx, label, c.Request.Read, func(read modbusregs.Read) ([]byte, error) {
+		return exchange(ctx, line, target.unit, read)
+	})
+	if err != nil {
+		return nil, err
 	}
 	body, err := json.Marshal(values)
 	if err != nil {
@@ -384,12 +376,9 @@ func exchange(ctx context.Context, line rtuLine, unit byte, read modbusregs.Read
 		return nil, readFailure(ctx, unit, err, "in the middle of its answer")
 	}
 	data, err := modbusregs.RTUAnswer(read, unit, answer)
-	switch {
-	case errors.Is(err, modbusregs.ErrCRC):
+	if errors.Is(err, modbusregs.ErrCRC) {
 		fetch.CountType(ctx, "crc_errors_total", "", 1)
 		return nil, fmt.Errorf("%w; check the line's baud, parity and stop bits, its termination, and that no other master speaks on it", err)
-	case errors.As(err, new(modbusregs.Exception)):
-		fetch.CountType(ctx, "exceptions_total", "", 1)
 	}
 	return data, err
 }

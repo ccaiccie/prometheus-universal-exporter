@@ -488,8 +488,8 @@ then one of the OTLP export. Of the static targets:
   latest bundle is another; and say when the allocator was last heard from.
   The JSON MUST have them as `allocator`, with `member`, `member_view`,
   `generation`, `in_force_since` and `last_sync`, and the request types the
-  allocator last said the build lacks as `missing_request_types`, a value
-  missing left out, and MUST NOT have `allocator` outside allocator mode.
+  allocator instances last said the build lacks as `missing_request_types`,
+  a value missing left out, and MUST NOT have `allocator` outside allocator mode.
 - Each row's collector MUST link its section of the collectors page,
   `#collector-<name>`, relative to the page.
 - The page MUST be served with or without static targets in force; without
@@ -1072,7 +1072,9 @@ a heartbeat that says no types MUST be taken as of a build with every one.
 An exporter so answered MUST log the types once as an error, saying how to
 build with them, and once more when it is taken again, and while so
 answered MUST say the types on its static target status page and in
-`http_exporter_allocator_missing_request_type`.
+`http_exporter_allocator_missing_request_type`. The types are those of
+every instance's last answer together, so instances that disagree for a
+while, as during a rollout, MUST NOT make the log repeat at each answer.
 A refusal a heartbeat reports
 MUST be logged once while the member keeps reporting it, and again when it
 reports one after a heartbeat without. A change of the live members MUST take effect when it has

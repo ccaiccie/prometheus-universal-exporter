@@ -641,3 +641,19 @@ func TestAPathRoundTrips(t *testing.T) {
 		t.Errorf("%s read back as %+v: %v", p, back, err)
 	}
 }
+
+// An answer of more updates than a document holds is refused as it is
+// read, before each of them, two bytes on the wire, is held as an update.
+func TestAnAnswerOfTooManyUpdatesIsRefusedAsItIsRead(t *testing.T) {
+	empty := bytesField(4, nil)
+	n := make([]byte, 0, (maxLeaves+1)*len(empty))
+	for range maxLeaves + 1 {
+		n = append(n, empty...)
+	}
+	if got, err := getResponse(response(n)); !errors.Is(err, errTooManyLeaves) {
+		t.Errorf("%d empty updates: %d notifications, %v", maxLeaves+1, len(got), err)
+	}
+	if _, err := getResponse(response(n[len(empty):])); err != nil {
+		t.Errorf("%d empty updates: %v", maxLeaves, err)
+	}
+}

@@ -13,8 +13,8 @@ import (
 )
 
 // A kubernetes observer lists, and never watches, the objects of its role
-// from the API server of the cluster the allocator runs in, with the pod's
-// service account, every refresh interval:
+// from the API server of the cluster the allocator or the exporter runs in,
+// with the pod's service account, every refresh interval:
 //   - pod: each pod with an IP, as a pod endpoint, and each port its
 //     containers declare, as a port endpoint;
 //   - endpointslice: each address of each EndpointSlice, at each of its

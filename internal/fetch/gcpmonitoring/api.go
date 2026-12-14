@@ -35,8 +35,12 @@ func (v number) MarshalJSON() ([]byte, error) {
 	return json.Marshal(f)
 }
 
-// UnmarshalJSON reads a number, or one written as text.
+// UnmarshalJSON reads a number, or one written as text; null leaves v as
+// it is, as it leaves a float64.
 func (v *number) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
 	var text string
 	if json.Unmarshal(data, &text) == nil {
 		f, err := strconv.ParseFloat(text, 64)

@@ -73,7 +73,7 @@ func DiscoverySourceSchemaRules() map[string]map[string]any {
 			"not":         map[string]any{"required": []string{"namespaces", "all_namespaces"}, "properties": map[string]any{"namespaces": map[string]any{"minItems": 1}, "all_namespaces": map[string]any{"const": true}}},
 			"description": "The discovery.k8s.io/v1 EndpointSlices of the cluster the exporter or the allocator runs in, listed with its pod's service account.",
 		},
-		"[].kubernetes.namespaces":     {"uniqueItems": true, "description": "The namespaces listed, each once; none lists the allocator's own. Not with all_namespaces."},
+		"[].kubernetes.namespaces":     {"uniqueItems": true, "description": "The namespaces listed, each once; none lists its own pod's. Not with all_namespaces."},
 		"[].kubernetes.namespaces[]":   {"pattern": discovery.DNSLabel.String(), "maxLength": 63},
 		"[].kubernetes.all_namespaces": {"description": "List the EndpointSlices of every namespace, which needs a ClusterRole."},
 		"[].kubernetes.label_selector": {"description": "A Kubernetes label selector, checked at load."},

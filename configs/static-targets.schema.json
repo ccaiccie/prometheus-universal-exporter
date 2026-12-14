@@ -547,7 +547,7 @@
                       ]
                     },
                     "namespaces": {
-                      "description": "The namespaces listed, each once; none lists the allocator's own. Not with all_namespaces.",
+                      "description": "The namespaces listed, each once; none lists its own pod's. Not with all_namespaces.",
                       "items": {
                         "maxLength": 63,
                         "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
