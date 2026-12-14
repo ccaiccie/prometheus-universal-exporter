@@ -146,6 +146,12 @@ spec:
             {{- with include "prometheus-universal-exporter.allocatorBalanceFactor" . }}
             - {{ printf "--allocation.balance-factor=%s" . | quote }}
             {{- end }}
+            {{- if $allocator.sameVersion }}
+            {{- /* Exporter pods of another version than the allocator's,
+                   as in a rollout of one image tag before the other, are
+                   kept out of the member list until they match. */}}
+            - "--members.same-version"
+            {{- end }}
             {{- if include "prometheus-universal-exporter.allocatorDiscovers" . }}
             {{- /* The instances find each other by the headless Service's name,
                    the one the exporter pods heartbeat to, and each knows

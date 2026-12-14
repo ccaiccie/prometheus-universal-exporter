@@ -71,6 +71,9 @@ type AllocatorStatus struct {
 	// MissingRequestTypes are the request types the allocator said this
 	// build lacks, which keep it out of the members.
 	MissingRequestTypes []string
+	// RequiredVersion is the allocator's version, said while it keeps this
+	// exporter, of another, out of the members (--members.same-version).
+	RequiredVersion string
 }
 
 // SetAllocatorStatus makes status the source of the allocator self-metrics,
@@ -103,6 +106,9 @@ func (s *Server) allocatorStatusMetrics() []model.Metric {
 	}
 	for _, t := range st.MissingRequestTypes {
 		out = append(out, metric("http_exporter_allocator_missing_request_type", model.GaugeMetricType, 1, map[string]string{"request_type": t}))
+	}
+	if st.RequiredVersion != "" {
+		out = append(out, metric("http_exporter_allocator_required_version", model.GaugeMetricType, 1, map[string]string{"version": st.RequiredVersion}))
 	}
 	return append(out, metric("http_exporter_allocator_bundle_refused_total", model.CounterMetricType, float64(st.Refused), nil))
 }

@@ -63,6 +63,7 @@ pue-allocator \
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
+| `--members.same-version` | off | Keep out of the member list every exporter whose version, as its heartbeats say it, is not the allocator's, or that says none ([Exporters of another version](#exporters-of-another-version)). |
 | `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
 | `--peers` | none | The allocator instances to run beside, as `host:port` entries, comma-separated: a name, resolved to every address it has every `--peers.check-interval`, or an IP address. List every instance, this one included, so each finds its own address among them. The instances are then peers, of which only the leader asks the discovery sources ([Instances with discovery](#instances-with-discovery)). |
@@ -1058,6 +1059,58 @@ series, because its `instance` is its target.
   live or has no bundle with the collector yet, are placed among the
   eligible members as the placement places, over the loads that it gave.
 
+### Exporters of another version
+
+Each heartbeat also says the exporter's version, exactly as its `--version`
+prints it, and the status page shows each member's. By default any version
+is a member. With `--members.same-version`, off by default, an exporter
+whose version is not the allocator's, string for string, or whose
+heartbeats say none, is kept out of the member list, as one whose build
+lacks a type is:
+
+- It stays listed among the members, its version in red and its state
+  `kept out: other version` (`, leaving` while it is still in the list), and
+  its line in the diagram is dashed red, `other version`. The top of the
+  page names it, its version and the allocator's.
+- Once the member list without it has held for the settle time, it owns no
+  static targets and no probe is routed to it; its share goes to the
+  others. While no member of the list is live, probes are routed to the
+  live members that are not kept out, and to none when every one is.
+- The allocator logs `a replica is kept out of the member list: its version
+  is not the allocator's`, with the member, its version and the
+  allocator's, once for each version it runs, and counts it in
+  `pue_allocator_members_other_version`. The [status](#status-page) marks the
+  member `other_version` and says the version required as
+  `members.required_version`.
+- Its heartbeats are answered with the allocator's version
+  (`required_version`). The exporter logs `the target allocator keeps this
+  exporter out of its members`, once, as an error with both versions, says
+  so at the top of its static target status page, and exposes
+  `http_exporter_allocator_required_version{version}`. An exporter released
+  before this setting says no version and is kept out, but knows nothing of
+  the answer: only the allocator says why.
+
+A member that comes back under the same name at the allocator's version,
+as a StatefulSet's pod does, is logged as a member again, and the exporter
+logs it is taken again when the allocator stops requiring another version.
+
+The allocator and the exporters run the same image, so the versions differ
+only during a rollout of a new one, or while their image tags differ. The
+setting does not ease a rollout; it keeps any version mix from scraping:
+
+- Exporters upgraded before the allocator drop out one by one, the old ones
+  taking their share; once none runs the allocator's version, the member
+  list is empty, no exporter has static targets and service discovery
+  routes no probe.
+- An allocator upgraded first forms no member list until an exporter runs
+  its version, and that exporter then takes every target.
+- Allocator instances of different versions keep different member lists,
+  and a replica that asks whichever answers gets the bundle of each in turn.
+  Give every instance the same version and the same setting.
+
+Upgrade the allocator and the exporters together, or leave the setting off
+during the rollout.
+
 ## Weights and capacity
 
 Targets differ in what they cost a replica, a page of a thousand series
@@ -1448,7 +1501,8 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     it receives, as the leader's does to the leader;
   - a line is dashed and red, and its text says why, for an overdue
     heartbeat, a member that is silent, gone or shutting down, kept out for
-    the request types its build lacks, refusing its bundle, or whose name
+    the request types its build lacks or for running another version
+    (`other version`), refusing its bundle, or whose name
     two exporters heartbeat under, and a peer whose last check failed, that
     is down or that is not yet checked. The box of a member that is not live
     or is shutting down, and of a peer that is not live, has a dashed red
@@ -1626,7 +1680,8 @@ with its age in seconds beside it. The fields are:
 - `partial`: true on a follower under `--peers.leader-only`, whose
   `members`, `spread` and `sources` are `null`;
 - `members`: `formed`, `in_list`, `live`, `heartbeat_interval_seconds`,
-  `member_ttl_seconds`, `settle_seconds`, and `list`, each member with `id`,
+  `member_ttl_seconds`, `settle_seconds`, `required_version` (the
+  allocator's version, there with `--members.same-version`), and `list`, each member with `id`,
   `address`, `static_targets_path` (the one its last heartbeat said, left
   out when it said none that the page can link), `last_heartbeat` and how
   long ago it was, `last_heartbeat_age_seconds`, `late`,
@@ -1634,6 +1689,8 @@ with its age in seconds beside it. The fields are:
   two exporters heartbeat under the member's name), `generation`,
   `current`, `up_to_date`, `refused`, `missing_request_types` (there while
   its build lacks request types of the configuration's collectors),
+  `version` (the one its heartbeats say), `other_version` (there and `true`
+  while `--members.same-version` keeps it out for its version),
   `draining`, `capacity` (the one its
   last heartbeat said, as the allocator takes it), and `capacity_in_list`
   (the one the member list places by, left out for a member not in it);
@@ -1884,6 +1941,7 @@ labels and auto-refresh, and
 | `pue_allocator_member_changes_total` | counter | Changes of the member list after the first. |
 | `pue_allocator_members_refused_total` | counter | Heartbeats of new members refused because `--members.max` members were live. |
 | `pue_allocator_members_missing_request_types` | gauge | Live exporters kept out of the member list because their build lacks request types of the configuration's collectors ([Members and allocation](#members-and-allocation)). |
+| `pue_allocator_members_other_version` | gauge | Live exporters kept out of the member list because they run another version than the allocator's, with `--members.same-version`; `0` without it ([Exporters of another version](#exporters-of-another-version)). |
 | `pue_allocator_members_same_name` | gauge | Members under whose name two exporters heartbeat, each scraping the member's share; `0` unless two exporters were given one `--allocator.member` ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_discovered_targets{kind,owner,source}` | gauge | Targets of each discovery source's last good answer, by `kind` (`probe` or `static`), `owner` (the probe job or the `discovered_targets` entry) and `source` (its name); `0` before it answers. |
 | `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), each counted. |

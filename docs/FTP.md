@@ -44,14 +44,13 @@ collectors:
       tls:
         ca_file: /etc/exporter/ftp-ca.pem
     transform:
-      type: jq
+      type: csv
     metrics:
       - name: meter_energy_kwh
-        items: .[]
-        expression: .kwh
+        expression: kwh
         labels:
           - name: meter
-            expression: .meter
+            expression: meter
 ```
 
 ```text
@@ -75,7 +74,10 @@ placeholder's value may hold no `/`, and neither `path` nor the `path`
 parameter may lead outside `root`. The decoder is chosen by the file's
 extension, as for a local file — `.json`, `.csv`, `.yaml`, `.xml`, `.prom`
 and the others [`decoder.type: auto`](LOCALFILE.md#formats) knows — and by
-`decoder.type` when it is set.
+`decoder.type` when it is set. The transform must read that decoder: `csv`
+for a CSV file, as above, `jq` or `yq` for JSON or YAML, `xpath` for XML and
+`prometheus` for a `.prom` file
+([which transform reads which decoder](DECODERS.md)).
 
 ## The target
 

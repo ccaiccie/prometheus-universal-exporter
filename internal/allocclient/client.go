@@ -105,6 +105,10 @@ type Options struct {
 	// none, which the allocator takes for allocapi.DefaultCapacity.
 	Member, Advertise string
 	Capacity          float64
+	// Version is the exporter's build version, which the heartbeats say:
+	// an allocator run with --members.same-version keeps an exporter of
+	// another version out of its members.
+	Version string
 	// StaticTargetsPath is the exporter's --web.static-targets-path, which
 	// the heartbeats say, for the allocator's page to link.
 	StaticTargetsPath string
@@ -192,6 +196,10 @@ type Status struct {
 	// MissingRequestTypes are the request types the allocator instances'
 	// last answers said this build lacks, which keep it out of the members.
 	MissingRequestTypes []string
+	// RequiredVersion is the version an allocator instance's last answer
+	// said it requires, which keeps this exporter, of another, out of the
+	// members (--members.same-version); empty while none does.
+	RequiredVersion string
 }
 
 // Client heartbeats to the allocator and keeps the bundle in the cache
@@ -283,6 +291,9 @@ type Client struct {
 	// missing are the request types the instances' last answers (says)
 	// said this build lacks, comma-separated, so a change is logged once.
 	missing string
+	// required is the version an instance's last answer requires of this
+	// exporter, so a change is logged once.
+	required string
 }
 
 // said is what an allocator instance said in its last answer: the interval
@@ -301,8 +312,10 @@ type said struct {
 	address  string
 	at       time.Time
 	answered bool
-	// missing are the request types it said this build lacks.
-	missing []string
+	// missing are the request types it said this build lacks, and
+	// required the version it requires, which this exporter does not run.
+	missing  []string
+	required string
 }
 
 // logKey is what an error is logged once for: a stage, and for a heartbeat
@@ -407,7 +420,7 @@ func (c *Client) Status() Status {
 	if c.missing != "" {
 		missing = strings.Split(c.missing, ",")
 	}
-	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing}
+	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing, RequiredVersion: c.required}
 }
 
 // event tells Options.Event of e.
@@ -684,7 +697,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	c.sequence++
 	hb := allocapi.Heartbeat{Member: c.o.Member, Advertise: c.o.Advertise, Instance: c.instance, Sequence: c.sequence,
 		ShuttingDown: c.shuttingDown, Generation: generation, Refused: c.refused, IntervalSeconds: c.reported.Seconds(), Capacity: c.o.Capacity, StaticTargetsPath: c.o.StaticTargetsPath,
-		RequestTypes: fetch.BuiltRequestTypes()}
+		RequestTypes: fetch.BuiltRequestTypes(), Version: c.o.Version}
 	c.mu.Unlock()
 	var reply allocapi.HeartbeatReply
 	body, err := json.Marshal(hb)
@@ -715,7 +728,7 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 		if key == "" {
 			key = "address " + addr
 		}
-		s := &said{address: addr, at: c.now(), answered: true, missing: reply.MissingRequestTypes}
+		s := &said{address: addr, at: c.now(), answered: true, missing: reply.MissingRequestTypes, required: reply.RequiredVersion}
 		if reply.HeartbeatIntervalSeconds != 0 {
 			s.interval = allocapi.ClampHeartbeatInterval(reply.HeartbeatIntervalSeconds)
 		}
@@ -740,7 +753,20 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	if missingNews {
 		c.missing = missing
 	}
+	// Another version than the allocator's, under --members.same-version:
+	// said once each time it changes.
+	required := c.requiredSaid()
+	requiredNews := required != c.required
+	if requiredNews {
+		c.required = required
+	}
 	c.mu.Unlock()
+	if requiredNews && required != "" {
+		c.o.Logger.Error("the target allocator keeps this exporter out of its members: it takes only exporters of its own version (--members.same-version), and this exporter runs another; run it at the allocator's version", "version", c.o.Version, "allocator_version", required, "allocator", c.base.String())
+	}
+	if requiredNews && required == "" {
+		c.o.Logger.Info("the target allocator no longer requires another version of this exporter; it takes it as a member again", "version", c.o.Version, "allocator", c.base.String())
+	}
 	if missingNews && missing != "" {
 		c.o.Logger.Error("the target allocator keeps this exporter out of its members: the configuration it serves has collectors of request types this build does not include, so it would refuse the bundle; build it with those types (OPT_IN_REQUEST_TYPES for an opt-in type)", "missing_request_types", missing, "built_request_types", strings.Join(fetch.BuiltRequestTypes(), ","), "allocator", c.base.String())
 	}
@@ -755,6 +781,19 @@ func (c *Client) heartbeatOne(ctx context.Context, addr string) (sent bool) {
 	}
 	c.event(Event{Kind: EventHeartbeat, Err: err})
 	return true
+}
+
+// requiredSaid is the version an instance's last answer requires of this
+// exporter, the least of them when instances differ, and empty when none
+// requires one. Called under mu.
+func (c *Client) requiredSaid() string {
+	required := ""
+	for _, s := range c.says {
+		if s.required != "" && (required == "" || s.required < required) {
+			required = s.required
+		}
+	}
+	return required
 }
 
 // missingSaid are the request types that any instance's last answer said

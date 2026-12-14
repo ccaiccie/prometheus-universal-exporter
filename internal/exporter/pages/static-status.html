@@ -253,6 +253,9 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- if .MissingRequestTypes}}
 <p class="bad" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of {{range $i, $t := .MissingRequestTypes}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}, which this build lacks, so it would refuse every bundle and is given no targets. Run a build with {{if eq (len .MissingRequestTypes) 1}}that request type{{else}}those request types{{end}} (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type).</p>
 {{- end}}
+{{- if .RequiredVersion}}
+<p class="bad" id="other-version">The allocator keeps this exporter out of its members: it takes only exporters of its own version, <code>{{.RequiredVersion}}</code> (<code class="flag">--members.same-version</code>), and this exporter runs <code>{{.Version}}</code>, so it is given no targets and no probes. Run it at the allocator's version.</p>
+{{- end}}
 {{- end}}
 {{- if .OTLP.Enabled}}{{if .OTLP.Failing}}
 <p class="bad">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>

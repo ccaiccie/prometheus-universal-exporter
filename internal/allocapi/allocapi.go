@@ -198,6 +198,11 @@ type Heartbeat struct {
 	// answer (HeartbeatReply.MissingRequestTypes). Left out, the replica's
 	// types are not known, and it is taken.
 	RequestTypes []string `json:"request_types,omitempty"`
+	// Version is the replica's build version, as its --version prints it.
+	// An allocator run with --members.same-version keeps a replica of
+	// another version, or of none said, out of the member list
+	// (HeartbeatReply.RequiredVersion).
+	Version string `json:"version,omitempty"`
 }
 
 // Refusal is a bundle a replica would not load.
@@ -234,6 +239,11 @@ type HeartbeatReply struct {
 	// While there are any, the replica is no member: it has no share of
 	// the static targets and no probes are routed to it.
 	MissingRequestTypes []string `json:"missing_request_types,omitempty"`
+	// RequiredVersion is the allocator's version, said while it keeps the
+	// replica out of the member list for running another one
+	// (--members.same-version): the replica has no share of the static
+	// targets and no probes are routed to it until it runs this version.
+	RequiredVersion string `json:"required_version,omitempty"`
 }
 
 // Bundle is what BundlePath answers for one member.

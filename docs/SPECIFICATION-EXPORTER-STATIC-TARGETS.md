@@ -489,7 +489,8 @@ then one of the OTLP export. Of the static targets:
   The JSON MUST have them as `allocator`, with `member`, `member_view`,
   `generation`, `in_force_since` and `last_sync`, and the request types the
   allocator instances last said the build lacks as `missing_request_types`,
-  a value missing left out, and MUST NOT have `allocator` outside allocator mode.
+  the exporter's version as `version`, and the version the instances
+  require of it as `required_version`, a value missing left out, and MUST NOT have `allocator` outside allocator mode.
 - Each row's collector MUST link its section of the collectors page,
   `#collector-<name>`, relative to the page.
 - The page MUST be served with or without static targets in force; without
@@ -1075,6 +1076,21 @@ answered MUST say the types on its static target status page and in
 `http_exporter_allocator_missing_request_type`. The types are those of
 every instance's last answer together, so instances that disagree for a
 while, as during a rollout, MUST NOT make the log repeat at each answer.
+A heartbeat MUST say the exporter's version (`version`). With
+`--members.same-version`, off by default, a live member whose version is
+not the allocator's, compared as written, or that says none, MUST be kept
+out of the member list as one lacking a type is, from the next member list
+that takes effect, MUST be answered with the allocator's version
+(`required_version`), logged once while its version stays the same and once
+more when it is a member again, shown as `other_version` in the status and
+as `kept out: other version` on the status page and in the diagram, and
+counted in `pue_allocator_members_other_version`. An exporter so answered
+MUST log both versions once as an error and once more when it is taken
+again, and while so answered MUST say them on its static target status page
+and in `http_exporter_allocator_required_version`. Without the flag the
+version MUST NOT keep any member out. While no member of the member list
+is live, probes MUST be routed only to live members not kept out, for
+their build or their version, and to none when every one is.
 A refusal a heartbeat reports
 MUST be logged once while the member keeps reporting it, and again when it
 reports one after a heartbeat without. A change of the live members MUST take effect when it has
@@ -1446,7 +1462,8 @@ in the status or on the status page),
 `pue_allocator_member_changes_total`,
 `pue_allocator_members_refused_total`,
 `pue_allocator_members_same_name`,
-`pue_allocator_members_missing_request_types`, and for each discovery source, by
+`pue_allocator_members_missing_request_types`,
+`pue_allocator_members_other_version`, and for each discovery source, by
 `kind`, `owner` and `source`, `pue_allocator_discovered_targets`,
 `pue_allocator_discovery_refreshes_total{result}` and
 `pue_allocator_discovery_last_success_timestamp_seconds`, and with
@@ -1645,6 +1662,7 @@ http_exporter_allocator_last_sync_timestamp_seconds     gauge
 http_exporter_allocator_sync_errors_total{stage}        counter
 http_exporter_allocator_bundle_refused_total            counter
 http_exporter_allocator_missing_request_type{request_type} gauge
+http_exporter_allocator_required_version{version}       gauge
 ```
 
 `generation_info` MUST be 1 for the generation of the bundle whose

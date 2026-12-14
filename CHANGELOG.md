@@ -18,6 +18,29 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- `pue-allocator --members.same-version`, off by default, keeps every
+  exporter whose version is not the allocator's out of the member list:
+  it stays listed, its version and `kept out: other version` shown on the
+  allocator's page and in its diagram, but gets no targets and no probes.
+  The allocator logs it and counts it in
+  `pue_allocator_members_other_version`, and the exporter logs it, says it
+  on its static target status page and in
+  `http_exporter_allocator_required_version{version}`. The exporters'
+  heartbeats say their version, and the allocator's page shows each
+  member's ([Exporters of another version](docs/ALLOCATOR.md#exporters-of-another-version)).
+- The chart's `allocator.sameVersion`, `false` by default, renders
+  `--members.same-version`.
+
+### Fixed
+
+- While no member of the target allocator's member list was live, service
+  discovery routed probes to every live exporter, those it keeps out of
+  the list for a build lacking request types of the configuration's
+  collectors included, which would fail them; it routes them only to
+  exporters not kept out, and to none when every one is.
+
 ## chart 2.5.0
 
 ### What changed for you

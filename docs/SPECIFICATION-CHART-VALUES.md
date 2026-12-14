@@ -363,7 +363,8 @@ whole number from 1 to 2147483647, and `--allocation.balance-factor` from
 render no flag: a number from 1 to 10 with at most three decimals, as a
 number or as a string, the allocator's bounds, or rendering MUST fail, in
 the template whether or not the values schema is checked, whose bounds
-MUST be the same. `allocator.heartbeatInterval` MUST be a
+MUST be the same, and after it `--members.same-version` when
+`allocator.sameVersion` is true, no flag when it is false, the default. `allocator.heartbeatInterval` MUST be a
 Go duration from 1s to 2m, the allocator's bounds, or rendering MUST fail;
 the exporter pods MUST NOT be given a heartbeat setting of their own, since
 they take the allocator's from its heartbeat answers. Its `minReadySeconds` MUST be

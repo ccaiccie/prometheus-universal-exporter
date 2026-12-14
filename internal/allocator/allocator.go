@@ -74,6 +74,9 @@ type Options struct {
 	// DefaultBalanceFactor. The command line keeps it within
 	// MinBalanceFactor and MaxBalanceFactor.
 	BalanceFactor float64
+	// SameVersion is --members.same-version: a replica whose version is
+	// not Version is kept out of the member list (otherVersion).
+	SameVersion bool
 }
 
 // Allocator holds the inputs in force, the members, the member list that
@@ -190,6 +193,8 @@ type Allocator struct {
 	// address, version, revision and watchInterval are Options'.
 	address, version, revision string
 	watchInterval              time.Duration
+	// sameVersion is Options.SameVersion.
+	sameVersion bool
 }
 
 type member struct {
@@ -218,6 +223,38 @@ type member struct {
 	// the configuration's collectors it lacks, as last logged.
 	requestTypes  []string
 	missingLogged string
+	// version is the build version its last heartbeat said, empty when it
+	// said none; versionLogged is "other:" and the version last logged as
+	// kept out for, empty while it is not (logKeptOut).
+	version, versionLogged string
+}
+
+// otherVersion reports whether m is kept out of the member list for its
+// version: with --members.same-version, one that is not the allocator's,
+// or that its heartbeats do not say.
+func (a *Allocator) otherVersion(m *member) bool {
+	return a.sameVersion && m.version != a.version
+}
+
+// maxVersionBytes bounds the version a heartbeat says that the allocator
+// keeps, logs and shows.
+const maxVersionBytes = 128
+
+// keptVersion is the version a heartbeat says, as the allocator keeps it:
+// none when it is longer than maxVersionBytes or holds a control character,
+// which no build's version does.
+func keptVersion(v string) string {
+	if len(v) > maxVersionBytes || strings.ContainsFunc(v, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return ""
+	}
+	return v
+}
+
+// keptOut reports whether m, live or not, is kept out of the member list:
+// its build lacks a type of the configuration's collectors, or it runs
+// another version than the allocator's under --members.same-version.
+func (a *Allocator) keptOut(m *member) bool {
+	return len(a.missingTypes(m)) > 0 || a.otherVersion(m)
 }
 
 // missingTypes are the request types of the configuration's collectors
@@ -290,6 +327,7 @@ func New(in *Inputs, opts Options) *Allocator {
 		version:           opts.Version,
 		revision:          opts.Revision,
 		watchInterval:     opts.WatchInterval,
+		sameVersion:       opts.SameVersion,
 		balanceFactor:     factorMilli(opts.BalanceFactor),
 		heavy:             map[string]bool{},
 		fallbacksTotal:    map[fallbackKey]uint64{},
@@ -394,6 +432,7 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 	m.capacity = allocapi.CapacityMilli(hb.Capacity)
 	m.staticTargetsPath = linkablePath(hb.StaticTargetsPath)
 	m.requestTypes = hb.RequestTypes
+	m.version = keptVersion(hb.Version)
 	switch {
 	case hb.Refused == nil:
 		// The replica keeps reporting a refusal until it puts a later
@@ -402,10 +441,10 @@ func (a *Allocator) Heartbeat(hb allocapi.Heartbeat) (allocapi.HeartbeatReply, e
 		delete(a.refusals, hb.Member)
 	case a.refusals[hb.Member] != hb.Refused.Generation:
 		a.refusals[hb.Member] = hb.Refused.Generation
-		// A replica whose build lacks a type of the configuration refuses
-		// it for that; update logs it is kept out and to fix the build,
-		// so this would wrongly blame the configuration.
-		if len(a.missingTypes(m)) == 0 {
+		// A replica whose build lacks a type of the configuration, or of
+		// another version, may refuse it for that; update logs it is kept
+		// out and why, so this would wrongly blame the configuration.
+		if !a.keptOut(m) {
 			a.logger.Warn("a replica refused its bundle and keeps its last good one; fix the configuration the allocator serves", "member", hb.Member, "generation", hb.Refused.Generation, "error", hb.Refused.Error)
 		}
 	}
@@ -431,6 +470,9 @@ func (a *Allocator) replyLocked(member string) allocapi.HeartbeatReply {
 	reply := allocapi.HeartbeatReply{HeartbeatIntervalSeconds: a.heartbeatInterval.Seconds(), Instance: a.id}
 	if m := a.members[member]; m != nil {
 		reply.MissingRequestTypes = a.missingTypes(m)
+		if a.otherVersion(m) {
+			reply.RequiredVersion = a.version
+		}
 	}
 	if b := a.bundleLocked(member); b != nil {
 		reply.Generation = b.Generation
@@ -508,6 +550,37 @@ func (a *Allocator) live(m *member, now time.Time) bool {
 	return !m.shuttingDown && now.Sub(m.lastSeen) < a.memberTTL
 }
 
+// logKeptOut logs, once each time it changes while m is live, why m is
+// kept out of the member list (keptOut), and when it no longer is: its
+// build lacks request types of the configuration's collectors, which would
+// make it refuse its bundle, or it runs another version than the
+// allocator's under --members.same-version.
+func (a *Allocator) logKeptOut(name string, m *member, now time.Time) {
+	if !a.live(m, now) {
+		return
+	}
+	if text := strings.Join(a.missingTypes(m), ","); text != m.missingLogged {
+		m.missingLogged = text
+		if text != "" {
+			a.logger.Error("a replica is kept out of the member list: its build lacks request types of the configuration's collectors, so it would refuse its bundle; build it with them (OPT_IN_REQUEST_TYPES for an opt-in type)", "member", name, "missing_request_types", text)
+		} else {
+			a.logger.Info("a replica's build has every request type of the configuration's collectors again; it is a member", "member", name)
+		}
+	}
+	key := ""
+	if a.otherVersion(m) {
+		key = "other:" + m.version
+	}
+	if key != m.versionLogged {
+		m.versionLogged = key
+		if key != "" {
+			a.logger.Error("a replica is kept out of the member list: its version is not the allocator's, and --members.same-version is on; run it at the allocator's version", "member", name, "version", m.version, "allocator_version", a.version)
+		} else {
+			a.logger.Info("a replica runs the allocator's version; it is a member again", "member", name, "version", m.version)
+		}
+	}
+}
+
 // update brings the member list, the draining targets and the bundles up to
 // the clock, and arranges the next wake. It is called under mu after
 // every event: a heartbeat, a reload, a wake.
@@ -515,19 +588,8 @@ func (a *Allocator) update() {
 	now := a.clock.Now()
 	var liveMembers []string
 	for name, m := range a.members {
-		// A member whose build lacks a type of the configuration's
-		// collectors would refuse its bundle: it is kept out of the list,
-		// so its share goes to the others, and told so.
-		missing := a.missingTypes(m)
-		if text := strings.Join(missing, ","); text != m.missingLogged && a.live(m, now) {
-			m.missingLogged = text
-			if text != "" {
-				a.logger.Error("a replica is kept out of the member list: its build lacks request types of the configuration's collectors, so it would refuse its bundle; build it with them (OPT_IN_REQUEST_TYPES for an opt-in type)", "member", name, "missing_request_types", text)
-			} else {
-				a.logger.Info("a replica's build has every request type of the configuration's collectors again; it is a member", "member", name)
-			}
-		}
-		if a.live(m, now) && len(missing) == 0 {
+		a.logKeptOut(name, m, now)
+		if a.live(m, now) && !a.keptOut(m) {
 			liveMembers = append(liveMembers, name)
 		} else if !a.live(m, now) && !slices.Contains(a.effective, name) && now.Sub(m.lastSeen) >= a.memberTTL {
 			// A member shutting down is kept for the member TTL, though

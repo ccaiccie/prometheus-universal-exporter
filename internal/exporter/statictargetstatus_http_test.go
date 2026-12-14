@@ -306,6 +306,18 @@ func TestTheStatusPageLinksTheAllocatorsViewAndSaysTheBundleInForce(t *testing.T
 	if b := statusJSON(t, server, "/static-targets/status").Bundle; !slices.Equal(b.MissingRequestTypes, []string{"solarmanv5"}) {
 		t.Errorf("the JSON's allocator is %+v", b)
 	}
+	if strings.Contains(getPage(t, server, "/static-targets/status"), `id="other-version"`) {
+		t.Error("the page says the allocator requires a version while it says none")
+	}
+	// The allocator, with --members.same-version, keeps an exporter of
+	// another version out of its members.
+	st.RequiredVersion = "9.9.9"
+	requireContains(t, getPage(t, server, "/static-targets/status"),
+		`<p class="bad" id="other-version">The allocator keeps this exporter out of its members: it takes only exporters of its own version, <code>9.9.9</code>`,
+		`and this exporter runs <code>`+BuildVersion().Version+`</code>`)
+	if b := statusJSON(t, server, "/static-targets/status").Bundle; b.RequiredVersion != "9.9.9" || b.Version != BuildVersion().Version {
+		t.Errorf("the JSON's allocator is %+v", b)
+	}
 	if strings.Contains(newStaticServerJSON(t), `"allocator"`) {
 		t.Error("outside allocator mode the JSON has an allocator")
 	}

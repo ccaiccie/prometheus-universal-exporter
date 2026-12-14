@@ -287,6 +287,7 @@ func noNotExist(err error) error {
 func (a *allocatorMode) startClient(manager allocclient.Reloader, generation string, logger *slog.Logger) (client *allocclient.Client, stop func(), err error) {
 	client, err = allocclient.New(allocclient.Options{
 		URL: a.url, CacheDir: a.cacheDir, Member: a.member, Advertise: a.advertise, TokenFile: a.tokenFile, Capacity: a.capacity,
+		Version:           exporter.BuildVersion().Version,
 		StaticTargetsPath: a.staticTargetsPath,
 		Manager:           manager, Logger: logger, Generation: generation,
 		RateShare: fetch.SetRateShare,
@@ -312,7 +313,8 @@ func allocatorStatus(client *allocclient.Client, allocatorURL, member string) fu
 	return func() exporter.AllocatorStatus {
 		st := client.Status()
 		return exporter.AllocatorStatus{LastSync: st.LastSync, SyncErrors: st.SyncErrors, Refused: st.Refused,
-			URL: allocatorURL, Member: member, Generation: st.Generation, InForceAt: st.InForceAt, MissingRequestTypes: st.MissingRequestTypes}
+			URL: allocatorURL, Member: member, Generation: st.Generation, InForceAt: st.InForceAt, MissingRequestTypes: st.MissingRequestTypes,
+			RequiredVersion: st.RequiredVersion}
 	}
 }
 

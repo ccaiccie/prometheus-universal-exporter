@@ -195,6 +195,10 @@ type MembersStatus struct {
 	// SettleSeconds is --settle, how long a changed member list must hold
 	// before targets move.
 	SettleSeconds float64 `json:"settle_seconds"`
+	// RequiredVersion is the allocator's version with
+	// --members.same-version, which a member must run to be in the member
+	// list; empty without it.
+	RequiredVersion string `json:"required_version,omitempty"`
 	// List is every member known, by id.
 	List []MemberStatus `json:"list"`
 }
@@ -236,6 +240,11 @@ type MemberStatus struct {
 	// collectors its build lacks, as its heartbeats say its types: while
 	// there are any, it is kept out of the member list.
 	MissingRequestTypes []string `json:"missing_request_types,omitempty"`
+	// Version is the build version its heartbeats say, empty when they
+	// say none. OtherVersion says it is kept out of the member list for
+	// it: with --members.same-version, it is not the allocator's.
+	Version      string `json:"version,omitempty"`
+	OtherVersion bool   `json:"other_version,omitempty"`
 	// Draining are the static targets it keeps for one of their intervals
 	// after they moved to another member.
 	Draining int `json:"draining"`
@@ -549,6 +558,9 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 	if a.settled {
 		out.InList = len(a.effective)
 	}
+	if a.sameVersion {
+		out.RequiredVersion = a.version
+	}
 	draining := map[string]int{}
 	for key := range a.draining {
 		draining[key.member]++
@@ -557,7 +569,8 @@ func (a *Allocator) membersStatusLocked(now time.Time) *MembersStatus {
 		ms := MemberStatus{ID: id, Address: m.advertise, StaticTargetsPath: m.staticTargetsPath, LastHeartbeat: m.lastSeen.UTC().Format(time.RFC3339),
 			LastHeartbeatAgeSeconds: ageSeconds(now.Sub(m.lastSeen).Seconds()), Live: a.live(m, now),
 			InList: a.settled && contains(a.effective, id), ShuttingDown: m.shuttingDown, Generation: m.generation,
-			Refused: a.refusals[id], MissingRequestTypes: a.missingTypes(m), Draining: draining[id], Capacity: float64(m.capacity) / milli}
+			Refused: a.refusals[id], MissingRequestTypes: a.missingTypes(m), Version: m.version, OtherVersion: a.otherVersion(m),
+			Draining: draining[id], Capacity: float64(m.capacity) / milli}
 		if i := slices.Index(a.effective, id); a.settled && i >= 0 {
 			ms.CapacityInList = float64(a.effectiveCaps[i]) / milli
 		}

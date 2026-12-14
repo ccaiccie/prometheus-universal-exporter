@@ -58,14 +58,19 @@ func (a *Allocator) WriteMetrics(w io.Writer) error {
 			sameName++
 		}
 	}
-	missing := 0
+	missing, otherVersion := 0, 0
 	for _, m := range a.members {
 		if a.live(m, sameNameNow) && len(a.missingTypes(m)) > 0 {
 			missing++
 		}
+		if a.live(m, sameNameNow) && a.otherVersion(m) {
+			otherVersion++
+		}
 	}
 	family("pue_allocator_members_missing_request_types", "gauge", "Live replicas kept out of the member list because their build lacks request types of the configuration's collectors, which would make them refuse their bundle.")
 	fmt.Fprintf(&b, "pue_allocator_members_missing_request_types %d\n", missing)
+	family("pue_allocator_members_other_version", "gauge", "Live replicas kept out of the member list because they run another version than the allocator's, with --members.same-version; 0 without it.")
+	fmt.Fprintf(&b, "pue_allocator_members_other_version %d\n", otherVersion)
 	family("pue_allocator_members_same_name", "gauge", "Members under whose name two exporters heartbeat, each scraping the member's share of the static targets; 0 unless two exporters were given one --allocator.member.")
 	fmt.Fprintf(&b, "pue_allocator_members_same_name %d\n", sameName)
 

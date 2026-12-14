@@ -967,6 +967,14 @@ allocator:
   # of a new pod beyond them is refused until one stops heartbeating. A whole
   # number from 1; keep it above the most exporter pods the autoscaler runs.
   maxMembers: 1000
+  # Keep exporter pods whose version is not the allocator's out of the
+  # member list (--members.same-version): they stay listed on the
+  # allocator's page as kept out, get no targets and no probes, and both
+  # sides log it, until they run the allocator's version. Off by default.
+  # It does not ease a rollout: while the versions differ only the pods of
+  # the allocator's scrape, and none when no pod runs it. Upgrade the
+  # allocator and the exporters together, or leave it off meanwhile.
+  sameVersion: false
   # How far above its fair share of the targets' weight a member's load may
   # go before a target its hash gives it goes to the next member
   # (--allocation.balance-factor): 1 holds every member to its fair share
