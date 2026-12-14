@@ -107,3 +107,65 @@ func TestAddressesAndObjects(t *testing.T) {
 		t.Errorf("%v %v", o, err)
 	}
 }
+
+// An answer other than the ACK of the request fails it saying what the
+// device answered: its error, its rejection with what the reason means,
+// an abort, an answer in segments, to another service or another request;
+// a BACnet/IP node's refusal of the message too.
+func TestTheAnswersThatFailARequest(t *testing.T) {
+	answer := func(apdu string) Answer {
+		t.Helper()
+		b, _ := hex.DecodeString("810a0000" + "0100" + apdu)
+		b[3] = byte(len(b))
+		a, err := Parse(b)
+		if err != nil {
+			t.Fatalf("%s: %v", apdu, err)
+		}
+		return a
+	}
+	for apdu, want := range map[string]string{
+		"50070e91029120": "error class property, code unknown-property",
+		"50070e91079163": "error class communication, code 99",
+		"600704":         "invalid tag: a point names an object type or a property the device does not have",
+		"600709":         "unrecognized service: the device does not do ReadPropertyMultiple",
+		"600702":         "the device rejected the request: reason 2",
+		"700703":         "the device aborted the request, reason 3",
+		"380701000e":     "the device answered in segments",
+		"30070c":         "the answer is to another service",
+		"30080e":         "the answer is to request 8, not 7",
+	} {
+		if _, err := answer(apdu).Results(7); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", apdu, err, want)
+		}
+	}
+	result, _ := hex.DecodeString("810000060030")
+	if _, err := Parse(result); err == nil || !strings.Contains(err.Error(), "refused the message, result 0x0030") {
+		t.Errorf("a BVLC-Result: %v", err)
+	}
+	for _, raw := range []string{"810a0005", "810a00060100", "8100000600"} {
+		b, _ := hex.DecodeString(raw)
+		if _, err := Parse(b); !errors.Is(err, ErrNotBACnet) {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+}
+
+// A value whose length is not its type's, or whose tag runs past the
+// message, is no BACnet; a long string's length comes in the bytes after
+// its tag.
+func TestValuesOfAWrongLength(t *testing.T) {
+	for _, raw := range []string{"4300", "5400000000", "a3010203", "b3010203", "c3010203", "2900000000000000000000", "8108", "7500", "7541"} {
+		b, _ := hex.DecodeString(raw)
+		if _, _, err := readValues(append(b, 0x4f)); err == nil {
+			t.Errorf("%s was read", raw)
+		}
+	}
+	long := append([]byte{0x75, 254, 0x01, 0x01, 0x00}, []byte(strings.Repeat("a", 256))...)
+	values, _, err := readValues(append(long, 0x4f))
+	if err != nil || len(values) != 1 || values[0] != strings.Repeat("a", 256) {
+		t.Errorf("a string of 256 bytes: %v %v", values, err)
+	}
+	if _, _, err := readValues([]byte{0x75, 0xff, 0x4f}); err == nil || !strings.Contains(err.Error(), "more than 65535 bytes") {
+		t.Errorf("a length of four bytes: %v", err)
+	}
+}

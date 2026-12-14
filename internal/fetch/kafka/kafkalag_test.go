@@ -1,6 +1,7 @@
 package kafka
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 	"testing"
@@ -286,5 +287,39 @@ func TestAKafkaGroupLagsFromItsMessages(t *testing.T) {
 	scrape(kafkaCollector(t, nil))
 	if n := fetches(asked); n != 0 {
 		t.Errorf("%d Fetch requests without lag_timestamps", n)
+	}
+}
+
+// A batch's header says when its messages were written: the producer's
+// time, or the broker's under LogAppendTime; a batch of an older message
+// format, one that ends before the offset, one cut short and one without a
+// time say nothing.
+func TestTheTimeABatchHeaderSays(t *testing.T) {
+	header := func(magic byte, attributes uint16, base int64, lastDelta int32, first, most int64) []byte {
+		b := binary.BigEndian.AppendUint64(nil, uint64(base)) //nolint:gosec // a test's
+		b = append(b, make([]byte, 8)...)                     // batch length, leader epoch
+		b = append(b, magic, 0, 0, 0, 0)                      // magic, crc
+		b = binary.BigEndian.AppendUint16(b, attributes)
+		b = binary.BigEndian.AppendUint32(b, uint32(lastDelta)) //nolint:gosec // a test's
+		b = binary.BigEndian.AppendUint64(b, uint64(first))     //nolint:gosec // a test's
+		return binary.BigEndian.AppendUint64(b, uint64(most))   //nolint:gosec // a test's
+	}
+	for name, c := range map[string]struct {
+		records []byte
+		offset  int64
+		at      int64
+		ok      bool
+	}{
+		"the producer's time":       {header(2, 0, 100, 9, 1000, 2000), 105, 1000, true},
+		"the broker's time":         {header(2, 0x08, 100, 9, 1000, 2000), 109, 2000, true},
+		"a later batch":             {header(2, 0, 100, 9, 1000, 2000), 90, 1000, true},
+		"a batch before the offset": {header(2, 0, 100, 9, 1000, 2000), 110, 0, false},
+		"message format v1":         {header(1, 0, 100, 9, 1000, 2000), 105, 0, false},
+		"no time":                   {header(2, 0, 100, 9, -1, 2000), 105, 0, false},
+		"cut short":                 {header(2, 0, 100, 9, 1000, 2000)[:42], 105, 0, false},
+	} {
+		if at, ok := kafkaBatchTime(c.records, c.offset); at != c.at || ok != c.ok {
+			t.Errorf("%s: %d %v, want %d %v", name, at, ok, c.at, c.ok)
+		}
 	}
 }

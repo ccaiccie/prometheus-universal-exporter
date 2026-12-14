@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -650,5 +651,39 @@ func TestAnUnansweredChronySocketSaysWhereChronydAnswers(t *testing.T) {
 	_, err := scrape(t, collector(t, s.socket, "tracking"), "localhost", 300*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "mount chronyd's directory at the same path") || strings.Contains(err.Error(), "cmdallow") {
 		t.Errorf("%v", err)
+	}
+}
+
+// A port nothing listens on refuses the command, which the failure words as
+// where chronyd listens; a socket that is not there says chronyd is not
+// running, and leaves no socket of the exporter's behind; a scrape
+// cancelled says so.
+func TestAChronyScrapeThatReachesNoChronydSaysWhy(t *testing.T) {
+	closed, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := closed.LocalAddr().String()
+	_ = closed.Close()
+	_, err = scrape(t, collector(t, ""), addr, 5*time.Second)
+	if !errors.Is(err, syscall.ECONNREFUSED) || !strings.Contains(err.Error(), "chronyd listens on its command port") {
+		t.Errorf("a port nothing listens on: %v", err)
+	}
+
+	dir := shortDir(t)
+	_, err = scrape(t, collector(t, filepath.Join(dir, "chronyd.sock"), "tracking"), "localhost", 5*time.Second)
+	if err == nil || !strings.Contains(err.Error(), "chronyd is not running") {
+		t.Errorf("a socket that is not there: %v", err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("left %v behind", left)
+	}
+
+	s := newStandIn(t, false, func(uint16, []byte) reply { return reply{drop: true} })
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err = fetch.FetchCollector(ctx, s.addr, collector(t, ""), fetch.RequestOverrides{Timeout: 10 * time.Second}, nil)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "before the scrape was cancelled") {
+		t.Errorf("a scrape cancelled: %v", err)
 	}
 }

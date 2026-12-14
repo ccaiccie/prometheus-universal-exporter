@@ -9644,6 +9644,9 @@
         "resource_attributes": [
           "enabled"
         ],
+        "retry_jitter": [
+          "enabled"
+        ],
         "scope": [
           "enabled"
         ],
@@ -9848,6 +9851,10 @@
             ]
           },
           "type": "object"
+        },
+        "retry_jitter": {
+          "description": "The most of each backoff wait between retries of an export request that is left out at random, as a fraction from 0 to 1: 0.5 waits anywhere from half the backoff to all of it, so replicas whose exports failed together do not retry together. 0, the default, waits exactly. A Retry-After the endpoint asks for is waited in full. See docs/OTLP.md#delivery.",
+          "type": "number"
         },
         "scope": {
           "additionalProperties": false,
@@ -10145,6 +10152,10 @@
               "otel",
               ""
             ]
+          },
+          "retry_jitter": {
+            "maximum": 1,
+            "minimum": 0
           },
           "scope": {
             "properties": {

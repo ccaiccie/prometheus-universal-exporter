@@ -272,16 +272,16 @@ func valueMapKeys() map[string]any {
 // and "" still means the key is left out (fetch.SchemaOnlyBlanks).
 func onlyBlanks() map[string]any { return fetch.SchemaOnlyBlanks() }
 
-// blanksOrPlaceholder is onlyBlanks, or text containing {{. A static
-// target's account and credential files may be neither, because a
-// placeholder there is used as written (fetch's checkSQLTargetRequest and
-// CheckTargetAccount).
 // placeholder is the rule of a value holding a {{param_...}} placeholder,
 // for a key a static target writes out in full.
 func placeholder() map[string]any {
 	return map[string]any{"type": "string", "pattern": `\{\{`}
 }
 
+// blanksOrPlaceholder is onlyBlanks, or text containing {{. A static
+// target's account and credential files may be neither, because a
+// placeholder there is used as written (sql's checkSQLTargetRequest and
+// sshclient's CheckTargetAccount).
 func blanksOrPlaceholder() map[string]any {
 	return map[string]any{"anyOf": []any{onlyBlanks(), placeholder()}}
 }

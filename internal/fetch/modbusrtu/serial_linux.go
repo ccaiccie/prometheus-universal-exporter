@@ -39,7 +39,7 @@ func setLine(fd int, s *SerialConfig) error {
 			padding              [5]uint32
 		}{flags: 1 | 2} // SER_RS485_ENABLED | SER_RS485_RTS_ON_SEND
 		if _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), unix.TIOCSRS485, uintptr(unsafe.Pointer(&rs485))); errno != 0 { //nolint:gosec // G103: the ioctl takes the struct's address
-			return fmt.Errorf("switching RS-485 mode on (serial.rs485): %w", errno)
+			return fmt.Errorf("switching RS-485 mode on (request.serial.rs485): %w", errno)
 		}
 	}
 	return unix.IoctlSetInt(fd, unix.TCFLSH, unix.TCIFLUSH)

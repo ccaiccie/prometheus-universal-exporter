@@ -54,6 +54,7 @@ var otlpKeys = map[string]struct {
 	"max_pending_points":     {checked: []otlpValue{{"-1", ""}, {"-100000", ""}}, noValue: []string{"1.5", "many", "[1]"}},
 	"unready_after_failures": {checked: []otlpValue{{"-1", ""}, {"-3", ""}, {"1001", ""}}, noValue: []string{"1.5", "many", "[1]"}},
 	"batch_max_size":         {checked: []otlpValue{{"-1", ""}, {"-8192", ""}}, noValue: []string{"1.5", "many", "[1]"}},
+	"retry_jitter":           {checked: []otlpValue{{"-0.1", ""}, {"1.5", ""}}, noValue: []string{"half", "[1]"}},
 	// The logs block is checked once it is switched on itself, in a block
 	// switched on: an endpoint that is no URL by the exporter alone. A logs
 	// block that sets a key without enabled, or a key it does not have,
@@ -172,7 +173,7 @@ func TestSchemaAndExporterAgreeOnASwitchedOffOTLPBlock(t *testing.T) {
 		t.Errorf("the table has %d keys, and the block %d beside enabled", len(otlpKeys), fields.NumField()-1)
 	}
 	// Values in order, off and on.
-	for _, setting := range []string{"compression: none", "compression: gzip", `compression: ""`, "max_pending_points: 0", "max_pending_points: 5000", "unready_after_failures: 3", "unready_after_failures: 1000", "timeout: 10s", "interval: 1m", "batch_max_size: 0", "batch_max_size: 1", "batch_max_bytes: 0", "batch_max_bytes: 65536", "batch_max_bytes: 64KiB", "batch_max_bytes: 4MiB",
+	for _, setting := range []string{"compression: none", "compression: gzip", `compression: ""`, "max_pending_points: 0", "max_pending_points: 5000", "unready_after_failures: 3", "unready_after_failures: 1000", "retry_jitter: 0", "retry_jitter: 0.5", "retry_jitter: 1", "timeout: 10s", "interval: 1m", "batch_max_size: 0", "batch_max_size: 1", "batch_max_bytes: 0", "batch_max_bytes: 65536", "batch_max_bytes: 64KiB", "batch_max_bytes: 4MiB",
 		"metric_names: otel", "metric_names: prometheus", `metric_names: ""`, "scope: {name: my-scope}", `scope: {name: my-scope, version: "1.2.3"}`, `scope: {name: "1"}`,
 		"traces: {enabled: true}", "traces: {enabled: false, threshold: 1us, interval: -1s}", "traces: {enabled: true, threshold: 1ms, errors: true, interval: 1s, max_pending_spans: 0, endpoint: \"http://traces.invalid/v1/traces\"}",
 		"traces: {enabled: true, parent_based: true, sample_ratio: 0.25, max_per_second: 10}", "traces: {enabled: true, sample_ratio: 1, max_per_second: 0}", "traces: {enabled: true, sample_ratio: 0}",

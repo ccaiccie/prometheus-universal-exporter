@@ -477,6 +477,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"otlp.max_pending_points":                            {"minimum": nil, "description": "The most data points kept waiting for export while the endpoint fails; past it the oldest are dropped and counted. Defaults to 100000."},
 		"otlp.batch_max_size":                                {"minimum": nil, "description": "The most data points one export request carries; an export of more is sent as several requests, one after another. Defaults to 8192."},
 		"otlp.batch_max_bytes":                               {"description": "The most bytes the body of one export request may hold before compression, such as 4MiB; an export of more is sent as several requests, one after another, and a data point larger alone is sent in a request of its own. A size: a whole number of bytes, or a number with a unit such as 512KiB, 10MB or 1.5GiB. At least 64KiB once the block is switched on; 0, like the key left out, is the default, 4MiB."},
+		"otlp.retry_jitter":                                  {"minimum": nil, "description": "The most of each backoff wait between retries of an export request that is left out at random, as a fraction from 0 to 1: 0.5 waits anywhere from half the backoff to all of it, so replicas whose exports failed together do not retry together. 0, the default, waits exactly. A Retry-After the endpoint asks for is waited in full. See docs/OTLP.md#delivery."},
 		"otlp.unready_after_failures":                        {"minimum": nil, "description": "Answer /ready with 503 after this many failed exports in a row, until one gets through. 0, the default, never does: an exporter whose exports fail still answers probes. At most 1000."},
 		"otlp.logs":                                          enabledSwitchRule(reflect.TypeOf(model.OTLPLogsConfig{}), "Export of the exporter's own log lines over OTLP/HTTP, besides stderr, with the block's headers, tls, compression, timeout, batch bounds and resource. Only while the otlp block is switched on too. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md#the-exporters-own-log."),
 		"otlp.logs.enabled":                                  {"description": "Turn the log export on. false keeps the block's settings without using them."},
@@ -564,6 +565,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 //   - compression is one of its values;
 //   - max_pending_points, unready_after_failures and batch_max_size are not
 //     negative, and unready_after_failures is at most its maximum;
+//   - retry_jitter is from 0 to 1;
 //   - metric_names is one of its values;
 //   - scope has a name and a version, neither with a control character;
 //   - batch_max_bytes is 0 or at least its minimum (leastSizeRule);
@@ -609,6 +611,7 @@ func otlpSchemaRule() map[string]any {
 		"compression":        map[string]any{"enum": optionalEnum(model.OTLPCompressions)},
 		"max_pending_points": fromZero, "batch_max_size": fromZero,
 		"unready_after_failures": map[string]any{"minimum": 0, "maximum": model.MaxOTLPUnreadyAfterFailures},
+		"retry_jitter":           map[string]any{"minimum": 0, "maximum": 1},
 		"batch_max_bytes":        batchBytes,
 		"headers":                map[string]any{"propertyNames": headerNames()},
 		"tls":                    clientCertificatePair(),

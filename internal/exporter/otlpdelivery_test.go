@@ -66,3 +66,24 @@ func TestARunOfOTLPFailuresKeepsBoundedTimes(t *testing.T) {
 		t.Errorf("a success keeps %d times", len(o.history.failureEnds))
 	}
 }
+
+// otlp.retry_jitter leaves out of a backoff wait a random fraction of it, up
+// to the jitter; with none, or a random draw of 0, the wait is exact.
+func TestTheOTLPRetryJitterShortensTheBackoffByAtMostItsFraction(t *testing.T) {
+	wait := 8 * time.Second
+	if got := otlpJittered(wait, 0); got != wait {
+		t.Errorf("no jitter: %s, want %s", got, wait)
+	}
+	for draw, want := range map[float64]time.Duration{0: wait, 0.5: 6 * time.Second, 0.999: wait - time.Duration(0.999*0.5*float64(wait))} {
+		restore := otlpRandom.Set(func() float64 { return draw })
+		if got := otlpJittered(wait, 0.5); got != want {
+			t.Errorf("jitter 0.5, draw %v: %s, want %s", draw, got, want)
+		}
+		restore()
+	}
+	for range 1000 {
+		if got := otlpJittered(wait, 1); got <= 0 || got > wait {
+			t.Fatalf("jitter 1: %s, want in (0, %s]", got, wait)
+		}
+	}
+}

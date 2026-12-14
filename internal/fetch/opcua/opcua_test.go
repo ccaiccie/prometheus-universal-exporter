@@ -159,3 +159,56 @@ func TestOPCUAConfigurationRules(t *testing.T) {
 		t.Errorf("label %q", label)
 	}
 }
+
+// A secured scrape fails saying why: a server with no endpoint of its
+// policy says what it offers, a password the server refuses says what to
+// check, and a password file gone since the configuration loaded is named;
+// insecure_skip_verify trusts the server's certificate without ca_file.
+func TestASecuredOPCUAScrapeFailsSayingWhy(t *testing.T) {
+	dir := t.TempDir()
+	key, cert, err := opcuawire.SelfSigned("urn:exporter:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certFile, keyFile := writePEM(t, dir, "client.crt", "CERTIFICATE", cert), writePEM(t, dir, "client.key", "PRIVATE KEY", keyDER)
+	password := filepath.Join(dir, "password")
+	if err := os.WriteFile(password, []byte("wrong\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secured := func(s *opcuawire.StandIn) *model.Collector {
+		return opcuaCollector(t, OPCUAConfig{SecurityPolicy: "Basic256Sha256", Nodes: millNodes}, func(r *model.RequestConfig) {
+			r.TLS = model.TLSConfig{CertFile: certFile, KeyFile: keyFile, CAFile: writePEM(t, dir, "server.crt", "CERTIFICATE", s.Certificate)}
+			r.Username, r.PasswordFile = "monitor", password
+		})
+	}
+
+	plain := machine(t, nil)
+	if _, err := scrape(t, secured(plain), plain.Addr); err == nil || !strings.Contains(err.Error(), "the server has no endpoint of security Basic256Sha256 SignAndEncrypt; it offers None") {
+		t.Errorf("a server without the policy: %v", err)
+	}
+
+	s := machine(t, func(s *opcuawire.StandIn) {
+		s.Secure, s.NoAnonymous, s.User, s.Password = true, true, "monitor", "s3cret"
+	})
+	c := secured(s)
+	if _, err := scrape(t, c, s.Addr); err == nil || !strings.Contains(err.Error(), "check request.username and password_file") {
+		t.Errorf("a password refused: %v", err)
+	}
+	if err := os.WriteFile(password, []byte("s3cret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.Request.TLS.CAFile, c.Request.TLS.InsecureSkipVerify = "", true
+	if doc, err := scrape(t, c, s.Addr); err != nil || doc != `{"phases":[230,231],"running":true,"speed":1200.5}` {
+		t.Errorf("insecure_skip_verify: %s %v", doc, err)
+	}
+	if err := os.Remove(password); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scrape(t, c, s.Addr); err == nil || !strings.Contains(err.Error(), "reading request.password_file") {
+		t.Errorf("a password file gone: %v", err)
+	}
+}

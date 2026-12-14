@@ -51,3 +51,26 @@ func TestAnRTUAnswer(t *testing.T) {
 		t.Errorf("an exception: %v", err)
 	}
 }
+
+// A 64-bit value is read from four registers, in the order the read names,
+// and a float that is no number is null.
+func TestSixtyFourBitValues(t *testing.T) {
+	data := []byte{0x3f, 0xf8, 0, 0, 0, 0, 0, 0}
+	for _, c := range []struct {
+		kind, order string
+		data        []byte
+		want        any
+	}{
+		{"f64", "", data, 1.5},
+		{"u64", "", data, uint64(0x3ff8000000000000)},
+		{"i64", "", []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe}, int64(-2)},
+		{"f64", "cdab", []byte{0, 0, 0, 0, 0, 0, 0x3f, 0xf8}, 1.5},
+		{"f64", "badc", []byte{0xf8, 0x3f, 0, 0, 0, 0, 0, 0}, 1.5},
+		{"f64", "dcba", []byte{0, 0, 0, 0, 0, 0, 0xf8, 0x3f}, 1.5},
+		{"f64", "", []byte{0x7f, 0xf8, 0, 0, 0, 0, 0, 1}, nil},
+	} {
+		if got := Values(Read{Type: c.kind, Order: c.order, Count: 1}, c.data); got != c.want {
+			t.Errorf("%s %s of % x: %v, want %v", c.kind, c.order, c.data, got, c.want)
+		}
+	}
+}

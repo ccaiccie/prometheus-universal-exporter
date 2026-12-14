@@ -37,6 +37,11 @@ type OTLPConfig struct {
 	// exports in a row; 0, the default, leaves readiness to the configuration.
 	// At most MaxOTLPUnreadyAfterFailures.
 	UnreadyAfterFailures int `yaml:"unready_after_failures"`
+	// RetryJitter shortens each backoff wait between retries of an export
+	// request by a random fraction of it, up to this one, from 0, the
+	// default, which waits exactly, to 1; a Retry-After the endpoint asks
+	// for is waited in full (exporter/otlpdeliver.go).
+	RetryJitter float64 `yaml:"retry_jitter"`
 	// Logs forwards the exporter's own log over OTLP to the same collector,
 	// with the block's headers, TLS, compression and timeout
 	// (exporter/otlplogs.go).

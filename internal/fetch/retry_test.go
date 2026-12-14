@@ -354,3 +354,64 @@ func TestADebugRunSpendsNoneOfTheRetryBudget(t *testing.T) {
 		t.Fatalf("the debug run spent the collector's budget: %+v", b)
 	}
 }
+
+// A wait never passes the trip's deadline, even in a context without one or
+// with a later one, as a connection kept for later scrapes has.
+func TestNoRoomHoldsAWaitToTheTripsDeadline(t *testing.T) {
+	trip := context.WithValue(context.Background(), tripRetriesKey{}, &tripRetries{until: time.Now().Add(time.Second)})
+	if reason := NoRoom(trip, 2*time.Second, 0); !strings.Contains(reason, "would not end within the") {
+		t.Fatalf("a wait past the trip's second, without a deadline of its own: %q", reason)
+	}
+	later, cancel := context.WithTimeout(trip, time.Hour)
+	defer cancel()
+	if reason := NoRoom(later, 2*time.Second, 0); reason == "" {
+		t.Fatal("a wait past the trip's second, with a later deadline of its own, had room")
+	}
+	if reason := NoRoom(later, 0, 0); reason != "" {
+		t.Fatalf("no wait at all: %q", reason)
+	}
+}
+
+// A wait cut short by the probe's end returns at once, says so, and counts
+// no retry.
+func TestARetryWaitCutShortCountsNoRetry(t *testing.T) {
+	var counts RetryCounts
+	ctx, cancel := context.WithCancel(connectingTrip(model.RetryConfig{Attempts: 1}, &counts))
+	time.AfterFunc(10*time.Millisecond, cancel)
+	began := time.Now()
+	err := RetryingWait(ctx, time.Hour, "retry.backoff", 0, RetryConnection)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "the wait before retrying was cut short") {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(began); took > 30*time.Second {
+		t.Fatalf("the wait took %s", took)
+	}
+	if counts.Any() {
+		t.Fatal("a wait cut short was counted")
+	}
+	if err := RetryingWait(connectingTrip(model.RetryConfig{Attempts: 1}, &counts), 0, "retry.backoff", 0, RetryTimeout); err != nil || !counts.Any() || counts.Made[RetryTimeout].Load() != 1 {
+		t.Fatalf("a retry made: %v, counted %d", err, counts.Made[RetryTimeout].Load())
+	}
+}
+
+// A clock that went back counts into the last second counted, which the
+// window still holds, rather than into a second it has emptied.
+func TestTheRetryBudgetCountsABackwardClockIntoTheLastSecond(t *testing.T) {
+	var b retryBudget
+	now := time.Unix(1_000_000, 0)
+	limits := &model.RetryBudget{Ratio: new(1.0), MinPerSecond: new(0.0)}
+	b.deposit(now)
+	b.deposit(now.Add(-time.Hour))
+	if refused := b.take(now.Add(-time.Hour), limits); refused != "" {
+		t.Fatalf("the first of two retries: %s", refused)
+	}
+	if refused := b.take(now, limits); refused != "" {
+		t.Fatalf("the second of two retries: %s", refused)
+	}
+	if refused := b.take(now, limits); refused == "" {
+		t.Fatal("a third retry of two requests was allowed")
+	}
+	if (*retryBudget)(nil).take(now, limits) != "" || (*retryBudget)(nil).copied() != nil {
+		t.Fatal("no budget refused a retry")
+	}
+}

@@ -359,3 +359,42 @@ func TestACursorLeftWithMoreIsKilled(t *testing.T) {
 		t.Error("the listing's cursor was not killed")
 	}
 }
+
+// A compressed answer is read as the OP_MSG it wraps, its size held to the
+// response limit in place of what it took on the wire; one that is cut
+// short, wraps another opcode, says a size no message has, uses another
+// compressor or does not inflate to its size is no answer.
+func TestACompressedAnswerIsCheckedAsItIsRead(t *testing.T) {
+	message := append(make([]byte, 16), []byte("0123456789abcdef")...)
+	wrapped := compressed(message)[16:]
+	conn := &mongoConn{server: "db:27017", limit: 1 << 20, left: 1 << 20}
+	out, err := conn.decompress("hello", int64(16+len(wrapped)), wrapped)
+	if err != nil || string(out) != "0123456789abcdef" {
+		t.Fatalf("%q %v", out, err)
+	}
+	edit := func(at int, b byte) []byte {
+		w := slices.Clone(wrapped)
+		w[at] = b
+		return w
+	}
+	for name, c := range map[string]struct {
+		rest []byte
+		want string
+	}{
+		"cut short":      {wrapped[:8], "a compressed message cut short"},
+		"another opcode": {edit(0, 0xd4), "a compressed opcode 2004, not OP_MSG's"},
+		"a size of none": {edit(4, 2), "a compressed message of 2 bytes"},
+		"snappy":         {edit(8, 1), "compressed with compressor 1, not zlib's"},
+		"no zlib":        {edit(9, 0), "a compressed message that does not read"},
+		"shorter":        {edit(4, 40), "does not read as the 40 bytes it says"},
+	} {
+		conn := &mongoConn{server: "db:27017", limit: 1 << 20, left: 1 << 20}
+		if _, err := conn.decompress("hello", int64(16+len(c.rest)), c.rest); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+	small := &mongoConn{server: "db:27017", limit: 20, left: 20 - int64(16+len(wrapped))}
+	if _, err := small.decompress("hello", int64(16+len(wrapped)), wrapped); !errors.Is(err, model.ErrLimitExceeded) {
+		t.Errorf("an answer inflating past the limit: %v", err)
+	}
+}

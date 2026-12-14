@@ -261,10 +261,6 @@ func checkCSVColumns(x *model.Collector) error {
 	return model.JoinProblems(errs...)
 }
 
-// applyLimitDefaults gives every unset limit its default.
-// limits.max_response_bytes is not filled in: when it is unset,
-// request.max_response_bytes alone decides, and 10 MiB applies when neither
-// is set (fetch.responseLimit).
 // minScriptMemory is the smallest limits.max_script_memory allowed. Less is
 // not enough for an interpreter with its libraries to start.
 const minScriptMemory = 32 << 20
@@ -274,6 +270,10 @@ const minScriptMemory = 32 << 20
 // scrapes move by more than less than this.
 const minExpressionMemory = 1 << 20
 
+// applyLimitDefaults gives every unset limit its default.
+// limits.max_response_bytes is not filled in: when it is unset,
+// request.max_response_bytes alone decides, and 10 MiB applies when neither
+// is set (fetch.responseLimit).
 func applyLimitDefaults(l *model.Limits) {
 	if l.MaxMetrics <= 0 {
 		l.MaxMetrics = 10000
@@ -307,7 +307,7 @@ func applyLimitDefaults(l *model.Limits) {
 	}
 }
 
-// RequestTypeOf returns the registration of a collector's request type. It
+// requestTypeOf returns the registration of a collector's request type. It
 // says what the configuration requires of the collector beyond its request
 // block: its decoder and transform. A collector whose type is not built has
 // an empty one; validating its request refuses that collector first.

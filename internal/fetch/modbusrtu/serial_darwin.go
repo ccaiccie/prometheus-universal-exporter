@@ -10,7 +10,7 @@ import (
 // setLine sets the line of the port fd as s says.
 func setLine(fd int, s *SerialConfig) error {
 	if s.RS485 {
-		return errors.New("serial.rs485 is Linux's; on macOS use an adapter that switches the line by itself")
+		return errors.New("request.serial.rs485 is Linux's; on macOS use an adapter that switches the line by itself")
 	}
 	speed := uint64(s.Baud) // #nosec G115 -- one of rtuBauds
 	t := &unix.Termios{Cflag: unix.CREAD | unix.CLOCAL | unix.CS8, Ispeed: speed, Ospeed: speed}

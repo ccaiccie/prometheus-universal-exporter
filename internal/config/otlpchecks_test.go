@@ -3,6 +3,7 @@
 package config
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +130,27 @@ func TestOTLPUnreadyAfterFailuresHasAMost(t *testing.T) {
 	for _, value := range []int{0, 1, model.MaxOTLPUnreadyAfterFailures} {
 		if err := Validate(otlpSettings(func(o *model.OTLPConfig) { o.UnreadyAfterFailures = value })); err != nil {
 			t.Errorf("%d: %v", value, err)
+		}
+	}
+}
+
+// otlp.retry_jitter is a fraction from 0 to 1; a block switched off is not
+// checked.
+func TestOTLPRetryJitterIsAFraction(t *testing.T) {
+	for _, value := range []float64{-0.1, 1.5, math.NaN()} {
+		change := func(o *model.OTLPConfig) { o.RetryJitter = value }
+		if err := Validate(otlpSettings(change)); err == nil || !strings.Contains(err.Error(), "otlp.retry_jitter is") {
+			t.Errorf("%v: error %v, want it refused", value, err)
+		}
+		off := otlpSettings(change)
+		off.OTLP.Enabled = false
+		if err := Validate(off); err != nil {
+			t.Errorf("%v, with enabled: false: %v", value, err)
+		}
+	}
+	for _, value := range []float64{0, 0.25, 1} {
+		if err := Validate(otlpSettings(func(o *model.OTLPConfig) { o.RetryJitter = value })); err != nil {
+			t.Errorf("%v: %v", value, err)
 		}
 	}
 }
