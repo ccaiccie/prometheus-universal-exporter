@@ -16,6 +16,38 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.5.0
+
+### What changed for you
+
+- Deploys exporter 2.5.0: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- `staticTargets.rbac.create`, on by default, lets the exporter's
+  ServiceAccount list what its own `kubernetes` discovery sources and
+  observers list, and mounts its token
+  ([Discovering targets](docs/STATIC-TARGETS.md#discovering-targets)).
+- `server.probeMaxTimeout` renders `--probe.max-timeout`, the longest
+  scrape timeout a probe is given; the chart refuses to render a zero one,
+  or a `server.probeDefaultTimeout` longer than it, or than the exporter's
+  5 minutes when it is left out
+  ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).
+- `allocator.livenessProbe` and `allocator.readinessProbe` set the timings
+  of the target allocator's probes, as `livenessProbe` and `readinessProbe`
+  set the exporter's, with the same defaults.
+- The chart README says what the `modbusrtu`, `bacnet`, `opcua` and
+  `solarmanv5` collectors need of a pod: the ports to let out, that a serial
+  port is not reachable from one, and that broadcast discovery stays on the
+  pod network.
+
+## exporter 2.5.0
+
+### What changed for you
+
 - Behind a proxy, the environment's or a collector's `proxy_url`, the
   exporter asks the proxy to connect to the address it looked the target up
   at and checked, never to the name: a `CONNECT` tunnel for an `http`
@@ -173,9 +205,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   status page says what each source asks for, as the allocator's now does.
   A source that finds one request type's targets is refused at startup by a
   build without that type, the exporter's or the allocator's, saying how to
-  build with it. The Helm chart lets the exporter's ServiceAccount list
-  what its own `kubernetes` sources and observers list, and mounts its
-  token (`staticTargets.rbac.create`).
+  build with it.
 - The target allocator keeps an exporter whose build lacks a request type
   of the configuration's collectors, which would refuse every bundle, out of
   its member list, so its share goes to the others: the exporters' heartbeats
@@ -238,9 +268,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   behind a proxy, a target the exporter cannot look up is then refused
   ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)).
 - `--probe.max-timeout` sets the longest scrape timeout a probe is given, 5
-  minutes by default, the chart's `server.probeMaxTimeout` too, which
-  refuses to render a `server.probeDefaultTimeout` longer than it, and startup
-  warns when `--probe.max-concurrent` is 0 and `/probe` asks for no
+  minutes by default, and startup warns when `--probe.max-concurrent` is 0 and `/probe` asks for no
   credential ([Probe deadlines](docs/RUNNING.md#probe-deadlines)).
 - A `kafka` collector with `lag_timestamps` reads a lagging group's
   `lag_seconds` from the time the message at its committed offset was
@@ -264,9 +292,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   metrics scope, its series under their own names or the entry's `name`,
   answered as a JSON document or, with `format: prometheus`, as Prometheus
   text ([PromQL queries](docs/GCPMONITORING.md#promql-queries)).
-- The chart's `allocator.livenessProbe` and `allocator.readinessProbe` set
-  the timings of the target allocator's probes, as `livenessProbe` and
-  `readinessProbe` set the exporter's, with the same defaults.
 - A `jmx` collector's document names, in each MBean's `unread`, the
   attributes the agent could not read, and counts them over every MBean in
   `unread_attributes`, where one an entry did not name in `attributes`
