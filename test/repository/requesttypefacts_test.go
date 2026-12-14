@@ -211,7 +211,7 @@ func TestDecoderListsNameEveryDecoder(t *testing.T) {
 }
 
 // chartSourceNames is, per request type, the words the chart README's
-// opening and Chart.yaml's description, which Artifact Hub shows, use for
+// opening, the lists before its Features, and Chart.yaml's description, which Artifact Hub shows, use for
 // it. The description is of the image the chart deploys, a default build,
 // so it leaves the opt-in types out.
 var chartSourceNames = map[string]struct{ readme, description string }{
@@ -266,9 +266,9 @@ func TestTheChartDescribesEverySource(t *testing.T) {
 		t.Fatal(err)
 	}
 	readme := read(t, "charts/prometheus-universal-exporter/README.md")
-	opening := flat(regexp.MustCompile(`(?m)^The exporter turns .*$`).FindString(readme))
+	opening := flat(regexp.MustCompile(`(?s)\nThe exporter turns .*?\n## Features`).FindString(readme))
 	if opening == "" {
-		t.Fatal("the chart README has no paragraph starting \"The exporter turns\"; the opening has moved")
+		t.Fatal("the chart README has no opening from \"The exporter turns\" to \"## Features\"; it has moved")
 	}
 	for _, typ := range treeRequestTypes(t) {
 		names, ok := chartSourceNames[typ]

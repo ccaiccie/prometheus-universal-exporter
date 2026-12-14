@@ -2,9 +2,35 @@
 
 Helm chart for deploying the Prometheus Universal Exporter to Kubernetes.
 
-The exporter turns a source that was never meant for Prometheus into a Prometheus target. The default image reads an HTTP API, a gRPC service, a Graphite server, a file in the pod or on another host over SSH, a SQL database, the records of a DNS name, the TLS certificate a server presents, the clock of an NTP server, Kubernetes objects listed from the API server, objects in S3 or an S3-compatible store, the INFO and read-only commands of a Redis or Valkey server, the statistics of a service that answers a line sent over TCP, such as memcached or ZooKeeper, the output of a command run on another host over SSH, the searches of an LDAP directory, the echo replies of a host pinged over ICMP, and the objects and tables of an SNMP agent. An image built with the opt-in request types also reads a mail server, a Modbus device, an MQTT broker, a WebSocket endpoint, a file on an FTP server, the mailboxes of a mail account, a mailbox over POP3, a login against a RADIUS server, the registration of a domain, a SIP server that answers, the queues of an AMQP broker, a NATS server and its JetStream, a Kafka cluster and its consumer groups' lag, the sensors of a server's BMC, a MongoDB server and its databases, a JVM's MBeans through Jolokia, Google Cloud Monitoring's metrics, a Modbus RTU line, a building's BACnet controllers, an OPC UA server, an inverter through its Solarman logger, chronyd's view of the time, and the state of a network device read over gNMI. It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, binary layouts, protobuf messages, Graphite's render API and Prometheus exposition. A collector in the configuration defines how to call the source, how to read the answer and which metrics to publish. Targets are not written into the configuration: Prometheus discovers the real service and passes it to the exporter's `/probe` endpoint, so one deployment serves many services and many response formats.
+The exporter turns sources that do not speak Prometheus into Prometheus targets. A collector in the configuration says how to call a source, how to read its answer and which metrics to publish. Targets stay out of the configuration: Prometheus discovers them and passes each to the exporter's `/probe` endpoint, so one deployment serves many services.
 
-The chart creates the exporter Deployment, Service, ServiceAccount and ConfigMap. By default, the exporter configuration is managed through Helm values.
+The chart creates the exporter's Deployment, Service, ServiceAccount and ConfigMap, with the configuration managed through Helm values. Monitors, probes, the target allocator, an autoscaler and more are optional.
+
+## What it reads
+
+The default image reads:
+
+* **APIs:** an HTTP API, a gRPC service, a Graphite server
+* **Data stores:** a SQL database, a Redis or Valkey server (INFO and read-only commands), objects in S3 or an S3-compatible store
+* **Files and hosts:** a file in the pod or on another host over SSH, the output of a command run on another host over SSH
+* **Network services:** the records of a DNS name, the TLS certificate a server presents, the clock of an NTP server, the echo replies of a host pinged over ICMP, a service that answers a line sent over TCP (memcached, ZooKeeper), the searches of an LDAP directory, the objects and tables of an SNMP agent
+* **Kubernetes:** Kubernetes objects listed from the API server
+
+An image built with the [opt-in request types](#opt-in-collectors) also reads:
+
+* **Messaging:** an MQTT broker, the queues of an AMQP broker, a NATS server and its JetStream, a Kafka cluster and its consumer groups' lag, a WebSocket endpoint
+* **Internet services:** a mail server, the mailboxes of a mail account, a mailbox over POP3, a file on an FTP server, a SIP server that answers, a login against a RADIUS server, the registration of a domain
+* **Platforms:** a MongoDB server and its databases, a JVM's MBeans through Jolokia, Google Cloud Monitoring's metrics
+* **Machines and networks:** the sensors of a server's BMC, the state of a network device read over gNMI, chronyd's view of the time
+* **Industry and buildings:** a Modbus device, a Modbus RTU line, a building's BACnet controllers, an OPC UA server, an inverter through its Solarman logger
+
+It reads answers in JSON, NDJSON, YAML, TOML, INI, XML, CSV, HTML, logfmt, plain text, InfluxDB line protocol, binary layouts, protobuf messages, Graphite's render API and Prometheus exposition.
+
+## More than probes
+
+* **[Static targets](#static-targets):** the exporter scrapes a list of targets itself, and can find them through DNS, files, HTTP, Kubernetes and more ([Discovering targets](../../docs/STATIC-TARGETS.md#discovering-targets)).
+* **[Target allocator](#target-allocator):** splits the static targets and probes over the exporter's pods.
+* **[OTLP export](#otlp-export):** sends metrics, logs and traces to an OpenTelemetry collector.
 
 ## Features
 
