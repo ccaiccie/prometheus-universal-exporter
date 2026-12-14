@@ -6,6 +6,10 @@
 {{- with .Members}}{{$lacking := false}}{{range .List}}{{if and .Live .MissingRequestTypes}}{{$lacking = true}}{{end}}{{end}}
 {{- if $lacking}}
 <p class="notice" id="members-lacking-types"><span class="bad">Exporters kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .MissingRequestTypes}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, whose build lacks {{range $j, $t := .MissingRequestTypes}}{{if $j}}, {{end}}<code>{{$t}}</code>{{end}}{{end}}{{end}}. Such an exporter would refuse every bundle, so it gets no targets until it runs a build with those request types (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type), or the configuration no longer has collectors of them.</p>
+{{- end}}
+{{- $other := false}}{{range .List}}{{if and .Live .WrongVersion}}{{$other = true}}{{end}}{{end}}
+{{- if $other}}
+<p class="notice" id="members-other-version"><span class="bad">Exporters of another version kept out of the member list:</span> {{$i := 0}}{{range .List}}{{if and .Live .WrongVersion}}{{if $i}}; {{end}}{{$i = 1}}<a href="?member={{.ID}}"><strong>{{.ID}}</strong></a>, {{if .Version}}version <code>{{.Version}}</code>{{else}}which says no version{{end}}{{end}}{{end}}. With <code class="flag">--members.same-version</code>, only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, get targets; run them at it.</p>
 {{- end}}{{end}}
 {{- $failing := false}}{{range .Sources}}{{if eq .Result "failing"}}{{$failing = true}}{{end}}{{end}}
 {{- if $failing}}
@@ -86,16 +90,17 @@
 {{- with .Members}}
 
 <h2>Members</h2>
-<p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}} The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.</p>
+<p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}} The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.{{if .RequiredVersion}} Only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, are taken (<code class="flag">--members.same-version</code>).{{end}}</p>
 {{- if .List}}
 <div class="scroll">
 <table>
-<thead><tr><th>Member</th><th>Address</th><th class="num">Last heartbeat</th><th>Bundle in force</th><th>State</th><th class="num">Capacity</th><th class="num">Draining</th></tr></thead>
+<thead><tr><th>Member</th><th>Address</th><th>Version</th><th class="num">Last heartbeat</th><th>Bundle in force</th><th>State</th><th class="num">Capacity</th><th class="num">Draining</th></tr></thead>
 <tbody>
 {{- range .List}}
 <tr>
 <td class="id"><a href="?member={{.ID}}" title="the targets of {{.ID}}"><strong>{{.ID}}</strong></a></td>
 <td>{{.Address}}</td>
+<td>{{template "version" .}}</td>
 <td class="num">{{template "heartbeat" .}}</td>
 <td>{{template "bundle" .}}</td>
 <td>{{template "state" .}}</td>

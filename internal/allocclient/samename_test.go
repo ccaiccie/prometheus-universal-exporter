@@ -160,3 +160,43 @@ func TestInstancesThatDisagreeOnTheMissingTypesAreLoggedOnce(t *testing.T) {
 		t.Errorf("the status says %v missing", got)
 	}
 }
+
+// An exporter's heartbeats say its version. One the allocator keeps out for
+// running another version than its own (--members.same-version) logs it
+// once as an error, naming both, and its status says the version required
+// until the answers stop saying it, when it logs that it is taken again.
+func TestAnExporterToldToRunTheAllocatorsVersionSaysSo(t *testing.T) {
+	a := newFakeAllocator(t)
+	a.mu.Lock()
+	a.required = "2.5.0"
+	a.mu.Unlock()
+	logs := &lockedBuffer{}
+	c := startClient(t, a, func(o *Options) {
+		o.Logger = slog.New(slog.NewJSONHandler(logs, nil))
+		o.HeartbeatInterval = 20 * time.Millisecond
+		o.Version = "2.4.0"
+	})
+	const said = "takes only exporters of its own version"
+	for range 3 {
+		if hb := a.nextHeartbeat(t); hb.Version != "2.4.0" {
+			t.Fatalf("the heartbeat says version %q", hb.Version)
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for (c.Status().RequiredVersion == "" || !strings.Contains(logs.String(), said)) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := c.Status().RequiredVersion; got != "2.5.0" || strings.Count(logs.String(), said) != 1 || !strings.Contains(logs.String(), `"version":"2.4.0","allocator_version":"2.5.0"`) {
+		t.Fatalf("the status requires %q, and the log:\n%s", got, logs)
+	}
+	a.mu.Lock()
+	a.required = ""
+	a.mu.Unlock()
+	const taken = "it runs the allocator's version, or the allocator no longer requires it"
+	for (c.Status().RequiredVersion != "" || !strings.Contains(logs.String(), taken)) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := c.Status().RequiredVersion; got != "" || !strings.Contains(logs.String(), taken) {
+		t.Errorf("the status requires %q once taken, and the log:\n%s", got, logs)
+	}
+}

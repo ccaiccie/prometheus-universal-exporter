@@ -83,7 +83,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	build := exporter.BuildVersion()
 	alloc := allocator.New(inputs, allocator.Options{Settle: o.settle, HeartbeatInterval: o.heartbeatInterval, MaxMembers: o.maxMembers, MaxDiscoveredTargets: o.maxDiscovered, Logger: logger,
-		Address: o.listenAddress, Version: build.Version, Revision: build.Revision, WatchInterval: o.watchInterval, BalanceFactor: o.balanceFactor})
+		Address: o.listenAddress, Version: build.Version, Revision: build.Revision, WatchInterval: o.watchInterval, BalanceFactor: o.balanceFactor, SameVersion: o.sameVersion})
 	if o.peers != nil {
 		if token != nil {
 			o.peers.Token = token.Token
@@ -149,6 +149,7 @@ type options struct {
 	heartbeatInterval        time.Duration
 	balanceFactor            float64
 	maxMembers               int
+	sameVersion              bool
 	discoveryRefresh         time.Duration
 	maxDiscovered            int
 	peerList                 string
@@ -185,6 +186,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.DurationVar(&o.heartbeatInterval, "heartbeat.interval", allocapi.DefaultHeartbeatInterval, "How often the replicas heartbeat, which every heartbeat reply tells them, from 1s to 2m; a replica not heard from for three intervals stops being a member")
 	flags.Float64Var(&o.balanceFactor, "allocation.balance-factor", allocator.DefaultBalanceFactor, "How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals; 1 holds every member to its fair share, 10 lets hashing alone place the targets of up to 10 members")
 	flags.IntVar(&o.maxMembers, "members.max", allocator.DefaultMaxMembers, "How many live members to take; a heartbeat of a new member beyond them is refused with 429 until one stops heartbeating")
+	flags.BoolVar(&o.sameVersion, "members.same-version", false, "Keep out of the member list every exporter whose version is not the allocator's, or that says none: it is listed, but gets no targets and no probes until it runs the allocator's version, and both sides log it")
 	flags.DurationVar(&o.discoveryRefresh, "discovery.refresh-interval", 0, "How often to ask a discovery source that sets no refresh_interval, from 1s to 24h; 0 leaves each kind its own default: 1m for file_sd and http_sd, 30s for kubernetes and dns_sd, 10s for an observer")
 	flags.IntVar(&o.maxDiscovered, "discovery.max-targets", allocator.DefaultMaxDiscoveredTargets, "How many targets one answer of a discovery source may hold, for a source that sets no max_targets; an answer with more is refused and the source keeps its last good targets")
 	flags.StringVar(&o.peerList, "peers", "", "Optional allocator instances to run beside, as host:port entries, comma-separated: a name resolved to every address it has, as a headless Service's, or an IP address. List every instance, this one included, so each finds its own address among them. The live instance of the lowest address leads and alone asks the discovery sources; the others serve what it found")
@@ -316,7 +318,7 @@ func printSchema(o *options, stdout, stderr io.Writer) int {
 func (o *options) startupFields(version string, token bool) []any {
 	return []any{"version", version, "address", o.listenAddress,
 		"config_file", o.configFile, "static_targets_file", o.staticTargetsFile, "probe_targets_file", o.probeTargetsFile,
-		"watch_interval", o.watchInterval.String(), "settle", o.settle.String(), "heartbeat_interval", o.heartbeatInterval.String(), "max_members", o.maxMembers, "max_discovered_targets", o.maxDiscovered, "discovery_refresh_interval", o.discoveryRefresh.String(), "token", token,
+		"watch_interval", o.watchInterval.String(), "settle", o.settle.String(), "heartbeat_interval", o.heartbeatInterval.String(), "max_members", o.maxMembers, "same_version", o.sameVersion, "max_discovered_targets", o.maxDiscovered, "discovery_refresh_interval", o.discoveryRefresh.String(), "token", token,
 		"peers", o.peerList, "peers_self", o.peerSelf, "peers_leader_only", o.peerLeaderOnly, "peers_check_interval", o.peerCheckInterval.String(), "peers_check_timeout", o.peerCheckTimeout.String(),
 		"peers_failure_threshold", o.peerFailureThreshold, "peers_snapshot_timeout", o.peerSnapshotTimeout.String()}
 }

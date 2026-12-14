@@ -62,6 +62,7 @@ pue-allocator \
 | `--settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
 | `--heartbeat.interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
 | `--allocation.balance-factor` | `1.25` | How far above its fair share of the targets' weight, the total times its part of the members' capacity, a member's load may go before a target that hashes to it goes to the next member, from 1 to 10 with at most three decimals ([Weights and capacity](#weights-and-capacity)); the chart's `allocator.balanceFactor`. |
+| `--members.same-version` | off | Keep out of the member list every exporter whose version, as its heartbeats say it, is not the allocator's, or that says none ([Exporters of another version](#exporters-of-another-version)). |
 | `--members.max` | `1000` | How many live members the allocator takes; a heartbeat of a new member beyond them is answered `429`. |
 | `--discovery.refresh-interval` | each kind's own | How often a [discovery source](#discovering-targets) that sets no `refresh_interval` is asked, from `1s` to `24h`, whatever its kind. Left out, or `0`, each kind keeps its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects` and `opcua_find_servers`, `10m` for `bacnet_who_is` and `solarman_scan`, and `10s` for an [observer](DISCOVERY-RULES.md#observers). A source's `timeout` is held to it as to a `refresh_interval` written ([How fast changes reach the exporters](#how-fast-changes-reach-the-exporters)). |
 | `--discovery.max-targets` | `10000` | How many targets one answer of a [discovery source](#discovering-targets) may hold, for a source that sets no `max_targets`; an answer with more is refused. |
@@ -1013,6 +1014,39 @@ target status page, and exposes as
 has them, or the configuration no longer has collectors of them, it is a
 member again after the settle time.
 
+### Exporters of another version
+
+Each heartbeat also says the exporter's version, as its `--version` prints
+it. By default any version is a member, and the status page shows each
+member's version. With `--members.same-version`, off by default, an exporter
+whose version is not the allocator's, or whose heartbeats say none, as
+those of an exporter released before this setting do, is kept out of the member list as one whose
+build lacks a type is:
+
+- It stays listed among the members, with its version in red and the state
+  `kept out: other version`, and its line in the diagram is drawn kept out,
+  `other version`. The top of the page names it, its version and the
+  allocator's.
+- It gets no static targets, and no probe is routed to it; its share goes to
+  the others.
+- The allocator logs `a replica is kept out of the member list: its version
+  is not the allocator's`, once while its version stays the same, with the
+  member, its version and the allocator's, and counts it in
+  `pue_allocator_members_other_version`. The [status](#status-page) marks the
+  member `wrong_version`, and says the version required as
+  `members.required_version`.
+- Its heartbeats are answered with the allocator's version
+  (`required_version`). The exporter logs `the target allocator keeps this
+  exporter out of its members`, once, as an error with both versions, says
+  so at the top of its static target status page, and exposes
+  `http_exporter_allocator_required_version{version}`.
+
+Once it runs the allocator's version, both log that it is a member again,
+and it is one after the settle time. The allocator and the exporters run
+the same image, so this mostly matters during a rollout of a new version, or
+while their image tags differ: give every allocator instance the same
+setting, since each keeps its own member list.
+
 The allocator takes `--members.max` live members, 1000 by default. A
 heartbeat can name any member, so without a bound every new name would add
 one. Beyond the bound, the heartbeat of a member that the allocator does not
@@ -1634,6 +1668,8 @@ with its age in seconds beside it. The fields are:
   two exporters heartbeat under the member's name), `generation`,
   `current`, `up_to_date`, `refused`, `missing_request_types` (there while
   its build lacks request types of the configuration's collectors),
+  `version` (the one its heartbeats say), `wrong_version` (there and `true`
+  while `--members.same-version` keeps it out for its version),
   `draining`, `capacity` (the one its
   last heartbeat said, as the allocator takes it), and `capacity_in_list`
   (the one the member list places by, left out for a member not in it);
@@ -1884,6 +1920,7 @@ labels and auto-refresh, and
 | `pue_allocator_member_changes_total` | counter | Changes of the member list after the first. |
 | `pue_allocator_members_refused_total` | counter | Heartbeats of new members refused because `--members.max` members were live. |
 | `pue_allocator_members_missing_request_types` | gauge | Live exporters kept out of the member list because their build lacks request types of the configuration's collectors ([Members and allocation](#members-and-allocation)). |
+| `pue_allocator_members_other_version` | gauge | Live exporters kept out of the member list because they run another version than the allocator's, with `--members.same-version`; `0` without it ([Exporters of another version](#exporters-of-another-version)). |
 | `pue_allocator_members_same_name` | gauge | Members under whose name two exporters heartbeat, each scraping the member's share; `0` unless two exporters were given one `--allocator.member` ([Members and allocation](#members-and-allocation)). |
 | `pue_allocator_discovered_targets{kind,owner,source}` | gauge | Targets of each discovery source's last good answer, by `kind` (`probe` or `static`), `owner` (the probe job or the `discovered_targets` entry) and `source` (its name); `0` before it answers. |
 | `pue_allocator_discovery_refreshes_total{kind,owner,source,result}` | counter | Answers of each discovery source taken (`success`), and its failures (`failure`), each counted. |

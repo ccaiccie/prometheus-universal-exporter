@@ -340,6 +340,12 @@ func memberEdgeText(m MemberStatus) (text, tip, class string) {
 		return "gone, " + ago, tip + "; the member has gone", "down"
 	case m.Late:
 		return ago + ", overdue", tip + "; a heartbeat is overdue", "late"
+	case m.WrongVersion:
+		v := m.Version
+		if v == "" {
+			v = "no version said"
+		}
+		return ago + ", other version", tip + "; it runs " + v + ", not the allocator's version, so it is kept out of the member list (--members.same-version)", "down"
 	case len(m.MissingRequestTypes) > 0:
 		return ago + ", kept out", tip + "; its build lacks " + strings.Join(m.MissingRequestTypes, ", ") + ", so it is kept out of the member list", "down"
 	case m.SameName:

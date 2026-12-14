@@ -10,6 +10,7 @@
 <h2>This member</h2>
 <table class="facts">
 <tr><th>Address</th><td>{{.Address}}{{with exporterStatus .}} <a href="{{.}}" title="the member's own status page, its static targets' scrapes and its recent probes">status page</a>{{end}}</td></tr>
+<tr><th>Version</th><td>{{template "version" .}}</td></tr>
 <tr><th>State</th><td>{{template "state" .}}</td></tr>
 <tr><th>Last heartbeat</th><td>{{template "heartbeat" .}}</td></tr>
 <tr><th>Bundle in force</th><td>{{template "bundle" .}}</td></tr>

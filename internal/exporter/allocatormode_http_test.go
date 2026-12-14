@@ -102,7 +102,7 @@ func TestTheAllocatorSelfMetrics(t *testing.T) {
 	synced := time.Unix(1790000000, 0)
 	server.manager.SetGeneration("0a1b")
 	server.SetAllocatorStatus(func() AllocatorStatus {
-		return AllocatorStatus{LastSync: synced, SyncErrors: map[string]uint64{"write": 0, "heartbeat": 3, "fetch": 1}, Refused: 2, MissingRequestTypes: []string{"bacnet", "solarmanv5"}}
+		return AllocatorStatus{LastSync: synced, SyncErrors: map[string]uint64{"write": 0, "heartbeat": 3, "fetch": 1}, Refused: 2, MissingRequestTypes: []string{"bacnet", "solarmanv5"}, RequiredVersion: "2.5.0"}
 	})
 	got := selfMetrics(t, server)
 	for _, want := range []string{
@@ -111,6 +111,7 @@ func TestTheAllocatorSelfMetrics(t *testing.T) {
 		"# TYPE http_exporter_allocator_sync_errors_total counter\nhttp_exporter_allocator_sync_errors_total{stage=\"fetch\"} 1\nhttp_exporter_allocator_sync_errors_total{stage=\"heartbeat\"} 3\nhttp_exporter_allocator_sync_errors_total{stage=\"write\"} 0\n",
 		"# HELP http_exporter_allocator_bundle_refused_total " + exporterMetricHelp["http_exporter_allocator_bundle_refused_total"] + "\n# TYPE http_exporter_allocator_bundle_refused_total counter\nhttp_exporter_allocator_bundle_refused_total 2\n",
 		"# TYPE http_exporter_allocator_missing_request_type gauge\nhttp_exporter_allocator_missing_request_type{request_type=\"bacnet\"} 1\nhttp_exporter_allocator_missing_request_type{request_type=\"solarmanv5\"} 1\n",
+		"# HELP http_exporter_allocator_required_version " + exporterMetricHelp["http_exporter_allocator_required_version"] + "\n# TYPE http_exporter_allocator_required_version gauge\nhttp_exporter_allocator_required_version{version=\"2.5.0\"} 1\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the self-metrics lack\n%s\nin\n%s", want, got)
@@ -118,7 +119,7 @@ func TestTheAllocatorSelfMetrics(t *testing.T) {
 	}
 	server.manager.SetGeneration("")
 	server.SetAllocatorStatus(func() AllocatorStatus { return AllocatorStatus{SyncErrors: map[string]uint64{}} })
-	if got := selfMetrics(t, server); strings.Contains(got, "http_exporter_allocator_generation_info") || strings.Contains(got, "http_exporter_allocator_missing_request_type") || !strings.Contains(got, "http_exporter_allocator_last_sync_timestamp_seconds 0\n") {
+	if got := selfMetrics(t, server); strings.Contains(got, "http_exporter_allocator_generation_info") || strings.Contains(got, "http_exporter_allocator_missing_request_type") || strings.Contains(got, "http_exporter_allocator_required_version") || !strings.Contains(got, "http_exporter_allocator_last_sync_timestamp_seconds 0\n") {
 		t.Errorf("before the first bundle:\n%s", got)
 	}
 }

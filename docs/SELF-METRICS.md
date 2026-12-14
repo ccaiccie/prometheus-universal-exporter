@@ -539,6 +539,7 @@ says how it keeps up with the allocator; one outside it has none of these:
 | `http_exporter_allocator_sync_errors_total{stage}` | counter | Failed exchanges with the allocator, by `stage`: `heartbeat` (one per instance of the allocator that did not take it), `fetch` (the bundle request) or `write` (into the cache directory), each from zero. |
 | `http_exporter_allocator_bundle_refused_total` | counter | Bundles the exporter would not load; the bundle in force stays. |
 | `http_exporter_allocator_missing_request_type{request_type}` | gauge | `1` for each request type of the allocator's collectors this build lacks, which keeps the exporter out of the members ([ALLOCATOR.md](ALLOCATOR.md#members-and-allocation)); absent while it lacks none. |
+| `http_exporter_allocator_required_version{version}` | gauge | `1`, with the allocator's version, while the allocator keeps this exporter, of another version, out of the members under `--members.same-version` ([ALLOCATOR.md](ALLOCATOR.md#exporters-of-another-version)); absent otherwise. |
 
 The reloads of the bundle's files are counted in the
 [configuration reload](#configuration-reloads) series too; an exporter that
@@ -547,6 +548,7 @@ started without a bundle has none of those until the first is in force.
 ```promql
 increase(http_exporter_allocator_bundle_refused_total[15m]) > 0
 http_exporter_allocator_missing_request_type == 1
+http_exporter_allocator_required_version == 1
 time() - http_exporter_allocator_last_sync_timestamp_seconds > 120
 ```
 

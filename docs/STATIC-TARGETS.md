@@ -1125,8 +1125,12 @@ in force and since when, and when the allocator was last heard from. While
 the allocator keeps the replica out of its members, because its build lacks
 request types of the configuration's collectors
 ([Members and allocation](ALLOCATOR.md#members-and-allocation)), a line at
-the top of the page names them. The JSON has these as `allocator`, the types
-as `missing_request_types` while there are any:
+the top of the page names them, and so it does while the allocator, run
+with `--members.same-version`, keeps it out for running another version
+([Exporters of another version](ALLOCATOR.md#exporters-of-another-version)).
+The JSON has these as `allocator`, the types as `missing_request_types`
+while there are any, and the allocator's version as `required_version`,
+with the exporter's as `version`, while it is kept out for it:
 
 ```json
 "allocator": {"member": "pod-0", "member_view": "http://pue-allocator:9116/?member=pod-0",

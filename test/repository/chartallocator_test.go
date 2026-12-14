@@ -679,3 +679,22 @@ func TestChartGeneratesTheAllocatorsTokenUnlessASecretIsNamed(t *testing.T) {
 		t.Error("without the allocator the chart renders its token's Secret")
 	}
 }
+
+// allocator.sameVersion renders --members.same-version after the
+// allocation's flags, so exporter pods of another version than the
+// allocator's are kept out of the member list; false, the default, renders
+// no flag.
+func TestChartKeepsExportersOfAnotherVersionOutWhenAsked(t *testing.T) {
+	helm := requireHelm(t)
+	const name = "test-prometheus-universal-exporter-allocator"
+	for sameVersion, want := range map[string]bool{"true": true, "false": false} {
+		docs := manifests(t, helm, "--set", "allocator.enabled=true", "--set", "allocator.sameVersion="+sameVersion)
+		args := scalars(path(manifest(t, docs, "Deployment/"+name), "spec", "template", "spec", "containers", "0", "args"))
+		if got := slices.Contains(args, "--members.same-version"); got != want {
+			t.Errorf("with allocator.sameVersion %s the allocator's arguments are %v", sameVersion, args)
+		}
+		if want && args[len(args)-1] != "--members.same-version" {
+			t.Errorf("--members.same-version is not after the allocation's flags: %v", args)
+		}
+	}
+}
