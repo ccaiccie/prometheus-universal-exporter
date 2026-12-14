@@ -68,6 +68,7 @@ collectors:
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls). |
 | `max_response_bytes` | the collector's limit | The largest file read. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `retry` | — | A connection that could not be made, or that the server closed before it greeted, is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 The file is named as a [`localfile`](LOCALFILE.md) collector's is: a
 placeholder's value may hold no `/`, and neither `path` nor the `path`
@@ -178,9 +179,10 @@ theirs. It MUST need nothing outside Go's standard library, MUST be opt-in
 It has no key of its own. Of the common part it takes `root` (required,
 absolute, stored cleaned), `path` (relative, under `root`, placeholders
 allowed), `max_age`, `max_response_bytes`, `username`, `password_file`
-(only beside `username`), `tls`, `allowed_targets` and `denied_targets`. A
-probe takes `path`, `timeout` and `param_<name>`; a static target's request
-block takes `path`, `timeout`, `username`, `password_file` and `tls`.
+(only beside `username`), `tls`, `retry`, `allowed_targets` and
+`denied_targets`. A probe takes `path`, `timeout` and `param_<name>`; a
+static target's request block takes `path`, `timeout`, `retry`,
+`username`, `password_file` and `tls`.
 
 - A target MUST be `host`, `host:port` or `ftp://host:port`, port 21, in
   plaintext; `ftpes://host:port`, explicit TLS, which a target without a

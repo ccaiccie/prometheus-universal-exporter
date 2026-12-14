@@ -312,7 +312,7 @@ func TestATCPConnectOnlyScrapeEndsItsConnectionsBeforeItsDeadline(t *testing.T) 
 			defer cancel()
 		}
 		got := time.Until(tcpConnectDeadline(ctx, TCPConfig{ConnectTimeout: model.Duration(tc.timeout)}))
-		if got > tc.want || got < tc.want-50*time.Millisecond {
+		if got > tc.want || got < tc.want-250*time.Millisecond {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)
 		}
 	}

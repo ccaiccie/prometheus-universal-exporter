@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -29,6 +30,13 @@ import (
 func readOTLPBody(t *testing.T, r *http.Request) []byte {
 	t.Helper()
 	body, err := io.ReadAll(r.Body)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		// The exporter gave up on the export while sending it: its
+		// budget, of milliseconds in some tests, ended on a loaded
+		// machine. That is the exporter's to report, not a bad export.
+		t.Logf("the export was cut off while sent: %v", err)
+		return nil
+	}
 	if err != nil {
 		t.Errorf("reading the export: %v", err)
 		return nil

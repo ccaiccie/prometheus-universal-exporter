@@ -86,7 +86,8 @@ otlp:
 #     # slot, and a URL not probed for an hour is dropped. The url label carries
 #     # scheme, host and path only; credentials and the query string are never
 #     # put in a label.
-#     verbose: false
+#     groups:
+#       per_request: false
 
 collectors:
   - name: app_json

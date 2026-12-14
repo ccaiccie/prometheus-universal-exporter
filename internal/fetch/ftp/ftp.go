@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -368,8 +369,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	}
 	_, _ = s.command("QUIT", "")
 	fetch.TraceFacts(ctx, fetch.IntFact("ftp.bytes", len(body)))
-	fetch.CountType(ctx, "files_read_total", "", 1)
-	fetch.CountType(ctx, "bytes_read_total", "", uint64(len(body)))
+	filesource.CountRead(ctx, "files_read_total", 1, len(body))
 	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
 	if state := conn.TLSState(); state != nil {
 		resp.Trip = &fetch.HTTPTrip{Total: resp.Duration, TLSConnection: fetch.TLSConnectionOf(state)}

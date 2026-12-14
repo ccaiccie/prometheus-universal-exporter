@@ -75,6 +75,7 @@ collectors:
 | `tls` | none | Speak TLS, verifying the server: see [TLS](#tls). |
 | `max_response_bytes` | `10MiB` | The most bytes of the server's replies to one scrape's commands, together: see [Limits](#limits). |
 | `allowed_targets`, `denied_targets` | none | The servers the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the connection. |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 No other request key applies, and setting one is a startup error. No
 password is written in the configuration: there is no `password` key. The
@@ -534,6 +535,7 @@ lists, handed to the transforms as one JSON document. Its keys:
 | `sentinel` | none | `master`, required, not blanks, with no blank at an end, control character or placeholder; `username`, only with `password_file`, and `password_file`, not blanks alone: the Sentinel's own account. |
 | `tls` | none | As `http`'s; written, even empty (`tls: {}`), the scrape speaks TLS. |
 | `max_response_bytes`, `allowed_targets`, `denied_targets` | as `http` | |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - The client MUST speak RESP2 and MUST NOT send `HELLO`; it MUST link no
   Redis client library.

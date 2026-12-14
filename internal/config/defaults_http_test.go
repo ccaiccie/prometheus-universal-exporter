@@ -588,3 +588,26 @@ func TestADefaultsEmptyRetryIsARetryWritten(t *testing.T) {
 		t.Errorf("retry written: web %v, names %v; want both", web.Request.Retry.Set, names.Request.Retry.Set)
 	}
 }
+
+// A collector that writes one key of request.retry.budget takes the other
+// from defaults, as it takes every key of the block at every depth; the
+// budget's keys were one key, and a collector writing either took neither.
+func TestDefaultsApplyTheRetryBudgetKeyByKey(t *testing.T) {
+	document := "defaults:\n  request:\n    retry: {budget: {ratio: 0.5, min_per_second: 3}}\ncollectors:\n" +
+		strings.Replace(defaultsCollector("own", "http"), "type: http,", "type: http, retry: {budget: {ratio: 0.1}},", 1) +
+		defaultsCollector("taken", "http")
+	c, err := Load(testutil.WriteFile(t, "config.yaml", document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ratio, perSecond := collectorNamed(t, c, "own").Request.Retry.Budget.Limits()
+	if ratio != 0.1 || perSecond != 3 {
+		t.Errorf("own budget = ratio %v, min_per_second %v; want its own ratio 0.1 and the defaults' min_per_second 3", ratio, perSecond)
+	}
+	if want := []string{"request.retry.budget.min_per_second"}; !slices.Equal(collectorNamed(t, c, "own").FromDefaults, want) {
+		t.Errorf("own took %v, want %v", collectorNamed(t, c, "own").FromDefaults, want)
+	}
+	if ratio, perSecond := collectorNamed(t, c, "taken").Request.Retry.Budget.Limits(); ratio != 0.5 || perSecond != 3 {
+		t.Errorf("taken budget = ratio %v, min_per_second %v; want the defaults' 0.5 and 3", ratio, perSecond)
+	}
+}

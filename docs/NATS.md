@@ -80,6 +80,7 @@ collectors:
 | `tls` | — | How the server's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the connection is TLS (see [The target](#the-target)). |
 | `max_response_bytes` | `10MiB` | The most bytes of one answer of the JetStream API. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets), checked on the address the connection is made to. |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 No other request key applies, and setting one is a startup error. The
 names and the account take no placeholder. A probe takes `timeout` and
@@ -259,10 +260,11 @@ MUST be opt-in, built only under the tag `request_type_nats`.
 | `tls` | — | As for `http` (§ 42.14), used when the connection is TLS; `cert_file` and `key_file` together. |
 | `max_response_bytes` | § 20 | The most bytes of one message the server delivers. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, on the server's name before the connection and on the address it is made to (§ 26.1). |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - Any other request key MUST be refused at load, and so MUST a placeholder
   in the account's keys. A probe MUST take `timeout` and `param_<name>`
-  parameters, and a static target's request block `timeout`.
+  parameters, and a static target's request block `timeout` and `retry`.
 - A target MUST be `host`, `host:port`, `nats://host[:port]` or
   `tls://host[:port]`, port 4222. Another scheme, a path, a query or a
   user MUST be refused, a probe's with `400` before anything is sent and a

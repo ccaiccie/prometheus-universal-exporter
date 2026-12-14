@@ -52,7 +52,8 @@ otlp:
 #     # slot, and a URL not probed for an hour is dropped. The url label carries
 #     # scheme, host and path only; credentials and the query string are never
 #     # put in a label.
-#     verbose: false
+#     groups:
+#       per_request: false
 #     # Writes, in an OpenMetrics answer of the self-metrics, a _created sample
 #     # after each of the exporter's own counters, histograms and summaries:
 #     # the time it began to count. Off by default: a Prometheus without

@@ -93,6 +93,7 @@ curl 'http://localhost:8080/probe?collector=mongodb&target=db1.example.com'
 | `tls` | — | For a target written `tls://`: the CA, the client certificate and `server_name`, as for [`redis`](REDIS.md). |
 | `max_response_bytes` | `limits.max_response_bytes` | The most the server's answers to one scrape may come to. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 The decoder is `json`, and the transform `jq`, `yq` or `python`.
 
@@ -419,10 +420,12 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
 | `tls` | — | As for `redis`, used for a target written `tls://`. |
 | `max_response_bytes` | `limits.max_response_bytes` | The bound on all the answers of a scrape together. |
 | `allowed_targets`, `denied_targets` | — | As for `http`, the host's name before connecting and the address connected to (§ 26.1). |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - Any other request key, and a placeholder in `username` or
   `password_file`, MUST be refused at load. A probe MUST take `timeout` and
-  `param_<name>` parameters, and a static target's request block `timeout`.
+  `param_<name>` parameters, and a static target's request block `timeout`
+  and `retry`.
 - A target MUST be `host`, `host:port`, `[v6]:port`, `mongodb://host:port`
   or `tls://host:port`, port 27017 when left out. A path, a query, a user,
   another scheme, a list of hosts and a port outside 1–65535 MUST be

@@ -750,11 +750,36 @@ func mqttReadOnce(ctx context.Context, s mqttSettings, window time.Duration) (mq
 }
 
 // mqttKeptKey is what tells one kept connection from another: the
-// collector, the broker, the account and what it subscribes to.
+// collector, the broker, the topics it subscribes to, placeholders filled,
+// and the collector's definition it was made and is read with.
 type mqttKeptKey struct {
-	collector, label, username, passwordFile, clientID, topics string
-	tls                                                        model.TLSConfig
-	qos                                                        int
+	collector, label, topics string
+	definition               mqttDefinition
+}
+
+// mqttDefinition is what of a collector, as a scrape uses it (with a static
+// target's account), a kept connection is made and read with: a reload
+// that changes any of it leaves the connection to no scrape, and closes it
+// (follow), where idle_timeout 0 would keep it open for as long as the
+// collector is configured.
+type mqttDefinition struct {
+	username, passwordFile, clientID, topics string
+	tls                                      model.TLSConfig
+	qos, maxMessages                         int
+	keepAlive, idle                          time.Duration
+	limit                                    int64
+	policy                                   *fetch.TargetPolicy
+}
+
+// mqttDefinitionOf is c's mqttDefinition.
+func mqttDefinitionOf(c *model.Collector) mqttDefinition {
+	own := mqttRequest(c)
+	idle := mqttDefaultIdle
+	if c.Request.IdleTimeout != nil {
+		idle = time.Duration(*c.Request.IdleTimeout)
+	}
+	return mqttDefinition{username: c.Request.Username, passwordFile: c.Request.PasswordFile, clientID: own.ClientID, topics: strings.Join(own.Topics, "\x00"),
+		tls: c.Request.TLS, qos: own.QoS, maxMessages: own.MaxMessages, keepAlive: time.Duration(own.KeepAlive), idle: idle, limit: fetch.ResponseLimit(c), policy: fetch.PolicyOf(c)}
 }
 
 // mqttKept is a connection kept between scrapes and what came on it.
@@ -774,6 +799,10 @@ type mqttKept struct {
 	dropped  uint64
 	lastUsed time.Time
 	tls      *fetch.TLSConnection
+	// retired says a reload let go of it (closeWhere), maybe while a scrape
+	// was making its connection, which that scrape then closes once it has
+	// read it rather than keeping it.
+	retired bool
 }
 
 // mqttConnCache is the connections the type keeps (keep_connection).
@@ -790,7 +819,8 @@ var mqttConns = &mqttConnCache{kept: map[mqttKeptKey]*mqttKept{}, made: map[stri
 // reading for window, when it is not there.
 func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window time.Duration) (mqttDocument, *tlsStateHolder, error) {
 	c := s.collector
-	key := mqttKeptKey{collector: c.Name, label: s.label, username: c.Request.Username, passwordFile: c.Request.PasswordFile, clientID: s.own.ClientID, topics: strings.Join(s.topics, "\x00"), tls: c.Request.TLS, qos: s.own.QoS}
+	definition := mqttDefinitionOf(c)
+	key := mqttKeptKey{collector: c.Name, label: s.label, topics: strings.Join(s.topics, "\x00"), definition: definition}
 	cache.mu.Lock()
 	entry := cache.kept[key]
 	if entry == nil {
@@ -845,7 +875,11 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		}
 		link.conn.Stop = func() bool { return true }
 		_ = link.conn.SetDeadline(time.Time{})
+		// The scrape reads the connection for its window, which is no
+		// idle time: idle_timeout counts from the window's end.
+		wait := mqttWindow(ctx, window)
 		entry.mu.Lock()
+		entry.lastUsed = time.Now().Add(wait)
 		entry.link, entry.done, entry.failure = link, make(chan struct{}), nil
 		entry.latest, entry.bytes, entry.received, entry.dropped = map[string]*mqttMessage{}, 0, 0, 0
 		entry.tls = fetch.TLSConnectionOf(link.conn.TLSState())
@@ -857,21 +891,22 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 		entry.mu.Unlock()
 		cache.mu.Lock()
 		cache.made[c.Name]++
-		// Its place may have been given up while it was made.
-		if cache.kept[key] == nil {
+		// Its place may have been given up while it was made, as one
+		// that had ended to make room for another: it takes it again,
+		// unless a reload let go of it.
+		entry.mu.Lock()
+		retired := entry.retired
+		entry.mu.Unlock()
+		if cache.kept[key] == nil && !retired {
 			cache.kept[key] = entry
 		}
 		cache.mu.Unlock()
-		idle := mqttDefaultIdle
-		if c.Request.IdleTimeout != nil {
-			idle = time.Duration(*c.Request.IdleTimeout)
-		}
 		go entry.receive(link, done, time.Duration(s.own.KeepAlive), s.own.MaxMessages, limit, s.label)
-		go entry.ping(link, done, time.Duration(s.own.KeepAlive), idle)
+		go entry.ping(link, done, time.Duration(s.own.KeepAlive), definition.idle)
 		// The retained messages come right after the subscription.
 		fetch.TraceRequest(ctx, "READ", s.label, nil, "", false)
 		select {
-		case <-time.After(mqttWindow(ctx, window)):
+		case <-time.After(wait):
 		case <-done:
 		case <-ctx.Done():
 		}
@@ -880,6 +915,17 @@ func (cache *mqttConnCache) read(ctx context.Context, s mqttSettings, window tim
 	}
 	<-entry.making
 
+	if fresh {
+		// A reload let go of the connection while this scrape made it,
+		// after closeWhere, which found none to close: it is read, and
+		// closed then, after the lock below is let go.
+		entry.mu.Lock()
+		retired, link, done := entry.retired, entry.link, entry.done
+		entry.mu.Unlock()
+		if retired {
+			defer entry.disconnect(link, done, errMQTTRetired)
+		}
+	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
 	if mqttEnded(entry.done) && fresh {
@@ -1017,6 +1063,19 @@ func (e *mqttKept) ping(link *mqttLink, done chan struct{}, alive, idle time.Dur
 	}
 }
 
+// errMQTTRetired is why a kept connection a reload let go of ended.
+var errMQTTRetired = errors.New("the configuration no longer has its collector as the connection was made for it")
+
+// disconnect ends a kept connection with a DISCONNECT.
+func (e *mqttKept) disconnect(link *mqttLink, done chan struct{}, why error) {
+	if mqttEnded(done) {
+		return
+	}
+	_ = link.conn.SetWriteDeadline(time.Now().Add(time.Second))
+	_ = link.write(mqttPacket(mqttDisconnect<<4, nil))
+	e.end(link, done, why)
+}
+
 // closeWhere closes the kept connections gone says are no longer wanted.
 func (cache *mqttConnCache) closeWhere(gone func(mqttKeptKey) bool) {
 	cache.mu.Lock()
@@ -1031,29 +1090,37 @@ func (cache *mqttConnCache) closeWhere(gone func(mqttKeptKey) bool) {
 	for _, entry := range entries {
 		entry.mu.Lock()
 		link, done := entry.link, entry.done
+		entry.retired = true
 		entry.mu.Unlock()
 		if link != nil {
-			_ = link.conn.SetWriteDeadline(time.Now().Add(time.Second))
-			_ = link.write(mqttPacket(mqttDisconnect<<4, nil))
-			entry.end(link, done, errors.New("the configuration no longer has its collector"))
+			entry.disconnect(link, done, errMQTTRetired)
 		}
 	}
 }
 
 // follow closes the connections of collectors a configuration no longer
-// has, or has without keep_connection; one whose broker, account or
-// topics changed is used no more, and closes when idle_timeout has passed.
-func (cache *mqttConnCache) follow(collectors []model.Collector, _ []model.StaticTarget) {
-	keeps := map[string]bool{}
+// has, or has without keep_connection, and those made under a definition
+// the collector, or a static target's account of it, no longer has
+// (mqttDefinition); one to a broker or topics no probe asks for any more
+// closes when idle_timeout has passed.
+func (cache *mqttConnCache) follow(collectors []model.Collector, targets []model.StaticTarget) {
+	keeps := map[string]map[mqttDefinition]bool{}
+	byName := map[string]*model.Collector{}
 	for i := range collectors {
 		if c := &collectors[i]; c.Request.Type == fetch.RequestTypeMQTT && mqttRequest(c).KeepConnection {
-			keeps[c.Name] = true
+			keeps[c.Name] = map[mqttDefinition]bool{mqttDefinitionOf(c): true}
+			byName[c.Name] = c
 		}
 	}
-	cache.closeWhere(func(key mqttKeptKey) bool { return !keeps[key.collector] })
+	for i := range targets {
+		if c := byName[targets[i].Collector]; c != nil {
+			keeps[c.Name][mqttDefinitionOf(fetch.WithTargetAccount(c, fetch.TargetOverrides(&targets[i])))] = true
+		}
+	}
+	cache.closeWhere(func(key mqttKeptKey) bool { return !keeps[key.collector][key.definition] })
 	cache.mu.Lock()
 	for name := range cache.made {
-		if !keeps[name] {
+		if keeps[name] == nil {
 			delete(cache.made, name)
 		}
 	}

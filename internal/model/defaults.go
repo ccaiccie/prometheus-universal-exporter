@@ -197,11 +197,20 @@ var WholeBlocks = []string{"request.tls", "request.retry", "failure_backoff"}
 // given by path, in the order the decoder reads them (DecodedEntries): the
 // keys of each block, such as limits.max_metrics, and each of WholeBlocks
 // written, itself before its keys. A key written "" is left out (leftOut).
+// The keys of a block within a block, request.retry.budget, are each a key
+// of their own, as the docs say a collector takes the block's keys at every
+// depth.
 func DefaultableKeys(n *yaml.Node) []string {
 	var keys []string
-	inner := func(path string, n *yaml.Node) {
+	var inner func(path string, n *yaml.Node)
+	inner = func(path string, n *yaml.Node) {
 		for _, entry := range DecodedEntries(n) {
-			if key := KeyName(entry.Key); key != "" && !leftOut(entry.Value) {
+			key := KeyName(entry.Key)
+			switch {
+			case key == "" || leftOut(entry.Value):
+			case path+"."+key == "request.retry.budget" && resolveAlias(entry.Value).Kind == yaml.MappingNode:
+				inner(path+"."+key, entry.Value)
+			default:
 				keys = append(keys, path+"."+key)
 			}
 		}

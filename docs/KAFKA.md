@@ -100,6 +100,7 @@ collectors:
 | `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), when the target says `tls://`. |
 | `max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
+| `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
 
 No other request key applies, and setting one is a startup error. The
 patterns, the account, the token's file, the region and the settings'
@@ -690,10 +691,11 @@ committed offsets, and MUST send no request that changes the cluster.
 | `tls` | — | As for `http` (§ 42.14), used when the target's scheme is `tls`, on every connection; `cert_file` and `key_file` together. |
 | `max_response_bytes` | § 20 | The most bytes the answers of one scrape come to, together. |
 | `allowed_targets`, `denied_targets` | — | As for `http` (§ 26.1), on the target's name, on each other broker's name before its connection, and on every address a connection is made to. |
+| `retry` | — | `attempts`, `backoff`, `max_backoff`, `attempt_timeout` and `budget` (SPECIFICATION-EXPORTER.md § 3.2a): connecting alone MUST be retried, as [Retrying connections](REQUESTS-RETRIES.md#retrying-connections) says; its other keys MUST be refused. |
 
 - Any other request key MUST be refused at load, and so MUST a placeholder
   in the account's keys. A probe MUST take `timeout` and `param_<name>`
-  parameters, and a static target's request block `timeout`.
+  parameters, and a static target's request block `timeout` and `retry`.
 - A target MUST be `host`, `host:port`, `kafka://host[:port]` or
   `tls://host[:port]`, port 9092. Another scheme, a path, a query or a
   user MUST be refused, a probe's with `400` before anything is sent and a
