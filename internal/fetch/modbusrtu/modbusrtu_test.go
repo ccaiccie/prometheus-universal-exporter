@@ -159,6 +159,22 @@ func TestAModbusRTUScrapeFailsOnAnExceptionOrABadCRC(t *testing.T) {
 	}
 }
 
+// An answer whose byte count a garbled line changed fails the scrape at
+// once, saying so and what to check, rather than waiting for the bytes it
+// says until the deadline.
+func TestAModbusRTUScrapeFailsAtOnceOnAGarbledByteCount(t *testing.T) {
+	c := rtuCollector(t, rtuConfig{Read: []modbusregs.Read{{Name: "volts", Address: 99}}})
+	stub := gateway(t, rtuDevice{units: map[byte]bool{1: true}, holding: map[uint16]uint16{99: 1}, mangle: func(b []byte) []byte {
+		b[2] = 200
+		return b
+	}})
+	start := time.Now()
+	_, err := scrape(t, c, stub.Addr)
+	if want := "the answer says it holds 200 bytes of data, where 1 registers take 2; check the line's baud"; err == nil || !strings.Contains(err.Error(), want) || time.Since(start) > time.Second {
+		t.Errorf("err=%v after %s, want %q at once", err, time.Since(start), want)
+	}
+}
+
 // What a collector and a target may be: a unit a device answers at, a
 // serial port by its absolute path and a line setting there is, and a
 // gateway's port always written.

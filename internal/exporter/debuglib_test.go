@@ -246,6 +246,38 @@ func TestTheDebugPagesTimelineShowsOnlyWhatWasTimed(t *testing.T) {
 	}
 }
 
+// Requests sent at once, as a chain's fan-out sends them, end in another
+// order than they are listed: the timeline's gap is the time no request was
+// in flight, from the latest end so far, never from the end of a request
+// listed last while one listed before it was still waiting for its answer.
+func TestTheDebugPagesTimelineGapsWaitForEveryRequestInFlight(t *testing.T) {
+	out := runDebugLib(t, `process.stdout.write(JSON.stringify(waterfallOf([
+  { method: "GET", url: "ssh://host/a", start_ms: 0, duration_ms: 100, wait: "slow" },
+  { method: "GET", url: "ssh://host/b", start_ms: 10, duration_ms: 10, wait: "fast" },
+  { method: "GET", url: "ssh://host/c", start_ms: 30, duration_ms: 10 },
+  { method: "GET", url: "ssh://host/d", start_ms: 150, duration_ms: 10 },
+]).rows.map((row) => row.kind === "gap" ? [row.start, row.end, row.wait] : row.request.url)));`)
+	want := `["ssh://host/a","ssh://host/b","ssh://host/c",[100,150,"slow"],"ssh://host/d"]`
+	if strings.TrimSpace(out) != want {
+		t.Errorf("the timeline's rows:\n got %s\nwant %s", out, want)
+	}
+}
+
+// A request of which nothing was timed went over a connection kept from
+// before only when it went through: one whose connection was refused failed
+// before its first phase ended, and the timeline does not say its
+// connection was kept.
+func TestTheDebugPagesTimelineSaysAConnectionWasKeptOnlyOfARequestThatWentThrough(t *testing.T) {
+	out := runDebugLib(t, `process.stdout.write(JSON.stringify(waterfallOf([
+  { method: "GET", url: "http://api.example/", start_ms: 0, duration_ms: 5 },
+  { method: "GET", url: "http://127.0.0.1:1/", start_ms: 10, duration_ms: 1, failed: true },
+  { method: "GET", url: "http://api.example/", start_ms: 20, duration_ms: 5, failed: true, phases: [{ name: "first_byte", start_ms: 20, end_ms: 24 }] },
+]).rows.filter((row) => row.kind === "request").map((row) => row.kept)));`)
+	if want := `[true,false,false]`; strings.TrimSpace(out) != want {
+		t.Errorf("kept: got %s, want %s", out, want)
+	}
+}
+
 // The page's runs: an answer is shown and becomes the result the inputs are
 // compared with; a failure, a timeout or Cancel leaves the result shown as
 // it was; Cancel aborts the run in progress and nothing when none is; a new

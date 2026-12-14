@@ -31,7 +31,10 @@ func proxiedCollector(t *testing.T, name, proxyURL string) *model.Collector {
 	t.Helper()
 	c := testutil.Collector(name, "text")
 	c.Request.ProxyURL = proxyURL
-	c.Request.ProxyResolve = model.ProxyResolveProxy
+	// A collector that goes direct has no proxy to leave names to.
+	if proxyURL != model.ProxyDirect {
+		c.Request.ProxyResolve = model.ProxyResolveProxy
+	}
 	if err := ValidateRequest(&c); err != nil {
 		t.Fatal(err)
 	}

@@ -436,15 +436,15 @@ func (pop3Requester) Fetch(ctx context.Context, target string, c *model.Collecto
 	implicit := address.Scheme == "pop3s"
 	ctx, cancel := fetch.NetBudget(ctx, overrides, pop3Timeout)
 	defer cancel()
+	if ctx, err = fetch.NetGuard(ctx, c, "pop3", address.HostPort); err != nil {
+		return nil, err
+	}
 	password, err := fetch.NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
 	cfg, err := fetch.NetTLSConfig(c, true)
 	if err != nil {
-		return nil, err
-	}
-	if ctx, err = fetch.NetGuard(ctx, c, "pop3", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := pop3URL(address)

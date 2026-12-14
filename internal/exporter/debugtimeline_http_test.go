@@ -81,16 +81,11 @@ func localhostOf(t *testing.T, addr string) string {
 	return "localhost:" + port
 }
 
-// unreachableAddr is localhost at a port nobody listens on.
+// unreachableAddr is localhost at a port nobody listens on while the test
+// runs: not a closed listener's, which another test's server can be given.
 func unreachableAddr(t *testing.T) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	_ = listener.Close()
-	return localhostOf(t, addr)
+	return localhostOf(t, testutil.RefusingAddress(t))
 }
 
 // sameOutcome says outcome is want, or begins with want's beginning when want

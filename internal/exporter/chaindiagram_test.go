@@ -71,6 +71,21 @@ func TestTheWorkflowDiagramDrawsEveryState(t *testing.T) {
 	}
 }
 
+// A page can show several diagrams, the static target status page one in a
+// closed <details> of the table and another open below it. Each arrow draws
+// its own arrowhead, with no id a later diagram would look up in an earlier
+// one: a marker found by id in a closed <details> draws no arrowhead.
+func TestEveryArrowOfTheWorkflowDiagramHasItsArrowhead(t *testing.T) {
+	html := string(chainDiagram(everyChainState(), chainDiagramOptions{}))
+	arrows := strings.Count(html, `<line class="chain-arrow"`)
+	if arrows == 0 || strings.Count(html, `<path class="chain-arrowhead"`) != arrows {
+		t.Errorf("%d arrows, %d arrowheads:\n%s", arrows, strings.Count(html, `<path class="chain-arrowhead"`), html)
+	}
+	if strings.Contains(html, ` id=`) || strings.Contains(html, "url(#") {
+		t.Errorf("the diagram holds an id a second diagram of the page would share:\n%s", html)
+	}
+}
+
 // The text debug report gives the chain one line per step, its state in
 // capitals when it is not ok, with what each read and a fan-out's items.
 func TestTheChainLinesOfTheTextReport(t *testing.T) {

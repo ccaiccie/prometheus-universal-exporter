@@ -157,11 +157,7 @@ func chainDiagramNodes(report *fetch.ChainReport, options chainDiagramOptions) [
 		"role", "img", "aria-label", "The steps of the chain, in order; the list after the diagram says the same in words")
 	style := node("style")
 	style.Text = chainDiagramStyle
-	marker := node("marker", "id", "chain-arrow", "viewBox", "0 0 10 10", "refX", "9", "refY", "5", "markerWidth", "7", "markerHeight", "7", "orient", "auto-start-reverse")
-	marker.Children = []diagramNode{node("path", "d", "M0,0 L10,5 L0,10 z", "class", "chain-arrowhead")}
-	defs := node("defs")
-	defs.Children = []diagramNode{marker}
-	svg.Children = append(svg.Children, style, defs)
+	svg.Children = append(svg.Children, style)
 	y := blockPadding
 	for i, block := range blocks {
 		h := blockHeight(block)
@@ -203,8 +199,14 @@ func chainDiagramNodes(report *fetch.ChainReport, options chainDiagramOptions) [
 			y += lineHeight + 4
 		}
 		if i < len(blocks)-1 {
-			x := itoa(blockLeft + blockWidth/2)
-			svg.Children = append(svg.Children, node("line", "class", "chain-arrow", "x1", x, "y1", itoa(y+2), "x2", x, "y2", itoa(y+arrowHeight-2), "marker-end", "url(#chain-arrow)"))
+			// The arrowhead is drawn with its arrow, not as a marker: a
+			// marker is found by its id, which every diagram of a page would
+			// share, and one in a closed <details> draws no arrowhead for
+			// the diagrams after it.
+			x, tip := blockLeft+blockWidth/2, y+arrowHeight-1
+			svg.Children = append(svg.Children,
+				node("line", "class", "chain-arrow", "x1", itoa(x), "y1", itoa(y+2), "x2", itoa(x), "y2", itoa(tip-8)),
+				node("path", "class", "chain-arrowhead", "d", fmt.Sprintf("M%d,%d L%d,%d L%d,%d z", x-5, tip-10, x, tip, x+5, tip-10)))
 			y += arrowHeight
 		}
 	}

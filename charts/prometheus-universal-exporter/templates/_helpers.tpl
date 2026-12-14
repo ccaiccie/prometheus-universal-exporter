@@ -620,6 +620,17 @@ true
 {{- if not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $timeout) -}}
 {{- fail (printf "server.probeDefaultTimeout %q must be a Go duration of zero or more, for example \"30s\" or \"1m\"; 0 leaves a probe without a deadline unbounded" $timeout) -}}
 {{- end -}}
+{{- /* The exporter refuses at startup a default longer than the longest
+       timeout a probe is given: server.probeMaxTimeout, or its own 5m. */ -}}
+{{- $max := include "prometheus-universal-exporter.probeMaxTimeout" . -}}
+{{- $maxName := printf "server.probeMaxTimeout %s" $max -}}
+{{- if not $max -}}
+{{- $max = "5m" -}}
+{{- $maxName = "5m, the exporter's default when server.probeMaxTimeout is left out" -}}
+{{- end -}}
+{{- if gt (include "prometheus-universal-exporter.goDurationMilliseconds" $timeout | float64) (include "prometheus-universal-exporter.goDurationMilliseconds" $max | float64) -}}
+{{- fail (printf "server.probeDefaultTimeout %s is longer than %s; the exporter refuses at startup a default longer than the longest a probe may take, so lower probeDefaultTimeout or raise server.probeMaxTimeout" $timeout $maxName) -}}
+{{- end -}}
 {{- $timeout -}}
 {{- end -}}
 {{- end }}

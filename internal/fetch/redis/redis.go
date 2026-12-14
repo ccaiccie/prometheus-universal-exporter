@@ -650,6 +650,16 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		ctx, cancel = context.WithTimeout(ctx, redisTimeout)
 		defer cancel()
 	}
+	// The host's name now; the address the connection is made to when it
+	// is made, as an http request's connections are checked.
+	var guard *fetch.PolicyGuard
+	if policy := fetch.PolicyOf(c); policy != nil {
+		guard = fetch.NewPolicyGuard(policy)
+		if err := guard.Check(ctx, &url.URL{Scheme: "redis", Host: address.hostPort}); err != nil {
+			return nil, err
+		}
+		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
+	}
 	var password string
 	if c.Request.PasswordFile != "" {
 		if password, err = fetch.ReadCredentialFile(c.Request.PasswordFile); err != nil {
@@ -664,16 +674,6 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		if cfg, err = fetch.TLSConfigOf(c.Request.TLS); err != nil {
 			return nil, fmt.Errorf("request.tls: %w", err)
 		}
-	}
-	// The host's name now; the address the connection is made to when it
-	// is made, as an http request's connections are checked.
-	var guard *fetch.PolicyGuard
-	if policy := fetch.PolicyOf(c); policy != nil {
-		guard = fetch.NewPolicyGuard(policy)
-		if err := guard.Check(ctx, &url.URL{Scheme: "redis", Host: address.hostPort}); err != nil {
-			return nil, err
-		}
-		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
 	}
 	own := redisRequest(c)
 	var sentinel map[string]any

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -382,8 +383,10 @@ func TestAnMQTTKeptConnectionAnswersFromWhatCame(t *testing.T) {
 func TestAnMQTTKeptConnectionIsNotIdleWhileItsFirstScrapeReadsIt(t *testing.T) {
 	b := newMQTTBroker(t, false)
 	b.seen(func() { b.retained = []mqttSent{{topic: "line/speed", payload: "10", retained: true}} })
-	idle := model.Duration(300 * time.Millisecond)
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepConnection: true, KeepAlive: model.Duration(time.Second), Window: model.Duration(time.Second)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
+	// An idle_timeout half the window, and long enough that the second
+	// scrape, at once, comes within it on a loaded machine.
+	idle := model.Duration(time.Second)
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"line/#"}, KeepConnection: true, KeepAlive: model.Duration(time.Second), Window: model.Duration(2 * time.Second)}, func(r *model.RequestConfig) { r.IdleTimeout = &idle })
 	first := mqttDoc(t, c, b.Addr, nil)
 	if !first.Connection.Kept || !first.Connection.New || len(first.Messages) != 1 {
 		t.Fatalf("the first scrape: %+v", first)
@@ -577,10 +580,14 @@ func TestMQTTConfigurationRules(t *testing.T) {
 }
 
 // A broker among the collector's denied targets is refused before it is
-// connected to.
+// connected to, and before its account's files are read:
+// a missing one does not hide the refusal.
 func TestAnMQTTCollectorHoldsTheTargetPolicy(t *testing.T) {
 	b := newMQTTBroker(t, false)
-	c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}}, func(r *model.RequestConfig) {
+		r.Username, r.PasswordFile = "exporter", filepath.Join(t.TempDir(), "none")
+		r.DeniedTargets = []string{"127.0.0.0/8"}
+	})
 	if _, err := fetch.FetchCollector(context.Background(), b.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) || b.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, b.Accepted())
 	}

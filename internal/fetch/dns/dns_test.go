@@ -442,7 +442,9 @@ func TestADNSQuestionAnsweredSERVFAILIsAskedAgain(t *testing.T) {
 func TestADNSServerThatDoesNotAnswerIsAskedAgainAfterTheAttemptTimeout(t *testing.T) {
 	s := newStubDNS(t, recA("www.example.test", "192.0.2.1"))
 	c := dnsCollector(t, s.Addr, "A", func(c *model.Collector) {
-		c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(300 * time.Millisecond)}
+		// Long enough for the second question's answer on a loaded
+		// machine.
+		c.Request.Retry = model.RetryConfig{Attempts: 1, AttemptTimeout: model.Duration(time.Second)}
 	})
 	// The first question alone is let go.
 	s.SetSilent(true)

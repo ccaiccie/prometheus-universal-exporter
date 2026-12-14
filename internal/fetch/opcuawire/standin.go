@@ -31,13 +31,15 @@ type TB interface {
 // encrypted by Basic256Sha256. Its address space is Values, by node ID as
 // NodeID.String writes it: a float64, a bool, a string, an int32 or a list
 // of float64; another node is BadNodeIdUnknown. FindServers answers
-// Servers. Sessions counts the sessions activated.
+// Servers. Sessions counts the sessions activated. With SilentClose it
+// never answers a CloseSession.
 type StandIn struct {
 	Addr        string
 	URL         string
 	Certificate []byte
 	Secure      bool
 	NoAnonymous bool
+	SilentClose bool
 	User        string
 	Password    string
 	Values      map[string]any
@@ -278,6 +280,9 @@ func (s *StandIn) serve(conn net.Conn) {
 			}
 			e.i32(0)
 		case idCloseSessionReq:
+			if s.SilentClose {
+				continue
+			}
 			writeResponseHeader(&e, idCloseSessionResp, handle, 0)
 		default:
 			writeResponseHeader(&e, idServiceFault, handle, 0x800B0000)

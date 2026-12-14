@@ -281,15 +281,15 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	}
 	ctx, cancel := fetch.NetBudget(ctx, overrides, ftpTimeout)
 	defer cancel()
+	if ctx, err = fetch.NetGuard(ctx, c, "ftp", address.HostPort); err != nil {
+		return nil, err
+	}
 	password, err := fetch.NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
 	cfg, err := ftpTLSConfig(c, secured, address)
 	if err != nil {
-		return nil, err
-	}
-	if ctx, err = fetch.NetGuard(ctx, c, "ftp", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := fetch.PathURL(ftpScheme(secured), address.HostPort, full)

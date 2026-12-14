@@ -843,7 +843,7 @@ func tcpDial(ctx context.Context, address tcpAddress, unixSocket string, udp boo
 	}
 	network := "tcp"
 	if udp {
-		network = "udp"
+		network, dialer = "udp", fetch.UDPDialer()
 	}
 	conn, err := fetch.PolicyDialer(dialer.DialContext)(ctx, network, address.hostPort)
 	if err != nil && !errors.Is(err, fetch.ErrTargetRefused) {

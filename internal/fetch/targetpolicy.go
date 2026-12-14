@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"unicode"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/hook"
@@ -813,16 +814,37 @@ func CheckConnection(ctx context.Context, dialed string, conn net.Conn) error {
 	return guard.Policy.CheckAddr(host, addr, nameAllowed)
 }
 
+// notUnicast refuses a UDP target at a broadcast or multicast address,
+// which a scrape's request would reach every host of a network at.
+func notUnicast(address string) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		host = address
+	}
+	return &TargetRefusedError{Host: host, Reason: "it is a broadcast or multicast address, which would send the request, and any community or secret in it, to every host of the network; a scrape asks one host"}
+}
+
 // PolicyDialer wraps dial so every connection is checked against the policy
 // of the request that made it. A connection that could not be made is
 // retried under the trip's retry, for a type that retries its connections
-// (RetriedDial).
+// (RetriedDial). A UDP connection to a broadcast or multicast address
+// is refused (UDPDialer).
 func PolicyDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) func(ctx context.Context, network, address string) (net.Conn, error) {
 	dial = RetriedDial(dial)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
+		udp := strings.HasPrefix(network, "udp")
 		if err != nil {
+			// The one refusal of a UDP connection is of a broadcast address
+			// to a socket that may not send to one (UDPDialer).
+			if udp && errors.Is(err, syscall.EACCES) {
+				return nil, notUnicast(address)
+			}
 			return nil, err
+		}
+		if a, ok := conn.RemoteAddr().(*net.UDPAddr); ok && udp && (a.IP.IsMulticast() || a.IP.Equal(net.IPv4bcast)) {
+			_ = conn.Close()
+			return nil, notUnicast(address)
 		}
 		if err := CheckConnection(ctx, address, conn); err != nil {
 			_ = conn.Close()

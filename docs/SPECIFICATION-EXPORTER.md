@@ -633,7 +633,11 @@ the keys of it they do not set themselves:
   or a `request.fastcgi` (§ 42.15b) MUST take none of `proxy_url`, `proxy_basic_auth_file` and
   `proxy_resolve` from the block, and a block's proxy key that only such collectors would take
   MUST be refused as one that applies to no collector, saying so. One that writes the credentials itself
-  beside `direct` MUST be refused. Any other key — of a
+  beside `direct` MUST be refused. A collector that writes `proxy_url:
+  direct` MUST NOT take the block's `proxy_resolve`, one that writes
+  `proxy_resolve` itself beside `direct` MUST be refused, and a block's
+  `proxy_resolve` that only such collectors would take MUST be refused as
+  one that applies to no collector, saying that each goes direct. Any other key — of a
   collector, of a request type's own, `request.type`, or of nothing — and a
   value of the wrong kind MUST be refused when the configuration loads, at
   startup, by `--dry-run` and on reload, naming the key and its line, and the

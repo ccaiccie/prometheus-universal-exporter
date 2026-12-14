@@ -374,15 +374,15 @@ func (smtpRequester) Fetch(ctx context.Context, target string, c *model.Collecto
 	}
 	ctx, cancel := fetch.NetBudget(ctx, overrides, smtpTimeout)
 	defer cancel()
+	if ctx, err = fetch.NetGuard(ctx, c, "smtp", address.HostPort); err != nil {
+		return nil, err
+	}
 	password, err := fetch.NetPassword(c)
 	if err != nil {
 		return nil, err
 	}
 	cfg, err := fetch.NetTLSConfig(c, true)
 	if err != nil {
-		return nil, err
-	}
-	if ctx, err = fetch.NetGuard(ctx, c, "smtp", address.HostPort); err != nil {
 		return nil, err
 	}
 	label := smtpURL(address, implicit)

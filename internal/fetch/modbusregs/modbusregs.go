@@ -176,6 +176,23 @@ func quantity(read Read) int {
 	return read.Count * widths[read.Type]
 }
 
+// dataLength is how many bytes of data the answer to read holds: two a
+// register, eight bits a byte.
+func dataLength(read Read) int {
+	if tables[read.Table].bits {
+		return (quantity(read) + 7) / 8
+	}
+	return quantity(read) * 2
+}
+
+// unitsOf is what read counts: bits or registers.
+func unitsOf(read Read) string {
+	if tables[read.Table].bits {
+		return "bits"
+	}
+	return "registers"
+}
+
 // PDU is the protocol data unit of a read: the function of its table, the
 // address and the quantity.
 func PDU(read Read) []byte {
@@ -210,11 +227,7 @@ func exception(code byte) Exception {
 // and returns the data bytes it holds. An exception is an Exception.
 func Data(read Read, pdu []byte) ([]byte, error) {
 	table := tables[read.Table]
-	n := quantity(read)
-	want := n * 2
-	if table.bits {
-		want = (n + 7) / 8
-	}
+	want := dataLength(read)
 	if len(pdu) < 2 {
 		return nil, model.Errorf("the answer of %s bytes is too short to be one", model.Bare(strconv.Itoa(len(pdu))))
 	}
@@ -225,7 +238,7 @@ func Data(read Read, pdu []byte) ([]byte, error) {
 		return nil, model.Errorf("the answer is of function %s, not %d, the one asked", model.Bare(strconv.Itoa(int(pdu[0]))), table.function)
 	}
 	if int(pdu[1]) != want || len(pdu)-2 != want {
-		return nil, model.Errorf("the answer holds %s bytes of data and says %s, where %d %s take %d", model.Bare(strconv.Itoa(len(pdu)-2)), model.Bare(strconv.Itoa(int(pdu[1]))), n, map[bool]string{true: "bits", false: "registers"}[table.bits], want)
+		return nil, model.Errorf("the answer holds %s bytes of data and says %s, where %d %s take %d", model.Bare(strconv.Itoa(len(pdu)-2)), model.Bare(strconv.Itoa(int(pdu[1]))), quantity(read), unitsOf(read), want)
 	}
 	return pdu[2:], nil
 }
@@ -323,6 +336,21 @@ func RTULength(head []byte) int {
 		return 5
 	}
 	return 5 + int(head[2])
+}
+
+// RTUHead checks head, the first three bytes of an RTU answer to read,
+// before the rest is waited for: an answer of read's function whose count
+// of data bytes is not what read asks for fails at once, where waiting for
+// the bytes it says would hold the scrape until its deadline when the count
+// was garbled on the line. Another answer passes, to be read whole and
+// checked by RTUAnswer.
+func RTUHead(read Read, head []byte) error {
+	if head[1] == tables[read.Table].function {
+		if want := dataLength(read); int(head[2]) != want {
+			return model.Errorf("the answer says it holds %s bytes of data, where %d %s take %d", model.Bare(strconv.Itoa(int(head[2]))), quantity(read), unitsOf(read), want)
+		}
+	}
+	return nil
 }
 
 // ErrCRC is an RTU answer whose CRC does not match.

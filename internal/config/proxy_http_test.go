@@ -153,3 +153,31 @@ func TestDefaultsProxyCredentialsGoOnlyToTheDefaultsProxy(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A collector that goes direct has no proxy to leave its names to: a
+// proxy_resolve it writes beside proxy_url: direct is refused, and one its
+// file's defaults give is not taken, as the defaults' proxy credentials are
+// not; taken by no collector, it is refused saying why.
+func TestAProxyResolveOfACollectorThatGoesDirect(t *testing.T) {
+	direct := func(name, resolve string) string {
+		return "  - name: " + name + "\n    request: {type: http, proxy_url: direct" + resolve + "}\n    transform: {type: jq}\n    metrics: [{name: v, expression: .v}]\n"
+	}
+	_, err := Load(testutil.WriteFile(t, "config.yaml", "collectors:\n"+direct("inside", ", proxy_resolve: proxy")))
+	if err == nil || !strings.Contains(err.Error(), `collector "inside" sets request.proxy_resolve with request.proxy_url: direct`) {
+		t.Errorf("written: err = %v", err)
+	}
+	c, err := Load(testutil.WriteFile(t, "config.yaml", "defaults:\n  request:\n    proxy_resolve: proxy\ncollectors:\n"+defaultsCollector("web", "http")+direct("inside", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web := collectorNamed(t, c, "web"); web.Request.ProxyResolve != model.ProxyResolveProxy {
+		t.Errorf("web request = %+v, want the defaults' proxy_resolve", web.Request)
+	}
+	if inside := collectorNamed(t, c, "inside"); inside.Request.ProxyResolve != "" || len(inside.FromDefaults) != 0 {
+		t.Errorf("inside request = %+v, took %q; want direct without proxy_resolve", inside.Request, inside.FromDefaults)
+	}
+	_, err = Load(testutil.WriteFile(t, "config.yaml", "defaults:\n  request:\n    proxy_resolve: proxy\ncollectors:\n"+direct("inside", "")))
+	if err == nil || !strings.Contains(err.Error(), "defaults.request.proxy_resolve applies to no collector of the file: each collector it would apply to sets request.proxy_resolve itself, or goes direct with request.proxy_url: direct") {
+		t.Errorf("err = %v", err)
+	}
+}

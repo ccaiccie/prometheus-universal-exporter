@@ -295,6 +295,14 @@ that exact name in `allowed_targets`, besides its address; a glob such as
 may still look the names up, and an `s3file` collector read a bucket so
 named: neither connects to them.
 
+A collector that asks over UDP, such as `snmp`, `radius`, `ipmi`, `bacnet`
+or `chrony`, also refuses a target that is a broadcast address or a
+multicast group, whatever the lists say: the limited broadcast
+`255.255.255.255`, the broadcast address of a network the exporter is on,
+and `224.0.0.0/4` and `ff00::/8`. A scrape asks one host, and its request,
+with an SNMP community or a RADIUS request in it, would reach every host of
+the network.
+
 **For every collector.** The configuration's own top-level
 `denied_targets` is added to the `denied_targets` of every collector whose
 target is a host, and of a collector run on the
@@ -792,7 +800,9 @@ that allows targets by name alone takes request.proxy_resolve: proxy`.
 
 `proxy_resolve` applies to the `http`, `graphite`, `jmx`, `gcpmonitoring`
 and `grpc` collectors, to their logins, redirects and pages, and to nothing
-that goes direct. A `grpc` collector behind the environment's proxy is
+that goes direct: a collector that writes it beside `proxy_url: direct` is
+refused when the configuration loads, and one that writes `proxy_url:
+direct` does not take it from its file's `defaults`. A `grpc` collector behind the environment's proxy is
 connected to each address gRPC looks the name up at, once it is checked. A
 file's [`defaults`](CONFIGURATION-FILES.md#defaults-for-the-collectors-of-a-file)
 may set it for its collectors. No probe parameter or static target sets it,

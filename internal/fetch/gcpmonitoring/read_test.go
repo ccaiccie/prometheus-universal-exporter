@@ -264,7 +264,9 @@ func TestAnAggregatedReadIsAligned(t *testing.T) {
 func TestAScrapeReadsConcurrencyTypesAtOnce(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
-	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 50 * time.Millisecond })
+	// Reads long enough that the second starts while the first is read
+	// on a loaded machine.
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 500 * time.Millisecond })
 	scrapeDoc(t, gcpCollector(t, api, func(_ *model.Collector, r *GCPMonitoringConfig) { r.Concurrency = 1 }), "prod-a", nil)
 	if api.MaxInFlight != 1 {
 		t.Errorf("%d reads at once, want 1", api.MaxInFlight)
@@ -282,7 +284,7 @@ func TestAScrapeReadsConcurrencyTypesAtOnce(t *testing.T) {
 func TestReadsAtOnceAreEachTraced(t *testing.T) {
 	freshState(t)
 	api := computeAPI(t)
-	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 50 * time.Millisecond })
+	api.Edit(func(a *gcpmonitoringtest.API) { a.Delay = 500 * time.Millisecond })
 	c := gcpCollector(t, api, nil)
 	ctx, trace := fetch.WithRequestTrace(context.Background())
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -295,7 +297,7 @@ func TestReadsAtOnceAreEachTraced(t *testing.T) {
 	}
 	var reads []string
 	for _, r := range trace.Requests() {
-		if r.Outcome != "200 OK" || r.Duration < 50*time.Millisecond || r.Phases == nil {
+		if r.Outcome != "200 OK" || r.Duration < 500*time.Millisecond || r.Phases == nil {
 			t.Errorf("%s was traced with outcome %q in %v and phases %v", r.URL, r.Outcome, r.Duration, r.Phases)
 		}
 		if strings.Contains(r.URL, "/timeSeries") {

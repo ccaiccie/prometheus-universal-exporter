@@ -34,7 +34,16 @@ func TestAnRTUAnswer(t *testing.T) {
 	if _, err := RTUAnswer(read, 1, broken); !errors.Is(err, ErrCRC) {
 		t.Errorf("a broken CRC: %v", err)
 	}
+	if err := RTUHead(read, answer[:3]); err != nil {
+		t.Errorf("the head of a right answer: %v", err)
+	}
+	if err := RTUHead(read, []byte{1, 3, 4}); err == nil {
+		t.Error("the head of an answer of 4 bytes to a read of 2 passes")
+	}
 	exception := AppendCRC([]byte{1, 0x83, 2})
+	if err := RTUHead(read, exception[:3]); err != nil {
+		t.Errorf("the head of an exception: %v", err)
+	}
 	if RTULength(exception) != 5 {
 		t.Errorf("an exception's length %d", RTULength(exception))
 	}

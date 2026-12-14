@@ -237,7 +237,8 @@ collectors:
   [`unix_socket`](REQUESTS-CONNECTIONS.md#over-a-unix-socket) or a
   [FastCGI](REQUESTS-CONNECTIONS.md#fastcgi) application takes none of
   the proxy keys, nor
-  [`proxy_resolve`](REQUESTS-CONNECTIONS.md#who-looks-the-name-up).
+  [`proxy_resolve`](REQUESTS-CONNECTIONS.md#who-looks-the-name-up), and one
+  that writes `proxy_url: direct` does not take `proxy_resolve`.
 - **Key by key.** A collector takes every key of the block that it does not
   write itself, at every depth. One that writes `limits.max_metrics` keeps
   the block's other limits, and one that writes `retry.attempts` keeps the
