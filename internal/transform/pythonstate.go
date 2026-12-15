@@ -80,9 +80,12 @@ type pythonStateStore struct {
 	dropped map[string]uint64
 	// followed says the collectors of the configuration in force are
 	// known (FollowPythonStates), and keeping is those of them that keep
-	// a state: a script of no other leaves one.
+	// a state, each with the stay it is in: a script of no other leaves
+	// one, and neither does a run begun in an earlier stay (stayOf).
 	followed bool
-	keeping  map[string]bool
+	keeping  map[string]uint64
+	// stays numbers the stays begun since the first following.
+	stays uint64
 }
 
 type pythonStateEntry struct {
@@ -106,19 +109,32 @@ func (s *pythonStateStore) get(key pythonStateKey) string {
 	return entry.json
 }
 
-// put keeps state, JSON, under key; an empty object is kept as none. When
-// more than pythonStatesKept are kept, or more than pythonStateBytesKept
-// bytes of them, those used longest ago go until neither is.
-func (s *pythonStateStore) put(key pythonStateKey, state string) {
+// stayOf is the stay collector's states are in, which a run reads before
+// it starts and gives put when it ends.
+func (s *pythonStateStore) stayOf(collector string) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.keeping[collector]
+}
+
+// put keeps state, JSON, under key, the state of a run begun in stay
+// (stayOf); an empty object is kept as none. When more than
+// pythonStatesKept are kept, or more than pythonStateBytesKept bytes of
+// them, those used longest ago go until neither is.
+func (s *pythonStateStore) put(key pythonStateKey, state string, stay uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A run that outlived its collector, which a reload removed, or took
+	// the key from, leaves nothing for a collector added under the name,
+	// even when it is added before the run ends.
+	if since, keeping := s.keeping[key.collector]; s.followed && (!keeping || since != stay) {
+		return
+	}
 	if was := s.kept[key]; was != nil {
 		s.bytes -= len(was.json)
 		delete(s.kept, key)
 	}
-	// A run that outlived its collector, which a reload removed, or took
-	// the key from, leaves nothing for a collector added under the name.
-	if state == "{}" || s.followed && !s.keeping[key.collector] {
+	if state == "{}" {
 		return
 	}
 	s.clock++
@@ -152,24 +168,34 @@ func (s *pythonStateStore) put(key pythonStateKey, state string) {
 // collector that a reload kept stay, whatever changed in its definition: an
 // edited script finds what the previous one left.
 func FollowPythonStates(collectors []model.Collector) {
-	keeping := map[string]bool{}
-	for i := range collectors {
-		if collectors[i].Transform.State {
-			keeping[collectors[i].Name] = true
-		}
-	}
 	s := pythonStates
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A collector that keeps its states stays in its stay. One that begins
+	// to keep them, being new, back or given the key, begins a stay, but
+	// at the first following, which the runs begun before it are of.
+	keeping := map[string]uint64{}
+	for i := range collectors {
+		name := collectors[i].Name
+		if !collectors[i].Transform.State {
+			continue
+		}
+		if since, kept := s.keeping[name]; kept || !s.followed {
+			keeping[name] = since
+			continue
+		}
+		s.stays++
+		keeping[name] = s.stays
+	}
 	s.followed, s.keeping = true, keeping
 	for key, entry := range s.kept {
-		if !keeping[key.collector] {
+		if _, kept := keeping[key.collector]; !kept {
 			s.bytes -= len(entry.json)
 			delete(s.kept, key)
 		}
 	}
 	for collector := range s.dropped {
-		if !keeping[collector] {
+		if _, kept := keeping[collector]; !kept {
 			delete(s.dropped, collector)
 		}
 	}

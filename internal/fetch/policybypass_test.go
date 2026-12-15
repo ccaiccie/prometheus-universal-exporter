@@ -41,6 +41,46 @@ func TestFullWidthHostsAreCheckedAsTheyAreDialed(t *testing.T) {
 	}
 }
 
+// A name that ends in more than one dot is refused before the lists are
+// applied: only its last dot was left out, so it was judged as a name that
+// is neither the one written, which a proxy that looks names up itself
+// reads, nor the one a list names. Before, metadata.google.internal.. was
+// judged as metadata.google.internal., which neither the cloud metadata
+// names nor a denied_targets entry matched, so a proxy was sent it.
+func TestANameEndingInMoreThanOneDotIsRefused(t *testing.T) {
+	policy, err := CompileTargetPolicy(nil, []string{"*.internal", "localhost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"metadata.google.internal..", "a.internal..", "localhost..", "localhost...", ".."} {
+		if _, err := policy.Check(context.Background(), host, false); !errors.Is(err, ErrTargetRefused) {
+			t.Errorf("%s: %v, want it refused", host, err)
+		}
+	}
+	for host, want := range map[string]string{"Example.COM.": "example.com", "a_b-c.d": "a_b-c.d", "a..b.": "a..b", "": ""} {
+		if got, err := CanonicalHost(host); err != nil || got != want {
+			t.Errorf("CanonicalHost(%q) = %q, %v, want %q", host, got, err, want)
+		}
+	}
+}
+
+// A target or a DNS server written as a bracket alone names no host, and is
+// refused. Before, its host was read as empty, and dialed as the local one:
+// "[" was the DNS server :53 and the tcp target :7.
+func TestABracketAloneIsNoHost(t *testing.T) {
+	for _, written := range []string{"[", "]", "[]", "[:53", "]:53"} {
+		if host, err := CanonicalHost(written); err == nil {
+			t.Errorf("CanonicalHost(%q) = %q, want it refused", written, host)
+		}
+		if server, err := ParseDNSServer(written); err == nil {
+			t.Errorf("ParseDNSServer(%q) = %q, want it refused", written, server)
+		}
+		if a, err := ParseNetTarget("tcp", written, map[string]int{"": 7}, false); err == nil {
+			t.Errorf("ParseNetTarget(%q) = %+v, want it refused", written, a)
+		}
+	}
+}
+
 // A name that resolves into a denied network is refused, and so is an
 // internationalised name that would: written outside ASCII it is refused
 // before it is dialed, where it was checked as the ASCII form the transport

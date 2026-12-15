@@ -107,3 +107,28 @@ func TestARefusedOTLPExportLogsTheEndpointsExplanation(t *testing.T) {
 		t.Fatalf("the refusal was not logged with the endpoint's explanation:\n%s", text)
 	}
 }
+
+// An endpoint that says it rejected more data points than the request held
+// drops no more than the request's, as a log or trace export drops no more
+// records or spans than its request held: the dropped counter counts data
+// points the exporter gave up on, and the export's record on the status page
+// says the same.
+func TestAnOTLPPartialSuccessDropsNoMoreThanTheRequestHeld(t *testing.T) {
+	endpoint := testutil.Target(t, http.StatusOK, "application/json", `{"partialSuccess":{"rejectedDataPoints":"1000000","errorMessage":"everything"}}`)
+	server, _ := loggedServer(t, endpoint.URL)
+	queueProbeMetric(server, "first_value", 1)
+	server.exportOTLP(context.Background(), time.Minute)
+
+	server.otlp.mu.Lock()
+	last := server.otlp.history.last
+	server.otlp.mu.Unlock()
+	if last.points == 0 || last.points >= 1000000 {
+		t.Fatalf("the export sent %d data points", last.points)
+	}
+	if last.rejected != int64(last.points) {
+		t.Fatalf("the export's record says %d data points rejected of the %d it sent", last.rejected, last.points)
+	}
+	if got := seriesValue(t, selfMetrics(t, server), "http_exporter_otlp_points_dropped_total"); got != float64(last.points) {
+		t.Fatalf("dropped %v data points of the %d the export sent", got, last.points)
+	}
+}

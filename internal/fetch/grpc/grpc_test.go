@@ -174,7 +174,8 @@ func TestGRPCProtoSources(t *testing.T) {
 }
 
 // Targets: host:port, dns:///, grpc:// and grpcs://, with a port, and
-// nothing else.
+// nothing else. A port is written as a number is: queue.internal:+9090 was
+// taken, and shown as a target, where its dial could only fail.
 func TestGRPCTargets(t *testing.T) {
 	c := validGRPC(t, grpcCollector())
 	for target, want := range map[string]string{
@@ -206,6 +207,8 @@ func TestGRPCTargets(t *testing.T) {
 		"queue.internal:9090/x":         "has a path",
 		"grpc://user@queue.internal:90": "has a path, query or user",
 		"queue.internal:0":              "want a number from 1 to 65535",
+		"queue.internal:09090":          "want a number from 1 to 65535",
+		"queue.internal:+9090":          "want a number from 1 to 65535",
 		"unix:8443":                     "names the host unix, which grpc-go would dial as a unix socket",
 		"UNIX:8443":                     "names the host unix",
 		"dns:///unix:8443":              "names the host unix",

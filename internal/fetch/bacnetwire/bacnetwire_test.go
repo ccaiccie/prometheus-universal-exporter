@@ -71,6 +71,16 @@ func TestWhoIsAndIAm(t *testing.T) {
 	}
 }
 
+// An I-Am whose value is a boolean, whose length is its value and takes no
+// byte, is no I-Am. Before, a boolean of length 4 at the end of the
+// datagram was read as four bytes it does not have, and the read panicked.
+func TestAnIAmWithABooleanIsNone(t *testing.T) {
+	iAm, _ := hex.DecodeString("810a001701080bb8010a1000c4020003e92205c4910314")
+	if got, ok := ParseIAm(iAm); ok {
+		t.Errorf("I-Am %+v", got)
+	}
+}
+
 // A router's Reject-Message-To-Network fails the request, naming the
 // network; an abort for segmentation says what to change.
 func TestFailuresOfARequest(t *testing.T) {

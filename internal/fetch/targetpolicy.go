@@ -695,6 +695,7 @@ func (p *TargetPolicy) overSocket(host string, nameAllowed bool) error {
 // name the policy never saw. The same goes for 169.254.169.254 with one
 // digit written as an escape.
 func CanonicalHost(host string) (string, error) {
+	written := host
 	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
 	if r, found := outsideASCII(host); found {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %#U, %s", r, writtenInASCII)}
@@ -706,9 +707,16 @@ func CanonicalHost(host string) (string, error) {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %q, a character that no host name or address has: a host is an IP address, or a name of letters, digits, '.', '-' and '_'", host[i:i+1])}
 	}
 	name := strings.ToLower(strings.TrimSuffix(host, "."))
-	if name == "" && host != "" {
-		// "." alone names no host; dialed, its empty name is the local one.
-		return "", &TargetRefusedError{Host: host, Reason: "it names no host: a host is an IP address, or a name of letters, digits, '.', '-' and '_'"}
+	if name == "" && written != "" {
+		// ".", "[" or "]" alone names no host; dialed, its empty name is
+		// the local one.
+		return "", &TargetRefusedError{Host: written, Reason: "it names no host: a host is an IP address, or a name of letters, digits, '.', '-' and '_'"}
+	}
+	if strings.HasSuffix(name, ".") {
+		// Of two final dots or more only one goes, so the name would be
+		// judged as neither the one written, which a proxy reads, nor the
+		// one without its final dots, which a list names.
+		return "", &TargetRefusedError{Host: host, Reason: "it ends in more than one dot: a name ends in one final dot or none"}
 	}
 	return name, nil
 }

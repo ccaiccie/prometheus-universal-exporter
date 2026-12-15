@@ -663,6 +663,19 @@ func dnsKeyTag(data []byte) uint16 {
 	return uint16(sum & 0xffff) //nolint:gosec // G115: masked to 16 bits
 }
 
+// asciiLower is name with its ASCII letters in lower case and every other
+// byte as it is, as DNS compares names (RFC 4343): strings.ToLower would
+// fold the Kelvin sign into a k, and write a byte that is no UTF-8 as three.
+func asciiLower(name string) string {
+	b := []byte(name)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
 // readDNSName reads the name at off of msg, following compression pointers
 // (RFC 1035 § 4.1.4), in lower case and absolute, and where what follows it
 // begins.
@@ -682,7 +695,7 @@ func readDNSName(msg []byte, off int) (string, int, error) {
 			if name.Len() == 0 {
 				return ".", next, nil
 			}
-			return strings.ToLower(name.String()), next, nil
+			return asciiLower(name.String()), next, nil
 		case n&0xc0 == 0xc0:
 			if off+1 >= len(msg) || jumps > 64 {
 				return "", 0, errors.New("bad compression pointer")

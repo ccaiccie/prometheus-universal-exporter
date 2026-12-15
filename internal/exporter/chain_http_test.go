@@ -333,6 +333,35 @@ func TestAReloadForgetsAChainsLastTrip(t *testing.T) {
 	}
 }
 
+// A trip that read a chained collector before a reload changed it, and
+// ends after, is not drawn as the collector's last trip: it is of the old
+// definition, and the collector in force has made none yet, as after a
+// start with it. That holds whether the reload was followed before the trip
+// ended or only after.
+func TestALateTripIsNotDrawnAsAChainsLastTrip(t *testing.T) {
+	for _, followedFirst := range []bool{true, false} {
+		testutil.CaptureLogs(t)
+		target := jenkinsTarget(t)
+		server := modeServer(t, jenkinsCollector("chained", model.ChainItemSkip, false))
+		goOn := heldProbe(t, server, "chained", target.URL)
+		after := jenkinsCollector("chained", model.ChainItemSkip, false)
+		own := after.Request.Own.(fetch.HTTPConfig)
+		own.Then = []model.ChainStep{{Name: "last_build", ForEach: "jobs", Path: "/job/{{each}}/lastBuild/api/json", MaxItems: 1}}
+		after.Request.Own = own
+		reloadTo(t, server, after)
+		if followedFirst {
+			selfMetrics(t, server)
+		}
+		if outcome := goOn(); outcome.code != http.StatusOK {
+			t.Fatalf("the late trip was answered %d: %s", outcome.code, outcome.body)
+		}
+		selfMetrics(t, server)
+		if trip, ok := server.chains.ofCollector("chained"); ok {
+			t.Fatalf("followed first %v: the late trip of the old definition is drawn, of %d requests", followedFirst, trip.requests())
+		}
+	}
+}
+
 // At debug level, each request of a chain is logged by the exporter's own
 // logger, with its step, method, URL, status and duration.
 func TestEachRequestOfAChainIsLoggedAtDebugLevel(t *testing.T) {

@@ -305,3 +305,56 @@ func TestABlockValueWithAnIndentationIndicatorIsExpandedInFull(t *testing.T) {
 		})
 	}
 }
+
+// A value that would change a block value (| or >) around it, one that
+// starts with a blank at the start of a line, or an empty one that leaves a
+// last line blank, is refused, saying to quote the reference; one that does
+// not is expanded. Before, the block read as something else, silently: the
+// blanks were taken for its indentation, the blank line was dropped, and a
+// line made more indented was no longer folded.
+func TestAValueThatWouldChangeABlockValueIsRefused(t *testing.T) {
+	for _, tc := range []struct{ document, value string }{
+		{"a: |\n  ${DEMO_V}\n", "  x"},
+		{"a: |\n  one\n  ${DEMO_V}\n", ""},
+		{"a: >\n  one\n  ${DEMO_V}\n", " two"},
+	} {
+		t.Setenv("DEMO_V", tc.value)
+		out, err := expandEnvironment("test.yaml", []byte(tc.document), staticTargetsEnvFlag)
+		if err == nil || !strings.Contains(err.Error(), "test.yaml: line 1: an environment variable's value does not read back as itself") || !strings.Contains(err.Error(), "quote the reference") {
+			t.Errorf("%q with %q: err=%v, expanded to %q", tc.document, tc.value, err, out)
+		}
+	}
+	t.Setenv("DEMO_V", "")
+	out, err := expandEnvironment("test.yaml", []byte("a: |\n  one\n  ${DEMO_V}\n  two\n"), staticTargetsEnvFlag)
+	var value map[string]string
+	if err != nil || yaml.Unmarshal(out, &value) != nil || value["a"] != "one\n\ntwo\n" {
+		t.Fatalf("an empty middle line: %q, %v", out, err)
+	}
+}
+
+// A value with a character YAML takes only escaped, DEL, a C1 control such
+// as NEL, U+FFFF or a byte order mark, is written escaped, and reads back as
+// itself. Before, it was written out as JSON leaves it, and the document was
+// refused for control characters, or NEL read as a line break.
+func TestAValueWithACharacterYAMLTakesOnlyEscapedReadsBack(t *testing.T) {
+	for _, value := range []string{"a\x7fb", "a\u0085b", "a\u009fb", "\ufeffa", "a\uffffb"} {
+		t.Setenv("DEMO_V", value)
+		for _, document := range []string{"a: ${DEMO_V}\n", "a: \"x${DEMO_V}\"\n", "a: [${DEMO_V}]\n"} {
+			out, err := expandEnvironment("test.yaml", []byte(document), staticTargetsEnvFlag)
+			var got any
+			if err == nil {
+				err = yaml.Unmarshal(out, &got)
+			}
+			want := map[string]any{"a": value}
+			if strings.Contains(document, "x") {
+				want["a"] = "x" + value
+			}
+			if strings.Contains(document, "[") {
+				want["a"] = []any{value}
+			}
+			if gotJSON, _ := json.Marshal(got); err != nil || string(gotJSON) != func() string { w, _ := json.Marshal(want); return string(w) }() {
+				t.Errorf("%q with %q: %q reads %v, %v", document, value, out, got, err)
+			}
+		}
+	}
+}

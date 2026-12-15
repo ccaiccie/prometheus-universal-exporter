@@ -138,6 +138,28 @@ func TestAMalformedDNSAnswerFails(t *testing.T) {
 	}
 }
 
+// A name is compared as DNS compares it, ASCII letters in either case and
+// every other byte as it is, and read whole: a record of a name with the
+// Kelvin sign is not one of the name with a k, a CNAME's target is the name
+// it says, and a name read is no longer than the wire holds. Before, a name
+// was lower-cased as Unicode text, which made the one name of the other and
+// a byte that is no UTF-8 three.
+func TestADNSNameIsComparedAsDNSComparesIt(t *testing.T) {
+	kelvin := dnsTestRecord("\u212ax.example.test", 1, []byte{192, 0, 2, 1})
+	reply, err := readDNSAnswer(dnsTestAnswer(t, 7, "kx.example.test", 1, [][]byte{kelvin}), 7, "kx.example.test", 1, "s")
+	if err != nil || len(reply.answers) != 0 {
+		t.Errorf("the Kelvin sign's record was taken for the name's: %+v, %v", reply.answers, err)
+	}
+	upper := dnsTestRecord("KX.Example.TEST", 1, []byte{192, 0, 2, 1})
+	if reply, err := readDNSAnswer(dnsTestAnswer(t, 7, "kx.example.test", 1, [][]byte{upper}), 7, "kx.example.test", 1, "s"); err != nil || len(reply.answers) != 1 {
+		t.Errorf("the name in capitals: %+v, %v", reply.answers, err)
+	}
+	long := strings.Repeat(strings.Repeat("\x97", 61)+".", 4)
+	if name, _, err := readDNSName(wireDNSName(long), 0); err != nil || len(name) != len(long) {
+		t.Errorf("a name of %d bytes is read as %d, %v", len(long), len(name), err)
+	}
+}
+
 // dnsTestAnswer is an answer of id to the question of name of type qtype,
 // NOERROR, with records.
 func dnsTestAnswer(t *testing.T, id uint16, name string, qtype uint16, records [][]byte) []byte {

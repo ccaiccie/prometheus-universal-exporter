@@ -187,7 +187,7 @@ func ParseTarget(requestType, raw string) (Address, error) {
 	if host == "" {
 		return Address{}, fmt.Errorf("target %q names no host; an %s target is host, host:port or ssh://host:port", raw, requestType)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return Address{}, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
 	canonical, err := fetch.CanonicalHost(host)

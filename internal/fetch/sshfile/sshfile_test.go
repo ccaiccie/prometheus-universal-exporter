@@ -599,7 +599,9 @@ func TestSSHFileHoldsTheTargetPolicy(t *testing.T) {
 }
 
 // A target is a host, with a port or ssh:// or both, and nothing else; one
-// is required.
+// is required. A port is written as a number is, so host:022 and host:+22
+// are refused, where they were taken and dialed, and looked up in
+// known_hosts, as written.
 func TestSSHFileTargets(t *testing.T) {
 	c := &model.Collector{Name: "c", Request: model.RequestConfig{Type: fetch.RequestTypeSSHFile}}
 	for target, want := range map[string]string{
@@ -616,7 +618,7 @@ func TestSSHFileTargets(t *testing.T) {
 			t.Errorf("%q: %+v %v, want %s", target, a, err, want)
 		}
 	}
-	for _, target := range []string{"http://host", "user@host", "ssh://host/path", "host:0", "host:x", ":22", "hö.example"} {
+	for _, target := range []string{"http://host", "user@host", "ssh://host/path", "host:0", "host:x", "host:022", "host:+22", ":22", "hö.example", "["} {
 		if err := fetch.CheckTarget(c, target, false); err == nil {
 			t.Errorf("%q was taken", target)
 		}

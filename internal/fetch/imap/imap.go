@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/mailauth"
@@ -1237,12 +1236,13 @@ func imapDecodeName(name string) string {
 		for j := range units {
 			units[j] = uint16(raw[2*j])<<8 | uint16(raw[2*j+1])
 		}
-		for _, r := range utf16.Decode(units) {
-			if r == utf8.RuneError {
-				return strings.ToValidUTF8(name, "�")
-			}
-			out.WriteRune(r)
+		// A surrogate without its pair is no text; it decodes as U+FFFD,
+		// which encodes back as itself, not as the surrogate.
+		runes := utf16.Decode(units)
+		if !slices.Equal(utf16.Encode(runes), units) {
+			return strings.ToValidUTF8(name, "�")
 		}
+		out.WriteString(string(runes))
 	}
 	return strings.ToValidUTF8(out.String(), "�")
 }
