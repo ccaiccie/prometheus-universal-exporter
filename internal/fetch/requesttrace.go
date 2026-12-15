@@ -70,6 +70,14 @@ type TracedRequest struct {
 	// takes for a failure: an error, or a connection lost before it was
 	// answered. An HTTP answer's failure is its Status.
 	Failed bool
+	// Cancelled says a chain's fan-out cancelled the request, in flight
+	// when another item failed the step first under on_item_error: fail.
+	// It is no failure of its own, and Failed is false.
+	Cancelled bool
+	// TripFailed says the trip failed on the request: the request of a
+	// chain's step, or of a fan-out's item, that failed the step, whatever
+	// its answer, as when a value it should have given was missing.
+	TripFailed bool
 	// Facts are what the request type tells about how the request ended,
 	// for its span: numbers, yes-or-no answers and names from the
 	// exporter's own vocabulary (a response code's, a TLS version's) worked
@@ -302,9 +310,16 @@ func TraceRequestAt(ctx context.Context, method, url string, header http.Header,
 // since: the first operation of a connection that could not be made, so a
 // debug report's timeline and the trip's spans show the time spent trying
 // and why it failed, rather than nothing.
-func TraceUnsent(ctx context.Context, method, url string, header http.Header, since time.Time, outcome string) {
+// phases are the connection's phases timed before it failed, and attempt
+// which attempt of the connection it was under request.retry, from 0.
+func TraceUnsent(ctx context.Context, method, url string, header http.Header, since time.Time, outcome string, phases []TracedPhase, attempt int) {
 	at := TraceRequestAt(ctx, method, url, header, "", false)
-	at.edit(func(r *TracedRequest) { r.started = earlier(r.started, since) })
+	at.edit(func(r *TracedRequest) {
+		r.started, r.Attempt = earlier(r.started, since), attempt
+		if r.Phases == nil {
+			r.Phases = phases
+		}
+	})
 	at.Outcome(outcome, true)
 }
 
@@ -473,3 +488,7 @@ func traceOutcomeNote(ctx context.Context, note string) {
 		t.requests[n-1].Outcome += note
 	}
 }
+
+// ChainItemCancelled is what a fan-out's item, and its request, says when
+// another item failed the step first under on_item_error: fail.
+const ChainItemCancelled = "cancelled: another item failed first"

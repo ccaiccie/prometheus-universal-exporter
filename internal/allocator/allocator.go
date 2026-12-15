@@ -118,6 +118,12 @@ type Allocator struct {
 	proposedAt time.Time
 	effective  []string
 	settled    bool
+	// awaitSources says the first member list waits for every discovery
+	// source's first answer, or failure, here or in a leader's snapshot,
+	// for at most sourcesWait after the start, once the sources are asked
+	// (StartDiscovery, RunPeers). sourcesHeard says every one has been.
+	awaitSources, sourcesHeard bool
+	sourcesWait                time.Duration
 	// proposedCaps and effectiveCaps are the capacities of the members of
 	// proposed and of effective, in their order, in thousandths. A capacity
 	// is part of the member list. A change of one takes effect once it has
@@ -665,10 +671,18 @@ func (a *Allocator) settleDue(now time.Time) bool {
 // from before is found have none to learn the old interval from. Heard alone
 // before this instance's own interval and the settle time have passed, they
 // form the first list alone, and it changes as the others arrive.
+//
+// It also waits for the discovery sources (awaitFirstAnswers): a restarted
+// allocator that formed its first list before they answered would serve
+// bundles without their targets, which would leave every replica and
+// come back once each source answers.
 func (a *Allocator) firstSettle() time.Time {
 	at := a.started.Add(max(a.settle, a.heartbeatInterval))
 	if !a.firstHeard.IsZero() && a.firstHeard.Add(a.longestHeard).After(at) {
 		at = a.firstHeard.Add(a.longestHeard)
+	}
+	if due := a.started.Add(a.sourcesWait); a.awaitSources && !a.sourcesHeard && due.After(at) {
+		at = due
 	}
 	return at
 }
@@ -708,6 +722,9 @@ func (a *Allocator) takeEffect(now time.Time) {
 	}
 	added, removed := difference(after, before), difference(before, after)
 	if first {
+		if a.awaitSources && !a.sourcesHeard {
+			a.logger.Warn("member list formed before every discovery source answered; a source's targets are added once it does", "waited", a.sourcesWait)
+		}
 		a.logger.Info("member list formed", "members", after)
 		return
 	}

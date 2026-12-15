@@ -676,7 +676,7 @@ func fetchLDAP(ctx context.Context, target string, c *model.Collector, overrides
 		// The operation the connection was for, STARTTLS or BIND, failed:
 		// the report shows it, and the time spent connecting.
 		method, header := ldapFirstOperation(c, security)
-		fetch.TraceUnsent(ctx, method, label, header, connecting, "error: "+err.Error())
+		fetch.TraceUnsent(ctx, method, label, header, connecting, "error: "+err.Error(), nil, 0)
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()

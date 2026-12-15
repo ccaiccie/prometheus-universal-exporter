@@ -416,7 +416,14 @@ A [debug probe](DEBUGGING.md#debug-probes) lists the chain, one line
 per step, with the values each read; a value marked `secret` shows as
 `***`. Each of its requests names its step, and a fan-out item its place:
 `GET https://ci.example/job/web/lastBuild/api/json (step last_build, item
-2) -> 404 Not Found`. The debug page and the status page draw it as a workflow: a block
+2) -> 404 Not Found`. An item in flight when another item failed the step
+under `on_item_error: fail` is cancelled, and its request says so,
+`-> cancelled: another item failed first`: the debug page's timeline draws
+it grey, not as a failure, and the request the trip failed on red, whatever
+its answer. An [exported trace](OTLP.md#traces-of-slow-requests) has a
+`chain.step` span for each step, holding its requests' spans; the step and
+the request the trip failed on carry its failure, and a cancelled item's
+request has no error, only the note. The debug page and the status page draw it as a workflow: a block
 per step, with arrows between them. A step that went through is green; one
 that failed or timed out is red, with its error inside; a fan-out is a
 stacked block, amber when its failed items were skipped, that counts the

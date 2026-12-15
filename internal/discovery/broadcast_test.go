@@ -170,12 +170,22 @@ func TestABroadcastAddressHasAPortNumber(t *testing.T) {
 			t.Errorf("solarman_scan.broadcast %q: %v", address, err)
 		}
 	}
+	// Port 0 is any port to listen on, and none to send to.
+	if err := CheckBACnetWhoIs(&model.BACnetWhoIsConfig{Broadcast: "10.0.0.255", Listen: "0.0.0.0:0"}, time.Minute, "1m"); err != nil {
+		t.Errorf("bacnet_who_is.listen on port 0: %v", err)
+	}
+	if err := CheckBACnetWhoIs(&model.BACnetWhoIsConfig{Broadcast: "10.0.0.255:0"}, time.Minute, "1m"); err == nil || !strings.Contains(err.Error(), "port 0, which nothing is sent to") {
+		t.Errorf("bacnet_who_is.broadcast to port 0: %v", err)
+	}
+	if err := CheckSolarmanScan(&model.SolarmanScanConfig{Broadcast: "10.0.0.255:0"}, time.Minute, "1m"); err == nil {
+		t.Error("solarman_scan.broadcast to port 0 was taken")
+	}
 }
 
 // An opcua_find_servers source's URL names a port number, if any, that a
 // connection could use.
 func TestAnOPCUADiscoveryURLHasAPortNumber(t *testing.T) {
-	for url, ok := range map[string]bool{"opc.tcp://lds": true, "opc.tcp://lds:4840": true, "opc.tcp://[fe80::1]:4840": true, "opc.tcp://lds:65536": false} {
+	for url, ok := range map[string]bool{"opc.tcp://lds": true, "opc.tcp://lds:4840": true, "opc.tcp://[fe80::1]:4840": true, "opc.tcp://lds:65536": false, "opc.tcp://lds:0": false} {
 		if err := CheckOPCUAFindServers(&model.OPCUAFindServersConfig{URL: url}, time.Minute, "1m"); (err == nil) != ok {
 			t.Errorf("%s: %v", url, err)
 		}

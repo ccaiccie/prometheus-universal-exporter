@@ -317,6 +317,9 @@ func (call *grpcCall) send() (*fetch.HTTPResponse, error) {
 	}
 	fetch.TraceRequest(ctx, "POST", grpcTraceScheme(call.secure)+call.address.hostPort+m.path(), grpcTraceHeader(call.md), "", false)
 	fetch.TraceSpanID(ctx, span)
+	// The call as OpenTelemetry's conventions for RPCs name it, which its
+	// span is named after: the service and the method of the descriptors.
+	fetch.TraceFacts(ctx, fetch.RPCFacts("grpc", string(m.desc.Parent().FullName()), string(m.desc.Name()))...)
 	// The answer's JSON is counted before the answer is decoded, and one
 	// whose JSON is surely over the limit is refused unread (answerCodec).
 	codec := &answerCodec{limit: call.limit, resolver: answerResolver(m.types)}

@@ -868,6 +868,12 @@ func ValidateRequest(c *model.Collector) error {
 	if err := rt.Validate(c); err != nil {
 		return err
 	}
+	// An account's name of blanks alone names none, and "" is the key left
+	// out, as the schema has it for every type. A type that requires the
+	// account has said so already.
+	if c.Request.Username != "" && strings.TrimSpace(c.Request.Username) == "" {
+		return fmt.Errorf("collector %q request.username is written with blanks alone; name the account, or leave the key out", c.Name)
+	}
 	// What the request holds of clock placeholders is found once, for its
 	// trips (clockplaceholders.go).
 	c.Clock = ClockUseOf(c)

@@ -81,6 +81,20 @@ func TestABracketAloneIsNoHost(t *testing.T) {
 	}
 }
 
+// Brackets enclose an IPv6 address, both or neither: a host with one, or
+// with a name or an IPv4 address in them, is refused, where the brackets
+// were dropped and what was left judged.
+func TestBracketsEncloseOnlyAnIPv6Address(t *testing.T) {
+	for _, written := range []string{"[a", "a]", "[example.com]", "[127.0.0.1]", "[::1", "::1]"} {
+		if host, err := CanonicalHost(written); !errors.Is(err, ErrTargetRefused) {
+			t.Errorf("CanonicalHost(%q) = %q, %v, want it refused", written, host, err)
+		}
+	}
+	if host, err := CanonicalHost("[::1]"); err != nil || host != "::1" {
+		t.Errorf(`CanonicalHost("[::1]") = %q, %v`, host, err)
+	}
+}
+
 // A name that resolves into a denied network is refused, and so is an
 // internationalised name that would: written outside ASCII it is refused
 // before it is dialed, where it was checked as the ASCII form the transport

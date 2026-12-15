@@ -1097,7 +1097,12 @@ reports one after a heartbeat without. A change of the live members MUST take ef
 held for `--settle` (default `15s`; from `0` to `1h`, else exit 2), so a
 member live again within it keeps its share; the first member list MUST form only once the live members have
 not changed for `--settle`, and MUST NOT form before a member is live,
-before `max(--settle, --heartbeat.interval)` after the start, nor before
+before `max(--settle, --heartbeat.interval)` after the start, while a
+discovery source of an instance that asks its sources, or follows a leader,
+has neither answered nor failed, here or in the leader's snapshot, unless
+the longest `timeout` of the sources (with `--peers`, plus the failure
+threshold's check intervals, a check timeout and the snapshot timeout) has
+passed since the start, nor before
 `I` after the first heartbeat heard, where `I` is the longest
 `interval_seconds` a heartbeat heard before it formed said, brought within
 `1s` and `2m`, 0 when none said one; a heartbeat without

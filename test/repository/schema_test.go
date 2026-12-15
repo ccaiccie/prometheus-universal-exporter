@@ -208,6 +208,13 @@ func TestConfigSchemaRejectsInvalidConfigurations(t *testing.T) {
 		"boolean for a structure": strings.Replace(base, "    request:\n      type: http\n", "    request: true\n", 1),
 		"otlp without enabled":    "otlp: {endpoint: 'http://collector:4318/v1/metrics'}\n" + base,
 		"auth without enabled":    "web: {basic_auth: {username: admin, password: s3cret}}\n" + base,
+		"otlp without endpoint":   "otlp: {enabled: true}\n" + base,
+		"otlp endpoint no URL":    "otlp: {enabled: true, endpoint: 'collector:4318/v1/metrics'}\n" + base,
+		"zero scale":              base + "        scale: 0\n",
+		"relative root":           strings.Replace(base, "type: http", "type: localfile\n      root: data", 1),
+		"blank files pattern":     strings.Replace(base, "type: http", "type: localfile\n      root: /srv\n      files: [' ']", 1),
+		"bad allowed scheme":      strings.Replace(base, "type: http", "type: http\n      allowed_schemes: [ftp]", 1),
+		"blank denied target":     strings.Replace(base, "type: http", "type: http\n      denied_targets: [' ']", 1),
 	}
 	var doc any
 	if err := yaml.Unmarshal([]byte(base), &doc); err != nil {
@@ -270,6 +277,7 @@ func TestStaticTargetsSchemaRejectsInvalidFiles(t *testing.T) {
 		"job label":       base + "    labels:\n      job: backup\n",
 		"endpoint label":  base + "    labels:\n      static_target: x\n",
 		"no collector":    "interval: 1m\ntargets:\n  - name: a\n    target: http://a.example\n",
+		"blank collector": strings.Replace(base, "collector: app", "collector: ' '", 1),
 		"unknown key":     base + "    scrape_interval: 1m\n",
 		"bad interval":    base + "    interval: a minute\n",
 		"bad name":        strings.Replace(base, "name: a", "name: bad-name", 1),

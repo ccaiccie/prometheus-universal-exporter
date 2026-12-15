@@ -656,6 +656,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	if policy := fetch.PolicyOf(c); policy != nil {
 		guard = fetch.NewPolicyGuard(policy)
 		if err := guard.Check(ctx, &url.URL{Scheme: "redis", Host: address.hostPort}); err != nil {
+			redisNotConnected(ctx, redisFirstLabel(c, address, secure), time.Now(), err, nil, 0)
 			return nil, err
 		}
 		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
@@ -687,7 +688,9 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		// the Sentinel is: by its address now, and when it is dialed.
 		if guard != nil {
 			if err := guard.Check(ctx, &url.URL{Scheme: "redis", Host: primary.hostPort}); err != nil {
-				return nil, fmt.Errorf("the primary %s the Sentinel named: %w", primary.hostPort, err)
+				err = fmt.Errorf("the primary %s the Sentinel named: %w", primary.hostPort, err)
+				redisNotConnected(ctx, redisURL(primary, secure, own.DB), time.Now(), err, nil, 0)
+				return nil, err
 			}
 		}
 		// The Sentinel's replies and the primary's are held to the
@@ -695,7 +698,7 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		address, sentinel, limit = primary, view, limit-used
 	}
 	label := redisURL(address, secure, own.DB)
-	session, done, err := redisDial(ctx, address, secure, cfg, limit)
+	session, done, err := redisDial(ctx, address, label, secure, cfg, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -759,21 +762,55 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 // soon as it is cancelled; done closes it. Its lookup, connection and
 // handshake are the phases of the first command sent on it. Connecting and
 // the handshake are retried under request.retry (fetch.ConnectRetried).
-func redisDial(ctx context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
+//
+// An attempt that fails is a request of the trace, CONNECT to label, not
+// sent, with the phases timed before it failed (redisNotConnected).
+func redisDial(ctx context.Context, address redisAddress, label string, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
 	type dialed struct {
 		session *redisConn
 		done    func()
 	}
+	attempts := 0
 	d, err := fetch.ConnectRetried(ctx, func(attempt context.Context) (dialed, error) {
-		session, done, err := redisDialOnce(ctx, attempt, address, secure, cfg, limit)
+		began := time.Now()
+		session, done, phases, err := redisDialOnce(ctx, attempt, address, secure, cfg, limit)
+		if err != nil {
+			redisNotConnected(ctx, label, began, err, phases, attempts)
+		}
+		attempts++
 		return dialed{session, done}, err
 	})
 	return d.session, d.done, err
 }
 
+// redisNotConnected records CONNECT to label, begun at began, as a request
+// not sent, failed with err after phases, under request.retry the attempt
+// it was: a connection refused, timed out, refused by the target lists or
+// whose TLS handshake failed shows in a debug report's timeline and the
+// trip's spans, rather than nothing.
+func redisNotConnected(ctx context.Context, label string, began time.Time, err error, phases []fetch.TracedPhase, attempt int) {
+	fetch.TraceUnsent(ctx, "CONNECT", label, nil, began, "error: "+err.Error(), phases, attempt)
+}
+
+// redisFirstLabel is the label of the first connection of c's scrape: to
+// the Sentinel, of a collector that asks one, or else to the server.
+func redisFirstLabel(c *model.Collector, address redisAddress, secure bool) string {
+	if own := redisRequest(c); own.Sentinel == nil {
+		return redisURL(address, secure, own.DB)
+	}
+	return redisSentinelURL(address, secure)
+}
+
+// redisSentinelURL is the label of the requests to a Sentinel, which has
+// no database.
+func redisSentinelURL(address redisAddress, secure bool) string {
+	return strings.TrimSuffix(redisURL(address, secure, 0), "/0")
+}
+
 // redisDialOnce is an attempt of redisDial, which attempt bounds; the
-// connection's reads and writes end with ctx.
-func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), error) {
+// connection's reads and writes end with ctx. It gives the phases timed
+// of an attempt that failed.
+func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bool, cfg *tls.Config, limit int64) (*redisConn, func(), []fetch.TracedPhase, error) {
 	timedCtx, timing := fetch.WithConnTiming(attempt)
 	dialer := &net.Dialer{}
 	conn, err := fetch.PolicyDialer(dialer.DialContext)(timedCtx, "tcp", address.hostPort)
@@ -781,7 +818,7 @@ func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bo
 		if !errors.Is(err, fetch.ErrTargetRefused) {
 			err = redisFailure(attempt, fmt.Errorf("connecting to %s: %w", address.hostPort, err))
 		}
-		return nil, nil, err
+		return nil, nil, timing.Phases(), err
 	}
 	stop := fetch.BindDeadline(ctx, conn)
 	if secure {
@@ -793,13 +830,13 @@ func redisDialOnce(ctx, attempt context.Context, address redisAddress, secure bo
 		if err := timing.Handshake("tls", func() error { return tlsConn.HandshakeContext(attempt) }); err != nil {
 			stop()
 			_ = conn.Close()
-			return nil, nil, redisFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
+			return nil, nil, timing.Phases(), redisFailure(attempt, fmt.Errorf("TLS handshake with %s: %w", address.hostPort, err))
 		}
 		conn = tlsConn
 	}
 	// The connection's phases are the first command's, sent on it next.
 	fetch.TraceNextPhases(ctx, timing.Phases())
-	return newRedisConn(conn, limit), func() { stop(); _ = conn.Close() }, nil
+	return newRedisConn(conn, limit), func() { stop(); _ = conn.Close() }, nil, nil
 }
 
 // redisLogin sends AUTH, with the username when there is one, when there
@@ -835,8 +872,8 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 			return primary, nil, 0, fmt.Errorf("request.sentinel.password_file %s is empty", s.PasswordFile)
 		}
 	}
-	label := strings.TrimSuffix(redisURL(address, secure, 0), "/0")
-	session, done, err := redisDial(ctx, address, secure, cfg, limit)
+	label := redisSentinelURL(address, secure)
+	session, done, err := redisDial(ctx, address, label, secure, cfg, limit)
 	if err != nil {
 		return primary, nil, 0, err
 	}

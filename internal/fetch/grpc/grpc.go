@@ -616,7 +616,7 @@ func checkGRPCFiles(c *model.Collector, t *model.StaticTarget) []string {
 // accept either beside any source, and a source without its files.
 func grpcSchemaRule() map[string]any {
 	rule := fetch.SchemaWrittenKey("rpc")
-	rule["if"] = map[string]any{"properties": map[string]any{"rpc": map[string]any{"not": map[string]any{"pattern": `^/?grpc\.health\.v1\.Health/`}}}}
+	rule["if"] = map[string]any{"properties": map[string]any{"rpc": map[string]any{"not": map[string]any{"pattern": "^[" + fetch.SchemaSurroundingBlank + `]*/?grpc\.health\.v1\.Health/`}}}}
 	rule["then"] = fetch.SchemaWrittenKey("descriptors")
 	source := func(name string) map[string]any {
 		return map[string]any{"properties": map[string]any{"descriptors": map[string]any{"const": name}}, "required": []string{"descriptors"}}
@@ -655,7 +655,7 @@ func grpcTemplates(c *model.Collector, overrides fetch.RequestOverrides) []fetch
 // collector's own keys.
 func grpcKeyRules() map[string]map[string]any {
 	return map[string]map[string]any{
-		"rpc":                {"pattern": fetch.SchemaOptionalPattern(`^/?([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*$`), "description": "grpc, required: the method called, package.Service/Method, such as grpc.health.v1.Health/Check. See docs/GRPC.md."},
+		"rpc":                {"pattern": fetch.SchemaOptionalPattern("^[" + fetch.SchemaSurroundingBlank + `]*/?([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*[` + fetch.SchemaSurroundingBlank + "]*$"), "description": "grpc, required: the method called, package.Service/Method, such as grpc.health.v1.Health/Check. See docs/GRPC.md."},
 		"message":            {"description": "grpc: the request message in the protobuf JSON mapping. Defaults to {}. May contain {{param_name}} placeholders, written as |json for a string, |number for a number, or |raw. The message probe parameter replaces it."},
 		"metadata":           {"propertyNames": map[string]any{"pattern": "^[0-9a-z_.-]+$"}, "description": "grpc: request metadata. Keys are lower-case; -bin keys and the ones gRPC reserves are refused. Values may contain {{param_name}} placeholders."},
 		"descriptors":        {"enum": fetch.SchemaOptionalEnum([]string{"reflection", "protoset", "proto"}), "description": "grpc, required but for grpc.health.v1.Health: where the message types come from. reflection asks the server's reflection service; protoset reads protoset_file; proto compiles proto_files."},

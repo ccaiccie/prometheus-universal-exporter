@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -531,6 +532,37 @@ func TestARedisConnectionRefusedFailsTheScrape(t *testing.T) {
 	addr := testutil.FreeTCPAddress(t)
 	if _, err := redisScrape(t, redisCollector(t), addr, nil); err == nil || !strings.Contains(err.Error(), "connecting to "+addr) {
 		t.Errorf("err %v", err)
+	}
+}
+
+// A connection that could not be made is a request of the trace, CONNECT,
+// not sent, each attempt under request.retry: refused, as the server's
+// absence makes it, or refused by the target lists, it shows why.
+func TestAFailedRedisConnectionIsTraced(t *testing.T) {
+	addr := testutil.FreeTCPAddress(t)
+	retried := redisCollector(t, func(c *model.Collector) {
+		c.Request.Retry = model.RetryConfig{Attempts: 1, Backoff: model.Duration(time.Millisecond)}
+	})
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, addr, retried, fetch.RequestOverrides{}, nil); err == nil {
+		t.Fatal("a connection refused was taken")
+	}
+	requests := trace.Requests()
+	if len(requests) != 2 {
+		t.Fatalf("traced %+v, want a CONNECT of each attempt", requests)
+	}
+	for i, r := range requests {
+		if r.Method != http.MethodConnect || r.URL != "redis://"+addr+"/0" || !r.Failed || r.Attempt != i || !strings.Contains(r.Outcome, "connecting to "+addr) {
+			t.Errorf("attempt %d traced as %+v", i, r)
+		}
+	}
+	denied := redisCollector(t, func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
+	ctx, trace = fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, addr, denied, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) {
+		t.Fatalf("a denied target: %v", err)
+	}
+	if requests := trace.Requests(); len(requests) != 1 || requests[0].Method != http.MethodConnect || !requests[0].Failed || !strings.Contains(requests[0].Outcome, "denied_targets") {
+		t.Errorf("a denied target traced as %+v", requests)
 	}
 }
 

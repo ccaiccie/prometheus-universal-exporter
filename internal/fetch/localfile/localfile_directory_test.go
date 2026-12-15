@@ -1,10 +1,13 @@
 package localfile
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -77,5 +80,37 @@ func TestOfTheDirectoryLimitsTheFirstInTheFileIsNamed(t *testing.T) {
 				t.Fatalf("%v: error %v", order, err)
 			}
 		}
+	}
+}
+
+// A read is a request of the trace, READ of its file:// URL, as an sshfile
+// collector's is: a file's with the bytes read, a directory's with the
+// files and bytes, and one that fails failed.
+func TestALocalReadIsARequestOfTheTrace(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteIn(t, root, "a.prom", "a 1\n")
+	testutil.WriteIn(t, root, "b.prom", "b 22\n")
+	for name, tc := range map[string]struct {
+		c      model.Collector
+		target string
+		url    string
+		facts  map[string]string
+		failed bool
+	}{
+		"a file":      {testutil.FileCollector("one", root, "a.prom"), "", "file://" + filepath.ToSlash(root) + "/a.prom", map[string]string{"localfile.files": "1", "localfile.bytes": "4"}, false},
+		"a directory": {dirCollector("dir", root, "*.prom"), "", "file://" + filepath.ToSlash(root) + "/", map[string]string{"localfile.files": "2", "localfile.bytes": "9"}, false},
+		"no file":     {testutil.FileCollector("none", root, "missing.prom"), "", "file://" + filepath.ToSlash(root) + "/missing.prom", map[string]string{}, true},
+	} {
+		ctx, trace := fetch.WithRequestTrace(context.Background())
+		_, err := fetch.FetchCollector(ctx, tc.target, validated(t, tc.c), fetch.RequestOverrides{}, nil)
+		if (err != nil) != tc.failed {
+			t.Errorf("%s: %v", name, err)
+		}
+		requests := trace.Requests()
+		if len(requests) != 1 || requests[0].Method != "READ" || requests[0].URL != tc.url || requests[0].Failed != tc.failed || requests[0].Outcome == "" {
+			t.Errorf("%s: traced %+v", name, requests)
+			continue
+		}
+		fetchtest.RequireFacts(t, name, fetchtest.FactsOf(t, requests[0]), tc.facts)
 	}
 }

@@ -80,7 +80,7 @@ func TestAGNMIProbesGetIsExportedAsASpan(t *testing.T) {
 	}
 	get := spans[0]
 	attrs := spanAttributes(get.otlpSpan)
-	if !strings.HasPrefix(get.Name, "GET") || attrs["url.full"] != "grpcs://"+device.addr+"/gnmi.gNMI/Get" || attrs["rpc.grpc.status_code"] != "0" ||
+	if get.Name != "gnmi.gNMI/Get" || attrs["rpc.service"] != "gnmi.gNMI" || attrs["url.full"] != "grpcs://"+device.addr+"/gnmi.gNMI/Get" || attrs["rpc.grpc.status_code"] != "0" ||
 		attrs["gnmi.notifications"] != "1" || attrs["gnmi.updates"] != "4" || get.Status != nil {
 		t.Errorf("the Get's span %s: %v %+v", get.Name, attrs, get.Status)
 	}

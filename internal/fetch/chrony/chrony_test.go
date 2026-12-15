@@ -398,7 +398,7 @@ func TestAChronyScrapeIgnoresWhatIsNotItsReplyAndSendsAgain(t *testing.T) {
 		return r
 	})
 	counts := &fetch.TypeCounts{}
-	ctx := fetch.WithTypeCounts(context.Background(), counts)
+	ctx, trace := fetch.WithRequestTrace(fetch.WithTypeCounts(context.Background(), counts))
 	resp, err := fetch.FetchCollector(ctx, s.addr, collector(t, ""), fetch.RequestOverrides{Timeout: 10 * time.Second}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -408,6 +408,13 @@ func TestAChronyScrapeIgnoresWhatIsNotItsReplyAndSendsAgain(t *testing.T) {
 	}
 	if got := counts.Counted(); got[fetch.TypeCount{Suffix: "requests_total"}] != 2 || got[fetch.TypeCount{Suffix: "resends_total"}] != 1 {
 		t.Errorf("counted %v", got)
+	}
+	// The command is one request of the trace, which says it was sent
+	// twice, in its outcome and as a fact.
+	if requests := trace.Requests(); len(requests) != 1 || !strings.HasSuffix(requests[0].Outcome, "(sent 2 times)") {
+		t.Errorf("traced %+v", requests)
+	} else {
+		fetchtest.RequireFacts(t, "TRACKING", fetchtest.FactsOf(t, requests[0]), map[string]string{"chrony.request.resend_count": "1", "chrony.stratum": "3", "chrony.system_time_seconds": "0.000244140625"})
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -568,6 +575,11 @@ func TestAChronyScrapesTraceShowsEachCommand(t *testing.T) {
 	}
 	fetchtest.RequireFacts(t, "TRACKING", fetchtest.FactsOf(t, requests[0]), map[string]string{"chrony.stratum": "3", "chrony.system_time_seconds": "0.000244140625"})
 	fetchtest.RequireFacts(t, "N_SOURCES", fetchtest.FactsOf(t, requests[1]), map[string]string{"chrony.sources": "2"})
+	// A SOURCE_DATA ends at its reply, before the NTP_SOURCE_NAME asked
+	// for its outcome begins.
+	if data, name := requests[2], requests[3]; data.Start().Add(data.Duration).After(name.Start()) {
+		t.Errorf("SOURCE_DATA ends at %s, after NTP_SOURCE_NAME begins at %s", data.Start().Add(data.Duration), name.Start())
+	}
 }
 
 // chrony's floating-point numbers read as chronyd writes them.

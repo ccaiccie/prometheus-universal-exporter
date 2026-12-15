@@ -17,7 +17,8 @@ import (
 
 // A localfile read's request line, on the debug page and in a debug probe's
 // report alike, is the file's file:// URL escaped as a URL is, a space in
-// the root and in the file's name each %20, as the url label is.
+// the root and in the file's name each %20, as the url label is, and the
+// read is a request of the trip, with its outcome.
 func TestALocalfileRequestLineIsAnEscapedFileURL(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Claude outputs")
 	testutil.WriteIn(t, root, "my app.prom", "file_series 7\n")
@@ -46,13 +47,14 @@ func TestALocalfileRequestLineIsAnEscapedFileURL(t *testing.T) {
 	if len(answer.Requests) != 1 || answer.Requests[0].Method+" "+answer.Requests[0].URL != want {
 		t.Errorf("the page's requests %+v, want %s", answer.Requests, want)
 	}
-	if !strings.Contains(answer.Report, "  "+want+"\n") {
+	// The read is a request of the trip, as an sshfile collector's is.
+	if !strings.Contains(answer.Report, ". "+want+" -> read in ") || answer.Requests[0].Outcome != "read" {
 		t.Errorf("the page's report has no line %q:\n%s", want, answer.Report)
 	}
 
 	recorder = httptest.NewRecorder()
 	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector=files&target=my%20app.prom&debug=true", nil))
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "  "+want+"\n") {
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), ". "+want+" -> read in ") {
 		t.Errorf("the debug probe answered %d without the line %q:\n%s", recorder.Code, want, recorder.Body)
 	}
 }

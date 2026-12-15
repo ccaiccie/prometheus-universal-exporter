@@ -27,9 +27,29 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   transform cannot read, a `jmx` or `gcpmonitoring` collector answering
   Prometheus text to a transform that cannot read it, and `method: HEAD`
   with `decoder.type: json` or `xml` (see Fixed). `--dry-run` names each.
+- Some keys the exporter took as left out, or as nothing, are now refused
+  when the configuration loads: `request.success_exit_codes: []` of an
+  `sshexec` collector, which ran with `[0]`, `request.ports: []` of a `tcp`
+  collector, and a `request.username` of blanks alone, which some types
+  sent as the account's name. A target written in brackets that are not an
+  IPv6 address's, such as `[a` or `[example.com]`, is refused too (see
+  Fixed).
 
 ### New
 
+- An exported trace of a chained `http` collector has a `chain.step` span
+  for each step, under the fetch, holding the spans of the step's requests,
+  with `pue.chain.step`, a fan-out's `pue.chain.items`, and the trip's
+  failure when it failed on the step
+  ([Chained requests](docs/REQUESTS-PAGINATION.md#errors-self-metrics-and-the-debug-report)).
+- A restarted target allocator with discovery sources waits, before it
+  forms its first member list, for each source's first answer or failure,
+  asked itself or taken from the leader's snapshot, for no longer than the
+  longest of their `timeout`s (with `--peers`, plus the time to find the
+  leader and fetch its snapshot). It used to serve at once without the
+  sources' targets, so a restart of a lone allocator took every discovered
+  target from the replicas and the probe jobs until each source answered
+  ([Members and allocation](docs/ALLOCATOR.md#members-and-allocation)).
 - `pue-allocator --members.same-version`, off by default, keeps every
   exporter whose version is not the allocator's out of the member list:
   it stays listed, its version and `kept out: other version` shown on the
@@ -45,6 +65,86 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- An `ftp` collector's `RETR` request, in a debug run's timeline and its
+  span in an exported trace, ended at the server's `150` reply, leaving the
+  download and its closing `226` reply out of every request, and
+  `ftp.bytes` was told on the `QUIT` span. `RETR` now lasts until the
+  closing reply, its outcome tells both replies and the bytes read, and
+  `ftp.bytes` is on its span.
+- A `redis` connection that failed, was refused by the target lists or
+  failed its TLS handshake showed no request at all, nor did a retried
+  attempt. Each attempt is now a `CONNECT` request, not sent, with its
+  error and the phases it went through, as an `ldap` bind's is.
+- A `localfile` collector's read is now a `READ` request of its file or
+  directory, with `localfile.files` and `localfile.bytes`, as an `sshfile`
+  or `s3file` read is; it showed no request and had no span.
+- An `s3file` read's `READ` request now begins before its client and
+  credentials are set up, and holds each `GET`, `HEAD` and list call to the
+  endpoint as a request of its own, with its status and its connection's
+  phases. Its span told the bucket as `server.address`; it tells none now,
+  and each call's span tells the endpoint's host and port.
+- A `grpc` call's span was named `POST`; it is named after its service and
+  method, such as `acme.queue.v1.QueueService/GetStats`, and tells
+  `rpc.system`, `rpc.service` and `rpc.method`, as OpenTelemetry's
+  conventions for RPCs have it. A `gnmi` Get's is `gnmi.gNMI/Get`.
+
+- The configuration schema, which an editor checks a file against,
+  flagged keys the exporter takes: `pagination.max_pages`, a chain step's
+  `concurrency` and `max_items`, `bacnet`'s `points_per_request` and
+  `ipmi`'s `cipher_suite` written `0`, which is the default; a `dns`
+  `record_type` of blanks alone; and a `grpc` `rpc` or a `dns_sd` name
+  with blanks around it.
+  It now takes them. It also refuses more of what the exporter refuses: an
+  `otlp` block switched on without an `endpoint`, or with one, or a `logs`
+  or `traces` one, that is no `http://` or `https://` URL; a `scale` of
+  `0`; a relative `request.root`; an `allowed_schemes` entry other than
+  `http` or `https`; and a `files` pattern, an `allowed_targets` or
+  `denied_targets` entry, or a static target's `collector`, of blanks
+  alone.
+- An `sshexec` collector's `success_exit_codes: []` loaded and ran as if
+  left out, with `[0]`, and a `tcp` collector's `ports: []` as if left out,
+  though the schema refused both; both are refused, saying to list the
+  codes or ports or leave the key out. A `request.username` of blanks
+  alone, which the schema refused, was sent as the account's name by the
+  types that read it without a check of their own, such as `amqp`, `nats`,
+  `kafka` and `mongodb`; it is refused for every type.
+- A target in brackets that held no IPv6 address, such as `[a`, `a]`,
+  `[example.com]` or `[127.0.0.1]`, had its brackets dropped and was judged
+  by the target lists as what was left; it is refused.
+- A `bacnet_who_is` or `solarman_scan` source whose `broadcast` named
+  port 0, or an `opcua_find_servers` source whose URL did, was taken, and
+  every ask then failed to send; it is refused. A `listen` address of port
+  0, any port, is still taken.
+- A `kubernetes` collector's requests had no status in a debug run's
+  timeline or an exported trace: one answered 403, 404, 429 or 500 was
+  drawn as a success, and its span had no `http.response.status_code`, no
+  error status and no `error.type`. A page whose body broke off, or that
+  was over the bound, after its 200 OK was not failed either, and a page
+  asked for again after a 429 had no `retry.attempt`. Each is now shown and
+  exported as an HTTP request is. A request of any type whose type took it
+  for a failed one is now an error span whatever its status.
+- A `chrony` `SOURCE_DATA` whose source is named by an `NTP_SOURCE_NAME`
+  lasted, in the timeline and its span, until that request ended too, the
+  two drawn over each other; it ends at its reply. A command sent again
+  before its reply came was shown as one longer request; it now says
+  `(sent N times)`, and its span tells `chrony.request.resend_count`.
+- A chained `http` collector's fan-out under `on_item_error: fail`: the
+  items in flight when another item failed the step were drawn red in the
+  debug page's timeline and exported as error spans, though only cancelled,
+  and the step's failure went to the span of the last request in the list,
+  often one of those, rather than the item that failed. A cancelled item's
+  request now says `cancelled: another item failed first`, is drawn grey,
+  and its span has no error, only that note; the request the trip failed on
+  is drawn red and its span has the trip's failure, whatever its answer,
+  as when a value it should give was missing from a 200 OK.
+- An `icmp` collector pinging a link-local IPv6 address with its zone,
+  such as `fe80::1%eth0`, dropped the zone and could not connect the
+  socket; the zone names the interface the echoes go out on.
+- An OTLP log or trace export whose `partialSuccess` held a message and
+  rejected nothing was logged as rejecting records or spans, with
+  `rejected_records` 0; it is logged as the endpoint's warning, as a
+  metrics export's is. A later request of the same export that rejected
+  some without a message no longer drops the earlier one's.
 - While no member of the target allocator's member list was live, service
   discovery routed probes to every live exporter, those it keeps out of
   the list for a build lacking request types of the configuration's

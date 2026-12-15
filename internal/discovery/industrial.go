@@ -66,13 +66,13 @@ func CheckBACnetWhoIs(b *model.BACnetWhoIsConfig, refresh time.Duration, refresh
 	if b.Broadcast == "" {
 		return errors.New("bacnet_who_is.broadcast is required: the network's broadcast address, such as 192.168.10.255")
 	}
-	if _, err := hostPort(b.Broadcast, bacnetwire.Port); err != nil {
+	if _, err := hostPort(b.Broadcast, bacnetwire.Port, false); err != nil {
 		return fmt.Errorf("bacnet_who_is.broadcast: %w", err)
 	}
 	if b.Listen == "" {
 		b.Listen = defaultBACnetListen
 	}
-	if _, err := hostPort(b.Listen, bacnetwire.Port); err != nil {
+	if _, err := hostPort(b.Listen, bacnetwire.Port, true); err != nil {
 		return fmt.Errorf("bacnet_who_is.listen: %w", err)
 	}
 	if err := checkWait("bacnet_who_is", &b.Wait, b.Timeout, refresh); err != nil {
@@ -87,18 +87,24 @@ func CheckOPCUAFindServers(o *model.OPCUAFindServersConfig, refresh time.Duratio
 	if err != nil || u.Scheme != "opc.tcp" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("opcua_find_servers.url %q must be opc.tcp://host:port of a discovery server, without credentials, query or fragment", o.URL)
 	}
-	if _, err := hostPort(u.Host, 4840); err != nil {
+	if _, err := hostPort(u.Host, 4840, false); err != nil {
 		return fmt.Errorf("opcua_find_servers.url: %w", err)
 	}
 	return CheckTimeout("opcua_find_servers", o.Timeout, refresh, refreshText)
 }
 
 // hostPort is address as host:port, port when it names none. A port it
-// names is a number, 0 to 65535, which the ask could use.
-func hostPort(address string, port int) (string, error) {
+// names is a number, 0 to 65535, which the ask could use: 0, any port, only
+// where listen says the address is listened on, since nothing is sent to
+// port 0.
+func hostPort(address string, port int, listen bool) (string, error) {
 	if _, p, err := net.SplitHostPort(address); err == nil {
-		if _, err := strconv.ParseUint(p, 10, 16); err != nil {
+		n, err := strconv.ParseUint(p, 10, 16)
+		switch {
+		case err != nil:
 			return "", fmt.Errorf("%q has the port %q, which is no number from 0 to 65535", address, p)
+		case n == 0 && !listen:
+			return "", fmt.Errorf("%q has the port 0, which nothing is sent to; name the port, or leave it out for %d", address, port)
 		}
 		return address, nil
 	}
@@ -112,7 +118,7 @@ func hostPort(address string, port int) (string, error) {
 // b's wait, as targets with their labels, the labels mapping applied.
 // More than limit is refused.
 func RefreshBACnet(ctx context.Context, b *model.BACnetWhoIsConfig, mapping map[string]string, limit int, timeout time.Duration) ([]Target, error) {
-	broadcast, _ := hostPort(b.Broadcast, bacnetwire.Port)
+	broadcast, _ := hostPort(b.Broadcast, bacnetwire.Port, false)
 	return broadcastAsk(ctx, timeout, b.Listen, broadcast, bacnetwire.WhoIs(0, 0, b.Global), time.Duration(b.Wait), limit, func(answer []byte, from net.Addr) (Target, bool) {
 		iAm, ok := bacnetwire.ParseIAm(answer)
 		if !ok {
@@ -214,7 +220,7 @@ func RefreshOPCUA(ctx context.Context, o *model.OPCUAFindServersConfig, mapping 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	u, _ := url.Parse(o.URL)
-	address, _ := hostPort(u.Host, 4840)
+	address, _ := hostPort(u.Host, 4840, false)
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", address)
 	if err != nil {
@@ -279,7 +285,7 @@ func CheckSolarmanScan(s *model.SolarmanScanConfig, refresh time.Duration, refre
 	if s.Broadcast == "" {
 		return errors.New("solarman_scan.broadcast is required: the network's broadcast address, such as 192.168.1.255")
 	}
-	if _, err := hostPort(s.Broadcast, solarmanScanPort); err != nil {
+	if _, err := hostPort(s.Broadcast, solarmanScanPort, false); err != nil {
 		return fmt.Errorf("solarman_scan.broadcast: %w", err)
 	}
 	if err := checkWait("solarman_scan", &s.Wait, s.Timeout, refresh); err != nil {
@@ -292,7 +298,7 @@ func CheckSolarmanScan(s *model.SolarmanScanConfig, refresh time.Duration, refre
 // within s's wait, as targets with their labels, the labels mapping
 // applied. More than limit is refused.
 func RefreshSolarman(ctx context.Context, s *model.SolarmanScanConfig, mapping map[string]string, limit int, timeout time.Duration) ([]Target, error) {
-	broadcast, _ := hostPort(s.Broadcast, solarmanScanPort)
+	broadcast, _ := hostPort(s.Broadcast, solarmanScanPort, false)
 	return broadcastAsk(ctx, timeout, ":0", broadcast, []byte(solarmanScan), time.Duration(s.Wait), limit, func(answer []byte, from net.Addr) (Target, bool) {
 		// ip,mac,serial; the logger is where the answer came from.
 		fields := strings.Split(strings.TrimSpace(string(answer)), ",")

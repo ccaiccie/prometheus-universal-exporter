@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http/cookiejar"
 	"net/url"
+	"time"
 )
 
 // What only a chain (chain.go) puts in the context of its requests, read by
@@ -40,4 +41,37 @@ func (t *chainTrip) keepSecret(value any) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.secrets = append(t.secrets, text)
+}
+
+// cancelLastRequest records the last request of ctx's trace, a fan-out
+// item's, that ended without an answer, or has not ended, as cancelled for
+// why rather than failed.
+func cancelLastRequest(ctx context.Context, why string) {
+	onLastRequest(ctx, func(r *TracedRequest) {
+		if r.Outcome != "" && !r.Failed {
+			return
+		}
+		if r.Duration == 0 {
+			r.Duration = time.Since(r.started)
+		}
+		r.Outcome, r.Failed, r.Cancelled = why, false, true
+	})
+}
+
+// markTripFailed records that the trip failed on the last request of ctx's
+// trace that was made for step, and for its fan-out item, from 1, when
+// item is not 0.
+func markTripFailed(ctx context.Context, step string, item int) {
+	t, ok := ctx.Value(RequestTraceKey{}).(*RequestTrace)
+	if !ok {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := len(t.requests) - 1; i >= 0; i-- {
+		if r := &t.requests[i]; r.Step == step && (item == 0 || r.Item == item) {
+			r.TripFailed = true
+			return
+		}
+	}
 }

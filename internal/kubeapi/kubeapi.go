@@ -158,12 +158,24 @@ type Listing struct {
 }
 
 // Sent is what a request's Prepare is told about it. Answered says how it
-// ended: the status line, the status line and that the page was over the
-// bound, or the error. Waiting says how long it waits before being asked for
+// ended (Answer). Waiting says how long it waits before being asked for
 // again (Listing.Retry), and why. Either may be nil.
 type Sent struct {
-	Answered func(outcome string)
+	Answered func(Answer)
 	Waiting  func(wait time.Duration, why string)
+}
+
+// Answer is how a request ended. Outcome is the status line, the status
+// line and that the body broke off or was over the bound, or the error.
+// Status is the answer's status code, 0 for a request that got none. Failed
+// says it got no answer, or a 200 OK whose body broke off or was over the
+// bound. Retried is how many times the request was asked for before, after
+// an answer Listing.Retry let it ask again for.
+type Answer struct {
+	Outcome string
+	Status  int
+	Failed  bool
+	Retried int
 }
 
 // ErrPageTooLarge is the error of a page of one object over MaxPageBytes:
@@ -373,18 +385,18 @@ func (r request) get(ctx context.Context, maxBytes int64, over func() error, ove
 		if r.prepare != nil {
 			req, sent = r.prepare(req)
 		}
-		answered := func(outcome string) {
+		answered := func(outcome string, status int, failed bool) {
 			if sent.Answered != nil {
-				sent.Answered(outcome)
+				sent.Answered(Answer{Outcome: outcome, Status: status, Failed: failed, Retried: retried})
 			}
 		}
 		resp, err := r.client.Do(req) // #nosec G704 -- the cluster's API server
 		if err != nil {
-			answered("error: " + err.Error())
+			answered("error: "+err.Error(), 0, true)
 			return nil, err
 		}
 		if resp.StatusCode != http.StatusOK {
-			answered(resp.Status)
+			answered(resp.Status, resp.StatusCode, false)
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, statusBodyBytes))
 			_ = resp.Body.Close()
 			status := &StatusError{What: r.what, Address: r.address, Code: resp.StatusCode, Status: resp.Status, Body: strings.TrimSpace(string(body)), Retried: retried, get: r.isGet}
@@ -413,14 +425,14 @@ func (r request) get(ctx context.Context, maxBytes int64, over func() error, ove
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 		_ = resp.Body.Close()
 		if err != nil {
-			answered(resp.Status + ", then the body broke off: " + err.Error())
+			answered(resp.Status+", then the body broke off: "+err.Error(), resp.StatusCode, true)
 			return nil, err
 		}
 		if int64(len(raw)) > maxBytes {
-			answered(overOutcome(resp.Status))
+			answered(overOutcome(resp.Status), resp.StatusCode, true)
 			return nil, over()
 		}
-		answered(resp.Status)
+		answered(resp.Status, resp.StatusCode, false)
 		return raw, nil
 	}
 }

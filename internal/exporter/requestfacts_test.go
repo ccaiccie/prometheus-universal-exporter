@@ -34,3 +34,27 @@ func TestARequestsFactsAreAttributesOfTheirKind(t *testing.T) {
 		}
 	}
 }
+
+// A request is an error span when it got an answer of 400 or more, which
+// gives its status, or when its type took the answer for a failure, such as
+// a Kubernetes page whose body broke off after its 200 OK, which gives none.
+func TestARequestFailsByItsStatusOrItsType(t *testing.T) {
+	for name, tc := range map[string]struct {
+		r       fetch.TracedRequest
+		failed  bool
+		message string
+	}{
+		"403":                  {fetch.TracedRequest{Status: 403}, true, "received HTTP status 403"},
+		"200":                  {fetch.TracedRequest{Status: 200}, false, ""},
+		"200, then it failed":  {fetch.TracedRequest{Status: 200, Failed: true}, true, ""},
+		"no answer":            {fetch.TracedRequest{Failed: true}, true, ""},
+		"an answer of no HTTP": {fetch.TracedRequest{Outcome: "stratum 2"}, false, ""},
+	} {
+		if got := requestFailed(tc.r); got != tc.failed {
+			t.Errorf("%s: failed %v, want %v", name, got, tc.failed)
+		}
+		if got := requestFailure(tc.r, false, ""); got != tc.message {
+			t.Errorf("%s: message %q, want %q", name, got, tc.message)
+		}
+	}
+}

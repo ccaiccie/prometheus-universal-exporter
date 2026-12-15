@@ -1113,7 +1113,8 @@ func TestGRPCProbeParameters(t *testing.T) {
 
 // A call's span tells its status code as OpenTelemetry's conventions have
 // it, rpc.grpc.status_code, a number: 0 for OK and 5 for NOT_FOUND; never
-// the status message, which is the server's text.
+// the status message, which is the server's text. It tells the service and
+// the method called, which it is named after.
 func TestAGRPCCallsSpanTellsItsStatusCode(t *testing.T) {
 	server := grpctest.Start(t, grpctest.Options{Reflection: "v1", Answer: func(_ context.Context, _, request string) (string, error) {
 		if strings.Contains(request, "missing") {
@@ -1127,6 +1128,7 @@ func TestAGRPCCallsSpanTellsItsStatusCode(t *testing.T) {
 		ctx, trace := fetch.WithSpanTrace(context.Background())
 		_, _ = fetch.FetchCollector(ctx, server.Addr, validGRPC(t, c), fetch.RequestOverrides{}, nil)
 		requests := trace.Requests()
-		fetchtest.RequireFacts(t, queue, fetchtest.FactsOf(t, requests[len(requests)-1]), map[string]string{"rpc.grpc.status_code": want})
+		fetchtest.RequireFacts(t, queue, fetchtest.FactsOf(t, requests[len(requests)-1]), map[string]string{"rpc.grpc.status_code": want,
+			"rpc.system": "grpc", "rpc.service": "acme.queue.v1.QueueService", "rpc.method": "GetStats"})
 	}
 }

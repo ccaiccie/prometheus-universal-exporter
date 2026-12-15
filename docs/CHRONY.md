@@ -278,7 +278,11 @@ A debug run's timeline, and a trace exported over [OTLP](OTLP.md), show
 each command as a request of its own, `TRACKING`, `N_SOURCES`,
 `SOURCE_DATA`, `NTP_SOURCE_NAME`, `SOURCESTATS` and `SERVER_STATS`, with
 what chronyd answered; `TRACKING`'s span tells `chrony.stratum` and
-`chrony.system_time_seconds`, and `N_SOURCES`' `chrony.sources`.
+`chrony.system_time_seconds`, and `N_SOURCES`' `chrony.sources`. A command
+lasts until its reply came: a `SOURCE_DATA` whose source is named by the
+`NTP_SOURCE_NAME` after it ends before that one begins. A command sent again
+before its reply came says how many times it was sent, `(sent 2 times)`,
+and its span tells `chrony.request.resend_count`.
 
 ## Limitations
 
@@ -367,4 +371,6 @@ Of the common part it takes `unix_socket`, `allowed_targets` and
   per-request `url` label MUST be `chrony://host:port`, or `unix://` and
   the socket's path, and `http_method` `QUERY`. A trace MUST show each
   command as a request, `TRACKING`'s telling `chrony.stratum` and
-  `chrony.system_time_seconds` and `N_SOURCES`' `chrony.sources`.
+  `chrony.system_time_seconds` and `N_SOURCES`' `chrony.sources`, ending
+  at its reply, and one sent more than once with how many times and
+  `chrony.request.resend_count`.

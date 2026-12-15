@@ -180,6 +180,90 @@ func TestEachRequestOfAChainIsASpanOfItsStep(t *testing.T) {
 	}
 }
 
+// cancellingTarget answers the jobs slow and bad: slow's build only once
+// its request is cancelled, bad's with 404 once slow's request is in.
+func cancellingTarget(t *testing.T) *httptest.Server {
+	t.Helper()
+	slowIn := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/json":
+			_, _ = w.Write([]byte(`{"jobs":[{"name":"slow"},{"name":"bad"}]}`))
+		case "/job/slow/lastBuild/api/json":
+			slowIn <- struct{}{}
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+			}
+		default:
+			select {
+			case <-slowIn:
+			case <-time.After(10 * time.Second):
+			}
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// A chain's trace has a chain.step span for each step, under the fetch,
+// holding its requests' spans. Under on_item_error: fail, the item that
+// failed the step is the request span with the step's failure, as the
+// step's span is, and an item cancelled because of it is no failure: its
+// span's status is unset, with a note saying so, and the debug report says
+// it was cancelled.
+func TestAChainsTraceHasItsStepsAndTheItemThatFailedIt(t *testing.T) {
+	target := cancellingTarget(t)
+	receiver := newLogReceiver(t)
+	server := tracesServer(t, receiver, time.Hour, func(c *model.Config) {
+		c.OTLP.Traces.Errors = true
+		c.Collectors = append(c.Collectors, jenkinsCollector("failing", model.ChainItemFail, false))
+	}, nil)
+	probeOnce(t, server, "/probe?collector=failing&target="+url.QueryEscape(target.URL), nil)
+	exportTracesNow(server)
+	steps := map[string]receivedSpan{}
+	var requests []receivedSpan
+	for _, span := range receiver.spans(t) {
+		switch {
+		case span.Name == "chain.step":
+			steps[spanAttributes(span.otlpSpan)["pue.chain.step"]] = span
+		case span.Kind == otlpSpanKindClient:
+			requests = append(requests, span)
+		}
+	}
+	if len(steps) != 2 || len(requests) != 3 {
+		t.Fatalf("steps %v and %d requests", steps, len(requests))
+	}
+	if first := steps["first"]; first.Status != nil {
+		t.Errorf("the first step failed: %+v", first.Status)
+	}
+	failed := steps["last_build"]
+	if failed.Status == nil || failed.Status.Code != otlpStatusError || !strings.Contains(failed.Status.Message, "item 2 of 2") || spanAttributes(failed.otlpSpan)["pue.chain.items"] != "2" {
+		t.Errorf("the failed step's span: %+v %v", failed.Status, spanAttributes(failed.otlpSpan))
+	}
+	for _, r := range requests {
+		attrs := spanAttributes(r.otlpSpan)
+		if r.ParentSpanID != steps[attrs["pue.chain.step"]].SpanID {
+			t.Errorf("the request of %s item %s is not under its step", attrs["pue.chain.step"], attrs["pue.chain.item"])
+		}
+		switch attrs["pue.chain.item"] {
+		case "1":
+			if r.Status != nil || attrs["stage.note"] != fetch.ChainItemCancelled || attrs["error.type"] != "" {
+				t.Errorf("the cancelled item: %+v %v", r.Status, attrs)
+			}
+		case "2":
+			if r.Status == nil || r.Status.Message != failed.Status.Message || attrs["error.type"] != "404" {
+				t.Errorf("the item that failed: %+v %v, want the step's failure", r.Status, attrs)
+			}
+		}
+	}
+
+	server.SetDebug(DebugFull)
+	report := debugProbeGet(t, server, "collector=failing&debug=true&target="+url.QueryEscape(target.URL)).Body.String()
+	assertContains(t, report, "(step last_build, item 1) -> "+fetch.ChainItemCancelled)
+}
+
 // A debug probe of a chain reports it step by step; the debug page runs a
 // chain on answers pasted for its steps, showing the URLs it would ask and
 // the workflow diagram with the failed step red, and the steps after it

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -225,6 +226,16 @@ func (s *ftpSession) read() (ftpReply, error) {
 // command sends one line and reads its reply. shown is the line as a debug
 // report shows it, the line itself unless it holds the password.
 func (s *ftpSession) command(line, shown string) (ftpReply, error) {
+	reply, err := s.commandOpen(line, shown)
+	if err == nil {
+		fetch.TraceAnswer(s.ctx, strconv.Itoa(reply.code)+" "+reply.text, reply.code >= 400)
+	}
+	return reply, err
+}
+
+// commandOpen is command, which leaves the request it records open when
+// the reply comes: RETR's, which ends with the transfer.
+func (s *ftpSession) commandOpen(line, shown string) (ftpReply, error) {
 	if shown == "" {
 		shown = line
 	}
@@ -241,7 +252,6 @@ func (s *ftpSession) command(line, shown string) (ftpReply, error) {
 		fetch.TraceFailedOutcome(s.ctx, "error: "+err.Error())
 		return reply, err
 	}
-	fetch.TraceAnswer(s.ctx, strconv.Itoa(reply.code)+" "+reply.text, reply.code >= 400)
 	return reply, nil
 }
 
@@ -252,15 +262,19 @@ func (s *ftpSession) must(line, shown string, want ...int) (ftpReply, error) {
 	if err != nil {
 		return reply, err
 	}
-	for _, code := range want {
-		if reply.code == code {
-			return reply, nil
-		}
+	return reply, unwanted(reply, line, shown, want)
+}
+
+// unwanted is the failure of a reply to line whose code is not one of want,
+// nil for one that is.
+func unwanted(reply ftpReply, line, shown string, want []int) error {
+	if slices.Contains(want, reply.code) {
+		return nil
 	}
 	if shown == "" {
 		shown = line
 	}
-	return reply, model.Errorf("the server answered %s with %d %s", shown, reply.code, model.Bare(reply.text))
+	return model.Errorf("the server answered %s with %d %s", shown, reply.code, model.Bare(reply.text))
 }
 
 // Fetch reads a scrape's file from the server.
@@ -342,12 +356,18 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return nil, err
 	}
 	defer data.End()
-	if _, err := s.must("RETR "+full, "", 125, 150); err != nil {
+	// RETR's request lasts until the transfer's end: its 150, the data
+	// connection's handshake, the download and the 226 are one request.
+	started, err := s.commandOpen("RETR "+full, "")
+	if err != nil {
 		return nil, err
+	}
+	if err := unwanted(started, "RETR "+full, "", []int{125, 150}); err != nil {
+		return fail(err)
 	}
 	if cfg != nil {
 		if err := data.Secure(ctx, cfg, address.Host, data.RemoteAddr().String()); err != nil {
-			return nil, fmt.Errorf("the data connection: %w", err)
+			return fail(fmt.Errorf("the data connection: %w", err))
 		}
 	}
 	body, err := io.ReadAll(io.LimitReader(data.Reader, limit+1))
@@ -355,7 +375,7 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		return fail(fetch.NetFailure(ctx, fmt.Errorf("reading %s: %w", label, err)))
 	}
 	if int64(len(body)) > limit {
-		return nil, ftpTooLarge(full, int64(len(body)))
+		return fail(ftpTooLarge(full, int64(len(body))))
 	}
 	data.End()
 	// The transfer's end: 226, or a failure the data connection's end did
@@ -367,8 +387,9 @@ func (ftpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	if done.code != 226 && done.code != 250 {
 		return fail(model.Errorf("the server ended the transfer of %s with %d %s", full, done.code, model.Bare(done.text)))
 	}
-	_, _ = s.command("QUIT", "")
 	fetch.TraceFacts(ctx, fetch.IntFact("ftp.bytes", len(body)))
+	fetch.TraceOutcome(ctx, fmt.Sprintf("%d %s, then %d bytes and %d %s", started.code, started.text, len(body), done.code, done.text))
+	_, _ = s.command("QUIT", "")
 	filesource.CountRead(ctx, "files_read_total", 1, len(body))
 	resp := ftpResponse(target, c, file, body, modified, time.Since(start))
 	if state := conn.TLSState(); state != nil {

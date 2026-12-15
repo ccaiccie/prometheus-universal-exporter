@@ -1493,6 +1493,9 @@
                 },
                 "scale": {
                   "description": "Multiplies the value, mapped or read as a number, such as 0.001 for milliseconds to seconds. Finite and not 0. Not for the python transform; for prometheus, plain samples only.",
+                  "not": {
+                    "const": 0
+                  },
                   "type": "number"
                 },
                 "time_format": {
@@ -1729,7 +1732,7 @@
                     "properties": {
                       "rpc": {
                         "not": {
-                          "pattern": "^/?grpc\\.health\\.v1\\.Health/"
+                          "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*/?grpc\\.health\\.v1\\.Health/"
                         }
                       }
                     }
@@ -2876,11 +2879,8 @@
               },
               "allowed_schemes": {
                 "items": {
-                  "type": [
-                    "string",
-                    "number",
-                    "boolean"
-                  ]
+                  "pattern": "^[hH][tT][tT][pP][sS]?$",
+                  "type": "string"
                 },
                 "type": "array"
               },
@@ -2889,8 +2889,16 @@
                 "items": {
                   "minLength": 1,
                   "not": {
-                    "pattern": "[^\\x00-\\x7F]",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "pattern": "[^\\x00-\\x7F]",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": [
                     "string",
@@ -3166,9 +3174,15 @@
                 "type": "string"
               },
               "cipher_suite": {
-                "description": "ipmi: the cipher suite the session is opened with: 17, the default, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1, for a BMC without 17. See docs/IPMI.md#the-session.",
+                "description": "ipmi: the cipher suite the session is opened with: 17, the default, also when left out or 0, RAKP-HMAC-SHA256 with HMAC-SHA256-128 and AES-CBC-128, or 3, the same over SHA-1, for a BMC without 17. See docs/IPMI.md#the-session.",
                 "maximum": 17,
-                "minimum": 3,
+                "minimum": 0,
+                "not": {
+                  "enum": [
+                    1,
+                    2
+                  ]
+                },
                 "type": "integer"
               },
               "client_id": {
@@ -3454,8 +3468,16 @@
                 "items": {
                   "minLength": 1,
                   "not": {
-                    "pattern": "[^\\x00-\\x7F]",
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "pattern": "[^\\x00-\\x7F]",
+                        "type": "string"
+                      },
+                      {
+                        "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                        "type": "string"
+                      }
+                    ]
                   },
                   "type": [
                     "string",
@@ -3676,6 +3698,11 @@
               "files": {
                 "description": "localfile, sshfile and s3file: read every file of the directory whose name matches one of these patterns (path.Match syntax, no /), each checked on its own and labelled file. Not with request.path. See docs/LOCALFILE.md#reading-a-directory.",
                 "items": {
+                  "minLength": 1,
+                  "not": {
+                    "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                    "type": "string"
+                  },
                   "type": [
                     "string",
                     "number",
@@ -6624,9 +6651,9 @@
                     ]
                   },
                   "max_pages": {
-                    "description": "The most pages one trip fetches, the first included: from 1 to 1000, 10 when left out. A trip that stops here with another page to come is answered with the pages it fetched, counted in http_exporter_pagination_max_pages_reached_total and logged.",
+                    "description": "The most pages one trip fetches, the first included: from 1 to 1000, 10 when left out or 0. A trip that stops here with another page to come is answered with the pages it fetched, counted in http_exporter_pagination_max_pages_reached_total and logged.",
                     "maximum": 1000,
-                    "minimum": 1,
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "next": {
@@ -6757,9 +6784,9 @@
                 "type": "array"
               },
               "points_per_request": {
-                "description": "bacnet: how many points one ReadPropertyMultiple asks for, 20 when left out; lower it for a device whose answer would not fit one message.",
+                "description": "bacnet: how many points one ReadPropertyMultiple asks for, 20 when left out or 0; lower it for a device whose answer would not fit one message.",
                 "maximum": 100,
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               },
               "ports": {
@@ -7094,7 +7121,7 @@
               },
               "record_type": {
                 "description": "dns: the record type asked for, in any case and with blanks around it or not: A, the default, AAAA, CNAME, MX, NS, TXT, SRV, SOA, CAA, DNSKEY, RRSIG, the name's DNSSEC signatures and when they expire, or PTR, whose target is an IP address. See docs/DNS.md.",
-                "pattern": "^$|^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*([Aa]|[Aa][Aa][Aa][Aa]|[Cc][Nn][Aa][Mm][Ee]|[Mm][Xx]|[Nn][Ss]|[Tt][Xx][Tt]|[Ss][Rr][Vv]|[Pp][Tt][Rr]|[Ss][Oo][Aa]|[Cc][Aa][Aa]|[Dd][Nn][Ss][Kk][Ee][Yy]|[Rr][Rr][Ss][Ii][Gg])[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$",
+                "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$|^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*([Aa]|[Aa][Aa][Aa][Aa]|[Cc][Nn][Aa][Mm][Ee]|[Mm][Xx]|[Nn][Ss]|[Tt][Xx][Tt]|[Ss][Rr][Vv]|[Pp][Tt][Rr]|[Ss][Oo][Aa]|[Cc][Aa][Aa]|[Dd][Nn][Ss][Kk][Ee][Yy]|[Rr][Rr][Ss][Ii][Gg])[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$",
                 "type": "string"
               },
               "redirect_trusted_hosts": {
@@ -7295,6 +7322,10 @@
               },
               "root": {
                 "description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md.",
+                "not": {
+                  "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*[^/\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]",
+                  "type": "string"
+                },
                 "type": [
                   "string",
                   "number",
@@ -7303,7 +7334,7 @@
               },
               "rpc": {
                 "description": "grpc, required: the method called, package.Service/Method, such as grpc.health.v1.Health/Check. See docs/GRPC.md.",
-                "pattern": "^$|^/?([A-Za-z_][A-Za-z0-9_]*\\.)*[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*$",
+                "pattern": "^$|^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*/?([A-Za-z_][A-Za-z0-9_]*\\.)*[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$",
                 "type": "string"
               },
               "sample_interval": {
@@ -8023,9 +8054,9 @@
                       ]
                     },
                     "concurrency": {
-                      "description": "With for_each: how many of the step's requests run at once, 1 to 16, 4 when left out.",
+                      "description": "With for_each: how many of the step's requests run at once, 1 to 16, 4 when left out or 0.",
                       "maximum": 16,
-                      "minimum": 1,
+                      "minimum": 0,
                       "type": "integer"
                     },
                     "extract": {
@@ -8179,9 +8210,9 @@
                       "type": "object"
                     },
                     "max_items": {
-                      "description": "With for_each: how many entries are asked for, 1 to 1000, 100 when left out. The rest are left out, counted in http_exporter_chain_items_cut_total; the trip still succeeds.",
+                      "description": "With for_each: how many entries are asked for, 1 to 1000, 100 when left out or 0. The rest are left out, counted in http_exporter_chain_items_cut_total; the trip still succeeds.",
                       "maximum": 1000,
-                      "minimum": 1,
+                      "minimum": 0,
                       "type": "integer"
                     },
                     "method": {
@@ -9362,8 +9393,16 @@
               "items": {
                 "minLength": 1,
                 "not": {
-                  "pattern": "[^\\x00-\\x7F]",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "pattern": "[^\\x00-\\x7F]",
+                      "type": "string"
+                    },
+                    {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    }
+                  ]
                 },
                 "type": [
                   "string",
@@ -9378,8 +9417,16 @@
               "items": {
                 "minLength": 1,
                 "not": {
-                  "pattern": "[^\\x00-\\x7F]",
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "pattern": "[^\\x00-\\x7F]",
+                      "type": "string"
+                    },
+                    {
+                      "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+                      "type": "string"
+                    }
+                  ]
                 },
                 "type": [
                   "string",
@@ -9591,8 +9638,16 @@
       "items": {
         "minLength": 1,
         "not": {
-          "pattern": "[^\\x00-\\x7F]",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "[^\\x00-\\x7F]",
+              "type": "string"
+            },
+            {
+              "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]+$",
+              "type": "string"
+            }
+          ]
         },
         "type": [
           "string",
@@ -10059,6 +10114,10 @@
               ""
             ]
           },
+          "endpoint": {
+            "pattern": "^[hH][tT][tT][pP][sS]?://[^/?#]",
+            "type": "string"
+          },
           "exporter_instance": {
             "if": {
               "properties": {
@@ -10123,6 +10182,10 @@
             },
             "then": {
               "properties": {
+                "endpoint": {
+                  "pattern": "^(?:[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$|[hH][tT][tT][pP][sS]?://[^/?#])",
+                  "type": "string"
+                },
                 "interval": {
                   "not": {
                     "not": {
@@ -10243,6 +10306,10 @@
             },
             "then": {
               "properties": {
+                "endpoint": {
+                  "pattern": "^(?:[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$|[hH][tT][tT][pP][sS]?://[^/?#])",
+                  "type": "string"
+                },
                 "interval": {
                   "not": {
                     "not": {
@@ -10280,7 +10347,11 @@
             "maximum": 1000,
             "minimum": 0
           }
-        }
+        },
+        "required": [
+          "enabled",
+          "endpoint"
+        ]
       },
       "type": "object"
     },

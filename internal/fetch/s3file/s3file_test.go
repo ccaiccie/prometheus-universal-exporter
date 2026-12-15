@@ -771,7 +771,8 @@ func TestAnS3FileLabelIsAnEscapedURL(t *testing.T) {
 }
 
 // A read's span tells how many objects it read and how many bytes they
-// were, an object's and a prefix's alike; never a key.
+// were, an object's and a prefix's alike; never a key. Each call of the API
+// the read makes is a request of the trace, to the store's endpoint.
 func TestAnS3FileReadsSpanTellsItsFacts(t *testing.T) {
 	f := newFakeS3(t)
 	modified := time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC)
@@ -789,7 +790,20 @@ func TestAnS3FileReadsSpanTellsItsFacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		requests := trace.Requests()
-		fetchtest.RequireFacts(t, tc.c.Name, fetchtest.FactsOf(t, requests[len(requests)-1]), tc.want)
+		if len(requests) < 2 || requests[0].Method != "READ" {
+			t.Fatalf("%s: traced %+v, want the READ first", tc.c.Name, requests)
+		}
+		fetchtest.RequireFacts(t, tc.c.Name, fetchtest.FactsOf(t, requests[0]), tc.want)
+		// Each call of the API is a request of its own, to the store's
+		// endpoint, with its status, within the read.
+		for _, r := range requests[1:] {
+			if (r.Method != http.MethodGet && r.Method != http.MethodHead) || !strings.HasPrefix(r.URL, f.server.URL+"/metrics") || r.Status != http.StatusOK || r.Failed {
+				t.Errorf("%s: a call traced as %+v", tc.c.Name, r)
+			}
+			if r.Start().Before(requests[0].Start()) || r.Start().Add(r.Duration).After(requests[0].Start().Add(requests[0].Duration)) {
+				t.Errorf("%s: the call %s %s lies outside the read", tc.c.Name, r.Method, r.URL)
+			}
+		}
 	}
 }
 
