@@ -64,6 +64,7 @@ func hasUTF8Names(s *model.MetricSet) bool {
 // that escape to the same name (a.b and a_b under underscores) are one label
 // to the scraper, which can take one value. It gets the classic name's value,
 // or of two escaped names the first in order, so every answer gives the same.
+// No name is escaped to one starting with __ (escapedLabelName).
 func escapedLabels(labels map[string]string, scheme string) map[string]string {
 	out := make(map[string]string, len(labels))
 	for _, k := range model.SortedKeys(labels) {
@@ -75,11 +76,24 @@ func escapedLabels(labels map[string]string, scheme string) map[string]string {
 		if model.ValidLabelName(k) {
 			continue
 		}
-		if escaped := transform.EscapeName(k, scheme, false); !hasKey(out, escaped) {
+		if escaped := escapedLabelName(k, scheme); !hasKey(out, escaped) {
 			out[escaped] = labels[k]
 		}
 	}
 	return out
+}
+
+// escapedLabelName is a non-classic label name escaped by the scheme. Under
+// underscores or dots, a name can escape to one that starts with __, which
+// Prometheus reserves (_é and é_name__ under underscores are __ and __name__,
+// é under dots is __), and which a parser refuses or reads as the metric's
+// name. Such a name is escaped as values instead, which starts it with U__.
+func escapedLabelName(name, scheme string) string {
+	escaped := transform.EscapeName(name, scheme, false)
+	if model.ReservedLabelName(escaped) {
+		return transform.EscapeName(name, transform.NameEscapingValues, false)
+	}
+	return escaped
 }
 
 func hasKey(m map[string]string, k string) bool {

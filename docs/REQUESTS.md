@@ -208,7 +208,9 @@ scrape), and listing it in `forward_headers` is refused at startup.
   limit, `response size exceeds limit 1024`, because its size is then
   unknown.
 - The `Content-Length` of a `HEAD` answer is the size of a body that it does
-  not have, and is not held against it.
+  not have, and is not held against it. Having no body, it is refused at
+  load beside `decoder.type` `json` or `xml`, which fail on an empty one;
+  use `none` (see [No decoder](DECODERS.md#no-decoder)).
 - There is no "no limit". The largest value that can be written,
   `9223372036854775807`, is held one byte lower and reads the whole answer.
 - There is no limit under 1 KiB either. A size without a unit is a number of

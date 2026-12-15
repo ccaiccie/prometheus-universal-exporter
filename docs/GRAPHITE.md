@@ -301,6 +301,7 @@ Each line is `<path> <value> <timestamp>`, the timestamp in Unix seconds.
 - The value and the timestamp are numbers
   [as a rule reads them](METRICS.md#what-counts-as-a-number): `1_000`
   and `0x1p-2` are not numbers, and a line with one is not a carbon line.
+  Nor is a line whose timestamp is `NaN` or infinite, which is no time.
 - Lines of one path, with the same tags in any order, are one series with a
   point per line, so for a file that is appended to, `last` gives its
   newest line.

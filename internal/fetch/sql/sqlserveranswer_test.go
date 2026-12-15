@@ -71,7 +71,7 @@ func TestTheBuiltInSQLDriversTellTheServersErrorByItsCode(t *testing.T) {
 	checkServerAnswer(t, fetch.SQLDriverMySQL, &mysql.MySQLError{Number: 1045, SQLState: [5]byte{'2', '8', '0', '0', '0'}, Message: "Access denied for user 'metrics'@'10.1.2.3' (using password: YES)"}, "error 1045 (SQLSTATE 28000)")
 	checkServerAnswer(t, fetch.SQLDriverMySQL, &mysql.MySQLError{Number: 1146, Message: "Table 'secret_schema.jobs' doesn't exist"}, "error 1146")
 	checkServerAnswer(t, fetch.SQLDriverSQLServer, mssql.Error{Number: 18456, State: 1, Class: 14, Message: "Login failed for user 'metrics'."}, "error 18456")
-	checkServerAnswer(t, fetch.SQLDriverSQLServer, &mssql.Error{Number: 245, Message: "Conversion failed when converting the varchar value 'secret' to data type int."}, "error 245")
+	checkServerAnswer(t, fetch.SQLDriverSQLServer, mssql.Error{Number: 245, Message: "Conversion failed when converting the varchar value 'secret' to data type int."}, "error 245")
 	for _, name := range sqlDefaultDrivers {
 		checkNotServerAnswer(t, name, sqlRefused)
 		checkNotServerAnswer(t, name, errors.New("tls: failed to verify certificate"))

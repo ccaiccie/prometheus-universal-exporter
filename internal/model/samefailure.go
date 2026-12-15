@@ -174,7 +174,7 @@ func (e *movingError) same() string {
 		case QuotedValue:
 			args[i] = QuotedValue{text: arg.same, same: arg.same}
 		case error:
-			args[i] = sameText(SameFailureText(arg))
+			args[i] = &sameText{SameFailureText(arg)}
 		default:
 			args[i] = arg
 		}
@@ -196,7 +196,7 @@ func (e *movingError) callerText() (string, bool) {
 			if !ok {
 				return "", false
 			}
-			args[i] = sameText(shown)
+			args[i] = &sameText{shown}
 		default:
 			args[i] = arg
 		}
@@ -211,9 +211,9 @@ func (s shownText) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, string
 
 // sameText is an error argument's recognised text, as the error it stands
 // for in the format.
-type sameText string
+type sameText struct{ text string }
 
-func (s sameText) Error() string { return string(s) }
+func (s *sameText) Error() string { return s.text }
 
 // Errorf is fmt.Errorf for a failure whose text says where in the response
 // it happened or how large something measured was. Those arguments are

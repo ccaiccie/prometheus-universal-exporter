@@ -357,7 +357,18 @@ protocol](DECODERS.md#influxdb-line-protocol), as Telegraf's `file`
 output writes, are read with `decoder.type: ini`, `logfmt` or `influx`: no
 extension says any of them.
 
-`decoder.type` overrides the choice, as for `http`. A file
+`decoder.type` overrides the choice, as for `http`. Left to the extension,
+the decoder must be one the transform reads
+([which transform reads which decoder](CONFIGURATION.md#collectors)):
+a `request.path`, a static target's `request.path` or a `files` pattern
+ending in `.csv` with a `jq` transform is refused when the configuration
+loads, `collector "meters" decodes with csv, chosen by the extension of its
+request.path "meters.csv" as decoder.type is auto, which its jq transform
+cannot read: …`, as `decoder.type: csv` would be, since every read of it
+would fail. A `jq` or `yq` transform with a `pre_script` may read any file.
+An extension a placeholder or a glob character can change, as in
+`a.{{param_ext}}`, and a file named by the probe's `path` parameter are
+checked when the file is read. A file
 declares no encoding: one in anything but UTF-8 needs `response.charset`, such
 as `windows-1252`, unless it starts with a byte order mark (see
 [Character encodings](DECODERS.md#character-encodings)). A
@@ -544,7 +555,9 @@ A successful read MUST be presented to the shared pipeline as a response with
 status `200` and the headers `Content-Type`, chosen from the extension
 (`.prom` as Prometheus text version 0.0.4, `.json`, `.yaml`/`.yml`, `.xml`,
 `.csv`, `.html`/`.htm`) so `decoder.type: auto` picks the decoder,
-`Content-Length`, and `Last-Modified`, the file's modification time. A failed
+`Content-Length`, and `Last-Modified`, the file's modification time. A
+decoder so picked for the file the configuration names MUST be held at load
+to the transform's table, as the decoders specification says. A failed
 read MUST be reported in the `file` stage and follow `on_fetch_error`. A file
 that does not exist, and one the exporter may not read, MUST each be named as
 such.

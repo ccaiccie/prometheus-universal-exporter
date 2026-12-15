@@ -138,3 +138,21 @@ func TestAStaticTargetAndTheProbeOfItsRequestShareAKey(t *testing.T) {
 		t.Fatalf("the probe is keyed by\n%s\nand the static target by\n%s", probe, static)
 	}
 }
+
+// A static target's params entry left empty is one not given, as a probe's
+// empty param_<name> is: both send the placeholder's default, and are keyed
+// as the request without it.
+func TestAStaticTargetsEmptyParamIsKeyedAsNotGiven(t *testing.T) {
+	target := model.StaticTarget{Name: "one", Collector: "text", Target: "http://h", Params: map[string]string{"param_region": ""}}
+	bare := model.StaticTarget{Name: "one", Collector: "text", Target: "http://h"}
+	overrides, err := fetch.ParseRequestOverrides(url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := probeKeyQuery("text", "http://h", overrides).Encode()
+	for _, st := range []*model.StaticTarget{&target, &bare} {
+		if static := targetCacheQuery(st).Encode(); static != probe {
+			t.Fatalf("the probe without param_region is keyed by\n%s\nand the static target %v by\n%s", probe, st.Params, static)
+		}
+	}
+}

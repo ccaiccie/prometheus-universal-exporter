@@ -538,6 +538,9 @@ func checkTargetsAgainst(targets []model.StaticTarget, c *model.Config) error {
 		if err := fetch.CheckTargetRequest(t, collector); err != nil {
 			return err
 		}
+		if err := checkTargetFileDecoder(t, collector); err != nil {
+			return err
+		}
 		if err := checkRetriesFitTheInterval(t, collector); err != nil {
 			return err
 		}

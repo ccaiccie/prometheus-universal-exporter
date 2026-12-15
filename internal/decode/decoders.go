@@ -75,31 +75,41 @@ func (s *sniffedJSON) of(body []byte) (any, bool, error) {
 	return s.value, true, s.err
 }
 
+// ContentTypeDecoder is the decoder decoder.type auto picks for a response
+// by its Content-Type alone, and "" when that names none and the content
+// decides.
+func ContentTypeDecoder(contentType string) string {
+	rawCT := strings.ToLower(contentType)
+	ct := strings.TrimSpace(strings.Split(rawCT, ";")[0])
+	switch {
+	case ct == "application/json" || strings.HasSuffix(ct, "+json"):
+		return "json"
+	case ct == "application/yaml" || ct == "text/yaml" || ct == "application/x-yaml":
+		return "yaml"
+	case ct == "application/xml" || ct == "text/xml":
+		return "xml"
+	case ct == "text/csv":
+		return "csv"
+	case ct == "text/html":
+		return "html"
+	case ct == "application/openmetrics-text" || ct == "text/plain" && strings.Contains(rawCT, "version=0.0.4"):
+		return "prometheus"
+	case ct == fetch.GraphiteContentType:
+		return "graphite"
+	case ct == "application/x-ndjson" || ct == "application/jsonl":
+		return "ndjson"
+	case ct == "application/toml":
+		return "toml"
+	}
+	return ""
+}
+
 // detectFormatKeeping picks the decoder for a collector whose decoder.type is
 // auto, by the response's content type, and then by its content. It also
 // gives what the detection read of a body it took for JSON by its content.
 func detectFormatKeeping(r *fetch.HTTPResponse, maxNodes int) (string, *sniffedJSON) {
-	rawCT := strings.ToLower(r.Headers.Get("Content-Type"))
-	ct := strings.TrimSpace(strings.Split(rawCT, ";")[0])
-	switch {
-	case ct == "application/json" || strings.HasSuffix(ct, "+json"):
-		return "json", nil
-	case ct == "application/yaml" || ct == "text/yaml" || ct == "application/x-yaml":
-		return "yaml", nil
-	case ct == "application/xml" || ct == "text/xml":
-		return "xml", nil
-	case ct == "text/csv":
-		return "csv", nil
-	case ct == "text/html":
-		return "html", nil
-	case ct == "application/openmetrics-text" || ct == "text/plain" && strings.Contains(rawCT, "version=0.0.4"):
-		return "prometheus", nil
-	case ct == fetch.GraphiteContentType:
-		return "graphite", nil
-	case ct == "application/x-ndjson" || ct == "application/jsonl":
-		return "ndjson", nil
-	case ct == "application/toml":
-		return "toml", nil
+	if decoder := ContentTypeDecoder(r.Headers.Get("Content-Type")); decoder != "" {
+		return decoder, nil
 	}
 	b := bytes.TrimSpace(r.Body)
 	// JSON first: a JSON document may hold "# HELP " in a string, while

@@ -77,7 +77,10 @@ and the others [`decoder.type: auto`](LOCALFILE.md#formats) knows — and by
 `decoder.type` when it is set. The transform must read that decoder: `csv`
 for a CSV file, as above, `jq` or `yq` for JSON or YAML, `xpath` for XML and
 `prometheus` for a `.prom` file
-([which transform reads which decoder](DECODERS.md)).
+([which transform reads which decoder](DECODERS.md)). A file whose
+extension picks a decoder the transform cannot read, `meters.csv` with `jq`,
+is refused when the configuration loads, as for
+[`localfile`](LOCALFILE.md#formats).
 
 ## The target
 

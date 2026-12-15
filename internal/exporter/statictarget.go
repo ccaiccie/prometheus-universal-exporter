@@ -396,7 +396,10 @@ func withTargetLabels(set model.MetricSet, labels map[string]string) model.Metri
 func targetCacheQuery(t *model.StaticTarget) url.Values {
 	values := url.Values{"target": {t.Target}, "collector": {t.Collector}}
 	for name, value := range t.Params {
-		values.Set(name, value)
+		// Empty is not given, as a probe's empty param_<name> (probeKeyQuery).
+		if value != "" {
+			values.Set(name, value)
+		}
 	}
 	if t.Request.Method != "" {
 		values.Set("method", t.Request.Method)

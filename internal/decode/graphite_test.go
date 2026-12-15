@@ -324,6 +324,28 @@ func TestGraphiteCarbonNumbersAreNotInGoSyntax(t *testing.T) {
 	}
 }
 
+// A timestamp that is NaN or infinite is no time, though NaN and the
+// infinities are numbers to a rule. Its line fails the decode, naming it, as
+// a timestamp that is no number does; under invalid_lines: skip it is left
+// out and counted. A line stamped NaN was left out as a series without
+// points, and its value lost without a word.
+func TestGraphiteCarbonTimestampMustBeFinite(t *testing.T) {
+	graphiteNowIs(t, time.Unix(2000, 0))
+	for _, stamp := range []string{"NaN", "nan", "-Inf", "inf", "+Infinity"} {
+		c := &model.Collector{Decoder: model.DecoderConfig{Type: "graphite"}}
+		body := []byte("a.b 1 1990\nc.d 5 " + stamp + "\n")
+		want := fmt.Sprintf("carbon line 2: the timestamp %q is not a number of Unix seconds", stamp)
+		if d, err := Decode(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}, c); err == nil || err.Error() != want {
+			t.Errorf("%s: err=%v, data %v; want %s", stamp, err, d, want)
+		}
+		c.Response.Graphite.InvalidLines = "skip"
+		d, err := Decode(&fetch.HTTPResponse{Body: body, Headers: http.Header{}}, c)
+		if err != nil || d.Graphite.SkippedLines != 1 || fmt.Sprint(d.Graphite.FirstSkipped) != want {
+			t.Errorf("%s, skipped: %v, report %+v", stamp, err, d.Graphite)
+		}
+	}
+}
+
 // checkGraphiteRefuses checks that the graphite decoder refuses each body of
 // refused with an error that says what it maps the body to.
 func checkGraphiteRefuses(t *testing.T, refused map[string]string) {

@@ -88,6 +88,11 @@ linters:
         # point, and the paths come from configuration rather than from a
         # request, so the finding cannot be acted on.
         - G304
+        # G706 reports a log line whose message is built at run time as log
+        # injection. Every logger here writes JSON (slog.NewJSONHandler), which
+        # escapes a message's line breaks and quotes, so no value can forge a
+        # line or a field.
+        - G706
 
   exclusions:
     generated: lax

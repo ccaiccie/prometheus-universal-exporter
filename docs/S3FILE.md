@@ -271,7 +271,9 @@ last modified, and a GetObject.
 Transforms see an object as `localfile`'s file: no status (`$status` is
 `null`, Python's `response.status_code` `None`), and `Content-Type` from the
 name's extension, `Content-Length` and `Last-Modified`, with `ETag`, the
-object's entity tag, besides.
+object's entity tag, besides. As for `localfile`, an object whose name's
+extension picks a decoder the transform cannot read, `meters.csv` with `jq`,
+is refused when the configuration loads ([Formats](LOCALFILE.md#formats)).
 
 ## Checksums
 

@@ -173,6 +173,22 @@ the mapping or list the script leaves in `data`, whatever was decoded, so it
 may name any decoder. The same table applies at scrape time, when the decoder
 was left to each response.
 
+A `localfile`, `sshfile`, `s3file` or `ftp` collector that leaves the decoder
+to each file is held to the table when the configuration loads too, when the
+file it names ends in an extension that picks a decoder
+([Formats](LOCALFILE.md#formats)): its `request.path`, a static target's
+`request.path`, or a `request.files` pattern such as `*.csv`. The message
+says the extension chose the decoder:
+
+```text
+collector "meters" decodes with csv, chosen by the extension of its request.path "meters.csv" as decoder.type is auto, which its jq transform cannot read: it reads json, yaml, graphite, ndjson, logfmt, toml, ini, influx, binary, protobuf or none; set decoder.type to one of them, give the transform a pre_script that leaves its rules a mapping or a list, or use a transform that reads csv: csv or python
+```
+
+A file whose extension a placeholder or a glob character can change, such as
+`a.{{param_ext}}` or `*.[cj]s*`, one with an extension that picks no
+decoder, and a file a probe's `path` parameter names are checked when they
+are read.
+
 Because of that fallback, a target that changes its `Content-Type`, or a file
 renamed to another extension, is silently read another way. A collector that
 leaves `decoder.type` unset where the transform implies none is therefore

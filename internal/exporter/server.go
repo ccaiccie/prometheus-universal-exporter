@@ -478,7 +478,10 @@ func (s *Server) readProbe(query url.Values) (*probeQuery, error) {
 	if err := checkProbeParams(query, probeIdentityParam); err != nil {
 		return nil, err
 	}
-	p := &probeQuery{target: query.Get("target"), name: query.Get("collector")}
+	// The blanks around a target are no part of it, as every request type
+	// reads it: trimmed here, probes differing only in them are one request,
+	// keyed (and so cached, shared and backed off) once.
+	p := &probeQuery{target: strings.TrimSpace(query.Get("target")), name: query.Get("collector")}
 	if p.name == "" {
 		return nil, errors.New("the collector parameter is required: /probe?collector=<name>&target=<target>")
 	}

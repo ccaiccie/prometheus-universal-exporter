@@ -38,7 +38,7 @@ func TestALocalFileProbeThatCarriesOnIsAnsweredWithAnEmptyExposition(t *testing.
 	root := t.TempDir()
 	testutil.WriteIn(t, root, "empty.prom", "")
 	testutil.WriteIn(t, root, "broken.prom", "this is { not prometheus\n")
-	testutil.WriteIn(t, root, "status.json", `{"value": 1}`)
+	testutil.WriteIn(t, root, "status", `{"value": 1}`)
 	for _, tc := range []struct {
 		name, counter string
 		setup         func(c *model.Collector, policy string)
@@ -53,8 +53,9 @@ func TestALocalFileProbeThatCarriesOnIsAnsweredWithAnEmptyExposition(t *testing.
 		}},
 		{"transform", "http_exporter_transform_errors_total", func(c *model.Collector, policy string) {
 			// An xpath transform whose decoder is left to each file fails
-			// as a whole when the file turns out to be JSON.
-			c.Request.Path = "status.json"
+			// as a whole when the file turns out to be JSON. Its name has
+			// no extension: one of .json would be refused at load.
+			c.Request.Path = "status"
 			c.Transform.Type = "xpath"
 			c.Metrics = []model.MetricRule{{Name: "demo_value", Type: model.GaugeMetricType, Expression: "//value"}}
 			c.ErrorHandling.OnTransformError = policy

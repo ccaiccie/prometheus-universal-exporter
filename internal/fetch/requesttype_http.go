@@ -99,6 +99,11 @@ func init() {
 			if err := checkTargetLogin(c, t); err != nil {
 				return err
 			}
+			if strings.EqualFold(t.Request.Method, http.MethodHead) {
+				if decoder := headUndecodable(c); decoder != "" {
+					return fmt.Errorf("request.method is HEAD, but collector %q decodes with %s, which fails on an empty body, and the answer to a HEAD request has none, so every scrape would fail to decode it; leave request.method out, or give the collector decoder.type none", c.Name, decoder)
+				}
+			}
 			return checkHTTPTargetTLS(t)
 		},
 		TargetHint: func(*model.Collector) (string, string) { return "URL", "https://host:port" },
@@ -147,6 +152,9 @@ func (httpRequester) Validate(c *model.Collector) error {
 	}
 	own.Method = method
 	c.Request.Own = own
+	if decoder := headUndecodable(c); decoder != "" && method == http.MethodHead {
+		return fmt.Errorf("collector %q decodes with %s, which fails on an empty body, but sends method HEAD, whose answer has none, so every scrape would fail to decode it; set decoder.type to none to read only the status and the headers, or use GET", c.Name, decoder)
+	}
 	if err := ValidateUnixSocket(c, c.Request.UnixSocket); err != nil {
 		return err
 	}
@@ -154,6 +162,19 @@ func (httpRequester) Validate(c *model.Collector) error {
 		return err
 	}
 	return validateChain(c)
+}
+
+// headUndecodable is the collector's decoder.type when it is one that fails
+// on the empty body of a HEAD answer, json or xml, and its answer is that
+// body: not a chain's, nor a FastCGI application's, which may send one. A
+// paginated collector's HEAD is refused for its pagination
+// (validatePagination).
+func headUndecodable(c *model.Collector) string {
+	own := httpRequest(c)
+	if len(own.Then) > 0 || own.FastCGI != nil || own.Pagination != nil || c.Decoder.Type != "json" && c.Decoder.Type != "xml" {
+		return ""
+	}
+	return c.Decoder.Type
 }
 
 // Fetch performs one request of an http collector.

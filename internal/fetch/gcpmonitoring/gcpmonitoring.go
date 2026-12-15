@@ -187,6 +187,12 @@ func init() {
 			}
 			return "the JSON document a gcpmonitoring collector makes of the time series it reads"
 		},
+		PromTextAnswer: func(c *model.Collector) string {
+			if c.Request.Format == formatStackdriver || c.Request.Format == formatPrometheus {
+				return "request.format " + c.Request.Format
+			}
+			return ""
+		},
 		CheckOverride:      fetch.HTTP.CheckIPFamilyOverride,
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.HTTP.CheckTargetTLS(t) },
 		CheckFiles:         checkFiles,

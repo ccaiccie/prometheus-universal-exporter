@@ -358,6 +358,12 @@ type RequestType struct {
 	// request.document or request.connect_only. Such a collector is held to
 	// json and to the transforms that read it, like one of a JSONAnswer type.
 	JSONDocument func(c *model.Collector) string
+	// PromTextAnswer is for a type whose answer is Prometheus text the
+	// exporter makes, with its Content-Type, for some collectors. When a
+	// collector's answer is that, it says what makes it, as named when a
+	// transform left to decode it with auto cannot read it; otherwise "".
+	// An example is a jmx collector with request.format jmx_exporter.
+	PromTextAnswer func(c *model.Collector) string
 	// Decoder is the decoder a collector of the type uses when its
 	// decoder.type is left out, rather than one chosen for each response.
 	Decoder string

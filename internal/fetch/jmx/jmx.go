@@ -204,6 +204,12 @@ func init() {
 			}
 			return "the JSON document a jmx collector makes of the MBeans it reads"
 		},
+		PromTextAnswer: func(c *model.Collector) string {
+			if c.Request.Format == formatJMXExporter {
+				return "request.format jmx_exporter"
+			}
+			return ""
+		},
 		CheckOverride:      fetch.HTTP.CheckIPFamilyOverride,
 		CheckTargetRequest: func(_ *model.Collector, t *model.StaticTarget) error { return fetch.HTTP.CheckTargetTLS(t) },
 		CheckFiles:         fetch.HTTP.CheckFiles,

@@ -615,7 +615,7 @@ func sqlTLSConfig(d *sqlDriver, base *sqlBase, options map[string]string, host s
 		cfg.ServerName = host
 	}
 	if mode == sqlTLSInsecure || mode == sqlTLSVerifyByKeys && !tlsSet {
-		cfg.InsecureSkipVerify = true
+		cfg.InsecureSkipVerify = true //nolint:gosec // G402: the TLS option the operator wrote asks for an unverified connection, as require or skip-verify do
 	}
 	sum := sha256.New()
 	fmt.Fprintf(sum, "%s\x00%t\x00", cfg.ServerName, cfg.InsecureSkipVerify)
