@@ -95,8 +95,6 @@ func addJQFormats(expression string, query *gojq.Query) {
 	rewriteJQFormats(reflect.ValueOf(query))
 }
 
-var jqTermType = reflect.TypeOf((*gojq.Term)(nil))
-
 // rewriteJQFormats walks every node of a parsed program below v, the inner
 // terms before the term that holds them.
 func rewriteJQFormats(v reflect.Value) {
@@ -106,8 +104,14 @@ func rewriteJQFormats(v reflect.Value) {
 			return
 		}
 		rewriteJQFormats(v.Elem())
-		if v.Type() == jqTermType && v.CanInterface() {
-			rewriteJQFormat(v.Interface().(*gojq.Term))
+		if !v.CanInterface() {
+			return
+		}
+		switch node := v.Interface().(type) {
+		case *gojq.Term:
+			rewriteJQFormat(node)
+		case *gojq.String:
+			rewriteJQFormatString(node)
 		}
 	case reflect.Struct:
 		for i := range v.NumField() {
@@ -120,28 +124,35 @@ func rewriteJQFormats(v reflect.Value) {
 	}
 }
 
+// jqFormatCall is (tostring | name), what a format runs on a value.
+func jqFormatCall(name string) *gojq.Query {
+	call := func(name string) *gojq.Query {
+		return &gojq.Query{Term: &gojq.Term{Type: gojq.TermTypeFunc, Func: &gojq.Func{Name: name}}}
+	}
+	return &gojq.Query{Left: call("tostring"), Op: gojq.OpPipe, Right: call(name)}
+}
+
+// rewriteJQFormat rewrites @base32 written alone.
 func rewriteJQFormat(term *gojq.Term) {
-	name, ok := jqFormats[term.Format]
-	if term.Type != gojq.TermTypeFormat || !ok {
+	if name, ok := jqFormats[term.Format]; ok && term.Type == gojq.TermTypeFormat {
+		term.Type, term.Format, term.Query = gojq.TermTypeQuery, "", jqFormatCall(name)
+	}
+}
+
+// rewriteJQFormatString rewrites @base32 "a\(.b)", a string whose format
+// applies to each interpolated part, wherever gojq takes one: a term, an
+// object's key, an index.
+func rewriteJQFormatString(str *gojq.String) {
+	name, ok := jqFormats[str.Format]
+	if !ok {
 		return
 	}
-	format := func() *gojq.Query {
-		call := func(name string) *gojq.Query {
-			return &gojq.Query{Term: &gojq.Term{Type: gojq.TermTypeFunc, Func: &gojq.Func{Name: name}}}
-		}
-		return &gojq.Query{Left: call("tostring"), Op: gojq.OpPipe, Right: call(name)}
-	}
-	term.Format = ""
-	if term.Str == nil {
-		term.Type, term.Query = gojq.TermTypeQuery, format()
-		return
-	}
-	term.Type = gojq.TermTypeString
-	for i, part := range term.Str.Queries {
+	str.Format = ""
+	for i, part := range str.Queries {
 		if part.Term != nil && part.Term.Str != nil {
 			continue
 		}
-		piped := &gojq.Query{Left: part, Op: gojq.OpPipe, Right: format()}
-		term.Str.Queries[i] = &gojq.Query{Term: &gojq.Term{Type: gojq.TermTypeQuery, Query: piped}}
+		piped := &gojq.Query{Left: part, Op: gojq.OpPipe, Right: jqFormatCall(name)}
+		str.Queries[i] = &gojq.Query{Term: &gojq.Term{Type: gojq.TermTypeQuery, Query: piped}}
 	}
 }

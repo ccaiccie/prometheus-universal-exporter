@@ -11,6 +11,13 @@ lines it ships into its own section. Each section begins with
 such as a renamed configuration key, a changed default, something removed or a
 changed metric, or "Nothing; you can upgrade without changes." when there is
 nothing. `### New` and `### Fixed` follow when they have lines.
+- jq and yq expressions run on gojq 0.12.21, which fixes, among others:
+  comparisons of large integers with floats, which now compare exactly,
+  in `contains` and `inside` too; a data race in `delpaths` when queries ran
+  concurrently on the same value; `isfinite` of NaN, now `false`;
+  `transpose` of null elements; and `@base64d` with characters after the
+  padding. A format string is now allowed as an object key or an index,
+  `@base32` included.
 
 ## Unreleased
 

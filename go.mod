@@ -16,7 +16,7 @@ require (
 	github.com/aws/smithy-go v1.28.13
 	github.com/bufbuild/protocompile v0.14.1
 	github.com/go-sql-driver/mysql v1.11.0
-	github.com/itchyny/gojq v0.12.20
+	github.com/itchyny/gojq v0.12.21
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/pkg/sftp v1.13.13
