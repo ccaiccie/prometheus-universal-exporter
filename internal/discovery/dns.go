@@ -138,7 +138,7 @@ func RefreshDNSSD(ctx context.Context, n *DNSSDConfig, mapping map[string]string
 			case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
 				continue
 			case errors.As(err, &dnsErr):
-				return nil, fetch.SameFetchFailure(fmt.Errorf("looking up %s %s on %s: %w", n.Type, name, server, exchangeError{dnsErr}))
+				return nil, fetch.SameFetchFailure(fmt.Errorf("looking up %s %s on %s: %w", n.Type, name, server, &exchangeError{dnsErr}))
 			default:
 				return nil, fetch.SameFetchFailure(fmt.Errorf("looking up %s %s on %s: %w", n.Type, name, server, err))
 			}
@@ -219,6 +219,6 @@ func unmapped(addr netip.Addr) netip.Addr {
 // source failing the same way is logged once, not at each refresh.
 type exchangeError struct{ err *net.DNSError }
 
-func (e exchangeError) Error() string { return e.err.Err }
+func (e *exchangeError) Error() string { return e.err.Err }
 
-func (e exchangeError) Unwrap() error { return e.err }
+func (e *exchangeError) Unwrap() error { return e.err }

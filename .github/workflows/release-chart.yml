@@ -65,7 +65,7 @@ jobs:
       # The helm the Makefile pins (HELM_VERSION); a test keeps them equal.
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.0
+          version: v4.3.3
 
       # Chart.yaml is the source of truth for the chart version. Releasing a tag
       # that disagrees with it would publish an artifact whose committed

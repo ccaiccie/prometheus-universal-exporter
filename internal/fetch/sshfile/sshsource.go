@@ -372,11 +372,12 @@ func abandonRead(c *sshclient.ConnCache, entry *sshclient.Conn, src *sftpSource,
 	grace := time.NewTimer(sshclient.AbandonGrace.Get())
 	go func() {
 		defer grace.Stop()
+		// The read's error is the abandoned scrape's, which no one reads.
 		select {
-		case <-done:
+		case <-done: //nolint:errcheck // as above
 		case <-grace.C:
 			c.Drop(entry, "stalled")
-			<-done
+			<-done //nolint:errcheck // as above
 		}
 		c.Release(entry)
 	}()

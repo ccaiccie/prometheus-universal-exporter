@@ -6,19 +6,19 @@ ALLOCATOR := pue-allocator
 # Must be a release that supports the Go the build uses: an older one cannot
 # read a newer toolchain's standard library or export data (v2.13.2 against Go
 # 1.27.2). Kept in step with .github/workflows/ci.yml by a test.
-GOLANGCI_LINT_VERSION := v2.14.0
+GOLANGCI_LINT_VERSION := v2.16.0
 # gopls is the Go language server: what VS Code and other editors show as
 # problems comes from it. Some of its analyzers exist nowhere else (writestring,
 # for one), so golangci-lint cannot stand in for it, and `make gopls-check`, the
 # pre-commit hook and CI run `gopls check` at this version. Needs a Go at least
 # as new as the release requires to install.
-GOPLS_VERSION := v0.23.0
+GOPLS_VERSION := v0.25.0
 # helm renders and lints the chart; releases word errors and render details
 # differently, so `make helm-test` and CI use this one. Kept in step with every
 # workflow that installs helm by a test.
-HELM_VERSION := v4.3.0
+HELM_VERSION := v4.3.3
 # Kept in step with .github/workflows/govulncheck.yml by a test.
-GOVULNCHECK_VERSION := v1.8.0
+GOVULNCHECK_VERSION := v1.11.0
 
 .PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas lint-sql-drivers new-request-type
 # REQUEST_TYPES builds only the listed request types, comma-separated, for

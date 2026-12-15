@@ -585,7 +585,7 @@ loop:
 			break loop
 		case <-ctx.Done():
 			break loop
-		case <-readErr:
+		case <-readErr: //nolint:errcheck // a failed read ends the wait; the replies read so far are the answer
 			break loop
 		}
 	}

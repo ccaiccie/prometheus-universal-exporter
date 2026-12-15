@@ -82,10 +82,6 @@ func sqlServerServerError(err error) (string, bool) {
 	if errors.As(err, &msErr) {
 		return "error " + strconv.Itoa(int(msErr.Number)), true
 	}
-	var msErrPtr *mssql.Error
-	if errors.As(err, &msErrPtr) && msErrPtr != nil {
-		return "error " + strconv.Itoa(int(msErrPtr.Number)), true
-	}
 	return "", false
 }
 
