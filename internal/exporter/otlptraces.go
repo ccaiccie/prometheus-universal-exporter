@@ -548,7 +548,7 @@ func buildSpans(root spanRoot, stages []spanStage, requests []fetch.TracedReques
 		if id == [8]byte{} {
 			id = newSpanID()
 		}
-		span := otlpSpan{TraceID: trace, SpanID: hex.EncodeToString(id[:]), TraceState: state, ParentSpanID: parent, Name: r.Method, Kind: otlpSpanKindClient,
+		span := otlpSpan{TraceID: trace, SpanID: hex.EncodeToString(id[:]), TraceState: state, ParentSpanID: parent, Name: requestSpanName(r), Kind: otlpSpanKindClient,
 			StartTimeUnixNano: nanos(start), EndTimeUnixNano: nanos(start.Add(r.Duration)), Attributes: requestAttributes(r, resends)}
 		note, failed := failedStage[stage]
 		if r.TripFailed {
@@ -562,6 +562,25 @@ func buildSpans(root spanRoot, stages []spanStage, requests []fetch.TracedReques
 		spans = append(spans, phaseSpans(trace, state, span.SpanID, r.Phases)...)
 	}
 	return spans
+}
+
+// requestSpanName is the name of a request's span: its method, or, of a
+// call of an RPC, its service and method, as OpenTelemetry's conventions
+// for RPCs name it (fetch.RPCFacts).
+func requestSpanName(r fetch.TracedRequest) string {
+	var service, method string
+	for _, fact := range r.Facts {
+		switch fact.Key {
+		case "rpc.service":
+			service = fact.Name
+		case "rpc.method":
+			method = fact.Name
+		}
+	}
+	if service != "" && method != "" {
+		return service + "/" + method
+	}
+	return r.Method
 }
 
 // rateLimitSpan is the span of r's wait for its turn under
@@ -788,7 +807,9 @@ func requestAttributes(r fetch.TracedRequest, resends int) []otlpAnyAttribute {
 		attrs = append(attrs, stringAttribute("http.request.method", r.Method))
 	}
 	attrs = append(attrs, stringAttribute("url.full", fetch.RedactURLString(r.URL, fetch.MaskQueryValues)))
-	if err == nil && u.Hostname() != "" {
+	// An s3:// URL's host is a bucket, and a file:// one has none: neither
+	// names the server, which the requests of an s3file read name.
+	if err == nil && u.Hostname() != "" && u.Scheme != "s3" && u.Scheme != "file" {
 		attrs = append(attrs, stringAttribute("server.address", u.Hostname()))
 		port := u.Port()
 		switch {

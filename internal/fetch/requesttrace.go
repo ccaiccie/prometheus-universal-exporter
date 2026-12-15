@@ -310,9 +310,16 @@ func TraceRequestAt(ctx context.Context, method, url string, header http.Header,
 // since: the first operation of a connection that could not be made, so a
 // debug report's timeline and the trip's spans show the time spent trying
 // and why it failed, rather than nothing.
-func TraceUnsent(ctx context.Context, method, url string, header http.Header, since time.Time, outcome string) {
+// phases are the connection's phases timed before it failed, and attempt
+// which attempt of the connection it was under request.retry, from 0.
+func TraceUnsent(ctx context.Context, method, url string, header http.Header, since time.Time, outcome string, phases []TracedPhase, attempt int) {
 	at := TraceRequestAt(ctx, method, url, header, "", false)
-	at.edit(func(r *TracedRequest) { r.started = earlier(r.started, since) })
+	at.edit(func(r *TracedRequest) {
+		r.started, r.Attempt = earlier(r.started, since), attempt
+		if r.Phases == nil {
+			r.Phases = phases
+		}
+	})
 	at.Outcome(outcome, true)
 }
 

@@ -235,7 +235,8 @@ its target's URL and `GET`.
 A debug run's timeline, and a trace exported over [OTLP](OTLP.md), show
 the Get as a request, `GET grpc://host:port/gnmi.gNMI/Get`, with the
 connection's phases at its start, the paths asked and the encoding as its
-headers, and the account's name, never its password. Its span tells
+headers, and the account's name, never its password. Its span is named
+`gnmi.gNMI/Get` and tells `rpc.system`, `rpc.service`, `rpc.method`,
 `rpc.grpc.status_code`, `gnmi.notifications` and `gnmi.updates`. Under
 `otlp.traces.propagate` the Get carries the trace as the metadata
 `traceparent` and `tracestate`, as a `grpc` call does.

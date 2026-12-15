@@ -9,3 +9,10 @@ package fetch
 func NameFact(key, name string) TraceFact {
 	return TraceFact{Key: key, Kind: TraceFactName, Name: name}
 }
+
+// RPCFacts are the facts of a call of an RPC, as OpenTelemetry's
+// conventions name them: rpc.system, such as grpc, rpc.service, the full
+// name of the service, and rpc.method. Its span is named service/method.
+func RPCFacts(system, service, method string) []TraceFact {
+	return []TraceFact{NameFact("rpc.system", system), NameFact("rpc.service", service), NameFact("rpc.method", method)}
+}

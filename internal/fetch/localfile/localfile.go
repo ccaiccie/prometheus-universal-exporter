@@ -296,13 +296,20 @@ func fetchLocalFile(ctx context.Context, target string, c *model.Collector, over
 		defer cancel()
 	}
 	full := filepath.Join(c.Request.Root, file)
+	// The read is a request of the trace, as an sshfile or s3file
+	// collector's is, though it goes to no network.
+	fetch.TraceRequest(ctx, filesource.ReadMethod, fetch.PathURL("file", "", filepath.ToSlash(full)), nil, "", false)
+	fail := func(err error) (*fetch.HTTPResponse, error) {
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+		return nil, err
+	}
 	// A read cannot be cancelled, and a hung network filesystem would hold it
 	// for good; the scrape stops waiting when its context ends, but the read
 	// goes on. The reads left behind this way are capped per collector, so a
 	// stuck filesystem costs a few goroutines rather than one per scrape.
 	started, err := localFileReads.start(c.Name)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	done := make(chan localFileRead, 1)
 	go func() {
@@ -318,12 +325,14 @@ func fetchLocalFile(ctx context.Context, target string, c *model.Collector, over
 	select {
 	case <-ctx.Done():
 		started.abandon()
-		return nil, fmt.Errorf("reading %s: %w", full, ctx.Err())
+		return fail(fmt.Errorf("reading %s: %w", full, ctx.Err()))
 	case read = <-done:
 	}
 	if read.err != nil {
-		return nil, read.err
+		return fail(read.err)
 	}
+	fetch.TraceOutcome(ctx, "read")
+	fetch.TraceFacts(ctx, fetch.IntFact("localfile.files", 1), fetch.IntFact("localfile.bytes", len(read.body)))
 	filesource.CountRead(ctx, "files_read_total", 1, len(read.body))
 	if err := fetch.CheckMaxAge(c, full, read.info.ModTime()); err != nil {
 		return nil, err
@@ -388,12 +397,17 @@ func fetchLocalDirectory(ctx context.Context, target string, c *model.Collector,
 		defer cancel()
 	}
 	full := filepath.Join(c.Request.Root, dir)
+	fetch.TraceRequest(ctx, filesource.ReadMethod, fetch.PathURL("file", "", filepath.ToSlash(full)+"/"), nil, "", false)
+	fail := func(err error) (*fetch.HTTPResponse, error) {
+		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
+		return nil, err
+	}
 	// As for one file, the reading goes on in its own goroutine, and a read the
 	// probe stops waiting for is one of the collector's abandoned reads until
 	// the filesystem answers.
 	started, err := localFileReads.start(c.Name)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	progress := &filesource.DirectoryProgress{}
 	done := make(chan error, 1)
@@ -403,8 +417,10 @@ func fetchLocalDirectory(ctx context.Context, target string, c *model.Collector,
 	}()
 	read, err := filesource.AwaitDirectory(ctx, full, progress, done, started.abandon)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
+	fetch.TraceOutcome(ctx, fmt.Sprintf("read %d files", len(read.Files)))
+	fetch.TraceFacts(ctx, fetch.IntFact("localfile.files", filesource.FilesRead(read)), fetch.IntFact("localfile.bytes", int(read.Bytes)))
 	filesource.CountRead(ctx, "files_read_total", filesource.FilesRead(read), int(read.Bytes))
 	for i := range read.Files {
 		if f := read.Files[i].Response; f != nil {

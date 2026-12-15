@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -436,6 +437,21 @@ func TestAnFTPScrapesTrace(t *testing.T) {
 	}
 	if phases["AUTH"] != "connection.tls " || phases["RETR"] != "connection.tls " || !strings.Contains(phases["CONNECT"], "connection.connect") {
 		t.Errorf("the phases are %v", phases)
+	}
+	// RETR lasts until the transfer's end, the download and its 226, and
+	// tells the bytes read; QUIT, after it, tells nothing.
+	for _, r := range trace.Requests() {
+		switch r.Method {
+		case "RETR":
+			if !strings.HasPrefix(r.Outcome, "150 here it comes, then 4 bytes and 226 ") {
+				t.Errorf("RETR ended as %q", r.Outcome)
+			}
+			fetchtest.RequireFacts(t, "RETR", fetchtest.FactsOf(t, r), map[string]string{"ftp.bytes": "4"})
+		case "QUIT":
+			if len(r.Facts) != 0 {
+				t.Errorf("QUIT tells %v", r.Facts)
+			}
+		}
 	}
 	wrong := ftpCollector(t, testutil.WithAccount("exporter", testutil.WriteFile(t, "wrong", "hunter2\n")), func(r *model.RequestConfig) { r.TLS = model.TLSConfig{CAFile: s.CAFile} })
 	ctx, trace = fetch.WithRequestTrace(context.Background())

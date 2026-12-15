@@ -65,6 +65,29 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- An `ftp` collector's `RETR` request, in a debug run's timeline and its
+  span in an exported trace, ended at the server's `150` reply, leaving the
+  download and its closing `226` reply out of every request, and
+  `ftp.bytes` was told on the `QUIT` span. `RETR` now lasts until the
+  closing reply, its outcome tells both replies and the bytes read, and
+  `ftp.bytes` is on its span.
+- A `redis` connection that failed, was refused by the target lists or
+  failed its TLS handshake showed no request at all, nor did a retried
+  attempt. Each attempt is now a `CONNECT` request, not sent, with its
+  error and the phases it went through, as an `ldap` bind's is.
+- A `localfile` collector's read is now a `READ` request of its file or
+  directory, with `localfile.files` and `localfile.bytes`, as an `sshfile`
+  or `s3file` read is; it showed no request and had no span.
+- An `s3file` read's `READ` request now begins before its client and
+  credentials are set up, and holds each `GET`, `HEAD` and list call to the
+  endpoint as a request of its own, with its status and its connection's
+  phases. Its span told the bucket as `server.address`; it tells none now,
+  and each call's span tells the endpoint's host and port.
+- A `grpc` call's span was named `POST`; it is named after its service and
+  method, such as `acme.queue.v1.QueueService/GetStats`, and tells
+  `rpc.system`, `rpc.service` and `rpc.method`, as OpenTelemetry's
+  conventions for RPCs have it. A `gnmi` Get's is `gnmi.gNMI/Get`.
+
 - The configuration schema, which an editor checks a file against,
   flagged keys the exporter takes: `pagination.max_pages`, a chain step's
   `concurrency` and `max_items`, `bacnet`'s `points_per_request` and

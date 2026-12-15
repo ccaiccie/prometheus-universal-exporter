@@ -32,3 +32,35 @@ func TestAConnectionsPhasesAreSpansUnderItsRequest(t *testing.T) {
 		t.Errorf("an http request's: %+v", http)
 	}
 }
+
+// A call of an RPC's span is named after its service and method, as
+// OpenTelemetry's conventions for RPCs have it; any other request's after
+// its method.
+func TestARPCCallsSpanIsNamedAfterItsServiceAndMethod(t *testing.T) {
+	call := fetch.TracedRequest{Method: "POST", URL: "grpc://h:50051/acme.Q/Get", Facts: fetch.RPCFacts("grpc", "acme.Q", "Get")}
+	if got := requestSpanName(call); got != "acme.Q/Get" {
+		t.Errorf("name %q", got)
+	}
+	if got := requestSpanName(fetch.TracedRequest{Method: "GET", URL: "http://h/"}); got != "GET" {
+		t.Errorf("name %q", got)
+	}
+}
+
+// An s3:// URL's host is a bucket and a file:// one has none, so neither
+// tells server.address.
+func TestAReadOfAFileOrAnObjectTellsNoServer(t *testing.T) {
+	for _, u := range []string{"s3://bucket/key", "file:///etc/x"} {
+		for _, a := range requestAttributes(fetch.TracedRequest{Method: "READ", URL: u}, 0) {
+			if a.Key == "server.address" || a.Key == "server.port" {
+				t.Errorf("%s tells %s", u, a.Key)
+			}
+		}
+	}
+	found := false
+	for _, a := range requestAttributes(fetch.TracedRequest{Method: "GET", URL: "grpc://h:50051/x"}, 0) {
+		found = found || a.Key == "server.address"
+	}
+	if !found {
+		t.Error("a grpc call tells no server.address")
+	}
+}

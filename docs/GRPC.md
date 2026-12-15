@@ -502,6 +502,10 @@ collectors:
   the call fails as an exceeded limit, saying at which message.
 
 A debug probe's trace shows the call's outcome as `grpc OK, 2 messages`.
+An exported trace names the call's span after its service and method, such
+as `acme.queue.v1.QueueService/GetStats`, with `rpc.system`, `rpc.service`,
+`rpc.method` and `rpc.grpc.status_code`, as OpenTelemetry's conventions for
+RPCs have it.
 
 ## Placeholders
 

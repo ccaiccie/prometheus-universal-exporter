@@ -497,7 +497,8 @@ func TestAGNMIScrapesTraceShowsTheGet(t *testing.T) {
 	if r.Method != http.MethodGet || r.URL != "grpc://"+d.addr+"/gnmi.gNMI/Get" || fetchtest.PhaseNames(t, r) != "connection.connect" {
 		t.Errorf("traced %s %s [%s]", r.Method, r.URL, fetchtest.PhaseNames(t, r))
 	}
-	fetchtest.RequireFacts(t, "the Get", fetchtest.FactsOf(t, r), map[string]string{"rpc.grpc.status_code": "0", "gnmi.notifications": "1", "gnmi.updates": "2"})
+	fetchtest.RequireFacts(t, "the Get", fetchtest.FactsOf(t, r), map[string]string{"rpc.grpc.status_code": "0", "gnmi.notifications": "1", "gnmi.updates": "2",
+		"rpc.system": "grpc", "rpc.service": "gnmi.gNMI", "rpc.method": "Get"})
 	// Under otlp.traces.propagate the trip's trace goes to the device.
 	ctx, cancel := context.WithTimeout(fetch.WithTracePropagation(context.Background(), fetch.TracePropagation{TraceID: [16]byte{1}, State: "vendor=x"}), 5*time.Second)
 	defer cancel()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"path"
 	"regexp"
@@ -352,13 +353,26 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
 		defer cancel()
 	}
-	client, err := s3Clients.client(ctx, s3SettingsOf(c))
-	if err != nil {
+	src := &s3Source{ctx: ctx, bucket: bucket, prefix: s3Prefix(c.Request.Root), required: s3FileRequest(c).Checksums == s3ChecksumsRequired}
+	// The read is a request of the trace from the making of its client on,
+	// the credentials found with it; each call of the API it makes, to the
+	// store's endpoint, is a request of its own, with its connection's
+	// phases and its status (s3TracedHTTP).
+	key := src.prefix
+	if !filesource.ReadsDirectory(c) {
+		key = src.key(file)
+	}
+	traced := fetch.TraceRequestAt(ctx, filesource.ReadMethod, s3URL(bucket, key), nil, "", false)
+	fail := func(err error) (*fetch.HTTPResponse, error) {
+		traced.Outcome("error: "+err.Error(), true)
 		return nil, err
 	}
-	src := &s3Source{ctx: ctx, client: client, bucket: bucket, prefix: s3Prefix(c.Request.Root), required: s3FileRequest(c).Checksums == s3ChecksumsRequired}
+	client, err := s3Clients.client(ctx, s3SettingsOf(c))
+	if err != nil {
+		return fail(err)
+	}
+	src.client = client
 	if filesource.ReadsDirectory(c) {
-		fetch.TraceRequest(ctx, filesource.ReadMethod, s3URL(bucket, src.prefix), nil, "", false)
 		progress := &filesource.DirectoryProgress{}
 		done := make(chan error, 1)
 		go func() {
@@ -366,11 +380,10 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 		}()
 		read, err := filesource.AwaitDirectory(ctx, c.Request.Root, progress, done, func() {})
 		if err != nil {
-			fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-			return nil, onBucket(err, bucket)
+			return fail(onBucket(err, bucket))
 		}
-		fetch.TraceOutcome(ctx, fmt.Sprintf("read %d files", len(read.Files)))
-		fetch.TraceFacts(ctx, fetch.IntFact("s3file.objects", filesource.FilesRead(read)), fetch.IntFact("s3file.bytes", int(read.Bytes)))
+		traced.Outcome(fmt.Sprintf("read %d files", len(read.Files)), false)
+		traced.Facts(fetch.IntFact("s3file.objects", filesource.FilesRead(read)), fetch.IntFact("s3file.bytes", int(read.Bytes)))
 		filesource.CountRead(ctx, "objects_read_total", filesource.FilesRead(read), int(read.Bytes))
 		for i := range read.Files {
 			if f := read.Files[i].Response; f != nil {
@@ -379,14 +392,12 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 		}
 		return &fetch.HTTPResponse{StatusCode: http.StatusOK, NoStatus: true, Target: target, Collector: c.Name, Duration: time.Since(start), Directory: read}, nil
 	}
-	fetch.TraceRequest(ctx, filesource.ReadMethod, s3URL(bucket, src.key(file)), nil, "", false)
 	body, info, err := filesource.ReadFile(src, c.Request.Root, file, fetch.ResponseLimit(c))
 	if err != nil {
-		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return nil, onBucket(err, bucket)
+		return fail(onBucket(err, bucket))
 	}
-	fetch.TraceOutcome(ctx, "read")
-	fetch.TraceFacts(ctx, fetch.IntFact("s3file.objects", 1), fetch.IntFact("s3file.bytes", len(body)))
+	traced.Outcome("read", false)
+	traced.Facts(fetch.IntFact("s3file.objects", 1), fetch.IntFact("s3file.bytes", len(body)))
 	filesource.CountRead(ctx, "objects_read_total", 1, len(body))
 	if err := fetch.CheckMaxAge(c, path.Join(c.Request.Root, file), info.ModTime()); err != nil {
 		return nil, onBucket(err, bucket)
@@ -456,6 +467,7 @@ func (cache *s3ClientCache) client(ctx context.Context, settings s3Settings) (*s
 		cfg.Region = s3DefaultRegion
 	}
 	client = s3.NewFromConfig(cfg, func(o *s3.Options) {
+		o.HTTPClient = s3TracedHTTP{next: o.HTTPClient}
 		if settings.endpoint != "" {
 			o.BaseEndpoint = aws.String(settings.endpoint)
 		}
@@ -571,4 +583,29 @@ func s3FileKeyRules() map[string]map[string]any {
 		"session_token_file":     {"not": fetch.SchemaOnlyBlanks(), "description": "s3file, with access_key_id_file and secret_access_key_file: the file of a temporary access key's session token."},
 		"checksums":              {"enum": fetch.SchemaOptionalEnum([]string{s3ChecksumsWhenPresent, s3ChecksumsRequired, s3ChecksumsOff}), "description": "s3file: when_present, the default, checks the checksum the store keeps of an object (CRC32, CRC32C, CRC64NVME, SHA-1 or SHA-256) as it is read, when it has one of the whole object; required fails a read of an object without one; off checks none. See docs/S3FILE.md#checksums."},
 	}
+}
+
+// s3TracedHTTP sends the API's requests through next, recording each in
+// the trace of its context, when it has one, as an HTTP request: its method
+// and URL, the query values masked, the phases of its connection, its
+// status, and a failure. A trip without a trace sends it as it is.
+type s3TracedHTTP struct{ next s3.HTTPClient }
+
+func (h s3TracedHTTP) Do(req *http.Request) (*http.Response, error) {
+	ctx := req.Context()
+	at := fetch.TraceRequestAt(ctx, req.Method, fetch.RedactURL(req.URL, fetch.MaskQueryValues), nil, "", false)
+	if !at.Traced() {
+		return h.next.Do(req)
+	}
+	trip := fetch.NewTripTrace(ctx, time.Now())
+	trip.At = &at
+	resp, err := h.next.Do(req.WithContext(httptrace.WithClientTrace(ctx, trip.Hooks())))
+	if err != nil {
+		trip.RecordPhases()
+		at.Outcome("error: "+err.Error(), true)
+		return resp, err
+	}
+	at.Answer(resp.StatusCode, 0)
+	at.Outcome(resp.Status, false)
+	return resp, nil
 }

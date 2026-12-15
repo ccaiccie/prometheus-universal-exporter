@@ -6,9 +6,8 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 )
 
-// The spans of the request types that read remote files, sshfile's and
-// s3file's, tell how many files a read took and how many bytes they were;
-// localfile's reads are no request and have no span.
+// The spans of the request types that read files, sshfile's, s3file's and
+// localfile's, tell how many files a read took and how many bytes they were.
 
 // FilesRead is how many of a directory's files were read: those with a
 // response, not those that failed.

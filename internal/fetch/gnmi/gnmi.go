@@ -332,6 +332,7 @@ func (gnmiRequester) Fetch(ctx context.Context, raw string, c *model.Collector, 
 	}
 	at := fetch.TraceRequestAt(ctx, "GET", address.label(), shown, "", false)
 	fetch.TraceSpanID(ctx, span)
+	at.Facts(fetch.RPCFacts("grpc", "gnmi.gNMI", "Get")...)
 	notifications, err := get(ctx, c, address, cfg, md, request)
 	if err != nil {
 		at.Outcome("error: "+err.Error(), true)
