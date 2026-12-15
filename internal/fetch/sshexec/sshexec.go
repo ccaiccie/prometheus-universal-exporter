@@ -260,6 +260,9 @@ func validateSSHExecRequest(x *model.Collector) error {
 	if size > sshExecMaxCommand {
 		return fmt.Errorf("collector %q request.command is %d bytes, more than the %d an sshexec collector may run; it is a program and its arguments", x.Name, size, sshExecMaxCommand)
 	}
+	if own.SuccessExitCodes != nil && len(own.SuccessExitCodes) == 0 {
+		return fmt.Errorf("collector %q request.success_exit_codes is empty, which no exit status would be a success of; list the exit statuses that are, such as [0, 1], or leave it out for [0]", x.Name)
+	}
 	for i, code := range own.SuccessExitCodes {
 		if code < 0 || code > 255 {
 			return fmt.Errorf("collector %q request.success_exit_codes[%d] is %d; an exit status is a number from 0 to 255", x.Name, i, code)

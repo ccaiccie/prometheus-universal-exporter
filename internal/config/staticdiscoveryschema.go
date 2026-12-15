@@ -25,7 +25,7 @@ func DNSSDSchemaRules(prefix string) map[string]map[string]any {
 			"description": "Names looked up in the DNS as Prometheus's dns_sd_configs looks them up: each SRV record a target at its target and port, or each A or AAAA record a target at its address and port.",
 		},
 		prefix + "dns_sd.names":            {"minItems": 1, "uniqueItems": true, "description": "The names looked up, each once, as absolute names, such as _metrics._tcp.example.com."},
-		prefix + "dns_sd.names[]":          {"minLength": 1, "pattern": `^[A-Za-z0-9_.-]+$`},
+		prefix + "dns_sd.names[]":          {"minLength": 1, "pattern": "^[" + fetch.SchemaSurroundingBlank + "]*[A-Za-z0-9_.-]+[" + fetch.SchemaSurroundingBlank + "]*$"},
 		prefix + "dns_sd.type":             {"enum": optionalEnum([]string{"SRV", "A", "AAAA"}), "description": "The record type asked for: SRV, the default, A or AAAA."},
 		prefix + "dns_sd.port":             {"minimum": 1, "maximum": 65535, "description": "The port of the targets of an A or AAAA source, required for those and refused for SRV, whose records carry their own."},
 		prefix + "dns_sd.server":           {"description": "A DNS server, host or host:port (port 53 by default), asked instead of the system's nameservers."},

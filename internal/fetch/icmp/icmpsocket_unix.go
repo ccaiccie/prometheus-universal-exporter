@@ -3,9 +3,11 @@
 package icmp
 
 import (
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"syscall"
 )
 
@@ -21,14 +23,9 @@ func init() { icmpDial = icmpSocket }
 // connected socket is a net.Conn whose remote address the target policy
 // checks, and it reads only that address's replies.
 func icmpSocket(address netip.Addr) (net.Conn, error) {
-	// As4 panics on an IPv6 address, so each family's address is made
-	// only for it.
-	var family, proto int
-	var to syscall.Sockaddr
-	if address.Is4() {
-		family, proto, to = syscall.AF_INET, syscall.IPPROTO_ICMP, &syscall.SockaddrInet4{Addr: address.As4()}
-	} else {
-		family, proto, to = syscall.AF_INET6, syscall.IPPROTO_ICMPV6, &syscall.SockaddrInet6{Addr: address.As16()}
+	family, proto, to, err := icmpSockaddr(address)
+	if err != nil {
+		return nil, err
 	}
 	fd, err := syscall.Socket(family, syscall.SOCK_DGRAM, proto)
 	if err != nil {
@@ -42,4 +39,28 @@ func icmpSocket(address netip.Addr) (net.Conn, error) {
 	file := os.NewFile(uintptr(fd), "icmp")
 	defer func() { _ = file.Close() }()
 	return net.FileConn(file)
+}
+
+// icmpSockaddr is the family, protocol and socket address of an ICMP
+// socket to address. As4 panics on an IPv6 address, so each family's
+// address is made only for it. An IPv6 address's zone, such as eth0 of
+// fe80::1%eth0, is its interface's index, without which a link-local
+// address is not connected to.
+func icmpSockaddr(address netip.Addr) (family, proto int, to syscall.Sockaddr, err error) {
+	if address.Is4() {
+		return syscall.AF_INET, syscall.IPPROTO_ICMP, &syscall.SockaddrInet4{Addr: address.As4()}, nil
+	}
+	to6 := &syscall.SockaddrInet6{Addr: address.As16()}
+	if zone := address.Zone(); zone != "" {
+		if index, err := strconv.ParseUint(zone, 10, 32); err == nil {
+			to6.ZoneId = uint32(index)
+		} else {
+			ifi, err := net.InterfaceByName(zone)
+			if err != nil {
+				return 0, 0, nil, fmt.Errorf("the zone of %s: %w", address, err)
+			}
+			to6.ZoneId = uint32(ifi.Index) //nolint:gosec // G115: an interface's index fits 32 bits
+		}
+	}
+	return syscall.AF_INET6, syscall.IPPROTO_ICMPV6, to6, nil
 }

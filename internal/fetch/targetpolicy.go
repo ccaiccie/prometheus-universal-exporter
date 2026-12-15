@@ -696,7 +696,15 @@ func (p *TargetPolicy) overSocket(host string, nameAllowed bool) error {
 // digit written as an escape.
 func CanonicalHost(host string) (string, error) {
 	written := host
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	inner, opened := strings.CutPrefix(host, "[")
+	inner, closed := strings.CutSuffix(inner, "]")
+	if opened || closed {
+		// Brackets enclose an IPv6 address, both of them or neither.
+		if addr, err := netip.ParseAddr(inner); err != nil || !addr.Is6() || !opened || !closed {
+			return "", &TargetRefusedError{Host: written, Reason: "it has a bracket: brackets enclose an IPv6 address, as [2001:db8::1]"}
+		}
+	}
+	host = inner
 	if r, found := outsideASCII(host); found {
 		return "", &TargetRefusedError{Host: host, Reason: fmt.Sprintf("it has %#U, %s", r, writtenInASCII)}
 	}
@@ -708,8 +716,8 @@ func CanonicalHost(host string) (string, error) {
 	}
 	name := strings.ToLower(strings.TrimSuffix(host, "."))
 	if name == "" && written != "" {
-		// ".", "[" or "]" alone names no host; dialed, its empty name is
-		// the local one.
+		// "." alone names no host; dialed, its empty name is the local
+		// one.
 		return "", &TargetRefusedError{Host: written, Reason: "it names no host: a host is an IP address, or a name of letters, digits, '.', '-' and '_'"}
 	}
 	if strings.HasSuffix(name, ".") {

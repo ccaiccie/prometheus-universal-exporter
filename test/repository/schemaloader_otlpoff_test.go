@@ -28,7 +28,7 @@ var otlpKeys = map[string]struct {
 	noValue []string
 }{
 	"endpoint": {
-		checked: []otlpValue{{"not-a-url", "otlp.endpoint must be an http or https URL"}, {"ftp://collector.invalid/v1/metrics", "otlp.endpoint must be an http or https URL"}, {`""`, "otlp.endpoint is required when OTLP is enabled"}},
+		checked: []otlpValue{{"not-a-url", ""}, {"ftp://collector.invalid/v1/metrics", ""}, {`""`, ""}, {"http://a b/v1/metrics", "otlp.endpoint must be an http or https URL"}},
 		noValue: []string{"[a]", "{a: b}"},
 	},
 	"headers": {
@@ -56,13 +56,14 @@ var otlpKeys = map[string]struct {
 	"batch_max_size":         {checked: []otlpValue{{"-1", ""}, {"-8192", ""}}, noValue: []string{"1.5", "many", "[1]"}},
 	"retry_jitter":           {checked: []otlpValue{{"-0.1", ""}, {"1.5", ""}}, noValue: []string{"half", "[1]"}},
 	// The logs block is checked once it is switched on itself, in a block
-	// switched on: an endpoint that is no URL by the exporter alone. A logs
+	// switched on: an endpoint not of an http or https URL's shape by both,
+	// and one of its shape that is no URL by the exporter alone. A logs
 	// block that sets a key without enabled, or a key it does not have,
 	// is refused off and on, as the otlp block is.
 	"logs": {
 		checked: []otlpValue{
 			{"{enabled: true, level: verbose}", ""}, {"{enabled: true, level: 5}", ""}, {"{enabled: true, interval: 500ms}", ""}, {"{enabled: true, interval: -1s}", ""},
-			{"{enabled: true, max_pending_records: -1}", ""}, {"{enabled: true, endpoint: not-a-url}", "otlp.logs.endpoint must be an http or https URL"},
+			{"{enabled: true, max_pending_records: -1}", ""}, {"{enabled: true, endpoint: not-a-url}", ""}, {"{enabled: true, endpoint: http://a b/v1/logs}", "otlp.logs.endpoint must be an http or https URL"},
 			{"{enabled: true, interval: 400ms400ms}", "otlp.logs.interval 800ms is under the least, 1s"},
 		},
 		noValue: []string{"x", "[a]", "{level: debug}", "{enabled: maybe}", "{unknown: 1}", "{enabled: true, interval: soon}", "{enabled: true, max_pending_records: many}"},
@@ -75,7 +76,7 @@ var otlpKeys = map[string]struct {
 	"traces": {
 		checked: []otlpValue{
 			{"{enabled: true, threshold: 500us}", ""}, {"{enabled: true, threshold: -1s}", ""}, {"{enabled: true, interval: 500ms}", ""},
-			{"{enabled: true, max_pending_spans: -1}", ""}, {"{enabled: true, endpoint: not-a-url}", "otlp.traces.endpoint must be an http or https URL"},
+			{"{enabled: true, max_pending_spans: -1}", ""}, {"{enabled: true, endpoint: not-a-url}", ""}, {"{enabled: true, endpoint: http://a b/v1/traces}", "otlp.traces.endpoint must be an http or https URL"},
 			{"{enabled: true, threshold: 400us400us}", "otlp.traces.threshold 800µs is under the least, 1ms"},
 			{"{enabled: true, interval: 400ms400ms}", "otlp.traces.interval 800ms is under the least, 1s"},
 			{"{enabled: true, sample_ratio: 1.5}", ""}, {"{enabled: true, sample_ratio: -0.1}", ""}, {"{enabled: true, max_per_second: -1}", ""},
@@ -119,7 +120,8 @@ var otlpKeys = map[string]struct {
 // loads, so an editor flagged what the exporter takes. Every key of the
 // block is put through both here, switched off and switched on, with each
 // value a block that is on is refused for — by both, or by the exporter
-// alone where a schema cannot tell, such as an endpoint that is no URL —
+// alone where a schema cannot tell, such as an endpoint that starts as an
+// http URL and is none —
 // and each such value is taken by both in a block that is off. What is not
 // of the key's type at all — text for a number, a list for text, an unknown
 // key of tls — is refused by both, off and on: it is not a setting kept for

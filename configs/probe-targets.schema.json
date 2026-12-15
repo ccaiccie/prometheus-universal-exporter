@@ -195,7 +195,7 @@
                       "description": "The names looked up, each once, as absolute names, such as _metrics._tcp.example.com.",
                       "items": {
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_.-]+$",
+                        "pattern": "^[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*[A-Za-z0-9_.-]+[\\t\\n\\v\\f\\r \\x85\\xA0  - \u2028\u2029  　]*$",
                         "type": "string"
                       },
                       "minItems": 1,

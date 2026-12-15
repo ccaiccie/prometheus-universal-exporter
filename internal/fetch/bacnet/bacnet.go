@@ -346,6 +346,6 @@ func bacnetKeyRules() map[string]map[string]any {
 		"points[].name":      {"pattern": model.DocumentName.String(), "description": "The name the value is put under in the document: letters, digits and _, not starting with a digit, unique among the collector's points."},
 		"points[].object":    {"pattern": `^[a-z0-9-]+:[0-9]+$`, "description": "The object, type:instance, the type by its name, such as analog-input, binary-value or device, or its number: " + strings.Join(bacnetwire.ObjectTypeNames(), ", ") + "."},
 		"points[].property":  {"pattern": `^([a-z0-9-]+)?$`, "description": "The property read, present-value when left out, by its name or number: " + strings.Join(bacnetwire.PropertyNames(), ", ") + "."},
-		"points_per_request": {"minimum": 1, "maximum": bacnetMaxPerBatch, "description": "bacnet: how many points one ReadPropertyMultiple asks for, " + strconv.Itoa(bacnetDefaultPerBatch) + " when left out; lower it for a device whose answer would not fit one message."},
+		"points_per_request": {"minimum": 0, "maximum": bacnetMaxPerBatch, "description": "bacnet: how many points one ReadPropertyMultiple asks for, " + strconv.Itoa(bacnetDefaultPerBatch) + " when left out or 0; lower it for a device whose answer would not fit one message."},
 	}
 }

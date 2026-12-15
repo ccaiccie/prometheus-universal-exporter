@@ -231,7 +231,9 @@ func (s *Server) exportOTLPItems(ctx context.Context, x otlpItemExport, budget t
 			sent += count - rejected
 			if rejected > 0 || answer.message != "" {
 				partial.rejected += int64(rejected)
-				partial.message = answer.message
+				if answer.message != "" {
+					partial.message = answer.message
+				}
 				x.state.drop(rejected, otlpItemDropRefused)
 			}
 			continue
@@ -270,7 +272,9 @@ func (s *Server) logOTLPItemExport(x otlpItemExport, failure error, partial otlp
 			attrs = append(attrs, "response_body", refused.body)
 		}
 		s.failures.failed(logger, slog.LevelWarn, x.key, "OTLP endpoint refused a "+x.name+" export; its "+x.noun+" are dropped; this line is not exported", "refused", failure, attrs...)
-	case partial.rejected > 0 || partial.message != "":
+	case partial.rejected == 0 && partial.message != "":
+		s.failures.failed(logger, slog.LevelWarn, x.key, "OTLP endpoint accepted a "+x.name+" export with a warning; this line is not exported", "partial_success", errors.New(partial.message), attrs...)
+	case partial.rejected > 0:
 		why := partial.message
 		if why == "" {
 			why = "the OTLP endpoint gave no reason"

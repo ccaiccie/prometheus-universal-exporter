@@ -25,12 +25,15 @@ const fileCollector = `collectors:
 
 // localfileSchemaKeys are the keys of a localfile collector that a schema
 // holds to a pattern, and root, which it requires: written "", root is as
-// missing as left out, which the schema took.
+// missing as left out, which the schema took, and written relative it is
+// refused by both. A pattern of files is neither empty nor blanks alone.
 func localfileSchemaKeys() []schemaKey {
 	request := "      # request\n"
 	directory := strings.Replace(fileCollector, "      path: status.txt\n", "      files: ['*.txt']\n", 1)
 	return []schemaKey{
 		{key: "collectors[].request.root", document: fileCollector, at: "      root: /var/lib/app\n", setting: "      root: %s\n", valid: "/var/lib/app", booleanAlone: `request.root "true" must be an absolute path`, numberAlone: `request.root "1" must be an absolute path`},
+		{key: "collectors[].request.root", of: "relative", document: fileCollector, at: "      root: /var/lib/app\n", setting: "      root: %s\n", valid: "' /var/lib/app'", invalid: "var/lib/app", booleanAlone: `request.root "true" must be an absolute path`, numberAlone: `request.root "1" must be an absolute path`},
+		{key: "collectors[].request.files[]", document: directory, at: "      files: ['*.txt']\n", setting: "      files: [%s]\n", valid: "'*.log'", invalid: "' '", absent: true},
 		{key: "collectors[].request.method", of: "of a localfile collector", document: fileCollector, at: request, setting: "      method: %s\n", absent: true, empty: true},
 		{key: "collectors[].request.max_age", document: fileCollector, at: request, setting: "      max_age: %s\n", valid: "30s", invalid: "soon", absent: true, duration: true},
 		{key: "collectors[].request.max_total_bytes", document: directory, at: request, setting: "      max_total_bytes: %s\n", valid: "1MiB", invalid: "lots", absent: true, size: true},

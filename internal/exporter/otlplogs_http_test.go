@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,7 @@ type logReceiver struct {
 	server *httptest.Server
 	mu     sync.Mutex
 	status int
+	reply  string
 	paths  []string
 	bodies [][]byte
 }
@@ -45,9 +47,13 @@ func newLogReceiver(t *testing.T) *logReceiver {
 		r.mu.Lock()
 		r.paths = append(r.paths, req.URL.Path)
 		r.bodies = append(r.bodies, body)
-		status := r.status
+		status, reply := r.status, r.reply
 		r.mu.Unlock()
+		if reply != "" {
+			w.Header().Set("Content-Type", "application/json")
+		}
 		w.WriteHeader(status)
+		_, _ = io.WriteString(w, reply)
 	}))
 	t.Cleanup(r.server.Close)
 	return r
@@ -422,6 +428,23 @@ func TestOTLPLogsRefusedAndRejectedAreDropped(t *testing.T) {
 	}
 	if got := partialSuccessOf([]byte(`{"partialSuccess":{"rejectedDataPoints":"2"}}`), "application/json", otlpSignalLogs); got.rejected != 0 {
 		t.Errorf("a log export's partial success reads rejected data points: %+v", got)
+	}
+}
+
+// An accepted export whose partial success holds only a message rejected
+// no record: it is logged as a warning, not as records dropped.
+func TestAnOTLPLogExportWarningIsNotLoggedAsRejectedRecords(t *testing.T) {
+	receiver := newLogReceiver(t)
+	receiver.reply = `{"partialSuccess":{"errorMessage":"deprecated attribute"}}`
+	server, logger, stderr := logExportServer(t, receiver, nil)
+	logger.Info("warned")
+	exportLogsNow(server)
+	text := stderr.String()
+	if !strings.Contains(text, "export with a warning") || !strings.Contains(text, "deprecated attribute") || strings.Contains(text, "rejected some") {
+		t.Fatalf("a warning was not logged as one:\n%s", text)
+	}
+	if got := otlpDetails(t, server).Logs.DroppedBy.Refused; got != 0 {
+		t.Errorf("%d records counted dropped on a warning", got)
 	}
 }
 

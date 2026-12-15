@@ -269,7 +269,7 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].request.denied_targets":                 {"description": "Hosts, globs, IP addresses and CIDR networks the collector's requests may not reach: a target matching by name, or resolving to any address in a denied network, is refused with 403. Wins over allowed_targets. Written in ASCII, as allowed_targets is."},
 		"collectors[].metrics[].labels[].value_map":           {"propertyNames": valueMapKeys(), "description": "Turns the value the label's expression gives into another, such as {\"1\": running}; \"*\" maps any value it does not list, and a value mapped to \"\" leaves the label off. Without a match and without \"*\", the value is kept."},
 		"collectors[].metrics[].value_map":                    {"propertyNames": valueMapKeys(), "description": "Turns the text the expression gives into the value, such as {up: 1, down: 0}; \"*\" maps any value it does not list, numbers included. Without a match and without \"*\", the value is read as a number. Not for the prometheus and python transforms."},
-		"collectors[].metrics[].scale":                        {"description": "Multiplies the value, mapped or read as a number, such as 0.001 for milliseconds to seconds. Finite and not 0. Not for the python transform; for prometheus, plain samples only."},
+		"collectors[].metrics[].scale":                        {"not": map[string]any{"const": 0}, "description": "Multiplies the value, mapped or read as a number, such as 0.001 for milliseconds to seconds. Finite and not 0. Not for the python transform; for prometheus, plain samples only."},
 		"collectors[].metrics[].time_format":                  {"description": "Reads the text the expression gives as a time; the value is that time in Unix seconds. rfc3339, rfc1123, or a layout: the reference time Mon Jan 2 15:04:05 MST 2006 written as the text writes its times, such as \"2006-01-02 15:04:05\", with a year, a month and a day. scale applies after. Not with value_map, and not for the prometheus and python transforms."},
 		"collectors[].metrics[].time_zone":                    {"type": "string", "description": "With time_format: the zone a text that names none of its own is read in, as an IANA name such as Europe/Sofia. Defaults to UTC."},
 		"collectors[].metrics[]":                              metricRuleSchemaRule(),
@@ -321,7 +321,7 @@ func collectorRequestKeySchemaRules() map[string]map[string]any {
 		"collectors[].request":                             requestSchemaRule(),
 		"collectors[].request.type":                        {"enum": fetch.BuiltRequestTypes(), "description": "Required. How the collector reaches its data."},
 		"collectors[].request.path":                        {"description": "http and graphite: joined onto the target URL; it cannot hold ? or #, and query parameters go under request.query. localfile: the file, relative to request.root and joined after the target. sshfile: the file on the host, relative to request.root. s3file: the object, relative to request.root, its key the two joined. May contain {{param_name}} or {{param_name:default}} path parameters, filled by param_<name> probe parameters."},
-		"collectors[].request.root":                        {"description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md."},
+		"collectors[].request.root":                        {"not": map[string]any{"type": "string", "pattern": "^[" + fetch.SchemaSurroundingBlank + "]*[^/" + fetch.SchemaSurroundingBlank + "]"}, "description": "localfile, sshfile and s3file, required: the absolute directory the collector may read files under, on the exporter's filesystem or on the host, or, for s3file, the key prefix written as one, /exports/app for the keys under exports/app/. No read reaches outside it, through .. or a symbolic link. Not / for localfile; / is taken for sshfile, for an account confined to its own tree, and for s3file, for every key of the bucket. See docs/LOCALFILE.md, docs/SSHFILE.md and docs/S3FILE.md."},
 		"collectors[].request.files":                       {"description": "localfile, sshfile and s3file: read every file of the directory whose name matches one of these patterns (path.Match syntax, no /), each checked on its own and labelled file. Not with request.path. See docs/LOCALFILE.md#reading-a-directory."},
 		"collectors[].request.max_files":                   {"description": "localfile, sshfile and s3file with request.files: the most files one scrape reads, in name order; the rest are skipped and logged. Defaults to 100."},
 		"collectors[].request.max_total_bytes":             {"description": "localfile, sshfile and s3file with request.files: the most one scrape reads across every file; a file that would go past it is refused. Defaults to 64 MiB."},
@@ -535,15 +535,20 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"collectors[].request.ip_family":                {"enum": optionalEnum(fetch.IPFamilies), "description": "http and graphite: the address family the requests connect to the target over. ip4 or ip6 connect over that family alone, and fail when the target has no address of it; prefer_ip4 or prefer_ip6 try that family first and the other when it has no address or none takes the connection. Left out, both families, as Go connects. Not with unix_socket or a proxy_url other than direct, and a request with it is refused rather than sent through the environment's proxy. See docs/REQUESTS-CONNECTIONS.md#address-families. icmp: the family of the address a name is pinged at, its first of that family, or of either when left out; see docs/ICMP.md."},
 		"collectors[].request.redirect_trusted_hosts":   {"description": "http and graphite: the hosts, besides the origin the request is made to, that a followed redirect may carry the collector's headers, credentials and request body to, and present its TLS client certificate to: host names, globs such as *.example.com, whose star matches dots too, and single IP addresses, each trusted on every port; \"*\" trusts every host. Matched against the host the redirect names as it is written there, which is never looked up: a final dot is part of the name, and an internationalised name is listed, and matched, in its xn-- form. No probe parameter sets it."},
 		"collectors[].request.redirect_trusted_hosts[]": {"type": "string", "pattern": fetch.TrustedHostPattern},
+		// An entry of allowed_schemes is http or https, in any case
+		// (fetch.checkAllowedSchemes), and a pattern of files is not empty or
+		// blanks alone (filesource.checkFilePattern).
+		"collectors[].request.allowed_schemes[]": {"type": "string", "pattern": "^[hH][tT][tT][pP][sS]?$"},
+		"collectors[].request.files[]":           filterEntry(),
 		// An entry of allowed_targets or denied_targets is ASCII, which a
 		// pattern can check. The exporter checks that it is a name, a glob, an
 		// address or a network (fetch/targetpolicy.go). The pattern describes
 		// what an entry may not hold, under not, so an entry that YAML reads
 		// as a number is still accepted, as the exporter accepts it. An empty
-		// entry, "", is refused here as there.
-		"collectors[].request.allowed_targets[]": {"minLength": 1, "not": map[string]any{"type": "string", "pattern": fetch.OutsideASCIIPattern}},
-		"collectors[].request.denied_targets[]":  {"minLength": 1, "not": map[string]any{"type": "string", "pattern": fetch.OutsideASCIIPattern}},
-		"denied_targets[]":                       {"minLength": 1, "not": map[string]any{"type": "string", "pattern": fetch.OutsideASCIIPattern}},
+		// entry, "", or one of blanks alone is refused here as there.
+		"collectors[].request.allowed_targets[]": targetListEntry(),
+		"collectors[].request.denied_targets[]":  targetListEntry(),
+		"denied_targets[]":                       targetListEntry(),
 		// An entry of include or exclude is neither empty nor only blanks
 		// (transform.checkFilterEntry): the empty regular expression matches
 		// every name, and one of only blanks matches just the names that hold
@@ -561,6 +566,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 // otlpSchemaRule is the rule of the otlp block, which enabled switches on
 // (enabledSwitchRule). Once it is on, as the exporter checks it
 // (validateOTLP):
+//   - endpoint is required, an http or https URL with a host;
 //   - timeout and interval are not negative, and interval is at least 1s;
 //   - compression is one of its values;
 //   - max_pending_points, unready_after_failures and batch_max_size are not
@@ -598,6 +604,25 @@ func webBasicAuthRule() map[string]any {
 	return rule
 }
 
+// otlpEndpointPattern is an http or https URL with a host, its scheme in
+// any case, as otlpEndpointURL takes it.
+const otlpEndpointPattern = "^[hH][tT][tT][pP][sS]?://[^/?#]"
+
+// otlpSignalEndpointRule is otlp.logs.endpoint or otlp.traces.endpoint in
+// a block switched on: blanks alone, the key left out, or an http or https
+// URL with a host (otlpSignalEndpoint).
+func otlpSignalEndpointRule() map[string]any {
+	return map[string]any{"type": "string", "pattern": "^(?:[" + fetch.SchemaSurroundingBlank + "]*$|" + otlpEndpointPattern[1:] + ")"}
+}
+
+// targetListEntry is an entry of allowed_targets or denied_targets.
+func targetListEntry() map[string]any {
+	return map[string]any{"minLength": 1, "not": map[string]any{"anyOf": []any{
+		map[string]any{"type": "string", "pattern": fetch.OutsideASCIIPattern},
+		onlyBlanks(),
+	}}}
+}
+
 func otlpSchemaRule() map[string]any {
 	rule := enabledSwitchRule(reflect.TypeOf(model.OTLPConfig{}), "OTLP export of probe results, self-metrics and static targets with export_via_otlp. Off until enabled is true; a block that sets any other key must say enabled, true or false. See docs/OTLP.md.")
 	notNegative := map[string]any{"pattern": durationPattern}
@@ -605,7 +630,8 @@ func otlpSchemaRule() map[string]any {
 	batchBytes := leastSizeRule(model.MinOTLPBatchMaxBytes, "")
 	delete(batchBytes, "description")
 	rule["if"] = map[string]any{"properties": map[string]any{"enabled": map[string]any{"const": true}}, "required": []string{"enabled"}}
-	rule["then"] = map[string]any{"properties": map[string]any{
+	rule["then"] = map[string]any{"required": []string{"enabled", "endpoint"}, "properties": map[string]any{
+		"endpoint":           map[string]any{"type": "string", "pattern": otlpEndpointPattern},
 		"timeout":            notNegative,
 		"interval":           map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
 		"compression":        map[string]any{"enum": optionalEnum(model.OTLPCompressions)},
@@ -651,8 +677,9 @@ const noControlCharacters = `^[^\x00-\x1F\x7F]*$`
 
 // otlpLogsOnRule is what otlp.logs is held to when the otlp block and it are
 // both switched on, as validateOTLPLogs holds it: its level is one of the
-// levels, in any case, or left out; its interval is at least 1s; and its
-// max_pending_records is not negative. Switched off, it is unchecked, and
+// levels, in any case, or left out; its endpoint, written, is an http or
+// https URL; its interval is at least 1s; and its max_pending_records is not
+// negative. Switched off, it is unchecked, and
 // so is all of it in a switched-off otlp block.
 func otlpLogsOnRule() map[string]any {
 	var levels []string
@@ -666,6 +693,7 @@ func otlpLogsOnRule() map[string]any {
 	return map[string]any{
 		"if": map[string]any{"properties": map[string]any{"enabled": map[string]any{"const": true}}, "required": []string{"enabled"}},
 		"then": map[string]any{"properties": map[string]any{
+			"endpoint":            otlpSignalEndpointRule(),
 			"level":               map[string]any{"type": "string", "pattern": "^(|" + strings.Join(levels, "|") + ")$"},
 			"interval":            map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
 			"max_pending_records": map[string]any{"minimum": 0},
@@ -674,8 +702,8 @@ func otlpLogsOnRule() map[string]any {
 }
 
 // otlpTracesOnRule is what otlp.traces is held to when the otlp block and it
-// are both switched on, as validateOTLPTraces holds it: its threshold is at
-// least 1ms, its interval at least 1s, its max_pending_spans and
+// are both switched on, as validateOTLPTraces holds it: its endpoint,
+// written, is an http or https URL; its threshold is at least 1ms, its interval at least 1s, its max_pending_spans and
 // max_per_second are not negative, and its sample_ratio is from 0 to 1.
 // Switched off, it is unchecked, and so is all of it in a switched-off otlp
 // block.
@@ -683,6 +711,7 @@ func otlpTracesOnRule() map[string]any {
 	return map[string]any{
 		"if": map[string]any{"properties": map[string]any{"enabled": map[string]any{"const": true}}, "required": []string{"enabled"}},
 		"then": map[string]any{"properties": map[string]any{
+			"endpoint":          otlpSignalEndpointRule(),
 			"threshold":         map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(model.MinOTLPTracesThreshold, true)},
 			"interval":          map[string]any{"pattern": durationPattern, "not": fetch.SchemaLeastDuration(time.Second, true)},
 			"max_pending_spans": map[string]any{"minimum": 0},
@@ -899,7 +928,7 @@ func staticTargetsSchemaRules() map[string]map[string]any {
 		"targets":             {"minItems": 1, "description": "The targets. Each is scraped on its own interval with one collector of the configuration."},
 		"targets[]":           {"required": []string{"collector"}, "description": "One target: a collector of the configuration, the address it reads, and what this target overrides."},
 		"targets[].name":      {"pattern": optionalPattern(targetNameRE.String()), "description": "Unique name, in logs and the static_target label. Defaults to <collector>_<index>."},
-		"targets[].collector": {"minLength": 1, "description": "The collector of the configuration that scrapes this target."},
+		"targets[].collector": {"minLength": 1, "not": onlyBlanks(), "description": "The collector of the configuration that scrapes this target."},
 		"targets[].target":    {"description": "What the collector reads: a URL for an http collector, the Graphite server's URL for a graphite one, host:port or a grpc:// or grpcs:// URL of it for a grpc one, a file under request.root for a localfile one, the host, host:port or ssh://host:port for an sshfile one, the bucket or s3://bucket for an s3file one, the database server, host or host:port, for a sql one, or the account identifier for a snowflake one, the name to resolve, or for PTR the address, for a dns one, or host, host:port or [v6]:port for a tlscert one, or host, host:port, [v6]:port or a redis:// or rediss:// URL of one for a redis one, host:port or [v6]:port, the port required, for a tcp one, or host, host:port, [v6]:port or an ldap:// or ldaps:// URL of one for an ldap one. A kubernetes collector takes none: leave it out."},
 		"targets[].interval":  {"not": fetch.SchemaLeastDuration(time.Second, true), "description": "How often this target is scraped, whatever Prometheus scrapes the endpoint on and otlp.interval exports on. At least 1s, and no shorter than request.timeout; defaults to the file's interval."},
 		"targets[].params": {

@@ -74,8 +74,11 @@ const (
 //     to make, nor unix_socket, which has no port.
 //   - connect_timeout is at least tcpMinConnectTimeout.
 //   - ports, which only connect_only dials, are at most tcpMaxPorts distinct
-//     numbers from 1 to 65535.
+//     numbers from 1 to 65535, and, written, not an empty list.
 func validateTCPConnect(x *model.Collector, r TCPConfig) error {
+	if r.Ports != nil && len(r.Ports) == 0 {
+		return fmt.Errorf("collector %q request.ports is empty; list the ports dialed, such as [22, 443], or leave it out for the target's own port", x.Name)
+	}
 	if !r.ConnectOnly {
 		switch {
 		case len(r.Ports) > 0:

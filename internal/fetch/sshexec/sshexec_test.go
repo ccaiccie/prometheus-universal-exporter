@@ -632,6 +632,7 @@ func TestSSHExecConfigurationRules(t *testing.T) {
 		"long":                {command("df", strings.Repeat("x", 65<<10)), "more than the 65536 an sshexec collector may run"},
 		"exit 256":            {withExitCodes(0, 256), "request.success_exit_codes[1] is 256; an exit status is a number from 0 to 255"},
 		"exit -1":             {withExitCodes(-1), "request.success_exit_codes[0] is -1"},
+		"no exit codes":       {withExitCodes([]int{}...), "request.success_exit_codes is empty"},
 		"no username":         {func(r *model.RequestConfig) { r.Username = "" }, "request.username is required for request.type sshexec: the account the command runs as on the host"},
 		"no known_hosts":      {func(r *model.RequestConfig) { r.KnownHostsFile = "" }, "request.known_hosts_file is required for request.type sshexec"},
 		"no credential":       {func(r *model.RequestConfig) { r.PrivateKeyFile = "" }, "an sshexec request authenticates with a private key, a password, or both"},

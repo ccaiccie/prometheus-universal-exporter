@@ -278,6 +278,7 @@ func TestATCPConnectOnlyCollectorsKeysAreChecked(t *testing.T) {
 		"connect_timeout alone":   {func(c *model.Collector) { c.Request.Own = TCPConfig{ConnectTimeout: model.Duration(time.Second)} }, "sets request.connect_timeout without request.connect_only"},
 		"ports alone":             {func(c *model.Collector) { c.Request.Own = TCPConfig{Ports: []int{22}} }, "sets request.ports without request.connect_only"},
 		"port 0":                  {only(TCPConfig{Ports: []int{22, 0}}), "request.ports[1] is 0; want a port from 1 to 65535"},
+		"no ports":                {only(TCPConfig{Ports: []int{}}), "request.ports is empty"},
 		"port 65536":              {only(TCPConfig{Ports: []int{65536}}), "request.ports[0] is 65536"},
 		"a port twice":            {only(TCPConfig{Ports: []int{22, 443, 22}}), "request.ports lists 22 twice"},
 		"more ports than at once": {only(TCPConfig{Ports: many}), "request.ports lists 65 ports, more than the 64"},
