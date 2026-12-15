@@ -162,7 +162,11 @@ its spans of the listing children of the exporter's. An exported trace shows
 each request's DNS lookup, connection, TLS handshake and time to the first
 byte as spans under the request's own
 ([Traces of slow requests](OTLP.md#traces-of-slow-requests)), separately for
-each request even though the namespaces are listed at the same time.
+each request even though the namespaces are listed at the same time. Each
+request's span has its `http.response.status_code`, and one answered 400 or
+more, or whose body broke off or was over the bound, is a failed request, in
+the debug timeline as in its span. A page asked for again after a 429 is
+its attempt, with `retry.attempt` and `http.request.resend_count`.
 
 The request goes through the proxy the environment names, as every request
 of the exporter does ([Proxies](REQUESTS-CONNECTIONS.md#proxies)). Where the pod has

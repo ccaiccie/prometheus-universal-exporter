@@ -408,9 +408,16 @@ func (c *chronyClient) close() {
 // the reply's type and its data, checked to hold the reply's struct. Each
 // command is a request of the trace, at, which a failure is the outcome of;
 // the caller tells what a reply said on it.
-func (c *chronyClient) exchange(ctx context.Context, cmd command, data []byte) (fetch.TracedAt, uint16, []byte, error) {
-	at := fetch.TraceRequestAt(ctx, cmd.name, c.label, nil, "", false)
+func (c *chronyClient) exchange(ctx context.Context, cmd command, data []byte) (tracedCommand, uint16, []byte, error) {
+	at := tracedCommand{TracedAt: fetch.TraceRequestAt(ctx, cmd.name, c.label, nil, "", false)}
 	replyType, reply, sent, err := c.send(ctx, cmd, data)
+	// The command took until its reply came; what the caller asks after
+	// it to tell its outcome, a source's name, is a request of its own.
+	at.Answered()
+	at.sent = sent
+	if sent > 1 {
+		at.Facts(fetch.IntFact("chrony.request.resend_count", sent-1))
+	}
 	fetch.CountType(ctx, "requests_total", "", uint64(sent))          // #nosec G115 -- a few
 	fetch.CountType(ctx, "resends_total", "", uint64(max(sent-1, 0))) // #nosec G115 -- a few
 	switch {
@@ -422,6 +429,23 @@ func (c *chronyClient) exchange(ctx context.Context, cmd command, data []byte) (
 		at.Outcome("error: "+err.Error(), true)
 	}
 	return at, replyType, reply, err
+}
+
+// tracedCommand is a command recorded in the trace, and how many times it
+// was sent: its outcome says so of one sent again before its reply came,
+// every chronyResend, which the timeline shows as one request.
+type tracedCommand struct {
+	fetch.TracedAt
+	sent int
+}
+
+// Outcome is TracedAt's, saying how many times the command was sent where
+// it was more than once.
+func (t tracedCommand) Outcome(outcome string, failed bool) {
+	if t.sent > 1 {
+		outcome = fmt.Sprintf("%s (sent %d times)", outcome, t.sent)
+	}
+	t.TracedAt.Outcome(outcome, failed)
 }
 
 // send is exchange without the trace: it returns how many times the

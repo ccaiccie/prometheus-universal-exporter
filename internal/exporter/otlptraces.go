@@ -712,14 +712,12 @@ func requestAttributes(r fetch.TracedRequest, resends int) []otlpAnyAttribute {
 	return attrs
 }
 
-// requestFailed says whether a request failed: it got no answer, or an
-// HTTP answer of 400 or more, as OpenTelemetry's conventions make a
-// client's span an error.
+// requestFailed says whether a request failed: it got no answer, an HTTP
+// answer of 400 or more, as OpenTelemetry's conventions make a client's
+// span an error, or an answer its type takes for a failure, such as one
+// whose body broke off.
 func requestFailed(r fetch.TracedRequest) bool {
-	if r.Status > 0 {
-		return r.Status >= 400
-	}
-	return r.Failed
+	return r.Failed || r.Status >= 400
 }
 
 // requestFailure is the message of a failed request's span. It says what the
@@ -734,7 +732,7 @@ func requestFailure(r fetch.TracedRequest, failedFetch bool, note string) string
 	switch {
 	case failedFetch:
 		return note
-	case r.Status > 0:
+	case r.Status >= 400:
 		return fmt.Sprintf("received HTTP status %d", r.Status)
 	}
 	return ""

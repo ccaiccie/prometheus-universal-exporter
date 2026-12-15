@@ -16,3 +16,9 @@ func (a TracedAt) RecordSpanID(span [8]byte) {
 func (a TracedAt) RecordWait(wait string) {
 	a.edit(func(r *TracedRequest) { r.Wait = joinWaits(r.Wait, wait) })
 }
+
+// Answer records the answer's status code, 0 for none, and which attempt
+// the request is, from 0, as an HTTP request's are recorded.
+func (a TracedAt) Answer(status, attempt int) {
+	a.edit(func(r *TracedRequest) { r.Status, r.Attempt = status, attempt })
+}

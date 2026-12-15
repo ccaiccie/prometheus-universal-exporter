@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -106,12 +107,18 @@ func TestAThrottledKubernetesListingIsAskedForAgain(t *testing.T) {
 	if err := json.Unmarshal(resp.Body, &doc); err != nil || doc.Count != 3 {
 		t.Fatalf("listed %s, %v", resp.Body, err)
 	}
-	var outcomes, waits []string
+	var outcomes, waits, answers []string
 	for _, r := range trace.Requests() {
 		outcomes, waits = append(outcomes, r.Outcome), append(waits, r.Wait)
+		answers = append(answers, fmt.Sprint(r.Status, " attempt ", r.Attempt, " failed ", r.Failed))
 	}
 	if !slices.Equal(outcomes, []string{"429 Too Many Requests", "429 Too Many Requests", "200 OK"}) || !slices.Equal(waits, []string{"then waited 0s, as the answer's Retry-After asked", "then waited 0s, as the answer's Retry-After asked", ""}) {
 		t.Errorf("traced %q, waits %q", outcomes, waits)
+	}
+	// Each request has its status, which marks a 429 a failure in the
+	// timeline and its span, and its attempt, as an HTTP request's.
+	if want := []string{"429 attempt 0 failed false", "429 attempt 1 failed false", "200 attempt 2 failed false"}; !slices.Equal(answers, want) {
+		t.Errorf("traced %q, want %q", answers, want)
 	}
 
 	s.Throttle("/apis/apps/v1/namespaces/monitoring/deployments", 5, "0")

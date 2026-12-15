@@ -63,7 +63,7 @@ func TestAListingFollowsEveryPage(t *testing.T) {
 		LabelSelector: "app=shop", FieldSelector: "status.phase=Running", PageSize: 3, MaxPageBytes: 1 << 20,
 		Prepare: func(req *http.Request) (*http.Request, Sent) {
 			sent = append(sent, req.URL.Query().Get("continue"))
-			return req, Sent{Answered: func(outcome string) { answered = append(answered, outcome) }}
+			return req, Sent{Answered: func(a Answer) { answered = append(answered, a.Outcome) }}
 		},
 	}
 	got, err := names(t, l)
@@ -176,11 +176,15 @@ func TestAPageOverTheBoundIsAskedForAgainSmaller(t *testing.T) {
 	s := kubetest.New(t)
 	s.Serve("/api/v1/configmaps", kubetest.List{Kind: "ConfigMapList", APIVersion: "v1", Items: padded(0, 60, 1000)})
 	var answered []string
+	var failed []bool
 	var smaller []int
 	l := &Listing{
 		Client: s.Client(), Server: s.URL, Path: "/api/v1/configmaps", Token: "token-1", What: "configmaps", MaxPageBytes: 30000,
 		Prepare: func(req *http.Request) (*http.Request, Sent) {
-			return req, Sent{Answered: func(outcome string) { answered = append(answered, outcome) }}
+			return req, Sent{Answered: func(a Answer) {
+				answered = append(answered, a.Outcome)
+				failed = append(failed, a.Failed)
+			}}
 		},
 		Smaller: func(size int) { smaller = append(smaller, size) },
 	}
@@ -203,6 +207,10 @@ func TestAPageOverTheBoundIsAskedForAgainSmaller(t *testing.T) {
 	}
 	if want := []string{"200 OK, a page of 100 larger than 30000 bytes", "200 OK, a page of 50 larger than 30000 bytes", "200 OK", "200 OK", "200 OK"}; !slices.Equal(answered, want) {
 		t.Errorf("answered %q, want %q", answered, want)
+	}
+	// A page over the bound is a request that failed, though answered 200.
+	if want := []bool{true, true, false, false, false}; !slices.Equal(failed, want) {
+		t.Errorf("failed %v, want %v", failed, want)
 	}
 }
 
@@ -294,13 +302,16 @@ func TestAPageIsAskedForAgainAsRetrySays(t *testing.T) {
 	s.Serve("/api/v1/pods", kubetest.List{Kind: "PodList", APIVersion: "v1", Items: items(3)})
 	s.Throttle("/api/v1/pods", 2, "0")
 	var retried []int
-	var waits, answered []string
+	var waits, answered, answers []string
 	l := &Listing{
 		Client: s.Client(), Server: s.URL, Path: "/api/v1/pods", Token: "token-1", What: "pods", MaxPageBytes: 1 << 20,
 		Prepare: func(req *http.Request) (*http.Request, Sent) {
 			return req, Sent{
-				Answered: func(outcome string) { answered = append(answered, outcome) },
-				Waiting:  func(wait time.Duration, why string) { waits = append(waits, fmt.Sprint(wait, " ", why)) },
+				Answered: func(a Answer) {
+					answered = append(answered, a.Outcome)
+					answers = append(answers, fmt.Sprint(a.Status, " ", a.Failed, " ", a.Retried))
+				},
+				Waiting: func(wait time.Duration, why string) { waits = append(waits, fmt.Sprint(wait, " ", why)) },
 			}
 		},
 		Retry: func(_ context.Context, answer *StatusError, header http.Header, n int) (time.Duration, bool) {
@@ -314,6 +325,11 @@ func TestAPageIsAskedForAgainAsRetrySays(t *testing.T) {
 	}
 	if !slices.Equal(retried, []int{0, 1}) || !slices.Equal(waits, []string{"1ms 429 Too Many Requests", "1ms 429 Too Many Requests"}) || !slices.Equal(answered, []string{"429 Too Many Requests", "429 Too Many Requests", "200 OK"}) {
 		t.Errorf("retried %v, waited %q, answered %q", retried, waits, answered)
+	}
+	// Each answer has its status, and how many times its request was asked
+	// for before.
+	if want := []string{"429 false 0", "429 false 1", "200 false 2"}; !slices.Equal(answers, want) {
+		t.Errorf("answers %q, want %q", answers, want)
 	}
 
 	s.Throttle("/api/v1/pods", 5, "")

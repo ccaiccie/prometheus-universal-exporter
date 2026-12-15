@@ -79,6 +79,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   port 0, or an `opcua_find_servers` source whose URL did, was taken, and
   every ask then failed to send; it is refused. A `listen` address of port
   0, any port, is still taken.
+- A `kubernetes` collector's requests had no status in a debug run's
+  timeline or an exported trace: one answered 403, 404, 429 or 500 was
+  drawn as a success, and its span had no `http.response.status_code`, no
+  error status and no `error.type`. A page whose body broke off, or that
+  was over the bound, after its 200 OK was not failed either, and a page
+  asked for again after a 429 had no `retry.attempt`. Each is now shown and
+  exported as an HTTP request is. A request of any type whose type took it
+  for a failed one is now an error span whatever its status.
+- A `chrony` `SOURCE_DATA` whose source is named by an `NTP_SOURCE_NAME`
+  lasted, in the timeline and its span, until that request ended too, the
+  two drawn over each other; it ends at its reply. A command sent again
+  before its reply came was shown as one longer request; it now says
+  `(sent N times)`, and its span tells `chrony.request.resend_count`.
 - An `icmp` collector pinging a link-local IPv6 address with its zone,
   such as `fe80::1%eth0`, dropped the zone and could not connect the
   socket; the zone names the interface the echoes go out on.

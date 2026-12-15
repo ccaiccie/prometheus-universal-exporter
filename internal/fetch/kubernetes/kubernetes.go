@@ -721,18 +721,20 @@ func kubernetesPrepare(ctx context.Context) func(req *http.Request) (*http.Reque
 		return req, kubeapi.Sent{
 			// kubeapi tells a request that got no answer by this
 			// beginning of its own.
-			Answered: func(outcome string) {
-				// An outcome is the answer's status line, or the error.
-				status, _ := strconv.Atoi(outcome[:min(3, len(outcome))])
-				fetch.CountType(ctx, "responses_total", fetch.StatusClass(status), 1)
-				if status == http.StatusTooManyRequests {
+			Answered: func(a kubeapi.Answer) {
+				fetch.CountType(ctx, "responses_total", fetch.StatusClass(a.Status), 1)
+				if a.Status == http.StatusTooManyRequests {
 					fetch.CountType(ctx, "throttled_total", "", 1)
 				}
-				failed := strings.HasPrefix(outcome, "error: ")
-				if failed {
+				if a.Status == 0 {
 					trip.RecordPhases()
 				}
-				at.Outcome(outcome, failed)
+				// The status, as an HTTP request's is recorded: a 403 or
+				// a 500 is a failed request in the timeline and its span,
+				// with http.response.status_code. A request asked for
+				// again after a 429 is the attempt it is.
+				at.Answer(a.Status, a.Retried)
+				at.Outcome(a.Outcome, a.Failed)
 			},
 			Waiting: func(wait time.Duration, why string) {
 				at.RecordWait(fmt.Sprintf("then waited %s, as the answer's Retry-After asked", fetch.ShownWait(wait)))
