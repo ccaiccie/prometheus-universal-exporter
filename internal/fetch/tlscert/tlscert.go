@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -413,12 +412,8 @@ func fetchTLSCert(ctx context.Context, target string, c *model.Collector, overri
 	cfg.InsecureSkipVerify = true //nolint:gosec // G402: verified below, and the outcome reported, not acted on
 	// The host's name now; the address the connection is made to when it
 	// is made, as an http request's connections are checked.
-	if policy := fetch.PolicyOf(c); policy != nil {
-		guard := fetch.NewPolicyGuard(policy)
-		if err := guard.Check(ctx, &url.URL{Scheme: "tls", Host: address.hostPort}); err != nil {
-			return nil, err
-		}
-		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
+	if ctx, err = fetch.NetGuard(ctx, c, "tls", address.hostPort); err != nil {
+		return nil, err
 	}
 	clientCertificate := "no"
 	if c.Request.TLS.CertFile != "" {

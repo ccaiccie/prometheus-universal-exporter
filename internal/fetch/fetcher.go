@@ -160,6 +160,8 @@ func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overr
 	}
 	ctx, err = withTargetPolicy(ctx, c, u, proxy, overrides.TLS != nil, transport.ipFamily)
 	if err != nil {
+		// The request is not sent; the timeline and the trace show why.
+		TraceUnsent(ctx, requestMethod(c, overrides), u.String(), nil, time.Now(), "error: "+err.Error(), nil, 0)
 		return nil, err
 	}
 	// Every request the trip sends from here on, its login's, its

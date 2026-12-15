@@ -21,6 +21,7 @@ import (
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/filesource"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -608,6 +609,7 @@ func TestS3FileTargetListsNameBuckets(t *testing.T) {
 			t.Errorf("%s: a request was sent for a refused bucket", bucket)
 		}
 	}
+	fetchtest.RequireRefusalTraced(t, c, "metrics-secret", filesource.ReadMethod, "s3://metrics-secret/exports/app/a.prom")
 	bad := model.Collector{Name: "nets", Request: model.RequestConfig{Type: fetch.RequestTypeS3File, Root: "/", AllowedTargets: []string{"10.0.0.0/8"}}}
 	if err := fetch.ValidateRequest(&bad); err == nil || !strings.Contains(err.Error(), "name buckets") {
 		t.Errorf("an address in allowed_targets: %v", err)

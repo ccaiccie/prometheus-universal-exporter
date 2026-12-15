@@ -65,6 +65,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- A target the collector's `allowed_targets` or `denied_targets` refused
+  showed no request in a debug run's timeline and no span in an exported
+  trace, for most types. It is now a request not sent, failed, with the
+  refusal as its outcome: the `http` request, `dns` lookup, `grpc` call or
+  `s3file` read it was for, or a `CONNECT` of the type's scheme and the host
+  ([Restricting targets](docs/REQUESTS-CONNECTIONS.md#restricting-targets)).
+- A `grpc` call whose method the reflection service did not tell, as when
+  the server could not be reached, showed no request at all, nor did its
+  retries. Each attempt is now a request not sent, with why.
+- An `opcua` connection that could not be made showed no request; it is a
+  `CONNECT`, not sent, with its error.
+- A `redis` command whose reply the document could not take, such as an
+  `INFO` answered with an array, was shown as answered, not failed, though
+  it failed the scrape. It is failed, with the scrape's error as its
+  outcome.
+
 - An `ftp` collector's `RETR` request, in a debug run's timeline and its
   span in an exported trace, ended at the server's `150` reply, leaving the
   download and its closing `226` reply out of every request, and

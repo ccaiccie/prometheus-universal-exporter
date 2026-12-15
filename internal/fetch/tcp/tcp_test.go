@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
@@ -221,6 +223,7 @@ func TestATCPCollectorKeepsToItsTargetLists(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	fetchtest.RequireRefusalTraced(t, tcpCollector(t, func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} }), server.Addr, http.MethodConnect, "tcp://"+server.Addr)
 	if n := server.Accepted(); n != 0 {
 		t.Errorf("a refused target was connected to %d times", n)
 	}

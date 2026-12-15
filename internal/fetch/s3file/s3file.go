@@ -345,9 +345,6 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 			return nil, err
 		}
 	}
-	if err := checkBucket(fetch.PolicyOf(c), bucket); err != nil {
-		return nil, err
-	}
 	if overrides.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, overrides.Timeout)
@@ -366,6 +363,9 @@ func fetchS3File(ctx context.Context, target string, c *model.Collector, overrid
 	fail := func(err error) (*fetch.HTTPResponse, error) {
 		traced.Outcome("error: "+err.Error(), true)
 		return nil, err
+	}
+	if err := checkBucket(fetch.PolicyOf(c), bucket); err != nil {
+		return fail(err)
 	}
 	client, err := s3Clients.client(ctx, s3SettingsOf(c))
 	if err != nil {

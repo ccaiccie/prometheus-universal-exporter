@@ -865,6 +865,7 @@ func TestGRPCTargetPolicy(t *testing.T) {
 	if _, err := fetch.FetchCollector(context.Background(), server.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Fatalf("err=%v", err)
 	}
+	fetchtest.RequireRefusalTraced(t, c, server.Addr, http.MethodPost, "grpc://"+server.Addr+"/acme.queue.v1.QueueService/GetStats")
 	if n := server.ReflectionStreams.Load(); n != 0 || len(server.Calls()) != 0 {
 		t.Fatalf("a refused server was called: %d streams, %d calls", n, len(server.Calls()))
 	}
@@ -1130,5 +1131,30 @@ func TestAGRPCCallsSpanTellsItsStatusCode(t *testing.T) {
 		requests := trace.Requests()
 		fetchtest.RequireFacts(t, queue, fetchtest.FactsOf(t, requests[len(requests)-1]), map[string]string{"rpc.grpc.status_code": want,
 			"rpc.system": "grpc", "rpc.service": "acme.queue.v1.QueueService", "rpc.method": "GetStats"})
+	}
+}
+
+// A call whose method the reflection service did not tell, as when no
+// server answers, is a request not sent of the trace, each attempt's, with
+// why: a debug run's timeline and an exported trace showed nothing.
+func TestACallNotSentIsTraced(t *testing.T) {
+	addr := testutil.FreeTCPAddress(t)
+	c := grpcCollector()
+	c.Request.Retry = model.RetryConfig{Attempts: 1, Backoff: model.Duration(time.Millisecond)}
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, addr, validGRPC(t, c), fetch.RequestOverrides{}, nil); err == nil {
+		t.Fatal("a call to no server was answered")
+	}
+	requests := trace.Requests()
+	if len(requests) != 2 {
+		t.Fatalf("traced %d requests, want each attempt's", len(requests))
+	}
+	for i, r := range requests {
+		facts := fetchtest.FactsOf(t, r)
+		if r.Method != http.MethodPost || r.URL != "grpc://"+addr+"/"+getStats || !r.Failed || r.Attempt != i || !strings.Contains(r.Outcome, "reflection") || facts["rpc.method"] != "GetStats" {
+			t.Errorf("attempt %d traced as %s %s failed=%t attempt=%d %q %v", i, r.Method, r.URL, r.Failed, r.Attempt, r.Outcome, facts)
+		}
 	}
 }

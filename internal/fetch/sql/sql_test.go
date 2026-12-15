@@ -752,6 +752,20 @@ func TestTheSQLDialerHoldsEachConnectionToThePolicy(t *testing.T) {
 	}
 }
 
+// A target the lists refuse is a request not sent of the trace: the
+// connection to the database the statements were for.
+func TestARefusedSQLTargetIsTraced(t *testing.T) {
+	f := newSQLFixture(t)
+	c := f.collector(t, "db", fetch.SQLDriverPostgres, "SELECT 1 AS one", func(r *model.RequestConfig) {
+		r.Own = SQLConfig{Driver: fetch.SQLDriverPostgres, Database: "app", Statement: "SELECT 1 AS one"}
+		r.DeniedTargets = []string{"127.0.0.0/8"}
+	})
+	fetchtest.RequireRefusalTraced(t, c, "127.0.0.1", http.MethodConnect, "postgres://127.0.0.1:5432/app")
+	if len(f.madeWith()) != 0 {
+		t.Error("a refused target was connected to")
+	}
+}
+
 // A sql collector's request is held to its rules when it loads.
 func TestASQLCollectorsRequestIsCheckedWhenItLoads(t *testing.T) {
 	f := newSQLFixture(t)

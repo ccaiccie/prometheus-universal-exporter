@@ -361,6 +361,9 @@ func fetchDNS(ctx context.Context, target string, c *model.Collector, overrides 
 		return nil, err
 	}
 	if err := checkDNSPolicy(fetch.PolicyOf(c), name); err != nil {
+		// The lookup is not made; the timeline and the trace show why.
+		uri, _, _ := strings.Cut(dnsURI(c, name), "?")
+		fetch.TraceUnsent(ctx, dnsMethod, uri, nil, time.Now(), "error: "+err.Error(), nil, 0)
 		return nil, err
 	}
 	if overrides.Timeout > 0 {

@@ -294,6 +294,8 @@ func TestADNSCollectorsTargetListsMatchTheName(t *testing.T) {
 			t.Errorf("%s: the server was asked %v", tc.name, s.Questions()[before:])
 		}
 	}
+	denied := dnsCollector(t, s.Addr, "A", func(c *model.Collector) { c.Request.DeniedTargets = []string{"*.internal.test"} })
+	fetchtest.RequireRefusalTraced(t, denied, "db.internal.test", "QUERY", "dns://"+s.Addr+"/db.internal.test")
 }
 
 // A debug probe's request section shows the lookup: the DNS URI without its

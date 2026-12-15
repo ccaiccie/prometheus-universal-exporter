@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -359,6 +361,7 @@ func TestARADIUSTargetAndKeysAreChecked(t *testing.T) {
 	if _, err := radiusDoc(t, denied, s.addr, time.Second); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("err=%v, want the target refused", err)
 	}
+	fetchtest.RequireRefusalTraced(t, denied, s.addr, http.MethodConnect, "radius://"+s.addr)
 	if saw := s.saw(); len(saw) != 0 {
 		t.Errorf("a server the policy denies was sent %d requests", len(saw))
 	}

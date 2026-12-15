@@ -593,6 +593,8 @@ func TestSSHFileHoldsTheTargetPolicy(t *testing.T) {
 			t.Errorf("%s: err=%v, want the target refused", name, err)
 		}
 	}
+	denied := f.collector(t, "policy", "app.prom", func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
+	fetchtest.RequireRefusalTraced(t, denied, f.server.Addr, http.MethodConnect, "ssh://"+f.server.Addr)
 	if f.server.Accepted() != 0 {
 		t.Errorf("the server accepted %d connections", f.server.Accepted())
 	}

@@ -135,3 +135,27 @@ func Main(m *testing.M) int {
 	fetch.SetGRPCConnectTimeout(30 * time.Second)
 	return m.Run()
 }
+
+// RequireRefusalTraced fetches target through c, whose target lists refuse
+// it, and requires the refusal to be the trace's last request: method of
+// url, failed, not sent, its outcome the refusal, so a debug run's timeline
+// and an exported trace show why nothing was sent. overrides are the
+// probe's, none when left out.
+func RequireRefusalTraced(t *testing.T, c *model.Collector, target, method, url string, overrides ...fetch.RequestOverrides) {
+	t.Helper()
+	overrides = append(overrides, fetch.RequestOverrides{})
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if _, err := fetch.FetchCollector(ctx, target, c, overrides[0], nil); !errors.Is(err, fetch.ErrTargetRefused) {
+		t.Fatalf("%s: %v, want it refused", target, err)
+	}
+	requests := trace.Requests()
+	if len(requests) == 0 {
+		t.Fatalf("%s: the refusal is no request of the trace", target)
+	}
+	r := requests[len(requests)-1]
+	if r.Method != method || r.URL != url || !r.Failed || !strings.Contains(r.Outcome, "refused") {
+		t.Errorf("%s: the refusal is traced as %s %s failed=%t %q, want %s %s failed", target, r.Method, r.URL, r.Failed, r.Outcome, method, url)
+	}
+}

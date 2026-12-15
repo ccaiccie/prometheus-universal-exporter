@@ -255,7 +255,7 @@ func (opcuaRequester) Fetch(ctx context.Context, raw string, c *model.Collector,
 			return nil, err
 		}
 	}
-	conn, err := fetch.NetDialFor(ctx, address, nil)
+	conn, err := dial(ctx, address, url)
 	if err != nil {
 		return nil, err
 	}
@@ -369,10 +369,23 @@ func trust(tlsCfg *tls.Config) func(der []byte) error {
 	}
 }
 
+// dial makes a connection to address through the target policy. Its phases
+// are the first request's, the Hello sent on it next. A connection not made
+// is a request not sent, a CONNECT, so a debug run's timeline and an
+// exported trace show it.
+func dial(ctx context.Context, address fetch.NetAddress, url string) (*fetch.NetConn, error) {
+	start := time.Now()
+	conn, err := fetch.NetDialFor(ctx, address, nil)
+	if err != nil {
+		fetch.TraceUnsent(ctx, http.MethodConnect, url, nil, start, "error: "+err.Error(), nil, 0)
+	}
+	return conn, err
+}
+
 // serverCertificate asks the server's endpoints, on a connection of their
 // own, and returns the certificate of the one of cfg's policy and mode.
 func serverCertificate(ctx context.Context, address fetch.NetAddress, url string, cfg opcuawire.Config) ([]byte, error) {
-	conn, err := fetch.NetDialFor(ctx, address, nil)
+	conn, err := dial(ctx, address, url)
 	if err != nil {
 		return nil, err
 	}

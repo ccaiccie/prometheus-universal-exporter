@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
@@ -146,6 +148,7 @@ func TestAnICMPCollectorKeepsToItsTargetLists(t *testing.T) {
 	if _, err := fetch.FetchCollector(ctx, "localhost", c, fetch.RequestOverrides{}, nil); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("a name of a denied address: %v", err)
 	}
+	fetchtest.RequireRefusalTraced(t, c, "127.0.0.1", http.MethodConnect, "icmp://127.0.0.1")
 }
 
 // An IPv6 address is pinged on an ICMPv6 socket: opening one, which a

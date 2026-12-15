@@ -399,6 +399,7 @@ func TestAnFTPCollectorHoldsTheTargetPolicy(t *testing.T) {
 	if _, err := fetch.FetchCollector(context.Background(), s.Addr, c, berlin, nil); !errors.Is(err, fetch.ErrTargetRefused) || s.Accepted() != 0 {
 		t.Errorf("err=%v, %d connections; want the target refused", err, s.Accepted())
 	}
+	fetchtest.RequireRefusalTraced(t, c, s.Addr, http.MethodConnect, "ftp://"+s.Addr, berlin)
 }
 
 // A scrape's trace, a debug report's timeline, has a request per command:

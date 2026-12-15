@@ -13,6 +13,7 @@ import (
 	"errors"
 	"math/big"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -468,6 +469,7 @@ func TestATLSCertCollectorKeepsToItsTargetLists(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	fetchtest.RequireRefusalTraced(t, tlsCertCollector(t, model.TLSConfig{}, func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} }), addr, http.MethodConnect, "tls://"+addr)
 	select {
 	case cn := <-clients:
 		t.Errorf("a refused target was handshaken with (%q)", cn)

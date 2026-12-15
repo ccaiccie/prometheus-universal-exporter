@@ -227,7 +227,9 @@ func (chronyRequester) Fetch(ctx context.Context, target string, c *model.Collec
 		// written, which is never looked up.
 		if policy := fetch.PolicyOf(c); policy != nil {
 			guard := &fetch.PolicyGuard{Policy: policy, Hosts: map[string]bool{}, Socket: true}
-			if err := guard.Check(ctx, &url.URL{Scheme: "chrony", Host: a.HostPort}); err != nil {
+			target := &url.URL{Scheme: "chrony", Host: a.HostPort}
+			if err := guard.Check(ctx, target); err != nil {
+				fetch.TraceRefused(ctx, target.String(), err)
 				return nil, err
 			}
 		}

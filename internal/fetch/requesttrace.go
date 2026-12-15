@@ -475,6 +475,16 @@ func traceAttempt(ctx context.Context, attempt int) {
 	}
 }
 
+// TraceUnusable marks the last request recorded failed, with err as its
+// outcome, though its answer was read and recorded: an answer the type
+// cannot use, such as a reply of another kind than its command's, fails
+// the scrape, and the request is what failed it.
+func TraceUnusable(ctx context.Context, err error) {
+	onLastRequest(ctx, func(r *TracedRequest) {
+		r.Outcome, r.Failed = model.CutTo("error: "+err.Error(), model.MaxFailureBytes, false), true
+	})
+}
+
 // traceOutcomeNote adds note to the outcome of the last request recorded,
 // as a 304 that a cached response answered for says so (revalidate.go).
 func traceOutcomeNote(ctx context.Context, note string) {

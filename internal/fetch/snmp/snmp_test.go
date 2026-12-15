@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil/tier"
@@ -289,6 +291,7 @@ func TestAnSNMPCollectorKeepsToItsTargetLists(t *testing.T) {
 	if _, err := snmpScrape(t, denied, agent.Addr, fetch.RequestOverrides{}); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("denied: %v", err)
 	}
+	fetchtest.RequireRefusalTraced(t, denied, agent.Addr, http.MethodConnect, "snmp://"+agent.Addr)
 	if n := agent.Requests(); n != 0 {
 		t.Errorf("a refused target was sent %d requests", n)
 	}

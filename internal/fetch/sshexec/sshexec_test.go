@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/sshclient"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/sshtest"
@@ -521,6 +523,8 @@ func TestAnSSHExecCollectorHoldsTheTargetPolicy(t *testing.T) {
 			t.Errorf("%s: err=%v, want the target refused", name, err)
 		}
 	}
+	denied := f.collector(t, "policy", []string{"uptime"}, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
+	fetchtest.RequireRefusalTraced(t, denied, f.server.Addr, http.MethodConnect, "ssh://"+f.server.Addr)
 	if f.server.Accepted() != 0 {
 		t.Errorf("the server accepted %d connections", f.server.Accepted())
 	}

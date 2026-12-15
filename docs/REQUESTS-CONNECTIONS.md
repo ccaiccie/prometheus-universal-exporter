@@ -375,6 +375,13 @@ without a scheme, port or path.
 for every redirect that is followed. So is a target written as an address,
 which needs no lookup, so it is refused before anything is sent.
 
+**In the trace.** A target the lists refuse is a request that was not
+sent, failed, with the refusal as its outcome, in a debug run's timeline
+and as a span of an [exported trace](OTLP.md#traces-of-slow-requests): the
+request it was for, as `GET https://…` of an `http` collector, `QUERY` of a
+`dns` lookup or `POST` of a `grpc` call, or else a `CONNECT` of the type's
+scheme and the host, such as `CONNECT ftp://192.0.2.10:21`.
+
 A host is checked as it will be dialed. It is an IP address or a name. A
 name is letters, digits, `.`, `-` and `_`, and is dialed as written, so it
 is checked as written, in lower case and without a final dot; a dot alone
