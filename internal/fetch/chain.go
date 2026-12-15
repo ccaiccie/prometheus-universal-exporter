@@ -259,8 +259,10 @@ func (r *chainRun) refusedStatus(report *ChainStepReport, response *HTTPResponse
 	return response
 }
 
-// where notes where the trip failed.
+// where notes where the trip failed, in the report and on the request the
+// trace failed on, so its span carries the failure.
 func (r *chainRun) where(step string, item, items int, each string) {
+	markTripFailed(r.ctx, step, item+1)
 	r.report.FailedStep = step
 	r.report.Failed = fmt.Sprintf("step %q", step)
 	if item >= 0 {
@@ -835,7 +837,8 @@ func (r *chainRun) item(ctx context.Context, step model.ChainStep, i int, entry 
 	if err != nil && ctx.Err() != nil && r.ctx.Err() == nil {
 		// Cancelled, not failed: another item failed the fan-out first,
 		// under on_item_error: fail.
-		item.cancelled, item.report.Error = true, "cancelled: another item failed first"
+		item.cancelled, item.report.Error = true, ChainItemCancelled
+		cancelLastRequest(ctx, ChainItemCancelled)
 		return item
 	}
 	if err != nil {

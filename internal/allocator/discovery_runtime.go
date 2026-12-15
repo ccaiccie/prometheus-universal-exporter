@@ -138,7 +138,56 @@ func (s sourceSpec) identity() string {
 // every refresh_interval. BeginShutdown stops them. An instance among peers
 // (UsePeers) does not call it: RunPeers starts and stops the loops as the
 // instance comes to lead and stops leading.
-func (a *Allocator) StartDiscovery() { a.setDiscovering(true) }
+func (a *Allocator) StartDiscovery() {
+	a.setDiscovering(true)
+	a.awaitFirstAnswers(0)
+}
+
+// awaitFirstAnswers makes the first member list wait for every discovery
+// source's first answer, or first failure, for at most the longest of their
+// timeouts, plus extra, after the start: an ask ends within its source's
+// timeout, and a follower hears of the leader's sources within extra
+// (RunPeers). The allocator keeps nothing on disk, so a restarted one
+// knows nothing of what its sources found; serving before they answer
+// would take their targets from every bundle and service discovery answer
+// until they do. Once the list has formed, it does nothing.
+func (a *Allocator) awaitFirstAnswers(extra time.Duration) {
+	heard, longest := a.sourcesAnswered()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.settled {
+		return
+	}
+	a.awaitSources, a.sourcesHeard, a.sourcesWait = true, heard, max(a.sourcesWait, longest+extra)
+	a.update()
+}
+
+// noteSourcesHeard tells the first member list's wait that a source was
+// asked, or taken from a leader's snapshot.
+func (a *Allocator) noteSourcesHeard() {
+	heard, _ := a.sourcesAnswered()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.awaitSources || a.settled || a.sourcesHeard == heard {
+		return
+	}
+	a.sourcesHeard = heard
+	a.update()
+}
+
+// sourcesAnswered says whether every source has been asked, or taken from
+// a leader's snapshot, whatever came of it, and the longest of their
+// timeouts.
+func (a *Allocator) sourcesAnswered() (bool, time.Duration) {
+	a.dmu.Lock()
+	defer a.dmu.Unlock()
+	heard, longest := true, time.Duration(0)
+	for _, s := range a.sources {
+		heard = heard && !s.refreshed.IsZero()
+		longest = max(longest, s.spec.cfg.timeout())
+	}
+	return heard, longest
+}
 
 // setDiscovering starts the refresh loops, or stops them, keeping what the
 // sources found. Stopping them also stops the loops a follower runs of
@@ -194,6 +243,7 @@ func (a *Allocator) startSource(s *sourceState) {
 				a.applyDiscoveryLocked()
 			}
 			a.reloadMu.Unlock()
+			a.noteSourcesHeard()
 			timer := time.NewTimer(s.spec.cfg.refresh())
 			select {
 			case <-ctx.Done():

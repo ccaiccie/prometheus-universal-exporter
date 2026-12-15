@@ -220,6 +220,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 .timeline .tl-track span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; }
 .timeline .tl-track .tl-request { background: var(--accent); opacity: 0.35; }
 .timeline .tl-track .tl-request.failed { background: var(--bad); }
+.timeline .tl-track .tl-request.cancelled { background: var(--muted); }
 .timeline .tl-track .tl-phase { top: 3px; bottom: 3px; background: var(--accent); }
 .timeline .tl-track .tl-phase.tl-dns, .tl-key .tl-dns { background: var(--json-number); }
 .timeline .tl-track .tl-phase.tl-connect, .tl-key .tl-connect { background: var(--json-key); }
@@ -2856,7 +2857,7 @@ function showTimeline(answer) {
       facts.textContent = said.join(" · ");
       label.append(facts);
       if (row.sent) {
-        track.append(span("tl-request" + (r.failed ? " failed" : ""), row.start, row.end, label.textContent));
+        track.append(span("tl-request" + (r.failed ? " failed" : r.cancelled ? " cancelled" : ""), row.start, row.end, label.textContent));
         for (const phase of row.phases) {
           const name = phase.name.replace(/^connection\./, "");
           track.append(span("tl-phase tl-" + (name === "handshake" ? "tls" : name), phase.start, phase.end, name + " " + msText(phase.end - phase.start)));

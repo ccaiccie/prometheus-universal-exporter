@@ -315,7 +315,9 @@ type debugShownRequest struct {
 	WithheldWhy string   `json:"withheld_why,omitempty"`
 	Wait        string   `json:"wait,omitempty"`
 	// Failed says the request got no answer, or one its type takes for a
-	// failure, an HTTP status of 400 or more among them. Attempt is which
+	// failure, an HTTP status of 400 or more among them, or is the one a
+	// chain's trip failed on. Cancelled says a chain's fan-out cancelled it
+	// when another item failed first, which is no failure. Attempt is which
 	// attempt of the request it is under request.retry, from 0. StartMS is
 	// when the request began, and DurationMS how long it took, in
 	// milliseconds from the run's start; both are left out for a request
@@ -323,6 +325,7 @@ type debugShownRequest struct {
 	// and first_byte, or a connection's of another type), each left out
 	// when it was not timed, as on a connection kept from before.
 	Failed     bool              `json:"failed,omitempty"`
+	Cancelled  bool              `json:"cancelled,omitempty"`
 	Attempt    int               `json:"attempt,omitempty"`
 	StartMS    *float64          `json:"start_ms,omitempty"`
 	DurationMS *float64          `json:"duration_ms,omitempty"`
@@ -372,7 +375,7 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 		shown := debugShownRequest{
 			Method: req.Method, URL: shownStart(fetch.RedactRequestURL(req.URL, configured), debugURLLimit),
 			Page: req.Page, Step: req.Step, Item: req.Item, Redirect: req.Redirect, Login: req.Login, Outcome: req.Outcome, Headers: headerLines(req.Header),
-			Withheld: req.Withheld, WithheldWhy: req.WithheldWhy, Wait: req.Wait, Attempt: req.Attempt, Failed: req.Failed || req.Status >= 400,
+			Withheld: req.Withheld, WithheldWhy: req.WithheldWhy, Wait: req.Wait, Attempt: req.Attempt, Failed: req.Failed || req.Status >= 400 || req.TripFailed, Cancelled: req.Cancelled,
 		}
 		if req.Outcome != "" {
 			shown.Took = req.Duration.Round(time.Millisecond).String()

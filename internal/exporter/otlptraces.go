@@ -494,18 +494,30 @@ func buildSpans(root spanRoot, stages []spanStage, requests []fetch.TracedReques
 		}
 		return parent
 	}
-	// The last request sent within each stage: a stage that failed failed
-	// on it, and its span says why as the stage does (requestFailure).
-	last := map[string]int{}
-	for i, r := range requests {
-		last[within(r.Start())] = i
-	}
+	// The request each stage failed on, if it failed: the one a chain's
+	// trip says it failed on, or else the last request sent within the
+	// stage. Its span says why as the stage does (requestFailure).
+	failedOn := requestsFailedOn(requests, within)
 	failedStage := map[string]string{}
 	for i, stage := range stages {
 		if stageFailed(stage.outcome) {
 			failedStage[stageIDs[i]] = stage.note
 		}
 	}
+	// tripFailure is why the trip failed on a request of a chain, for its
+	// span and its step's: the failure of the stage it was sent in, or,
+	// where a later stage failed over its answer (http_status, say), the
+	// trip's.
+	tripFailure := func(stage string) (string, bool) {
+		if note, failed := failedStage[stage]; failed {
+			return note, true
+		}
+		return root.message, root.failed
+	}
+	// A chain's steps each have a span, under the stage, which holds the
+	// spans of the step's requests.
+	stepIDs, stepSpans := chainStepSpans(trace, state, requests, within, tripFailure)
+	spans = append(spans, stepSpans...)
 	resends := 0
 	// The items of a fan-out each traced, a step that makes 1000 requests
 	// would make 1000 spans and more: past maxChainItemSpans items of a
@@ -522,12 +534,13 @@ func buildSpans(root spanRoot, stages []spanStage, requests []fetch.TracedReques
 			resends++
 		}
 		start := r.Start()
-		parent := within(start)
+		stage := within(start)
+		parent := stage
+		if r.Step != "" {
+			parent = stepIDs[stage+"\x00"+r.Step]
+		}
 		if r.RateLimitWait > 0 {
-			id := newSpanID()
-			spans = append(spans, otlpSpan{TraceID: trace, SpanID: hex.EncodeToString(id[:]), TraceState: state, ParentSpanID: parent, Name: "rate_limit", Kind: otlpSpanKindInternal,
-				StartTimeUnixNano: nanos(start.Add(-r.RateLimitWait)), EndTimeUnixNano: nanos(start),
-				Attributes: []otlpAnyAttribute{stringAttribute("stage.note", r.Wait)}})
+			spans = append(spans, rateLimitSpan(trace, state, parent, r))
 		}
 		// A request sent with the trip's traceparent has the span id it was
 		// sent under, which the target's span names as its parent.
@@ -537,21 +550,11 @@ func buildSpans(root spanRoot, stages []spanStage, requests []fetch.TracedReques
 		}
 		span := otlpSpan{TraceID: trace, SpanID: hex.EncodeToString(id[:]), TraceState: state, ParentSpanID: parent, Name: r.Method, Kind: otlpSpanKindClient,
 			StartTimeUnixNano: nanos(start), EndTimeUnixNano: nanos(start.Add(r.Duration)), Attributes: requestAttributes(r, resends)}
-		switch {
-		case requestUnfinished(r):
-			// Its stage had not ended either, so it is under the stage
-			// that holds that one, or under the root.
-			span.Status = &otlpSpanStatus{Code: otlpStatusError, Message: "unfinished: the caller went away before it was answered"}
-			span.Attributes = append(span.Attributes, stringAttribute("error.type", "unfinished"))
-		case requestFailed(r):
-			note, failed := failedStage[parent]
-			span.Status = &otlpSpanStatus{Code: otlpStatusError, Message: requestFailure(r, failed && last[parent] == i, note)}
-			errorType := "request_failed"
-			if r.Status >= 400 {
-				errorType = strconv.Itoa(r.Status)
-			}
-			span.Attributes = append(span.Attributes, stringAttribute("error.type", errorType))
+		note, failed := failedStage[stage]
+		if r.TripFailed {
+			note, failed = tripFailure(stage)
 		}
+		setRequestStatus(&span, r, failed && failedOn[stage] == i, note)
 		if n := untraced[r.Step]; n > 0 && lastTraced[r.Step] == i {
 			span.Attributes = append(span.Attributes, intAttribute("pue.chain.items_not_traced", n))
 		}
@@ -559,6 +562,125 @@ func buildSpans(root spanRoot, stages []spanStage, requests []fetch.TracedReques
 		spans = append(spans, phaseSpans(trace, state, span.SpanID, r.Phases)...)
 	}
 	return spans
+}
+
+// rateLimitSpan is the span of r's wait for its turn under
+// request.rate_limit, beside the request's span, under parent.
+func rateLimitSpan(trace, state, parent string, r fetch.TracedRequest) otlpSpan {
+	id := newSpanID()
+	return otlpSpan{TraceID: trace, SpanID: hex.EncodeToString(id[:]), TraceState: state, ParentSpanID: parent, Name: "rate_limit", Kind: otlpSpanKindInternal,
+		StartTimeUnixNano: nanos(r.Start().Add(-r.RateLimitWait)), EndTimeUnixNano: nanos(r.Start()),
+		Attributes: []otlpAnyAttribute{stringAttribute("stage.note", r.Wait)}}
+}
+
+// requestsFailedOn is, by the stage each was sent within, the index of the
+// request a stage failed on, if it failed: the one a chain's trip says it
+// failed on, or else the stage's last.
+func requestsFailedOn(requests []fetch.TracedRequest, within func(time.Time) string) map[string]int {
+	failedOn := map[string]int{}
+	for i, r := range requests {
+		stage := within(r.Start())
+		if j, ok := failedOn[stage]; !ok || !requests[j].TripFailed {
+			failedOn[stage] = i
+		}
+	}
+	return failedOn
+}
+
+// setRequestStatus gives a request's span its status: an error when it was
+// unfinished, when the trip failed on it, with the trip's failure, whatever
+// its answer, or when it failed itself, with failedOn saying the stage
+// failed on it, with the stage's note (requestFailure). A fan-out item's
+// request cancelled when another item failed first is no failure: its
+// status stays unset, with a note.
+func setRequestStatus(span *otlpSpan, r fetch.TracedRequest, failedOn bool, note string) {
+	switch {
+	case requestUnfinished(r):
+		// Its stage had not ended either, so it is under the stage that
+		// holds that one, or under the root.
+		span.Status = &otlpSpanStatus{Code: otlpStatusError, Message: "unfinished: the caller went away before it was answered"}
+		span.Attributes = append(span.Attributes, stringAttribute("error.type", "unfinished"))
+		return
+	case r.Cancelled:
+		span.Attributes = append(span.Attributes, stringAttribute("stage.note", fetch.ChainItemCancelled))
+		return
+	case r.TripFailed:
+		span.Status = &otlpSpanStatus{Code: otlpStatusError, Message: note}
+	case requestFailed(r):
+		span.Status = &otlpSpanStatus{Code: otlpStatusError, Message: requestFailure(r, failedOn, note)}
+	default:
+		return
+	}
+	errorType := "request_failed"
+	if r.Status >= 400 {
+		errorType = strconv.Itoa(r.Status)
+	}
+	span.Attributes = append(span.Attributes, stringAttribute("error.type", errorType))
+}
+
+// chainStepSpans are the spans of a chain's steps, chain.step, one for
+// each step a request was made for within a stage, under that stage, and
+// their ids by the stage's span id and the step's name, joined by a NUL. A
+// step's span runs from its first request's start, its wait for a rate
+// limit included, to its last request's end, and says the step's name and,
+// of a fan-out, the most items it made requests for. A step the trip failed
+// on has the trip's failure (tripFailure).
+func chainStepSpans(trace, state string, requests []fetch.TracedRequest, within func(time.Time) string, tripFailure func(stage string) (string, bool)) (map[string]string, []otlpSpan) {
+	type step struct {
+		stage, name string
+		start, end  time.Time
+		items       int
+		failed      bool
+	}
+	var order []string
+	steps := map[string]*step{}
+	for _, r := range requests {
+		if r.Step == "" {
+			continue
+		}
+		stage := within(r.Start())
+		key := stage + "\x00" + r.Step
+		start, end := r.Start().Add(-r.RateLimitWait), r.Start().Add(r.Duration)
+		s := steps[key]
+		if s == nil {
+			s = &step{stage: stage, name: r.Step, start: start, end: end}
+			steps[key] = s
+			order = append(order, key)
+		}
+		s.start, s.end, s.items = earliest(s.start, start), latest(s.end, end), max(s.items, r.Item)
+		s.failed = s.failed || r.TripFailed
+	}
+	ids := make(map[string]string, len(order))
+	spans := make([]otlpSpan, 0, len(order))
+	for _, key := range order {
+		s := steps[key]
+		id := newSpanID()
+		ids[key] = hex.EncodeToString(id[:])
+		span := otlpSpan{TraceID: trace, SpanID: ids[key], TraceState: state, ParentSpanID: s.stage, Name: "chain.step", Kind: otlpSpanKindInternal,
+			StartTimeUnixNano: nanos(s.start), EndTimeUnixNano: nanos(s.end), Attributes: []otlpAnyAttribute{stringAttribute("pue.chain.step", s.name)}}
+		if s.items > 0 {
+			span.Attributes = append(span.Attributes, intAttribute("pue.chain.items", s.items))
+		}
+		if note, failed := tripFailure(s.stage); failed && s.failed {
+			span.Status = &otlpSpanStatus{Code: otlpStatusError, Message: note}
+		}
+		spans = append(spans, span)
+	}
+	return ids, spans
+}
+
+func earliest(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // maxChainItemSpans is how many items of a fan-out have their requests'

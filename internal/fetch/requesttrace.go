@@ -70,6 +70,14 @@ type TracedRequest struct {
 	// takes for a failure: an error, or a connection lost before it was
 	// answered. An HTTP answer's failure is its Status.
 	Failed bool
+	// Cancelled says a chain's fan-out cancelled the request, in flight
+	// when another item failed the step first under on_item_error: fail.
+	// It is no failure of its own, and Failed is false.
+	Cancelled bool
+	// TripFailed says the trip failed on the request: the request of a
+	// chain's step, or of a fan-out's item, that failed the step, whatever
+	// its answer, as when a value it should have given was missing.
+	TripFailed bool
 	// Facts are what the request type tells about how the request ended,
 	// for its span: numbers, yes-or-no answers and names from the
 	// exporter's own vocabulary (a response code's, a TLS version's) worked
@@ -473,3 +481,7 @@ func traceOutcomeNote(ctx context.Context, note string) {
 		t.requests[n-1].Outcome += note
 	}
 }
+
+// ChainItemCancelled is what a fan-out's item, and its request, says when
+// another item failed the step first under on_item_error: fail.
+const ChainItemCancelled = "cancelled: another item failed first"

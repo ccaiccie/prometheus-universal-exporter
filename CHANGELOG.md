@@ -37,6 +37,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
+- An exported trace of a chained `http` collector has a `chain.step` span
+  for each step, under the fetch, holding the spans of the step's requests,
+  with `pue.chain.step`, a fan-out's `pue.chain.items`, and the trip's
+  failure when it failed on the step
+  ([Chained requests](docs/REQUESTS-PAGINATION.md#errors-self-metrics-and-the-debug-report)).
+- A restarted target allocator with discovery sources waits, before it
+  forms its first member list, for each source's first answer or failure,
+  asked itself or taken from the leader's snapshot, for no longer than the
+  longest of their `timeout`s (with `--peers`, plus the time to find the
+  leader and fetch its snapshot). It used to serve at once without the
+  sources' targets, so a restart of a lone allocator took every discovered
+  target from the replicas and the probe jobs until each source answered
+  ([Members and allocation](docs/ALLOCATOR.md#members-and-allocation)).
 - `pue-allocator --members.same-version`, off by default, keeps every
   exporter whose version is not the allocator's out of the member list:
   it stays listed, its version and `kept out: other version` shown on the
@@ -92,6 +105,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   two drawn over each other; it ends at its reply. A command sent again
   before its reply came was shown as one longer request; it now says
   `(sent N times)`, and its span tells `chrony.request.resend_count`.
+- A chained `http` collector's fan-out under `on_item_error: fail`: the
+  items in flight when another item failed the step were drawn red in the
+  debug page's timeline and exported as error spans, though only cancelled,
+  and the step's failure went to the span of the last request in the list,
+  often one of those, rather than the item that failed. A cancelled item's
+  request now says `cancelled: another item failed first`, is drawn grey,
+  and its span has no error, only that note; the request the trip failed on
+  is drawn red and its span has the trip's failure, whatever its answer,
+  as when a value it should give was missing from a 200 OK.
 - An `icmp` collector pinging a link-local IPv6 address with its zone,
   such as `fe80::1%eth0`, dropped the zone and could not connect the
   socket; the zone names the interface the echoes go out on.

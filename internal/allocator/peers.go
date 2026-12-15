@@ -338,6 +338,10 @@ func (a *Allocator) UsePeers(o PeerOptions) {
 // snapshot fetch still running too.
 func (a *Allocator) RunPeers(ctx context.Context) {
 	defer a.peers.stopFetch()
+	// Within the failure threshold's checks an instance leads, or follows a
+	// leader whose snapshot it takes within the snapshot timeout.
+	o := a.peers.o
+	a.awaitFirstAnswers(time.Duration(o.FailureThreshold)*o.CheckInterval + o.CheckTimeout + o.SnapshotTimeout)
 	for {
 		a.peers.round(ctx)
 		timer := time.NewTimer(a.peers.o.CheckInterval)
@@ -914,6 +918,7 @@ func (a *Allocator) takeSnapshot(snap *peerSnapshot) {
 		changed = true
 	}
 	a.dmu.Unlock()
+	defer a.noteSourcesHeard()
 	switch {
 	case snap != nil:
 		if a.putInForce(a.base, true, snap) {

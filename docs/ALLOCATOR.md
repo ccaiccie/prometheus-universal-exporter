@@ -646,8 +646,11 @@ writes, not labels a source gives.
 ### Failures and changes
 
 Each source answers on its own. A source that fails keeps the targets of
-its last good answer; one that has never answered adds none, and the
-allocator forms its member list and serves the rest meanwhile. An answer
+its last good answer; one that has never answered adds none. Before its
+first member list, the allocator waits for every source's first answer
+([Members and allocation](#members-and-allocation)); after it, a source
+added by a reload that has not answered yet adds none while the rest are
+served. An answer
 with more targets than the bound, larger than 16 MiB, or that is not a list
 of target groups is a failure. A failure is counted in
 `pue_allocator_discovery_refreshes_total{result="failure"}` each time, and
@@ -918,6 +921,21 @@ heartbeat interval, whichever is longer, after the allocator started, so a
 restarted allocator has heard from every replica before it hands out
 shares. Nor does it form sooner than the longest interval that the replicas
 say in their heartbeats, counted from the first heartbeat.
+
+With [discovery sources](#discovering-targets), the first member list also
+waits for each source's first answer, or first failure: asked by this
+instance, or taken from the leader's snapshot by a follower. The allocator
+keeps nothing on disk, so a restarted one knows nothing of what its sources
+found, and a list formed before they answered would take their targets out
+of every bundle and service discovery answer until they did. It waits no
+longer than the longest `timeout` of the sources after the start, with
+`--peers` also the time an instance takes to find its leader and fetch its
+snapshot (the failure threshold's check intervals, a check timeout and the
+snapshot timeout, 47s in all with the defaults). Past that it forms all the
+same, logging `member list formed before every discovery source answered`,
+and a source's targets are added once it answers. Meanwhile the replicas
+keep their bundles and Prometheus its last answers, as while the allocator
+is down.
 
 **Rollouts that shorten the interval.** Say a new instance starts with a
 shorter `--heartbeat.interval` than the instances before it said.
