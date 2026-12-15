@@ -448,9 +448,10 @@ func dnsFailure(ctx context.Context, recordType, name, server string, err error)
 }
 
 // dnsName is a name of an answer as the document shows it: without the
-// trailing dot the resolver gives it with.
+// trailing dot the resolver gives it with, and a byte that is no UTF-8 as
+// U+FFFD.
 func dnsName(name string) string {
-	return strings.TrimSuffix(name, ".")
+	return strings.ToValidUTF8(strings.TrimSuffix(name, "."), "\uFFFD")
 }
 
 // sortDNSAnswers puts the records in a fixed order, by priority or

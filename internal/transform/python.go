@@ -679,7 +679,9 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 	// The state the script is given, which is no part of the request as
 	// the encoder writes it: it is put before the brace that ends it.
 	stateKey := pythonStateKey{collector: c.Name, what: what, target: r.Target, params: pythonStateParams(pythonParams(ctx))}
+	var stateStay uint64
 	if c.Transform.State {
+		stateStay = pythonStates.stayOf(c.Name)
 		payload = append(payload[:len(payload)-1], `,"state":`...)
 		payload = append(payload, pythonStates.get(stateKey)...)
 		payload = append(payload, '}')
@@ -707,7 +709,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 	// what marks one), which changes nothing of what a scrape finds.
 	if err == nil && out != nil && c.Transform.State && out.State != "" {
 		if err = checkPythonState(c, what, out.State); err == nil && !memoryMeasured(ctx) {
-			pythonStates.put(stateKey, out.State)
+			pythonStates.put(stateKey, out.State, stateStay)
 		}
 	}
 	if out != nil && out.Log != "" {

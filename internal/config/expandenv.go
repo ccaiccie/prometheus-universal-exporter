@@ -123,7 +123,39 @@ func expandEnvironment(path string, raw []byte, flag string) ([]byte, error) {
 	for _, edit := range edits {
 		text = text[:edit.start] + edit.text + text[edit.end:]
 	}
+	// A value written into the lines of a block value (| or >) can still
+	// change what the block holds: one that starts with a blank moves the
+	// indentation of its line, and an empty one may leave a last line
+	// blank, which the block drops. So the document is read back, and a
+	// value it does not hold where the reference stood is refused.
+	for i, ref := range scalars {
+		ref.node.Value = values[i]
+	}
+	if expanded, ok := parseDocument(text); ok {
+		if n := firstDifference(doc, expanded); n != nil {
+			return nil, fmt.Errorf("%s: line %d: an environment variable's value does not read back as itself where its reference stands, as one that starts with a blank or is empty in a block value (| or >) does not; quote the reference instead, as in \"${NAME}\"", path, n.Line)
+		}
+	}
 	return []byte(text), nil
+}
+
+// firstDifference is the first node of want that got does not hold the same
+// way: of another kind, another scalar value or another number of nodes in
+// it; nil when got reads as want does. An alias is compared where its anchor
+// is.
+func firstDifference(want, got *yaml.Node) *yaml.Node {
+	if want.Kind != got.Kind || want.Kind == yaml.ScalarNode && want.Value != got.Value || len(want.Content) != len(got.Content) {
+		return want
+	}
+	if want.Kind == yaml.AliasNode {
+		return nil
+	}
+	for i, child := range want.Content {
+		if n := firstDifference(child, got.Content[i]); n != nil {
+			return n
+		}
+	}
+	return nil
 }
 
 // parseDocument parses text, reporting whether it is YAML.
@@ -435,7 +467,18 @@ func encodeScalar(value string, plain bool, where scalarContext) string {
 	encoder := json.NewEncoder(&b)
 	encoder.SetEscapeHTML(false)
 	_ = encoder.Encode(value)
-	return strings.TrimSuffix(b.String(), "\n")
+	// JSON writes DEL, the C1 controls and a few other characters as they
+	// are, which YAML refuses unless they are escaped, or reads NEL as a
+	// line break.
+	var quoted strings.Builder
+	for _, r := range strings.TrimSuffix(b.String(), "\n") {
+		if r == 0x7f || r >= 0x80 && r <= 0x9f || r == 0xfeff || r == 0xfffe || r == 0xffff {
+			fmt.Fprintf(&quoted, `\u%04x`, r)
+		} else {
+			quoted.WriteRune(r)
+		}
+	}
+	return quoted.String()
 }
 
 // byteOffset is the byte offset of the column'th character of line.

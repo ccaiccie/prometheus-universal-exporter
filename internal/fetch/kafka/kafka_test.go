@@ -27,6 +27,7 @@ import (
 // 3, and locked, on broker 1, which the account may not describe.
 func kafkaCluster3(t *testing.T, secure bool) *kafkatest.Cluster {
 	t.Helper()
+	forgetKafkaClusters()
 	k := kafkatest.New(t, 3, secure)
 	rack := "eu-1a"
 	k.Edit(func(c *kafkatest.Cluster) {
@@ -534,5 +535,27 @@ func TestAKafkaTargetAndKeysAreChecked(t *testing.T) {
 	})
 	if warnings := fetch.FileWarnings(missing, nil); len(warnings) != 1 || !strings.Contains(warnings[0], "request.bearer_token_file") {
 		t.Errorf("warnings %v", warnings)
+	}
+}
+
+// forgetKafkaClusters drops what earlier tests' scrapes kept of their
+// clusters. That is kept by collector, address and cluster ID, and every
+// stand-in has the same ID: a test whose stand-in is given the port of an
+// earlier test's, which a busy machine does, would go on from that one's
+// offsets and counts.
+func forgetKafkaClusters() {
+	for _, forget := range []func(){
+		func() {
+			kafkaCommitStates.Lock()
+			defer kafkaCommitStates.Unlock()
+			kafkaCommitStates.clusters, kafkaCommitStates.used = map[string]*kafkaCommitState{}, map[string]time.Time{}
+		},
+		func() {
+			kafkaHistories.Lock()
+			defer kafkaHistories.Unlock()
+			kafkaHistories.clusters, kafkaHistories.used = map[string]*kafkaClusterHistory{}, map[string]time.Time{}
+		},
+	} {
+		forget()
 	}
 }

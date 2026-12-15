@@ -11,18 +11,16 @@ lines it ships into its own section. Each section begins with
 such as a renamed configuration key, a changed default, something removed or a
 changed metric, or "Nothing; you can upgrade without changes." when there is
 nothing. `### New` and `### Fixed` follow when they have lines.
-- jq and yq expressions run on gojq 0.12.21, which fixes, among others:
-  comparisons of large integers with floats, which now compare exactly,
-  in `contains` and `inside` too; a data race in `delpaths` when queries ran
-  concurrently on the same value; `isfinite` of NaN, now `false`;
-  `transpose` of null elements; and `@base64d` with characters after the
-  padding. A format string is now allowed as an object key or an index,
-  `@base32` included.
 
 ## Unreleased
 
 ### What changed for you
 
+- Some targets that reached the wrong host, or one the target lists could
+  not judge, are refused, a static target's when the file loads: a
+  host ending in two or more dots, such as `metadata.google.internal..`, a
+  bracket alone as the host, and an `sshfile`, `sshexec` or `grpc` port not
+  written as a plain number, such as `022` or `+22` (see Fixed).
 - A configuration whose collectors could never scrape is now refused when it
   loads, at startup and on a reload, where it loaded before and then failed
   every scrape: a file collector whose file's extension picks a decoder its
@@ -88,6 +86,51 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   the probe without that `param_<name>`, but did not share its cache entry
   or `failure_backoff` state with it; an empty entry is now keyed as one not
   given, as a probe's empty `param_<name>` is.
+- A host ending in more than one dot, such as `metadata.google.internal..`,
+  was judged with only its last dot left out, so neither the cloud metadata
+  names nor a `denied_targets` entry such as `*.internal` matched it, and a
+  proxy that looks names up itself was sent it; it is refused.
+- A target, or a `dns` collector's or `dns_sd` discovery's `server`,
+  written as a bracket alone, `[` or `]`, was read as an empty host and
+  dialed as the local machine; it is refused.
+- An `sshfile`, `sshexec` or `grpc` target whose port was not written as a
+  number is, such as `host:022` or `host:+22`, was taken, and then dialed
+  and looked up in `known_hosts` as written; it is refused, as other
+  types refuse it.
+- A BACnet I-Am, as `bacnet_who_is` discovery reads it, holding a boolean
+  where a number belongs could panic the reading; it is passed over.
+- The `dns` type lower-cased names as Unicode text, so a record of a name
+  with the Kelvin sign was taken for one of the same name with a `k`, and a
+  byte that is no UTF-8 grew to three; names are compared as DNS compares
+  them, ASCII letters alone in either case.
+- An IMAP mailbox whose name holds U+FFFD was shown in its modified UTF-7
+  form, as one that is not text; it is shown as its name.
+- With `--config.expand-env` or `--static-targets.expand-env`, a variable
+  whose value starts with a blank, or is empty, at the start of a line of a
+  block value (`|` or `>`) silently changed the block, its blanks taken for
+  indentation or its last line dropped; that is refused, saying to quote the
+  reference. A value holding DEL, a C1 control or U+FFFF made the
+  file fail to load, and one holding NEL lost it to a line break; each is
+  written escaped.
+- An OTLP endpoint whose `partialSuccess` said it rejected more data points
+  than the request held had all of them counted in
+  `http_exporter_otlp_points_dropped_total` and on the status page; no more
+  than the request's are, as a log or trace export already counted.
+- A Python run of a collector with `transform.state` that a reload removed,
+  or took the key from, and that ended after a later reload had put the
+  collector back, left its state for the collector back under the name,
+  which then did not start from an empty one; such a run leaves nothing.
+- A trip of a chained collector that a reload changed or removed, ending
+  after the reload, was drawn on the status page as the collector's (or its
+  static target's) last trip, the old definition's steps shown for the new
+  one until its next trip; it is not.
+- jq and yq expressions run on gojq 0.12.21, which fixes, among others:
+  comparisons of large integers with floats, which now compare exactly,
+  in `contains` and `inside` too; a data race in `delpaths` when queries ran
+  concurrently on the same value; `isfinite` of NaN, now `false`;
+  `transpose` of null elements; and `@base64d` with characters after the
+  padding. A format string is now allowed as an object key or an index,
+  `@base32` included.
 
 ## chart 2.5.0
 

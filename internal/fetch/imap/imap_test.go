@@ -630,7 +630,9 @@ func TestAnIMAPScrapeGivesUpOnWhatIsNoIMAP(t *testing.T) {
 }
 
 // A mailbox's name is written and read in modified UTF-7, and a name that
-// is not that comes through as it came.
+// is not that comes through as it came, as does one with a surrogate
+// without its pair. A name with U+FFFD in it reads as itself, where it read
+// as it came, taken for a surrogate without its pair.
 func TestIMAPMailboxNamesAreModifiedUTF7(t *testing.T) {
 	for name, encoded := range map[string]string{
 		"INBOX":          "INBOX",
@@ -639,6 +641,7 @@ func TestIMAPMailboxNamesAreModifiedUTF7(t *testing.T) {
 		"日本語":            "&ZeVnLIqe-",
 		"~peter/mail/台北": "~peter/mail/&U,BTFw-",
 		"a😀b":            "a&2D3eAA-b",
+		"x\uFFFDy":       "x&,,0-y",
 		"":               "",
 	} {
 		if got := imapEncodeName(name); got != encoded {
@@ -648,7 +651,7 @@ func TestIMAPMailboxNamesAreModifiedUTF7(t *testing.T) {
 			t.Errorf("%q is read %q, want %q", encoded, got, name)
 		}
 	}
-	for _, raw := range []string{"R&D", "a&!!-b", "Entwürfe", "odd&AP-x"} {
+	for _, raw := range []string{"R&D", "a&!!-b", "Entwürfe", "odd&AP-x", "a&2D0-b"} {
 		if got := imapDecodeName(raw); got != raw {
 			t.Errorf("%q, which is not modified UTF-7, is read %q", raw, got)
 		}

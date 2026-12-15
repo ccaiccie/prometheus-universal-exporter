@@ -740,8 +740,9 @@ func ParseIAm(b []byte) (IAm, bool) {
 	b = a.apdu[2:]
 	var values [4]uint32
 	for i := range values {
+		// A boolean's length is its value, and no bytes follow its tag.
 		t, err := readTag(b)
-		if err != nil || t.context || t.length == 0 || t.length > 4 {
+		if err != nil || t.context || t.number == 1 || t.length == 0 || t.length > 4 {
 			return IAm{}, false
 		}
 		data := b[t.header : t.header+t.length]

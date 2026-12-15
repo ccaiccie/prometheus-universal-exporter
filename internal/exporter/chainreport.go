@@ -92,7 +92,7 @@ func (s *Server) noteChain(ctx context.Context, report *fetch.ChainReport, c *mo
 		// The status pages draw each chained collector's last trip and
 		// each static target's last scrape; a debug run is in its own
 		// report alone.
-		s.chains.note(c.Name, staticName, target, report.Summary(), time.Now())
+		s.chains.note(rec.read, c.Name, staticName, target, report.Summary(), time.Now())
 	}
 	histograms := s.selfMetricGroupOn(model.SelfMetricsHistograms)
 	rec.update(func(x *serverStats) {
@@ -232,24 +232,33 @@ type chainTrips struct {
 
 // chainTrip is a trip's chain report, when it ended, the collector it was
 // made with, and what made it: the static target it was a scrape of, "" for
-// a probe, and the target as logs show it.
+// a probe, and the target as logs show it. read is the configuration the
+// trip read its collector (and static target) in.
 type chainTrip struct {
 	report       *fetch.ChainReport
 	at           time.Time
 	collector    string
 	staticTarget string
 	target       string
+	read         configRead
 }
 
 // note keeps report as the collector's last trip, and the static target's
-// when staticName is not "".
-func (c *chainTrips) note(collector, staticName, target string, report *fetch.ChainReport, at time.Time) {
+// when staticName is not "", for a trip that read them as read says. Once a
+// reload has removed or changed what it read, it keeps nothing: the trip was
+// of the old definition, whose trips the reload forgot (forget). A trip
+// noted just before the reload replaced the followed configuration is not
+// drawn either (ofCollector, ofTarget).
+func (c *chainTrips) note(read configRead, collector, staticName, target string, report *fetch.ChainReport, at time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if !read.logStands(collector) {
+		return
+	}
 	if c.byCollector == nil {
 		c.byCollector, c.byTarget = map[string]chainTrip{}, map[string]chainTrip{}
 	}
-	trip := chainTrip{report: report, at: at, collector: collector, staticTarget: staticName, target: target}
+	trip := chainTrip{report: report, at: at, collector: collector, staticTarget: staticName, target: target, read: read}
 	c.byCollector[collector] = trip
 	if staticName != "" {
 		c.byTarget[staticName] = trip
@@ -277,14 +286,14 @@ func (c *chainTrips) ofCollector(name string) (chainTrip, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	trip, ok := c.byCollector[name]
-	return trip, ok
+	return trip, ok && trip.read.stands(name)
 }
 
 func (c *chainTrips) ofTarget(name string) (chainTrip, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	trip, ok := c.byTarget[name]
-	return trip, ok
+	return trip, ok && trip.read.logStands(trip.collector)
 }
 
 // requests is how many requests the trip's chain sent.

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"sync"
 	"time"
 
@@ -177,7 +176,7 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 			return
 		}
 		if err == nil {
-			s.otlpAccepted(&export, partial, tries)
+			s.otlpAccepted(&export, partial, requests.points[k], tries)
 			continue
 		}
 		var refused *otlpRefusedError
@@ -221,12 +220,14 @@ var otlpMetricsKey = subjectKey{bytes: subjectBytes(metricExportSubject, "")}
 
 // otlpAccepted notes a request the endpoint took. Where it took the
 // request but not all of it, the rejected points would be rejected again,
-// so they are dropped and counted like a refused request's.
-func (s *Server) otlpAccepted(export *otlpExport, partial otlpPartialSuccess, tries int) {
+// so they are dropped and counted like a refused request's: no more than
+// the request's points, whatever the endpoint says.
+func (s *Server) otlpAccepted(export *otlpExport, partial otlpPartialSuccess, points, tries int) {
 	switch {
 	case partial.rejected > 0:
+		partial.rejected = min(partial.rejected, int64(points))
 		export.rejected += partial.rejected
-		s.otlp.drop(int(min(partial.rejected, int64(math.MaxInt32))), otlpDropRejected)
+		s.otlp.drop(int(partial.rejected), otlpDropRejected)
 		s.logger.Warn("OTLP endpoint accepted an export but rejected some of its data points; they are dropped", "rejected_points", partial.rejected, "error_message", partial.message, "retries", tries)
 	case partial.message != "":
 		s.logger.Warn("OTLP endpoint accepted an export with a warning", "error_message", partial.message)

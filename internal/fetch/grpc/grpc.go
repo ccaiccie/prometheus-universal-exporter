@@ -524,7 +524,7 @@ func parseGRPCTarget(raw string) (grpcAddress, error) {
 	if err != nil || host == "" {
 		return a, fmt.Errorf("target %q is not host:port; a grpc target names the server and its port, such as queue.internal:9090", raw)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
 		return a, fmt.Errorf("target %q has the port %q; want a number from 1 to 65535", raw, port)
 	}
 	// grpc-go dials an address unix:<path> as a unix socket, whatever

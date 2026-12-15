@@ -150,19 +150,19 @@ func TestTheStatesKeptAreBounded(t *testing.T) {
 		return pythonStateKey{collector: "c", what: "transform", target: fmt.Sprint("target", i)}
 	}
 	for i := range pythonStatesKept {
-		pythonStates.put(key(i), `{"n":1}`)
+		pythonStates.put(key(i), `{"n":1}`, 0)
 	}
 	if got := pythonStates.get(key(0)); got != `{"n":1}` {
 		t.Fatalf("the first state: %s", got)
 	}
-	pythonStates.put(key(pythonStatesKept), `{"n":2}`)
+	pythonStates.put(key(pythonStatesKept), `{"n":2}`, 0)
 	if a, b, c := pythonStates.get(key(0)), pythonStates.get(key(1)), pythonStates.get(key(pythonStatesKept)); a != `{"n":1}` || b != "{}" || c != `{"n":2}` {
 		t.Fatalf("after one more than is kept: the state read last is %s, the one used longest ago %s, the new one %s", a, b, c)
 	}
 	// The states kept are bounded in bytes too: of large ones, fewer.
 	large := `{"v":"` + strings.Repeat("x", 60<<10) + `"}`
 	for i := range 1200 {
-		pythonStates.put(key(10000+i), large)
+		pythonStates.put(key(10000+i), large, 0)
 	}
 	pythonStates.mu.Lock()
 	bytes, counted := pythonStates.bytes, 0
@@ -181,9 +181,9 @@ func TestTheStatesKeptAreBounded(t *testing.T) {
 	}
 	freshStates(t)
 	for i := range pythonStatesKept {
-		pythonStates.put(key(i), `{"n":1}`)
+		pythonStates.put(key(i), `{"n":1}`, 0)
 	}
-	pythonStates.put(key(5), "{}")
+	pythonStates.put(key(5), "{}", 0)
 	pythonStates.mu.Lock()
 	kept := len(pythonStates.kept)
 	pythonStates.mu.Unlock()
@@ -231,4 +231,46 @@ metric(name="runs", value=state["runs"])`
 	run(gone, 1)
 	run(gone, 2)
 	run(kept, 2)
+}
+
+// A run that began before a reload removed its collector, or took
+// transform.state from it, leaves nothing when it ends, even when another
+// reload has put the collector back meanwhile: the collector back under
+// the name starts from an empty state, as after a restart, and the run of
+// the removed one neither fills nor empties it. A reload that keeps the
+// collector keeps the stay its runs are in, and a run begun before the
+// first following counts in the stay that following begins.
+func TestARunOfARemovedCollectorLeavesNoStateForOneBackUnderItsName(t *testing.T) {
+	freshStates(t)
+	c := model.Collector{Name: "c"}
+	c.Transform.State = true
+	key := pythonStateKey{collector: "c", what: "transform", target: "a"}
+	first := pythonStates.stayOf("c")
+	FollowPythonStates([]model.Collector{c})
+	pythonStates.put(key, `{"n":1}`, first)
+	if got := pythonStates.get(key); got != `{"n":1}` {
+		t.Fatalf("a run begun before the first following left %s", got)
+	}
+	under := pythonStates.stayOf("c")
+	FollowPythonStates(nil)
+	FollowPythonStates([]model.Collector{c})
+	pythonStates.put(key, `{"n":2}`, under)
+	if got := pythonStates.get(key); got != "{}" {
+		t.Fatalf("the collector back under the name has %s, which a run of the removed one left", got)
+	}
+	back := pythonStates.stayOf("c")
+	pythonStates.put(key, `{"n":3}`, back)
+	pythonStates.put(key, "{}", under)
+	FollowPythonStates([]model.Collector{c})
+	if got := pythonStates.get(key); got != `{"n":3}` {
+		t.Fatalf("after a run of the removed collector and a reload that kept it: %s", got)
+	}
+	without := c
+	without.Transform.State = false
+	FollowPythonStates([]model.Collector{without})
+	FollowPythonStates([]model.Collector{c})
+	pythonStates.put(key, `{"n":4}`, back)
+	if got := pythonStates.get(key); got != "{}" {
+		t.Fatalf("given transform.state again, the collector has %s, which a run from before it was taken left", got)
+	}
 }
