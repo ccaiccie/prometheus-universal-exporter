@@ -18,6 +18,27 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+## chart 2.5.2
+
+### What changed for you
+
+- Deploys exporter 2.5.2: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- The chart's `icon` is the project's logo, which Artifact Hub shows beside
+  the chart.
+- Artifact Hub shows each chart version's changelog: the chart's release
+  writes the version's section of this file into the
+  `artifacthub.io/changes` annotation.
+
+## exporter 2.5.2
+
+### What changed for you
+
+- Nothing; you can upgrade without changes.
+
 ### New
 
 - Grafana dashboards of the self-metrics, in `dashboards/`: one of the
@@ -26,11 +47,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   of the target allocator. Each takes its data source, jobs and instances
   from variables, so it shows one instance or many
   ([Grafana dashboards](dashboards/README.md)).
-- The chart's `icon` is the project's logo, which Artifact Hub shows beside
-  the chart.
-- Artifact Hub shows each chart version's changelog: the chart's release
-  writes the version's section of this file into the
-  `artifacthub.io/changes` annotation.
 
 ## chart 2.5.1
 
