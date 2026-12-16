@@ -16,6 +16,24 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.5.1
+
+### What changed for you
+
+- Deploys exporter 2.5.1: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- The chart's `allocator.sameVersion`, `false` by default, renders
+  `--members.same-version`.
+
+## exporter 2.5.1
+
+### What changed for you
+
 - Some targets that reached the wrong host, or one the target lists could
   not judge, are refused, a static target's when the file loads: a
   host ending in two or more dots, such as `metadata.google.internal..`, a
@@ -34,6 +52,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   sent as the account's name. A target written in brackets that are not an
   IPv6 address's, such as `[a` or `[example.com]`, is refused too (see
   Fixed).
+- An exporter in allocator mode whose `--allocator.advertise` is not a host
+  name or an IP address with a port from 1 to 65535, such as
+  `http://exporter-0:8080`, now stops at startup, and the allocator refuses
+  such an address in a heartbeat or a `--peers` entry (see Fixed).
 
 ### New
 
@@ -60,8 +82,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   `http_exporter_allocator_required_version{version}`. The exporters'
   heartbeats say their version, and the allocator's page shows each
   member's ([Exporters of another version](docs/ALLOCATOR.md#exporters-of-another-version)).
-- The chart's `allocator.sameVersion`, `false` by default, renders
-  `--members.same-version`.
 
 ### Fixed
 
