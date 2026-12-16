@@ -20,7 +20,7 @@ HELM_VERSION := v4.3.3
 # Kept in step with .github/workflows/govulncheck.yml by a test.
 GOVULNCHECK_VERSION := v1.11.0
 
-.PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas lint-sql-drivers new-request-type
+.PHONY: test-quick build run build-request-types build-sql-drivers build-opt-in-types test-opt-in-types lint-opt-in-types build-discovery-rules test-discovery-rules lint-discovery-rules lint-request-types ci test test-request-types test-scaffold test-sql-drivers test-sql-live test-external vet fmt fmt-check lint lint-version lint-install gopls-check gopls-version gopls-install helm-version helm-install hooks precommit vulncheck helm-test schemas dashboards lint-sql-drivers new-request-type
 # REQUEST_TYPES builds only the listed request types, comma-separated, for
 # example `make build REQUEST_TYPES=http`. Empty, the default, builds every type
 # but the opt-in ones, which OPT_IN_REQUEST_TYPES below lists.
@@ -720,3 +720,9 @@ helm-test: helm-version
 	done
 
 ci: fmt-check lint lint-sql-drivers lint-opt-in-types lint-discovery-rules lint-request-types gopls-check test test-scaffold vet build-request-types test-request-types build-sql-drivers test-sql-drivers build-opt-in-types test-opt-in-types build-discovery-rules test-discovery-rules helm-test
+
+# dashboards writes dashboards/, the Grafana dashboards of the self-metrics,
+# from their generator (internal/exporter/dashboardspec_test.go), in a build
+# with every request type, the opt-in ones included, so each has its own.
+dashboards:
+	tags="$$(sh tools/request-type-tags.sh '' '' smtp,modbus,mqtt,websocket,ftp,imap,pop3,radius,whois,sip,amqp,nats,kafka,ipmi,mongodb,jmx,gcpmonitoring,modbusrtu,bacnet,opcua,solarmanv5,chrony,gnmi)" && go test -count=1 -tags "$$tags" -run '^TestTheDashboardsAreCurrent$$' ./internal/exporter/ -args -update-dashboards

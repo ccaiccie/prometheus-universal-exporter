@@ -85,6 +85,7 @@ of them, in order.
   - [The sql request type](DEVELOPMENT-TESTS.md#the-sql-request-type)
 - [Test data](DEVELOPMENT-TESTS.md#test-data)
 - [The configuration schema](DEVELOPMENT-TOOLS.md#the-configuration-schema)
+- [Dashboards](DEVELOPMENT-TOOLS.md#dashboards)
 - [Measuring speed](DEVELOPMENT-TOOLS.md#measuring-speed)
 - [Tests that reach the internet](DEVELOPMENT-TOOLS.md#tests-that-reach-the-internet)
 - [The Go toolchain](DEVELOPMENT-TOOLS.md#the-go-toolchain)
@@ -734,7 +735,9 @@ written. The script ends by printing what is left:
 
 1. the logic, in the type's file: its keys and their `KeyRules`, `Fields`,
    `Overrides`, `TargetFields`, the `Requester`'s methods and the hooks the
-   type has, then `make schemas` again;
+   type has, then `make schemas` again, and `make dashboards` once it
+   counts in families of its own, which then have a dashboard
+   ([Dashboards](DEVELOPMENT-TOOLS.md#dashboards));
 2. its tests, in place of the not-implemented ones, and a schema row of
    each key the schema holds to allowed values, a pattern or a length;
 3. its page and the TODOs of the marked lists, the indexes and spec § 35;

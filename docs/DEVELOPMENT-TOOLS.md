@@ -156,6 +156,43 @@ a collector that say what is read. A new key of that kind gets a row there.
 Where blanks can only be a mistake that the exporter would go on to read
 something with, as a label's `expression` of blanks was, both refuse them.
 
+## Dashboards
+
+The Grafana dashboards of `dashboards/` ([README](../dashboards/README.md))
+are generated too. Their rows and panels are described in
+`internal/exporter/dashboardspec_test.go`, and the JSON is written by
+`internal/exporter/dashboardrender_test.go`:
+
+```sh
+make dashboards
+```
+
+It runs `TestTheDashboardsAreCurrent` with `-update-dashboards` in a build
+with every request type, the opt-in ones included, so each type with
+families of its own gets `dashboards/types/<type>.json`. Without the flag
+the test fails when a file differs from what the generator writes; a build
+checks the files of the types it has. Other tests read the files as Grafana
+imports them:
+
+- `TestEachDashboardRowHoldsItsGroupsFamilies` (`internal/exporter`) holds
+  each row to the families of the group its title names, and the exporter's
+  dashboard to a row of every group but `types`, collapsed when the group is
+  off by default or is an integration.
+- `TestTheDashboardsAreGrafanasModel` (`test/repository`) checks the model:
+  the uids, the schema version, the variables, the grid, a query and the
+  data source variable in each panel, and each query's brackets, functions,
+  ranges and variables, with every metric held to `job` and `instance` and a
+  collector's series to one side of `http_method`.
+- `TestTheDashboardsShowEveryDocumentedFamily` (`test/repository`) finds a
+  panel for every family that `docs/SELF-METRICS.md` and the allocator's
+  docs list, and none for a family they do not.
+
+A new self-metric family, request type or allocator metric therefore fails
+the tests until its docs list it and a panel shows it: add the panel to the
+row of its group in `dashboardspec_test.go`, or, for a request type's own
+family, nothing, since the type's dashboard is made from its registration,
+and run `make dashboards`.
+
 ## Measuring speed
 
 Measure a change with the benchmarks below before and after, on a machine
@@ -675,7 +712,7 @@ tests read its steps as each job's own.
   also with each request type on its own, and the repository's own tests,
   `test/repository`) run for changes to anything that the repository tests
   read: Go sources, `go.mod` and `go.sum`, the workflows and
-  `.github/actions/`, `charts/`, `configs/`, `examples/`, `testdata/`,
+  `.github/actions/`, `charts/`, `configs/`, `dashboards/`, `examples/`, `testdata/`,
   `docs/` and every top-level `*.md`, the `Dockerfile`, `.dockerignore`,
   the `Makefile`, `tools/`, `.golangci.yml`, `test/python/`,
   `.github/dependabot.yml`, `.gitignore`, `.githooks/`, `LICENSE` and
