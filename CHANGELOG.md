@@ -26,6 +26,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   of the target allocator. Each takes its data source, jobs and instances
   from variables, so it shows one instance or many
   ([Grafana dashboards](dashboards/README.md)).
+- The chart's `icon` is the project's logo, which Artifact Hub shows beside
+  the chart.
 
 ## chart 2.5.1
 

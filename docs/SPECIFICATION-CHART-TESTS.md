@@ -187,6 +187,8 @@ them silently going stale.
 The chart MUST carry the metadata a package index displays and searches:
 
 - `home` and `sources` pointing at the project;
+- `icon`, the project's logo, `docs/logo.svg`, by its URL on `main`, since
+  Helm takes an icon by URL only;
 - at least one maintainer, with a name and an email address;
 - keywords, each naming a capability the exporter actually implements. A keyword
   for something it does not do is worse than a missing one, because it brings a
@@ -320,7 +322,7 @@ are skipped and the text checks of the templates still run:
    require nothing, and reject an unknown top-level key. A wrong type and a
    value outside an enumeration MUST each fail rendering.
 15. The index metadata: `Chart.yaml` MUST carry a SemVer `version` and
-   `appVersion`, a description, `home`, `sources`, a maintainer with a name and
+   `appVersion`, a description, `home`, `sources`, the logo as `icon`, a maintainer with a name and
    an email address, and every advertised keyword; annotations carrying YAML
    MUST parse. `.artifacthub-repo.yml` MUST parse, name owners with a name and
    an email address, and carry a UUID repository ID.

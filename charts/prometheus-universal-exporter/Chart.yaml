@@ -12,6 +12,9 @@ version: 2.5.1
 appVersion: "2.5.1"
 
 home: https://github.com/eenchev/prometheus-universal-exporter
+# The project's logo, docs/logo.svg, which Artifact Hub shows beside the
+# chart; Helm takes an icon by URL only, so it is read from main.
+icon: https://raw.githubusercontent.com/eenchev/prometheus-universal-exporter/main/docs/logo.svg
 
 sources:
   - https://github.com/eenchev/prometheus-universal-exporter

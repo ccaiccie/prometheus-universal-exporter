@@ -27,6 +27,7 @@ type chartMetadata struct {
 	Version     string   `yaml:"version"`
 	AppVersion  string   `yaml:"appVersion"`
 	Home        string   `yaml:"home"`
+	Icon        string   `yaml:"icon"`
 	Sources     []string `yaml:"sources"`
 	Keywords    []string `yaml:"keywords"`
 	Maintainers []struct {
@@ -354,5 +355,22 @@ func TestModulePathMatchesTheRepository(t *testing.T) {
 	if module != repository {
 		t.Errorf("go.mod declares module %s, but the chart points at %s; `go install %s@latest` would fetch a repository that is not this one",
 			module, repository, module)
+	}
+}
+
+// The chart's icon, which Artifact Hub shows beside it, is the project's
+// logo, docs/logo.svg, on main of the repository the chart points at: Helm
+// takes an icon by URL only, and a logo kept twice would drift apart.
+func TestTheChartsIconIsTheProjectsLogo(t *testing.T) {
+	chart := readChartMetadata(t)
+	repository, ok := strings.CutPrefix(chart.Home, "https://github.com/")
+	if !ok {
+		t.Fatalf("Chart.yaml home=%q is not a GitHub repository", chart.Home)
+	}
+	if want := "https://raw.githubusercontent.com/" + strings.TrimSuffix(repository, "/") + "/main/docs/logo.svg"; chart.Icon != want {
+		t.Errorf("Chart.yaml icon=%q, want the logo %s", chart.Icon, want)
+	}
+	if !strings.HasPrefix(read(t, "docs/logo.svg"), "<svg ") {
+		t.Error("docs/logo.svg, the chart's icon, is no SVG")
 	}
 }
