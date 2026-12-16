@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +13,10 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch"
+	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/fetchtest"
 	"github.com/eenchev/prometheus-universal-exporter/internal/fetch/opcuawire"
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
+	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
 func machine(t *testing.T, configure func(*opcuawire.StandIn)) *opcuawire.StandIn {
@@ -211,4 +214,21 @@ func TestASecuredOPCUAScrapeFailsSayingWhy(t *testing.T) {
 	if _, err := scrape(t, c, s.Addr); err == nil || !strings.Contains(err.Error(), "reading request.password_file") {
 		t.Errorf("a password file gone: %v", err)
 	}
+}
+
+// A connection not made is a request not sent of the trace, so a debug
+// run's timeline and an exported trace show why the scrape failed, and so is
+// a server the target lists refuse.
+func TestAnOPCUAConnectionNotMadeIsTraced(t *testing.T) {
+	addr := testutil.FreeTCPAddress(t)
+	c := opcuaCollector(t, OPCUAConfig{Nodes: millNodes}, nil)
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, addr, c, fetch.RequestOverrides{}, nil); err == nil {
+		t.Fatal("a scrape of no server was answered")
+	}
+	if requests := trace.Requests(); len(requests) != 1 || requests[0].Method != http.MethodConnect || requests[0].URL != "opc.tcp://"+addr || !requests[0].Failed || !strings.Contains(requests[0].Outcome, "connecting to "+addr) {
+		t.Errorf("traced %+v", requests)
+	}
+	denied := opcuaCollector(t, OPCUAConfig{Nodes: millNodes}, func(r *model.RequestConfig) { r.DeniedTargets = []string{"127.0.0.0/8"} })
+	fetchtest.RequireRefusalTraced(t, denied, addr, http.MethodConnect, "opcua://"+addr)
 }

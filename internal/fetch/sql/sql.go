@@ -504,6 +504,7 @@ func fetchSQL(ctx context.Context, target string, c *model.Collector, overrides 
 			_, err = base.policy.Check(ctx, address.host, false)
 		}
 		if err != nil {
+			fetch.TraceRefused(ctx, fetch.PathURL(sqlRequest(c).Driver, address.hostPort, "/"+database), err)
 			return nil, err
 		}
 	}

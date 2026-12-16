@@ -445,6 +445,7 @@ func fetchSSHExec(ctx context.Context, target string, c *model.Collector, overri
 	// is made, as an http request's connections are checked.
 	if settings.Policy != nil {
 		if _, err := settings.Policy.Check(ctx, address.Host, false); err != nil {
+			fetch.TraceRefused(ctx, "ssh://"+address.HostPort, err)
 			return nil, err
 		}
 	}

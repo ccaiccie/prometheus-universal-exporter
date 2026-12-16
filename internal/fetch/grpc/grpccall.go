@@ -50,7 +50,7 @@ var grpcJSON = protojson.MarshalOptions{EmitUnpopulated: true, UseProtoNames: tr
 
 // callGRPC makes one scrape's call, with its retries.
 func callGRPC(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error) {
-	call := &grpcCall{target: target, c: c, overrides: overrides}
+	call := &grpcCall{ctx: ctx, target: target, c: c, overrides: overrides}
 	if err := call.connectTo(ctx); err != nil {
 		return nil, err
 	}
@@ -161,6 +161,7 @@ func (call *grpcCall) connectTo(ctx context.Context) error {
 			_, err = policy.Check(ctx, host, proxied)
 		}
 		if err != nil {
+			call.notSent(time.Now(), err)
 			return err
 		}
 	}
@@ -285,8 +286,21 @@ func (call *grpcCall) resolve() (retry bool, err error) {
 }
 
 // unresolved handles err, which ended the search for the call's method or the
-// encoding of its message.
+// encoding of its message. The attempt is a request not sent, so a debug
+// run's timeline and an exported trace show it, retried or not.
 func (call *grpcCall) unresolved(err error) (retry bool, failure error) {
+	retry, failure = call.unresolvedAs(err)
+	shown := failure
+	if shown == nil {
+		shown = err
+	}
+	call.notSent(call.attemptStart, shown)
+	return retry, failure
+}
+
+// unresolvedAs is whether the attempt that err ended is followed by another,
+// and the call's failure when it is not.
+func (call *grpcCall) unresolvedAs(err error) (retry bool, failure error) {
 	// A connection the policy refused reaches the question as UNAVAILABLE;
 	// it is the refusal, and not retried.
 	if r := call.entry.refusal.Load(); r != nil && unavailable(err) {
@@ -304,6 +318,17 @@ func (call *grpcCall) unresolved(err error) (retry bool, failure error) {
 		return call.again(failed.CodeName, err)
 	}
 	return false, err
+}
+
+// notSent records an attempt of the call that failed before it was sent, as
+// a request that tells why: the target lists refused the server, or its
+// method or message was not settled, as when the reflection service did not
+// answer.
+func (call *grpcCall) notSent(since time.Time, err error) {
+	ctx, rpc := call.ctx, grpcRequest(call.c).RPC
+	fetch.TraceUnsent(ctx, "POST", grpcTraceScheme(call.secure)+call.address.hostPort+"/"+rpc, grpcTraceHeader(call.md), since, "error: "+err.Error(), nil, call.attempt)
+	service, method, _ := strings.Cut(rpc, "/")
+	fetch.TraceFacts(ctx, fetch.RPCFacts("grpc", service, method)...)
 }
 
 // send makes an attempt of the call. It returns the call's answer or its

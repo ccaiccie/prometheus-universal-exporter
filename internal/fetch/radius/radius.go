@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -366,12 +365,8 @@ func fetchRADIUS(ctx context.Context, target string, c *model.Collector, overrid
 	}
 	// The host's name now; the address the datagrams go to when the socket
 	// is connected, as an http request's connections are checked.
-	if policy := fetch.PolicyOf(c); policy != nil {
-		guard := fetch.NewPolicyGuard(policy)
-		if err := guard.Check(ctx, &url.URL{Scheme: "radius", Host: address.hostPort}); err != nil {
-			return nil, err
-		}
-		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
+	if ctx, err = fetch.NetGuard(ctx, c, "radius", address.hostPort); err != nil {
+		return nil, err
 	}
 	secret, password, err := radiusCredentials(c)
 	if err != nil {

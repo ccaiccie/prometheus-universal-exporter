@@ -596,6 +596,25 @@ func TestARedisReplyThatIsNotTextFailsTheScrape(t *testing.T) {
 	}
 }
 
+// A reply the document cannot take fails its command in the trace, a debug
+// run's timeline and an exported trace, though it was read in full: the
+// command is what failed the scrape.
+func TestAnUnusableRedisReplyFailsItsCommandInTheTrace(t *testing.T) {
+	server := redistest.New(t)
+	server.Reply("GET v", redistest.Bulk("ok\xffok"))
+	c := redisCollector(t, func(c *model.Collector) {
+		testutil.EditCollectorOwn(c, func(r *RedisConfig) { r.Commands = []RedisCommand{{Name: "v", Command: []string{"GET", "v"}}} })
+	})
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, server.Addr, c, fetch.RequestOverrides{}, nil); !errors.Is(err, errRedisNotText) {
+		t.Fatalf("%v", err)
+	}
+	requests := trace.Requests()
+	if r := requests[len(requests)-1]; r.Method != http.MethodGet || !r.Failed || !strings.HasPrefix(r.Outcome, "error: GET v (request.commands v): ") {
+		t.Errorf("the command is traced as %s failed=%t %q", r.Method, r.Failed, r.Outcome)
+	}
+}
+
 // The document is held to the response limit as the replies are: replies
 // within it whose control characters JSON writes six bytes each fail the
 // scrape as a limit exceeded, and the same length of plain text is taken.

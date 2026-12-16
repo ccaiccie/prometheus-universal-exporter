@@ -367,7 +367,9 @@ func fetchNTP(ctx context.Context, target string, c *model.Collector, overrides 
 	if policy := fetch.PolicyOf(c); policy != nil {
 		guard := fetch.NewPolicyGuard(policy)
 		for _, address := range addresses {
-			if err := guard.Check(ctx, &url.URL{Scheme: "ntp", Host: address.hostPort}); err != nil {
+			target := &url.URL{Scheme: "ntp", Host: address.hostPort}
+			if err := guard.Check(ctx, target); err != nil {
+				fetch.TraceRefused(ctx, target.String(), err)
 				return nil, err
 			}
 		}

@@ -712,36 +712,8 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		}
 	}
 	doc := redisDocument{Sentinel: sentinel}
-	for _, call := range calls {
-		reply, err := redisSend(ctx, session, label, call.args)
-		if err != nil {
-			return nil, err
-		}
-		if call.name == "" {
-			raw, ok := reply.([]byte)
-			if !ok {
-				return nil, fmt.Errorf("%s: the reply is %s, not INFO's text", redisShownCommand(call.args), redisKind(reply))
-			}
-			text, err := redisText(raw)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", redisShownCommand(call.args), err)
-			}
-			if doc.Info == nil {
-				doc.Info = map[string]map[string]any{}
-			}
-			if parseRedisInfo(text, doc.Info) == 0 && call.section != "" {
-				return nil, fmt.Errorf("INFO %s: the server answered no section; it has none of that name (INFO everything lists those it has)", call.section)
-			}
-			continue
-		}
-		value, err := redisJSON(reply, call.shape)
-		if err != nil {
-			return nil, fmt.Errorf("%s (request.commands %s): %w", redisShownCommand(call.args), call.name, err)
-		}
-		if doc.Commands == nil {
-			doc.Commands = map[string]any{}
-		}
-		doc.Commands[call.name] = value
+	if err := redisAsk(ctx, session, label, calls, &doc); err != nil {
+		return nil, err
 	}
 	body, err := json.Marshal(doc)
 	if err != nil {
@@ -754,6 +726,49 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 		return nil, model.MarkError(model.Errorf("the document of the replies is %d bytes as JSON, larger than the response limit of %d bytes, the replies' control characters, quotes and backslashes taking more as JSON escapes them; raise request.max_response_bytes or limits.max_response_bytes, or ask for less", len(body), model.Size(limit)), model.ErrLimitExceeded)
 	}
 	return fetch.JSONBody(body, target, c, start), nil
+}
+
+// redisAsk sends the scrape's calls, one by one, and puts each reply in doc:
+// INFO's sections in its info, a command's reply under its name.
+func redisAsk(ctx context.Context, session *redisConn, label string, calls []redisCall, doc *redisDocument) error {
+	// A reply the document cannot take fails the scrape, and its command
+	// is what failed it.
+	unusable := func(err error) error {
+		fetch.TraceUnusable(ctx, err)
+		return err
+	}
+	for _, call := range calls {
+		reply, err := redisSend(ctx, session, label, call.args)
+		if err != nil {
+			return err
+		}
+		if call.name == "" {
+			raw, ok := reply.([]byte)
+			if !ok {
+				return unusable(fmt.Errorf("%s: the reply is %s, not INFO's text", redisShownCommand(call.args), redisKind(reply)))
+			}
+			text, err := redisText(raw)
+			if err != nil {
+				return unusable(fmt.Errorf("%s: %w", redisShownCommand(call.args), err))
+			}
+			if doc.Info == nil {
+				doc.Info = map[string]map[string]any{}
+			}
+			if parseRedisInfo(text, doc.Info) == 0 && call.section != "" {
+				return unusable(fmt.Errorf("INFO %s: the server answered no section; it has none of that name (INFO everything lists those it has)", call.section))
+			}
+			continue
+		}
+		value, err := redisJSON(reply, call.shape)
+		if err != nil {
+			return unusable(fmt.Errorf("%s (request.commands %s): %w", redisShownCommand(call.args), call.name, err))
+		}
+		if doc.Commands == nil {
+			doc.Commands = map[string]any{}
+		}
+		doc.Commands[call.name] = value
+	}
+	return nil
 }
 
 // redisDial makes a connection to address, over TLS when secure. cfg's
@@ -886,9 +901,13 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 	if err != nil {
 		return primary, nil, 0, err
 	}
+	unusable := func(err error) (redisAddress, map[string]any, int64, error) {
+		fetch.TraceUnusable(ctx, err)
+		return primary, nil, 0, err
+	}
 	pair, ok := reply.([]any)
 	if reply == nil || (ok && len(pair) == 0) {
-		return primary, nil, 0, fmt.Errorf("the Sentinel at %s knows no primary named %q; SENTINEL MASTERS lists those it watches", address.hostPort, s.Master)
+		return unusable(fmt.Errorf("the Sentinel at %s knows no primary named %q; SENTINEL MASTERS lists those it watches", address.hostPort, s.Master))
 	}
 	var host, port []byte
 	if ok && len(pair) == 2 {
@@ -896,10 +915,10 @@ func redisAskSentinel(ctx context.Context, address redisAddress, secure bool, cf
 		port, _ = pair[1].([]byte)
 	}
 	if host == nil || port == nil {
-		return primary, nil, 0, fmt.Errorf("%s: the reply is %s, not the primary's address and port", redisShownCommand(ask), redisKind(reply))
+		return unusable(fmt.Errorf("%s: the reply is %s, not the primary's address and port", redisShownCommand(ask), redisKind(reply)))
 	}
 	if primary, err = parseRedisTarget(net.JoinHostPort(string(host), string(port))); err != nil {
-		return primary, nil, 0, fmt.Errorf("%s: the Sentinel answered an address that is none: %w", redisShownCommand(ask), err)
+		return unusable(fmt.Errorf("%s: the Sentinel answered an address that is none: %w", redisShownCommand(ask), err))
 	}
 	ask = []string{"SENTINEL", "MASTER", s.Master}
 	if reply, err = redisSend(ctx, session, label, ask); err != nil {

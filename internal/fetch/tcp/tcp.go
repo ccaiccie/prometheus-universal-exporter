@@ -562,7 +562,9 @@ func fetchTCP(ctx context.Context, target string, c *model.Collector, overrides 
 	// (overSocket).
 	if policy := fetch.PolicyOf(c); policy != nil {
 		guard := &fetch.PolicyGuard{Policy: policy, Hosts: map[string]bool{}, Socket: c.Request.UnixSocket != ""}
-		if err := guard.Check(ctx, &url.URL{Scheme: "tcp", Host: address.hostPort}); err != nil {
+		target := &url.URL{Scheme: "tcp", Host: address.hostPort}
+		if err := guard.Check(ctx, target); err != nil {
+			fetch.TraceRefused(ctx, target.String(), err)
 			return nil, err
 		}
 		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -174,5 +175,19 @@ func TestAFailedRequestsErrorWithholdsTheQuery(t *testing.T) {
 	_, err = FetchCollector(t.Context(), "http://127.0.0.1:1/x%zz?token=s3cretBAD", &c, RequestOverrides{}, nil)
 	if err == nil || strings.Contains(err.Error(), "s3cret") {
 		t.Fatalf("an unparseable target: %v", err)
+	}
+}
+
+// A target the lists refuse is a request not sent of the trace, so a debug
+// run's timeline and an exported trace show why nothing was sent.
+func TestARefusedHTTPTargetIsTraced(t *testing.T) {
+	c := httpCollector(t, func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} })
+	ctx, trace := WithRequestTrace(context.Background())
+	if _, err := FetchCollector(ctx, "http://127.0.0.1:9/metrics", c, RequestOverrides{}, nil); !errors.Is(err, ErrTargetRefused) {
+		t.Fatalf("%v", err)
+	}
+	requests := trace.Requests()
+	if len(requests) != 1 || requests[0].Method != http.MethodGet || requests[0].URL != "http://127.0.0.1:9/metrics" || !requests[0].Failed || !strings.Contains(requests[0].Outcome, "denied_targets") {
+		t.Errorf("traced %+v", requests)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -659,6 +660,7 @@ func TestAnLDAPCollectorKeepsToItsTargetLists(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	fetchtest.RequireRefusalTraced(t, ldapCollector(t, func(c *model.Collector) { c.Request.DeniedTargets = []string{"127.0.0.0/8"} }), server.Addr, http.MethodConnect, "ldap://"+server.Addr)
 	if got := server.Requests(); len(got) != 0 {
 		t.Errorf("a refused target was sent %v", got)
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"net"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -383,6 +384,7 @@ func TestAnNTPCollectorKeepsToItsTargetLists(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	fetchtest.RequireRefusalTraced(t, ntpCollector(t, func(c *model.Collector) { c.Request.DeniedTargets = loopback }), s.addr, http.MethodConnect, "ntp://"+s.addr)
 	if got := len(s.received()); got != 0 {
 		t.Errorf("a refused target was sent %d requests", got)
 	}

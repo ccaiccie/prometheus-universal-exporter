@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -125,17 +126,28 @@ func NetBudget(ctx context.Context, overrides RequestOverrides, fallback time.Du
 
 // NetGuard holds a scrape of c to the collector's target lists: HostPort's
 // name now, and the address each connection is made to when it is made
-// (NetDial), as an http request's connections are checked.
+// (NetDial), as an http request's connections are checked. A name the lists
+// refuse is a request not sent, a CONNECT of scheme://hostPort, so a debug
+// run's timeline and an exported trace show the refusal.
 func NetGuard(ctx context.Context, c *model.Collector, scheme, hostPort string) (context.Context, error) {
 	policy := PolicyOf(c)
 	if policy == nil {
 		return ctx, nil
 	}
 	guard := NewPolicyGuard(policy)
-	if err := guard.Check(ctx, &url.URL{Scheme: scheme, Host: hostPort}); err != nil {
+	target := &url.URL{Scheme: scheme, Host: hostPort}
+	if err := guard.Check(ctx, target); err != nil {
+		TraceRefused(ctx, target.String(), err)
 		return ctx, err
 	}
 	return context.WithValue(ctx, PolicyGuardKey{}, guard), nil
+}
+
+// TraceRefused records a connection to label, a host the collector's target
+// lists refused, as a request not sent, a CONNECT, so a debug run's
+// timeline and an exported trace show the refusal.
+func TraceRefused(ctx context.Context, label string, err error) {
+	TraceUnsent(ctx, http.MethodConnect, label, nil, time.Now(), "error: "+err.Error(), nil, 0)
 }
 
 // NetConn is a connection of a scrape: every read and write on it ends at

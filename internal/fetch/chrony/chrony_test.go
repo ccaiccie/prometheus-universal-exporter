@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -543,6 +544,7 @@ func TestAChronyCollectorKeepsToItsTargetLists(t *testing.T) {
 	if _, err := scrape(t, c, "localhost", 5*time.Second); !errors.Is(err, fetch.ErrTargetRefused) {
 		t.Errorf("err %v, want a refusal", err)
 	}
+	fetchtest.RequireRefusalTraced(t, c, "localhost", http.MethodConnect, "chrony://localhost:323")
 	if _, err := scrape(t, c, "chronyd", 5*time.Second); err != nil {
 		t.Errorf("err %v", err)
 	}

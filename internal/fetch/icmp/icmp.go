@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -276,12 +275,9 @@ func fetchICMP(ctx context.Context, target string, c *model.Collector, overrides
 	}
 	// The host's name now; the address the echoes go to once the socket is
 	// connected to it, as an ntp request's is checked.
-	if policy := fetch.PolicyOf(c); policy != nil {
-		guard := fetch.NewPolicyGuard(policy)
-		if err := guard.Check(ctx, &url.URL{Scheme: "icmp", Host: host}); err != nil {
-			return nil, err
-		}
-		ctx = context.WithValue(ctx, fetch.PolicyGuardKey{}, guard)
+	ctx, err = fetch.NetGuard(ctx, c, "icmp", host)
+	if err != nil {
+		return nil, err
 	}
 	candidates, err := icmpAddresses(ctx, host, c.Request.IPFamily)
 	if err != nil {
