@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -521,7 +522,8 @@ func TestAnOTLPExportCutShortKeepsWhatWasNotDelivered(t *testing.T) {
 }
 
 // Each request's partialSuccess is counted: the points two requests
-// rejected are dropped together.
+// rejected are dropped together. It is logged once: the second request
+// says what the first did, a repeat of the same failure.
 func TestThePartialSuccessOfEachOTLPRequestIsCounted(t *testing.T) {
 	endpoint := newBatchEndpoint(t, func(n int, _ []byte, w http.ResponseWriter, _ *http.Request) bool {
 		if n <= 2 {
@@ -537,7 +539,38 @@ func TestThePartialSuccessOfEachOTLPRequestIsCounted(t *testing.T) {
 	if successes, failures, dropped := exportCounts(server); successes != 1 || failures != 0 || dropped != 6 {
 		t.Errorf("counted %d successes, %d failures, %d dropped, want 1, 0, 6", successes, failures, dropped)
 	}
-	if lines := strings.Count(log.String(), "rejected some of its data points"); lines != 2 {
+	if lines := strings.Count(log.String(), "rejected some of its data points"); lines != 1 {
 		t.Errorf("%d partial successes logged:\n%s", lines, log)
+	}
+}
+
+// An endpoint that refuses every export is warned of once, as the log and
+// trace exports' refusals are, not at every export, and the export it takes
+// again is logged as recovered.
+func TestAnEndpointThatKeepsRefusingIsWarnedOfOnce(t *testing.T) {
+	var refuse atomic.Bool
+	refuse.Store(true)
+	endpoint := newBatchEndpoint(t, func(_ int, _ []byte, w http.ResponseWriter, _ *http.Request) bool {
+		if refuse.Load() {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return false
+		}
+		return true
+	})
+	server, log := batchServer(endpoint.server.URL, nil)
+	for range 3 {
+		queueDepths(server, 3)
+		server.exportOTLP(t.Context(), time.Minute)
+	}
+	if lines := strings.Count(log.String(), "refused an export"); lines != 1 {
+		t.Errorf("%d refusals logged, want the first alone:\n%s", lines, log)
+	}
+	if _, failures, dropped := exportCounts(server); failures != 3 || dropped != 9 {
+		t.Errorf("counted %d failures, %d dropped, want 3 and 9", failures, dropped)
+	}
+	refuse.Store(false)
+	server.exportOTLP(t.Context(), time.Minute)
+	if !strings.Contains(log.String(), "OTLP export recovered") || !strings.Contains(log.String(), "failures=3") {
+		t.Errorf("the recovery is not logged:\n%s", log)
 	}
 }

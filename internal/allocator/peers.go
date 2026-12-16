@@ -171,7 +171,7 @@ func ParsePeers(raw string) ([]string, error) {
 	var out []string
 	for entry := range strings.SplitSeq(raw, ",") {
 		entry = strings.TrimSpace(entry)
-		if !validAddress(entry) {
+		if !allocapi.ValidAddress(entry) {
 			return nil, fmt.Errorf("--peers entry %q is not a host:port with a port from 1 to 65535, such as pue-allocator.monitoring.svc:9116", entry)
 		}
 		out = append(out, entry)

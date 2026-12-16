@@ -116,8 +116,10 @@ func (f allocatorFlags) setUp(flags *flag.FlagSet, listenAddress string) (*alloc
 		a.advertise = advertise
 	} else {
 		a.advertise = bracketedAdvertise(a.advertise)
-		if host, port, err := net.SplitHostPort(a.advertise); err != nil || host == "" || port == "" {
-			return nil, fmt.Errorf("--allocator.advertise %q must be host:port, the address Prometheus sends this exporter's probes to", f.advertise)
+		// The allocator refuses a heartbeat whose address is none Prometheus
+		// can send a probe to, so the flag is checked as it checks it.
+		if !allocapi.ValidAddress(a.advertise) {
+			return nil, fmt.Errorf("--allocator.advertise %q must be host:port, the address Prometheus sends this exporter's probes to: a host name or an IP address, without a scheme, and a port from 1 to 65535", f.advertise)
 		}
 	}
 	return a, nil

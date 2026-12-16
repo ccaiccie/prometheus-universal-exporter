@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
+	"net/netip"
 	"path"
 	"sort"
 	"strconv"
@@ -337,4 +339,28 @@ func Owner(members []string, key string) (string, error) {
 		}
 	}
 	return best, nil
+}
+
+// ValidAddress says whether address is a host:port that a replica can be
+// reached at, as it advertises it and as an allocator instance names
+// another in --peers: the host a name of letters, digits, dots, hyphens and
+// underscores, or an IP address, an IPv6 one in brackets, and the port a
+// number from 1 to 65535. It is what Prometheus is sent as a probe's
+// __address__, so a URL such as http://pod:8080, or a host with a space, a
+// slash or an @, which would make it no address, is none.
+func ValidAddress(address string) bool {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || host == "" || port == "" || strings.TrimLeft(port, "0123456789") != "" {
+		return false
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return false
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		// An IPv6 address is written in brackets, and has no zone.
+		return addr.Zone() == "" && addr.Is6() == strings.HasPrefix(address, "[")
+	}
+	return !strings.ContainsFunc(host, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_'
+	})
 }

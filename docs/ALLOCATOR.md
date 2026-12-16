@@ -1348,8 +1348,10 @@ links to the allocator's view of its member.
  "static_targets_path": "/static-targets"}
 ```
 
-`member`, `advertise` (a `host:port` with a host and a decimal port from 1
-to 65535), `instance` (the replica process's name, of 1 to 64 bytes) and
+`member`, `advertise` (a `host:port`: a host name of letters, digits, dots,
+hyphens and underscores, or an IP address, an IPv6 one in brackets, without
+a scheme, and a decimal port from 1 to 65535, what Prometheus is sent as a
+probe's `__address__`), `instance` (the replica process's name, of 1 to 64 bytes) and
 `sequence` (from 1) are required; anything else is answered `400`.
 
 - `static_targets_path` is the replica's `--web.static-targets-path`, which

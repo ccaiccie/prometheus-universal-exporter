@@ -168,3 +168,19 @@ func TestARateShareIsWrittenAndRead(t *testing.T) {
 		}
 	}
 }
+
+// A replica's address is a host name or an IP address and a port from 1 to
+// 65535, what Prometheus can be sent as a probe's __address__; a URL, a
+// host with a space, a slash or an @, a bare IPv6 address, a zone and a
+// named or out-of-range port are none.
+func TestAReplicasAddressIsAHostAndAPort(t *testing.T) {
+	for address, want := range map[string]bool{
+		"exporter-0.exporter.monitoring.svc:8080": true, "10.0.0.7:8080": true, "[fd00::12]:8080": true, "my_host:1": true, "h:65535": true,
+		"http://exporter-0:8080": false, "a b:1": false, "user@h:1": false, "a/b:1": false, "h:0": false, "h:65536": false, "h:http": false,
+		"h:+1": false, ":8080": false, "h": false, "[fd00::12%eth0]:8080": false, "[10.0.0.7]:8080": false, "<b>:1": false, "h\x1b:1": false,
+	} {
+		if got := ValidAddress(address); got != want {
+			t.Errorf("%q is taken: %t, want %t", address, got, want)
+		}
+	}
+}

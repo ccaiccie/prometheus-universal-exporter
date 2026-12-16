@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net"
 	"net/http"
 	"path"
 	"strconv"
@@ -183,8 +182,8 @@ func checkHeartbeat(hb allocapi.Heartbeat) error {
 	if strings.TrimSpace(hb.Member) == "" || len(hb.Member) > 253 || strings.ContainsFunc(hb.Member, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 		return fmt.Errorf("%w; member %q is not a replica's id: give its pod or host name, at most 253 bytes", ErrBadHeartbeat, hb.Member)
 	}
-	if !validAddress(hb.Advertise) {
-		return fmt.Errorf("%w; advertise %q is not a host:port with a port from 1 to 65535", ErrBadHeartbeat, hb.Advertise)
+	if !allocapi.ValidAddress(hb.Advertise) {
+		return fmt.Errorf("%w; advertise %q is not a host:port, a host name or an IP address without a scheme and a port from 1 to 65535", ErrBadHeartbeat, hb.Advertise)
 	}
 	if hb.Instance == "" || len(hb.Instance) > maxInstanceBytes {
 		return fmt.Errorf("%w; instance %q is not a replica process's name of 1 to %d bytes", ErrBadHeartbeat, hb.Instance, maxInstanceBytes)
@@ -213,19 +212,6 @@ func linkablePath(p string) string {
 // maxStaticTargetsPathBytes bounds a heartbeat's static targets path that
 // the allocator keeps.
 const maxStaticTargetsPathBytes = 256
-
-// validAddress reports whether address is a host:port with a host and a
-// decimal port from 1 to 65535. Service discovery hands this address to
-// Prometheus, where a named port, port 0 or a port out of range would only
-// fail later, at every probe.
-func validAddress(address string) bool {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil || host == "" || port == "" || strings.TrimLeft(port, "0123456789") != "" {
-		return false
-	}
-	n, err := strconv.Atoi(port)
-	return err == nil && n >= 1 && n <= 65535
-}
 
 // serveBundle answers GET /v1/bundle?member=<id>[&wait=<duration>]. An
 // If-None-Match naming the generation the replica has makes it a long poll:

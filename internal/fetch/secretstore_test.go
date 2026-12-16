@@ -625,3 +625,23 @@ func TestAVaultKubernetesLoginWithoutATokenSaysWhatToMount(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+// What a store's refusal says is shown on one line with its control
+// characters, an escape sequence among them, and its bytes that are not
+// UTF-8 written as ?, as a broker's text is: it reaches a probe's answer,
+// which a terminal may show.
+func TestWhatAStoreSaysIsShownWithoutItsControlCharacters(t *testing.T) {
+	for said, want := range map[string]string{
+		"permission denied \x1b[31m\x07": "permission denied ?[31m?",
+		"line one\r\nline two\tthree":    "line one line two three",
+		"caf\xe9 \u0085next é":           "caf? next é",
+		"":                               "nothing more",
+	} {
+		if got := secretStoreSaid([]byte(said)); got != want {
+			t.Errorf("%q is shown as %q, want %q", said, got, want)
+		}
+	}
+	if got := vaultSaid([]byte(`{"errors":["denied \u001b[2J"]}`)); got != "denied ?[2J" {
+		t.Errorf("vault's errors are shown as %q", got)
+	}
+}

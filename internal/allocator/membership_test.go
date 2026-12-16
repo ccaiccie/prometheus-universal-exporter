@@ -44,10 +44,22 @@ func stamp(hb allocapi.Heartbeat) allocapi.Heartbeat {
 func beat(t *testing.T, a *Allocator, members ...string) {
 	t.Helper()
 	for _, name := range members {
-		if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: name, Advertise: name + ":9115"})); err != nil {
+		if _, err := a.Heartbeat(stamp(allocapi.Heartbeat{Member: name, Advertise: advertiseOf(name)})); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+// advertiseOf is the address a member named name heartbeats with: its name,
+// with what no host name holds, as a name some tests give to see it escaped
+// has, written as a hyphen, and port 9115.
+func advertiseOf(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, name) + ":9115"
 }
 
 // keepBeating moves the clock on by d in steps of a heartbeat interval, the
@@ -273,6 +285,9 @@ func TestAHeartbeatWithoutMemberOrAddressIsRefused(t *testing.T) {
 		{Member: "a", Advertise: "a:+80"},
 		{Member: "a", Advertise: "a:-1"},
 		{Member: "a", Advertise: "a:0x50"},
+		{Member: "a", Advertise: "http://a:80"},
+		{Member: "a", Advertise: "a b:80"},
+		{Member: "a", Advertise: "user@a:80"},
 		{Member: "a", Advertise: "a:1", Instance: strings.Repeat("i", 65)},
 	} {
 		if _, err := a.Heartbeat(stamp(hb)); !errors.Is(err, ErrBadHeartbeat) {
