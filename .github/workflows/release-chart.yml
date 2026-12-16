@@ -95,6 +95,15 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: sh tools/release-notes.sh chart "$VERSION" > "$RUNNER_TEMP/release-notes.md"
 
+      # Artifact Hub shows a version's changelog from its
+      # artifacthub.io/changes annotation, not from CHANGELOG.md: the
+      # release's section is written into it, before the checks below read
+      # the chart and it is packaged.
+      - name: Write the release's changes for Artifact Hub
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 tools/chart-changes.py "$VERSION" charts/prometheus-universal-exporter/Chart.yaml
+
       - run: helm lint charts/prometheus-universal-exporter
       - run: helm template test charts/prometheus-universal-exporter
       - run: helm template test charts/prometheus-universal-exporter --set-json 'monitors=[{"name":"service-targets","enabled":true,"type":"service","collector":"example","interval":"30s","scrapeTimeout":"10s"}]'

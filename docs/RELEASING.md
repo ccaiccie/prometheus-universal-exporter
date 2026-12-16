@@ -214,7 +214,14 @@ git tag -a chart/prometheus-universal-exporter-0.2.0 -m "Chart 0.2.0"
 git push origin chart/prometheus-universal-exporter-0.2.0
 ```
 
-Once CI has passed on the tagged commit, the workflow re-runs the chart lint
+Once CI has passed on the tagged commit, the workflow writes the version's
+section of `CHANGELOG.md` into `Chart.yaml` as the `artifacthub.io/changes`
+annotation (`tools/chart-changes.py`), which is the changelog Artifact Hub
+shows for the version: a line of `### What changed for you` is a change of
+the kind `changed`, of `### New` `added` and of `### Fixed` `fixed`, with its
+links. The annotation is written at the release only, so `CHANGELOG.md`
+stays the one place the changes are written, and `Chart.yaml` does not set
+it; the tool refuses one that does. The workflow then re-runs the chart lint
 and template checks, checks that the image
 the chart deploys by default, `ghcr.io/eenchev/prometheus-universal-exporter:<appVersion>`,
 exists (`docker buildx imagetools inspect`), packages the chart exactly as

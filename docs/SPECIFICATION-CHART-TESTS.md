@@ -193,6 +193,11 @@ The chart MUST carry the metadata a package index displays and searches:
 - keywords, each naming a capability the exporter actually implements. A keyword
   for something it does not do is worse than a missing one, because it brings a
   reader who then leaves; and
+- the version's changes as Artifact Hub reads them, the
+  `artifacthub.io/changes` annotation, written by the chart's release from
+  the version's section of `CHANGELOG.md` (`tools/chart-changes.py`) and
+  never by hand, which a test MUST check, and the tool on the chart's own
+  version; and
 - the Artifact Hub annotations that apply, including a category. Annotations
   whose value is itself YAML MUST parse, since nothing in Helm validates them
   and an index is left to fail on them out of sight. A security-update
