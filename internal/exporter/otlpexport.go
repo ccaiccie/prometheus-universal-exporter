@@ -150,7 +150,9 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 	start := time.Now()
 	deadline := start.Add(budget)
 	requests, err := s.otlpRequestsOf(cfg, resources)
-	retries, ok := 0, true
+	// warned says an accepted request's partialSuccess was logged as a
+	// failure, which the export does not end by logging as recovered.
+	retries, ok, warned := 0, true, false
 	export := otlpExport{started: start}
 	// refusedErr is why the endpoint last refused a request, which fails
 	// the export without stopping it, for the status page.
@@ -176,7 +178,7 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 			return
 		}
 		if err == nil {
-			s.otlpAccepted(&export, partial, requests.points[k], tries)
+			warned = s.otlpAccepted(&export, partial, requests.points[k], tries) || warned
 			continue
 		}
 		var refused *otlpRefusedError
@@ -196,7 +198,7 @@ func (s *Server) exportOTLPOnce(ctx context.Context, budget time.Duration, last 
 	}
 	s.otlp.record(cfg.Endpoint, export, failure)
 	if err == nil {
-		if ok {
+		if ok && !warned {
 			s.failures.recovered(s.logger, otlpMetricsKey, "OTLP export recovered", "endpoint", redactedOTLPEndpoint(cfg.Endpoint))
 		}
 		return
@@ -221,17 +223,27 @@ var otlpMetricsKey = subjectKey{bytes: subjectBytes(metricExportSubject, "")}
 // otlpAccepted notes a request the endpoint took. Where it took the
 // request but not all of it, the rejected points would be rejected again,
 // so they are dropped and counted like a refused request's: no more than
-// the request's points, whatever the endpoint says.
-func (s *Server) otlpAccepted(export *otlpExport, partial otlpPartialSuccess, points, tries int) {
+// the request's points, whatever the endpoint says. What the endpoint said
+// is a repeated failure, as the log and trace exports' is, so an endpoint
+// that says it of every export is not logged at every export. It says
+// whether it logged one.
+func (s *Server) otlpAccepted(export *otlpExport, partial otlpPartialSuccess, points, tries int) bool {
 	switch {
 	case partial.rejected > 0:
 		partial.rejected = min(partial.rejected, int64(points))
 		export.rejected += partial.rejected
 		s.otlp.drop(int(partial.rejected), otlpDropRejected)
-		s.logger.Warn("OTLP endpoint accepted an export but rejected some of its data points; they are dropped", "rejected_points", partial.rejected, "error_message", partial.message, "retries", tries)
+		why := partial.message
+		if why == "" {
+			why = "the OTLP endpoint gave no reason"
+		}
+		s.failures.failed(s.logger, slog.LevelWarn, otlpMetricsKey, "OTLP endpoint accepted an export but rejected some of its data points; they are dropped", "partial_success", errors.New(why), "rejected_points", partial.rejected, "retries", tries)
 	case partial.message != "":
-		s.logger.Warn("OTLP endpoint accepted an export with a warning", "error_message", partial.message)
+		s.failures.failed(s.logger, slog.LevelWarn, otlpMetricsKey, "OTLP endpoint accepted an export with a warning", "partial_success", errors.New(partial.message))
+	default:
+		return false
 	}
+	return true
 }
 
 // otlpRefused drops the points of request k of an export of requests that
@@ -245,12 +257,14 @@ func (s *Server) otlpRefused(refused *otlpRefusedError, points, k, requests, tri
 	if refused.body != "" {
 		attrs = append(attrs, "response_body", refused.body)
 	}
+	// An endpoint that refuses one export refuses the next the same way: a
+	// repeated failure, as the log and trace exports' refusals are.
 	if refused.redirect {
 		attrs = append(attrs, "location_host", refused.locationText())
-		s.logger.Warn("OTLP endpoint answered a redirect, which is not followed; its data points are dropped; set otlp.endpoint to the URL the export should go to", attrs...)
+		s.failures.failed(s.logger, slog.LevelWarn, otlpMetricsKey, "OTLP endpoint answered a redirect, which is not followed; its data points are dropped; set otlp.endpoint to the URL the export should go to", "refused", refused, attrs...)
 		return
 	}
-	s.logger.Warn("OTLP endpoint refused an export; its data points are dropped", attrs...)
+	s.failures.failed(s.logger, slog.LevelWarn, otlpMetricsKey, "OTLP endpoint refused an export; its data points are dropped", "refused", refused, attrs...)
 }
 
 // requeueOTLP queues undelivered metrics again, except those whose series

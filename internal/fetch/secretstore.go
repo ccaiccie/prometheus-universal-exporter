@@ -788,12 +788,20 @@ func secretHTTP(client *http.Client, req *http.Request) (int, []byte, error) {
 }
 
 // secretStoreSaid is what a store's refusal says, for a failure: the
-// start of it, on one line, with what reads as a credential masked.
+// start of it, on one line, its other control characters, such as an escape
+// sequence, and its bytes that are not UTF-8 written as ?, as a broker's text
+// is (BrokerSaid), with what reads as a credential masked.
 func secretStoreSaid(body []byte) string {
 	text := strings.Join(strings.Fields(string(body)), " ")
 	if text == "" {
 		return "nothing more"
 	}
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r >= 0x80 && r < 0xa0 {
+			return '?'
+		}
+		return r
+	}, strings.ToValidUTF8(text, "?"))
 	return model.CutTo(RedactText(text), 300, false)
 }
 

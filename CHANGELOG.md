@@ -65,6 +65,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- What a secret store's refusal said, which a scrape's failure quotes, kept
+  its control characters, such as an escape sequence, and its bytes that are
+  not UTF-8, into a probe's answer and the status page. They are written as
+  `?`, as a broker's text is.
+
+- An OTLP endpoint that refused the metrics export, such as with `401` or a
+  redirect, or answered it with a `partialSuccess`, was warned of at every
+  export, every `otlp.interval`, while a refused log or trace export, and a
+  metrics export that failed, are warned of once and then every five
+  minutes. It is now a repeated failure as they are, and the export that
+  gets through again is logged as recovered
+  ([Delivery](docs/OTLP.md#delivery)).
+
 - `--allocator.advertise` took `http://exporter-0:8080`, a host with a space,
   a slash or an `@`, and a port of `0`, past `65535` or by name, though the
   allocator then refused its every heartbeat over a port and handed

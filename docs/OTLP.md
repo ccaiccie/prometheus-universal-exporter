@@ -370,7 +370,10 @@ before are not sent again.
 again, so the data points of that request are dropped and counted instead of
 being sent again forever. The warning quotes the start of the endpoint's
 explanation as `response_body`, and the export goes on with its next
-request.
+request. An endpoint that refuses one export refuses the next, so the
+refusal is a [repeated failure](LOGGING.md#repeated-failures) too, warned of
+once and then every five minutes, as a refused log or trace export is, and
+the export it takes again is logged as recovered. So is a `partialSuccess`.
 
 - A redirect (`3xx`) is not followed, because that would send
   `otlp.headers` and the data to wherever the endpoint points, including
