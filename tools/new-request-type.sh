@@ -856,7 +856,8 @@ TestNoScaffoldPlaceholderIsLeftInTheTree fails on until it is gone:
 
   1. The logic: internal/fetch/${name}/${name}.go, its keys in ${Title}Config
      with their KeyRules, Fields, Overrides, TargetFields, the Requester's
-     methods and the hooks the type has; then make schemas again.
+     methods and the hooks the type has; then make schemas again, and
+     make dashboards once it counts in families of its own.
   2. Its tests, in place of the not-implemented ones in
      internal/fetch/${name}/${name}_test.go and
      internal/exporter/requesttype_${name}_test.go, against a stand-in of what

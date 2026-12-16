@@ -21,6 +21,10 @@ ServiceMonitor) or `type: pod` (a PodMonitor), `path`, `interval`,
 `relabelings` and `metricRelabelings` (see the
 [chart README](../charts/prometheus-universal-exporter/README.md#4-configure-prometheus)).
 
+The [Grafana dashboards](../dashboards/README.md) in `dashboards/` show
+these families, a row per [group](#groups), with a dashboard of each request
+type's own and one of the [target allocator](#target-allocator)'s.
+
 ## Groups
 
 The families are published in groups, which `web.self_metrics.groups`

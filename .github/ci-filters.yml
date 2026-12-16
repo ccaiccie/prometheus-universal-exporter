@@ -23,6 +23,9 @@ go:
   - 'examples/**'
   - 'testdata/**'
   - 'docs/**'
+  # The dashboards, which a test compares with what the generator
+  # writes and others hold to Grafana's model and the docs.
+  - 'dashboards/**'
   - '*.md'
   - 'Dockerfile'
   - '.dockerignore'
@@ -107,9 +110,11 @@ exporter:
   - 'tools/depupdate/**'
   # The tests load the examples and configs, read the test data,
   # the chart, the docs and the README, and run the Python of the
-  # Dockerfile with the modules test/python pins.
+  # Dockerfile with the modules test/python pins; the dashboards'
+  # generator compares them with dashboards/.
   - 'charts/**'
   - 'configs/**'
+  - 'dashboards/**'
   - 'docs/**'
   - 'examples/**'
   - 'testdata/**'

@@ -18,6 +18,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### New
+
+- Grafana dashboards of the self-metrics, in `dashboards/`: one of the
+  exporter, a row per group of `web.self_metrics.groups` to collapse when
+  the group is off, one per request type with families of its own, and one
+  of the target allocator. Each takes its data source, jobs and instances
+  from variables, so it shows one instance or many
+  ([Grafana dashboards](dashboards/README.md)).
+
 ## chart 2.5.1
 
 ### What changed for you

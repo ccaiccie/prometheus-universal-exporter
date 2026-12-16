@@ -1320,6 +1320,42 @@ stays. Error and log messages, configuration keys and anything the text quotes
 keep their exact wording. A Go doc comment MUST start with the name it
 documents followed by a space, as the linter requires.
 
+## 35.1 Dashboards
+
+The repository MUST ship Grafana dashboards of the self-metrics in
+`dashboards/`, described in `dashboards/README.md`, and keep them up to
+date as it keeps the documentation: a change that adds, renames or removes
+a self-metric family, a request type's own family, an allocator metric or
+a self-metric group, or changes a family's labels, MUST change the
+dashboards in the same change, as it changes the docs.
+
+- `dashboards/exporter.json` MUST have a row for each self-metric group of
+  `web.self_metrics.groups` but `types`, its title ending in the group as
+  that block names it, such as `· groups.details`, and each row MUST show
+  only its group's families, so the row of a group that is off can be
+  collapsed or removed. A row of a group that is off by default, or of an
+  integration that is there only while it is used, MUST be collapsed.
+- Each request type with families of its own MUST have
+  `dashboards/types/<type>.json`, with the probes of its collectors and a
+  row of its families, `· groups.types.<type>`; `dashboards/allocator.json`
+  MUST show the target allocator's metrics.
+- Every dashboard MUST take its data source from a variable, and its job
+  and instances from variables of many values, so that one dashboard shows
+  one instance or many. Every query MUST hold each metric to them; a
+  collector's series MUST be held to the per-collector side,
+  `http_method=""`, or the per-request one, `http_method!=""`, so that a
+  probe is not counted twice under `per_request`. What every allocator
+  instance reports alike MUST be the max of the instances.
+- The dashboards MUST be generated, by `make dashboards`, and a test MUST
+  fail when a file is not what the generator writes. Tests MUST hold every
+  file to Grafana's dashboard model (a unique uid, the schema version, its
+  variables, the grid, a query in each panel and the data source variable
+  in each), every query to paired brackets and quotes, known functions and
+  the dashboard's variables, every row to its group's families, and MUST
+  find a panel for every family that `docs/SELF-METRICS.md` and the
+  allocator's docs list, and none for a family they do not, so that a new
+  family fails the tests until its panel is added.
+
 ---
 
 # 36. Extensibility requirements
