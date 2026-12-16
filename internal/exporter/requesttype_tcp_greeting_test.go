@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/config"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
@@ -171,6 +172,11 @@ func TestATCPGreetingsControlCharactersAreEscapedInTheReport(t *testing.T) {
 		t.Errorf("the greeting's control characters reach the report:\n%q", report)
 	}
 	if lines := headerLines(http.Header{"X-Plain": {"a\tb é"}, "X-Next": {"c\u0085d\x7f"}}); strings.Join(lines, "|") != `X-Next: c\u0085d\x7f|X-Plain: a`+"\t"+`b é` {
+		t.Errorf("lines %q", lines)
+	}
+	// An HTTP header may hold bytes that are not UTF-8, as Latin-1 text
+	// does; the report, UTF-8 text, writes each as \xff.
+	if lines := headerLines(http.Header{"X-Latin": {"caf\xe9 \xff\x9b ok"}}); len(lines) != 1 || lines[0] != `X-Latin: caf\xe9 \xff\x9b ok` || !utf8.ValidString(lines[0]) {
 		t.Errorf("lines %q", lines)
 	}
 }

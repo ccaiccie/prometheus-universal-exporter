@@ -1142,6 +1142,14 @@ full length, as a long [error](LOGGING.md#repeated-failures) does:
   script printed are shown whole.
 - **The body** keeps its own bound, 64 KiB, and its lines are shown as they
   are, however long.
+- **A target's text**, in the body, a header, a status line's reason or a
+  reply that a request's outcome quotes, is shown with its control
+  characters escaped, an escape sequence as `\x1b[2J` and a carriage return
+  as `\r`, and the bytes that are not UTF-8 as `\xe9`, so the report is the
+  UTF-8 text its `Content-Type` says, which a terminal shows rather than
+  acts on. A tab is kept, and so is the carriage return that ends a body's
+  line of CRLF. The exposition is not escaped: it is what a probe serves, to
+  the byte.
 - **A request's URL** is shown by its first 512 bytes and **a metric's
   name** in the Transform section by its first 200, as an error shows them,
   each with its length. How the request ended and how many series the metric

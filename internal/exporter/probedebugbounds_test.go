@@ -305,7 +305,13 @@ func TestWhatAReportShowsOfALongTextEndsBetweenCharactersAndOutsideARedaction(t 
 		b.WriteString(before)
 		b.WriteString(text)
 		cutLongLines(&b, len(before))
-		requireSame(t, fmt.Sprintf("a text of %d bytes, written after a line that was not to be cut", len(text)), b.String(), before+cutAsDocumented(text))
+		// They are escaped first, a character a line was cut in two in
+		// being bytes that are not UTF-8 (escapedLines).
+		escaped := text
+		if e := escapedLines([]byte(text)); e != nil {
+			escaped = string(e)
+		}
+		requireSame(t, fmt.Sprintf("a text of %d bytes, written after a line that was not to be cut", len(text)), b.String(), before+cutAsDocumented(escaped))
 		if long, cut := longLines([]byte(text)), strings.Count(cutAsDocumented(text), "... (")-strings.Count(text, "... ("); long != cut {
 			t.Errorf("a text of %d bytes has %d long lines, and %d are cut", len(text), long, cut)
 		}

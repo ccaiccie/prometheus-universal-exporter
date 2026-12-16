@@ -211,18 +211,58 @@ func writeLint(b *bytes.Buffer, c *model.Collector, findings []transform.LintFin
 	}
 }
 
-// cutLongLines cuts the lines of the report, from the byte uncut on, that are
-// longer than debugLineLimit (appendCutLines). A report without such a line,
-// as nearly every report is, is only read for its newlines and left as it was
-// written.
+// cutLongLines escapes and cuts the lines of the report from the byte uncut
+// on: a control character or a byte that is not UTF-8, of a target's text
+// such as a status line's reason or an ftp reply, is escaped (escapedLines),
+// so the report is UTF-8 text a terminal shows rather than acts on, and a
+// line longer than debugLineLimit is cut (appendCutLines). A report without
+// either, as nearly every report is, is only read and left as it was written.
 func cutLongLines(b *bytes.Buffer, uncut int) {
 	written := b.Bytes()[uncut:]
-	if longLines(written) == 0 {
-		return
+	escaped := escapedLines(written)
+	if escaped == nil {
+		if longLines(written) == 0 {
+			return
+		}
+		escaped = bytes.Clone(written)
 	}
-	written = bytes.Clone(written)
 	b.Truncate(uncut)
-	appendCutLines(b, written)
+	appendCutLines(b, escaped)
+}
+
+// escapedLines is text with each line escaped (shownLine), or nil when no
+// line holds anything to escape.
+func escapedLines(text []byte) []byte {
+	if utf8.Valid(text) && !bytes.ContainsFunc(text, lineControl) {
+		return nil
+	}
+	var out bytes.Buffer
+	for len(text) > 0 {
+		line, rest, ended := bytes.Cut(text, []byte("\n"))
+		out.WriteString(shownLine(string(line)))
+		if ended {
+			out.WriteByte('\n')
+		}
+		text = rest
+	}
+	return out.Bytes()
+}
+
+// lineControl says whether a report escapes r in its text: as in a header's
+// value (headerControl), but for the newlines that end its lines.
+func lineControl(r rune) bool {
+	return r != '\n' && headerControl(r)
+}
+
+// shownLine is a line of the report with its control characters and the
+// bytes that are not UTF-8 escaped, as a header's value is
+// (shownHeaderValue). A carriage return that ends it, of a body whose lines
+// end in CRLF, is kept, since it moves nothing a terminal shows.
+func shownLine(line string) string {
+	if text, crlf := strings.CutSuffix(line, "\r"); crlf {
+		return shownHeaderValue(text) + "\r"
+	}
+	return shownHeaderValue(line)
 }
 
 // appendCutLines appends text to the report line by line. A line of
@@ -408,9 +448,11 @@ func writeBody(b *bytes.Buffer, body []byte, convertedFrom string) {
 		note = " in " + shown.convertedFrom + ", converted to UTF-8 before decoding and shown here as UTF-8"
 	}
 	fmt.Fprintf(b, "  Body: %d bytes%s\n", len(body), note)
+	// It is shown as it is, but for its control characters, such as an
+	// escape sequence that a terminal would act on (shownLine).
 	for _, line := range strings.Split(strings.TrimRight(string(shown.shown), "\n"), "\n") {
 		b.WriteString("    ")
-		b.WriteString(line)
+		b.WriteString(shownLine(line))
 		b.WriteString("\n")
 	}
 	if shown.cut {
@@ -594,23 +636,27 @@ func headerLines(h http.Header) []string {
 
 // shownHeaderValue is a header's value as a report writes it. A control
 // character other than a tab is written as Go writes it in a quoted string
-// (\r, \x01 or \u0085), and the rest as it is. An HTTP answer's header holds
-// none, since net/http refuses them, so its value is shown unchanged. A tcp
-// answer's X-Tcp-Greeting holds what the server greeted with. That may hold a
-// carriage return or an escape sequence that a terminal would act on or that
-// would end the report's line.
+// (\r, \x01 or \u0085), and a byte that is not UTF-8 as \xff, so the report
+// is the UTF-8 text its Content-Type says, and the rest as it is. An HTTP
+// answer's header holds no control character, since net/http refuses them,
+// but may hold bytes past ASCII that are not UTF-8, as Latin-1 text is. A
+// tcp answer's X-Tcp-Greeting holds what the server greeted with. That may
+// hold a carriage return or an escape sequence that a terminal would act on
+// or that would end the report's line.
 func shownHeaderValue(value string) string {
-	if !strings.ContainsFunc(value, headerControl) {
+	if utf8.ValidString(value) && !strings.ContainsFunc(value, headerControl) {
 		return value
 	}
 	var b strings.Builder
 	for i := 0; i < len(value); {
 		r, size := utf8.DecodeRuneInString(value[i:])
-		if headerControl(r) {
+		switch {
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&b, "\\x%02x", value[i])
+		case headerControl(r):
 			quoted := strconv.QuoteRune(r)
 			b.WriteString(quoted[1 : len(quoted)-1])
-		} else {
-			// A byte that is not UTF-8 is kept, not replaced.
+		default:
 			b.WriteString(value[i : i+size])
 		}
 		i += size

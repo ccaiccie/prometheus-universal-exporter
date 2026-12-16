@@ -65,6 +65,24 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### Fixed
 
+- `--allocator.advertise` took `http://exporter-0:8080`, a host with a space,
+  a slash or an `@`, and a port of `0`, past `65535` or by name, though the
+  allocator then refused its every heartbeat over a port and handed
+  Prometheus an address it cannot probe for the rest. The exporter now stops
+  at startup on such an address, and the allocator refuses a heartbeat and
+  a `--peers` entry whose host is no host name or IP address
+  ([Heartbeats](docs/ALLOCATOR.md#heartbeats)).
+
+- A debug report, of `/probe?debug=true` and `/static-targets?debug=<name>`,
+  wrote a target's text as it came: an escape sequence or a carriage return
+  in an HTTP status line's reason, in a reply that a request's outcome
+  quotes, such as an `ftp` server's, or in a body that is UTF-8 text reached
+  a terminal reading the report with `curl`, which acted on it, and a
+  header's bytes that are not UTF-8 made the report no UTF-8 text, though
+  its `Content-Type` says it is. They are escaped, as `\x1b[2J`, `\r` and
+  `\xe9`; the exposition the report ends with is not
+  ([Debug probes](docs/DEBUGGING.md#debug-probes)).
+
 - A target the collector's `allowed_targets` or `denied_targets` refused
   showed no request in a debug run's timeline and no span in an exported
   trace, for most types. It is now a request not sent, failed, with the
