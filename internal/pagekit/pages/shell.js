@@ -62,23 +62,47 @@
       link.textContent = text;
       return link;
     }));
-    outline.hidden = list.length === 0;
-    if (outlineHead) outlineHead.hidden = list.length === 0;
+    count = list.length;
+    fit();
     if (watcher) watcher.disconnect();
     if (!("IntersectionObserver" in window) || list.length === 0) return;
     const seen = new Map();
     watcher = new IntersectionObserver((entries) => {
       for (const entry of entries) seen.set(entry.target.id, entry.isIntersecting);
+      if (picked) return;
       const first = list.find((c) => seen.get(c.card.id));
       if (first) mark(first.card.id);
     }, {rootMargin: "-60px 0px -50% 0px"});
     for (const {card} of list) watcher.observe(card);
   }
+  // A section picked in the outline stays marked, even when it is near the
+  // page's end and cannot scroll to the top, until the reader scrolls.
+  let picked = "";
+  // The outline shows only where it helps: two sections or more, on a page
+  // longer than the window; a page that fits has nothing to scroll to.
+  let count = 0;
+  function fit() {
+    if (!outline) return;
+    const hide = count < 2 || document.documentElement.scrollHeight <= innerHeight + 40;
+    outline.hidden = hide;
+    if (outlineHead) outlineHead.hidden = hide;
+  }
+  addEventListener("resize", fit);
+  addEventListener("load", fit);
+  if (outline) outline.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link) return;
+    picked = link.hash.slice(1);
+    mark(picked);
+  });
+  const unpick = () => { picked = ""; };
+  for (const type of ["wheel", "touchmove"]) addEventListener(type, unpick, {passive: true});
+  addEventListener("keydown", (event) => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key) && !event.target.closest("input, textarea, [role=combobox]")) unpick(); });
   makeOutline();
   let pending = 0;
   new MutationObserver(() => {
     if (pending) return;
-    pending = requestAnimationFrame(() => { pending = 0; makeOutline(); });
+    pending = requestAnimationFrame(() => { pending = 0; makeOutline(); fit(); });
   }).observe(main, {childList: true, subtree: true});
 
   // The command palette: ⌘K or Ctrl+K finds every page, view and endpoint

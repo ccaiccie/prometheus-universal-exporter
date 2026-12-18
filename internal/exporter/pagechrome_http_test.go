@@ -212,8 +212,8 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 			`<a href="`+up+`static-targets">Static targets</a><a href="`+up+`static-targets/status?format=json">Status as JSON</a><a href="`+up+relativeLink(server.selfMetricsEndpoint())+`">Self-metrics</a><a href="`+up+`health">Health</a><a href="`+up+`ready">Ready</a>`,
 			`<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>`,
 			`const outline = $("page-outline")`, `palette.className = "palette";`,
-			`<h2>Help</h2>
-<div data-group="Help"><a href="`+landingDocs+`">Documentation</a></div>`,
+			`<h2 class="phone-only">Help</h2>
+<div class="phone-only" data-group="Help"><a href="`+landingDocs+`">Documentation</a></div>`,
 			// The pages' own dropdown, which keeps the select as what a form
 			// sends, and their own tooltip.
 			`button.setAttribute("role", "combobox");`, `select.classList.add("select-native");`,

@@ -49,6 +49,8 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
      on the name's line. */
   .top-controls a.btn { display: none; }
 }
+/* What the bar shows on a wider screen, the side menu has on a phone. */
+@media (min-width: 761px) { .sidebar .phone-only { display: none; } }
 
 /* The pages' own tooltip (tooltip.js). */
 .tooltip { position: fixed; z-index: 60; max-width: min(360px, calc(100vw - 16px)); padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 4px 12px rgb(0 0 0 / 12%); font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; animation: pop-in var(--motion); }
