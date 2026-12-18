@@ -1824,7 +1824,7 @@ Recommended behavior:
   chip for each page (*Overview*, *Collectors*, *Debug* only with
   `--web.debug` at `edit` or `full`, and *Status*), the page shown marked
   `aria-current="page"`, the documentation and the theme button; and a side
-  menu with a link to each section of the page shown and to the endpoints,
+  menu with the endpoints,
   a drawer below 900 px wide, with a skip link to the page's `main` before
   both. Its links MUST be relative to
   the page, so they hold behind a proxy's path prefix and from the status

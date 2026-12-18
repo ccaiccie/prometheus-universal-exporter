@@ -23,8 +23,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   reference expanded into the script with `--config.expand-env`.
 - The web pages of the exporter and the Target Allocator have a new design:
   a top bar with the logo, a chip for each page and a theme button in place
-  of the theme dropdown; a side menu with a link to each section of the page
-  and the endpoints, a drawer on a phone; cards, summary tiles, status pills
+  of the theme dropdown; a side menu with the endpoints, a drawer on a phone; cards, summary tiles, status pills
   and banners. The landing page is now called *Overview*. Nothing a client
   reads changes.
 

@@ -46,9 +46,7 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 
 - Each page has a top bar with the name, the page chips (the current one
   marked with `aria-current="page"`), the documentation link and the theme
-  button, and a side menu: **On this page**, a link to each section of the
-  page, the one in view marked with `aria-current="location"`, and the
-  endpoints.
+  button, and a side menu with the endpoints.
 - Below 900 px wide the side menu is a drawer that the **☰** button opens
   (`aria-expanded`, `aria-controls`). Choosing a link or pressing Esc closes
   it. Without JavaScript the side menu shows above the content.

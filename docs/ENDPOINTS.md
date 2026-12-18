@@ -41,8 +41,7 @@ debug page's apart: they are no scrape's.
 The HTML pages (`/`, `/collectors`, `/debug` and the status page) share one
 layout. A top bar has the logo and name, which lead back to the landing page
 (*Overview*), a chip for each of the other pages with the current one
-marked, the documentation and the theme button. A side menu has *On this
-page*, a link to each section of the page shown, and the endpoints (the
+marked, the documentation and the theme button. A side menu has the endpoints (the
 static targets, the status as JSON, the self-metrics, `/health` and
 `/ready`). Below 900 px wide the side menu is a drawer that the ☰ button
 opens. ⌘K or Ctrl+K opens a command palette of the same links. Its links,

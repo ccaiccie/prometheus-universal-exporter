@@ -208,10 +208,9 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 	for path, up := range map[string]string{"/": "", "/collectors": "", "/debug": "", status: "../"} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		requireContains(t, page,
-			`<h2 id="page-outline-head" hidden>On this page</h2>`,
 			`<a href="`+up+`static-targets">Static targets</a><a href="`+up+`static-targets/status?format=json">Status as JSON</a><a href="`+up+relativeLink(server.selfMetricsEndpoint())+`">Self-metrics</a><a href="`+up+`health">Health</a><a href="`+up+`ready">Ready</a>`,
 			`<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>`,
-			`const outline = $("page-outline")`, `palette.className = "palette";`,
+			`palette.className = "palette";`,
 			`<h2 class="phone-only">Help</h2>
 <div class="phone-only" data-group="Help"><a href="`+landingDocs+`">Documentation</a></div>`,
 			// The pages' own dropdown, which keeps the select as what a form
@@ -221,7 +220,7 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 			`tip.id = "page-tooltip";`, `.tooltip { position: fixed;`,
 			"</main>",
 		)
-		if strings.Index(page, `const outline = $("page-outline")`) < strings.Index(page, "</main>") {
+		if strings.Index(page, `palette.className = "palette";`) < strings.Index(page, "</main>") {
 			t.Errorf("%s runs the shell's script before its main element", path)
 		}
 	}

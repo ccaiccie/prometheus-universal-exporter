@@ -143,9 +143,8 @@ var ThemeToggle = Fill(pageFile("theme-toggle.html"), map[string]string{"pagekit
 var ChromeStyle = pageFile("chrome.css")
 
 // ShellScript runs the app shell: the drawer of the sidebar at phone width
-// (the ☰ button, a tap on the backdrop, Esc or a pick closes it), the
-// sidebar's "On this page" list, made from the page's cards that have an id
-// and their h2, the one in view marked, and the command palette, ⌘K or
+// (the ☰ button, a tap on the backdrop, Esc or a pick closes it), the skip
+// link, and the command palette, ⌘K or
 // Ctrl+K, which finds every page and view the bar and the sidebar link; and
 // the pages' own dropdown (select.js), which shows each select as a button
 // and a list in the pages' style, the select kept, hidden, as what a form
