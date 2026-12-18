@@ -146,9 +146,13 @@ var ChromeStyle = pageFile("chrome.css")
 // (the ☰ button, a tap on the backdrop, Esc or a pick closes it), the
 // sidebar's "On this page" list, made from the page's cards that have an id
 // and their h2, the one in view marked, and the command palette, ⌘K or
-// Ctrl+K, which finds every page and view the bar and the sidebar link. A
-// page places it after its main element.
-var ShellScript = pageFile("shell.js")
+// Ctrl+K, which finds every page and view the bar and the sidebar link; and
+// the pages' own dropdown (select.js), which shows each select as a button
+// and a list in the pages' style, the select kept, hidden, as what a form
+// sends and a script reads; and the pages' own tooltip (tooltip.js) in
+// place of the browser's, from a title or an SVG <title>. A page places it
+// after its main element.
+var ShellScript = pageFile("shell.js") + pageFile("select.js") + pageFile("tooltip.js")
 
 // LogoImage is the logo for the top bar, a data: URL as Icon is.
 var LogoImage = `<img src="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(Logo) + `" alt="" width="24" height="24">`

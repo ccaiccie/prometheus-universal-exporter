@@ -15,7 +15,7 @@ section.panel { min-width: 0; }
 section.panel > h2 { margin: 0 0 var(--sp-3); }
 #output, #otlp-test-panel { margin-top: var(--sp-4); }
 label { display: block; margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
-input, select, textarea { width: 100%; }
+input, select, textarea, .select-wrap { width: 100%; }
 textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }
 textarea[readonly] { background: var(--surface-2); }
 /* The collector's editor: a gutter of line numbers beside the textarea, and
@@ -104,7 +104,8 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .modes label { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 3px 10px; border-radius: calc(var(--radius) - 2px); color: var(--text-secondary); font-size: var(--fs); cursor: pointer; }
 .modes label:hover { color: var(--text-primary); }
 .modes label:has(input:checked) { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
-.modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 600px) { .modes { display: flex; } .modes label { flex: 1 1 0; justify-content: center; text-align: center; } }
 .modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
 .actions { display: flex; align-items: flex-end; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
 .actions > div { flex: 0 1 140px; }
@@ -129,7 +130,7 @@ summary { cursor: pointer; font-weight: 600; }
 .views button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 .series-filters { margin-bottom: 6px; }
 .series-filters label { margin-top: 0; }
-.series-filters input, .series-filters select { height: 30px; }
+.series-filters input, .series-filters select, .series-filters button.select { height: 30px; }
 .table-box { max-height: 520px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
 table.series { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
 table.series th, table.series td { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }

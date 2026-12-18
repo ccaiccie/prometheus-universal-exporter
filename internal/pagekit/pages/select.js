@@ -1,0 +1,211 @@
+// The pages' own dropdown, in place of the browser's menu, as OTEL
+// SwissKnife's Select: a button that keeps the focus (the WAI-ARIA
+// select-only combobox) and a list of the options under it. The <select>
+// stays in the page, hidden, and remains what a form sends, what a page's
+// script reads and sets, and what fires change; the button follows it.
+// Without JavaScript the <select> shows as it is.
+//
+// Keys on the button: ↓ ↑ Home End Enter and Space open the list. In the
+// open list: ↓ ↑ Home End move, Enter Space and Tab choose, Esc closes. A
+// typed letter goes to the next option that starts with it, open or not.
+(() => {
+  "use strict";
+  const LIST_MAX = 280;
+  const proto = HTMLSelectElement.prototype;
+  const valueOf = Object.getOwnPropertyDescriptor(proto, "value");
+  const indexOf = Object.getOwnPropertyDescriptor(proto, "selectedIndex");
+  let count = 0, shown = null;
+
+  const enhance = (select) => {
+    if (select.multiple || select.size > 1 || "enhanced" in select.dataset) return;
+    select.dataset.enhanced = "";
+    const id = "select-" + ++count;
+    const wrap = document.createElement("span");
+    wrap.className = "select-wrap";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "select";
+    button.id = id;
+    button.setAttribute("role", "combobox");
+    button.setAttribute("aria-haspopup", "listbox");
+    button.setAttribute("aria-expanded", "false");
+    const sizer = document.createElement("span");
+    sizer.className = "select-sizer";
+    button.append(sizer);
+    const list = document.createElement("span");
+    list.className = "listbox";
+    list.id = id + "-list";
+    list.setAttribute("role", "listbox");
+    list.hidden = true;
+    select.before(wrap);
+    wrap.append(button, list, select);
+    select.classList.add("select-native");
+    select.tabIndex = -1;
+    select.setAttribute("aria-hidden", "true");
+    // A label for the select names the button; one around both does so
+    // itself, the button being the first control in it.
+    const named = [...select.labels].filter((label) => !label.contains(button));
+    named.forEach((label, i) => {
+      if (!label.id) label.id = id + "-label-" + i;
+      label.addEventListener("click", (event) => { if (!wrap.contains(event.target)) { event.preventDefault(); button.focus(); } });
+    });
+    if (named.length) button.setAttribute("aria-labelledby", named.map((label) => label.id).join(" ") + " " + id);
+    else if (select.hasAttribute("aria-label")) button.setAttribute("aria-label", select.getAttribute("aria-label"));
+
+    let active = 0, typed = "", typedAt = 0;
+    const options = () => [...select.options];
+    const usable = (i) => { const o = select.options[i]; return o && !o.disabled && !(o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled); };
+    const step = (i, dir) => { for (let j = i + dir; j >= 0 && j < select.options.length; j += dir) if (usable(j)) return j; return i; };
+    const match = (from, text) => {
+      const all = options(), t = text.toLowerCase();
+      for (let k = 1; k <= all.length; k++) { const j = (from + k) % all.length; if (usable(j) && all[j].label.toLowerCase().startsWith(t)) return j; }
+      return -1;
+    };
+
+    // sync draws the button from the select: its option shown, the widest
+    // one setting its width, and whether it is disabled or hidden.
+    const sync = () => {
+      const cur = select.selectedIndex;
+      sizer.replaceChildren(...options().map((o, i) => {
+        const s = document.createElement("span");
+        s.textContent = o.label;
+        if (i !== cur) s.className = "hide";
+        return s;
+      }));
+      button.disabled = select.disabled;
+      wrap.hidden = select.hidden;
+      if (select.title) button.title = select.title; else button.removeAttribute("title");
+      if (!list.hidden) draw();
+    };
+    const option = (o, i) => {
+      const item = document.createElement("span");
+      item.id = id + "-" + i;
+      item.dataset.i = i;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(i === select.selectedIndex));
+      if (!usable(i)) item.setAttribute("aria-disabled", "true");
+      if (i === active) item.className = "active";
+      const check = document.createElement("span");
+      check.className = "check";
+      check.setAttribute("aria-hidden", "true");
+      check.textContent = i === select.selectedIndex ? "✓" : "";
+      item.append(check, o.label);
+      return item;
+    };
+    const draw = () => {
+      let i = 0;
+      list.replaceChildren(...[...select.children].flatMap((child, g) => {
+        if (child instanceof HTMLOptionElement) return [option(child, i++)];
+        if (!(child instanceof HTMLOptGroupElement)) return [];
+        const group = document.createElement("span");
+        group.setAttribute("role", "group");
+        const head = document.createElement("span");
+        head.className = "group-label";
+        head.id = id + "-group-" + g;
+        head.textContent = child.label;
+        group.setAttribute("aria-labelledby", head.id);
+        group.append(head, ...[...child.children].filter((o) => o instanceof HTMLOptionElement).map((o) => option(o, i++)));
+        return [group];
+      }));
+      button.setAttribute("aria-activedescendant", id + "-" + active);
+      const item = list.querySelector('[data-i="' + active + '"]');
+      if (item) item.scrollIntoView({ block: "nearest" });
+    };
+    // place puts the list under the button, fixed, so a card that clips its
+    // content does not cut it, or above it when there is no room below.
+    const place = () => {
+      const r = button.getBoundingClientRect(), below = innerHeight - r.bottom;
+      list.style.left = Math.max(4, Math.min(r.left, innerWidth - r.width - 4)) + "px";
+      list.style.minWidth = r.width + "px";
+      if (below < LIST_MAX && r.top > below) {
+        list.style.top = "";
+        list.style.bottom = innerHeight - r.top + 4 + "px";
+        list.style.maxHeight = Math.min(LIST_MAX, r.top - 8) + "px";
+      } else {
+        list.style.bottom = "";
+        list.style.top = r.bottom + 4 + "px";
+        list.style.maxHeight = Math.min(LIST_MAX, below - 8) + "px";
+      }
+    };
+    const close = () => {
+      if (list.hidden) return;
+      list.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      button.removeAttribute("aria-controls");
+      button.removeAttribute("aria-activedescendant");
+      if (shown === close) shown = null;
+    };
+    const open = () => {
+      if (shown) shown();
+      active = Math.max(0, select.selectedIndex);
+      place();
+      list.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      button.setAttribute("aria-controls", list.id);
+      draw();
+      shown = close;
+    };
+    const choose = (i) => {
+      close();
+      button.focus();
+      if (!usable(i) || i === select.selectedIndex) return;
+      indexOf.set.call(select, i);
+      sync();
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    let keyed = false;
+    button.addEventListener("keydown", (event) => {
+      const k = event.key, isOpen = !list.hidden;
+      if (k === "Enter" || k === " ") keyed = true;
+      const at = isOpen ? active : select.selectedIndex;
+      if (k === "Escape" && isOpen) { event.preventDefault(); event.stopPropagation(); close(); return; }
+      if (k === "Tab") { if (isOpen) choose(active); return; }
+      if (!isOpen && ["Enter", " ", "ArrowDown", "ArrowUp", "Home", "End"].includes(k)) { event.preventDefault(); open(); return; }
+      if (isOpen && (k === "Enter" || k === " " || (k === "ArrowUp" && event.altKey))) { event.preventDefault(); choose(active); return; }
+      const moves = { ArrowDown: () => step(at, 1), ArrowUp: () => step(at, -1), Home: () => step(-1, 1), End: () => step(select.options.length, -1) };
+      if (isOpen && moves[k]) { event.preventDefault(); active = moves[k](); draw(); return; }
+      if (k.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      const now = Date.now();
+      typed = now - typedAt > 500 || typed === k ? k : typed + k;
+      typedAt = now;
+      const i = match(at, typed);
+      if (i < 0) return;
+      event.preventDefault();
+      if (isOpen) { active = i; draw(); } else choose(i);
+    });
+    // The click that a key makes comes right after keyup: skip it.
+    button.addEventListener("keyup", () => setTimeout(() => { keyed = false; }));
+    button.addEventListener("click", () => { if (keyed) return; if (list.hidden) open(); else close(); });
+    // A click in a <label> would click the button in it again.
+    list.addEventListener("mousedown", (event) => event.preventDefault());
+    list.addEventListener("click", (event) => {
+      event.preventDefault();
+      const item = event.target.closest("[data-i]");
+      if (item) choose(Number(item.dataset.i));
+    });
+    list.addEventListener("mousemove", (event) => {
+      const item = event.target.closest("[data-i]");
+      if (item && usable(Number(item.dataset.i)) && Number(item.dataset.i) !== active) { active = Number(item.dataset.i); draw(); }
+    });
+    button.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== button) close(); }));
+
+    // What a page's script does to the select shows on the button: a value
+    // or an index set, options added or taken away, disabled or hidden.
+    Object.defineProperty(select, "value", { configurable: true, get() { return valueOf.get.call(this); }, set(v) { valueOf.set.call(this, v); sync(); } });
+    Object.defineProperty(select, "selectedIndex", { configurable: true, get() { return indexOf.get.call(this); }, set(v) { indexOf.set.call(this, v); sync(); } });
+    select.focus = (options) => button.focus(options);
+    select.addEventListener("change", sync);
+    if (select.form) select.form.addEventListener("reset", () => setTimeout(sync));
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true, characterData: true });
+    sync();
+  };
+
+  const within = (root) => { if (root.matches && root.matches("select")) enhance(root); if (root.querySelectorAll) root.querySelectorAll("select").forEach(enhance); };
+  within(document.body);
+  new MutationObserver((records) => { for (const r of records) r.addedNodes.forEach(within); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("mousedown", (event) => { if (shown && !event.target.closest(".select-wrap")) shown(); });
+  addEventListener("resize", () => { if (shown) shown(); });
+  addEventListener("scroll", (event) => { if (shown && !(event.target instanceof Element && event.target.closest(".listbox"))) shown(); }, true);
+})();

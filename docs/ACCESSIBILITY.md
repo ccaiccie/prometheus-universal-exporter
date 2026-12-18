@@ -19,6 +19,7 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 | Tab, Shift+Tab | all pages | Moves the focus to the next or the previous control. The first stop is **Skip to the content**. |
 | ⌘K or Ctrl+K | all pages | Opens the command palette: type to filter the pages, the views and the endpoints, ↑ and ↓ to choose, Enter to open, Esc to close. |
 | Esc | all pages, phone width | Closes the side menu and gives the focus back to the menu button. |
+| ↓, ↑, Home, End, Enter or Space | a dropdown | Opens its list. In the list ↓ ↑ Home End move, Enter, Space or Tab choose, Esc closes. A typed letter goes to the next option that starts with it. |
 | Enter or Space | sortable table heading | Sorts the table by the column. A second press sorts it the other way. |
 | ⌘+Enter or Ctrl+Enter | debug page, from anywhere on the page | Runs, as **Run** does. |
 | Tab, Shift+Tab | debug page, collector editor | Indents or outdents the line or the selected lines by two spaces. |
@@ -51,6 +52,14 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 - Below 900 px wide the side menu is a drawer that the **☰** button opens
   (`aria-expanded`, `aria-controls`). Choosing a link or pressing Esc closes
   it. Without JavaScript the side menu shows above the content.
+- A dropdown is a button (`role="combobox"`, `aria-expanded`,
+  `aria-activedescendant`) that opens a list of its options
+  (`role="listbox"`), the chosen one marked `aria-selected` and with a ✓.
+  The page's `<select>` stays behind it, hidden, and is what a form sends;
+  without JavaScript the `<select>` shows instead.
+- A tooltip shows above what the mouse rests on, or what the keyboard
+  focuses, and is tied to it with `aria-describedby`. Esc hides it. On a
+  touch screen and without JavaScript the browser's own tooltip shows.
 - On a touch screen (`pointer: coarse`) the buttons, fields, chips and menu
   links are at least 40 px high, and check boxes and radio buttons 20 px.
 

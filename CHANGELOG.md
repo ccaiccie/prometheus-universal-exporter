@@ -30,9 +30,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### New
 
-- The web pages have a skip link to the content and a ⌘K or Ctrl+K command
-  palette of the pages, the views and the endpoints, and larger controls on
-  a touch screen. See [Accessibility and keyboard](docs/ACCESSIBILITY.md).
+- The web pages have a skip link to the content, a ⌘K or Ctrl+K command
+  palette of the pages, the views and the endpoints, dropdowns and tooltips
+  of their own in the pages' style, and larger controls on a touch screen. See [Accessibility and keyboard](docs/ACCESSIBILITY.md).
 
 - [Security](docs/SECURITY.md) and [Accessibility and keyboard](docs/ACCESSIBILITY.md)
   pages: what protects the endpoints, the credentials and the machine, and
