@@ -18,6 +18,18 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### Fixed
+
+- The web pages line up on phones and tablets: a dropdown is as tall as the
+  fields and buttons beside it on a touch screen, the debug page's response
+  modes no longer drop a mode onto a second row, a summary tile's note wraps
+  instead of being cut off, five summary tiles fit one row on a tablet, the
+  allocator's member page no longer draws stray lines under a phone's last
+  target, and a long name in the Overview's table of what a reload changed
+  no longer pushes past the card. The side menu fits a phone's visible
+  height, and the Overview gives the last reload's time in the browser's
+  time, as the other pages do.
+
 ## chart 2.6.0
 
 ### What changed for you

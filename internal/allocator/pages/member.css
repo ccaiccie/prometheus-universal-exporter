@@ -34,7 +34,7 @@ table.jobs { width: auto; min-width: 50%; margin-bottom: 12px; }
   table.targets[hidden], table.targets tr[hidden] { display: none; }
   table.targets thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   table.targets tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
-  table.targets td { border: 0; padding: 1px 0; min-width: 0; text-align: left; white-space: normal; }
+  table.targets td, table.targets tbody tr:last-child td { border: 0; padding: 1px 0; min-width: 0; text-align: left; white-space: normal; }
   table.targets td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; }
   table.targets td[data-label]::before { content: attr(data-label); color: var(--text-secondary); font-size: var(--fs-sm); }
   table.targets td > .v { overflow-wrap: anywhere; }

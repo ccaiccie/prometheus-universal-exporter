@@ -100,8 +100,10 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .row > div.narrow { flex: 0 1 120px; }
 /* The response modes are a segmented control: a sunken track, the chosen
    mode raised. Each is a radio, kept for the keyboard and screen readers. */
-.modes { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 var(--sp-2); padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
-.modes label { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 3px 10px; border-radius: calc(var(--radius) - 2px); color: var(--text-secondary); font-size: var(--fs); cursor: pointer; }
+/* The modes stay on one line: where they do not fit, each label wraps
+   inside its own segment rather than a mode falling to a second row. */
+.modes { display: inline-flex; max-width: 100%; gap: 2px; margin: 0 0 var(--sp-2); padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.modes label { position: relative; display: inline-flex; flex: 0 1 auto; align-items: center; justify-content: center; text-align: center; margin: 0; padding: 3px 10px; border-radius: calc(var(--radius) - 2px); color: var(--text-secondary); font-size: var(--fs); cursor: pointer; }
 .modes label:hover { color: var(--text-primary); }
 /* A mode the collector chosen cannot take is shown off, and does not react. */
 .modes label:has(input:disabled) { color: var(--text-muted); opacity: 0.5; cursor: not-allowed; }

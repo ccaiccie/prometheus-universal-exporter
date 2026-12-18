@@ -247,7 +247,8 @@ func TestTheLandingPageShowsTheLastReload(t *testing.T) {
 	}
 	last, _ := r.manager.LastReload()
 	page := getPage(t, r.server, "/")
-	requireContains(t, page, "Last reloaded at "+last.At.UTC().Format(time.RFC3339)+". It changed:")
+	at := last.At.UTC().Format(time.RFC3339)
+	requireContains(t, page, `Last reloaded at <time datetime="`+at+`">`+at+"</time>. It changed:")
 	for _, row := range []string{
 		`<tr><td class="what">Collectors</td><td>added</td><td class="num">1</td><td class="names"><code>third</code> </td></tr>`,
 		`<tr><td class="what">Collectors</td><td>removed</td><td class="num">1</td><td class="names"><code>second</code> </td></tr>`,
