@@ -32,10 +32,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The web pages have a skip link to the content, a ⌘K or Ctrl+K command
   palette of the pages, the views and the endpoints, dropdowns and tooltips
   of their own in the pages' style, and larger controls on a touch screen. See [Accessibility and keyboard](docs/ACCESSIBILITY.md).
+- On a member of a Target Allocator, the Overview and `/collectors` say that
+  the configuration comes from the allocator, with its address, the bundle
+  in force and a link to the member's view there.
 
 - [Security](docs/SECURITY.md) and [Accessibility and keyboard](docs/ACCESSIBILITY.md)
   pages: what protects the endpoints, the credentials and the machine, and
   how the web pages work with the keyboard, screen readers and both themes.
+
+### Fixed
+
+- An exporter in allocator mode that started with the bundle in its cache
+  directory reported no bundle in force: `http_exporter_allocator_generation_info`
+  was missing until the allocator sent a new bundle.
 
 ## chart 2.5.2
 

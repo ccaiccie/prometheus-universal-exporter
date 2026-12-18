@@ -2,7 +2,9 @@ package exporter
 
 import (
 	"net/http"
+	"net/url"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
@@ -111,4 +113,35 @@ func (s *Server) allocatorStatusMetrics() []model.Metric {
 		out = append(out, metric("http_exporter_allocator_required_version", model.GaugeMetricType, 1, map[string]string{"version": st.RequiredVersion}))
 	}
 	return append(out, metric("http_exporter_allocator_bundle_refused_total", model.CounterMetricType, float64(st.Refused), nil))
+}
+
+// configSource says, for the landing and collectors pages, where the
+// configuration in force came from in allocator mode: the Target
+// Allocator's URL, this exporter's member name, the link to the
+// allocator's view of it, and the bundle in force, "" before any. It is
+// nil outside allocator mode, where the configuration is the files'.
+type configSource struct {
+	URL, Member, MemberView, Generation string
+}
+
+// ShortGeneration is the bundle's first 8 characters, which fit the
+// Overview's tile; the tile's tooltip has the whole generation.
+func (c *configSource) ShortGeneration() string {
+	if len(c.Generation) > 8 {
+		return c.Generation[:8] + "…"
+	}
+	return c.Generation
+}
+
+// configSourceOf is the pages' configSource, nil outside allocator mode.
+func (s *Server) configSourceOf() *configSource {
+	if s.allocatorStatus == nil {
+		return nil
+	}
+	st := s.allocatorStatus()
+	src := &configSource{URL: st.URL, Member: st.Member, Generation: s.manager.Generation()}
+	if st.URL != "" {
+		src.MemberView = strings.TrimSuffix(st.URL, "/") + "/?member=" + url.QueryEscape(st.Member)
+	}
+	return src
 }

@@ -17,7 +17,7 @@ p { margin: 0 0 var(--sp-2); }
 p:last-child { margin-bottom: 0; }
 p.meta { color: var(--text-secondary); font-size: var(--fs-sm); margin: 0; }
 code, kbd, pre, .mono { font-family: var(--mono); font-size: var(--fs-sm); }
-code { background: var(--surface-2); padding: 1px 5px; border-radius: calc(var(--radius) - 2px); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+code { background: var(--surface-2); padding: 1px 4px; border-radius: calc(var(--radius) - 2px); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 pre { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-2) 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre code { background: none; padding: 0; }
 ul.links { margin: 0; padding-left: 20px; }

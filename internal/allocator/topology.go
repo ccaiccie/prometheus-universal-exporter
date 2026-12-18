@@ -138,13 +138,13 @@ type topologyEdge struct {
 	// page's script moves its end when the node is dragged. Width is its
 	// stroke, wider for a member that holds more of the weight, as the
 	// pipeline map's lines are for more items.
-	To    string
-	Width string
-	LX, LY         int
-	Anchor         string
-	Text, Tip      string
-	At             string
-	Class          string
+	To        string
+	Width     string
+	LX, LY    int
+	Anchor    string
+	Text, Tip string
+	At        string
+	Class     string
 }
 
 // NameY, SubY, TargetsY and ShareY are the baselines of a node's lines,

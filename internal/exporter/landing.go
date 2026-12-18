@@ -107,6 +107,9 @@ type landingPage struct {
 	// ReloadLists are those changes a list a row, and none when the reload
 	// changed nothing.
 	ReloadLists []landingChanges
+	// FromAllocator is where the configuration came from in allocator
+	// mode, nil when it is the files' (allocatormode.go).
+	FromAllocator *configSource
 	// Discovery is what the static target file in force discovers, nil
 	// when it discovers nothing.
 	Discovery *landingDiscovery
@@ -186,6 +189,7 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 			})
 		}
 	}
+	page.FromAllocator = s.configSourceOf()
 	page.Discovery = s.discoverySummary(file)
 	for _, target := range staticTargetsOf(file) {
 		page.StaticTargets++

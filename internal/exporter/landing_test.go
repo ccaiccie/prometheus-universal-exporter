@@ -263,3 +263,26 @@ func TestTheCollectorsPageLinksEachCollectorIntoTheDebugPage(t *testing.T) {
 		t.Error("a form asks /probe for a debug report")
 	}
 }
+
+// In allocator mode the overview and the collectors page say that the
+// configuration, the collectors with it, came from the Target Allocator:
+// for which member, in which bundle, with a link to the allocator's view
+// of the member; outside it neither says so.
+func TestThePagesSayTheConfigurationCameFromTheAllocator(t *testing.T) {
+	server := landingServer(t, weatherConfig())
+	for _, path := range []string{"/", "/collectors"} {
+		if page := getPage(t, server, path); strings.Contains(page, "from-allocator") || strings.Contains(page, "From the allocator") {
+			t.Errorf("%s says the configuration came from the allocator outside allocator mode", path)
+		}
+	}
+	server.manager.SetGeneration("g7")
+	server.SetAllocatorStatus(func() AllocatorStatus {
+		return AllocatorStatus{SyncErrors: map[string]uint64{}, URL: "http://pue-allocator:9116/", Member: "pod-0"}
+	})
+	requireContains(t, getPage(t, server, "/"),
+		`<span class="value">From the allocator</span><span class="sub">member pod-0, bundle <code title="g7">g7</code></span>`,
+		`<p id="from-allocator">The configuration and this exporter's static targets come from the Target Allocator at <code>http://pue-allocator:9116/</code>, as the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>): the bundle <code>g7</code> is in force.</p>`)
+	requireContains(t, getPage(t, server, "/collectors"),
+		`<p class="banner info" id="from-allocator">These collectors come from the Target Allocator at <code>http://pue-allocator:9116/</code>, in the bundle <code>g7</code> for the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>), not from a configuration file of this exporter.</p>`,
+		`<p class="kind">http · regex · <span class="pill">from the allocator</span></p>`)
+}

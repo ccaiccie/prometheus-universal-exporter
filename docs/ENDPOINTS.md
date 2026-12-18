@@ -61,6 +61,14 @@ it before it is first drawn, so it never shows in the other theme first,
 and the status page's refresh keeps it. Without JavaScript the button is
 hidden and the pages follow the browser.
 
+On a member of a [Target Allocator](ALLOCATOR.md), the configuration comes
+from the allocator, not from a file of the exporter, and the pages say so.
+The Overview's *Configuration* tile reads *From the allocator*, with the
+bundle in force and the member's name; its configuration card names the
+allocator's address and links the member's view there. `/collectors` opens
+with a banner that says the same and marks each collector *from the
+allocator*.
+
 The status page, like the allocator's pages, writes each moment the same
 way: in the browser's own time, with the time of day alone when it is today
 and with the date otherwise. Its tooltip gives the moment in UTC and how long

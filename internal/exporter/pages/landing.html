@@ -21,7 +21,11 @@
 {{- with .Discovery}}
 <div class="tile"><span class="label">Discovered targets</span><span class="value">{{.Targets}}</span><span class="sub">{{if .Failing}}{{len .Failing}}{{if .More}}+{{end}} failing{{else if .Waiting}}{{.Waiting}} not answered yet{{else}}all sources answer{{end}}</span></div>
 {{- end}}
+{{- with .FromAllocator}}
+<div class="tile"><span class="label">Configuration</span><span class="value">From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></div>
+{{- else}}
 <div class="tile"><span class="label">Configuration</span><span class="value">{{if .Reloaded}}Reloaded{{else}}As started{{end}}</span><span class="sub">{{if .Reloaded}}at {{.ReloadedAt}}{{else}}not reloaded since the start{{end}}</span></div>
+{{- end}}
 </div>
 <div class="card-grid fit">
 <section class="card" id="collectors">
@@ -54,6 +58,7 @@
 {{- if .ReloadLists}}
 <section class="card flush" id="configuration">
 <h2>Configuration</h2>
+{{- template "fromAllocator" .FromAllocator}}
 <p>Last reloaded at {{.ReloadedAt}}. It changed:</p>
 <div class="table-wrap"><table class="changes">
 <thead><tr><th scope="col">What</th><th scope="col">Change</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
@@ -67,10 +72,11 @@
 {{- else}}
 <section class="card" id="configuration">
 <h2>Configuration</h2>
+{{- template "fromAllocator" .FromAllocator}}
 {{- if .Reloaded}}
 <p>Last reloaded at {{.ReloadedAt}}: {{.ReloadChanges}}.</p>
 {{- else}}
-<p class="empty">Not reloaded since the exporter started.</p>
+<p class="empty">{{if .FromAllocator}}No bundle has replaced the first since the exporter started.{{else}}Not reloaded since the exporter started.{{end}}</p>
 {{- end}}
 </section>
 {{- end}}
@@ -95,3 +101,4 @@
 {{template "chromeEnd"}}
 </body>
 </html>
+{{define "fromAllocator"}}{{with .}}<p id="from-allocator">The configuration and this exporter's static targets come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, as the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}: {{if .Generation}}the bundle <code>{{.Generation}}</code> is in force{{else}}no bundle has come yet{{end}}.</p>{{end}}{{end}}

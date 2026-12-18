@@ -24,6 +24,7 @@ td.what { overflow-wrap: anywhere; min-width: 14em; max-width: 26em; }
 td.what:has(> details.chain[open]) { max-width: none; }
 td.what details.chain { overflow-x: auto; }
 td.err { font-family: var(--mono); font-size: var(--fs-sm); min-width: 18em; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.err > .muted, .err > .recovered-label { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }
 .recovered-label { display: block; margin-bottom: 2px; color: var(--text-secondary); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--fs-sm); font-weight: 600; }
 .recovered { color: var(--text-secondary); }
