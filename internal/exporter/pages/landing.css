@@ -1,4 +1,7 @@
 
 table.changes td.what { white-space: nowrap; }
+/* A name too long for a phone's width breaks rather than push the table
+   past the card's edge. */
+table.changes td.names { min-width: 8em; overflow-wrap: anywhere; }
 table.changes td.names code { display: inline-block; margin: 0 4px 4px 0; }
 table.changes .more { color: var(--text-secondary); white-space: nowrap; }

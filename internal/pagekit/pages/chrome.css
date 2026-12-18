@@ -6,7 +6,7 @@
 .layout > .content { flex: 1; min-width: 0; }
 .layout main { padding: var(--sp-5); }
 .layout main:focus { outline: none; }
-.sidebar { flex: none; width: 188px; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--border); background: var(--surface-1); }
+.sidebar { flex: none; width: 188px; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--border); background: var(--surface-1); }
 .sidebar nav { display: flex; flex-direction: column; gap: 1px; }
 .sidebar h2 { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); font-weight: 700; }
 .sidebar nav:first-child h2:first-child { margin-top: var(--sp-1); }

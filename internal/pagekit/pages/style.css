@@ -57,9 +57,12 @@ ul.links li + li { margin-top: var(--sp-1); }
 main > .card + .card, main > .card-grid + .card, main > .card + .card-grid, main > .tiles + .card, main > .tiles + .card-grid, main > .banner + .card, main > .banner + .tiles, main > .grid + .card { margin-top: var(--sp-4); }
 
 /* KPI tiles. */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); }
 .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3) 14px; min-width: 0; }
-.tile .label, .tile .value, .tile .sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A tile's label and value keep their line; its note wraps rather than be
+   cut off, the row's tiles growing to the tallest. */
+.tile .label, .tile .value, .tile .sub { display: block; }
+.tile .label, .tile .value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .label { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 600; }
 .tile .value { margin-top: 2px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tile .sub { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -155,4 +158,4 @@ pre.json { max-height: 360px; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
 }
 /* Phones: the last tile of an odd count fills its row. */
-@media (max-width: 600px) { .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; } .tile .sub { white-space: normal; } }
+@media (max-width: 600px) { .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }

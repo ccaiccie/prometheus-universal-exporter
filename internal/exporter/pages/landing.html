@@ -59,7 +59,7 @@
 <section class="card flush" id="configuration">
 <h2>Configuration</h2>
 {{- template "fromAllocator" .FromAllocator}}
-<p>Last reloaded at {{.ReloadedAt}}. It changed:</p>
+<p>Last reloaded at <time datetime="{{.ReloadedAt}}">{{.ReloadedAt}}</time>. It changed:</p>
 <div class="table-wrap"><table class="changes">
 <thead><tr><th scope="col">What</th><th scope="col">Change</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
 <tbody>
@@ -74,7 +74,7 @@
 <h2>Configuration</h2>
 {{- template "fromAllocator" .FromAllocator}}
 {{- if .Reloaded}}
-<p>Last reloaded at {{.ReloadedAt}}: {{.ReloadChanges}}.</p>
+<p>Last reloaded at <time datetime="{{.ReloadedAt}}">{{.ReloadedAt}}</time>: {{.ReloadChanges}}.</p>
 {{- else}}
 <p class="empty">{{if .FromAllocator}}No bundle has replaced the first since the exporter started.{{else}}Not reloaded since the exporter started.{{end}}</p>
 {{- end}}
@@ -98,6 +98,12 @@
 </ul>
 </section>
 </main>
+<script>(() => {
+  // The last reload's moment reads as the other pages' do, in the
+  // browser's time (pagekit.LocalTimesScript).
+@@pagekit.LocalTimesScript@@
+  localTimes(document);
+})();</script>
 {{template "chromeEnd"}}
 </body>
 </html>
