@@ -103,6 +103,8 @@ pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent
 .modes { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 var(--sp-2); padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .modes label { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 3px 10px; border-radius: calc(var(--radius) - 2px); color: var(--text-secondary); font-size: var(--fs); cursor: pointer; }
 .modes label:hover { color: var(--text-primary); }
+/* A mode the collector chosen cannot take is shown off, and does not react. */
+.modes label:has(input:disabled) { color: var(--text-muted); opacity: 0.5; cursor: not-allowed; }
 .modes label:has(input:checked) { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 .modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 600px) { .modes { display: flex; } .modes label { flex: 1 1 0; justify-content: center; text-align: center; } }
