@@ -16,7 +16,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- A Python transform no longer sees the exporter's environment: `os.environ`
+  keeps only `PATH`, `LD_LIBRARY_PATH`, `TZ`, `LANG`, `LANGUAGE`, the `LC_`
+  variables and `MALLOC_ARENA_MAX`. A script that read a variable directly
+  must get the value from the collector instead, for example as a `${VAR}`
+  reference expanded into the script with `--config.expand-env`.
 
 ## chart 2.5.2
 

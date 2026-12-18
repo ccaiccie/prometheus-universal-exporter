@@ -93,3 +93,40 @@ func isError(v any) bool {
 	_, ok := v.(error)
 	return ok
 }
+
+// A jq program reaches nothing of the exporter's: $ENV and env are empty
+// whatever the exporter was started with, and a program cannot read a file,
+// as a module or as data, nor ask for input beyond the one it is given.
+func TestJQReachesNoEnvironmentAndNoFiles(t *testing.T) {
+	t.Setenv("EXPORTER_TEST_SECRET", "hunter2")
+	for program, want := range map[string]any{
+		`$ENV`:                      map[string]any{},
+		`env`:                       map[string]any{},
+		`$ENV.EXPORTER_TEST_SECRET`: nil,
+		`env | length`:              0,
+	} {
+		code, err := CompileJQ(program)
+		if err != nil {
+			t.Fatalf("%s: %v", program, err)
+		}
+		got, _ := code.Run(nil, JQBindings{}.Values(nil)...).Next()
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %#v, want %#v", program, got, want)
+		}
+	}
+	for _, program := range []string{`import "a" as a; .`, `include "a"; .`, `import "/etc/passwd" as $p; $p`} {
+		if _, err := CompileJQ(program); err == nil {
+			t.Errorf("%s compiled; a program must not load a module or a file", program)
+		}
+	}
+	for _, program := range []string{`input`, `[inputs]`} {
+		code, err := CompileJQ(program)
+		if err != nil {
+			continue
+		}
+		got, _ := code.Run(nil, JQBindings{}.Values(nil)...).Next()
+		if _, ok := got.(error); !ok {
+			t.Errorf("%s = %#v; a program must have no input but its own", program, got)
+		}
+	}
+}

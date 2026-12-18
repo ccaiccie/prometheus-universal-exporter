@@ -84,11 +84,16 @@ level and shown in [debug reports](DEBUGGING.md#debug-probes), and a
 label is kept by Prometheus. When a script needs the host, take it apart
 first, for example `urllib.parse.urlsplit(target).hostname`.
 
-The worker is started with the exporter's environment, so `os.environ` in a
-script holds whatever the exporter was given, a secret passed in a variable
-for [`--config.expand-env`](CONFIGURATION-FILES.md#environment-variables) among it.
-The same care applies: a script that prints the environment writes it to the
-debug log, and one that puts a variable in a label hands it to Prometheus.
+The worker does not get the exporter's environment. `os.environ` in a script
+holds only what the interpreter itself may need: `PATH`, `LD_LIBRARY_PATH`,
+`TZ`, `LANG`, `LANGUAGE`, the `LC_` variables, `MALLOC_ARENA_MAX` and, on
+Windows, `SYSTEMROOT`. A secret passed in a variable for
+[`--config.expand-env`](CONFIGURATION-FILES.md#environment-variables) is not
+among them. A value a script needs reaches it through the collector instead:
+a `${VAR}` reference expanded into the script, or a probe parameter in
+`params`. What the collector hands it is the script's to handle with care: one
+that prints a value writes it to the debug log, and one that puts it in a label
+hands it to Prometheus.
 
 For example:
 

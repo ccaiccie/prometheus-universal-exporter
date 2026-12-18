@@ -383,6 +383,11 @@ The worker's sandbox:
   Python 3.13 imports `tokenize` only when `linecache` first reads a file,
   after the sandbox, where the read is refused. `tokenize.open` and
   `linecache` MUST NOT read any other file for a script.
+- MUST start the worker with none of the exporter's environment but `PATH`,
+  `LD_LIBRARY_PATH`, `TZ`, `LANG`, `LANGUAGE`, the `LC_` variables,
+  `MALLOC_ARENA_MAX` and, on Windows, `SYSTEMROOT`, so a secret given to the
+  exporter in a variable is not in a script's `os.environ`. A value a script
+  needs MUST come through the collector's configuration.
 - MUST run on the image's Python, 3.12, the supported one; the test suite
   MUST also run the sandbox, a library's traceback and how a script's error
   is cut on Python 3.13 where it is installed, and say where it is not.
@@ -933,6 +938,12 @@ neither MUST be the one a scrape runs; `input_line_number`, 0; `input_filename`,
 parts they encode and whose text they leave. `@base32d` MUST read text with
 its padding or without, and MUST fail on text that is not base32. None of
 the functions MUST be the name of a gojq builtin.
+
+A jq program MUST reach none of the exporter's environment or files: `$ENV`
+and `env` MUST be empty objects whatever the exporter was started with, and
+`import`, `include` and `input`/`inputs` MUST NOT read a module, a file or any
+input but the one the program is given (gojq is compiled with no environment
+loader, module loader or input iterator).
 
 Every jq program MUST have the value-parsing helpers `parse_bytes`,
 `parse_duration`, `parse_time`, `parse_percent` and `parse_quantity`, each a

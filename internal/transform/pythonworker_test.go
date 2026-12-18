@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -915,5 +916,33 @@ f1()
 	_, err = runWorkerScript(t, c)
 	if err == nil || !strings.Contains(err.Error(), `File "<collector-python>", line 2, in <module>`) || strings.Contains(err.Error(), `File "<string>"`) {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+// A script sees none of the exporter's environment but what the interpreter
+// needs: not a secret given for --config.expand-env, nor HOME, while PATH,
+// TZ and the locale stay.
+func TestPythonWorkersDoNotSeeTheExportersEnvironment(t *testing.T) {
+	if got := pythonWorkerEnvironment([]string{"PATH=/usr/bin", "DB_PASSWORD=hunter2", "HOME=/root", "LC_ALL=C.UTF-8", "TZ=UTC", "LANG=C", "NOEQUALS"}); !slices.Equal(got, []string{"PATH=/usr/bin", "LC_ALL=C.UTF-8", "TZ=UTC", "LANG=C", "MALLOC_ARENA_MAX=1"}) {
+		t.Fatalf("%q", got)
+	}
+	requirePython(t)
+	t.Setenv("EXPORTER_TEST_SECRET", "hunter2")
+	t.Setenv("LC_ALL", "C.UTF-8")
+	usePythonPool(t)
+	set, err := runWorkerScript(t, workerCollector("environ", `metric(name="secret", value=int("EXPORTER_TEST_SECRET" in os.environ))
+metric(name="locale", value=int(os.environ.get("LC_ALL") == "C.UTF-8"))
+metric(name="unknown", value=len([k for k in os.environ if k not in ("PATH","LD_LIBRARY_PATH","TZ","LANG","LANGUAGE","MALLOC_ARENA_MAX","LC_CTYPE") and not k.startswith("LC_")]))`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := workerMetricValue(t, set, "secret"); v != 0 {
+		t.Fatal("a script sees the exporter's EXPORTER_TEST_SECRET")
+	}
+	if v := workerMetricValue(t, set, "locale"); v != 1 {
+		t.Fatal("a script does not see LC_ALL")
+	}
+	if v := workerMetricValue(t, set, "unknown"); v != 0 {
+		t.Fatalf("a script sees %v variables it should not", v)
 	}
 }
