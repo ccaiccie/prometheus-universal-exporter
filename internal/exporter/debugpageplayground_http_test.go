@@ -40,12 +40,16 @@ func TestTheDebugPageCallsItsWrittenCollectorThePlayground(t *testing.T) {
 func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	page := getPage(t, server, "/debug")
+	// The page's own script, without the shared shell's, the page's last,
+	// whose dropdown and tooltip time their own things.
+	own := page[:strings.LastIndex(page, "<script>")]
+	requireContains(t, own, `$("run").addEventListener("click", run);`)
 	for _, gone := range []string{"Run as you type", `id="live"`, `role="switch"`, "setTimeout", "clearTimeout", ".switch"} {
-		if strings.Contains(page, gone) {
+		if strings.Contains(own, gone) {
 			t.Errorf("the page still has %q", gone)
 		}
 	}
-	requireContains(t, page, `<button type="button" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`, `$("run").addEventListener("click", run);`)
+	requireContains(t, page, `<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`, `$("run").addEventListener("click", run);`)
 }
 
 // A target is fetched through the collector chosen on the left, or through

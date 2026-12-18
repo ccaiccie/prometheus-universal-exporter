@@ -16,7 +16,10 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 
 | Key | Where | What it does |
 | --- | --- | --- |
-| Tab, Shift+Tab | all pages | Moves the focus to the next or the previous control. |
+| Tab, Shift+Tab | all pages | Moves the focus to the next or the previous control. The first stop is **Skip to the content**. |
+| ⌘K or Ctrl+K | all pages | Opens the command palette: type to filter the pages, the views and the endpoints, ↑ and ↓ to choose, Enter to open, Esc to close. |
+| Esc | all pages, phone width | Closes the side menu and gives the focus back to the menu button. |
+| ↓, ↑, Home, End, Enter or Space | a dropdown | Opens its list. In the list ↓ ↑ Home End move, Enter, Space or Tab choose, Esc closes. A typed letter goes to the next option that starts with it. |
 | Enter or Space | sortable table heading | Sorts the table by the column. A second press sorts it the other way. |
 | ⌘+Enter or Ctrl+Enter | debug page, from anywhere on the page | Runs, as **Run** does. |
 | Tab, Shift+Tab | debug page, collector editor | Indents or outdents the line or the selected lines by two spaces. |
@@ -39,10 +42,31 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 - Nothing on the debug page runs before **Run** is pressed, also when the
   page opens from a link with a collector and a target in its address.
 
+## Layout
+
+- Each page has a top bar with the name, the page chips (the current one
+  marked with `aria-current="page"`), the documentation link and the theme
+  button, and a side menu with the endpoints.
+- Below 900 px wide the side menu is a drawer that the **☰** button opens
+  (`aria-expanded`, `aria-controls`). Choosing a link or pressing Esc closes
+  it. Without JavaScript the side menu shows above the content.
+- A dropdown is a button (`role="combobox"`, `aria-expanded`,
+  `aria-activedescendant`) that opens a list of its options
+  (`role="listbox"`), the chosen one marked `aria-selected` and with a ✓.
+  The page's `<select>` stays behind it, hidden, and is what a form sends;
+  without JavaScript the `<select>` shows instead.
+- A tooltip shows above what the mouse rests on, or what the keyboard
+  focuses, and is tied to it with `aria-describedby`. Esc hides it. On a
+  touch screen and without JavaScript the browser's own tooltip shows.
+- On a touch screen (`pointer: coarse`) the buttons, fields, chips and menu
+  links are at least 40 px high, and check boxes and radio buttons 20 px.
+
 ## Names and structure
 
-- Each page has `lang="en"`, one `h1` heading, and a browser tab title such
-  as "Collectors · Prometheus Universal Exporter".
+- Each page has `lang="en"`, one `h1` heading, a `main` landmark that the
+  skip link focuses, and a browser tab title such as
+  "Collectors · Prometheus Universal Exporter". The top bar, the page chips
+  and the side menu are navigation landmarks with their own names.
 - Each input, select and text area has a label or an `aria-label`. A request
   parameter with a bad name is marked `aria-invalid`.
 - A sortable table's headings are buttons with `aria-sort`. Without
@@ -62,17 +86,26 @@ The modifier key is **⌘** on a Mac. On Linux and Windows, it is **Ctrl**.
 
 ## Color and contrast
 
-The theme picker in each page's bar has **Auto** (the default, which
-follows the browser's light or dark preference), **Light** and **Dark**. The
-choice is kept in the browser. `color-scheme` follows the theme, so the
-browser's own scrollbars and form controls match it. The layout works at
-phone width.
+The theme button in each page's top bar goes from **Auto** (the default,
+which follows the browser's light or dark preference) to **Light**, then
+**Dark**, then back. Its name and its tooltip say the theme in force and the
+next one. The choice is kept in the browser. `color-scheme` follows the
+theme, so the browser's own scrollbars and form controls match it. The
+layout works at phone width.
+
+Status is never told by color alone: a pill or a banner has its word
+(**ok**, **failing**, **down**), and a dot sits beside a count that says
+the same.
 
 Tests read the pages' colors and check them in both themes:
 
-- `internal/pagekit/contrast_test.go`: all text colors, muted text and links
-  on every background at 4.5:1 or more; the border of a field at 3:1 or more
+- `internal/pagekit/contrast_test.go`: the primary, secondary and muted
+  text, links and the status colors on every surface at 4.5:1 or more; each
+  status color on its pill background and the text of a primary button at
+  4.5:1 or more; the accent and the border of a field at 3:1 or more
   (WCAG 1.4.11); the focus ring on every element that the keyboard focuses.
+  It also checks that the two dark rules are the same, and that the shared
+  style uses only the color tokens.
 - `internal/exporter/chaindiagramcolours_http_test.go`,
   `internal/allocator/barcolours_test.go` and
   `internal/allocator/topology_test.go`: the workflow diagram, the bars and
@@ -83,7 +116,6 @@ colors 4.5:1 or more, on their backgrounds.
 
 ## Known gaps
 
-- The pages have no **Skip to the content** link.
 - The result tabs of the debug page are reached with Tab, not with the arrow
   keys of the WAI-ARIA tabs pattern.
 - No full check with a tool such as [axe-core](https://github.com/dequelabs/axe-core)
@@ -96,3 +128,4 @@ colors 4.5:1 or more, on their backgrounds.
 2. Run axe-core on each page, in the light and the dark theme, at a desktop
    width (1440 px) and a phone width (390 px).
 3. Push Tab on each page. Make sure that each stop shows the focus ring.
+4. At a phone width, open and close the side menu with the keyboard.

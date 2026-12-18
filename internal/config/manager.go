@@ -376,7 +376,9 @@ func (m *Manager) SetPythonPath(path string) { m.pythonPath = path }
 func (m *Manager) SetTargets(path string, f *model.StaticTargetFile) {
 	m.targetPath = path
 	if f != nil {
-		m.current.Store(&inForce{config: m.Get(), targets: f})
+		pair := *m.current.Load()
+		pair.targets = f
+		m.current.Store(&pair)
 		m.syncDiscovery(f)
 	}
 	if path != "" && f != nil {

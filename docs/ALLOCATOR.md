@@ -1508,11 +1508,22 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     from 50% to 200%; and Reset puts it back at 100% on the leader. A
     refresh keeps the zoom and where the window is scrolled to. The wheel
     alone scrolls;
+  - the diagram is drawn as OTEL SwissKnife's pipeline map: columns
+    named *Peers*, *This instance* and *Members* at the top, boxes with
+    their lines left-aligned, and curved lines from this instance;
   - the leader, the instance that asks the discovery sources, is the box
-    filled in the accent colour. Without `--peers` this instance is the
-    leader. Before the instances have checked each other, no box is
-    filled. The allocator instances that do not lead, this one included
-    when it follows, are purple boxes, and the members grey ones;
+    raised and outlined in the accent colour. Without `--peers` this
+    instance is the leader. Before the instances have checked each other,
+    no box is marked. The allocator instances that do not lead, this one
+    included when it follows, are purple boxes, and the members plain ones;
+  - a line that is well, a heartbeat or a check that came in time, has dots
+    moving along it from this instance (still where the system asks for
+    reduced motion), and a member's line is wider for a larger share of the
+    weight;
+  - a box can be dragged to another place, as in SwissKnife's data flow,
+    and its lines and their texts follow it; on a touch screen, hold the box
+    a moment first. The places hold over a refresh, until the page is left
+    or Reset;
   - a member's line says how long ago its last heartbeat to this instance
     came, and a peer's how long ago this instance last checked it. A member
     heartbeats every instance
@@ -1678,8 +1689,8 @@ and an auto-refresh of Off, 5s, 10s, 30s, 1m and so on, kept in the URL as
 (`?format=fragment`), and skips its turn while the tab is hidden. A refresh
 asked for while one waits for the same URL is left to that one. One asked
 for after the URL changed aborts the one waiting and asks again, so the
-latest wins. The page has the exporter's pages' bar, with their theme
-picker, and needs nothing from outside the allocator.
+latest wins. The page has the exporter's pages' top bar, with their theme
+button, and their side menu, with the endpoints. It needs nothing from outside the allocator.
 
 `GET /v1/status` answers the same as JSON. Times are RFC 3339 in UTC, each
 with its age in seconds beside it. The fields are:
@@ -1766,6 +1777,13 @@ the first visit: give any user name, and the token as the password
 ([On Kubernetes](#on-kubernetes)).
 
 ### A member's targets
+
+The member's own pages say where its configuration came from: the Overview's
+*Configuration* tile reads *From the allocator*, with the bundle in force and
+the member's name, and its configuration card and `/collectors` name the
+allocator's address and link back to the member's view
+([Pages](ENDPOINTS.md)).
+
 
 A member's id in the members and in the spread links to its view,
 `GET /?member=<id>`: what that one exporter replica has, to answer "which

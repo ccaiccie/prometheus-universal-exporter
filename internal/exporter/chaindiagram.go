@@ -232,17 +232,15 @@ func blockHeight(block chainBlock) int {
 	return len(block.lines)*lineHeight + 2*blockPadding
 }
 
-// chainDiagramStyle draws the states in the colours of the page's theme,
-// --good, --bad and --muted, and its text colour. Where a page sets no
-// theme, the text and the block a stack's cards hide behind are the
+// chainDiagramStyle draws the states in the colours of the page's theme:
+// --good, --bad and --warn and their tinted backgrounds, --text-muted for a
+// step not reached or a cached answer, and the text colour. Where a page sets
+// no theme, the text and the block a stack's cards hide behind are the
 // browser's own text and background, Canvas and CanvasText, which always
-// read against each other. Amber is the diagram's own: #9a6700 in a light
-// theme and #d29922 in a dark one (light-dark), each 4.5:1 or more against
-// the page and the panel, where one amber for both stood out from neither
-// a white page nor a dark one; a browser without light-dark keeps #9a6700.
-// The diagram is at most as wide as its box, its height and text scaled
-// with it, so a phone's narrow page shows it whole instead of scrolling
-// sideways to its blocks' right edge.
+// read against each other, and the states fall back to the light theme's
+// colours. The diagram is at most as wide as its box, its height and text
+// scaled with it, so a phone's narrow page shows it whole instead of
+// scrolling sideways to its blocks' right edge.
 var chainDiagramStyle = pageFile("chain-diagram.css")
 
 // chainBlocks are the blocks of report's diagram.

@@ -155,12 +155,13 @@ func TestTheStatusPageHasAProbeJobsTable(t *testing.T) {
 <tr><th rowspan="2">Member</th><th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th><th class="num" rowspan="2">Total</th><th class="num" rowspan="2">Weight</th><th class="num" rowspan="2">Draining weight</th><th class="num" rowspan="2">Capacity</th><th class="num" rowspan="2">Fair share</th><th rowspan="2">Share</th></tr>
 <tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
 </thead>`,
-		`<h2 id="probe-jobs-section"><b class="swatch seg-probe"></b>Probe jobs</h2>`, `<table class="spread" id="probe-jobs">`,
+		`<section class="card" id="probe-jobs-section">
+<h2><b class="swatch seg-probe"></b>Probe jobs</h2>`, `<table class="spread" id="probe-jobs">`,
 		`<th class="num" data-sort="num">Imbalance</th>`,
 		`<a href="?job=websites" title="the targets of the probe job websites"><strong>websites</strong></a>`,
 		"<tr data-order=\"2\" data-match=\"pods\ndemo\npod-files\">",
-		`<span class="source">pod-files <span class="good">ok</span></span>`,
-		`<span class="source">inventory <span class="bad">failing</span></span>`,
+		`<span class="source">pod-files <span class="pill ok">ok</span></span>`,
+		`<span class="source">inventory <span class="pill error">failing</span></span>`,
 		`<td class="sources"><span class="muted">listed</span></td>`,
 		`<input id="jobs-filter" type="search"`, `<form class="filter jobs" id="jobs" role="search" hidden>`,
 		// The script puts the order and the filter back on the table a
@@ -244,8 +245,8 @@ func TestTheJobViewListsItsTargets(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("the view answered %d %v", rec.Code, rec.Header())
 	}
-	requireIn(t, page, "<title>Probe job websites · pue-allocator</title>", `<a class="home" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
-		`<h1>Probe job <span class="member-id">websites</span></h1>`, `<a href="v1/status?job=websites">JSON</a>`,
+	requireIn(t, page, "<title>Probe job websites · pue-allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+		`<h1>Probe job <span class="member-id">websites</span></h1>`, `<a class="btn" href="v1/status?job=websites">JSON</a>`,
 		`<input type="hidden" name="job" value="websites">`, `<label for="target-filter">Filter: target, member or label</label>`,
 		"looks through every target of the job, beyond the 1000 a list shows. Both match a target, the member it is routed to and the labels shown.",
 		`<tr><th>Collector</th><td>demo</td></tr>`, `<span class="label">team=web</span>`, `<span class="label">api_key=&lt;redacted&gt;</span>`, `<span class="label">timeout=10s</span>`,
@@ -254,7 +255,7 @@ func TestTheJobViewListsItsTargets(t *testing.T) {
 	if strings.Contains(page, "s3cr3t") || strings.Contains(page, "gone=") {
 		t.Error("the page shows the credential param, or a label written empty")
 	}
-	requireIn(t, ask(h, "/?job=legacy", "").Body.String(), `<strong>inventory</strong> <span class="muted">file_sd</span> <span class="bad">failing</span>`)
+	requireIn(t, ask(h, "/?job=legacy", "").Body.String(), `<strong>inventory</strong> <span class="muted">file_sd</span> <span class="pill error">failing</span>`)
 	fragment := ask(h, "/?job=websites&format=fragment", "").Body.String()
 	if strings.Contains(fragment, "<html") || strings.Contains(fragment, `id="target-filter"`) || !strings.Contains(fragment, `id="job-targets"`) {
 		t.Errorf("the fragment is not the view's content alone:\n%.400s", fragment)

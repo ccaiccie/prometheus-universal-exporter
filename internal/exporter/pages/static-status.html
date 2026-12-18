@@ -7,15 +7,11 @@
 @@pageIcon@@
 @@themeHead@@
 <style>@@pageStyle@@
-main { max-width: 1200px; }
-/* A table wider than the page scrolls within its box. The box holds the
+/* A table wider than its card scrolls within its box. The box holds the
    text kept out of sight for screen readers, absolutely positioned, too:
    without position: relative such text in a column beyond the page's edge,
    as an open chain's wider cell pushes the strips there, widens the page. */
 .scroll { overflow-x: auto; position: relative; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-th { background: var(--panel); white-space: nowrap; }
 /* The pages break a long word anywhere, which lets a table squeeze its
    short columns until "success" and "Interval" break mid-word. In the
    tables only the cells of long text may break anywhere, and they are
@@ -27,40 +23,37 @@ td.what { overflow-wrap: anywhere; min-width: 14em; max-width: 26em; }
    scrolls within the cell rather than run over the next columns. */
 td.what:has(> details.chain[open]) { max-width: none; }
 td.what details.chain { overflow-x: auto; }
-td.err { font-family: ui-monospace, monospace; font-size: 13px; min-width: 18em; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
+td.err { font-family: var(--mono); font-size: var(--fs-sm); min-width: 18em; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.err > .muted, .err > .recovered-label { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 table.facts td, table.facts td.err { overflow-wrap: anywhere; min-width: 0; }
-.bad { color: var(--bad); font-weight: 600; }
-.good { color: var(--good); }
-.muted { color: var(--muted); }
-.recovered-label { display: block; margin-bottom: 2px; color: var(--muted); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; font-weight: 600; }
-.recovered { color: var(--muted); }
-.strip { font-family: ui-monospace, monospace; letter-spacing: 2px; white-space: nowrap; }
-table.facts { width: auto; }
-table.facts th { background: none; font-weight: 600; white-space: nowrap; }
-form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 4px; }
-form.explain select, form.explain input, form.explain button { height: 32px; padding: 0 10px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.recovered-label { display: block; margin-bottom: 2px; color: var(--text-secondary); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--fs-sm); font-weight: 600; }
+.recovered { color: var(--text-secondary); }
+.strip { font-family: var(--mono); letter-spacing: 2px; white-space: nowrap; }
+.strip .good, .strip .bad { font-weight: 400; }
+form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0 var(--sp-1); }
+form.explain label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
 form.explain input { min-width: 16em; }
-div.explanation pre { margin: 4px 0 12px; padding: 10px; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; white-space: pre-wrap; }
-form.explain button { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-/* A source, an observer or a rule a link leads to stands out. */
-tr:target > td { background: var(--panel); }
-ul.left-out { margin: 4px 0 12px; padding-left: 20px; }
+div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
+ul.left-out { margin: var(--sp-1) 0 var(--sp-3); padding-left: 20px; }
+section.chain + section.chain { margin-top: var(--sp-4); }
+section.chain h3 { margin-top: 0; }
+.card > .scroll, .card > form.filter.table { margin-top: var(--sp-2); }
 @@pagekit.RefreshStyle@@@@pagekit.SortableStyle@@p.note:empty { display: none; }
-dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+dialog#whole { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 12px 32px rgb(0 0 0 / 25%); }
 dialog#whole::backdrop { background: rgb(0 0 0 / 0.5); }
 dialog#whole .box { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 34px); padding: 16px; }
-dialog#whole pre { flex: 1 1 auto; min-height: 0; margin: 0; padding: 10px; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 6px; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog#whole pre { flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; font: var(--fs-sm)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
-dialog#whole button { height: 32px; padding: 0 14px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-dialog#whole button#whole-close { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+
 </style>
 {{- if .Refresh.Seconds}}
 <noscript><meta http-equiv="refresh" content="{{.Refresh.Seconds}}"></noscript>
 {{- end}}
 </head>
 <body>
-<main>
 {{template "chrome" .Chrome}}
+<main id="main" tabindex="-1">
+<div class="page-head">
 <h1>Status</h1>
 <form class="refresh" id="refresh" method="get">
 <a class="button" id="refresh-now" href="">Refresh</a>
@@ -72,14 +65,15 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <noscript><button type="submit">Apply</button></noscript>
 <span id="refresh-state" class="muted" role="status" aria-live="polite"></span>
 </form>
-<div id="status-content">
+</div>
+<div id="status-content" class="stack">
 {{- template "content" .}}
 </div>
 <dialog id="whole" aria-label="The whole text">
 <div class="box">
 <p class="meta" id="whole-as-of"></p>
 <pre id="whole-text"></pre>
-<div class="buttons"><button type="button" id="whole-copy" hidden>Copy</button><button type="button" id="whole-close">Close</button></div>
+<div class="buttons"><button type="button" id="whole-copy" hidden>Copy</button><button type="button" class="primary" id="whole-close">Close</button></div>
 </div>
 </dialog>
 <script>
@@ -241,6 +235,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 })();
 </script>
 </main>
+{{template "chromeEnd"}}
 </body>
 </html>
 {{define "at"}}<time datetime="{{.}}">{{.}}</time>{{end}}
@@ -251,20 +246,27 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <p>This exporter runs in allocator mode as the member {{if .MemberView}}<a href="{{.MemberView}}" title="the allocator's view of {{.Member}}">{{.Member}}</a>{{else}}{{.Member}}{{end}}: these are the static targets the allocator gave this replica, not every target the allocator holds, and the probes this replica answered.</p>
 <p class="meta" id="bundle">{{if .Generation}}The bundle in force is generation <code>{{.Generation}}</code>{{if .InForceSince}}, in force since {{template "at" .InForceSince}} ({{.InForceAge}} ago){{end}}.{{else}}No bundle from the allocator is in force yet.{{end}}{{if .LastSync}} The allocator was last heard from at {{template "at" .LastSync}} ({{.LastSyncAge}} ago).{{end}}</p>
 {{- if .MissingRequestTypes}}
-<p class="bad" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of {{range $i, $t := .MissingRequestTypes}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}, which this build lacks, so it would refuse every bundle and is given no targets. Run a build with {{if eq (len .MissingRequestTypes) 1}}that request type{{else}}those request types{{end}} (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type).</p>
+<p class="banner error" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of {{range $i, $t := .MissingRequestTypes}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}, which this build lacks, so it would refuse every bundle and is given no targets. Run a build with {{if eq (len .MissingRequestTypes) 1}}that request type{{else}}those request types{{end}} (<code>OPT_IN_REQUEST_TYPES</code> for an opt-in type).</p>
 {{- end}}
 {{- if .RequiredVersion}}
-<p class="bad" id="other-version">The allocator keeps this exporter out of its members: it takes only exporters of its own version, <code>{{.RequiredVersion}}</code> (<code class="flag">--members.same-version</code>), and this exporter runs <code>{{.Version}}</code>, so it is given no targets and no probes. Run it at the allocator's version.</p>
+<p class="banner error" id="other-version">The allocator keeps this exporter out of its members: it takes only exporters of its own version, <code>{{.RequiredVersion}}</code> (<code class="flag">--members.same-version</code>), and this exporter runs <code>{{.Version}}</code>, so it is given no targets and no probes. Run it at the allocator's version.</p>
 {{- end}}
 {{- end}}
 {{- if .OTLP.Enabled}}{{if .OTLP.Failing}}
-<p class="bad">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>
+<p class="banner error">OTLP export is failing: the last {{.OTLP.Failures}} export{{if ne .OTLP.Failures 1}}s{{end}} failed{{if eq .OTLP.Readiness "unready"}}, and the exporter is unready{{end}}. See <a href="#otlp">OTLP export</a>.</p>
 {{- end}}{{end}}
 {{- if .DiscoveryFailing}}
-<p class="bad" id="discovery-failing">Discovery is failing: {{range $i, $n := .DiscoveryFailing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}. Each keeps what it last found. See <a href="#discovery">Discovery</a>.</p>
+<p class="banner error" id="discovery-failing">Discovery is failing: {{range $i, $n := .DiscoveryFailing}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}. Each keeps what it last found. See <a href="#discovery">Discovery</a>.</p>
 {{- end}}
-<p>This page is also served as JSON with <code>?format=json</code>.</p>
+<div class="tiles" id="summary">
+<div class="tile"><span class="label">Static targets</span><span class="value">{{.Total}}</span><span class="sub">{{if .NotScraped}}{{.NotScraped}} not yet scraped{{else if .Total}}all scraped{{else}}none configured{{end}}</span></div>
+<div class="tile"><span class="label">Failing static targets</span><span class="value">{{if .Failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{.Failing}}</span><span class="sub">at their last scrape</span></div>
+<div class="tile"><span class="label">Probed</span><span class="value">{{.ProbeKeys}}</span><span class="sub">{{.FailingProbes}} failing their latest probe</span></div>
+<div class="tile"><span class="label">OTLP export</span><span class="value">{{if .OTLP.Enabled}}{{if .OTLP.Failing}}<span class="dot error" aria-hidden="true"></span> Failing{{else}}<span class="dot ok" aria-hidden="true"></span> On{{end}}{{else}}Off{{end}}</span><span class="sub">{{if .OTLP.Enabled}}{{.OTLP.Protocol}} every {{duration .OTLP.Interval}}{{else}}not configured{{end}}</span></div>
+</div>
+<p class="meta">This page is also served as JSON with <code>?format=json</code>.</p>
 
+<section class="card" id="static-targets">
 <h2>Static targets</h2>
 {{- if .Total}}
 <p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}. Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ✗ failed, ~ stale result served, … skipped by backoff).</p>
@@ -282,7 +284,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <td class="what">{{if .Chain}}<details class="chain"><summary>chain</summary>{{.Chain}}</details>{{end}}{{if .LastScrape}}<a href="{{$.SeriesLink}}?targets={{.Name}}" title="the series the endpoint serves of {{.Name}}"><strong>{{.Name}}</strong></a>{{if $.DebugLinks}} <a class="muted" href="{{$.SeriesLink}}?debug={{.Name}}" title="scrape {{.Name}} once now, and report each stage">debug</a>{{end}}{{else}}<strong>{{.Name}}</strong>{{end}}{{with .DiscoveredBy}}<br><span class="muted">discovered by {{.Kind}}</span> <a href="#{{if eq .Kind "rule"}}rule-{{.Name}}{{else}}discovery{{end}}">{{.Name}}</a>{{end}}<br><span class="muted">collector</span> <a href="{{$.CollectorsLink}}#collector-{{.Collector}}" title="the collector {{.Collector}} on the collectors page">{{.Collector}}</a>{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .LabelText}}<br><span class="muted">labels</span> {{template "long" (long "labels" .LabelText)}}{{end}}{{if .ExportViaOTLP}}<br><span class="muted">exported over OTLP</span>{{end}}</td>
 <td data-value="{{.IntervalSeconds}}">{{duration .Interval}}</td>
 <td data-value="{{.ScrapedAt}}">{{if .LastScrape}}{{template "at" .LastScrape}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span>{{else}}<span class="muted">none yet</span>{{end}}</td>
-<td>{{if .Failing}}<span class="bad">{{.Result}}</span>{{else if eq .Result "success"}}<span class="good">{{.Result}}</span>{{else}}<span class="muted">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
+<td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else if eq .Result "success"}}<span class="pill ok">{{.Result}}</span>{{else}}<span class="pill">{{.Result}}</span>{{end}}{{if .Cached}}<br><span class="muted">from the cache</span>{{end}}</td>
 <td class="strip" data-value="{{.RecentBad}}">{{if .StripText}}<span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Recent}}<span class="{{if .Good}}good{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}">{{.Mark}}</span>{{end}}</span>{{end}}</td>
 <td data-value="{{.Failures}}">{{.Failures}}{{if .Backoff}}<br><span class="bad">{{if .BackoffUntil}}backing off until {{template "at" .BackoffUntil}}{{else}}{{.Backoff}}{{end}}</span>{{end}}</td>
 <td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
@@ -292,11 +294,13 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </table>
 </div>
 {{- else}}
-<p class="muted">No static targets are configured.</p>
+<p class="empty">No static targets are configured.</p>
 {{- end}}
+</section>
 
 {{- if .Chains}}
-<h2 id="chains">Chained collectors</h2>
+<section class="card" id="chains">
+<h2>Chained collectors</h2>
 <p>The last trip of each collector with <code>request.then</code>, a static target's scrape or a probe, step by step: green went through, red failed or timed out, amber had failed items skipped, grey dashed was not reached. A debug run's trip is shown in its own report alone.</p>
 {{- range .Chains}}
 <section class="chain" id="chain-{{.Collector}}">
@@ -305,10 +309,12 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{.Diagram}}
 </section>
 {{- end}}
+</section>
 {{- end}}
 
 {{- range $section := .TypeSections}}
-<h2 id="{{$section.ID}}">{{$section.Title}}</h2>
+<section class="card" id="{{$section.ID}}">
+<h2>{{$section.Title}}</h2>
 <p>{{$section.About}}</p>
 {{- range $section.Tables}}
 <p class="muted">{{.Caption}}</p>
@@ -324,13 +330,15 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </table>
 </div>
 {{- else}}
-<p class="muted">{{.Empty}}</p>
+<p class="empty">{{.Empty}}</p>
 {{- end}}
 {{- end}}
+</section>
 {{- end}}
 
 {{- if or .DiscoverySources .DiscoveryLeftOut .Rules}}
-<h2 id="discovery">Discovery</h2>
+<section class="card" id="discovery">
+<h2>Discovery</h2>
 <p>The discovery sources of the static target file: its <code>discovered_targets</code> entries' and its observers, whose endpoints the discovery rules read. Each is asked on its own refresh interval; one that fails keeps what it last found, and one that has not answered yet gives nothing.</p>
 {{- if .DiscoverySources}}
 <div class="scroll">
@@ -361,9 +369,11 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- end}}
 </ul>
 {{- end}}
+</section>
 {{- if .Rules}}
 
-<h2 id="rules">Discovery rules</h2>
+<section class="card" id="rules">
+<h2>Discovery rules</h2>
 <p>The rules of the static target file, as of their last evaluation: each makes a static target of each endpoint of its observers it matches.</p>
 <div class="scroll">
 <table id="discovery-rules">
@@ -381,7 +391,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- end}}
 <label>Explain what the rule <select name="rule">{{range .Rules}}<option{{if eq .Name $.ExplainRule}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
 <label>makes of the endpoint <input name="endpoint" required placeholder="10.0.0.5:9100" value="{{.ExplainEndpoint}}" autocomplete="off" spellcheck="false"></label>
-<button type="submit">Explain</button>
+<button type="submit" class="primary">Explain</button>
 </form>
 {{- if .Explanation}}{{with .Explanation}}
 <div class="explanation" id="explanation">
@@ -391,13 +401,15 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 </div>
 {{- end}}
 {{- else if .UnknownRule}}
-<p class="bad" id="explanation">The static target file has no discovery rule <strong>{{.ExplainRule}}</strong>.</p>
+<p class="banner error" id="explanation">The static target file has no discovery rule <strong>{{.ExplainRule}}</strong>.</p>
 {{- else}}
 <p class="note muted">Says, line by line, whether the rule matches the endpoint, and the target it makes or why none; <code>&amp;format=json</code> answers it as JSON.</p>
 {{- end}}
+</section>
 {{- end}}
 {{- end}}
 
+<section class="card" id="probes">
 <h2>Recent probes</h2>
 {{- if .ProbeKeys}}
 <p>{{.ProbeKeys}} collector and target{{if ne .ProbeKeys 1}}s{{end}} probed, {{.FailingProbes}} failing their latest probe. The last {{.PerKey}} probes of each are kept, oldest first in the strip (✓ success or cached, ✗ failed, refused or rejected, ~ stale result served, … backing off), and of no more than {{.MaxKeys}}, the one probed least recently forgotten first. Debug probes and the debug page's runs are not listed.</p>
@@ -409,7 +421,7 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 <tr>
 <td class="what"><span class="muted">collector</span> <strong>{{.Collector}}</strong>{{if .DebugLink}} <a class="muted" href="{{.DebugLink}}" title="probe it once now, and report each stage">debug</a>{{end}}{{if .Target}}<br><span class="muted">target</span> {{template "long" (long "target" .Target)}}{{end}}{{if .Params}}<br><span class="muted">parameters</span> {{template "long" (long "parameters" .Params)}}{{end}}</td>
 <td>{{template "at" .LastProbe}}<br><span class="muted">{{.Age}} ago, took {{.DurationText}}</span></td>
-<td>{{if .Failing}}<span class="bad">{{.Result}}</span>{{else}}<span class="good">{{.Result}}</span>{{end}}{{if .Shared}} <span class="muted">(shared)</span>{{end}}<br><span class="muted">HTTP {{.Status}}, {{.Series}} series</span></td>
+<td>{{if .Failing}}<span class="pill error">{{.Result}}</span>{{else}}<span class="pill ok">{{.Result}}</span>{{end}}{{if .Shared}} <span class="muted">(shared)</span>{{end}}<br><span class="muted">HTTP {{.Status}}, {{.Series}} series</span></td>
 <td class="strip"><span class="sr-only">{{.StripText}}</span><span aria-hidden="true">{{range .Probes}}<span class="{{if .Good}}good{{else}}bad{{end}}" data-at="{{.At}}" title="{{.At}} {{.Result}}{{if .Shared}} (shared){{end}}, HTTP {{.Status}}">{{.Mark}}</span>{{end}}</span></td>
 <td class="err">{{if .LastError}}{{template "lasterror" (lastError .LastError .LastErrorAt .LastErrorAge .LastErrorRecovered)}}{{end}}</td>
 </tr>
@@ -420,8 +432,10 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- else}}
 <p class="muted">No probe has been answered since the exporter started{{if .Allocator}} on this replica{{end}}, or since a reload changed the collectors probed. Debug probes (<code>debug=true</code>) and the debug page's runs are not listed: each is shown in its own report.</p>
 {{- end}}
+</section>
 
-<h2 id="otlp">OTLP export</h2>
+<section class="card" id="otlp">
+<h2>OTLP export</h2>
 {{- with .OTLP}}
 {{- if .Enabled}}
 <p>Exported {{.Protocol}} every {{duration .Interval}}: the probes' results, {{if .Exported.StaticTargets}}{{.Exported.StaticTargets}} static target{{if ne .Exported.StaticTargets 1}}s{{end}} with <code>export_via_otlp</code>, {{end}}and the exporter's own metrics.{{if .Allocator}} These are the exports of this replica.{{end}}</p>
@@ -493,7 +507,8 @@ dialog#whole button#whole-close { color: var(--on-accent); background: var(--acc
 {{- end}}
 {{- end}}
 {{- else}}
-<p class="muted">OTLP export is off.</p>
+<p class="empty">OTLP export is off.</p>
 {{- end}}
 {{- end}}
+</section>
 {{end}}

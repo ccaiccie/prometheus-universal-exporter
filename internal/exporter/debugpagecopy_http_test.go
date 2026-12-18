@@ -82,7 +82,7 @@ func TestTheDebugPageCopiesAProbeAsAURLCurlAndAScrapeConfig(t *testing.T) {
 		`$("target").addEventListener("input", probeCopy);`,
 		`for (const event of ["input", "click"]) $("params-part").addEventListener(event, probeCopy);`,
 	)
-	for _, never := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "<main data-basic-auth"} {
+	for _, never := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", `tabindex="-1" data-basic-auth`} {
 		if strings.Contains(page, never) {
 			t.Errorf("the page has %q", never)
 		}
@@ -102,7 +102,7 @@ func TestTheDebugPageCopiesNoCredential(t *testing.T) {
 		t.Fatalf("the page answered %d", response.Code)
 	}
 	page := response.Body.String()
-	requireContains(t, page, `<main data-basic-auth>`,
+	requireContains(t, page, `<main id="main" tabindex="-1" data-basic-auth>`,
 		`const basicAuth = document.querySelector("main").hasAttribute("data-basic-auth");`,
 		`const authNote = basicAuth ? " The exporter asks for web.basic_auth: curl -u USER asks for USER's password, and the job's basic_auth is left for you to fill in; no credential is put in these."`,
 		`lines.push("    # The exporter asks for web.basic_auth:", "    # basic_auth:", "    #   username: USER", "    #   password_file: /path/to/the/password");`,

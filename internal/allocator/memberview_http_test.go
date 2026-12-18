@@ -122,8 +122,8 @@ func TestTheMemberViewListsItsTargets(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("the view answered %d %v", rec.Code, rec.Header())
 	}
-	requireIn(t, page, "<title>Member r1 · pue-allocator</title>", `<a class="home" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
-		`<h1>Member <span class="member-id">r1</span></h1>`, `<a href="v1/status?member=r1">JSON</a>`,
+	requireIn(t, page, "<title>Member r1 · pue-allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+		`<h1>Member <span class="member-id">r1</span></h1>`, `<a class="btn" href="v1/status?member=r1">JSON</a>`,
 		`<input type="hidden" name="member" value="r1">`, `<input id="target-filter" name="filter" type="search"`,
 		`<table class="targets" id="owned">`, `<table class="targets" id="draining">`, `<table class="targets" id="probes">`,
 		`<a href="?member=r3">r3</a>`, `<span class="label">team=`, "https://redacted:redacted@t", "/metrics?token=&lt;redacted&gt;&amp;tenant=a",

@@ -59,6 +59,9 @@ type collectorsPage struct {
 	// full (debugpage.go); DebugTarget, at full, carries the form's target
 	// with the link.
 	Debug, DebugTarget bool
+	// FromAllocator is where the collectors came from in allocator mode,
+	// nil when they are the configuration file's (allocatormode.go).
+	FromAllocator *configSource
 }
 
 // pageProbeTimeoutSeconds is the timeout the collectors page's forms start
@@ -119,7 +122,7 @@ func targetHint(c *model.Collector, required bool) (label, hint string) {
 func (s *Server) collectorsHandler(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.manager.Get()
 	start, most := s.pageTimeouts()
-	page := collectorsPage{Chrome: s.chromeFor(pageCollectors), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, Debug: s.debug != DebugOff, DebugTarget: s.debug == DebugFull}
+	page := collectorsPage{Chrome: s.chromeFor(pageCollectors), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, Debug: s.debug != DebugOff, DebugTarget: s.debug == DebugFull, FromAllocator: s.configSourceOf()}
 	for i := range cfg.Collectors {
 		c := &cfg.Collectors[i]
 		required := errors.Is(fetch.CheckTarget(c, "", false), fetch.ErrMissingTarget)

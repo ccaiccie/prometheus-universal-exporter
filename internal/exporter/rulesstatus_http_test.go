@@ -43,7 +43,8 @@ func TestTheStatusPageListsAndExplainsTheRules(t *testing.T) {
 		len(page.Rules) != 1 || page.Rules[0].Name != "node" || !slices.Equal(page.Rules[0].Observers, []string{"nodes"}) {
 		t.Fatalf("sources %+v, rules %+v", page.DiscoverySources, page.Rules)
 	}
-	requireContains(t, getPage(t, server, "/static-targets/status"), `<h2 id="rules">Discovery rules</h2>`,
+	requireContains(t, getPage(t, server, "/static-targets/status"), `<section class="card" id="rules">
+<h2>Discovery rules</h2>`,
 		`<tr id="observer-nodes">`, `endpoints, read by <a href="#rule-node">node</a>`, `<tr id="rule-node">`, `<a href="#observer-nodes">nodes</a>`,
 		`<form class="explain" method="get" action="#explanation">`, `<option>node</option>`, "next ask due now")
 	response := getPath(server, http.MethodGet, "/static-targets/status?rule=node&endpoint=a.test:1&format=json")
@@ -73,7 +74,7 @@ func TestTheStatusPageExplainsARuleInPlace(t *testing.T) {
 	// kept.
 	requireContains(t, getPage(t, server, "/static-targets/status?refresh=30s&rule=node&endpoint=a.test:1"), `<input type="hidden" name="refresh" value="30s">`)
 	requireContains(t, getPage(t, server, "/static-targets/status?rule=nope&endpoint=a.test:1"),
-		`<p class="bad" id="explanation">The static target file has no discovery rule <strong>nope</strong>.</p>`)
+		`<p class="banner error" id="explanation">The static target file has no discovery rule <strong>nope</strong>.</p>`)
 	server.SetDebug(DebugFull)
 	if strings.Contains(getPage(t, server, "/debug"), "rules-panel") {
 		t.Error("the debug page still offers the rules")

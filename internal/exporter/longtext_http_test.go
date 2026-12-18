@@ -72,13 +72,13 @@ func TestTheStatusPageShowsALongErrorsStartAndTheWholeOne(t *testing.T) {
 func TestTheStatusPagesDialogIsOutsideTheSwappedContent(t *testing.T) {
 	server, _ := longErrorServer(t)
 	page := getPage(t, server, "/static-targets/status")
-	content := strings.Index(page, `<div id="status-content">`)
+	content := strings.Index(page, `<div id="status-content" class="stack">`)
 	end := strings.Index(page, "\n</div>\n<dialog id=\"whole\"")
 	script := strings.Index(page, "<script>")
 	if content < 0 || end < content || script < end || strings.Count(page, "<dialog") != 1 {
 		t.Fatalf("the dialog does not follow the content element, before the script:\n%s", page)
 	}
-	requireContains(t, page[end:script], `<dialog id="whole" aria-label="The whole text">`, `<pre id="whole-text"></pre>`, `<button type="button" id="whole-close">Close</button>`)
+	requireContains(t, page[end:script], `<dialog id="whole" aria-label="The whole text">`, `<pre id="whole-text"></pre>`, `<button type="button" class="primary" id="whole-close">Close</button>`)
 	// The dialog has no heading; its label names the text for a screen
 	// reader, set to the kind of text it opens.
 	if strings.Contains(page[end:script], "<h2") || !strings.Contains(page, `whole.setAttribute("aria-label", "The whole " + summary.dataset.kind);`) {
@@ -137,14 +137,14 @@ func TestThePagesControlsOnOneLineLineUp(t *testing.T) {
 	debug := getPage(t, server, "/debug")
 	requireContains(t, debug,
 		".actions { display: flex; align-items: flex-end;",
-		".actions button, .actions input { height: 36px; }",
+		".actions button, .actions input { height: 30px; }",
 		// The hint beside Run, level with Run and the box, not with the
 		// middle of the row the box's label makes taller.
-		".actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; min-height: 36px; margin: 0; }",
+		".actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; min-height: 30px; margin: 0; }",
 		".row { display: flex; align-items: flex-end;")
 	requireContains(t, getPage(t, server, "/collectors"), ".row { display: flex; align-items: flex-end;")
 	requireContains(t, getPage(t, server, "/static-targets/status"),
-		"form.refresh label { display: inline-flex; align-items: center; gap: 6px; }",
+		"form.refresh label { display: inline-flex; align-items: center; gap: 6px;",
 		"form.refresh a.button, form.refresh button, form.refresh select { display: inline-flex; align-items: center; height: 30px;")
 }
 
@@ -156,7 +156,7 @@ func TestTheStatusPagesShortColumnsKeepTheirWordsWhole(t *testing.T) {
 	server, _ := longErrorServer(t)
 	page := getPage(t, server, "/static-targets/status")
 	requireContains(t, page,
-		`th { background: var(--panel); white-space: nowrap; }`,
+		`th { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }`,
 		`td { overflow-wrap: normal; }`,
 		`td.what { overflow-wrap: anywhere; min-width: 14em; max-width: 26em; }`,
 		`overflow-wrap: anywhere; }`,

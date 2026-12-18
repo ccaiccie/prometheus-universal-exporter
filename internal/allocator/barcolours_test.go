@@ -28,8 +28,8 @@ func barContrast(a, b string) float64 {
 	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
-// The bars' and swatches' colours stand out from the page and the panel at
-// 3:1 or more in both themes, as a graphic that carries meaning must (WCAG
+// The bars' and swatches' colours stand out from the page, a card and a
+// sunken surface at 3:1 or more in both themes, as a graphic that carries meaning must (WCAG
 // 1.4.11); the two kinds are told apart by hue, and a draining segment by
 // its stripes too.
 func TestTheBarsColoursStandOutInBothThemes(t *testing.T) {
@@ -37,7 +37,7 @@ func TestTheBarsColoursStandOutInBothThemes(t *testing.T) {
 	if len(bars) != 3 || bars[1][1] != bars[2][1] || bars[1][2] != bars[2][2] {
 		t.Fatalf("the bars' colours are %v; want light, then dark twice", bars)
 	}
-	page := regexp.MustCompile(`--bg: (#[0-9a-f]{6}); --panel: (#[0-9a-f]{6});`)
+	page := regexp.MustCompile(`--bg: (#[0-9a-f]{6}); --surface-1: (#[0-9a-f]{6}); --surface-2: (#[0-9a-f]{6});`)
 	for i, theme := range []string{pagekit.LightColours, pagekit.DarkColours} {
 		bg := page.FindStringSubmatch(theme)
 		for _, bar := range bars[min(i, 1)][1:] {

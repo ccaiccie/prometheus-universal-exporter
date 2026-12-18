@@ -1781,8 +1781,9 @@ Recommended behavior:
   (`X-Frame-Options: DENY` and a `Content-Security-Policy` with
   `frame-ancestors 'none'`), since the collectors page takes credentials, and
   MUST lay out at phone width.
-- Every HTML page the exporter serves MUST offer in its bar a theme picker
-  of *Auto*, the default, *Light* and *Dark*. *Auto* MUST follow the
+- Every HTML page the exporter serves MUST offer in its bar a theme button
+  that goes from *Auto*, the default, to *Light*, to *Dark* and back,
+  its name saying the theme in force and the next. *Auto* MUST follow the
   browser's light or dark preference, and *Light* and *Dark* MUST hold
   whatever the browser prefers, `color-scheme` included, so the browser's
   own controls match. The choice MUST be kept in the browser's local
@@ -1791,14 +1792,17 @@ Recommended behavior:
   MUST set the choice kept, as the `data-theme` attribute of its `html`
   element, from a script in its head, before it is first drawn, and a part
   of a page a script swaps in, as the status page's fragment, MUST NOT touch
-  it. Without JavaScript the picker MUST be hidden and the pages MUST follow
+  it. Without JavaScript the button MUST be hidden and the pages MUST follow
   the browser.
 - Every HTML page of the exporter and the allocator MUST show an outline in
   the accent's colour on what the keyboard focuses (`:focus-visible`); its
-  text colours (`--fg`, `--muted`, `--accent`, `--bad`, `--good`) MUST read
-  at 4.5:1 or more on `--bg`, `--panel` and `--code` in both themes, and a
+  text colours (`--text-primary`, `--text-secondary`, `--text-muted`,
+  `--accent`, `--bad`, `--warn`, `--good`) MUST read at 4.5:1 or more on
+  `--bg`, `--surface-1` and `--surface-2` in both themes, each status colour
+  on its pill background (`--bad-bg`, `--warn-bg`, `--good-bg`) and
+  `--on-accent` on `--accent` at 4.5:1 or more, and the accent and a
   field's border (`--field`: a search box, a select, a text area) at 3:1 or
-  more on `--bg` and `--panel`; the allocator's bar colours MUST stand out
+  more on the surfaces; the allocator's bar colours MUST stand out
   at 3:1 or more from both. A strip of marks MUST be told to a screen reader
   as its counts by result, in the order each first came, and its latest
   result, the marks hidden from it (`aria-hidden`); a filter's count of the
@@ -1816,14 +1820,17 @@ Recommended behavior:
   MUST be one, `pagekit.LocalTimesScript`, on both.
 - Every HTML page the exporter serves — `/`, `/collectors`, `/debug` and the
   status page (§ 42.14a) — MUST carry the same bar at its top, once, with
-  the same style: a link back to `/` (on `/` itself, the exporter's name
-  marked as the page shown), a link to each of the other pages, the debug
-  page only with `--web.debug` at `edit` or `full`, the page shown marked
-  rather than linked, and the documentation. Its links MUST be relative to
+  the same style: the logo and the exporter's name linking back to `/`, a
+  chip for each page (*Overview*, *Collectors*, *Debug* only with
+  `--web.debug` at `edit` or `full`, and *Status*), the page shown marked
+  `aria-current="page"`, the documentation and the theme button; and a side
+  menu with the endpoints,
+  a drawer below 900 px wide, with a skip link to the page's `main` before
+  both. Its links MUST be relative to
   the page, so they hold behind a proxy's path prefix and from the status
   page under a static targets path of several segments. A part of a page
   that a page's script swaps in, as the status page's `?format=fragment`,
-  MUST NOT carry the bar.
+  MUST NOT carry the bar or the side menu.
 - Every HTML page the exporter serves MUST have one icon, in its head: the
   project's logo, `docs/logo.svg`, byte for byte, as an `image/svg+xml`
   `data:` URL, which its `Content-Security-Policy` MUST let it load

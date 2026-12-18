@@ -7,6 +7,7 @@
 {{- else}}
 {{- with .Status}}
 
+<section class="card" id="this-member">
 <h2>This member</h2>
 <table class="facts">
 <tr><th>Address</th><td>{{.Address}}{{with exporterStatus .}} <a href="{{.}}" title="the member's own status page, its static targets' scrapes and its recent probes">status page</a>{{end}}</td></tr>
@@ -16,9 +17,11 @@
 <tr><th>Bundle in force</th><td>{{template "bundle" .}}</td></tr>
 <tr><th>Capacity</th><td>{{template "capacity" .}}</td></tr>
 </table>
+</section>
 {{- end}}
-<p>{{.Static.Total}} static target{{if ne .Static.Total 1}}s{{end}} owned, {{.Draining.Total}} draining and {{.Probes.Total}} probe target{{if ne .Probes.Total 1}}s{{end}} routed to this member.{{if .Filter}} Only those holding “{{.Filter}}” are listed.{{end}}</p>
+<p class="meta">{{.Static.Total}} static target{{if ne .Static.Total 1}}s{{end}} owned, {{.Draining.Total}} draining and {{.Probes.Total}} probe target{{if ne .Probes.Total 1}}s{{end}} routed to this member.{{if .Filter}} Only those holding “{{.Filter}}” are listed.{{end}}</p>
 
+<section class="card" id="owned-targets">
 <h2><b class="swatch seg-static"></b>Static targets owned <span class="count">{{.Static.Total}}</span></h2>
 {{- with .Static}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "owned")}}{{end}}
 {{- if .Static.List}}
@@ -33,7 +36,9 @@
 </table>
 </div>
 {{- end}}
+</section>
 
+<section class="card" id="draining-targets">
 <h2>Static targets draining <span class="count">{{.Draining.Total}}</span></h2>
 <p class="muted">Targets that moved to another member, which this one keeps scraping for one of their intervals, so their series have no gap.</p>
 {{- with .Draining}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "draining")}}{{end}}
@@ -49,7 +54,9 @@
 </table>
 </div>
 {{- end}}
+</section>
 
+<section class="card" id="probe-targets">
 <h2><b class="swatch seg-probe"></b>Probe targets routed <span class="count">{{.Probes.Total}}</span></h2>
 {{- if .Probes.Jobs}}
 <table class="jobs">
@@ -74,5 +81,6 @@
 </table>
 </div>
 {{- end}}
+</section>
 {{- end}}
 {{end}}

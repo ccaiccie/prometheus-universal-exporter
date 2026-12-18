@@ -16,26 +16,43 @@
 <p class="notice" id="sources-failing"><span class="bad">Discovery is failing:</span> {{$i := 0}}{{range .Sources}}{{if eq .Result "failing"}}{{if $i}}, {{end}}{{$i = 1}}<strong>{{if .Name}}{{.Name}}{{else}}an unnamed {{.Type}}{{end}}</strong>{{end}}{{end}}. A failing source keeps what it last found. See the <a href="#sources">discovery sources</a>.</p>
 {{- end}}
 
+<div class="tiles" id="summary">
+{{- with .Members}}
+<div class="tile"><span class="label">Members</span><span class="value">{{.InList}}</span><span class="sub">{{.Live}} live{{if not .Formed}}, the list not formed yet{{end}}</span></div>
+{{- end}}
+{{- with .View}}{{if .Shown}}
+<div class="tile"><span class="label">Static targets</span><span class="value">{{count .Total.Static}}</span><span class="sub">{{count .Total.Draining}} draining</span></div>
+<div class="tile"><span class="label">Probe targets</span><span class="value">{{count .Total.Probe}}</span><span class="sub">routed by service discovery</span></div>
+{{- end}}{{end}}
+<div class="tile"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if .Sources}}all answer{{else}}none configured{{end}}</span></div>
+<div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}}</span><span class="sub">{{with .Peers}}{{.Role}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
+</div>
+<section class="card" id="this-instance">
 <h2>This instance</h2>
 <table class="facts">
 <tr><th>Address</th><td>{{.Instance.Address}}</td></tr>
 <tr><th class="wraps">Instance ID</th><td><code>{{.Instance.ID}}</code></td></tr>
 <tr><th>Started</th><td><time datetime="{{.Instance.StartedAt}}">{{.Instance.StartedAt}}</time> <span class="muted">(up {{age .Instance.UptimeSeconds}})</span></td></tr>
 <tr><th>Input files</th><td>{{if .Instance.WatchIntervalSeconds}}read again every {{interval .Instance.WatchIntervalSeconds}} for changes{{else}}<span class="muted">read once, at the start</span> (<code class="flag">--config.watch-interval=0</code>){{end}}</td></tr>
-<tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="good">ready</span>{{else}}<span class="bad">shutting down</span>{{end}}</td></tr>
+<tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="pill ok">ready</span>{{else}}<span class="pill error">shutting down</span>{{end}}</td></tr>
 <tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
 </table>
+</section>
 {{- with .Topology}}
 
-<h2 id="diagram">Diagram</h2>
+<section class="card" id="diagram">
+<h2>Diagram</h2>
 <figure class="topology">
 <div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (Ctrl and the wheel, or pinch, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (Ctrl and the wheel, or pinch, over the diagram)">+</button><button type="button" data-zoom="reset">Reset</button><span class="muted">or Ctrl and the mouse wheel, or a trackpad's pinch</span></div>
 <div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">
 <svg role="group" aria-label="{{.Label}}" width="{{.Width}}" height="{{.Height}}" viewBox="0 0 {{.Width}} {{.Height}}" data-width="{{.Width}}" data-height="{{.Height}}" data-focus-x="{{.FocusX}}" data-focus-y="{{.FocusY}}">
+{{- range .Titles}}
+<text x="{{.X}}" y="14" class="column-title">{{.Text}}</text>
+{{- end}}
 {{- range .Peers}}{{template "topology-edge" .Edge}}{{end}}
 {{- range .Members}}{{template "topology-edge" .Edge}}{{end}}
 {{- with .Hub}}
-<g class="node hub{{if .Master}} master{{else}} allocator{{end}}">{{with .FullName}}<title>{{.}}</title>{{end}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="8"></rect><text x="{{.MidX}}" y="{{plus .Y 20}}" class="name">{{.Name}}</text><text x="{{.MidX}}" y="{{plus .Y 37}}" class="sub">{{.Sub}}</text><text x="{{.MidX}}" y="{{plus .Y 53}}" class="sub">{{.Note}}</text></g>
+<g class="node hub{{if .Master}} master{{else}} allocator{{end}}" data-node="{{.Key}}">{{with .FullName}}<title>{{.}}</title>{{end}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect><text x="{{.TextX}}" y="{{plus .Y 20}}" class="name">{{.Name}}</text><text x="{{.TextX}}" y="{{plus .Y 37}}" class="sub">{{.Sub}}</text><text x="{{.TextX}}" y="{{plus .Y 53}}" class="sub">{{.Note}}</text></g>
 {{- end}}
 {{- range .Peers}}{{template "topology-node" .}}{{end}}
 {{- range .Members}}{{template "topology-node" .}}{{end}}
@@ -46,11 +63,13 @@
 {{- end}}
 </svg>
 </div>
-<figcaption>{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The filled box leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances{{if .HasMembers}}, grey ones the exporters{{end}}{{else}}; the grey boxes are the exporters{{end}}.{{if and $.Peers .HasMembers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}} Each line gives the time since the {{if not .HasMembers}}last check; the exporters are on the leader's page{{else if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Dashed red needs attention; the line says why.{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
+<figcaption>{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The box in the accent leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances{{if .HasMembers}}, those under Members the exporters{{end}}{{else}}; the boxes under Members are the exporters{{end}}.{{if and $.Peers .HasMembers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}} Each line gives the time since the {{if not .HasMembers}}last check; the exporters are on the leader's page{{else if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Moving dots mark a line that is well; dashed red needs attention, and the line says why.{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
 </figure>
+</section>
 {{- end}}
 {{- with .Peers}}
 
+<section class="card" id="peers">
 <h2>Peers</h2>
 <p>{{if eq .Role "leader"}}This instance leads: it asks the discovery sources, and the other instances take what it finds.{{else if eq .Role "follower"}}This instance follows {{.Leader}}: it takes the leader's discovered targets from its snapshot.{{else}}This instance has not yet checked its peers.{{end}} {{.LiveInstances}} live instance{{if ne .LiveInstances 1}}s{{end}}, {{.LeaderChanges}} leader change{{if ne .LeaderChanges 1}}s{{end}}. The instances check each other every {{interval .CheckIntervalSeconds}}, each check within {{interval .CheckTimeoutSeconds}}, and an instance stops being live after {{.FailureThreshold}} failed check{{if ne .FailureThreshold 1}}s{{end}} in a row; a follower fetches the leader's snapshot with each round of checks, a fetch within {{interval .SnapshotTimeoutSeconds}}.{{if not .AddressKnown}} <span class="bad">This instance does not know its own address: list every instance in <code class="flag">--peers</code>, or give <code class="flag">--peers.self</code>.</span>{{end}}</p>
 <div class="scroll">
@@ -61,7 +80,7 @@
 <tr>
 <td class="id">{{.Address}}{{if .Self}} <span class="muted">(this instance)</span>{{end}}{{if .ID}}<br><span class="muted">ID</span> <code>{{.ID}}</code>{{end}}</td>
 <td>{{if .Leader}}<strong>leader</strong>{{else}}follower{{end}}</td>
-<td>{{if .Live}}<span class="good">live</span>{{else}}<span class="bad">down</span>{{end}}</td>
+<td>{{if .Live}}<span class="pill ok">live</span>{{else}}<span class="pill error">down</span>{{end}}</td>
 <td>{{if .Discovering}}yes{{else}}<span class="muted">no</span>{{end}}</td>
 <td>{{if .AddressKnown}}yes{{else}}<span class="bad">no</span>{{end}}</td>
 <td class="num">{{if .Self}}<span class="muted">–</span>{{else if .LastCheck}}<time class="ago" datetime="{{.LastCheck}}" title="{{.LastCheck}}">{{age .LastCheckAgeSeconds}} ago</time>{{else}}<span class="muted">never</span>{{end}}</td>
@@ -86,9 +105,11 @@
 </tbody>
 </table>
 </div>
+</section>
 {{- end}}
 {{- with .Members}}
 
+<section class="card" id="members">
 <h2>Members</h2>
 <p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}} The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.{{if .RequiredVersion}} Only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, are taken (<code class="flag">--members.same-version</code>).{{end}}</p>
 {{- if .List}}
@@ -112,10 +133,12 @@
 </table>
 </div>
 {{- end}}
+</section>
 {{- end}}
 {{- with .SharedRates}}
 
-<h2 id="shared-rates">Shared rate limits</h2>
+<section class="card" id="shared-rates">
+<h2>Shared rate limits</h2>
 <p>The <code>rate_limits</code> entries with <code>share: cluster</code>: each member takes the part of the whole rate that the weight placed on it is of all the weight placed, which its bundle carries, and a new part when the placement changes.</p>
 {{- range .}}
 <div class="scroll">
@@ -132,9 +155,11 @@
 </table>
 </div>
 {{- end}}
+</section>
 {{- end}}
 {{- with .View}}{{if .Shown}}
 
+<section class="card" id="targets">
 <h2>Targets</h2>
 <p class="kinds"><b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them, on their own interval, and served on its <code>/static-targets</code>. <b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for, <code>/v1/sd/&lt;job&gt;</code>, each pointed at the member that probes it, and Prometheus probes them through that member.</p>
 {{- with $.Spread}}
@@ -190,10 +215,12 @@
 </table>
 </div>
 <p class="legend"><span><b class="seg-static"></b>static targets, owned</span><span><b class="seg-draining"></b>static targets, draining</span><span><b class="seg-probe"></b>probe targets, routed</span><span><b class="avg"></b>the member's fair share</span><span>Bars are weight, and run to the most a member weighs or a fair share comes to.</span></p>
+</section>
 {{- end}}{{end}}
 {{- with .Spread}}{{if .Static}}
 
-<h2 id="static-targets"><b class="swatch seg-static"></b>Static targets</h2>
+<section class="card" id="static-targets">
+<h2><b class="swatch seg-static"></b>Static targets</h2>
 <p>The static targets by where they come from: those the static target file writes, and each <code>discovered_targets</code> entry's. Each row's targets are spread over the member list: Min, Avg and Max count the row's targets a member owns, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> as a probe job's is below.</p>
 <div class="scroll">
 <table class="spread" id="static-origins">
@@ -219,10 +246,12 @@
 </tbody>
 </table>
 </div>
+</section>
 {{- end}}{{end}}
 {{- with .Spread}}{{if .Jobs}}
 
-<h2 id="probe-jobs-section"><b class="swatch seg-probe"></b>Probe jobs</h2>
+<section class="card" id="probe-jobs-section">
+<h2><b class="swatch seg-probe"></b>Probe jobs</h2>
 <p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job. A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>
 <form class="filter jobs" id="jobs" role="search" hidden>
 <label for="jobs-filter">Filter: job, collector or source</label>
@@ -255,10 +284,12 @@
 </tbody>
 </table>
 </div>
+</section>
 {{- end}}{{end}}
 {{- if .Members}}
 
-<h2 id="sources">Discovery sources</h2>
+<section class="card" id="sources">
+<h2>Discovery sources</h2>
 {{- if .Sources}}
 <div class="scroll">
 <table class="sources">
@@ -289,9 +320,11 @@
 {{- end}}{{end}}
 </ul>
 {{- end}}
+</section>
 {{- if .Rules}}
 
-<h2 id="rules">Discovery rules</h2>
+<section class="card" id="rules">
+<h2>Discovery rules</h2>
 <p>The rules of the input files, the static target file's then the probe targets file's, as of the last evaluation. <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> says what a rule makes of one endpoint, and why.</p>
 <div class="scroll">
 <table class="rules">
@@ -311,6 +344,7 @@
 </tbody>
 </table>
 </div>
+</section>
 {{- end}}
 {{- end}}
 {{end}}

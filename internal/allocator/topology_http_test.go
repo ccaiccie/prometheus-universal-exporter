@@ -32,15 +32,17 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 	s := statusOf(t, h, "")
 	page := ask(h, "/", "").Body.String()
 	r1, r2 := memberOf(t, s, "r1"), memberOf(t, s, "r2")
-	requireIn(t, page, `<h2 id="diagram">Diagram</h2>`,
-		`<g class="node hub master">`, `>Target allocator</text>`, `>this instance</text>`,
-		`<a href="?member=r1"><g class="node"><title>r1: 0 static targets owned and 0 probe targets routed, and no member holds any weight</title>`, `class="targets">0 static · 0 probe</text>`, `class="share">no weight</text>`,
+	requireIn(t, page, `<section class="card" id="diagram">
+<h2>Diagram</h2>`,
+		`<g class="node hub master" data-node="hub">`, `>Target allocator</text>`, `>this instance</text>`,
+		`<a href="?member=r1"><g class="node" data-node="member:r1"><title>r1: 0 static targets owned and 0 probe targets routed, and no member holds any weight</title>`, `class="targets">0 static · 0 probe</text>`, `class="share">no weight</text>`,
 		`<a href="?member=a%26b%23c">`,
-		`<text class="edge-label" x="`, `<title data-at="`+r1.LastHeartbeat+`">`+r1.LastHeartbeat+`, the last heartbeat</title>0s ago</text>`,
-		`<line class="edge late"`, `<title data-at="`+r2.LastHeartbeat+`">`+r2.LastHeartbeat+`, the last heartbeat; a heartbeat is overdue</title>7s ago, overdue</text>`,
+		`<text class="edge-label" data-to="member:r1" x="`, `<title data-at="`+r1.LastHeartbeat+`">`+r1.LastHeartbeat+`, the last heartbeat</title>0s ago</text>`,
+		`<text x="8" y="14" class="column-title">This instance</text>`, `class="column-title">Members</text>`, `"></path><path class="edge-flow" d="M`,
+		`<path class="edge late"`, `<title data-at="`+r2.LastHeartbeat+`">`+r2.LastHeartbeat+`, the last heartbeat; a heartbeat is overdue</title>7s ago, overdue</text>`,
 		`const tip = mark.localName === "title" ? "textContent" : "title";`,
-		`<line class="edge down"`, `>shutting down, 0s ago</text>`, `<g class="node down">`,
-		`r&lt;img src=x&gt;`, "<figcaption>This instance leads; the grey boxes are the exporters. Each line gives the time since the last heartbeat. Dashed red needs attention; the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>")
+		`<path class="edge down"`, `>shutting down, 0s ago</text>`, `<g class="node down" data-node="member:`,
+		`r&lt;img src=x&gt;`, "<figcaption>This instance leads; the boxes under Members are the exporters. Each line gives the time since the last heartbeat. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>")
 	if strings.Contains(page, "<img src=x>") {
 		t.Error("a member's name is written unescaped")
 	}
@@ -60,17 +62,17 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 		beat(t, c.a, "r1")
 	}
 	leaderPage := ask(leader.a.Handler(""), "/", "").Body.String()
-	requireIn(t, leaderPage, `<g class="node hub master">`, `>this instance, leader</text>`,
-		`<g class="node allocator"><title>`+follower.addr.String()+`</title>`, `>follower</text>`, `, the last check</title>`,
-		"<figcaption>The filled box leads; purple boxes are the other allocator instances, grey ones the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. Each line gives the time since the last heartbeat or check. Dashed red needs attention; the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>",
+	requireIn(t, leaderPage, `<g class="node hub master" data-node="hub">`, `>this instance, leader</text>`,
+		`<g class="node allocator" data-node="peer:`+follower.addr.String()+`"><title>`+follower.addr.String()+`</title>`, `>follower</text>`, `, the last check</title>`,
+		"<figcaption>The box in the accent leads; purple boxes are the other allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. Each line gives the time since the last heartbeat or check. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>",
 		"Diagram: this instance, leader, 1 peer and 2 members;")
 	followerPage := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, followerPage, `<g class="node hub allocator">`, `>this instance, follower</text>`,
-		`<g class="node allocator master"><title>`+leader.addr.String()+`</title>`, `>leader</text>`)
+	requireIn(t, followerPage, `<g class="node hub allocator" data-node="hub">`, `>this instance, follower</text>`,
+		`<g class="node allocator master" data-node="peer:`+leader.addr.String()+`"><title>`+leader.addr.String()+`</title>`, `>leader</text>`)
 	leaderOnly(leader, follower)
 	partial := ask(follower.a.Handler(""), "/", "").Body.String()
 	requireIn(t, partial, `aria-label="Diagram: this instance, follower, 1 peer; the tables below list the same."`,
-		"<figcaption>The filled box leads; purple boxes are the other allocator instances. Each line gives the time since the last check; the exporters are on the leader's page. Dashed red needs attention; the line says why.</figcaption>")
+		"<figcaption>The box in the accent leads; purple boxes are the other allocator instances. Each line gives the time since the last check; the exporters are on the leader's page. Moving dots mark a line that is well; dashed red needs attention, and the line says why.</figcaption>")
 	if _, caption, _ := strings.Cut(partial, "<figcaption>"); strings.Contains(strings.SplitN(caption, "</figcaption>", 2)[0], "heartbeat") {
 		t.Error("the follower's caption speaks of members' lines it does not draw")
 	}
@@ -108,11 +110,16 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		`<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out"`,
 		`<button type="button" data-zoom="reset">Reset</button><span class="muted">or Ctrl and the mouse wheel, or a trackpad's pinch</span></div>`,
 		// On a phone the hint wraps, and "Reset" is not broken in two.
-		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; white-space: nowrap; overflow-wrap: normal;",
+		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal;",
 		`<div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">`,
-		`data-width="616" data-height="116" data-focus-x="98" data-focus-y="58">`,
+		`data-width="616" data-height="138" data-focus-x="98" data-focus-y="79">`,
 		`<title>r1: 3 static targets owned and 0 probe targets routed, 100% of the weight; its fair share is 100%</title>`, `class="targets">3 static · 0 probe</text>`, `class="share">100% of the weight</text>`,
 		"const zoomSteps = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];",
+		// A box can be dragged, its lines following it, kept over a
+		// refresh and put back by Reset; on a touch screen after a hold.
+		`data-from="hub" data-to="member:r1" data-x1="`, `<g class="node" data-node="member:r1">`,
+		"const HOLD_MS = 400;", `placeMoved(after.querySelector("svg"));`, "moved.clear();",
+		`content.addEventListener("touchmove", (event) => { if (grab) event.preventDefault(); }, {passive: false});`,
 		`svg.setAttribute("width", Number(svg.getAttribute("data-width")) * zoom);`,
 		"box.scrollLeft = at[0] * zoom - x;",
 		`const box = event.ctrlKey && event.target.closest(".topology-window");`,
@@ -122,6 +129,6 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		"zoomDiagram(zoom * Math.exp(-wheelPixels(event, box) * 0.002)",
 		`content.addEventListener("gesturechange", (event) => {`, "zoomDiagram(pinchFrom * event.scale,",
 		"if (pinchFrom) return;",
-		`if (step === "reset") {`+"\n      zoomDiagram(1);\n      onLeader(content.querySelector(\".topology-window\"));",
+		`if (step === "reset") {`+"\n      zoomDiagram(1);\n      moved.clear();\n      placeMoved(content.querySelector(\"figure.topology svg\"));\n      onLeader(content.querySelector(\".topology-window\"));",
 		"if (!at) return onLeader(after);", "    zoomDiagram(1);\n    onLeader(first);")
 }

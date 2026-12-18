@@ -82,7 +82,7 @@ func TestAFailingSourceSaysItKeepsItsLastAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshDiscovery(context.Background())
-	if page := statusPage(); !strings.Contains(page, `<span class="bad">failing</span><br>`) || strings.Contains(page, "keeping its last answer") {
+	if page := statusPage(); !strings.Contains(page, `<span class="pill error">failing</span><br>`) || strings.Contains(page, "keeping its last answer") {
 		t.Errorf("a source that never answered says it keeps an answer:\n%s", page)
 	}
 	if err := os.WriteFile(sd, []byte("[]"), 0o600); err != nil {
@@ -93,7 +93,7 @@ func TestAFailingSourceSaysItKeepsItsLastAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshDiscovery(context.Background())
-	if page := statusPage(); !strings.Contains(page, `<span class="bad">failing</span>, keeping its last answer`) {
+	if page := statusPage(); !strings.Contains(page, `<span class="pill error">failing</span>, keeping its last answer`) {
 		t.Errorf("a source that answered with nothing does not say it keeps that answer:\n%s", page)
 	}
 }

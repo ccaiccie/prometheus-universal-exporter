@@ -107,13 +107,13 @@ func TestTheDiagramSaysWhenNoInstanceLeads(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.String()
-	for _, want := range []string{"<figcaption>No instance leads yet; purple boxes are allocator instances, grey ones the exporters. Each exporter heartbeats every allocator instance;", `<svg role="group" aria-label="Diagram: this instance, choosing, 1 peer and 1 member;`,
-		`<g class="node hub allocator"><title>` + address + `</title>`} {
+	for _, want := range []string{"<figcaption>No instance leads yet; purple boxes are allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance;", `<svg role="group" aria-label="Diagram: this instance, choosing, 1 peer and 1 member;`,
+		`<g class="node hub allocator" data-node="hub"><title>` + address + `</title>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if strings.Contains(page, "The filled box leads") {
+	if strings.Contains(page, "The box in the accent leads") {
 		t.Error("the caption points at a filled box no instance has")
 	}
 	s.Peers.Role, s.Peers.Instances[1].Leader = "follower", true
@@ -199,9 +199,8 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 		}
 		return m[1]
 	}
-	for _, rule := range []string{".topology line.edge { stroke: var(--muted);", ".topology line.edge.late, .topology line.edge.down { stroke: var(--bad);",
-		".topology .node rect { fill: var(--panel); stroke: var(--field);", ".topology .node.master rect { fill: var(--accent);",
-		".topology .node.master text, .topology .node.master text.sub { fill: var(--on-accent); }", ".topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator);", "border: 1px solid var(--field);"} {
+	for _, rule := range []string{".topology path.edge { fill: none; stroke: var(--accent);", ".topology path.edge.late, .topology path.edge.down { stroke: var(--bad);",
+		".topology .node rect { fill: var(--surface-1); stroke: var(--accent);", ".topology .node.master rect { fill: var(--surface-2); stroke: var(--accent);", ".topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator);", "border: 1px solid var(--field);"} {
 		if !strings.Contains(statusStyle, rule) {
 			t.Errorf("the diagram's style lacks %q", rule)
 		}
@@ -217,7 +216,7 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 		for _, c := range []struct {
 			fg, bg string
 			least  float64
-		}{{stroke, colour(theme, "bg"), 3}, {stroke, fill, 3}, {colour(theme, "fg"), fill, 4.5}, {colour(theme, "muted"), fill, 4.5}} {
+		}{{stroke, colour(theme, "bg"), 3}, {stroke, fill, 3}, {colour(theme, "text-primary"), fill, 4.5}, {colour(theme, "text-secondary"), fill, 4.5}} {
 			if r := barContrast(c.fg, c.bg); r < c.least {
 				t.Errorf("theme %d: %s on %s is %.2f:1, under %.1f:1", i, c.fg, c.bg, r, c.least)
 			}
@@ -228,7 +227,7 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 			fg, bg string
 			least  float64
 		}{{"field", "bg", 3}, {"accent", "bg", 3},
-			{"muted", "bg", 4.5}, {"bad", "bg", 4.5}, {"fg", "panel", 4.5}, {"muted", "panel", 4.5}, {"bad", "panel", 4.5}, {"on-accent", "accent", 4.5}} {
+			{"text-secondary", "bg", 4.5}, {"bad", "bg", 4.5}, {"text-primary", "surface-1", 4.5}, {"text-secondary", "surface-1", 4.5}, {"bad", "surface-1", 4.5}, {"text-primary", "surface-2", 4.5}, {"text-secondary", "surface-2", 4.5}, {"accent", "surface-2", 3}} {
 			if r := barContrast(colour(theme, c.fg), colour(theme, c.bg)); r < c.least {
 				t.Errorf("%s theme: --%s on --%s is %.2f:1, under %.1f:1", name, c.fg, c.bg, r, c.least)
 			}
@@ -294,9 +293,9 @@ func TestAMembersBoxGivesItsShareOfTheTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := b.String()
-	for _, want := range []string{`<g class="node over"><title>a: 4 static targets owned and 0 probe targets routed, &lt;1% of the weight;`,
+	for _, want := range []string{`<g class="node over" data-node="member:a"><title>a: 4 static targets owned and 0 probe targets routed, &lt;1% of the weight;`,
 		`class="targets">4 static · 0 probe</text>`, `class="share">&lt;1% of the weight, over</text>`,
-		`<g class="node"><title>b: 988 static targets owned and 3 probe targets routed`,
+		`<g class="node" data-node="member:b"><title>b: 988 static targets owned and 3 probe targets routed`,
 		"An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q", want)

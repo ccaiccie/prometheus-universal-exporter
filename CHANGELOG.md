@@ -21,12 +21,30 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   variables and `MALLOC_ARENA_MAX`. A script that read a variable directly
   must get the value from the collector instead, for example as a `${VAR}`
   reference expanded into the script with `--config.expand-env`.
+- The web pages of the exporter and the Target Allocator have a new design:
+  a top bar with the logo, a chip for each page and a theme button in place
+  of the theme dropdown; a side menu with the endpoints, a drawer on a phone; cards, summary tiles, status pills
+  and banners. The landing page is now called *Overview*. Nothing a client
+  reads changes.
 
 ### New
+
+- The web pages have a skip link to the content, a ⌘K or Ctrl+K command
+  palette of the pages, the views and the endpoints, dropdowns and tooltips
+  of their own in the pages' style, and larger controls on a touch screen. See [Accessibility and keyboard](docs/ACCESSIBILITY.md).
+- On a member of a Target Allocator, the Overview and `/collectors` say that
+  the configuration comes from the allocator, with its address, the bundle
+  in force and a link to the member's view there.
 
 - [Security](docs/SECURITY.md) and [Accessibility and keyboard](docs/ACCESSIBILITY.md)
   pages: what protects the endpoints, the credentials and the machine, and
   how the web pages work with the keyboard, screen readers and both themes.
+
+### Fixed
+
+- An exporter in allocator mode that started with the bundle in its cache
+  directory reported no bundle in force: `http_exporter_allocator_generation_info`
+  was missing until the allocator sent a new bundle.
 
 ## chart 2.5.2
 

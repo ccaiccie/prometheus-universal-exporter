@@ -14,14 +14,18 @@ import (
 // a dead end. A page added later gets the bar just by being rendered:
 // renderPage takes only data that carries a bar (framedPage).
 
-// pageChrome is the bar at the top of a page. Home is the landing page as a
-// link relative to the page, empty on the landing page itself. Links are the
-// other pages, with the current one marked. Docs is the documentation.
+// pageChrome is the app shell of a page: the top bar and the sidebar. Home
+// is the landing page as a link relative to the page, "./" on the landing
+// page itself, which the logo and the name lead to. Links are the pages,
+// the sections of the top bar, the Overview first, with the current one
+// marked. Endpoints are what the sidebar links under Endpoints: the
+// exporter's machine-readable answers. Docs is the documentation.
 // Dangerous is --web.debug.dangerous, which every page's bar warns of, as
 // the debug page's playground then runs Python and reads the server's files.
 type pageChrome struct {
 	Home      string
 	Links     []chromeLink
+	Endpoints []chromeLink
 	Docs      string
 	Dangerous bool
 }
@@ -60,29 +64,35 @@ func (s *Server) chromeFor(path string) pageChrome {
 	link := func(label, endpoint string) chromeLink {
 		return chromeLink{Label: label, Href: prefix + relativeLink(endpoint), Current: endpoint == path}
 	}
-	chrome := pageChrome{Docs: landingDocs, Dangerous: s.playgroundUnbound()}
-	if path != pageHome {
-		chrome.Home = up
-	}
+	chrome := pageChrome{Home: up, Docs: landingDocs, Dangerous: s.playgroundUnbound()}
+	chrome.Links = append(chrome.Links, chromeLink{Label: "Overview", Href: up, Current: path == pageHome})
 	chrome.Links = append(chrome.Links, link("Collectors", pageCollectors))
 	if s.debug != DebugOff {
 		chrome.Links = append(chrome.Links, link("Debug", debugPagePath))
 	}
 	chrome.Links = append(chrome.Links, link("Status", s.staticTargetsStatusEndpoint()))
+	status := link("Status as JSON", s.staticTargetsStatusEndpoint())
+	status.Href += "?format=json"
+	status.Current = false
+	chrome.Endpoints = []chromeLink{
+		link("Static targets", s.staticTargetsEndpoint()), status,
+		link("Self-metrics", s.selfMetricsEndpoint()), link("Health", "/health"), link("Ready", "/ready"),
+	}
 	return chrome
 }
 
-// chromeTemplate is the bar, which each page's template places first in its
-// main element as {{template "chrome" .Chrome}}.
-var chromeTemplate = pagekit.Fill(pageFile("chrome.html"), map[string]string{"themePicker": themePicker})
+// chromeTemplate is the shell, which each page's template places first in
+// its body as {{template "chrome" .Chrome}}, then its main element, then
+// {{template "chromeEnd"}}, which closes the shell and runs its script.
+var chromeTemplate = pagekit.Fill(pageFile("chrome.html"), map[string]string{
+	"themeToggle": pagekit.ThemeToggle, "logo": pagekit.LogoImage, "shellScript": pagekit.ShellScript,
+})
 
-// The theme is chosen in the bar of every page, as on the allocator's pages
-// (pagekit). themeHead applies the stored choice before the page is first
-// drawn, and themePicker, in the bar, changes it. The status page's refresh
-// swaps in only its content and keeps the theme.
+// The theme is chosen in the top bar of every page, as on the allocator's
+// pages (pagekit). themeHead applies the stored choice before the page is
+// first drawn, and the theme button, in the bar, changes it. The status
+// page's refresh swaps in only its content and keeps the theme.
 const themeHead = pagekit.ThemeHead
-
-var themePicker = pagekit.ThemePicker
 
 // pageIcon is the pages' browser-tab icon, the project's logo as a data:
 // URL (pagekit.Icon), which no request of the browser needs the exporter's

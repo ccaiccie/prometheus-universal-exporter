@@ -11,29 +11,38 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
-// The workflow diagram's amber, of a fan-out whose failed items were skipped
-// and of a cut fan-out's note, reads against the page and the panel at 4.5:1
-// or more in both themes: a darker amber in the light theme and a lighter one
-// in the dark (light-dark), with the darker one for a browser without
-// light-dark. Where a page sets no theme, the text and the block the stack's
+// The workflow diagram draws its states in the pages' status colours: its
+// amber, of a fan-out whose failed items were skipped and of a cut fan-out's
+// note, is --warn, which reads against the page and every surface at 4.5:1
+// or more in both themes, as the light theme's amber does where a page sets
+// no theme. Where a page sets none, the text and the block the stack's
 // cards hide behind are the browser's own text and background, which read
 // against each other, not the page's text on white.
 func TestTheWorkflowDiagramsAmberReadsInBothThemes(t *testing.T) {
 	for _, rule := range []string{
-		".chain-warned{stroke:#9a6700;stroke:light-dark(#9a6700,#d29922);",
-		".chain-note{fill:#9a6700;fill:light-dark(#9a6700,#d29922)}",
+		".chain-warned{stroke:var(--warn,#a15c00);fill:var(--warn-bg,",
+		".chain-note{fill:var(--warn,#a15c00)}",
 		".chain-base{fill:var(--bg,Canvas);",
-		".chain-text{fill:var(--fg,CanvasText);",
+		".chain-text{fill:var(--text-primary,CanvasText);",
 	} {
 		if !strings.Contains(chainDiagramStyle, rule) {
 			t.Errorf("the diagram's style lacks %q", rule)
 		}
 	}
 	colour := func(theme, name string) string {
-		return regexp.MustCompile(`--` + name + `: (#[0-9a-f]{6});`).FindStringSubmatch(theme)[1]
+		t.Helper()
+		m := regexp.MustCompile(`--` + name + `: (#[0-9a-f]{6});`).FindStringSubmatch(theme)
+		if m == nil {
+			t.Fatalf("the theme sets no --%s", name)
+		}
+		return m[1]
 	}
-	for amber, theme := range map[string]string{"#9a6700": pagekit.LightColours, "#d29922": pagekit.DarkColours} {
-		for _, back := range []string{"bg", "panel"} {
+	if colour(pagekit.LightColours, "warn") != "#a15c00" {
+		t.Errorf("the diagram's fallback amber is not the light theme's --warn, %s", colour(pagekit.LightColours, "warn"))
+	}
+	for _, theme := range []string{pagekit.LightColours, pagekit.DarkColours} {
+		for _, back := range []string{"bg", "surface-1", "surface-2"} {
+			amber := colour(theme, "warn")
 			if r := contrastRatio(amber, colour(theme, back)); r < 4.5 {
 				t.Errorf("the amber %s on --%s %s is %.2f:1, under 4.5:1", amber, back, colour(theme, back), r)
 			}

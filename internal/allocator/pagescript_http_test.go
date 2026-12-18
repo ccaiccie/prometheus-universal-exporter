@@ -72,7 +72,7 @@ func TestTheProbeJobsTableSortsNaturallyAndOnlyWithItsScript(t *testing.T) {
 // fits, the labels wrapping first.
 func TestTheJobViewSetsASourcesErrorApartAndKeepsATargetWhole(t *testing.T) {
 	page := ask(jobAllocator(t).Handler(""), "/?job=legacy", "").Body.String()
-	if !regexp.MustCompile(`<span class="source"><strong>inventory</strong> <span class="muted">file_sd</span> <span class="bad">failing</span>, refreshed every 1m</span><br><span class="muted">[^<]+</span><br>`).MatchString(page) {
+	if !regexp.MustCompile(`<span class="source"><strong>inventory</strong> <span class="muted">file_sd</span> <span class="pill error">failing</span>, refreshed every 1m</span><br><span class="muted">[^<]+</span><br>`).MatchString(page) {
 		_, row, _ := strings.Cut(page, "<th>Discovery</th>")
 		row, _, _ = strings.Cut(row, "</tr>")
 		t.Errorf("the failing source's error is not on a line of its own:\n%s", row)

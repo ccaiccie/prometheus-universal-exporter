@@ -149,7 +149,8 @@ func otlpLastErrorCell(t *testing.T, page, heading string) string {
 	if heading != "" {
 		_, page, _ = strings.Cut(page, heading)
 	} else {
-		_, page, _ = strings.Cut(page, `<h2 id="otlp">`)
+		_, page, _ = strings.Cut(page, `<section class="card" id="otlp">
+<h2>`)
 	}
 	return statusPageRow(t, page, "<th>Last error</th>")
 }

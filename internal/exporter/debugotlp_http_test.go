@@ -190,7 +190,7 @@ func TestTheOTLPEndpointTestIsAPanelOfItsOwn(t *testing.T) {
 		}
 		end := start + strings.Index(page[start:], "</section>")
 		output = page[start:end]
-		at := strings.Index(page, `<section class="panel" style="margin-top:16px" id="otlp-test-panel" aria-labelledby="otlp-test-heading">`)
+		at := strings.Index(page, `<section class="card panel" id="otlp-test-panel" aria-labelledby="otlp-test-heading">`)
 		if at < end {
 			t.Fatalf("the endpoint test is not a panel below Output: %d, Output ends at %d", at, end)
 		}
@@ -540,8 +540,8 @@ func TestTheOTLPTabsBodiesAreAJSONViewer(t *testing.T) {
 	// Each token has a colour in the light theme's rule, and its own in each
 	// of the dark theme's two, the browser's preference and the picker's.
 	themes := map[string]*regexp.Regexp{
-		"light":            regexp.MustCompile(`:root \{ color-scheme: light dark; ([^}]*)\}`),
-		"dark (preferred)": regexp.MustCompile(`:root:not\(\[data-theme="light"\]\) \{ color-scheme: dark; ([^}]*)\}`),
+		"light":            regexp.MustCompile(`:root \{ color-scheme: light; ([^}]*)\}`),
+		"dark (preferred)": regexp.MustCompile(`:root:where\(:not\(\[data-theme="light"\]\)\) \{ color-scheme: dark; ([^}]*)\}`),
 		"dark (chosen)":    regexp.MustCompile(`:root\[data-theme="dark"\] \{ color-scheme: dark; ([^}]*)\}`),
 	}
 	colours := map[string]map[string]string{}

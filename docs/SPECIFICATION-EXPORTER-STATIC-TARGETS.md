@@ -1316,7 +1316,7 @@ rather than widening the table past the page, last refresh and last success, and
 holds came from the instance's own discovery or the leader's snapshot. `GET
 /` MUST render the same as an HTML page framed as the exporter's pages are
 (§ 42.14a: the bar, naming it `Prometheus Universal Exporter · Target
-Allocator`, with the theme picker, the logo as its icon, the same
+Allocator`, with the theme button, the side menu, the logo as its icon, the same
 `Content-Security-Policy`, `X-Frame-Options: DENY` and `Cache-Control:
 no-store`), every value escaped, calling each allocator process an instance
 and never a copy (`This instance`, the peers' `Instance` column, `(this

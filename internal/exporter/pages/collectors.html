@@ -7,46 +7,54 @@
 @@pageIcon@@
 @@themeHead@@
 <style>@@pageStyle@@
-section.collector { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 16px 0; background: var(--panel); }
-section.collector h2 { margin: 0; font-size: 17px; }
-section.collector h2 code { font-size: 15px; }
-.kind { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
-.note { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
-fieldset { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
-legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0; margin-bottom: 4px; }
-label { display: block; font-size: 13px; margin: 6px 0 2px; }
-input, select { width: 100%; padding: 6px 8px; border: 1px solid var(--field); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
-.row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+section.collector h2 code { padding: 0; background: none; font-size: 15px; font-family: var(--mono); }
+.kind { margin: -8px 0 var(--sp-3); color: var(--text-secondary); font-size: var(--fs-sm); }
+.note { margin: var(--sp-1) 0 var(--sp-2); }
+main > .note + .card-grid, main > noscript + .card-grid { margin-top: var(--sp-4); }
+form.probe { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); }
+form.probe fieldset { display: flex; flex-direction: column; gap: var(--sp-1); }
+label { display: block; margin: 0 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
+label code { font-size: var(--fs-sm); }
+input, select, .select-wrap { width: 100%; }
+.row { display: flex; align-items: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
 .row > div { flex: 1 1 200px; min-width: 0; }
 .row > div.narrow { flex: 0 1 130px; }
-.actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
-button { padding: 7px 16px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 14px; cursor: pointer; }
-button:disabled { opacity: .6; cursor: wait; }
-[hidden] { display: none !important; }
-a.debug { font-size: 14px; }
-.result { margin-top: 12px; }
-.status { font-size: 13px; font-weight: 600; }
+.actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: auto; padding-top: var(--sp-1); }
+button:disabled { cursor: wait; }
+.result { margin-top: var(--sp-3); }
+.status { font-weight: 600; }
 .status.ok { color: var(--good); }
 .status.failed { color: var(--bad); }
-.sent { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
-pre { margin: 0; padding: 10px; max-height: 360px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.status:empty { display: none; }
+.status.ok, .status.failed, .status.probing { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 500; }
+.status.ok { background: var(--good-bg); }
+.status.failed { background: var(--bad-bg); }
+.status.probing { background: var(--pending-bg); color: var(--pending); }
+.sent { margin: var(--sp-1) 0 6px; color: var(--text-muted); font-size: var(--fs-sm); }
+.result pre { margin: 0; max-height: 360px; }
 </style>
 </head>
 <body>
-<main>
 {{template "chrome" .Chrome}}
+<main id="main" tabindex="-1">
+<div class="page-head"><div>
 <h1>Collectors</h1>
 <p class="meta">Probe a target through a collector, as Prometheus would. The answer is what Prometheus would scrape.</p>
+</div></div>
+{{- with .FromAllocator}}
+<p class="banner info" id="from-allocator">These collectors come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, in the bundle {{if .Generation}}<code>{{.Generation}}</code>{{else}}it has not sent yet{{end}} for the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}, not from a configuration file of this exporter.</p>
+{{- end}}
 {{- if .DebugTarget}}
 <p class="note">Debugging is on: <em>Debug</em> opens the debug page with the collector and the target entered, to see the whole trip — the requests, the target's response, each stage and what was logged. It shows what the target answered.</p>
 {{- else if .Debug}}
 <p class="note">Debugging is on at <code>edit</code>: <em>Debug</em> opens the debug page with the collector, to run it on a pasted response.</p>
 {{- end}}
 <noscript><p class="note">Without JavaScript the forms open <code>/probe</code> directly, and a target credential entered here is not sent.</p></noscript>
+<div class="card-grid">
 {{- range .Collectors}}
-<section class="collector" id="collector-{{.Name}}">
+<section class="card collector" id="collector-{{.Name}}">
 <h2><code>{{.Name}}</code></h2>
-<p class="kind">{{.RequestType}} · {{.Transform}}{{if .Chain}} · {{.Chain}}{{end}}</p>
+<p class="kind">{{.RequestType}} · {{.Transform}}{{if .Chain}} · {{.Chain}}{{end}}{{if $.FromAllocator}} · <span class="pill">from the allocator</span>{{end}}</p>
 <form class="probe" action="probe" method="get" autocomplete="off">
 <input type="hidden" name="collector" value="{{.Name}}">
 <div class="row">
@@ -102,9 +110,9 @@ pre { margin: 0; padding: 10px; max-height: 360px; overflow: auto; background: v
 <p class="note">The exporter sends the target {{range $i, $c := .Credentials}}{{if $i}}, {{end}}{{$c}}{{end}}{{if not .ForwardAuthorization}}; nothing to enter here{{end}}.</p>
 {{- end}}
 <div class="actions">
-<button type="submit">Probe</button>
+<button type="submit" class="primary">Probe</button>
 {{- if $.Debug}}
-<a class="debug" href="debug?collector={{.Name}}"{{if $.DebugTarget}} data-with-target{{end}}>Debug</a>
+<a class="btn debug" href="debug?collector={{.Name}}"{{if $.DebugTarget}} data-with-target{{end}}>Debug</a>
 {{- end}}
 </div>
 </form>
@@ -115,7 +123,9 @@ pre { margin: 0; padding: 10px; max-height: 360px; overflow: auto; background: v
 </div>
 </section>
 {{- end}}
+</div>
 </main>
+{{template "chromeEnd"}}
 <script>
 "use strict";
 // Each form calls /probe itself, so a target credential travels as the
@@ -175,7 +185,7 @@ for (const form of document.querySelectorAll("form.probe")) {
     const url = new URL("probe?" + params.toString(), document.baseURI);
     button.disabled = true;
     result.hidden = false;
-    status.className = "status";
+    status.className = "status probing";
     status.textContent = "Probing…";
     sent.textContent = "GET " + url.pathname + url.search + ", with a " + timeout + " s timeout" + (headers.Authorization ? " and an Authorization header" : "");
     body.textContent = "";

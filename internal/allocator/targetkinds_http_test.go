@@ -53,10 +53,12 @@ func TestTheStatusPageTellsStaticAndProbeTargetsApart(t *testing.T) {
 		`<th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th>`,
 		`<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>`,
 		`<span><b class="seg-static"></b>static targets, owned</span>`, `<span><b class="seg-probe"></b>probe targets, routed</span>`,
-		`<h2 id="static-targets"><b class="swatch seg-static"></b>Static targets</h2>`,
+		`<section class="card" id="static-targets">
+<h2><b class="swatch seg-static"></b>Static targets</h2>`,
 		`<td class="id"><strong>written</strong><br><span class="muted kind">in the static target file</span></td>`,
 		`<tr id="static-entry-node">`, `<td class="id"><a href="?entry=node" title="the static targets of the discovered_targets entry node"><strong>node</strong></a><br><span class="muted kind">discovered_targets entry</span></td>`,
-		`<h2 id="probe-jobs-section"><b class="swatch seg-probe"></b>Probe jobs</h2>`,
+		`<section class="card" id="probe-jobs-section">
+<h2><b class="swatch seg-probe"></b>Probe jobs</h2>`,
 		`<thead><tr><th>Source</th><th>Feeds</th><th>Result</th>`,
 		`<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job=websites"`,
 		`<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry=node"`,
@@ -126,7 +128,7 @@ func TestAnEntrysViewListsItsTargets(t *testing.T) {
 		`<span class="seg-static" style="width: `, `static targets of the entry owned`,
 		`<h2><b class="swatch seg-static"></b>Static targets <span class="count">3</span></h2>`,
 		`<table class="targets" id="entry-targets">`, `<td class="moved" data-label="Member"><span class="v"><a href="?member=`,
-		`<a href="v1/status?entry=node">JSON</a>`, `<p class="note muted" data-rows-of="entry-targets" role="status" aria-live="polite"></p>`)
+		`<a class="btn" href="v1/status?entry=node">JSON</a>`, `<p class="note muted" data-rows-of="entry-targets" role="status" aria-live="polite"></p>`)
 	if r := ask(h, StatusPath+"?entry=gone", ""); r.Code != http.StatusNotFound {
 		t.Errorf("the JSON of an entry the file does not have answered %d", r.Code)
 	}

@@ -214,3 +214,16 @@ func collectorNames(c *model.Config) []string {
 	}
 	return out
 }
+
+// An exporter that starts with the bundle in its cache directory sets the
+// generation and then the static targets (startManager): installing the
+// targets keeps the generation, so the pages and
+// http_exporter_allocator_generation_info name the bundle in force.
+func TestSettingTheTargetsKeepsTheGeneration(t *testing.T) {
+	m := NewManager(&model.Config{}, filepath.Join(t.TempDir(), "config.yaml"), testutil.QuietLogger(t))
+	m.SetGeneration("g1")
+	m.SetTargets(filepath.Join(t.TempDir(), "static-targets.yaml"), &model.StaticTargetFile{})
+	if got := m.Generation(); got != "g1" {
+		t.Errorf("generation after SetTargets: %q, want g1", got)
+	}
+}
