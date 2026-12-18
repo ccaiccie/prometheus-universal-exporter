@@ -1508,11 +1508,17 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     from 50% to 200%; and Reset puts it back at 100% on the leader. A
     refresh keeps the zoom and where the window is scrolled to. The wheel
     alone scrolls;
+  - the diagram is drawn as OTEL SwissKnife's pipeline map: columns
+    named *Peers*, *This instance* and *Members* at the top, boxes with
+    their lines left-aligned, and curved lines from this instance;
   - the leader, the instance that asks the discovery sources, is the box
-    filled in the accent colour. Without `--peers` this instance is the
-    leader. Before the instances have checked each other, no box is
-    filled. The allocator instances that do not lead, this one included
-    when it follows, are purple boxes, and the members grey ones;
+    raised and outlined in the accent colour. Without `--peers` this
+    instance is the leader. Before the instances have checked each other,
+    no box is marked. The allocator instances that do not lead, this one
+    included when it follows, are purple boxes, and the members plain ones;
+  - a line that is well, a heartbeat or a check that came in time, has dots
+    moving along it from this instance (still where the system asks for
+    reduced motion);
   - a member's line says how long ago its last heartbeat to this instance
     came, and a peer's how long ago this instance last checked it. A member
     heartbeats every instance

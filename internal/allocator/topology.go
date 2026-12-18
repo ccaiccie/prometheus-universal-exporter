@@ -1,6 +1,7 @@
 package allocator
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -48,8 +49,10 @@ const (
 	topologyAlone     = 250
 	topologyRowH      = 44
 	topologyMargin    = 8
-	topologyMost      = 50
-	topologyNameMax   = 22
+	// topologyTitleH is the band above the boxes that names each column.
+	topologyTitleH  = 20
+	topologyMost    = 50
+	topologyNameMax = 22
 	// topologyLabelGap is the room between a line's text and the box it
 	// leads to.
 	topologyLabelGap = 8
@@ -83,6 +86,15 @@ type topologyView struct {
 	// instance's while none leads, which the page scrolls the diagram's
 	// window to at first and on Reset.
 	FocusX, FocusY int
+	// Titles name the columns, as the pipeline map of OTEL SwissKnife
+	// does, in the band at the top.
+	Titles []topologyTitle
+}
+
+// topologyTitle is a column's name and where it starts.
+type topologyTitle struct {
+	X    int
+	Text string
 }
 
 // topologyNode is a box of the diagram and the line that joins it to the
@@ -134,6 +146,16 @@ func (n topologyNode) TargetsY() int { return n.Y + 43 }
 func (n topologyNode) ShareY() int   { return n.Y + 57 }
 func (n topologyNode) MidX() int     { return n.X + n.W/2 }
 
+// TextX is where a node's lines start: they are left-aligned in the box.
+func (n topologyNode) TextX() int { return n.X + 10 }
+
+// D is the edge as an SVG path: a curve that leaves the hub and reaches the
+// node level, as the pipeline map's lines do.
+func (e topologyEdge) D() string {
+	mid := (e.X1 + e.X2) / 2
+	return fmt.Sprintf("M%d,%d C%d,%d %d,%d %d,%d", e.X1, e.Y1, mid, e.Y1, mid, e.Y2, e.X2, e.Y2)
+}
+
 // topologyOf lays out the diagram of s, nil when there is neither a peer
 // nor a member to draw.
 func topologyOf(s Status) *topologyView {
@@ -177,7 +199,8 @@ func topologyOf(s Status) *topologyView {
 	}
 	rows := max(memberRows, len(peers), 1)
 	inner := max(rows*rowH, topologyHubH+rowH/2)
-	v.Height = inner + 2*topologyMargin
+	v.Height = inner + 2*topologyMargin + topologyTitleH
+	top := topologyMargin + topologyTitleH
 
 	hubX, membersX := topologyMargin, topologyMargin+topologyHubW+topologyAlone
 	if len(peers) > 0 {
@@ -188,7 +211,7 @@ func topologyOf(s Status) *topologyView {
 	if len(members) == 0 {
 		v.Width = hubX + topologyHubW + topologyMargin
 	}
-	hubY := topologyMargin + (inner-topologyHubH)/2
+	hubY := top + (inner-topologyHubH)/2
 	v.Hub = topologyNode{X: hubX, Y: hubY, W: topologyHubW, H: topologyHubH, Name: "Target allocator", FullName: s.Instance.Address}
 	v.Hub.Sub, v.Hub.Master = hubRole(s.Peers)
 	v.Hub.Note = cutName(s.Instance.Address)
@@ -197,8 +220,8 @@ func topologyOf(s Status) *topologyView {
 	// rowY is the top of a box h high in row i of a column of n rows, the
 	// column centred beside the hub.
 	rowY := func(i, n, h int) int {
-		top := topologyMargin + (inner-n*rowH)/2
-		return top + i*rowH + (rowH-h)/2
+		first := top + (inner-n*rowH)/2
+		return first + i*rowH + (rowH-h)/2
 	}
 	for i, p := range peers {
 		y := rowY(i, len(peers), topologyNodeH)
@@ -233,6 +256,13 @@ func topologyOf(s Status) *topologyView {
 		// The text, longer than a box is wide, ends at the diagram's right
 		// edge, below the last member's box, where no line runs.
 		v.MoreX, v.MoreY = v.Width-topologyMargin, rowY(len(shown), memberRows, memberH)+memberH/2+4
+	}
+	if len(peers) > 0 {
+		v.Titles = append(v.Titles, topologyTitle{X: topologyMargin, Text: "Peers"})
+	}
+	v.Titles = append(v.Titles, topologyTitle{X: hubX, Text: "This instance"})
+	if len(members) > 0 {
+		v.Titles = append(v.Titles, topologyTitle{X: membersX, Text: "Members"})
 	}
 	v.Label = topologyLabel(s, len(peers), len(members))
 	v.HasMembers = s.Members != nil
