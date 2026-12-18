@@ -1,15 +1,15 @@
-<img src="docs/logo.svg" alt="prometheus-universal-exporter" width="104">
+<h1 align="center">Prometheus Universal Exporter <img src="docs/logo.svg" alt="" width="44" align="top"></h1>
 
-# prometheus-universal-exporter
+<p align="center">
+  <a href="https://github.com/eenchev/prometheus-universal-exporter/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/eenchev/prometheus-universal-exporter/ci.yml?branch=main&label=CI&logo=github"></a>
+  <a href="https://github.com/eenchev/prometheus-universal-exporter/releases"><img alt="Exporter release" src="https://img.shields.io/github/v/release/eenchev/prometheus-universal-exporter?filter=exporter%2F*&label=exporter&color=fe7d37"></a>
+  <a href="https://github.com/eenchev/prometheus-universal-exporter/releases"><img alt="Chart release" src="https://img.shields.io/github/v/release/eenchev/prometheus-universal-exporter?filter=chart%2F*&label=chart&color=fe7d37&logo=helm&logoColor=white"></a>
+  <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/eenchev/prometheus-universal-exporter?logo=go&logoColor=white"></a>
+  <a href="https://artifacthub.io/packages/search?repo=prometheus-universal-exporter"><img alt="Artifact Hub" src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/prometheus-universal-exporter"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+</p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/eenchev/prometheus-universal-exporter/ci.yml?branch=main&label=CI&logo=github)](https://github.com/eenchev/prometheus-universal-exporter/actions/workflows/ci.yml)
-[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/prometheus-universal-exporter)](https://artifacthub.io/packages/search?repo=prometheus-universal-exporter)
-[![Exporter release](https://img.shields.io/github/v/release/eenchev/prometheus-universal-exporter?filter=exporter%2F*&label=exporter&color=fe7d37)](https://github.com/eenchev/prometheus-universal-exporter/releases)
-[![Chart release](https://img.shields.io/github/v/release/eenchev/prometheus-universal-exporter?filter=chart%2F*&label=chart&color=fe7d37&logo=helm&logoColor=white)](https://github.com/eenchev/prometheus-universal-exporter/releases)
-[![Go](https://img.shields.io/github/go-mod/go-version/eenchev/prometheus-universal-exporter?logo=go&logoColor=white)](go.mod)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-
-Turn almost any source into a Prometheus target, without writing an exporter for it.
+<h3 align="center">Turn almost any source into a Prometheus target, without writing an exporter for it.</h3>
 
 A **collector** says how to query a source, how to parse the answer and which
 metrics to make of it. Everything is configuration, so new metrics need no
@@ -188,8 +188,8 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Self-metrics](docs/SELF-METRICS.md) — what the exporter reports about itself, and the [Grafana dashboards](dashboards/README.md) that show it.
 - [Static targets](docs/STATIC-TARGETS.md) — targets the exporter scrapes on their own intervals and serves on one endpoint, written out or found by DNS, or made by [discovery rules](docs/DISCOVERY-RULES.md) of what observers find, in a build that asks for them.
 - [Target allocator](docs/ALLOCATOR.md) — `pue-allocator`, which serves exporter replicas their configuration and their share of the static targets, and serves Prometheus the probe targets already assigned to a replica.
-- [OTLP](docs/OTLP.md) — OTLP export, its retries and compression.
-- [Logging](docs/LOGGING.md) — the log format.
+- [OTLP](docs/OTLP.md) and [logging](docs/LOGGING.md) — OTLP export, its retries and compression, and the log format.
+- [Security](docs/SECURITY.md) and [accessibility](docs/ACCESSIBILITY.md) — what protects the endpoints, the credentials and the machine; and how the pages work with the keyboard, screen readers and both themes.
 - [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter; each request type's is the *Specification* section of its page. Its parts: [decoders](docs/SPECIFICATION-EXPORTER-DECODERS.md), [transforms](docs/SPECIFICATION-EXPORTER-TRANSFORMS.md), [errors, limits and self-metrics](docs/SPECIFICATION-EXPORTER-METRICS.md), [operations](docs/SPECIFICATION-EXPORTER-OPERATIONS.md), [the project](docs/SPECIFICATION-EXPORTER-PROJECT.md), [OTLP](docs/SPECIFICATION-EXPORTER-OTLP.md), [authentication](docs/SPECIFICATION-EXPORTER-AUTHENTICATION.md), [request overrides](docs/SPECIFICATION-EXPORTER-REQUEST-OVERRIDES.md), [releases](docs/SPECIFICATION-EXPORTER-RELEASES.md), [caching](docs/SPECIFICATION-EXPORTER-CACHING.md), [static targets](docs/SPECIFICATION-EXPORTER-STATIC-TARGETS.md), [redirects](docs/SPECIFICATION-EXPORTER-REDIRECTS.md), [environment variables](docs/SPECIFICATION-EXPORTER-ENVIRONMENT.md), [dependency updates](docs/SPECIFICATION-EXPORTER-DEPENDENCY-UPDATES.md), [debugging](docs/SPECIFICATION-EXPORTER-DEBUGGING.md).
 - [Chart specification](docs/SPECIFICATION-CHART.md) — the implementation specification for the Helm chart. Its parts: [values](docs/SPECIFICATION-CHART-VALUES.md), [validation and tests](docs/SPECIFICATION-CHART-TESTS.md), [deployment controls](docs/SPECIFICATION-CHART-CONTROLS.md).
 

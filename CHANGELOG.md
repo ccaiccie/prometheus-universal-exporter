@@ -22,6 +22,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   must get the value from the collector instead, for example as a `${VAR}`
   reference expanded into the script with `--config.expand-env`.
 
+### New
+
+- [Security](docs/SECURITY.md) and [Accessibility and keyboard](docs/ACCESSIBILITY.md)
+  pages: what protects the endpoints, the credentials and the machine, and
+  how the web pages work with the keyboard, screen readers and both themes.
+
 ## chart 2.5.2
 
 ### What changed for you
