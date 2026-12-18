@@ -14,7 +14,10 @@ import (
 
 // licenseBadge is the README's license badge: its message, as shields.io
 // spells it in a static badge's path, and its link.
-var licenseBadge = regexp.MustCompile(`(?m)^\[!\[License\]\(https://img\.shields\.io/badge/license-((?:[^-]|--)+)-[a-z]+\)\]\(([^)]+)\)$`)
+// It is either a Markdown badge, [![License](<badge>)](<link>), or, in the
+// centred row of badges under the title, an HTML one,
+// <a href="<link>"><img alt="License" src="<badge>"></a>.
+var licenseBadge = regexp.MustCompile(`(?m)^\s*(?:\[!\[License\]\(https://img\.shields\.io/badge/license-((?:[^-]|--)+)-[a-z]+\)\]\(([^)]+)\)|<a href="([^"]+)"><img alt="License" src="https://img\.shields\.io/badge/license-((?:[^-]|--)+)-[a-z]+"></a>)$`)
 
 // licenseIDs are the SPDX identifiers of the licenses LICENSE could hold, by
 // the opening a license's text starts with.
@@ -38,8 +41,12 @@ func TestReadmeLicenseBadgeNamesTheLicenseOfLICENSE(t *testing.T) {
 		t.Error("README.md's license badge asks shields.io's github/license endpoint, which fails while its GitHub tokens are exhausted; use a static badge, https://img.shields.io/badge/license-<SPDX id>-blue")
 	}
 	match := licenseBadge.FindStringSubmatch(readme)
+	if match != nil && match[1] == "" {
+		// The HTML form: its link comes before its badge.
+		match = []string{match[0], match[4], match[3]}
+	}
 	if match == nil {
-		t.Fatal("README.md has no static license badge, [![License](https://img.shields.io/badge/license-<SPDX id>-<color>)](LICENSE)")
+		t.Fatal("README.md has no static license badge, <a href=\"LICENSE\"><img alt=\"License\" src=\"https://img.shields.io/badge/license-<SPDX id>-<color>\"></a>")
 	}
 	// In a static badge's path - is written -- and _ is a space.
 	if got := strings.ReplaceAll(match[1], "--", "-"); got != want {
