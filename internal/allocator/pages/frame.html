@@ -189,6 +189,8 @@
     const step = button.dataset.zoom;
     if (step === "reset") {
       zoomDiagram(1);
+      moved.clear();
+      placeMoved(content.querySelector("figure.topology svg"));
       onLeader(content.querySelector(".topology-window"));
     } else if (step === "in") zoomDiagram(zoomSteps.find((z) => z > zoom + 0.001) || zoom);
     else zoomDiagram(zoomSteps.findLast((z) => z < zoom - 0.001) || zoom);
@@ -228,10 +230,93 @@
     const kept = zoom;
     zoom = 1;
     zoomDiagram(kept, 0, 0);
+    placeMoved(after.querySelector("svg"));
     if (!at) return onLeader(after);
     after.scrollLeft = at[0];
     after.scrollTop = at[1];
   }
+  // As in OTEL SwissKnife's data flow, a box can be dragged to another
+  // place, and its lines and their texts follow it. The places are kept
+  // over a refresh, until the page is left or Reset. With the mouse a box
+  // moves at once; on a touch screen a swipe scrolls, and a box moves only
+  // after it is held for a moment. A drag is no click: a member's box opens
+  // its view only when it was not moved.
+  const moved = new Map();
+  const curve = (x1, y1, x2, y2) => { const mid = (x1 + x2) / 2; return "M" + x1 + "," + y1 + " C" + mid + "," + y1 + " " + mid + "," + y2 + " " + x2 + "," + y2; };
+  function placeMoved(svg) {
+    if (!svg) return;
+    const at = (key) => moved.get(key) || [0, 0];
+    for (const node of svg.querySelectorAll("g[data-node]")) {
+      const [x, y] = at(node.dataset.node);
+      if (x || y) node.setAttribute("transform", "translate(" + x + "," + y + ")");
+      else node.removeAttribute("transform");
+    }
+    for (const line of svg.querySelectorAll("path[data-to]")) {
+      const a = at(line.dataset.from), b = at(line.dataset.to), d = line.dataset;
+      line.setAttribute("d", curve(Number(d.x1) + a[0], Number(d.y1) + a[1], Number(d.x2) + b[0], Number(d.y2) + b[1]));
+    }
+    for (const text of svg.querySelectorAll("text[data-to]")) {
+      const [x, y] = at(text.dataset.to);
+      if (x || y) text.setAttribute("transform", "translate(" + x + "," + y + ")");
+      else text.removeAttribute("transform");
+    }
+  }
+  const HOLD_MS = 400;
+  let grab = null, hold = null, dragged = false;
+  const letGo = () => {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+    if (grab) grab.node.classList.remove("dragging");
+    grab = null;
+  };
+  content.addEventListener("pointerdown", (event) => {
+    const node = event.button === 0 && event.target.closest("figure.topology g[data-node]");
+    if (!node) return;
+    letGo();
+    dragged = false;
+    const svg = node.closest("svg");
+    const start = {node, svg, x: event.clientX, y: event.clientY, from: moved.get(node.dataset.node) || [0, 0]};
+    if (event.pointerType !== "touch") {
+      event.preventDefault();
+      grab = start;
+      node.classList.add("dragging");
+      return;
+    }
+    hold = {x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+      hold = null;
+      grab = start;
+      node.classList.add("dragging");
+      if (navigator.vibrate) navigator.vibrate(10);
+    }, HOLD_MS)};
+  });
+  document.addEventListener("pointermove", (event) => {
+    if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 8) letGo();
+    if (!grab) return;
+    // The screen's pixels in the SVG's units, at the zoom it is drawn at.
+    const k = Number(grab.svg.getAttribute("data-width")) / Math.max(1, grab.svg.getBoundingClientRect().width);
+    const dx = (event.clientX - grab.x) * k, dy = (event.clientY - grab.y) * k;
+    if (Math.hypot(dx, dy) > 3) dragged = true;
+    // The box stays inside the drawing, which the window scrolls.
+    const box = grab.node.querySelector("rect"), x = Number(box.getAttribute("x")), y = Number(box.getAttribute("y"));
+    const w = Number(grab.svg.getAttribute("data-width")), h = Number(grab.svg.getAttribute("data-height"));
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    moved.set(grab.node.dataset.node, [
+      Math.round(clamp(grab.from[0] + dx, -x, w - x - Number(box.getAttribute("width")))),
+      Math.round(clamp(grab.from[1] + dy, -y + 20, h - y - Number(box.getAttribute("height")))),
+    ]);
+    placeMoved(grab.svg);
+  });
+  for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, letGo);
+  // While a held box follows the finger, the page does not scroll.
+  content.addEventListener("touchmove", (event) => { if (grab) event.preventDefault(); }, {passive: false});
+  content.addEventListener("contextmenu", (event) => { if (grab || hold) event.preventDefault(); });
+  content.addEventListener("click", (event) => {
+    if (dragged && event.target.closest("figure.topology g[data-node]")) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    dragged = false;
+  }, true);
   const first = content.querySelector(".topology-window");
   if (first) {
     zoomDiagram(1);

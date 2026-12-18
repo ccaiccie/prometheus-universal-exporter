@@ -52,7 +52,7 @@
 {{- range .Peers}}{{template "topology-edge" .Edge}}{{end}}
 {{- range .Members}}{{template "topology-edge" .Edge}}{{end}}
 {{- with .Hub}}
-<g class="node hub{{if .Master}} master{{else}} allocator{{end}}">{{with .FullName}}<title>{{.}}</title>{{end}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect><text x="{{.TextX}}" y="{{plus .Y 20}}" class="name">{{.Name}}</text><text x="{{.TextX}}" y="{{plus .Y 37}}" class="sub">{{.Sub}}</text><text x="{{.TextX}}" y="{{plus .Y 53}}" class="sub">{{.Note}}</text></g>
+<g class="node hub{{if .Master}} master{{else}} allocator{{end}}" data-node="{{.Key}}">{{with .FullName}}<title>{{.}}</title>{{end}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"></rect><text x="{{.TextX}}" y="{{plus .Y 20}}" class="name">{{.Name}}</text><text x="{{.TextX}}" y="{{plus .Y 37}}" class="sub">{{.Sub}}</text><text x="{{.TextX}}" y="{{plus .Y 53}}" class="sub">{{.Note}}</text></g>
 {{- end}}
 {{- range .Peers}}{{template "topology-node" .}}{{end}}
 {{- range .Members}}{{template "topology-node" .}}{{end}}

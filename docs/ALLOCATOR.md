@@ -1518,7 +1518,12 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     included when it follows, are purple boxes, and the members plain ones;
   - a line that is well, a heartbeat or a check that came in time, has dots
     moving along it from this instance (still where the system asks for
-    reduced motion);
+    reduced motion), and a member's line is wider for a larger share of the
+    weight;
+  - a box can be dragged to another place, as in SwissKnife's data flow,
+    and its lines and their texts follow it; on a touch screen, hold the box
+    a moment first. The places hold over a refresh, until the page is left
+    or Reset;
   - a member's line says how long ago its last heartbeat to this instance
     came, and a peer's how long ago this instance last checked it. A member
     heartbeats every instance

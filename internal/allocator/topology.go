@@ -38,7 +38,7 @@ import (
 // topologyNameMax the most characters of a box's line.
 const (
 	topologyNodeW = 170
-	topologyNodeH = 36
+	topologyNodeH = 40
 	// topologyShareH is what a member's two lines of its targets and its
 	// share of their weight add to its box when the page has the spread.
 	topologyShareH    = 28
@@ -47,7 +47,7 @@ const (
 	topologyPeerGap   = 134
 	topologyMemberGap = 190
 	topologyAlone     = 250
-	topologyRowH      = 44
+	topologyRowH      = 48
 	topologyMargin    = 8
 	// topologyTitleH is the band above the boxes that names each column.
 	topologyTitleH  = 20
@@ -120,6 +120,9 @@ type topologyNode struct {
 	Targets, Share, ShareTip string
 	Over                     bool
 	Edge                     *topologyEdge
+	// Key names the node for the page's script, which lets a box be
+	// dragged: hub, peer:<address> or member:<id>.
+	Key string
 }
 
 // topologyEdge is a line from the hub to a node, and its text, put along
@@ -131,6 +134,12 @@ type topologyNode struct {
 // writes the moment in the browser's time (pagekit.LocalTimesScript).
 type topologyEdge struct {
 	X1, Y1, X2, Y2 int
+	// To is the key of the node the edge leads to (topologyNode.Key); the
+	// page's script moves its end when the node is dragged. Width is its
+	// stroke, wider for a member that holds more of the weight, as the
+	// pipeline map's lines are for more items.
+	To    string
+	Width string
 	LX, LY         int
 	Anchor         string
 	Text, Tip      string
@@ -140,10 +149,10 @@ type topologyEdge struct {
 
 // NameY, SubY, TargetsY and ShareY are the baselines of a node's lines,
 // and MidX its middle, where they are centred.
-func (n topologyNode) NameY() int    { return n.Y + 15 }
-func (n topologyNode) SubY() int     { return n.Y + 29 }
-func (n topologyNode) TargetsY() int { return n.Y + 43 }
-func (n topologyNode) ShareY() int   { return n.Y + 57 }
+func (n topologyNode) NameY() int    { return n.Y + 17 }
+func (n topologyNode) SubY() int     { return n.Y + 32 }
+func (n topologyNode) TargetsY() int { return n.Y + 47 }
+func (n topologyNode) ShareY() int   { return n.Y + 61 }
 func (n topologyNode) MidX() int     { return n.X + n.W/2 }
 
 // TextX is where a node's lines start: they are left-aligned in the box.
@@ -212,7 +221,7 @@ func topologyOf(s Status) *topologyView {
 		v.Width = hubX + topologyHubW + topologyMargin
 	}
 	hubY := top + (inner-topologyHubH)/2
-	v.Hub = topologyNode{X: hubX, Y: hubY, W: topologyHubW, H: topologyHubH, Name: "Target allocator", FullName: s.Instance.Address}
+	v.Hub = topologyNode{X: hubX, Y: hubY, W: topologyHubW, H: topologyHubH, Name: "Target allocator", FullName: s.Instance.Address, Key: "hub"}
 	v.Hub.Sub, v.Hub.Master = hubRole(s.Peers)
 	v.Hub.Note = cutName(s.Instance.Address)
 	hubMidY := hubY + topologyHubH/2
@@ -227,6 +236,7 @@ func topologyOf(s Status) *topologyView {
 		y := rowY(i, len(peers), topologyNodeH)
 		n := topologyNode{X: topologyMargin, Y: y, W: topologyNodeW, H: topologyNodeH, Allocator: true, Master: p.Leader, Down: !p.Live}
 		n.Name, n.FullName = cutName(p.Address), p.Address
+		n.Key = "peer:" + p.Address
 		n.Sub = "follower"
 		if p.Leader {
 			n.Sub = "leader"
@@ -235,6 +245,7 @@ func topologyOf(s Status) *topologyView {
 			n.Sub += ", down"
 		}
 		n.Edge = edgeOf(hubX, hubMidY, n.X+n.W, y+topologyNodeH/2)
+		n.Edge.To, n.Edge.Width = n.Key, "2"
 		n.Edge.Text, n.Edge.Tip, n.Edge.Class = peerEdgeText(p)
 		n.Edge.At = p.LastCheck
 		v.Peers = append(v.Peers, n)
@@ -244,10 +255,12 @@ func topologyOf(s Status) *topologyView {
 		n := topologyNode{X: membersX, Y: y, W: topologyNodeW, H: memberH, Down: !m.Live || m.ShuttingDown}
 		n.Name, n.FullName, n.Sub = cutName(m.ID), m.ID, cutName(m.Address)
 		n.Member = m.ID
+		n.Key = "member:" + m.ID
 		if memberH > topologyNodeH {
 			n.Targets, n.Share, n.ShareTip, n.Over = memberShare(s.Spread, m.ID)
 		}
 		n.Edge = edgeOf(hubX+topologyHubW, hubMidY, membersX, y+memberH/2)
+		n.Edge.To, n.Edge.Width = n.Key, edgeWidth(s.Spread, m.ID)
 		n.Edge.Text, n.Edge.Tip, n.Edge.Class = memberEdgeText(m)
 		n.Edge.At = m.LastHeartbeat
 		v.Members = append(v.Members, n)
@@ -309,6 +322,24 @@ func memberShare(sp *SpreadStatus, id string) (targets, share, tip string, over 
 		tip += "; overloaded, above " + weight(sp.BalanceFactor) + " times its fair share"
 	}
 	return targets, share, tip, m.Overloaded
+}
+
+// edgeWidth is a member's line's stroke: 2 for none of the weight, up to 6
+// for all of it, as the pipeline map draws a line wider for more items.
+func edgeWidth(sp *SpreadStatus, id string) string {
+	if sp == nil {
+		return "2"
+	}
+	placed := sp.TotalWeight.Static + sp.TotalWeight.Probe
+	if placed <= 0 {
+		return "2"
+	}
+	for _, m := range sp.Members {
+		if m.Member == id {
+			return strconv.FormatFloat(2+4*(m.Weight.Static+m.Weight.Probe)/placed, 'f', 1, 64)
+		}
+	}
+	return "2"
 }
 
 // percent is part of whole as a whole percentage, "<1%" for a part above

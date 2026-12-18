@@ -83,25 +83,29 @@ figure.topology { margin: 0; }
 .topology-zoom output { min-width: 4em; text-align: center; color: var(--text-secondary); }
 figure.topology svg { display: block; max-width: none; font: var(--fs) system-ui, -apple-system, "Segoe UI", sans-serif; }
 figure.topology figcaption { margin-top: 6px; font-size: var(--fs-sm); color: var(--text-secondary); }
-.topology .node rect { fill: var(--surface-1); stroke: var(--field); stroke-width: 1; }
-.topology .node text { fill: var(--text-primary); font-size: 12px; text-anchor: start; }
-.topology .node text.name { font-weight: 600; }
-.topology .node text.sub { fill: var(--text-secondary); font-size: 11px; }
-.topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator); stroke-width: 1.5; }
+/* The boxes of the data flow: outlined in the accent. */
+.topology .node rect { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2; }
+.topology .node text { fill: var(--text-primary); font-size: 13px; text-anchor: start; }
+.topology .node text.name { font-weight: 500; }
+.topology .node text.sub { fill: var(--text-secondary); font-size: 12px; }
+.topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator); stroke-width: 2; }
 /* The leader is the chosen box of the pipeline map: raised, in the accent. */
-.topology .node.master rect { fill: var(--surface-2); stroke: var(--accent); stroke-width: 1.5; }
-.topology .node.hub rect { stroke-width: 1.5; }
+.topology .node.master rect { fill: var(--surface-2); stroke: var(--accent); stroke-width: 2.5; }
 .topology .node.down rect { stroke: var(--bad); stroke-dasharray: 4 3; }
-.topology .node text.targets, .topology .node text.share { fill: var(--text-secondary); font-size: 11px; }
+.topology .node text.targets, .topology .node text.share { fill: var(--text-secondary); font-size: 12px; }
 .topology .node.over rect { stroke: var(--bad); stroke-width: 2; }
 .topology .node.over text.share { fill: var(--bad); font-weight: 600; }
 .topology a rect { transition: fill var(--motion); }
 .topology a:hover rect { fill: var(--surface-2); }
 .topology a:focus-visible rect { stroke: var(--accent); stroke-width: 2; }
-.topology text.column-title { fill: var(--text-secondary); font-size: 11px; }
+.topology text.column-title { fill: var(--text-secondary); font-size: 13px; }
+/* A box can be dragged (frame.html): the lines follow it. */
+.topology g[data-node] { cursor: grab; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.topology g[data-node].dragging { cursor: grabbing; }
+.topology g[data-node].dragging rect { fill: var(--surface-2); }
 /* The lines of the pipeline map: a curve in the accent, and moving dots on
    a line whose heartbeats come in time. */
-.topology path.edge { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.topology path.edge { fill: none; stroke: var(--accent); stroke-opacity: 0.6; }
 .topology path.edge.late, .topology path.edge.down { stroke: var(--bad); stroke-opacity: 1; stroke-dasharray: 6 4; }
 .topology path.edge-flow { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1 18; animation: topology-flow 1.2s linear infinite; }
 @keyframes topology-flow { to { stroke-dashoffset: -19; } }
