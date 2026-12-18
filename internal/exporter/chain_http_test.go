@@ -317,7 +317,7 @@ func TestTheStatusPagesDrawAChainsLastTrip(t *testing.T) {
 		t.Fatalf("answered %d: %s", r.Code, r.Body)
 	}
 	status := getPath(server, http.MethodGet, server.staticTargetsStatusEndpoint()).Body.String()
-	assertContains(t, status, `<h2 id="chains">Chained collectors</h2>`, `id="chain-chained"`, "ago, a probe of "+target.URL+"; 4 requests per trip", "<svg", "failed items skipped")
+	assertContains(t, status, "<section class=\"card\" id=\"chains\">\n<h2>Chained collectors</h2>", `id="chain-chained"`, "ago, a probe of "+target.URL+"; 4 requests per trip", "<svg", "failed items skipped")
 	collectors := getPath(server, http.MethodGet, "/collectors").Body.String()
 	assertContains(t, collectors, "a chain of 2 requests; the last trip sent 4 requests")
 	// What is kept of the trip is what the diagram shows, not the answers.

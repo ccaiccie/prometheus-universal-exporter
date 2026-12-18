@@ -608,6 +608,8 @@ func TestTheDebugPageIsSelfContained(t *testing.T) {
 	server := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	// The icon is the logo, as a data: URL (TestEveryPageHasTheLogoAsItsIcon).
 	page := strings.Replace(getPage(t, server, "/debug"), pageIcon, "", 1)
+	// So are the logo in the bar and the dropdowns' chevron, drawn inline.
+	page = regexp.MustCompile(`(?:src=|url\()"data:image/svg\+xml[^"]*"`).ReplaceAllString(page, "")
 	requireContains(t, page, "<title>Debug · Prometheus Universal Exporter</title>", `new URL("debug/run", document.baseURI)`, `"X-Debug-Run": "run"`, "room_temperature_celsius", "never runs Python", `<option value="rooms">rooms (http)</option>`, `pick($("configured"), $("configured").dataset.chosen);`)
 	for _, pattern := range []string{`<link`, `src=`, `@import`, `url\(`, `(?:href|action)="/`, `fetch\("/`} {
 		if found := regexp.MustCompile(pattern).FindString(page); found != "" {

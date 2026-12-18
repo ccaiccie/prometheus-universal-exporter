@@ -21,8 +21,18 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   variables and `MALLOC_ARENA_MAX`. A script that read a variable directly
   must get the value from the collector instead, for example as a `${VAR}`
   reference expanded into the script with `--config.expand-env`.
+- The web pages of the exporter and the Target Allocator have a new design:
+  a top bar with the logo, a chip for each page and a theme button in place
+  of the theme dropdown; a side menu with a link to each section of the page
+  and the endpoints, a drawer on a phone; cards, summary tiles, status pills
+  and banners. The landing page is now called *Overview*. Nothing a client
+  reads changes.
 
 ### New
+
+- The web pages have a skip link to the content and a ⌘K or Ctrl+K command
+  palette of the pages, the views and the endpoints, and larger controls on
+  a touch screen. See [Accessibility and keyboard](docs/ACCESSIBILITY.md).
 
 - [Security](docs/SECURITY.md) and [Accessibility and keyboard](docs/ACCESSIBILITY.md)
   pages: what protects the endpoints, the credentials and the machine, and

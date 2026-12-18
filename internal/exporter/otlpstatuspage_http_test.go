@@ -57,8 +57,9 @@ func TestTheStatusPageSaysOTLPExportIsOff(t *testing.T) {
 		t.Errorf("the otlp object with OTLP export off is %v, want enabled false alone", raw)
 	}
 	page := getPage(t, server, "/static-targets/status")
-	requireContains(t, page, `<h2 id="otlp">OTLP export</h2>`, "OTLP export is off.")
-	if strings.Contains(page, "OTLP export is failing") || strings.Contains(page, "Endpoint") {
+	requireContains(t, page, `<section class="card" id="otlp">
+<h2>OTLP export</h2>`, "OTLP export is off.")
+	if strings.Contains(page, "OTLP export is failing") || strings.Contains(page, "<th>Endpoint</th>") {
 		t.Errorf("the page with OTLP export off shows more than that:\n%s", page)
 	}
 }

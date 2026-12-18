@@ -1,4 +1,19 @@
-<header class="site"><nav aria-label="The allocator's pages">
-{{if or .Member .Job .Entry}}<a class="home" href="./">Prometheus Universal Exporter · Target Allocator</a>{{else}}<span class="home" aria-current="page">Prometheus Universal Exporter · Target Allocator</span>{{end}}
-<span class="pages"><a href="{{.JSON}}">JSON</a><a href="metrics">Metrics</a><a href="{{.Docs}}">Documentation</a>@@pagekit.ThemePicker@@</span>
-</nav></header>
+<a class="skip-link" href="#main">Skip to the content</a>
+<div class="layout">
+<div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+<aside class="sidebar" id="sidebar"><nav aria-label="Views">
+<h2 id="page-outline-head" hidden>On this page</h2>
+<div id="page-outline" data-group="On this page" hidden></div>
+<h2>Endpoints</h2>
+<div data-group="Endpoint"><a href="{{.JSON}}">Status as JSON</a><a href="metrics">Metrics</a><a href="health">Health</a><a href="ready">Ready</a></div>
+</nav></aside>
+<div class="content">
+<header class="top">
+<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>
+<a class="brand" href="./">@@pagekit.LogoImage@@<span class="name">Prometheus Universal Exporter <span class="sub">Target Allocator</span></span></a>
+<nav class="chips" aria-label="The allocator's pages"><a href="./"{{if not (or .Member .Job .Entry)}} aria-current="page"{{end}}>Status</a>
+{{- with .Member}}<a href="?member={{.Member}}" aria-current="page">Member {{.Member}}</a>{{end}}
+{{- with .Job}}<a href="?job={{.Job}}" aria-current="page">Probe job {{.Job}}</a>{{end}}
+{{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}</nav>
+<div class="top-controls"><a class="btn" href="{{.JSON}}">JSON</a><a class="btn" href="metrics">Metrics</a><a class="btn" href="{{.Docs}}">Documentation</a>@@pagekit.ThemeToggle@@</div>
+</header>

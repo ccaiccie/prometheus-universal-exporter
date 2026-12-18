@@ -74,7 +74,9 @@ Prometheus, curl and other clients that are not browsers send no
 [Requests from other sites](AUTHENTICATION.md#requests-from-other-sites).
 
 The pages send `Content-Security-Policy` (only their own inline script and
-style, requests only to the exporter, forms sent only to the exporter),
+style, images only as `data:` URLs carried in the page, which the logo and
+the dropdowns' arrow are, requests only to the exporter, forms sent only to
+the exporter),
 `X-Frame-Options: DENY` and `Cache-Control: no-store`. Another site cannot
 frame them.
 

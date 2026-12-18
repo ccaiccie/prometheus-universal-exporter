@@ -29,25 +29,40 @@ func pageFile(name string) string {
 	return string(text)
 }
 
-// Style is the pages' shared stylesheet. The colours follow the theme
-// chosen in the bar (ThemeHead), or with Auto, the default, the browser's
-// light or dark preference, and the layout works at phone width.
-var Style = Fill(pageFile("style.css"), map[string]string{"pagekit.LightColours": LightColours, "pagekit.DarkColours": DarkColours}) + selectStyle + ChromeStyle
+// Style is the pages' shared stylesheet: the design tokens, the app shell
+// (ChromeStyle) and the shared components (cards, KPI tiles, dense tables,
+// buttons, form controls, the segmented control, pills and banners), the
+// same design system as OTLP SwissKnife's. A page's own style uses only the
+// tokens. The colours follow the theme chosen in the bar (ThemeHead), or
+// with Auto, the default, the browser's light or dark preference, and the
+// layout works at phone width.
+var Style = Fill(pageFile("style.css"), map[string]string{"pagekit.LightColours": LightColours, "pagekit.DarkColours": DarkColours, "pagekit.Scale": Scale}) + selectStyle + ChromeStyle
 
-// LightColours and DarkColours are the pages' colours in each theme.
+// Scale is the design system's spacing on a 4/8 px scale, its one radius,
+// its two text sizes, its monospace stack and its one motion.
+const Scale = "--sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --radius: 6px; --fs: 13px; --fs-sm: 12px; --motion: 150ms ease-out; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;"
+
+// LightColours and DarkColours are the pages' colours in each theme: four
+// neutral surfaces (--bg the page, --surface-1 a card, --surface-2 a hover,
+// a selected row or a sunken track, and --border, one line), three text
+// levels, one accent (links, the active navigation marker, the focus ring,
+// the one primary button and the main series), and four status pairs of a
+// text colour and a tinted background: good, warn, bad and pending, for
+// pills, dots and banners alone.
 //
 // --field is the border of a field that one types in or picks from (a search
 // box, a select or a text area). It has a contrast of 3:1 or more against
-// --bg and --panel, as a control's boundary needs (WCAG 1.4.11), where
-// --line, a table's rules, is lighter. Every element focused by the keyboard
-// has the accent's outline (:focus-visible), in both themes.
+// --bg, --surface-1 and --surface-2, as a control's boundary needs (WCAG
+// 1.4.11), where --border, a card's and a table's rules, is lighter. Every
+// element focused by the keyboard has the accent's outline (:focus-visible),
+// in both themes.
 //
 // The dark colours apply when the browser prefers dark and no theme is
 // chosen, and when Dark is chosen. color-scheme follows, so the browser's
 // own parts of the page, its scrollbars and form controls, match.
 const (
-	LightColours = "--fg: #1d1d1f; --muted: #5f6368; --bg: #ffffff; --panel: #f7f7f8; --line: #d9dce1; --field: #868b94; --accent: #c2410c; --on-accent: #ffffff; --code: #f3f4f6; --bad: #b91c1c; --good: #15803d; --danger-bg: #fef2f2; " + lightJSONColours + " " + lightYAMLColours
-	DarkColours  = "--fg: #e8eaed; --muted: #9aa0a6; --bg: #16181b; --panel: #1d2024; --line: #34373c; --field: #737882; --accent: #ff8a5c; --on-accent: #16181b; --code: #23262b; --bad: #f87171; --good: #4ade80; --danger-bg: #2c1517; " + darkJSONColours + " " + darkYAMLColours
+	LightColours = "--bg: #f6f6f4; --surface-1: #ffffff; --surface-2: #f0f0ee; --border: #e2e2df; --field: #858582; --text-primary: #191919; --text-secondary: #5c5c5c; --text-muted: #686868; --accent: #1a64c0; --on-accent: #ffffff; --series-1: #257de0; --grid: #ececea; --good: #0a7d24; --good-bg: #e3f4e6; --warn: #a15c00; --warn-bg: #fdf0d8; --bad: #c4302f; --bad-bg: #fbe4e3; --pending: #5a5a5a; --pending-bg: #ececea; " + lightJSONColours + " " + lightYAMLColours
+	DarkColours  = "--bg: #111111; --surface-1: #191919; --surface-2: #222222; --border: #2e2e2e; --field: #707070; --text-primary: #efefef; --text-secondary: #9c9c9c; --text-muted: #8c8c8c; --accent: #338ced; --on-accent: #111111; --series-1: #338ced; --grid: #262626; --good: #3cc45a; --good-bg: #16301c; --warn: #e0a43a; --warn-bg: #33270f; --bad: #f07071; --bad-bg: #3a1a1a; --pending: #b0b0b0; --pending-bg: #2a2a2a; " + darkJSONColours + " " + darkYAMLColours
 )
 
 // lightJSONColours and darkJSONColours are the colours of the debug page's
@@ -86,21 +101,25 @@ const (
 var selectStyle = pageFile("select.css")
 
 // Policy is the pages' Content-Security-Policy. Its img-src is for the
-// icon (Icon), which is a data: URL.
+// icon (Icon), the logo in the bar (LogoImage) and the dropdowns' arrow
+// (select.css), each a data: URL in the page.
 const Policy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-// The theme is chosen in the bar of every page: Auto, the default, follows
-// the browser's light or dark preference, and Light and Dark override it.
-// The choice is kept in the browser's local storage, so it holds on every
-// page and every visit; where the browser keeps none, as in some private
-// windows, it holds until the page is left.
+// The theme is chosen with the icon button in the top bar of every page,
+// which goes from Auto, the default, which follows the browser's light or
+// dark preference, to Light, to Dark and back to Auto; its icon shows the
+// theme in force. The choice is kept in the browser's local storage, so it
+// holds on every page and every visit; where the browser keeps none, as in
+// some private windows, it holds until the page is left.
 //
 // It is the data-theme attribute of the html element (Style). ThemeHead sets
 // it from what is stored before the page is first drawn, so a page never
 // shows in the other theme first, and a page's refresh swaps in only its
-// content, under that element, and keeps it. Without JavaScript nothing could
-// be stored or applied, so the picker stays hidden and the pages follow the
-// browser.
+// content, under that element, and keeps it. ThemeHead also marks the html
+// element with the js class, so the shell shows the controls that need
+// JavaScript (the theme button, the drawer's button). Without JavaScript
+// nothing could be stored or applied, so the button stays hidden and the
+// pages follow the browser.
 
 // ThemeStorageKey is where the choice is kept: light or dark, and nothing
 // for Auto. The exporter's pages and the allocator's share it, so a browser
@@ -108,17 +127,31 @@ const Policy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sc
 const ThemeStorageKey = "theme"
 
 // ThemeHead is the script every page's head runs first.
-const ThemeHead = `<script id="theme-head">try { const theme = localStorage.getItem("` + ThemeStorageKey + `"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch (error) { /* Auto, then */ }</script>`
+const ThemeHead = `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("` + ThemeStorageKey + `"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch (error) { /* Auto, then */ }</script>`
 
-// ThemePicker is the picker in a page's bar, shown by its script, which
+// ThemeToggle is the theme's icon button in a page's top bar. Its script
 // runs in a function of its own so that nothing it declares meets a page's
 // own script.
-var ThemePicker = Fill(pageFile("theme-picker.html"), map[string]string{"pagekit.ThemeStorageKey": ThemeStorageKey})
+var ThemeToggle = Fill(pageFile("theme-toggle.html"), map[string]string{"pagekit.ThemeStorageKey": ThemeStorageKey})
 
-// ChromeStyle is the style of the bar at the top of every page, a
-// header.site holding a nav of the home link and a .pages span of the
-// other pages' links and the ThemePicker.
+// ChromeStyle is the style of the app shell of every page: the skip link, a
+// .layout of the .sidebar (the views of the page, its tools and its
+// endpoints, a drawer from the ☰ button at phone width) and the .content,
+// which holds the sticky header.top (the logo and the name, the .chips of
+// the sections, and the .top-controls) and the main element; and the
+// command palette.
 var ChromeStyle = pageFile("chrome.css")
+
+// ShellScript runs the app shell: the drawer of the sidebar at phone width
+// (the ☰ button, a tap on the backdrop, Esc or a pick closes it), the
+// sidebar's "On this page" list, made from the page's cards that have an id
+// and their h2, the one in view marked, and the command palette, ⌘K or
+// Ctrl+K, which finds every page and view the bar and the sidebar link. A
+// page places it after its main element.
+var ShellScript = pageFile("shell.js")
+
+// LogoImage is the logo for the top bar, a data: URL as Icon is.
+var LogoImage = `<img src="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(Logo) + `" alt="" width="24" height="24">`
 
 // Logo is the project's logo, docs/logo.svg, which the go:embed pattern
 // cannot reach from here. logo.svg is a copy of it, and

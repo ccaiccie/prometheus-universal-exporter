@@ -199,8 +199,8 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 		}
 		return m[1]
 	}
-	for _, rule := range []string{".topology line.edge { stroke: var(--muted);", ".topology line.edge.late, .topology line.edge.down { stroke: var(--bad);",
-		".topology .node rect { fill: var(--panel); stroke: var(--field);", ".topology .node.master rect { fill: var(--accent);",
+	for _, rule := range []string{".topology line.edge { stroke: var(--text-secondary);", ".topology line.edge.late, .topology line.edge.down { stroke: var(--bad);",
+		".topology .node rect { fill: var(--surface-1); stroke: var(--field);", ".topology .node.master rect { fill: var(--accent);",
 		".topology .node.master text, .topology .node.master text.sub { fill: var(--on-accent); }", ".topology .node.allocator rect { fill: var(--node-allocator-bg); stroke: var(--node-allocator);", "border: 1px solid var(--field);"} {
 		if !strings.Contains(statusStyle, rule) {
 			t.Errorf("the diagram's style lacks %q", rule)
@@ -217,7 +217,7 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 		for _, c := range []struct {
 			fg, bg string
 			least  float64
-		}{{stroke, colour(theme, "bg"), 3}, {stroke, fill, 3}, {colour(theme, "fg"), fill, 4.5}, {colour(theme, "muted"), fill, 4.5}} {
+		}{{stroke, colour(theme, "bg"), 3}, {stroke, fill, 3}, {colour(theme, "text-primary"), fill, 4.5}, {colour(theme, "text-secondary"), fill, 4.5}} {
 			if r := barContrast(c.fg, c.bg); r < c.least {
 				t.Errorf("theme %d: %s on %s is %.2f:1, under %.1f:1", i, c.fg, c.bg, r, c.least)
 			}
@@ -228,7 +228,7 @@ func TestTheDiagramReadsInBothThemes(t *testing.T) {
 			fg, bg string
 			least  float64
 		}{{"field", "bg", 3}, {"accent", "bg", 3},
-			{"muted", "bg", 4.5}, {"bad", "bg", 4.5}, {"fg", "panel", 4.5}, {"muted", "panel", 4.5}, {"bad", "panel", 4.5}, {"on-accent", "accent", 4.5}} {
+			{"text-secondary", "bg", 4.5}, {"bad", "bg", 4.5}, {"text-primary", "surface-1", 4.5}, {"text-secondary", "surface-1", 4.5}, {"bad", "surface-1", 4.5}, {"on-accent", "accent", 4.5}} {
 			if r := barContrast(colour(theme, c.fg), colour(theme, c.bg)); r < c.least {
 				t.Errorf("%s theme: --%s on --%s is %.2f:1, under %.1f:1", name, c.fg, c.bg, r, c.least)
 			}

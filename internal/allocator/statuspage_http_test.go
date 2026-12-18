@@ -110,7 +110,7 @@ func TestTheStatusShowsTheMembersAndTheSpread(t *testing.T) {
 	}
 	requireIn(t, page,
 		`<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,`,
-		`<script id="theme-head">`, `<select id="theme">`,
+		`<script id="theme-head">`, `<button type="button" class="icon-btn theme-btn" id="theme"`,
 		`<option value="off" data-seconds="0" selected>Off</option>`,
 		`<td class="num"><strong>`, `class="seg-static"`, `<i class="avg"`,
 		`r&lt;img src=x onerror=alert(1)&gt;`, "Version 9.9.9, revision abc123",
@@ -302,7 +302,7 @@ func TestThePeersStatusAgreesWithTheMetrics(t *testing.T) {
 	}
 	samples(follower, fs)
 	page := ask(follower.a.Handler(""), "/", "").Body.String()
-	requireIn(t, page, "Leader election metrics", "pue_allocator_peer_up{peer=&#34;"+leader.addr.String()+"&#34;}", `<span class="bad">down</span>`)
+	requireIn(t, page, "Leader election metrics", "pue_allocator_peer_up{peer=&#34;"+leader.addr.String()+"&#34;}", `<span class="pill error">down</span>`)
 }
 
 // leaderOnly sets --peers.leader-only on each instance.
@@ -437,8 +437,9 @@ func TestTheAllocatorPagesSayInstance(t *testing.T) {
 	requireIn(t, pages["follower's view"], `<p class="notice">This instance follows the leader`)
 	// The bar names the allocator by its full name, on the status page and
 	// on a member's view alike.
-	requireIn(t, pages["leader"], `<span class="home" aria-current="page">Prometheus Universal Exporter · Target Allocator</span>`)
-	requireIn(t, pages["leader's view"], `<a class="home" href="./">Prometheus Universal Exporter · Target Allocator</a>`)
+	const name = `<span class="name">Prometheus Universal Exporter <span class="sub">Target Allocator</span></span></a>`
+	requireIn(t, pages["leader"], name, `<a href="./" aria-current="page">Status</a>`)
+	requireIn(t, pages["leader's view"], name, `<a href="./">Status</a>`)
 }
 
 // jsonKeys are the keys of every object in the JSON document body, at any

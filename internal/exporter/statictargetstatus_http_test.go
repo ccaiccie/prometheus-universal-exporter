@@ -302,7 +302,7 @@ func TestTheStatusPageLinksTheAllocatorsViewAndSaysTheBundleInForce(t *testing.T
 	// The allocator keeps a build that lacks a type out of its members.
 	st.MissingRequestTypes = []string{"solarmanv5"}
 	requireContains(t, getPage(t, server, "/static-targets/status"),
-		`<p class="bad" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of <code>solarmanv5</code>, which this build lacks`)
+		`<p class="banner error" id="missing-request-types">The allocator keeps this exporter out of its members: its configuration has collectors of <code>solarmanv5</code>, which this build lacks`)
 	if b := statusJSON(t, server, "/static-targets/status").Bundle; !slices.Equal(b.MissingRequestTypes, []string{"solarmanv5"}) {
 		t.Errorf("the JSON's allocator is %+v", b)
 	}
@@ -313,7 +313,7 @@ func TestTheStatusPageLinksTheAllocatorsViewAndSaysTheBundleInForce(t *testing.T
 	// another version out of its members.
 	st.RequiredVersion = "9.9.9"
 	requireContains(t, getPage(t, server, "/static-targets/status"),
-		`<p class="bad" id="other-version">The allocator keeps this exporter out of its members: it takes only exporters of its own version, <code>9.9.9</code>`,
+		`<p class="banner error" id="other-version">The allocator keeps this exporter out of its members: it takes only exporters of its own version, <code>9.9.9</code>`,
 		`and this exporter runs <code>`+BuildVersion().Version+`</code>`)
 	if b := statusJSON(t, server, "/static-targets/status").Bundle; b.RequiredVersion != "9.9.9" || b.Version != BuildVersion().Version {
 		t.Errorf("the JSON's allocator is %+v", b)
@@ -631,5 +631,5 @@ func TestAStripIsToldToAScreenReaderAsItsCounts(t *testing.T) {
 	requireContains(t, page,
 		`<td class="strip" data-value="2"><span class="sr-only">last 2 scrapes, oldest first: 1 failed, 1 skipped by backoff; the latest skipped by backoff</span><span aria-hidden="true"><span class="bad" data-at="`,
 		`<td class="strip"><span class="sr-only">last 1 probe: 1 success; the latest success</span><span aria-hidden="true">`,
-		`.sr-only { position: absolute; width: 1px; height: 1px;`)
+		`.sr-only { position: absolute; left: 0; width: 1px; height: 1px;`)
 }

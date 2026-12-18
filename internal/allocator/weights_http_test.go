@@ -610,7 +610,8 @@ func TestTheStatusPageShowsTheSharedRates(t *testing.T) {
 		t.Fatalf("shared rates %+v", rates)
 	}
 	page := ask(a.Handler(""), "/", "").Body.String()
-	for _, want := range []string{`<h2 id="shared-rates">Shared rate limits</h2>`, `<table id="shared-rate-monitoring">`, `<td class="num">25.0%</td><td class="num">10</td>`, `<td class="num">75.0%</td><td class="num">30</td>`} {
+	for _, want := range []string{`<section class="card" id="shared-rates">
+<h2>Shared rate limits</h2>`, `<table id="shared-rate-monitoring">`, `<td class="num">25.0%</td><td class="num">10</td>`, `<td class="num">75.0%</td><td class="num">30</td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in the page", want)
 		}

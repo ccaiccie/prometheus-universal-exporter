@@ -52,7 +52,7 @@ func TestTheStatusPageHasRefreshControls(t *testing.T) {
 		`<a class="button" id="refresh-now" href="">Refresh</a>`,
 		`<noscript><button type="submit">Apply</button></noscript>`,
 		`<span id="refresh-state" class="muted" role="status" aria-live="polite"></span>`,
-		`<div id="status-content">`,
+		`<div id="status-content" class="stack">`,
 	)
 	if got := refreshChoices(t, page); strings.Join(got, " ") != strings.Join(grafanaChoices, " ") {
 		t.Errorf("the choices are %v, want %v", got, grafanaChoices)
@@ -165,14 +165,15 @@ func TestTheStatusFragmentIsThePageContentAlone(t *testing.T) {
 			t.Errorf("the fragment has %q:\n%s", unwanted, fragment)
 		}
 	}
-	requireContains(t, fragment, `<p class="meta" id="as-of">As of <time datetime="`, "<h2>Static targets</h2>", "<h2>Recent probes</h2>", `<h2 id="otlp">OTLP export</h2>`)
+	requireContains(t, fragment, `<p class="meta" id="as-of">As of <time datetime="`, "<h2>Static targets</h2>", "<h2>Recent probes</h2>", `<section class="card" id="otlp">
+<h2>OTLP export</h2>`)
 	page := getPage(t, server, "/static-targets/status")
 	// The two are rendered a moment apart, so the time each is as of is
 	// taken out before they are compared.
 	asOf := regexp.MustCompile(`<time datetime="[^"]*">[^<]*</time>`)
-	start := strings.Index(page, `<div id="status-content">`) + len(`<div id="status-content">`)
+	start := strings.Index(page, `<div id="status-content" class="stack">`) + len(`<div id="status-content" class="stack">`)
 	end := strings.Index(page, "\n</div>\n<dialog")
-	if start < len(`<div id="status-content">`) || end < start {
+	if start < len(`<div id="status-content" class="stack">`) || end < start {
 		t.Fatalf("the page has no content element:\n%s", page)
 	}
 	if got, want := asOf.ReplaceAllString(page[start:end], ""), asOf.ReplaceAllString(fragment, ""); got != want {

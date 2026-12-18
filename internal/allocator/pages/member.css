@@ -1,19 +1,19 @@
 
-p.back { margin: 0 0 4px; font-size: 14px; }
+p.back { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); }
 .member-id { overflow-wrap: anywhere; }
-form.filter { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 0; max-width: 640px; }
-form.filter label { font-size: 14px; font-weight: 600; }
-form.filter .filter-row { display: flex; gap: 8px; }
-form.filter input[type="search"] { flex: 1; min-width: 0; height: 34px; padding: 0 10px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--field); border-radius: 6px; }
-form.filter button { flex: none; height: 34px; padding: 0 12px; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
-form.filter .muted { font-size: 13px; }
+form.filter#filter { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-4); padding: var(--sp-4); max-width: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
+form.filter label { color: var(--text-secondary); font-size: var(--fs-sm); }
+form.filter .filter-row { display: flex; gap: var(--sp-2); max-width: 640px; }
+form.filter input[type="search"] { flex: 1; min-width: 0; }
+form.filter button { flex: none; }
+form.filter .muted { font-size: var(--fs-sm); }
 form.filter[hidden] { display: none; }
 /* The Show source labels box under the filter, its box on the line of its
    text and level with the search box's left edge. */
 form.filter label.check { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font-weight: normal; }
 form.filter label.check input { margin: 0; align-self: center; }
-h2 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-p.note { margin: 0 0 8px; font-size: 14px; }
+h2 .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+p.note { margin: 0 0 var(--sp-2); }
 p.note:empty { display: none; }
 td.target { overflow-wrap: anywhere; min-width: 14em; }
 /* The target takes no more than its share, so a name keeps its line and
@@ -27,16 +27,16 @@ table.targets td.id { min-width: 13em; }
 table#job-targets td.target { overflow-wrap: break-word; }
 td.labels { min-width: 10em; }
 td.moved { overflow-wrap: anywhere; min-width: 9em; }
-span.label { display: inline-flex; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; line-height: 18px; overflow-wrap: anywhere; text-indent: 0; }
+td span.label { display: inline-flex; margin: 0 4px 2px 0; padding: 0 6px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--surface-2); font-family: var(--mono); font-size: var(--fs-sm); line-height: 18px; overflow-wrap: anywhere; text-indent: 0; }
 table.jobs { width: auto; min-width: 50%; margin-bottom: 12px; }
 @media (max-width: 640px) {
   table.targets, table.targets tbody, table.targets tr, table.targets td { display: block; width: 100%; }
   table.targets[hidden], table.targets tr[hidden] { display: none; }
   table.targets thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  table.targets tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.targets tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
   table.targets td { border: 0; padding: 1px 0; min-width: 0; text-align: left; white-space: normal; }
   table.targets td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; }
-  table.targets td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 13px; }
+  table.targets td[data-label]::before { content: attr(data-label); color: var(--text-secondary); font-size: var(--fs-sm); }
   table.targets td > .v { overflow-wrap: anywhere; }
   table.jobs { width: 100%; }
 }

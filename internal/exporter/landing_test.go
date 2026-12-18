@@ -29,7 +29,7 @@ func TestTheLandingPageLinksTheEndpointsAndTheCollectorsPage(t *testing.T) {
 	server.SetSelfMetricsPath("/self-metrics")
 	page := getPage(t, server, "/")
 	requireContains(t, page,
-		"<title>Prometheus Universal Exporter</title>",
+		"<title>Overview · Prometheus Universal Exporter</title>",
 		"Version "+BuildVersion().Version,
 		"1 collector loaded.",
 		`href="collectors"`, `href="self-metrics"`, `href="health"`, `href="ready"`,
@@ -252,10 +252,10 @@ func TestTheCollectorsPageLinksEachCollectorIntoTheDebugPage(t *testing.T) {
 	}
 	server.SetDebug(DebugEdit)
 	page := getPage(t, server, "/collectors")
-	requireContains(t, page, `<a class="debug" href="debug?collector=weather">Debug</a>`, "Debugging is on at <code>edit</code>")
+	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather">Debug</a>`, "Debugging is on at <code>edit</code>")
 	server.SetDebug(DebugFull)
 	page = getPage(t, server, "/collectors")
-	requireContains(t, page, `<a class="debug" href="debug?collector=weather" data-with-target>Debug</a>`, `link.searchParams.set("target", target)`,
+	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather" data-with-target>Debug</a>`, `link.searchParams.set("target", target)`,
 		// Built from the link served each time, so a target cleared is not
 		// carried from the last time it was followed.
 		`debug.dataset.href = debug.getAttribute("href");`, `const link = new URL(debug.dataset.href, document.baseURI);`)

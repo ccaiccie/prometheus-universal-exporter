@@ -419,9 +419,15 @@ func andList(names []string) string {
 // of one width so a column's digits line up, and the bars.
 var statusStyle = pagekit.Fill(statusFile("style.css"), map[string]string{"pagekit.SortableStyle": pagekit.SortableStyle})
 
-// statusChrome is the page's bar, the exporter's in its shape (pagekit),
-// with the allocator's own links.
-var statusChrome = pagekit.Fill(statusFile("chrome.html"), map[string]string{"pagekit.ThemePicker": pagekit.ThemePicker})
+// statusChrome is the page's app shell, the exporter's in its shape
+// (pagekit): the sidebar, with the page's cards and the allocator's
+// endpoints, and the top bar, with the status page and the view open as
+// its sections and the allocator's own links. The frame closes it after its
+// main element (statusChromeEnd).
+var statusChrome = pagekit.Fill(statusFile("chrome.html"), map[string]string{"pagekit.ThemeToggle": pagekit.ThemeToggle, "pagekit.LogoImage": pagekit.LogoImage})
+
+// statusChromeEnd closes the app shell and runs its script.
+var statusChromeEnd = "</div>\n</div>\n<script>" + pagekit.ShellScript + "</script>"
 
 // statusTemplate is a page of the frame and the content content
 // defines, and contentTemplate its content alone, which a refresh fetches.

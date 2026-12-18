@@ -32,7 +32,8 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 	s := statusOf(t, h, "")
 	page := ask(h, "/", "").Body.String()
 	r1, r2 := memberOf(t, s, "r1"), memberOf(t, s, "r2")
-	requireIn(t, page, `<h2 id="diagram">Diagram</h2>`,
+	requireIn(t, page, `<section class="card" id="diagram">
+<h2>Diagram</h2>`,
 		`<g class="node hub master">`, `>Target allocator</text>`, `>this instance</text>`,
 		`<a href="?member=r1"><g class="node"><title>r1: 0 static targets owned and 0 probe targets routed, and no member holds any weight</title>`, `class="targets">0 static · 0 probe</text>`, `class="share">no weight</text>`,
 		`<a href="?member=a%26b%23c">`,
@@ -108,7 +109,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		`<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out"`,
 		`<button type="button" data-zoom="reset">Reset</button><span class="muted">or Ctrl and the mouse wheel, or a trackpad's pinch</span></div>`,
 		// On a phone the hint wraps, and "Reset" is not broken in two.
-		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; white-space: nowrap; overflow-wrap: normal;",
+		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal;",
 		`<div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">`,
 		`data-width="616" data-height="116" data-focus-x="98" data-focus-y="58">`,
 		`<title>r1: 3 static targets owned and 0 probe targets routed, 100% of the weight; its fair share is 100%</title>`, `class="targets">3 static · 0 probe</text>`, `class="share">100% of the weight</text>`,

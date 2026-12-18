@@ -7,25 +7,25 @@
 @@pageIcon@@
 @@themeHead@@
 <style>@@pageStyle@@@@pagekit.SortableStyle@@
-main { max-width: 1200px; }
-.note { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+.note { margin: 4px 0 10px; }
 /* A column is at most as wide as the page, so a phone's narrow screen gets
    one column, never one 340px wide that the page scrolls sideways to. */
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-top: 16px; }
-section.panel { border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--panel); min-width: 0; }
-section.panel h2 { margin: 0 0 8px; font-size: 17px; }
-label { display: block; font-size: 13px; margin: 8px 0 2px; }
-input, select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--field); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
-textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; resize: vertical; tab-size: 2; }
-textarea[readonly] { background: var(--code); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--sp-4); margin-top: var(--sp-4); }
+section.panel { min-width: 0; }
+section.panel > h2 { margin: 0 0 var(--sp-3); }
+#output, #otlp-test-panel { margin-top: var(--sp-4); }
+label { display: block; margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
+input, select, textarea { width: 100%; }
+textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }
+textarea[readonly] { background: var(--surface-2); }
 /* The collector's editor: a gutter of line numbers beside the textarea, and
    behind it a band for each line a run's error names. The textarea does not
    wrap, so each of its lines is one line box of --editor-line, which the
    gutter and the bands are laid out by, and its scroll is followed. */
-.editor { --editor-line: 20px; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); overflow: hidden; }
-.editor.readonly { background: var(--code); }
+.editor { --editor-line: 20px; --editor-pad: 6px; display: flex; margin-top: 2px; border: 1px solid var(--field); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; }
+.editor.readonly { background: var(--surface-2); }
 .editor:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
-.editor .gutter { flex: 0 0 auto; position: relative; overflow: hidden; width: 4ch; min-width: 3.2em; border-right: 1px solid var(--line); background: var(--code); color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: var(--editor-line); text-align: right; user-select: none; }
+.editor .gutter { flex: 0 0 auto; position: relative; overflow: hidden; width: 4ch; min-width: 3.2em; border-right: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); font-family: var(--mono); font-size: 13px; line-height: var(--editor-line); text-align: right; user-select: none; }
 /* Laid out of the flow, so the numbers of a long YAML never make the editor
    taller than its textarea. */
 .editor .gutter-lines { position: absolute; top: 0; left: 4px; right: 6px; padding-top: var(--editor-pad); will-change: transform; }
@@ -34,7 +34,7 @@ textarea[readonly] { background: var(--code); }
 .editor .gutter-lines div.marked { color: var(--on-accent); background: var(--bad); border-radius: 3px; font-weight: 600; }
 .editor .text { flex: 1 1 auto; position: relative; min-width: 0; }
 .editor .bands { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.editor .bands .band { position: absolute; left: 0; right: 0; height: var(--editor-line); background: var(--danger-bg); box-shadow: inset 3px 0 0 var(--bad); }
+.editor .bands .band { position: absolute; left: 0; right: 0; height: var(--editor-line); background: var(--bad-bg); box-shadow: inset 3px 0 0 var(--bad); }
 .editor textarea { position: relative; display: block; min-height: 360px; padding: var(--editor-pad) 8px; border: 0; border-radius: 0; background: transparent; line-height: var(--editor-line); white-space: pre; overflow-wrap: normal; overflow: auto; }
 .editor textarea:focus { outline: none; }
 /* The YAML highlighted (yamlLines): a layer behind the textarea, its text
@@ -43,7 +43,7 @@ textarea[readonly] { background: var(--code); }
    sideways, while the textarea's own text is transparent over it, its caret
    and selection drawn. A configured collector's YAML, and the playground's
    while a block is folded, are the layer alone, which scrolls itself. */
-.editor .yaml-view { position: absolute; inset: 0; overflow: auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: pre; overflow-wrap: normal; }
+.editor .yaml-view { position: absolute; inset: 0; overflow: auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: pre; overflow-wrap: normal; }
 .editor .yaml-lines { width: max-content; min-width: 100%; padding: var(--editor-pad) 8px; }
 /* Behind the textarea the layer is a scroller as the textarea is, with
    the same scrollbars, hidden under the textarea's, and the same room to
@@ -52,7 +52,7 @@ textarea[readonly] { background: var(--code); }
    device pixel at any zoom. */
 .editor:not(.readonly):not(.folded) .yaml-lines { padding-right: 0; }
 .editor .yaml-lines > div { height: var(--editor-line); }
-.editor textarea { color: transparent; caret-color: var(--fg); }
+.editor textarea { color: transparent; caret-color: var(--text-primary); }
 .editor textarea::selection { color: transparent; background: var(--editor-selection); }
 .editor .yaml-view ::selection { background: var(--editor-selection); }
 .editor.readonly textarea, .editor.folded textarea { display: none; }
@@ -60,7 +60,7 @@ textarea[readonly] { background: var(--code); }
 .editor .yaml-view:focus { outline: none; }
 /* What a folded block hides, said at the end of the line that opens it;
    not part of the text, so a copy of the view leaves it out. */
-.editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--line); border-radius: 3px; color: var(--muted); cursor: pointer; user-select: none; }
+.editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-secondary); cursor: pointer; user-select: none; }
 .editor .yaml-more:hover { color: var(--accent); border-color: var(--accent); }
 .y-key { color: var(--json-key); }
 .y-string { color: var(--json-string); }
@@ -81,7 +81,7 @@ textarea[readonly] { background: var(--code); }
    number. Only one of them is reached by Tab, the arrow keys going on to
    the others, so that the editor is not hundreds of stops away. */
 .editor .gutter-lines div { position: relative; }
-.editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 14px; height: var(--editor-line); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: inherit; line-height: var(--editor-line); text-align: center; cursor: pointer; }
+.editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 14px; height: var(--editor-line); min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: inherit; line-height: var(--editor-line); text-align: center; cursor: pointer; }
 .editor .gutter-lines button.fold:hover { color: var(--accent); }
 .editor .gutter-lines button.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .editor .gutter-lines div.marked button.fold { color: var(--on-accent); }
@@ -91,55 +91,60 @@ textarea[readonly] { background: var(--code); }
 .editor-hint { margin: 4px 0 0; }
 /* Level with Run and the timeout's box, at the foot of the row, and not
    with the row's middle, which the timeout's label above its box lowers. */
-.actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; min-height: 36px; margin: 0; }
+.actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; min-height: 30px; margin: 0; }
 pre button.line-link { padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 .collector-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .collector-head label { flex: 1 1 200px; }
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
 .row > div.narrow { flex: 0 1 120px; }
-.modes { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; margin: 4px 0 8px; }
-.modes label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
-.modes input { width: auto; }
-.actions { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+/* The response modes are a segmented control: a sunken track, the chosen
+   mode raised. Each is a radio, kept for the keyboard and screen readers. */
+.modes { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 var(--sp-2); padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.modes label { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 3px 10px; border-radius: calc(var(--radius) - 2px); color: var(--text-secondary); font-size: var(--fs); cursor: pointer; }
+.modes label:hover { color: var(--text-primary); }
+.modes label:has(input:checked) { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
+.modes label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
+.actions { display: flex; align-items: flex-end; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-3); }
 .actions > div { flex: 0 1 140px; }
-.actions button, .actions input { height: 36px; }
-button { padding: 7px 16px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 14px; cursor: pointer; }
-button.secondary { padding: 3px 12px; margin-top: 6px; background: transparent; color: var(--accent); font-size: 13px; }
+.actions button, .actions input { height: 30px; }
+button.secondary { margin-top: 6px; }
 [hidden] { display: none !important; }
-.status { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.status { font-weight: 600; margin-bottom: var(--sp-2); }
 .status.ok { color: var(--good); }
 .status.failed { color: var(--bad); }
-h3 { font-size: 14px; margin: 14px 0 4px; }
-pre { margin: 0; padding: 10px; max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+h3 { margin: var(--sp-4) 0 var(--sp-1); }
+pre { margin: 0; max-height: 420px; }
 pre.error { color: var(--bad); }
-ul.stages { margin: 0; padding-left: 18px; font-size: 13px; }
+ul.stages { margin: 0; padding-left: 18px; }
 ul.stages .failed { color: var(--bad); }
-details { margin-top: 14px; }
-summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+details { margin-top: var(--sp-3); }
+summary { cursor: pointer; font-weight: 600; }
 .series-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
 .series-head h3 { margin: 0; }
-.views { display: inline-flex; border: 1px solid var(--accent); border-radius: 6px; overflow: hidden; }
-.views button { padding: 3px 12px; border: 0; border-radius: 0; background: transparent; color: var(--accent); font-size: 13px; }
-.views button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.views { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.views button { min-height: 0; padding: 3px 10px; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; color: var(--text-secondary); }
+.views button:hover { background: transparent; color: var(--text-primary); }
+.views button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 .series-filters { margin-bottom: 6px; }
 .series-filters label { margin-top: 0; }
-.series-filters input, .series-filters select { height: 34px; }
-.table-box { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
-table.series { border-collapse: collapse; width: 100%; font-size: 12px; }
-table.series th, table.series td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-table.series th { position: sticky; top: 0; background: var(--code); white-space: nowrap; z-index: 1; }
-table.series td { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: break-word; max-width: 32em; }
+.series-filters input, .series-filters select { height: 30px; }
+.table-box { max-height: 520px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
+table.series { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+table.series th, table.series td { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+table.series th { position: sticky; top: 0; background: var(--surface-1); white-space: nowrap; z-index: 1; }
+table.series td { font-family: var(--mono); overflow-wrap: break-word; max-width: 32em; }
 table.series td.value { text-align: right; white-space: nowrap; }
-table.series td.type { color: var(--muted); font-family: inherit; }
+table.series td.type { color: var(--text-secondary); font-family: inherit; }
 table.series td.lint { font-family: inherit; min-width: 9em; }
 table.series td.otlp-notes { font-family: inherit; min-width: 12em; }
 #otlp-logs-table td { white-space: pre-line; }
-ul.otlp-notes { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; color: var(--muted); }
+ul.otlp-notes { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
 #otlp-resource th { position: static; width: 1%; }
 table.series td.span-name, table.series td.span-time { white-space: nowrap; }
 table.series td.span-bar { min-width: 10em; width: 30%; }
-.span-track { position: relative; height: 12px; border-radius: 3px; background: var(--code); }
+.span-track { position: relative; height: 12px; border-radius: 3px; background: var(--surface-2); }
 .span-track span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; background: var(--accent); }
 .span-track span.failed { background: var(--bad); }
 table.series td.span-failed { color: var(--bad); }
@@ -152,11 +157,11 @@ p.span-verdict.exported { color: var(--good); }
    its node, with the node's fold button in the gutter before it, so keys
    and items line up whether they fold or not. A long string wraps within
    the panel, which scrolls past its height. */
-.json-view { margin-top: 8px; padding: 10px 10px 10px 4px; max-height: 520px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.json-view { margin-top: 8px; padding: 10px 10px 10px 4px; max-height: 520px; overflow: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
 .json-view .jv-line { position: relative; padding-left: 1.6em; }
 .json-view .jv-kids { margin-left: 2ch; }
 .json-view .jv-kids > .jv-node { content-visibility: auto; contain-intrinsic-size: auto 18px; }
-.json-view button.jv-toggle { position: absolute; left: 0; top: 0; width: 1.5em; height: 1.5em; padding: 0; margin: 0; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: inherit; line-height: 1.5; cursor: pointer; }
+.json-view button.jv-toggle { position: absolute; left: 0; top: 0; width: 1.5em; height: 1.5em; padding: 0; margin: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: inherit; line-height: 1.5; cursor: pointer; }
 .json-view button.jv-toggle:hover { color: var(--accent); }
 .json-view button.jv-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .json-view .jv-closed > .jv-kids, .json-view .jv-closed > .jv-tail { display: none; }
@@ -168,80 +173,82 @@ p.span-verdict.exported { color: var(--good); }
 .json-view .jv-boolean { color: var(--json-boolean); }
 .json-view .jv-null { color: var(--json-null); }
 .json-view .jv-punct, .json-view .jv-summary { color: var(--json-punct); }
-.json-view .jv-hint { color: var(--fg); }
-.json-view .jv-doc + .jv-doc { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.json-view pre.jv-plain { padding: 0 0 0 6px; max-height: none; border: 0; overflow: visible; }
+.json-view .jv-hint { color: var(--text-primary); }
+.json-view .jv-doc + .jv-doc { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.json-view pre.jv-plain { padding: 0 0 0 6px; max-height: none; border: 0; background: transparent; overflow: visible; }
 .json-view p.note { margin: 0 0 6px 6px; }
 table.series details { margin: 0; }
 table.series summary, .lint-unplaced summary { font-size: 12px; font-weight: 600; color: var(--accent); }
 .lint-advice { margin: 4px 0 0; font-size: 12px; white-space: normal; }
 .lint-unplaced { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
-.kv-title { font-size: 13px; margin: 8px 0 2px; }
+.kv-title { margin: var(--sp-2) 0 var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
 .kv-item + .kv-item { margin-top: 6px; }
 .kv-row { display: flex; align-items: flex-start; gap: 6px; }
 .kv-fields { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
-.kv-fields input { flex: 1 1 8em; width: auto; min-width: 0; height: 34px; }
+.kv-fields input { flex: 1 1 8em; width: auto; min-width: 0; height: 30px; }
 .kv-fields input.kv-value { flex-grow: 2; }
-.kv-row button.kv-remove { flex: 0 0 34px; width: 34px; height: 34px; padding: 0; margin: 0; border-color: var(--line); background: transparent; color: var(--muted); font-size: 18px; line-height: 1; }
-.kv-row button.kv-remove:hover { color: var(--bad); border-color: var(--bad); }
+.kv-row button.kv-remove { flex: 0 0 30px; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; margin: 0; border-color: transparent; background: transparent; color: var(--text-secondary); font-size: 16px; line-height: 1; }
+.kv-row button.kv-remove:hover { background: var(--surface-2); color: var(--text-primary); }
 .kv-fields input[aria-invalid="true"] { border-color: var(--bad); }
 .kv-error { margin: 2px 0 0; color: var(--bad); font-size: 12px; }
 .copy-as { margin-top: 14px; }
 .copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .copy-row .kv-title { margin: 0; }
 .copy-row button { margin: 0; }
-.copy-row button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.copy-row button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
 .copy-row button:disabled { opacity: 0.5; cursor: not-allowed; }
 .copy-as .note { margin: 6px 0 0; }
 pre.copy-text { margin-top: 8px; max-height: 260px; white-space: pre; overflow-wrap: normal; }
-.copy-done { color: var(--muted); font-size: 13px; }
+.copy-done { color: var(--text-secondary); font-size: var(--fs-sm); }
 .copy-done.copied { color: var(--good); }
-p.danger { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--bad); border-left-width: 6px; border-radius: 6px; background: var(--danger-bg); color: var(--fg); font-size: 14px; }
-p.danger strong { color: var(--bad); }
-.actions button.secondary { margin: 0; padding: 7px 16px; font-size: 14px; }
+p.danger { margin: var(--sp-3) 0 var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--bad-bg); color: var(--bad); }
+p.danger code { background: transparent; }
+.actions button.secondary { margin: 0; }
 .actions button:disabled { opacity: 0.5; cursor: not-allowed; }
-.status.cancelled { color: var(--muted); }
+.status.cancelled { color: var(--text-secondary); }
 /* Whose result the output is, and whether the inputs have changed since:
    a stale result stays in sight, marked, until a run answers again. */
 .result-context { margin: 0 0 8px; overflow-wrap: anywhere; }
-p.stale { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--bad); border-left-width: 6px; border-radius: 6px; background: var(--danger-bg); color: var(--fg); font-size: 13px; }
+p.stale { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); }
 section.panel.stale-result #output-body { opacity: 0.6; }
 .result-actions { margin: 0 0 8px; }
-.series-more { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--code); }
+.series-more { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--surface-2); }
 .series-more p.note { margin: 0; }
 .series-more .copy-row button { margin-top: 6px; }
 /* The timeline of a run's requests (waterfallOf): a row for each request
    and each wait between them, a bar of its time on one axis from the
    run's start, the phases it timed drawn in it and its first byte a mark. */
 .timeline { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 10px; align-items: center; font-size: 12px; }
-.timeline .tl-label { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.timeline .tl-label .tl-facts { display: block; color: var(--muted); font-family: inherit; }
-.timeline .tl-track { position: relative; height: 14px; border-radius: 3px; background: var(--code); }
+.timeline .tl-label { min-width: 0; overflow-wrap: anywhere; font-family: var(--mono); }
+.timeline .tl-label .tl-facts { display: block; color: var(--text-secondary); font-family: inherit; }
+.timeline .tl-track { position: relative; height: 14px; border-radius: 3px; background: var(--surface-2); }
 .timeline .tl-track span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; }
 .timeline .tl-track .tl-request { background: var(--accent); opacity: 0.35; }
 .timeline .tl-track .tl-request.failed { background: var(--bad); }
-.timeline .tl-track .tl-request.cancelled { background: var(--muted); }
+.timeline .tl-track .tl-request.cancelled { background: var(--text-secondary); }
 .timeline .tl-track .tl-phase { top: 3px; bottom: 3px; background: var(--accent); }
 .timeline .tl-track .tl-phase.tl-dns, .tl-key .tl-dns { background: var(--json-number); }
 .timeline .tl-track .tl-phase.tl-connect, .tl-key .tl-connect { background: var(--json-key); }
 .timeline .tl-track .tl-phase.tl-tls, .tl-key .tl-tls { background: var(--json-string); }
-.timeline .tl-track .tl-first-byte, .tl-key .tl-first-byte { width: 2px; min-width: 2px; background: var(--fg); }
-.timeline .tl-track .tl-gap { top: 6px; bottom: 6px; background: var(--muted); opacity: 0.5; }
-.timeline .tl-gap-label { color: var(--muted); font-family: inherit; }
-.timeline .tl-axis { display: flex; justify-content: space-between; color: var(--muted); }
+.timeline .tl-track .tl-first-byte, .tl-key .tl-first-byte { width: 2px; min-width: 2px; background: var(--text-primary); }
+.timeline .tl-track .tl-gap { top: 6px; bottom: 6px; background: var(--text-secondary); opacity: 0.5; }
+.timeline .tl-gap-label { color: var(--text-secondary); font-family: inherit; }
+.timeline .tl-axis { display: flex; justify-content: space-between; color: var(--text-secondary); }
 /* On a narrow screen each row's words go above its bar. */
 @media (max-width: 560px) { .timeline { grid-template-columns: minmax(0, 1fr); } .timeline .tl-track { margin-bottom: 6px; } .timeline .tl-axis-label { display: none; } }
-.tl-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.tl-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; font-size: 12px; color: var(--text-secondary); }
 .tl-key i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; background: var(--accent); opacity: 0.35; }
 .tl-key i.tl-dns, .tl-key i.tl-connect, .tl-key i.tl-tls, .tl-key i.tl-first-byte { opacity: 1; }
-.tl-key i.tl-gap { background: var(--muted); opacity: 0.5; }
+.tl-key i.tl-gap { background: var(--text-secondary); opacity: 0.5; }
 </style>
 </head>
 <body>
-<main{{if .BasicAuth}} data-basic-auth{{end}}{{if .Dangerous}} data-dangerous{{end}}>
 {{template "chrome" .Chrome}}
+<main id="main" tabindex="-1"{{if .BasicAuth}} data-basic-auth{{end}}{{if .Dangerous}} data-dangerous{{end}}>
+<div class="page-head"><div>
 <h1>Debug</h1>
 <p class="meta">Run one collector — one of the configuration, or the playground, a collector written on the page as it is written under <code>collectors:</code> — and see the series a probe would answer. Nothing is put in force, cached or counted against a collector.</p>
+</div></div>
 {{- if .Dangerous}}
 <p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug.dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and probing a target with it makes its own request, to any target it names. Anyone who can open this page can do the same. Turn the flag off once the collector is fixed.</p>
 {{- else}}
@@ -249,7 +256,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 {{- end}}
 <noscript><p class="note">The debug page needs JavaScript.</p></noscript>
 <div class="grid">
-<section class="panel">
+<section class="card panel" id="collector-panel">
 <h2>Collector</h2>
 <label for="configured">Collector to run</label>
 <select id="configured" data-chosen="{{.Chosen}}">
@@ -282,7 +289,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <p class="note editor-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>
 <p class="note editor-hint" id="fold-note" role="status" hidden>A block of the playground is folded, and the playground cannot be edited while one is: click the text, press Enter, or <em>Expand all</em> to edit it. Run, Copy as and the line marks read the whole YAML.</p>
 </section>
-<section class="panel">
+<section class="card panel" id="response-panel">
 <h2>Response</h2>
 {{- if .Full}}
 <div class="modes" role="radiogroup" aria-label="Response">
@@ -367,7 +374,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- end}}
 <div class="actions">
-<button type="button" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
+<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
 <button type="button" class="secondary" id="cancel" title="Stop waiting for the run in progress; the output stays as it was" disabled>Cancel</button>
 <p class="note run-hint" id="run-hint">Ctrl+Enter runs, ⌘+Enter on a Mac</p>
 <div class="narrow"><label for="timeout">Timeout, seconds</label>
@@ -375,7 +382,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 </section>
 </div>
-<section class="panel" style="margin-top:16px" id="output" aria-live="polite">
+<section class="card panel" id="output" aria-live="polite">
 <h2>Output</h2>
 <div class="status" id="status-line">Not run yet.</div>
 <p class="note result-context" id="result-context" hidden></p>
@@ -509,7 +516,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 </section>
 {{- if .OTLP}}
-<section class="panel" style="margin-top:16px" id="otlp-test-panel" aria-labelledby="otlp-test-heading">
+<section class="card panel" id="otlp-test-panel" aria-labelledby="otlp-test-heading">
 <h2 id="otlp-test-heading">OTLP endpoints</h2>
 {{- if .Full}}
 <p class="note">Each button sends one empty export to the endpoint otlp configures for its signal, with its headers, TLS, compression and timeout, once, without retrying. It counts in none of the export's self-metrics and changes nothing the status page shows.</p>
@@ -2970,5 +2977,6 @@ document.addEventListener("keydown", (event) => {
 // and target from its URL, which a link on any page can set, and running on
 // opening would make that link a run the visitor never asked for.
 </script>
+{{template "chromeEnd"}}
 </body>
 </html>

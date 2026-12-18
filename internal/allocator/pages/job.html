@@ -7,6 +7,7 @@
 {{- else}}
 {{- $sp := .Spread}}
 
+<section class="card" id="this-one">
 <h2>This probe job</h2>
 <table class="facts">
 <tr><th>Collector</th><td>{{$sp.Collector}}</td></tr>
@@ -23,7 +24,9 @@
 {{- with .Explain}}
 {{template "explainRule" .}}
 {{- end}}
+</section>
 
+<section class="card" id="members">
 <h2>Members <span class="count">{{len $sp.Members}}</span></h2>
 {{- if $sp.Members}}
 <p>The job's probes are routed among {{len $sp.Members}} member{{if ne (len $sp.Members) 1}}s{{end}}: {{$sp.Min}} to {{$sp.Max}} targets each, {{average $sp.Average}} on average, the most {{if $sp.Uneven}}<span class="bad" title="the most is further above the average than hashing puts a member's targets by chance">{{imbalance $sp.Imbalance}}</span>{{else}}{{imbalance $sp.Imbalance}}{{end}} the average.</p>
@@ -47,7 +50,9 @@
 {{- else}}
 <p class="muted">No member to route the job's probes to yet: the member list has not formed, or no member is live.</p>
 {{- end}}
+</section>
 
+<section class="card" id="probe-targets">
 <h2><b class="swatch seg-probe"></b>Probe targets <span class="count">{{.Targets.Total}}</span></h2>
 {{- with .Targets}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "job-targets")}}{{end}}
 {{- if .Targets.List}}
@@ -62,5 +67,6 @@
 </table>
 </div>
 {{- end}}
+</section>
 {{- end}}
 {{end}}

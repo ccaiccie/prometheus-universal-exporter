@@ -39,21 +39,27 @@ compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)), the
 debug page's apart: they are no scrape's.
 
 The HTML pages (`/`, `/collectors`, `/debug` and the status page) share one
-bar at the top: the way back to the landing page, a link to each of the
-other pages with the current one marked, and the documentation. Its links,
+layout. A top bar has the logo and name, which lead back to the landing page
+(*Overview*), a chip for each of the other pages with the current one
+marked, the documentation and the theme button. A side menu has *On this
+page*, a link to each section of the page shown, and the endpoints (the
+static targets, the status as JSON, the self-metrics, `/health` and
+`/ready`). Below 900 px wide the side menu is a drawer that the ☰ button
+opens. ⌘K or Ctrl+K opens a command palette of the same links. Its links,
 like every link of the pages, are relative to the page, so they work behind
 a reverse proxy that serves the exporter under a path of its own. Each
 page's browser-tab icon is the project's logo, [`docs/logo.svg`](logo.svg),
 carried in the page itself as a `data:` URL, so it costs no request of its
 own.
 
-The bar's *Theme* picker chooses the pages' colours: *Auto*, the default,
+The bar's theme button chooses the pages' colours, going from *Auto*, the
+default, to *Light*, to *Dark* and back: *Auto*
 follows the browser's light or dark preference, and *Light* or *Dark* holds
 whatever it prefers. The choice is kept in the browser's local storage and
 holds on every page and on later visits; where the browser keeps nothing,
 as some private windows do, it holds until the page is left. Each page sets
 it before it is first drawn, so it never shows in the other theme first,
-and the status page's refresh keeps it. Without JavaScript the picker is
+and the status page's refresh keeps it. Without JavaScript the button is
 hidden and the pages follow the browser.
 
 The status page, like the allocator's pages, writes each moment the same
@@ -69,9 +75,11 @@ the keyboard and with a screen reader.
 
 - The keyboard reaches every link, field and sortable heading in reading
   order, and whatever it focuses has the accent's outline.
-- Text, muted text and links have a contrast of 4.5:1 or more against every
-  background in both themes, and a field's border (a search box's or a
-  select's) has 3:1 or more.
+- Text, muted text, links and the status colors have a contrast of 4.5:1 or
+  more against every surface in both themes, and the accent and a field's
+  border (a search box's or a select's) have 3:1 or more.
+- A skip link leads to the page's content, and the side menu marks the
+  section in view. See [Accessibility and keyboard](ACCESSIBILITY.md).
 - A strip of ✓ and ✗ marks is read to a screen reader as its counts and its
   latest result, such as *last 4 scrapes, oldest first: 2 failed, 1
   success, 1 skipped by backoff; the latest skipped by backoff*, instead of

@@ -15,14 +15,15 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
-// The bar at the top of the pages (pagechrome.go).
+// The app shell of the pages (pagechrome.go): the top bar and the sidebar.
 
-// chromeOpening is how the bar starts.
-const chromeOpening = `<header class="site"><nav aria-label="The exporter's pages">`
+// chromeOpening is how the top bar starts.
+const chromeOpening = `<header class="top">`
 
-// Every HTML page the exporter serves carries the bar, once: the way back to
-// the landing page, the other pages, the one shown marked, and the
-// documentation. The pages are found by following every link from the
+// Every HTML page the exporter serves carries the top bar, once: the logo
+// and the name, which lead back to the landing page, the pages as its
+// sections, the Overview first and the one shown marked, and the
+// documentation; and before it the skip link and the sidebar. The pages are found by following every link from the
 // landing page, as a visitor would, so a page added later and linked from
 // any page is held to it too; each level of --web.debug and a static targets
 // path several segments deep, which puts the status page further down, are
@@ -31,16 +32,16 @@ const chromeOpening = `<header class="site"><nav aria-label="The exporter's page
 func TestEveryPageCarriesTheBar(t *testing.T) {
 	const base = "https://proxy.example/exporter"
 	href := regexp.MustCompile(`href="([^"]*)"`)
-	bar := regexp.MustCompile(`(?s)<header class="site">.*?</header>`)
-	back := regexp.MustCompile(`<a class="home" href="[^"]*">← `)
-	barLink := regexp.MustCompile(`<a(?: class="home")? href="([^"]*)">([^<]*)</a>|<span(?: class="home")? aria-current="page">([^<]*)</span>`)
+	bar := regexp.MustCompile(`(?s)<header class="top">.*?</header>`)
+	back := regexp.MustCompile(`<a class="brand" href="([^"]*)">`)
+	barLink := regexp.MustCompile(`<a href="([^"]*)"( aria-current="page")?>([^<]*)</a>`)
 	for _, debug := range []DebugLevel{DebugOff, DebugEdit, DebugFull} {
 		for _, staticPath := range []string{"/static-targets", "/static/targets/deep"} {
 			server := landingServer(t, weatherConfig())
 			server.SetDebug(debug)
 			server.SetStaticTargetsPath(staticPath)
 			status := staticPath + "/status"
-			want := map[string]string{"/": "Prometheus Universal Exporter", "/collectors": "Collectors", status: "Status"}
+			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status"}
 			if debug != DebugOff {
 				want["/debug"] = "Debug"
 			}
@@ -83,16 +84,16 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 					t.Errorf("%s: %s has the bar %d times", where, local, n)
 					continue
 				}
-				if !strings.Contains(body, "<main>\n"+chromeOpening) {
-					t.Errorf("%s: %s does not start its main element with the bar", where, local)
+				if !strings.Contains(body, "<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<div class=\"layout\">") ||
+					!strings.Contains(body, "</header>\n<main id=\"main\" tabindex=\"-1\"") || !strings.Contains(body, `<aside class="sidebar" id="sidebar">`) {
+					t.Errorf("%s: %s does not open with the shell: the skip link, the sidebar, the bar, then its main element", where, local)
 				}
-				// The bar: home, then every page, each reached from here.
+				// The bar: every page, each reached from here, the one shown marked.
 				var current []string
 				reached := map[string]bool{}
 				for _, link := range barLink.FindAllStringSubmatch(bar.FindString(body), -1) {
-					if link[3] != "" {
+					if link[2] != "" {
 						current = append(current, link[3])
-						continue
 					}
 					target, err := from.Parse(html.UnescapeString(link[1]))
 					if err != nil {
@@ -115,8 +116,10 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 						t.Errorf("%s: the bar of %s does not lead to %s", where, local, page)
 					}
 				}
-				if path != "/" && !back.MatchString(body) {
+				if home := back.FindStringSubmatch(body); home == nil {
 					t.Errorf("%s: %s has no way back to the landing page", where, local)
+				} else if target, err := from.Parse(home[1]); err != nil || target.Path != "/exporter/" {
+					t.Errorf("%s: the logo of %s leads to %q, not the landing page", where, local, home[1])
 				}
 			}
 			if got, wanted := slices.Sorted(maps.Keys(pages)), slices.Sorted(maps.Keys(want)); !slices.Equal(got, wanted) {
@@ -135,48 +138,46 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 	}
 }
 
-// Every page draws its dropdowns' arrow itself, in from the field's right
-// edge with the text stopping before it, rather than the browser's own,
-// which sits against the edge; the rule outweighs each page's own rule for
-// its fields, which sets the background with its shorthand.
+// Every page draws its dropdowns' chevron itself, an SVG of its own with
+// room inside the border, rather than the browser's own arrow, which sits
+// against the edge; the rule outweighs each page's own rule for its fields,
+// which sets the background with its shorthand.
 func TestEveryPagesDropdownsHaveTheirArrowInFromTheEdge(t *testing.T) {
-	for _, page := range []string{pageStyle} {
-		for _, want := range []string{
-			":root select:not([multiple]) { appearance: none; -webkit-appearance: none; padding-right: 34px;",
-			"background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%;",
-		} {
-			if !strings.Contains(page, want) {
-				t.Errorf("the pages' style lacks %q", want)
-			}
+	for _, want := range []string{
+		":root select:not([multiple]) { appearance: none; -webkit-appearance: none; padding-right: 28px; background-image: url(\"data:image/svg+xml,",
+		"background-repeat: no-repeat; background-position: right 10px center;",
+	} {
+		if !strings.Contains(pageStyle, want) {
+			t.Errorf("the pages' style lacks %q", want)
 		}
 	}
 }
 
 // Every page sets the theme kept in the browser in its head, before anything
-// is drawn, and offers Auto, Light and Dark in its bar, hidden until its
-// script shows it: without JavaScript the pages follow the browser. The
-// status page's fragment, which its refresh swaps in under the html element
-// the theme is set on, has neither.
+// is drawn, and marks the page as run with JavaScript; its top bar has the
+// theme's icon button, which goes from Auto to Light to Dark and back, and
+// which stays hidden without JavaScript: the pages then follow the browser.
+// The status page's fragment, which its refresh swaps in under the html
+// element the theme is set on, has neither.
 func TestEveryPageOffersTheThemeAndSetsItBeforeItIsDrawn(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	server.SetDebug(DebugFull)
 	status := server.staticTargetsStatusEndpoint()
-	picker := `<label class="theme" hidden>Theme <select id="theme">
-<option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option>
-</select></label><script id="theme-script">`
+	button := `<button type="button" class="icon-btn theme-btn" id="theme" data-theme-shown="auto" title="Theme: auto (as the system). Click for light." aria-label="Theme: auto (as the system). Click for light.">`
 	for _, path := range []string{"/", "/collectors", "/debug", status} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		head, body, _ := strings.Cut(page, "</head>")
-		script := strings.Index(head, `<script id="theme-head">try { const theme = localStorage.getItem("theme"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; }`)
+		script := strings.Index(head, `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("theme"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; }`)
 		if script < 0 || script > strings.Index(head, "<style>") {
 			t.Errorf("%s does not set the theme in its head before its style:\n%.2000s", path, head)
 		}
-		bar := regexp.MustCompile(`(?s)<header class="site">.*?</header>`).FindString(body)
-		if strings.Count(page, picker) != 1 || !strings.Contains(bar, picker) {
-			t.Errorf("%s has no theme picker in its bar:\n%s", path, bar)
+		bar := regexp.MustCompile(`(?s)<header class="top">.*?</header>`).FindString(body)
+		if strings.Count(page, button) != 1 || !strings.Contains(bar, button) {
+			t.Errorf("%s has no theme button in its bar:\n%s", path, bar)
 		}
-		requireContains(t, bar, `picker.value = root.dataset.theme || "auto";`, `localStorage.setItem("theme", picker.value);`, `localStorage.removeItem("theme");`, `delete root.dataset.theme;`, `picker.parentElement.hidden = false;`)
+		requireContains(t, bar, `const next = {auto: "light", light: "dark", dark: "auto"};`, `localStorage.setItem("theme", theme);`, `localStorage.removeItem("theme");`, `delete root.dataset.theme;`)
 	}
+	requireContains(t, pageStyle, ":root:not(.js) .theme-btn { display: none; }")
 	fragment := getPath(server, http.MethodGet, status+"?format=fragment").Body.String()
 	if strings.Contains(fragment, "theme") {
 		t.Errorf("the status page's fragment touches the theme:\n%.300s", fragment)
@@ -188,13 +189,33 @@ func TestEveryPageOffersTheThemeAndSetsItBeforeItIsDrawn(t *testing.T) {
 // each, so the browser's own controls match.
 func TestThePagesStyleHasBothThemesChosen(t *testing.T) {
 	requireContains(t, pageStyle,
-		":root { color-scheme: light dark; "+pagekit.LightColours+" }",
-		`:root[data-theme="light"] { color-scheme: light; }`,
-		`@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; `+pagekit.DarkColours+` } }`,
+		":root { color-scheme: light; "+pagekit.LightColours+" "+pagekit.Scale+" }",
+		`@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { color-scheme: dark; `+pagekit.DarkColours+` } }`,
 		`:root[data-theme="dark"] { color-scheme: dark; `+pagekit.DarkColours+` }`,
-		`header.site label.theme[hidden] { display: none; }`,
 	)
 	if strings.Count(pageStyle, "prefers-color-scheme") != 1 {
 		t.Error("a rule follows the browser's preference unguarded by the theme chosen")
+	}
+}
+
+// Every page has the shell's sidebar, whose list of the page's cards and
+// whose drawer at phone width its script runs, and the command palette;
+// the sidebar links the exporter's endpoints, relative to the page.
+func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
+	server := landingServer(t, weatherConfig())
+	server.SetDebug(DebugEdit)
+	status := server.staticTargetsStatusEndpoint()
+	for path, up := range map[string]string{"/": "", "/collectors": "", "/debug": "", status: "../"} {
+		page := getPath(server, http.MethodGet, path).Body.String()
+		requireContains(t, page,
+			`<h2 id="page-outline-head" hidden>On this page</h2>`,
+			`<a href="`+up+`static-targets">Static targets</a><a href="`+up+`static-targets/status?format=json">Status as JSON</a><a href="`+up+relativeLink(server.selfMetricsEndpoint())+`">Self-metrics</a><a href="`+up+`health">Health</a><a href="`+up+`ready">Ready</a>`,
+			`<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>`,
+			`const outline = $("page-outline")`, `palette.className = "palette";`,
+			"</main>",
+		)
+		if strings.Index(page, `const outline = $("page-outline")`) < strings.Index(page, "</main>") {
+			t.Errorf("%s runs the shell's script before its main element", path)
+		}
 	}
 }

@@ -92,7 +92,7 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 func TestTheDebugPageRunsOnCtrlEnter(t *testing.T) {
 	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/debug")
 	requireContains(t, page,
-		`<button type="button" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`,
+		`<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`,
 		`<p class="note run-hint" id="run-hint">Ctrl+Enter runs, ⌘+Enter on a Mac</p>`,
 	)
 	requireContains(t, debugPageScript(page),
@@ -135,12 +135,12 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 <div class="yaml-view" id="collector-view" aria-hidden="true"><div class="yaml-lines" id="collector-lines"></div></div>
 <textarea id="collector"`,
 			// The layer's text is laid out as the textarea's.
-			".editor .yaml-view { position: absolute; inset: 0; overflow: auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: pre; overflow-wrap: normal; }",
+			".editor .yaml-view { position: absolute; inset: 0; overflow: auto; scrollbar-color: transparent transparent; pointer-events: none; color: var(--text-primary); font-family: var(--mono); font-size: 13px; font-weight: normal; line-height: var(--editor-line); tab-size: 2; white-space: pre; overflow-wrap: normal; }",
 			".editor .yaml-lines { width: max-content; min-width: 100%; padding: var(--editor-pad) 8px; }",
 			".editor:not(.readonly):not(.folded) .yaml-lines { padding-right: 0; }",
 			".editor .yaml-lines > div { height: var(--editor-line); }",
-			"textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; resize: vertical; tab-size: 2; }",
-			".editor textarea { color: transparent; caret-color: var(--fg); }",
+			"textarea { font-family: var(--mono); font-size: 13px; resize: vertical; tab-size: 2; }",
+			".editor textarea { color: transparent; caret-color: var(--text-primary); }",
 			".editor textarea::selection { color: transparent; background: var(--editor-selection); }",
 			".editor.readonly textarea, .editor.folded textarea { display: none; }",
 		)
@@ -192,8 +192,8 @@ func TestTheDebugPageEditorHighlightsTheYAML(t *testing.T) {
 	}
 	page := getPage(t, server, "/debug")
 	themes := map[string]*regexp.Regexp{
-		"light":            regexp.MustCompile(`:root \{ color-scheme: light dark; ([^}]*)\}`),
-		"dark (preferred)": regexp.MustCompile(`:root:not\(\[data-theme="light"\]\) \{ color-scheme: dark; ([^}]*)\}`),
+		"light":            regexp.MustCompile(`:root \{ color-scheme: light; ([^}]*)\}`),
+		"dark (preferred)": regexp.MustCompile(`:root:where\(:not\(\[data-theme="light"\]\)\) \{ color-scheme: dark; ([^}]*)\}`),
 		"dark (chosen)":    regexp.MustCompile(`:root\[data-theme="dark"\] \{ color-scheme: dark; ([^}]*)\}`),
 	}
 	colours := map[string]map[string]string{}
@@ -281,7 +281,7 @@ func TestTheDebugPageEditorFoldsBlocks(t *testing.T) {
 			".editor .gutter-lines button.fold { position: absolute; left: 0; top: 0; width: 14px; height: var(--editor-line);",
 			".editor .gutter-lines button.fold:focus-visible { outline: 2px solid var(--accent);",
 			".editor.readonly .yaml-view, .editor.folded .yaml-view { position: relative; inset: auto; height: 360px;",
-			".editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--line); border-radius: 3px; color: var(--muted); cursor: pointer; user-select: none; }",
+			".editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-secondary); cursor: pointer; user-select: none; }",
 			`<p class="note editor-hint" id="fold-note" role="status" hidden>`,
 		)
 		script := debugPageScript(page)

@@ -1678,8 +1678,9 @@ and an auto-refresh of Off, 5s, 10s, 30s, 1m and so on, kept in the URL as
 (`?format=fragment`), and skips its turn while the tab is hidden. A refresh
 asked for while one waits for the same URL is left to that one. One asked
 for after the URL changed aborts the one waiting and asks again, so the
-latest wins. The page has the exporter's pages' bar, with their theme
-picker, and needs nothing from outside the allocator.
+latest wins. The page has the exporter's pages' top bar, with their theme
+button, and their side menu, with a link to each section of the page and
+to the endpoints. It needs nothing from outside the allocator.
 
 `GET /v1/status` answers the same as JSON. Times are RFC 3339 in UTC, each
 with its age in seconds beside it. The fields are:
