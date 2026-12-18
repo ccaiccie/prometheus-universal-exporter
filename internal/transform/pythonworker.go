@@ -12,6 +12,8 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -394,9 +396,14 @@ func (w *pythonWorker) startFailure(err error) error {
 		model.CallerText(err)+"; what it had written to stderr is in the exporter's log")
 }
 
-// pythonWorkerEnvironment is the environment a worker starts in: the
-// exporter's own, plus MALLOC_ARENA_MAX=1 unless the operator has set that
-// variable, in which case the operator's value stands.
+// pythonWorkerEnvironment is the environment a worker starts in: only the
+// variables of the exporter's own that the interpreter itself may need
+// (pythonWorkerVariables), plus MALLOC_ARENA_MAX=1 unless the operator has
+// set that variable, in which case the operator's value stands. A script
+// reads os.environ, and the exporter's environment holds what it was given
+// for --config.expand-env, secrets among it; a value a script needs reaches
+// it through the collector's configuration instead (params, or a reference
+// expanded into the script).
 //
 // glibc gives a second thread its own malloc arena, and reserves 64 MiB of
 // address space for it, used or not. A worker has a second thread (the one
@@ -406,12 +413,38 @@ func (w *pythonWorker) startFailure(err error) error {
 // leaves the script. With one arena both threads allocate from the same
 // heap. Other C libraries and systems ignore the variable.
 func pythonWorkerEnvironment(environ []string) []string {
+	kept := make([]string, 0, len(pythonWorkerVariables)+1)
+	arenas := false
 	for _, entry := range environ {
-		if strings.HasPrefix(entry, pythonArenaVariable+"=") {
-			return environ
+		name, _, ok := strings.Cut(entry, "=")
+		if !ok || !pythonWorkerVariable(name) {
+			continue
 		}
+		arenas = arenas || name == pythonArenaVariable
+		kept = append(kept, entry)
 	}
-	return append(environ[:len(environ):len(environ)], pythonArenaVariable+"=1")
+	if !arenas {
+		kept = append(kept, pythonArenaVariable+"=1")
+	}
+	return kept
+}
+
+// pythonWorkerVariables are the variables a worker keeps from the
+// exporter's environment: where programs and shared libraries are, the
+// time zone and the locale (with every LC_ variable), and, on Windows, the
+// system directory the interpreter cannot start without. The interpreter runs
+// isolated (-I), so it reads no PYTHON variable anyway.
+var pythonWorkerVariables = []string{"PATH", "LD_LIBRARY_PATH", "TZ", "LANG", "LANGUAGE", "SYSTEMROOT", pythonArenaVariable}
+
+// pythonWorkerVariable reports whether a worker keeps the variable name.
+func pythonWorkerVariable(name string) bool {
+	if strings.HasPrefix(name, "LC_") {
+		return true
+	}
+	if runtime.GOOS == "windows" {
+		name = strings.ToUpper(name)
+	}
+	return slices.Contains(pythonWorkerVariables, name)
 }
 
 // pythonArenaVariable is the variable glibc reads the greatest number of

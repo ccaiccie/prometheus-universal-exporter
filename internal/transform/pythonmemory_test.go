@@ -65,22 +65,22 @@ func unsetArenas(t *testing.T) {
 }
 
 // A worker is started with one malloc arena, MALLOC_ARENA_MAX=1 added to
-// the exporter's own environment, and the operator's own setting of that
-// variable stands. The environment given is not written to.
+// what it keeps of the exporter's own environment, and the operator's own
+// setting of that variable stands. The environment given is not written to.
 func TestPythonWorkersAreStartedWithOneMallocArena(t *testing.T) {
-	own := []string{"PATH=/usr/bin", "HOME=/"}
-	if got := pythonWorkerEnvironment(own); !slices.Equal(got, []string{"PATH=/usr/bin", "HOME=/", "MALLOC_ARENA_MAX=1"}) {
+	own := []string{"PATH=/usr/bin", "TZ=UTC"}
+	if got := pythonWorkerEnvironment(own); !slices.Equal(got, []string{"PATH=/usr/bin", "TZ=UTC", "MALLOC_ARENA_MAX=1"}) {
 		t.Fatalf("%q", got)
 	}
-	if !slices.Equal(own, []string{"PATH=/usr/bin", "HOME=/"}) {
+	if !slices.Equal(own, []string{"PATH=/usr/bin", "TZ=UTC"}) {
 		t.Fatalf("the environment given was changed: %q", own)
 	}
 	set := []string{"MALLOC_ARENA_MAX=8", "PATH=/usr/bin"}
 	if got := pythonWorkerEnvironment(set); !slices.Equal(got, set) {
 		t.Fatalf("%q", got)
 	}
-	// A variable that only begins alike is another variable.
-	if got := pythonWorkerEnvironment([]string{"MALLOC_ARENA_MAX_OLD=8"}); !slices.Equal(got, []string{"MALLOC_ARENA_MAX_OLD=8", "MALLOC_ARENA_MAX=1"}) {
+	// A variable that only begins alike is another variable, and not kept.
+	if got := pythonWorkerEnvironment([]string{"MALLOC_ARENA_MAX_OLD=8"}); !slices.Equal(got, []string{"MALLOC_ARENA_MAX=1"}) {
 		t.Fatalf("%q", got)
 	}
 
