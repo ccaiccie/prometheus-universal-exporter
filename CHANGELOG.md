@@ -16,6 +16,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.6.0
+
+### What changed for you
+
+- Deploys exporter 2.6.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.6.0
+
+### What changed for you
+
 - A Python transform no longer sees the exporter's environment: `os.environ`
   keeps only `PATH`, `LD_LIBRARY_PATH`, `TZ`, `LANG`, `LANGUAGE`, the `LC_`
   variables and `MALLOC_ARENA_MAX`. A script that read a variable directly
@@ -35,7 +48,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - On a member of a Target Allocator, the Overview and `/collectors` say that
   the configuration comes from the allocator, with its address, the bundle
   in force and a link to the member's view there.
-
 - [Security](docs/SECURITY.md) and [Accessibility and keyboard](docs/ACCESSIBILITY.md)
   pages: what protects the endpoints, the credentials and the machine, and
   how the web pages work with the keyboard, screen readers and both themes.
