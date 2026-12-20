@@ -267,9 +267,27 @@ func TestTheLandingPageShowsTheLastReload(t *testing.T) {
 	}
 	page = getPage(t, r.server, "/")
 	requireContains(t, page, ": no changes.")
-	if strings.Contains(page, "<table") {
+	if strings.Contains(page, `<table class="changes">`) {
 		t.Error("a reload that changed nothing has a table")
 	}
+}
+
+// The configuration card has two tabs: what the last reload changed, and
+// what is in force, the collectors and static targets named. Before any
+// reload the in-force tab is the one selected.
+func TestTheLandingPageShowsWhatIsInForce(t *testing.T) {
+	targets := "interval: 1m\ntargets:\n  - name: one\n    collector: first\n    target: http://a.example\n"
+	r := newReloadable(t, testutil.CollectorsDocument("first", "second"), targets)
+	page := getPage(t, r.server, "/")
+	requireContains(t, page,
+		`<button type="button" role="tab" id="config-tab-changes" data-view="changes" aria-controls="config-changes" aria-selected="false" tabindex="-1">What changed</button>`,
+		`<button type="button" role="tab" id="config-tab-in-force" data-view="in-force" aria-controls="config-in-force" aria-selected="true">In force</button>`,
+		`<tr><td class="what"><span class="pill">Collectors</span></td><td class="num">2</td><td class="names"><code>first</code> <code>second</code> </td></tr>`,
+		`<tr><td class="what"><span class="pill">Static targets</span></td><td class="num">1</td><td class="names"><code>one</code> </td></tr>`)
+	if err := r.manager.Reload(config.ReloadTriggerHTTP); err != nil {
+		t.Fatal(err)
+	}
+	requireContains(t, getPage(t, r.server, "/"), `aria-controls="config-changes" aria-selected="true">What changed</button>`)
 }
 
 // A list of the table names ten and counts the rest, with how many changed
@@ -286,7 +304,7 @@ func TestTheLandingPageCountsTheChangesItDoesNotName(t *testing.T) {
 	if err := r.manager.Reload(config.ReloadTriggerHTTP); err != nil {
 		t.Fatal(err)
 	}
-	page := getPage(t, r.server, "/")
+	page, _, _ := strings.Cut(getPage(t, r.server, "/"), `id="config-in-force"`)
 	requireContains(t, page, `<td class="what"><span class="pill">Static targets</span></td><td><span class="pill ok">added</span></td><td class="num">13</td>`)
 	requireContains(t, page, `<code>t09</code> <span class="more">and 3 more</span></td>`)
 	if strings.Contains(page, "<code>t10</code>") {

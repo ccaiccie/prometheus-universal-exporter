@@ -153,9 +153,16 @@ details.sec > summary .count { margin-left: 6px; padding: 0 6px; border-radius: 
 pre.json { max-height: 360px; }
 
 /* Touch screens: controls a finger hits. */
+/* A segmented control of tabs (role="tablist"), over the panels it
+   switches between. */
+.views { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.views button { min-height: 0; padding: 3px 10px; border: 0; border-radius: calc(var(--radius) - 2px); background: transparent; color: var(--text-secondary); }
+.views button:hover { background: transparent; color: var(--text-primary); }
+.views button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 @media (pointer: coarse) {
   button, .btn, a.button, select, input:not([type="checkbox"], [type="radio"]), .sidebar a, .chips a, header.top .brand { min-height: 40px; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  .views button { min-height: 36px; padding: 4px 14px; }
 }
 /* Phones: the last tile of an odd count fills its row. */
 @media (max-width: 600px) { .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }

@@ -5,3 +5,16 @@ table.changes td.what { white-space: nowrap; }
 table.changes td.names { min-width: 8em; overflow-wrap: anywhere; }
 table.changes td.names code { display: inline-block; margin: 0 4px 4px 0; }
 table.changes .more { color: var(--text-secondary); white-space: nowrap; }
+/* The configuration card: its title and tabs on one line, which wrap
+   under each other on a narrow screen. Once the script has made the tabs,
+   each panel's own title is left to the tab. */
+.config-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.config-head h2 { margin: 0; }
+#configuration .panel-title { margin: var(--sp-3) 0 0; font-size: var(--fs); }
+#configuration.tabbed .panel-title { display: none; }
+table.changes td.names a.more { white-space: nowrap; }
+/* The card is flush, its tables edge to edge; its text keeps the card's
+   padding. */
+#configuration > .config-head, #configuration .config-panel > p, #configuration .config-panel > .panel-title { padding: var(--sp-3) var(--sp-4) 0; }
+#configuration .config-panel > p:last-child { padding-bottom: var(--sp-4); }
+#configuration .config-panel > .table-wrap { margin-top: var(--sp-3); }
