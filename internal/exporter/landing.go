@@ -216,8 +216,8 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	collectors := make([]string, 0, len(cfg.Collectors))
-	for _, c := range cfg.Collectors {
-		collectors = append(collectors, c.Name)
+	for i := range cfg.Collectors {
+		collectors = append(collectors, cfg.Collectors[i].Name)
 	}
 	var targets []string
 	for _, target := range staticTargetsOf(file) {
