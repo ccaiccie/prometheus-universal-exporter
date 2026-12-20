@@ -42,8 +42,11 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 			server.SetStaticTargetsPath(staticPath)
 			status := staticPath + "/status"
 			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status"}
+			// The OTLP endpoint test's page is linked from the sidebar, under
+			// OTLP, not from the bar, which marks none of its sections there.
 			if debug != DebugOff {
 				want["/debug"] = "Debug"
+				want[debugOTLPPagePath] = ""
 			}
 			where := "--web.debug=" + debug.String() + ", " + status
 			pages := map[string]bool{}
@@ -108,11 +111,11 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 					}
 					reached[strings.TrimPrefix(target.Path, "/exporter")] = true
 				}
-				if len(current) != 1 || current[0] != want[path] {
+				if want[path] == "" && len(current) != 0 || want[path] != "" && (len(current) != 1 || current[0] != want[path]) {
 					t.Errorf("%s: %s marks %q as the page shown, want %q", where, local, current, want[path])
 				}
 				for page := range want {
-					if page != path && !reached[page] {
+					if page != path && want[page] != "" && !reached[page] {
 						t.Errorf("%s: the bar of %s does not lead to %s", where, local, page)
 					}
 				}
@@ -177,7 +180,7 @@ func TestEveryPageOffersTheThemeAndSetsItBeforeItIsDrawn(t *testing.T) {
 		}
 		requireContains(t, bar, `const next = {auto: "light", light: "dark", dark: "auto"};`, `localStorage.setItem("theme", theme);`, `localStorage.removeItem("theme");`, `delete root.dataset.theme;`)
 	}
-	requireContains(t, pageStyle, ":root:not(.js) .theme-btn { display: none; }")
+	requireContains(t, pageStyle, ":root:not(.js) .theme-btn, :root:not(.js) .menu-btn { display: none !important; }")
 	fragment := getPath(server, http.MethodGet, status+"?format=fragment").Body.String()
 	if strings.Contains(fragment, "theme") {
 		t.Errorf("the status page's fragment touches the theme:\n%.300s", fragment)

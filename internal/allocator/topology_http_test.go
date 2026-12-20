@@ -42,7 +42,7 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 		`<path class="edge late"`, `<title data-at="`+r2.LastHeartbeat+`">`+r2.LastHeartbeat+`, the last heartbeat; a heartbeat is overdue</title>7s ago, overdue</text>`,
 		`const tip = mark.localName === "title" ? "textContent" : "title";`,
 		`<path class="edge down"`, `>shutting down, 0s ago</text>`, `<g class="node down" data-node="member:`,
-		`r&lt;img src=x&gt;`, "<figcaption>This instance leads; the boxes under Members are the exporters. Each line gives the time since the last heartbeat. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>")
+		`r&lt;img src=x&gt;`, "<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">This instance leads; the boxes under Members are the exporters. Each line gives the time since the last heartbeat. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>")
 	if strings.Contains(page, "<img src=x>") {
 		t.Error("a member's name is written unescaped")
 	}
@@ -64,7 +64,7 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	leaderPage := ask(leader.a.Handler(""), "/", "").Body.String()
 	requireIn(t, leaderPage, `<g class="node hub master" data-node="hub">`, `>this instance, leader</text>`,
 		`<g class="node allocator" data-node="peer:`+follower.addr.String()+`"><title>`+follower.addr.String()+`</title>`, `>follower</text>`, `, the last check</title>`,
-		"<figcaption>The box in the accent leads; purple boxes are the other allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. Each line gives the time since the last heartbeat or check. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>",
+		"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">The box in the accent leads; purple boxes are the other allocator instances, those under Members the exporters. Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives. Each line gives the time since the last heartbeat or check. Moving dots mark a line that is well; dashed red needs attention, and the line says why. An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.</figcaption>",
 		"Diagram: this instance, leader, 1 peer and 2 members;")
 	followerPage := ask(follower.a.Handler(""), "/", "").Body.String()
 	requireIn(t, followerPage, `<g class="node hub allocator" data-node="hub">`, `>this instance, follower</text>`,
@@ -72,8 +72,8 @@ func TestTheDiagramFillsTheLeaderAmongPeers(t *testing.T) {
 	leaderOnly(leader, follower)
 	partial := ask(follower.a.Handler(""), "/", "").Body.String()
 	requireIn(t, partial, `aria-label="Diagram: this instance, follower, 1 peer; the tables below list the same."`,
-		"<figcaption>The box in the accent leads; purple boxes are the other allocator instances. Each line gives the time since the last check; the exporters are on the leader's page. Moving dots mark a line that is well; dashed red needs attention, and the line says why.</figcaption>")
-	if _, caption, _ := strings.Cut(partial, "<figcaption>"); strings.Contains(strings.SplitN(caption, "</figcaption>", 2)[0], "heartbeat") {
+		"<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">The box in the accent leads; purple boxes are the other allocator instances. Each line gives the time since the last check; the exporters are on the leader's page. Moving dots mark a line that is well; dashed red needs attention, and the line says why.</figcaption>")
+	if _, caption, _ := strings.Cut(partial, "<figcaption data-help data-doc=\"https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page\">"); strings.Contains(strings.SplitN(caption, "</figcaption>", 2)[0], "heartbeat") {
 		t.Error("the follower's caption speaks of members' lines it does not draw")
 	}
 }
@@ -108,7 +108,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		// An overloaded member's box and its share line are red.
 		".topology .node.over rect { stroke: var(--bad); stroke-width: 2; }", ".topology .node.over text.share { fill: var(--bad); font-weight: 600; }",
 		`<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out"`,
-		`<button type="button" data-zoom="reset">Reset</button><span class="muted">or Ctrl and the mouse wheel, or a trackpad's pinch</span></div>`,
+		`<button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">or Ctrl and the mouse wheel, or a trackpad's pinch</span><span class="on-mac">or pinch on the trackpad, or ⌘ and scroll</span></span></div>`,
 		// On a phone the hint wraps, and "Reset" is not broken in two.
 		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal;",
 		`<div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">`,
@@ -122,7 +122,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		`content.addEventListener("touchmove", (event) => { if (grab) event.preventDefault(); }, {passive: false});`,
 		`svg.setAttribute("width", Number(svg.getAttribute("data-width")) * zoom);`,
 		"box.scrollLeft = at[0] * zoom - x;",
-		`const box = event.ctrlKey && event.target.closest(".topology-window");`,
+		`const box = (event.ctrlKey || event.metaKey) && event.target.closest(".topology-window");`,
 		"}, {passive: false});",
 		"arrangeJobs(() => keepDiagram(() => {",
 		"const wheelPixels = (event, box) => event.deltaY * [1, 16, box.clientHeight][event.deltaMode];",

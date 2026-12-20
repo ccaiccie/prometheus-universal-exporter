@@ -17,12 +17,12 @@
 </div></div>
 <div class="tiles">
 <div class="tile"><span class="label">Collectors</span><span class="value">{{.Collectors}}</span><span class="sub">loaded</span></div>
-<div class="tile"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP too{{else}}scraped on their intervals{{end}}</span></div>
+<div class="tile"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP{{else}}scraped on their intervals{{end}}</span></div>
 {{- with .Discovery}}
 <div class="tile"><span class="label">Discovered targets</span><span class="value">{{.Targets}}</span><span class="sub">{{if .Failing}}{{len .Failing}}{{if .More}}+{{end}} failing{{else if .Waiting}}{{.Waiting}} not answered yet{{else}}all sources answer{{end}}</span></div>
 {{- end}}
 {{- with .FromAllocator}}
-<div class="tile"><span class="label">Configuration</span><span class="value">From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></div>
+<div class="tile"><span class="label">Configuration</span><span class="value">{{if .ReloadError}}<span class="dot error" role="img" aria-label="Not reloading" title="Not reloading: {{.ReloadError}}"></span>{{else}}<span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span>{{end}} From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></div>
 {{- else}}
 <div class="tile"><span class="label">Configuration</span><span class="value">{{if .Reloaded}}Reloaded{{else}}As started{{end}}</span><span class="sub">{{if .Reloaded}}at {{.ReloadedAt}}{{else}}not reloaded since the start{{end}}</span></div>
 {{- end}}
@@ -55,31 +55,45 @@
 </section>
 {{- end}}
 </div>
-{{- if .ReloadLists}}
 <section class="card flush" id="configuration">
-<h2>Configuration</h2>
+<div class="config-head">
+<h2 id="configuration-heading">Configuration</h2>
+<div class="views" id="config-views" role="tablist" aria-labelledby="configuration-heading" hidden>
+<button type="button" role="tab" id="config-tab-changes" data-view="changes" aria-controls="config-changes" aria-selected="{{if .Reloaded}}true{{else}}false{{end}}"{{if not .Reloaded}} tabindex="-1"{{end}}>What changed</button>
+<button type="button" role="tab" id="config-tab-in-force" data-view="in-force" aria-controls="config-in-force" aria-selected="{{if .Reloaded}}false{{else}}true{{end}}"{{if .Reloaded}} tabindex="-1"{{end}}>In force</button>
+</div>
+</div>
 {{- template "fromAllocator" .FromAllocator}}
+<div class="config-panel" id="config-changes" role="tabpanel" aria-labelledby="config-tab-changes">
+<h3 class="panel-title">What changed</h3>
+{{- if .ReloadLists}}
 <p>Last reloaded at <time datetime="{{.ReloadedAt}}">{{.ReloadedAt}}</time>. It changed:</p>
 <div class="table-wrap"><table class="changes">
 <thead><tr><th scope="col">What</th><th scope="col">Change</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
 <tbody>
 {{- range .ReloadLists}}
-<tr><td class="what">{{.What}}</td><td>{{.How}}</td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<span class="more">and {{.More}} more</span>{{end}}</td></tr>
+<tr><td class="what"><span class="pill">{{.What}}</span></td><td><span class="pill{{if eq .How "added"}} ok{{else if eq .How "removed"}} error{{else}} warn{{end}}">{{.How}}</span></td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<span class="more">and {{.More}} more</span>{{end}}</td></tr>
 {{- end}}
 </tbody>
 </table></div>
-</section>
-{{- else}}
-<section class="card" id="configuration">
-<h2>Configuration</h2>
-{{- template "fromAllocator" .FromAllocator}}
-{{- if .Reloaded}}
+{{- else if .Reloaded}}
 <p>Last reloaded at <time datetime="{{.ReloadedAt}}">{{.ReloadedAt}}</time>: {{.ReloadChanges}}.</p>
 {{- else}}
 <p class="empty">{{if .FromAllocator}}No bundle has replaced the first since the exporter started.{{else}}Not reloaded since the exporter started.{{end}}</p>
 {{- end}}
-</section>
+</div>
+<div class="config-panel" id="config-in-force" role="tabpanel" aria-labelledby="config-tab-in-force">
+<h3 class="panel-title">In force</h3>
+<div class="table-wrap"><table class="changes in-force">
+<thead><tr><th scope="col">What</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
+<tbody>
+{{- range .InForce}}
+<tr><td class="what"><span class="pill">{{.What}}</span></td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<a class="more" href="{{.Href}}">and {{.More}} more</a>{{else if not .Count}}<span class="more">none</span>{{end}}</td></tr>
 {{- end}}
+</tbody>
+</table></div>
+</div>
+</section>
 <section class="card" id="endpoints">
 <h2>What the endpoints do</h2>
 <ul class="links">
@@ -103,6 +117,33 @@
   // browser's time (pagekit.LocalTimesScript).
 @@pagekit.LocalTimesScript@@
   localTimes(document);
+  // The configuration card's tabs: what the last reload changed and what
+  // is in force. Without JavaScript the tabs stay hidden and both panels
+  // show, each under its own title.
+  const views = document.getElementById("config-views");
+  if (!views) return;
+  const tabs = [...views.querySelectorAll('[role="tab"]')];
+  const show = (tab, focus) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    }
+    if (focus) tab.focus();
+  };
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => show(tab, false));
+    tab.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      show(tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length], true);
+    });
+  }
+  views.hidden = false;
+  document.getElementById("configuration").classList.add("tabbed");
+  show(tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0], false);
 })();</script>
 {{template "chromeEnd"}}
 </body>

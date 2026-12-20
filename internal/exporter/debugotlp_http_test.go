@@ -161,10 +161,16 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 			t.Errorf("the page without OTLP has %s", gone)
 		}
 	}
+	// Without OTLP the endpoint test's page says there is nothing to test.
+	requireContains(t, getPage(t, off, debugOTLPPagePath), `id="otlp-off"`)
+	if strings.Contains(getPage(t, off, debugOTLPPagePath), `id="otlp-test-metrics"`) {
+		t.Error("the endpoint test's page offers a test without OTLP")
+	}
 	on := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", nil)
 	page := getPage(t, on, "/debug")
 	requireContains(t, page, `<button type="button" role="tab" id="view-otlp" data-view="otlp" aria-controls="series-otlp-part" aria-selected="false">OTLP</button>`,
-		`id="otlp-test-metrics" data-signal="metrics" disabled>`, `id="otlp-test-unavailable"`, `showOTLP(answer.otlp, true);`)
+		`showOTLP(answer.otlp, true);`)
+	requireContains(t, getPage(t, on, debugOTLPPagePath), `id="otlp-test-metrics" data-signal="metrics" disabled>`, `id="otlp-test-unavailable"`)
 	if strings.Contains(page, `id="otlp-logs-part"`) || strings.Contains(page, `id="otlp-test-logs"`) {
 		t.Error("the page has the log records without otlp.logs")
 	}
@@ -174,38 +180,31 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 	on.SetDebug(DebugFull)
 	logs := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", func(c *model.OTLPConfig) { c.Logs.Enabled = true })
 	logs.SetDebug(DebugFull)
-	requireContains(t, getPage(t, logs, "/debug"), `id="otlp-logs-part"`, `id="otlp-test-logs" data-signal="logs">`, `id="otlp-test-metrics" data-signal="metrics">`)
+	requireContains(t, getPage(t, logs, "/debug"), `id="otlp-logs-part"`)
+	requireContains(t, getPage(t, logs, debugOTLPPagePath), `id="otlp-test-logs" data-signal="logs">`, `id="otlp-test-metrics" data-signal="metrics">`)
 }
 
-// The endpoint test is a panel of its own below Output, outside the OTLP
-// tab: testing the endpoint has nothing to do with a run, so it is there
-// before any, whichever tab is shown, with a button for each signal
-// exported.
-func TestTheOTLPEndpointTestIsAPanelOfItsOwn(t *testing.T) {
-	panelOf := func(t *testing.T, page string) (output, panel string) {
+// The endpoint test is a page of its own, which the sidebar links under
+// OTLP: testing the endpoint has nothing to do with a run, so the debug page
+// has none of it. The page has a button for each signal exported, and posts
+// to the test beside it.
+func TestTheOTLPEndpointTestIsAPageOfItsOwn(t *testing.T) {
+	panelOf := func(t *testing.T, server *Server) string {
 		t.Helper()
-		start := strings.Index(page, "<h2>Output</h2>")
-		if start < 0 {
-			t.Fatal("the page has no Output panel")
+		if debug := getPage(t, server, "/debug"); strings.Contains(debug, "otlp-test") || strings.Contains(debug, "Test the") && !strings.Contains(debug, `<a href="debug/otlp">Test the endpoints</a>`) {
+			t.Error("the debug page still has the endpoint test")
 		}
-		end := start + strings.Index(page[start:], "</section>")
-		output = page[start:end]
+		page := getPage(t, server, debugOTLPPagePath)
+		requireContains(t, page, `<h2>OTLP</h2>`, `<a href="../debug/otlp" aria-current="page">Test the endpoints</a>`, `new URL("otlp-test", document.baseURI)`)
 		at := strings.Index(page, `<section class="card panel" id="otlp-test-panel" aria-labelledby="otlp-test-heading">`)
-		if at < end {
-			t.Fatalf("the endpoint test is not a panel below Output: %d, Output ends at %d", at, end)
+		if at < 0 || strings.Index(page, "</main>") < at {
+			t.Fatal("the endpoint test's page has no panel in its main")
 		}
-		panel = page[at : at+strings.Index(page[at:], "</section>")]
-		if main := strings.Index(page, "</main>"); main < at {
-			t.Fatal("the endpoint test panel is outside the page's main")
-		}
-		return output, panel
+		return page[at : at+strings.Index(page[at:], "</section>")]
 	}
 	server := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", nil)
-	output, panel := panelOf(t, getPage(t, server, "/debug"))
-	if strings.Contains(output, "otlp-test") || strings.Contains(output, "Test the") {
-		t.Errorf("the Output panel still has the endpoint test: %s", output)
-	}
-	requireContains(t, panel, `<h2 id="otlp-test-heading">OTLP endpoints</h2>`, `id="otlp-test-unavailable"`,
+	panel := panelOf(t, server)
+	requireContains(t, panel, `<h2 id="otlp-test-heading">Test the endpoints</h2>`, `id="otlp-test-unavailable"`,
 		`id="otlp-test-metrics" data-signal="metrics" disabled>Test the metrics endpoint</button>`, `<pre id="otlp-test-result" aria-live="polite" hidden></pre>`)
 	if strings.Contains(panel, "otlp-test-logs") || strings.Contains(panel, "otlp-test-traces") {
 		t.Errorf("the panel offers logs or traces with neither on: %s", panel)
@@ -215,10 +214,7 @@ func TestTheOTLPEndpointTestIsAPanelOfItsOwn(t *testing.T) {
 		c.Traces.Enabled = true
 	})
 	all.SetDebug(DebugFull)
-	output, panel = panelOf(t, getPage(t, all, "/debug"))
-	if strings.Contains(output, "otlp-test") {
-		t.Errorf("the Output panel still has the endpoint test: %s", output)
-	}
+	panel = panelOf(t, all)
 	requireContains(t, panel, `id="otlp-test-metrics" data-signal="metrics">`, `id="otlp-test-logs" data-signal="logs">`,
 		`id="otlp-test-traces" data-signal="traces">`, "Each button sends one empty export")
 	if strings.Contains(panel, "otlp-test-unavailable") || strings.Contains(panel, "disabled") {

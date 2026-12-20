@@ -49,7 +49,7 @@ func TestTheDebugPageHasNoRunAsYouType(t *testing.T) {
 			t.Errorf("the page still has %q", gone)
 		}
 	}
-	requireContains(t, page, `<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`, `$("run").addEventListener("click", run);`)
+	requireContains(t, page, `<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, from anywhere on the page)" data-title-mac="Run (⌘+Enter, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`, `$("run").addEventListener("click", run);`)
 }
 
 // A target is fetched through the collector chosen on the left, or through

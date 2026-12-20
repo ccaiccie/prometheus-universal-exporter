@@ -92,8 +92,8 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 func TestTheDebugPageRunsOnCtrlEnter(t *testing.T) {
 	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/debug")
 	requireContains(t, page,
-		`<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`,
-		`<p class="note run-hint" id="run-hint">Ctrl+Enter runs, ⌘+Enter on a Mac</p>`,
+		`<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, from anywhere on the page)" data-title-mac="Run (⌘+Enter, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>`,
+		`<p class="note run-hint kbd-hint" id="run-hint"><span class="off-mac">Ctrl+Enter</span><span class="on-mac">⌘+Enter</span> runs</p>`,
 	)
 	requireContains(t, debugPageScript(page),
 		"document.addEventListener(\"keydown\", (event) => {\n  if (event.key !== \"Enter\" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;\n  event.preventDefault();\n  run();\n});",
@@ -107,7 +107,7 @@ func TestTheDebugPageRunsOnCtrlEnter(t *testing.T) {
 // the editor says.
 func TestTheDebugPageEditorIndentsOnTab(t *testing.T) {
 	page := getPage(t, debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}), "/debug")
-	requireContains(t, page, `<p class="note editor-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>`)
+	requireContains(t, page, `<p class="note editor-hint kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>`)
 	requireContains(t, debugPageScript(page),
 		`editorArea.setAttribute("aria-describedby", "editor-hint");`,
 		`if (event.key === "Escape") { escaped = true; return; }`,

@@ -76,6 +76,9 @@ type AllocatorStatus struct {
 	// RequiredVersion is the allocator's version, said while it keeps this
 	// exporter, of another, out of the members (--members.same-version).
 	RequiredVersion string
+	// ReloadError says why the allocator's latest bundle is not in force,
+	// refused or not written; empty while it is.
+	ReloadError string
 }
 
 // SetAllocatorStatus makes status the source of the allocator self-metrics,
@@ -122,6 +125,12 @@ func (s *Server) allocatorStatusMetrics() []model.Metric {
 // nil outside allocator mode, where the configuration is the files'.
 type configSource struct {
 	URL, Member, MemberView, Generation string
+	// ReloadError says why the configuration from the allocator is not
+	// reloading: the latest bundle was refused or not written, or the
+	// reload that put it in place was rejected. It is empty while the
+	// latest bundle is in force, which the Overview's tile shows as a
+	// green dot, and a red one otherwise.
+	ReloadError string
 }
 
 // ShortGeneration is the bundle's first 8 characters, which fit the
@@ -139,7 +148,10 @@ func (s *Server) configSourceOf() *configSource {
 		return nil
 	}
 	st := s.allocatorStatus()
-	src := &configSource{URL: st.URL, Member: st.Member, Generation: s.manager.Generation()}
+	src := &configSource{URL: st.URL, Member: st.Member, Generation: s.manager.Generation(), ReloadError: st.ReloadError}
+	if rejected := s.manager.Reloads.Rejected(); src.ReloadError == "" && len(rejected) > 0 {
+		src.ReloadError = "the last reload of " + strings.Join(rejected, " and ") + " was rejected"
+	}
 	if st.URL != "" {
 		src.MemberView = strings.TrimSuffix(st.URL, "/") + "/?member=" + url.QueryEscape(st.Member)
 	}

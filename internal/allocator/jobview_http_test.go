@@ -245,7 +245,7 @@ func TestTheJobViewListsItsTargets(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("the view answered %d %v", rec.Code, rec.Header())
 	}
-	requireIn(t, page, "<title>Probe job websites · pue-allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+	requireIn(t, page, "<title>Probe job websites · PUE Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
 		`<h1>Probe job <span class="member-id">websites</span></h1>`, `<a class="btn" href="v1/status?job=websites">JSON</a>`,
 		`<input type="hidden" name="job" value="websites">`, `<label for="target-filter">Filter: target, member or label</label>`,
 		"looks through every target of the job, beyond the 1000 a list shows. Both match a target, the member it is routed to and the labels shown.",

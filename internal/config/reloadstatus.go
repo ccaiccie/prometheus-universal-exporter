@@ -109,8 +109,12 @@ func (m *Manager) ReloadMetrics() []model.Metric {
 	return append(append(successful, timestamps...), reloads...)
 }
 
-// Rejected lists the files whose last reload was rejected.
+// Rejected lists the files whose last reload was rejected, none for a
+// manager that keeps no reload status.
 func (r *reloadStatus) Rejected() []string {
+	if r == nil {
+		return nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []string

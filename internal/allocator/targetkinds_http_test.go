@@ -121,7 +121,7 @@ func TestAnEntrysViewListsItsTargets(t *testing.T) {
 	}
 
 	page := ask(h, "/?entry=node", "").Body.String()
-	requireIn(t, page, `<title>Entry node · pue-allocator</title>`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+	requireIn(t, page, `<title>Entry node · PUE Allocator</title>`, `<p class="back"><a href="./">← Allocator status</a></p>`,
 		`<h1>Entry <span class="member-id">node</span> <span class="muted kind">discovered_targets</span></h1>`,
 		`<input type="hidden" name="entry" value="node">`, `<label for="target-filter">Filter: name, target, collector, label or member</label>`,
 		`<tr><th>Shard key</th><td>target</td></tr>`, `<strong>file_sd_0</strong>`,

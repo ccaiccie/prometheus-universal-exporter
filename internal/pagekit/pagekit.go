@@ -126,8 +126,17 @@ const Policy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sc
 // that opens both through one host keeps one choice.
 const ThemeStorageKey = "theme"
 
-// ThemeHead is the script every page's head runs first.
-const ThemeHead = `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("` + ThemeStorageKey + `"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch (error) { /* Auto, then */ }</script>`
+// SidebarFoldedKey is where a wide screen keeps the sidebar folded away
+// with the ☰ button: "1" while it is. The exporter's pages and the
+// allocator's share it, as they share the theme.
+const SidebarFoldedKey = "sidebarFolded"
+
+// ThemeHead is the script every page's head runs first. Besides the theme,
+// it folds the sidebar away before the page is first drawn when a wide
+// screen left it folded (the side-folded class, ShellScript), and marks a
+// Mac with the mac class, so a shortcut's hint names ⌘ there and Ctrl
+// elsewhere (.on-mac and .off-mac, Style).
+const ThemeHead = `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("` + ThemeStorageKey + `"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch (error) { /* Auto, then */ } try { if (localStorage.getItem("` + SidebarFoldedKey + `") === "1") document.documentElement.classList.add("side-folded"); } catch (error) { /* shown, then */ } if (/Mac|iPhone|iPad/.test(navigator.userAgentData ? navigator.userAgentData.platform : navigator.platform)) document.documentElement.classList.add("mac");</script>`
 
 // ThemeToggle is the theme's icon button in a page's top bar. Its script
 // runs in a function of its own so that nothing it declares meets a page's
@@ -151,7 +160,7 @@ var ChromeStyle = pageFile("chrome.css")
 // sends and a script reads; and the pages' own tooltip (tooltip.js) in
 // place of the browser's, from a title or an SVG <title>. A page places it
 // after its main element.
-var ShellScript = pageFile("shell.js") + pageFile("select.js") + pageFile("tooltip.js")
+var ShellScript = Fill(pageFile("shell.js"), map[string]string{"pagekit.SidebarFoldedKey": SidebarFoldedKey}) + pageFile("select.js") + pageFile("tooltip.js") + pageFile("help.js")
 
 // LogoImage is the logo for the top bar, a data: URL as Icon is.
 var LogoImage = `<img src="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(Logo) + `" alt="" width="24" height="24">`

@@ -2,13 +2,18 @@
    which uses all the width of the window. */
 .skip-link { position: absolute; left: var(--sp-2); top: -40px; z-index: 200; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface-1); }
 .skip-link:focus { top: var(--sp-2); }
-.layout { display: flex; min-height: 100vh; }
+/* The sidebar's column, its background and its border, runs to the bottom
+   of a long page; the sticky sidebar is only as high as the window. */
+.layout { display: flex; min-height: 100vh; background: linear-gradient(to right, var(--surface-1) 187px, var(--border) 187px 188px, transparent 188px); }
+.side-folded .layout { background: none; }
 .layout > .content { flex: 1; min-width: 0; }
 .layout main { padding: var(--sp-5); }
 .layout main:focus { outline: none; }
 .sidebar { flex: none; width: 188px; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--border); background: var(--surface-1); }
 .sidebar nav { display: flex; flex-direction: column; gap: 1px; }
-.sidebar h2 { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); font-weight: 700; }
+/* A group's title is a small capitalised caption over a thin line, as
+   SwissKnife's. */
+.sidebar h2 { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .sidebar nav:first-child h2:first-child { margin-top: var(--sp-1); }
 .sidebar a { display: block; padding: 5px 10px; border-radius: var(--radius); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--motion), color var(--motion); }
 .sidebar a:hover { background: var(--surface-2); color: var(--text-primary); text-decoration: none; }
@@ -26,18 +31,21 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
 .top-controls { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .top-controls nav { display: flex; gap: var(--sp-2); }
 .top-controls a.btn[aria-current="page"] { border-color: var(--accent); background: var(--surface-2); }
-.menu-btn { display: none !important; }
-/* The theme button and the drawer's button need JavaScript, which sets the
-   js class on the html element first thing. */
-:root:not(.js) .theme-btn { display: none; }
+/* The ☰ button folds the sidebar away on a wide screen, and opens it over
+   the page as a drawer on a narrow one. It and the theme button need
+   JavaScript, which sets the js class on the html element first thing. */
+:root:not(.js) .theme-btn, :root:not(.js) .menu-btn { display: none !important; }
+.menu-btn { flex: none; }
+@media (min-width: 901px) { .js.side-folded .sidebar { display: none; } }
 @media (max-width: 900px) {
+  .layout { background: none; }
   header.top { flex-wrap: wrap; height: auto; padding: var(--sp-2) var(--sp-3); gap: 6px var(--sp-3); }
   header.top .brand { flex: 0 1 auto; min-width: 0; }
   .chips { order: 3; flex-basis: 100%; overflow-x: auto; }
-  .js .menu-btn { display: inline-flex !important; }
   .js .sidebar { position: fixed; z-index: 50; left: 0; top: 0; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
   .js .sidebar.open { transform: none; visibility: visible; }
-  .js .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 25%); }
+  /* cursor: pointer, or Safari on iOS sends a tap on it no click. */
+  .js .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; }
   :root:not(.js) .layout { flex-direction: column; }
   :root:not(.js) .sidebar { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
 }
@@ -66,3 +74,17 @@ dialog.palette li { display: flex; justify-content: space-between; gap: var(--sp
 dialog.palette li .group { color: var(--text-muted); font-size: var(--fs-sm); }
 dialog.palette li[aria-selected="true"] { background: var(--surface-2); }
 dialog.palette .palette-foot { padding: 6px var(--sp-3); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* Help (ⓘ) popovers (help.js), as OTEL SwissKnife's: the button beside a
+   card's title, the explanation under it. Without JavaScript the
+   explanation is a paragraph where it is written. */
+.help { display: inline-flex; vertical-align: middle; }
+.help-btn { min-height: 0; margin-left: var(--sp-1); padding: 2px; border: 0; background: transparent; color: var(--text-muted); }
+.help-btn:hover, .help-btn[aria-expanded="true"] { background: transparent; color: var(--text-primary); }
+.popover { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: var(--sp-2); width: max-content; max-width: min(320px, calc(100vw - 16px)); margin: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); box-shadow: 0 6px 20px rgb(0 0 0 / 16%); color: var(--text-secondary); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; white-space: normal; text-align: left; overflow-wrap: anywhere; animation: pop-in var(--motion); }
+.popover[hidden] { display: none; }
+.popover:has(.popover-doc) { padding-bottom: 0; overflow: hidden; }
+.popover-doc { display: flex; align-items: center; justify-content: space-between; margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; padding: 6px var(--sp-3); border-top: 1px solid var(--border); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); color: var(--text-primary); font-weight: 600; transition: background-color var(--motion); }
+.popover-doc span { color: var(--accent); }
+.popover-doc:hover { background: var(--border); text-decoration: none; }
+@media (pointer: coarse) { .help-btn { min-height: 32px; min-width: 32px; justify-content: center; } }

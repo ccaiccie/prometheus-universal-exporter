@@ -37,6 +37,28 @@ type landingChanges struct {
 	Names       []string
 }
 
+// landingInForce is a row of the landing page's table of what is in force:
+// the collectors or the static targets, how many, the first
+// landingInForceNamed names, how many more it only counts, and where to see
+// them all.
+type landingInForce struct {
+	What  string
+	Count int
+	Names []string
+	More  int
+	Href  string
+}
+
+// landingInForceNamed bounds the names a row of the in-force table gives.
+const landingInForceNamed = 40
+
+// inForceRow is the in-force table's row of names, of what, listed whole at
+// href.
+func inForceRow(what, href string, names []string) landingInForce {
+	shown := names[:min(len(names), landingInForceNamed)]
+	return landingInForce{What: what, Count: len(names), Names: shown, More: len(names) - len(shown), Href: href}
+}
+
 // landingStyle is the landing page's own: the table of what the last reload
 // changed, a list a row, laid out as the status page's tables are.
 var landingStyle = pageFile("landing.css")
@@ -107,6 +129,10 @@ type landingPage struct {
 	// ReloadLists are those changes a list a row, and none when the reload
 	// changed nothing.
 	ReloadLists []landingChanges
+	// InForce is what the configuration in force holds, a row for the
+	// collectors and one for the static targets, shown beside what the last
+	// reload changed.
+	InForce []landingInForce
 	// FromAllocator is where the configuration came from in allocator
 	// mode, nil when it is the files' (allocatormode.go).
 	FromAllocator *configSource
@@ -189,6 +215,15 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 			})
 		}
 	}
+	collectors := make([]string, 0, len(cfg.Collectors))
+	for i := range cfg.Collectors {
+		collectors = append(collectors, cfg.Collectors[i].Name)
+	}
+	var targets []string
+	for _, target := range staticTargetsOf(file) {
+		targets = append(targets, target.Name)
+	}
+	page.InForce = []landingInForce{inForceRow("Collectors", "collectors", collectors), inForceRow("Static targets", page.StatusHref, targets)}
 	page.FromAllocator = s.configSourceOf()
 	page.Discovery = s.discoverySummary(file)
 	for _, target := range staticTargetsOf(file) {

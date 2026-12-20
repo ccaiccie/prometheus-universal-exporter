@@ -348,7 +348,8 @@ func (s *Server) statsFoundLocked(generation uint64, name string) *serverStats {
 // collectors page at /collectors, /probe, the self-metrics path, the static
 // targets path and its status page, /health, /ready and /-/reload. With
 // --web.debug on, it also routes /debug, /debug/run, /debug/series,
-// /debug/collector and /debug/otlp-test.
+// /debug/collector, the OTLP endpoint test's page /debug/otlp and
+// /debug/otlp-test.
 // Whatever answers, its client has AnswerWriteTimeout to read the answer
 // (middleware.go).
 func (s *Server) Handler() http.Handler {
@@ -387,6 +388,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc(debugSeriesPath, s.compression.wrap(nil, protected(s.debugSeriesHandler)))
 		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))
 		mux.HandleFunc(debugOTLPTestPath, protected(s.debugOTLPTestHandler))
+		mux.HandleFunc("GET "+debugOTLPPagePath, protected(s.otlpTestPageHandler))
 	}
 	return s.countInProgress(s.writeBounded(mux))
 }

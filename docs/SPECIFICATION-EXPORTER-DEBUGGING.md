@@ -792,9 +792,9 @@ the tab MUST show them as *Log records*. None of them MUST be queued for
 the log export. Without OTLP, a run MUST NOT carry `otlp` and the page
 MUST NOT offer the tab.
 
-With `otlp.enabled`, the page MUST have a panel of its own, *OTLP
-endpoints*, below *Output* and outside the tab, shown whether or not
-anything has run, which MUST offer *Test the metrics endpoint*, with
+With `--web.debug` on, the exporter MUST serve the OTLP endpoint test's own
+page at `/debug/otlp`, which every page's sidebar MUST link under *OTLP* and
+the debug page MUST NOT hold. With `otlp.enabled` it MUST offer *Test the metrics endpoint*, with
 `otlp.logs` on *Test the logs endpoint*, and with `otlp.traces` on *Test
 the traces endpoint*, which `POST` to
 `/debug/otlp-test` a JSON object with `signal`, `metrics` (also when left

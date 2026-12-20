@@ -269,7 +269,8 @@ dialog#whole .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 <section class="card" id="static-targets">
 <h2>Static targets</h2>
 {{- if .Total}}
-<p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}. Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ✗ failed, ~ stale result served, … skipped by backoff).</p>
+<p>{{.Total}} static target{{if ne .Total 1}}s{{end}}, {{.Failing}} failing{{if .NotScraped}}, {{.NotScraped}} not yet scraped{{end}}.</p>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ENDPOINTS.md#status-page">Their series are served at <code>{{.StaticTargetsPath}}</code>; a scraped target's name links to its own. The last {{.PerKey}} scrapes of each are kept, oldest first in the strip (✓ success, ✗ failed, ~ stale result served, … skipped by backoff).</p>
 <form class="filter table" id="static-filter-form" role="search" hidden>
 <label for="static-filter">Filter: name, collector, target, labels or result</label>
 <input id="static-filter" type="search" autocomplete="off" spellcheck="false">

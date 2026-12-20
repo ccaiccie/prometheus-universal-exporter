@@ -38,10 +38,8 @@ func TestTheOTLPTabShowsTheRunsSpans(t *testing.T) {
 	slow := testutil.SlowTarget(t, 20*time.Millisecond, http.StatusOK, "text/plain", "value=3\n")
 	server := tracesServer(t, receiver, 5*time.Millisecond, nil, nil)
 	server.SetDebug(DebugFull)
-	page := getPage(t, server, debugPagePath)
-	for _, want := range []string{`id="otlp-traces-part"`, `data-signal="traces"`} {
-		requireContains(t, page, want)
-	}
+	requireContains(t, getPage(t, server, debugPagePath), `id="otlp-traces-part"`)
+	requireContains(t, getPage(t, server, debugOTLPPagePath), `data-signal="traces"`)
 	answer := postRun(t, server, map[string]any{"configured": "text", "target": slow.URL}, http.StatusOK)
 	traces := answer.OTLP.Traces
 	if traces == nil {
