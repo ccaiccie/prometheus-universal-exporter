@@ -28,12 +28,9 @@ The demo is a recording. It has no backend.
    (`demo/start.sh`): one allocator and two exporters, members
    `exporter-1` and `exporter-2`, with OTLP export of metrics, logs and
    traces on. Everything listens on 127.0.0.1 of the runner.
-2. The exporters scrape fake backends (`demo/feed`): shops that answer
-   JSON (one always fails, one is slow, so its scrapes become traces), an
-   inventory as CSV, nodes that answer Prometheus metrics, an HTTP service
-   discovery list, a Kubernetes API server with four pods and their
-   Deployments, and an OTLP receiver that takes everything and keeps
-   nothing. A Postgres service container has the orders and job queues of
+2. The exporters scrape fake backends (`demo/feed`), each through a
+   collector that shows a kind of parsing ([The collectors](#the-collectors)).
+   A Postgres service container has the orders and job queues of
    `demo/conf/init.sql`. The allocator finds targets in static targets,
    file service discovery, HTTP service discovery, Kubernetes EndpointSlices
    and annotated pods, and shares them between the two exporters. The values
@@ -57,6 +54,55 @@ The demo is a recording. It has no backend.
 
 The demo uses the pages of the instances without changes. The `demo/`
 folder has only the demo parts.
+
+## The collectors
+
+The collectors are in `demo/conf/config.yaml`, their targets in
+`demo/conf/static-targets.yaml`.
+
+| Collector | Source | What it shows |
+|---|---|---|
+| `shop_json` | Each region's shop statistics, JSON | jq with items, a funnel by step, durations (`"42ms"`) and a time read with `parse_duration` and `parse_time`. One shop always answers 503, one answers after a second, so its scrapes become traces. |
+| `inventory_csv` | The warehouses' stock, CSV | Derived series: free stock (`difference`) and stock by region (`sum` by labels). |
+| `payments_xml` | A payment gateway's status, XML with namespaces | XPath with `count()` and `sum()`, a `value_map` for states, a time format, a derived decline ratio. |
+| `status_html` | A public status page, HTML | CSS selectors over table rows, a `value_map` and a `scale`. |
+| `warehouse_telemetry` | Warehouse sensors, InfluxDB line protocol | Measurements, tags and typed fields selected with jq. |
+| `checkout_log` | An API's access log, NDJSON | A histogram of request durations by route, and counts grouped by route and status. |
+| `session_cache` | A memcached-like `stats` answer, TCP | Regex over `STAT` lines, derived hit and memory ratios. |
+| `stock_forecast` | The shop statistics again | A Python script with state: orders a second since the last scrape, and the hours each product's stock lasts at that pace. |
+| `node_metrics` | Nodes found by discovery, Prometheus text | Metrics passed through, with a histogram. |
+| `pg_jobs`, `pg_orders` | Postgres | SQL with arguments, counters by region and country. |
+| `k8s_deployments` | The fake Kubernetes API | The Deployments of the `shop` namespace. |
+
+### The data agrees with itself
+
+The fake backends and Postgres compute their values from one clock that
+starts on 2026-12-01 (`demo/feed/world.go`, `world_seconds()` in
+`init.sql`), so the sources tell one story:
+
+- A region's orders are the sum of its countries' orders, in the shop's
+  JSON and in Postgres alike, and its revenue is orders times its basket.
+- A shop's stock of a product is the sum of the quantities in its region's
+  warehouses in the inventory CSV.
+- The payment gateway's transactions are shares of all regions' orders, and
+  its declines a share of those.
+- When the `wallet` provider is degraded on the gateway, it is degraded on
+  the status page too, and the checkout log's payments are slower and fail
+  more often.
+- The cache's hits grow with the orders, and each Deployment's replicas
+  match its pods.
+
+## Requests to the outside
+
+Nothing in the demo can reach outside the runner or the Worker:
+
+- Every collector may reach only 127.0.0.0/8: `defaults.request.allowed_targets`
+  in `demo/conf/config.yaml`.
+- The recorder and the check abort every browser request that is not to the
+  instances or the local check server, and fail when there was one.
+- The Worker makes no request (its tests check that it never calls `fetch`),
+  and the pages' Content-Security-Policy allows connections to the demo's
+  own origin only.
 
 ## The Worker
 

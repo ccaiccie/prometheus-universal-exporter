@@ -1,8 +1,11 @@
 // Command feed runs the fake backends of the demo (docs/DEMO.md): shops
 // that answer JSON, nodes that answer Prometheus metrics, an inventory as
-// CSV, an HTTP service discovery list, a Kubernetes API server with a few
-// pods and Deployments, and an OTLP/HTTP receiver that takes everything and
-// keeps nothing. Every server listens on 127.0.0.1 only. The demo records the
+// CSV, a payment gateway's XML, a status page's HTML, warehouse telemetry
+// in InfluxDB line protocol, a checkout log as NDJSON, a memcached-like
+// session cache over TCP, an HTTP service discovery list, a Kubernetes API
+// server with a few pods and Deployments, and an OTLP/HTTP receiver that
+// takes everything and keeps nothing. All of it tells one story, from one
+// clock (world.go), which the demo's Postgres follows too (conf/init.sql). Every server listens on 127.0.0.1 only. The demo records the
 // exporters' pages while they scrape these backends; the deployed demo has
 // none of them.
 package main
@@ -23,7 +26,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"math/big"
 	"net"
 	"net/http"
@@ -40,6 +42,7 @@ const (
 	targetsPort = 8190
 	otlpPort    = 4318
 	kubePort    = 8443
+	cachePort   = 11211
 )
 
 // node is a fake host that answers Prometheus metrics on its port.
@@ -69,8 +72,6 @@ type pod struct {
 var pods = []pod{
 	{8197, "catalog", true}, {8198, "cart", true}, {8199, "mailer", false}, {8200, "indexer", false},
 }
-
-var start = time.Now()
 
 func main() {
 	dir := flag.String("kube-dir", "", "the folder to write the fake cluster's CA certificate (ca.crt), token and namespace to, as a pod has them mounted")
@@ -107,10 +108,16 @@ func run(dir string) error {
 	for _, p := range pods {
 		servers = append(servers, server(p.port, metrics(p.port)))
 	}
-	errs := make(chan error, len(servers)+1)
+	cache, err := new(net.ListenConfig).Listen(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", cachePort))
+	if err != nil {
+		return err
+	}
+	defer cache.Close()
+	errs := make(chan error, len(servers)+2)
 	for _, s := range servers {
 		go func() { errs <- s.ListenAndServe() }()
 	}
+	go func() { errs <- serveCache(cache) }()
 	go func() { errs <- kube.ListenAndServeTLS("", "") }()
 	slog.Info("the demo feed is up", "targets", fmt.Sprintf("http://127.0.0.1:%d", targetsPort))
 	select {
@@ -130,15 +137,6 @@ func server(port int, h http.Handler) *http.Server {
 	return &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", port), Handler: h, ReadHeaderTimeout: 5 * time.Second}
 }
 
-// elapsed is the time since the feed started, in seconds.
-func elapsed() float64 { return time.Since(start).Seconds() }
-
-// wave is a value that moves between 0 and 1 with the given period, shifted
-// by phase, so the demo's charts and numbers change.
-func wave(period, phase float64) float64 {
-	return 0.5 + 0.5*math.Sin(2*math.Pi*elapsed()/period+phase)
-}
-
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -150,6 +148,10 @@ func targets() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /shop/{region}/stats", shop)
 	mux.HandleFunc("GET /inventory.csv", inventory)
+	mux.HandleFunc("GET /payments/status.xml", payments)
+	mux.HandleFunc("GET /status.html", statusPage)
+	mux.HandleFunc("GET /telemetry/warehouses.influx", telemetry)
+	mux.HandleFunc("GET /logs/checkout.ndjson", checkoutLog)
 	mux.HandleFunc("GET /sd/nodes", func(w http.ResponseWriter, _ *http.Request) {
 		groups := make([]map[string]any, 0, len(nodes))
 		for _, n := range nodes {
@@ -161,66 +163,6 @@ func targets() http.Handler {
 		writeJSON(w, http.StatusOK, groups)
 	})
 	return mux
-}
-
-// shop answers a region's statistics. The region broken always fails, and
-// slow answers after about a second, so its scrapes are exported as traces.
-func shop(w http.ResponseWriter, r *http.Request) {
-	region := r.PathValue("region")
-	switch region {
-	case "broken":
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fake outage"})
-		return
-	case "slow":
-		time.Sleep(time.Duration(900+int(300*wave(7, 0))) * time.Millisecond)
-	}
-	k := 1.0
-	for _, c := range region {
-		k += float64(c % 5)
-	}
-	phase := k
-	stock := make([]map[string]any, 0, 3)
-	for i, product := range []string{"lamp", "chair", "desk"} {
-		stock = append(stock, map[string]any{"product": product, "count": int(100 * wave(40+float64(i)*13, phase+float64(i)))})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"region":       region,
-		"orders":       int(1200*k + elapsed()*k),
-		"active_users": int(100*k + 40*wave(60, phase)),
-		"stock":        stock,
-	})
-}
-
-func inventory(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/csv")
-	var b strings.Builder
-	b.WriteString("warehouse,sku,quantity\n")
-	for i, house := range []string{"sofia", "berlin"} {
-		for j, sku := range []string{"lamp", "chair", "desk"} {
-			fmt.Fprintf(&b, "%s,%s,%d\n", house, sku, int(400*wave(90, float64(i*3+j))))
-		}
-	}
-	_, _ = io.WriteString(w, b.String())
-}
-
-// metrics serves a fake node's Prometheus metrics.
-func metrics(port int) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		t := elapsed()
-		p := float64(port)
-		fmt.Fprintf(w, `# HELP fake_node_cpu_ratio CPU in use.
-# TYPE fake_node_cpu_ratio gauge
-fake_node_cpu_ratio %.3f
-# HELP fake_node_requests_total Requests served.
-# TYPE fake_node_requests_total counter
-fake_node_requests_total{code="200"} %d
-fake_node_requests_total{code="500"} %d
-# HELP fake_node_memory_bytes Memory in use.
-# TYPE fake_node_memory_bytes gauge
-fake_node_memory_bytes %d
-`, 0.1+0.8*wave(45, p), int(10000+t*float64(port%7+1)), int(40+t/20), int(2e8+4e8*wave(120, p)))
-	})
 }
 
 // otlp takes any OTLP/HTTP export and answers that all of it was taken.
@@ -277,7 +219,8 @@ func kubeList(kind, selector string) map[string]any {
 		switch kind {
 		case "deployments":
 			deployment := map[string]any{"name": p.app, "namespace": "shop", "labels": labels}
-			items = append(items, map[string]any{"metadata": deployment, "spec": map[string]any{"replicas": 2}, "status": map[string]any{"replicas": 2, "availableReplicas": 1 + int(wave(50, float64(p.port))+0.5)}})
+			// One replica each, as the fake cluster has one pod of each app.
+			items = append(items, map[string]any{"metadata": deployment, "spec": map[string]any{"replicas": 1}, "status": map[string]any{"replicas": 1, "readyReplicas": 1, "availableReplicas": 1}})
 		case "pods":
 			items = append(items, podItem(p, meta))
 		case "endpointslices":

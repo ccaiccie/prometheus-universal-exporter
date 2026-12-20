@@ -13,10 +13,18 @@ targets:
   - {<<: *http, name: shop_us, collector: shop_json, params: {param_region: us}, labels: {region: us}}
   - {<<: *http, name: shop_apac, collector: shop_json, params: {param_region: apac}, labels: {region: apac}}
   - {<<: *http, name: inventory, collector: inventory_csv}
-  # Answers after about a second, so its scrapes are exported as traces.
-  - {<<: *http, name: shop_slow, collector: shop_json, params: {param_region: slow}, labels: {region: slow}}
+  # The eu shop again, through a route that answers after about a second, so
+  # its scrapes are exported as traces.
+  - {<<: *http, name: shop_slow, collector: shop_json, params: {param_region: slow}, labels: {region: eu, route: slow}}
   # Always answers 503, to show what a failing target looks like.
   - {<<: *http, name: shop_broken, collector: shop_json, params: {param_region: broken}, labels: {region: broken}}
+  - {<<: *http, name: payments, collector: payments_xml}
+  - {<<: *http, name: status_page, collector: status_html}
+  - {<<: *http, name: warehouses, collector: warehouse_telemetry}
+  - {<<: *http, name: checkout_api, collector: checkout_log}
+  - {<<: *http, name: forecast_eu, collector: stock_forecast, params: {param_region: eu}, labels: {region: eu}}
+  - {<<: *http, name: forecast_us, collector: stock_forecast, params: {param_region: us}, labels: {region: us}}
+  - {name: sessions, collector: session_cache, target: 127.0.0.1:11211, export_via_otlp: true}
   - {<<: *sql, name: jobs_mail, collector: pg_jobs, params: {param_queue: mail}, labels: {queue: mail}}
   - {<<: *sql, name: jobs_invoices, collector: pg_jobs, params: {param_queue: invoices}, labels: {queue: invoices}}
   - {<<: *sql, name: orders_db, collector: pg_orders}

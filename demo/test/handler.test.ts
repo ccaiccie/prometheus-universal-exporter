@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FRAME_JS_PATH, REFUSED_HEADER, withFrame } from "../src/frame";
 import { type Deps, MANIFEST_PATH, MAX_BODY, handle, resetManifest } from "../src/handler";
 import { type Manifest, requestKey } from "../src/snapshot";
-import { DEMO_MORE, DEMO_TEXT, SHELL_JS_PATH, shellHTML } from "../src/shell";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { DEMO_MORE, DEMO_TEXT, ICON, SHELL_JS_PATH, shellHTML } from "../src/shell";
 
 const NOW = Date.parse("2026-12-20T20:00:00Z");
 
@@ -130,5 +132,34 @@ describe("withFrame", () => {
   it("adds the tags before </head>, or in front of a page without one", () => {
     expect(withFrame("<head></head>")).toMatch(/^<head><link .*<\/script><\/head>$/);
     expect(withFrame("text")).toMatch(/^<link .*text$/);
+  });
+});
+
+describe("what leaves the Worker", () => {
+  it("is nothing: no request it answers makes one of its own", async () => {
+    const real = globalThis.fetch;
+    const sent: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      sent.push(String(input));
+      throw new Error("the Worker must not fetch");
+    }) as typeof fetch;
+    try {
+      const d = await deps();
+      for (const path of ["/", "/exporter-1/static-targets/status", "/exporter-1/nothing", "/exporter-1/probe?collector=shop_json&target=http://example.com", "/allocator/", "/robots.txt", FRAME_JS_PATH]) {
+        await handle(get(path), d);
+      }
+      await handle(get("/exporter-2/debug/run", { method: "POST", body: '{"target":"http://example.com"}' }), d);
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("the tab's icon", () => {
+  it("is the project's logo, docs/logo.svg", () => {
+    const logo = readFileSync(fileURLToPath(new URL("../../docs/logo.svg", import.meta.url).href));
+    expect(ICON).toBe("data:image/svg+xml;base64," + logo.toString("base64"));
+    expect(shellHTML()).toContain(`<link rel="icon" type="image/svg+xml" href="${ICON}">`);
   });
 });
