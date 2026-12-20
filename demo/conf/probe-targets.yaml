@@ -1,0 +1,18 @@
+# The demo's probe jobs, which the Target Allocator serves to Prometheus
+# as HTTP service discovery (docs/DEMO.md).
+probe_jobs:
+  - name: nodes
+    collector: node_metrics
+    target_template: http://{{address}}
+    discovery:
+      - name: cmdb
+        http_sd: {url: "http://127.0.0.1:8190/sd/nodes", refresh_interval: 5s}
+        labels: {role: role, zone: zone}
+  - name: shops
+    collector: shop_json
+    params: {param_region: us}
+    targets: ["http://127.0.0.1:8190"]
+  - name: databases
+    collector: pg_jobs
+    shard_key: address
+    targets: ["127.0.0.1:55432"]

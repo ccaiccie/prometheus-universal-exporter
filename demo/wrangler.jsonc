@@ -1,0 +1,18 @@
+// The demo Worker (docs/DEMO.md). CI deploys it: .github/workflows/demo.yml.
+// dist/ is the output of record/record.ts: the recorded answers of the
+// Target Allocator and the two exporters.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "prometheus-universal-exporter-demo",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": false,
+  "routes": [{ "pattern": "pue.interesting.services", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Every request goes to the Worker: the recorded files are read by it
+    // alone, with their times moved to now.
+    "run_worker_first": true
+  }
+}

@@ -1,0 +1,120 @@
+# The demo's collectors (docs/DEMO.md). Each one reads a fake backend of
+# demo/feed or the demo's Postgres, on 127.0.0.1 of the machine that records
+# the demo. The exporters also export their metrics, logs and traces over
+# OTLP to the feed's receiver, which takes everything and keeps nothing.
+otlp:
+  enabled: true
+  endpoint: http://127.0.0.1:4318/v1/metrics
+  service_name: pue-demo
+  interval: 10s
+  resource_attributes:
+    deployment.environment: demo
+  probe_attributes: true
+  exporter_instance:
+    enabled: true
+  logs:
+    enabled: true
+  traces:
+    enabled: true
+    threshold: 500ms
+    errors: true
+
+collectors:
+  - name: shop_json
+    request:
+      type: http
+      path: "/shop/{{param_region:eu}}/stats"
+    decoder: {type: json}
+    transform: {type: jq}
+    metrics:
+      - name: shop_orders_total
+        description: Orders taken since the shop started.
+        type: counter
+        expression: .orders
+      - name: shop_active_users
+        description: Users on the site now.
+        expression: .active_users
+      - name: shop_stock_items
+        description: Items in stock by product.
+        expression: .stock[].count
+        labels:
+          - name: product
+            expression: .stock[].product
+  - name: node_metrics
+    request: {type: http, path: /metrics}
+    decoder: {type: prometheus}
+    transform: {type: prometheus}
+  - name: inventory_csv
+    request: {type: http, path: /inventory.csv}
+    decoder: {type: csv}
+    transform: {type: csv}
+    metrics:
+      - name: warehouse_items
+        description: Items in each warehouse.
+        expression: quantity
+        labels:
+          - name: warehouse
+            expression: warehouse
+          - name: sku
+            expression: sku
+  - name: pg_jobs
+    request:
+      type: sql
+      driver: postgres
+      database: app
+      username: metrics
+      options: {sslmode: disable}
+      statement: SELECT state, jobs FROM job_counts WHERE queue = $1
+      args: ["{{param_queue:mail}}"]
+    transform: {type: csv}
+    metrics:
+      - name: app_jobs
+        description: Jobs of a queue by state.
+        expression: jobs
+        labels:
+          - name: state
+            expression: state
+  - name: pg_orders
+    request:
+      type: sql
+      driver: postgres
+      database: app
+      username: metrics
+      options: {sslmode: disable}
+      statement: SELECT country, orders, revenue FROM order_totals
+    transform: {type: csv}
+    metrics:
+      - name: app_orders
+        description: Orders in the database by country.
+        expression: orders
+        labels: &country
+          - name: country
+            expression: country
+      - name: app_revenue_euros
+        description: Revenue in the database by country.
+        expression: revenue
+        labels: *country
+  # Lists the Deployments of the fake cluster, whose API server and service
+  # account the exporter finds as a pod finds them.
+  - name: k8s_deployments
+    request:
+      type: kubernetes
+      group: apps
+      resource: deployments
+      namespaces: [shop]
+    transform: {type: jq}
+    metrics:
+      - name: k8s_deployment_replicas_wanted
+        description: Replicas each Deployment wants.
+        items: .items[]
+        expression: .spec.replicas
+        labels: &deployment
+          - name: namespace
+            expression: .metadata.namespace
+          - name: deployment
+            expression: .metadata.name
+      - name: k8s_deployment_replicas_available
+        description: Replicas of each Deployment that are available.
+        items: .items[]
+        expression: .status.availableReplicas // 0
+        labels: *deployment

@@ -1,0 +1,286 @@
+// Records the demo (docs/DEMO.md). The Target Allocator and the two
+// exporters run on 127.0.0.1 with the fake backends of demo/feed
+// (demo/start.sh). The recorder:
+//
+// 1. waits WARMUP_S seconds, so the pages have scrapes, discoveries and
+//    OTLP exports to show;
+// 2. opens the exporters' pages in a headless browser and clicks what only
+//    reads or calculates: Probe and Debug on each collector, Run on the
+//    debug page for the playground and each collector's first static target,
+//    and the OTLP endpoint tests. It records each request the pages send and
+//    its answer;
+// 3. follows every link of the pages of the three instances, and gets each
+//    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
+//    as the demo plays in a loop. A page that refreshes itself also gets its
+//    fragment (?format=fragment), which its script asks for;
+// 4. writes the answers, with their times and the instances' addresses as
+//    tokens (src/snapshot.ts), and dist/snap/manifest.json.
+
+import { createHash } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type Browser, type Page, chromium } from "playwright";
+import { PROBE_TARGETS } from "../src/frame";
+import { INSTANCES, type Instance, type Manifest, type Route, requestKey, tokenize } from "../src/snapshot";
+
+const OUT = process.env.OUT ?? "dist";
+const WARMUP_S = Number(process.env.WARMUP_S ?? "60");
+const FRAMES = Number(process.env.FRAMES ?? "12");
+const FRAME_MS = 5000;
+const MAX_PAGES = Number(process.env.MAX_PAGES ?? "600");
+// The Chrome of the machine (CI's runner has one), so nothing is downloaded.
+const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
+
+const routes: Record<string, Route> = {};
+const files = new Map<string, string>();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function log(...args: unknown[]): void {
+  console.log(new Date().toISOString().slice(11, 19), ...args);
+}
+
+/** The instance of an address, and the demo's URL of it. */
+function onDemo(raw: string): { instance: Instance; url: URL } | undefined {
+  const u = new URL(raw);
+  const instance = INSTANCES.find((i) => i.origin === u.origin);
+  if (!instance) {
+    return undefined;
+  }
+  return { instance, url: new URL("http://demo/" + instance.id + u.pathname + u.search) };
+}
+
+/** Saves one answer as a frame of its request. */
+async function keep(method: string, raw: string, body: string, status: number, type: string, text: string, at: number) {
+  const on = onDemo(raw);
+  if (!on) {
+    return;
+  }
+  const key = await requestKey(method, on.url, body);
+  const data = tokenize(text, at);
+  const name = createHash("sha256").update(data).digest("hex").slice(0, 24) + (type.startsWith("text/html") ? ".html" : ".txt");
+  files.set(name, data);
+  const route = (routes[key] ??= { files: [], status, type });
+  route.files.push(name);
+  route.status = status;
+  route.type = type;
+}
+
+function typeOf(headers: Headers | Record<string, string>): string {
+  const t = headers instanceof Headers ? headers.get("content-type") : headers["content-type"];
+  return t ?? "application/octet-stream";
+}
+
+// --- 2. the clicks ---
+
+/** Records each request a page sends to an instance, and its answer. */
+function recordRequests(page: Page): () => Promise<void> {
+  const pending: Promise<void>[] = [];
+  page.on("response", (response) => {
+    const req = response.request();
+    if (!["fetch", "xhr"].includes(req.resourceType()) || !onDemo(req.url())) {
+      return;
+    }
+    pending.push(
+      response.text().then(
+        (text) => keep(req.method(), req.url(), req.postData() ?? "", response.status(), typeOf(response.headers()), text, Date.now()),
+        () => undefined,
+      ),
+    );
+  });
+  return async () => {
+    await Promise.all(pending);
+  };
+}
+
+async function idle(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+}
+
+/** Probe and Debug on each collector of the collectors page. */
+async function collectors(page: Page, origin: string, debugPages: Set<string>): Promise<void> {
+  await page.goto(origin + "/collectors", { waitUntil: "networkidle" });
+  const names = await page.$$eval("form.probe input[name=collector]", (els) => els.map((e) => e.getAttribute("value") ?? ""));
+  for (const name of names) {
+    const form = page.locator("form.probe", { has: page.locator(`input[name=collector][value="${name}"]`) });
+    const target = form.locator("input[name=target]");
+    if (PROBE_TARGETS[name] && (await target.isEnabled())) {
+      await target.fill(PROBE_TARGETS[name]);
+    }
+    const probe = page.waitForResponse((r) => new URL(r.url()).pathname === "/probe", { timeout: 20_000 }).catch(() => undefined);
+    await form.locator("button", { hasText: /^Probe$/ }).click();
+    await probe;
+    log("probed", name);
+    const debug = form.locator("button, a", { hasText: /^Debug$/ });
+    if ((await debug.count()) > 0) {
+      await Promise.all([page.waitForURL(/\/debug/, { timeout: 10_000 }).catch(() => undefined), debug.first().click()]);
+      await idle(page);
+      if (page.url().includes("/debug")) {
+        debugPages.add(page.url());
+        await run(page, "debug of " + name);
+      }
+      await page.goto(origin + "/collectors", { waitUntil: "networkidle" });
+      if (PROBE_TARGETS[name] && (await target.isEnabled())) {
+        await target.fill(PROBE_TARGETS[name]);
+      }
+    }
+  }
+}
+
+/** Clicks Run on the debug page and waits for its answer and its series. */
+async function run(page: Page, what: string): Promise<void> {
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/debug/run", { timeout: 30_000 }).catch(() => undefined);
+  await page.locator("#run").click();
+  const r = await answer;
+  await idle(page);
+  log("ran", what, r ? r.status() : "no answer");
+}
+
+/** Run on the debug page: the playground, then each collector's first static target. */
+async function debugPage(page: Page, origin: string): Promise<void> {
+  await page.goto(origin + "/debug", { waitUntil: "networkidle" });
+  await run(page, "the playground");
+  const names = await page.$$eval("#configured option", (els) => els.map((e) => e.getAttribute("value") ?? "").filter((v) => v !== ""));
+  for (const name of names) {
+    const read = page
+      .waitForResponse((r) => new URL(r.url()).pathname === "/debug/collector", { timeout: 10_000 })
+      .catch(() => undefined);
+    await page.selectOption("#configured", name, { force: true });
+    await read;
+    await idle(page);
+    await page.waitForTimeout(300);
+    const statics = page.locator("#mode-static");
+    if (await statics.isEnabled()) {
+      await statics.check({ force: true });
+      await page.waitForTimeout(300);
+      await run(page, name + ", its first static target");
+    } else {
+      log("no static target for", name);
+    }
+  }
+}
+
+/** The OTLP endpoint tests. */
+async function otlpPage(page: Page, origin: string): Promise<void> {
+  await page.goto(origin + "/debug/otlp", { waitUntil: "networkidle" });
+  const buttons = page.locator(".otlp-test button");
+  for (let i = 0; i < (await buttons.count()); i++) {
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/debug/otlp-test", { timeout: 20_000 }).catch(() => undefined);
+    await buttons.nth(i).click();
+    await answer;
+  }
+  log("tested the OTLP endpoints");
+}
+
+async function clicks(browser: Browser): Promise<string[]> {
+  const debugPages = new Set<string>();
+  for (const instance of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const done = recordRequests(page);
+    await collectors(page, instance.origin, debugPages);
+    await debugPage(page, instance.origin);
+    await otlpPage(page, instance.origin);
+    await done();
+    await context.close();
+  }
+  return [...debugPages];
+}
+
+// --- 3. the pages ---
+
+function decode(s: string): string {
+  return s.replace(/&amp;/g, "&").replace(/&#34;|&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+
+/** The links of a page that stay on an instance. */
+function links(html: string, base: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/\shref="([^"#][^"]*)"/g)) {
+    try {
+      const u = new URL(decode(m[1] ?? ""), base);
+      u.hash = "";
+      if (INSTANCES.some((i) => i.origin === u.origin)) {
+        out.push(u.href);
+      }
+    } catch {
+      // Not a URL.
+    }
+  }
+  return out;
+}
+
+/** Follows the links of the three instances, from their first pages. */
+async function crawl(extra: string[]): Promise<string[]> {
+  const queue = [...INSTANCES.map((i) => i.origin + "/"), INSTANCES[0]!.origin + "/?refresh=5s", ...extra];
+  const seen = new Set<string>();
+  const pages: string[] = [];
+  while (queue.length > 0 && seen.size < MAX_PAGES) {
+    const url = queue.shift()!;
+    if (seen.has(url)) {
+      continue;
+    }
+    seen.add(url);
+    const res = await fetch(url, { redirect: "manual" });
+    const body = await res.text();
+    if (res.status >= 300 && res.status < 400) {
+      continue;
+    }
+    pages.push(url);
+    if (typeOf(res.headers).startsWith("text/html")) {
+      queue.push(...links(body, url));
+      if (body.includes('"fragment"')) {
+        const f = new URL(url);
+        f.searchParams.set("format", "fragment");
+        pages.push(f.href);
+      }
+    }
+  }
+  if (queue.length > 0) {
+    log(`stopped at ${MAX_PAGES} pages; ${queue.length} links not followed`);
+  }
+  return pages;
+}
+
+async function frames(pages: string[]): Promise<void> {
+  const start = Date.now();
+  for (let i = 0; i < FRAMES; i++) {
+    await sleep(Math.max(0, start + i * FRAME_MS - Date.now()));
+    await Promise.all(
+      pages.map(async (url) => {
+        const at = Date.now();
+        const res = await fetch(url, { redirect: "manual" });
+        await keep("GET", url, "", res.status, typeOf(res.headers), await res.text(), at);
+      }),
+    );
+    log(`frame ${i + 1} of ${FRAMES}`);
+  }
+}
+
+async function main(): Promise<void> {
+  log(`warming up for ${WARMUP_S} s`);
+  await sleep(WARMUP_S * 1000);
+  const browser = await chromium.launch({ executablePath: CHROME });
+  let debugPages: string[];
+  try {
+    debugPages = await clicks(browser);
+  } finally {
+    await browser.close();
+  }
+  const pages = await crawl(debugPages);
+  log(`${pages.length} pages and fragments`);
+  await frames(pages);
+  await rm(OUT, { recursive: true, force: true });
+  await mkdir(join(OUT, "snap"), { recursive: true });
+  for (const [name, data] of files) {
+    await writeFile(join(OUT, "snap", name), data);
+  }
+  const manifest: Manifest = { frameMs: FRAME_MS, recorded: new Date().toISOString(), routes };
+  await writeFile(join(OUT, "snap", "manifest.json"), JSON.stringify(manifest));
+  await writeFile(join(OUT, ".assetsignore"), "");
+  log(`wrote ${Object.keys(routes).length} requests in ${files.size} files to ${OUT}`);
+}
+
+await main();

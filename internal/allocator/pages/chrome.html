@@ -11,9 +11,9 @@
 <header class="top">
 <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Pages and views" aria-controls="sidebar" aria-expanded="false">☰</button>
 <a class="brand" href="./">@@pagekit.LogoImage@@<span class="name">Prometheus Universal Exporter <span class="sub">Target Allocator</span></span></a>
-<nav class="chips" aria-label="The allocator's pages"><a href="./"{{if not (or .Member .Job .Entry)}} aria-current="page"{{end}}>Status</a>
+{{- if or .Member .Job .Entry}}<nav class="chips" aria-label="The allocator's pages">
 {{- with .Member}}<a href="?member={{.Member}}" aria-current="page">Member {{.Member}}</a>{{end}}
 {{- with .Job}}<a href="?job={{.Job}}" aria-current="page">Probe job {{.Job}}</a>{{end}}
-{{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}</nav>
+{{- with .Entry}}<a href="?{{if .Rule}}rule{{else}}entry{{end}}={{.Entry}}" aria-current="page">{{if .Rule}}Rule{{else}}Entry{{end}} {{.Entry}}</a>{{end}}</nav>{{end}}
 <div class="top-controls"><a class="btn" href="{{.JSON}}">JSON</a><a class="btn" href="metrics">Metrics</a><a class="btn" href="{{.Docs}}">Documentation</a>@@pagekit.ThemeToggle@@</div>
 </header>

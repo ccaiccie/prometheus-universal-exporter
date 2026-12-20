@@ -39,7 +39,7 @@ jobs:
       - name: Check for known vulnerabilities
         run: |
           set +e
-          govulncheck . ./cmd/... ./tools/... ./internal/fetch/... ./internal/discovery/... > "$RUNNER_TEMP/govulncheck.txt" 2>&1
+          govulncheck . ./cmd/... ./tools/... ./internal/fetch/... ./internal/discovery/... ./demo/feed > "$RUNNER_TEMP/govulncheck.txt" 2>&1
           status=$?
           set -e
           cat "$RUNNER_TEMP/govulncheck.txt"

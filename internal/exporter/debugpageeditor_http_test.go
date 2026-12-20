@@ -75,7 +75,7 @@ func TestTheDebugPageMarksTheLinesAnErrorNames(t *testing.T) {
 		"showError(series, answer.error, ours);",
 		"markLines(ours ? linesNamed(answer.error) : []);",
 		`gutterLines.children[k].classList.add("marked");`,
-		`band.style.top = pad + k * height + "px";`,
+		`band.style.top = rowTop(k) + "px";`,
 		`button.addEventListener("click", () => jumpTo(Number(m[1])));`,
 		"editorArea.setSelectionRange(start, start + lines[n - 1].length);",
 		"marked = [];\n  drawSoon();\n  if ($(\"collector\").readOnly) return;",

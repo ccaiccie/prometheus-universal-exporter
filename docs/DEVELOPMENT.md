@@ -162,6 +162,10 @@ itself (`cli_test.go`, `shutdown_test.go`).
   tests.
 - `tools/depupdate` is the command that proposes updates for the versions
   that the Dockerfile pins ([Dependency updates](DEPENDENCIES.md)).
+- `demo/feed` is the command that plays the fake backends of the live
+  demo (a shop, an inventory file, node metrics, an OTLP receiver and a
+  Kubernetes API), which CI records the demo's pages against
+  ([Live demo](DEMO.md)); nothing of the exporter imports it.
 - The tests that check the repository as a whole (the documentation, the
   chart, the workflows, the Dockerfile, the shipped examples and schemas,
   and the layering below) are in `test/repository`, a package of tests only,

@@ -1,0 +1,111 @@
+name: demo
+# Records the demo and deploys it as the demo Worker on Cloudflare
+# (docs/DEMO.md): the Target Allocator and two exporters of the checked-out
+# commit, scraping the fake backends of demo/feed and a Postgres, all on
+# 127.0.0.1 of the runner. A tag demo-* (for example demo-2026-12-20) or a
+# manual run deploys. A pull request that changes the demo records a short
+# demo and builds the Worker, and does not deploy.
+#
+# A deploy is a new version of the Worker. Cloudflare moves the traffic to
+# it at one time, so there is no downtime.
+on:
+  push:
+    tags:
+      - 'demo-*'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - demo/**
+      - .github/workflows/demo.yml
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  # A newer push to a pull request ends the run of the one before it. A
+  # deploy is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The demo's database, on 127.0.0.1:55432 of the runner only.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: app
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tags, so the build is stamped with its version (git describe).
+          fetch-depth: 0
+      - uses: ./.github/actions/go-job
+      - name: Load the demo's database
+        run: psql -h 127.0.0.1 -p 55432 -U postgres -d app -v ON_ERROR_STOP=1 -f demo/conf/init.sql
+      - name: Build the exporter and the Target Allocator
+        env:
+          BIN: ${{ runner.temp }}/bin
+        run: sh demo/build.sh
+      # The fake backends, the allocator and the two exporters. The fake
+      # cluster's service account goes where Kubernetes mounts it, which
+      # takes the runner's sudo.
+      - name: Start the demo
+        env:
+          BIN: ${{ runner.temp }}/bin
+          OUT: ${{ runner.temp }}/demo
+        run: sh demo/start.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: demo/package-lock.json
+      # The runner has Google Chrome: the recorder and the check use it, so
+      # there is no browser download.
+      - name: Install dependencies
+        working-directory: demo
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci
+      - name: Test the Worker
+        working-directory: demo
+        run: npm run typecheck && npm test
+      - name: Record the demo
+        working-directory: demo
+        env:
+          # A pull request records a short demo.
+          WARMUP_S: ${{ github.event_name == 'pull_request' && '20' || '60' }}
+          FRAMES: ${{ github.event_name == 'pull_request' && '3' || '12' }}
+        run: npm run record
+      # Opens every recorded page like a visitor: no missing answer, no
+      # demo notice without a click, no script error.
+      - name: Check the recording
+        working-directory: demo
+        run: npm run check
+      - name: The logs of the demo
+        if: failure()
+        run: tail -n 50 "$RUNNER_TEMP"/demo/*.log
+      - name: Build the Worker
+        if: github.event_name == 'pull_request'
+        working-directory: demo
+        run: npx wrangler deploy --dry-run --outdir build
+      - name: Deploy the Worker
+        if: github.event_name != 'pull_request'
+        working-directory: demo
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --message "prometheus-universal-exporter demo ${{ github.sha }}"

@@ -327,7 +327,7 @@ precommit: fmt-check lint gopls-check vet
 # internal/grpctest, are left out: a vulnerability only a test can reach is
 # none of the exporter's. A test keeps the packages equal to the workflow's
 # and the list of what is left out complete.
-VULNCHECK_PACKAGES := . ./cmd/... ./tools/... ./internal/fetch/... ./internal/discovery/...
+VULNCHECK_PACKAGES := . ./cmd/... ./tools/... ./internal/fetch/... ./internal/discovery/... ./demo/feed
 
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) $(VULNCHECK_PACKAGES)

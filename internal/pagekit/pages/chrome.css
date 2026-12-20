@@ -48,7 +48,9 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
   header.top { flex-wrap: wrap; height: auto; padding: var(--sp-2) var(--sp-3); gap: 6px var(--sp-3); }
   header.top .brand { flex: 0 1 auto; min-width: 0; }
   .chips { order: 3; flex-basis: 100%; overflow-x: auto; }
-  .js .sidebar { position: fixed; z-index: 50; left: 0; top: 0; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
+  /* The drawer runs from the top of the screen to its bottom, whatever the
+     browser's bars do to 100vh, and scrolls itself when it is longer. */
+  .js .sidebar { position: fixed; z-index: 50; left: 0; top: 0; bottom: 0; height: auto; max-height: none; padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); overscroll-behavior: contain; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
   .js .sidebar.open { transform: none; visibility: visible; }
   /* cursor: pointer, or Safari on iOS sends a tap on it no click. */
   .js .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; }
@@ -62,6 +64,19 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
   /* The links of the bar are in the side menu too: the theme button stays
      on the name's line. */
   .top-controls a.btn { display: none; }
+  /* The ☰ button, the name and the theme button keep to one line: the
+     name gives way, with a smaller logo, rather than wrapping. */
+  header.top .brand { flex: 1 1 0; gap: 6px; font-size: 14px; line-height: 1; }
+  header.top .brand img { width: 18px; height: 18px; }
+  .top-controls { flex: none; }
+}
+@media (max-width: 420px) {
+  header.top { gap: 6px var(--sp-2); }
+  header.top .brand { gap: 5px; font-size: 13px; }
+  header.top .brand img { width: 16px; height: 16px; }
+}
+@media (max-width: 350px) {
+  header.top .brand { font-size: 12px; }
 }
 /* What the bar shows on a wider screen, the side menu has on a phone. */
 @media (min-width: 761px) { .sidebar .phone-only { display: none; } }
