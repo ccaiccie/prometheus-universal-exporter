@@ -133,8 +133,10 @@ const SidebarFoldedKey = "sidebarFolded"
 
 // ThemeHead is the script every page's head runs first. Besides the theme,
 // it folds the sidebar away before the page is first drawn when a wide
-// screen left it folded (the side-folded class, ShellScript).
-const ThemeHead = `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("` + ThemeStorageKey + `"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch (error) { /* Auto, then */ } try { if (localStorage.getItem("` + SidebarFoldedKey + `") === "1") document.documentElement.classList.add("side-folded"); } catch (error) { /* shown, then */ }</script>`
+// screen left it folded (the side-folded class, ShellScript), and marks a
+// Mac with the mac class, so a shortcut's hint names ⌘ there and Ctrl
+// elsewhere (.on-mac and .off-mac, Style).
+const ThemeHead = `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("` + ThemeStorageKey + `"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch (error) { /* Auto, then */ } try { if (localStorage.getItem("` + SidebarFoldedKey + `") === "1") document.documentElement.classList.add("side-folded"); } catch (error) { /* shown, then */ } if (/Mac|iPhone|iPad/.test(navigator.userAgentData ? navigator.userAgentData.platform : navigator.platform)) document.documentElement.classList.add("mac");</script>`
 
 // ThemeToggle is the theme's icon button in a page's top bar. Its script
 // runs in a function of its own so that nothing it declares meets a page's

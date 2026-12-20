@@ -287,7 +287,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <textarea id="collector" spellcheck="false" autocomplete="off" wrap="off" data-example="{{.Example}}"{{if .Chosen}} readonly data-shown="{{.Chosen}}" data-copy="{{.ChosenCopy}}" data-copy-note="{{.ChosenCopyNote}}"{{end}}>{{if .Chosen}}{{.ChosenYAML}}{{else}}{{.Example}}{{end}}</textarea>
 </div>
 </div>
-<p class="note editor-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>
+<p class="note editor-hint kbd-hint" id="editor-hint">In the playground Tab indents by two spaces and Shift+Tab outdents; Esc, then Tab, leaves the editor.</p>
 <p class="note editor-hint" id="fold-note" role="status" hidden>A block of the playground is folded, and the playground cannot be edited while one is: click the text, press Enter, or <em>Expand all</em> to edit it. Run, Copy as and the line marks read the whole YAML.</p>
 </section>
 <section class="card panel" id="response-panel">
@@ -375,9 +375,9 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 {{- end}}
 <div class="actions">
-<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, or ⌘+Enter on a Mac, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
+<button type="button" class="primary" id="run" title="Run (Ctrl+Enter, from anywhere on the page)" data-title-mac="Run (⌘+Enter, from anywhere on the page)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
 <button type="button" class="secondary" id="cancel" title="Stop waiting for the run in progress; the output stays as it was" disabled>Cancel</button>
-<p class="note run-hint" id="run-hint">Ctrl+Enter runs, ⌘+Enter on a Mac</p>
+<p class="note run-hint kbd-hint" id="run-hint"><span class="off-mac">Ctrl+Enter</span><span class="on-mac">⌘+Enter</span> runs</p>
 <div class="narrow"><label for="timeout">Timeout, seconds</label>
 <input id="timeout" type="number" min="1" max="{{.MaxTimeoutSeconds}}" step="any" value="{{.ProbeTimeoutSeconds}}" title="At most {{.MaxTimeoutSeconds}} seconds, --probe.max-timeout"></div>
 </div>

@@ -200,7 +200,7 @@
   const wheelPixels = (event, box) => event.deltaY * [1, 16, box.clientHeight][event.deltaMode];
   let pinchFrom = 0;
   content.addEventListener("wheel", (event) => {
-    const box = event.ctrlKey && event.target.closest(".topology-window");
+    const box = (event.ctrlKey || event.metaKey) && event.target.closest(".topology-window");
     if (!box) return;
     event.preventDefault();
     // A pinch Safari sends as gesture events is zoomed by them alone.

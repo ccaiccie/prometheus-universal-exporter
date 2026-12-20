@@ -48,6 +48,12 @@
     if (menu) menu.focus();
   });
 
+  // A control whose tooltip names a shortcut has a Mac's own in
+  // data-title-mac.
+  if (root.classList.contains("mac")) {
+    for (const el of document.querySelectorAll("[data-title-mac]")) el.title = el.dataset.titleMac;
+  }
+
   // The skip link moves the focus to the content.
   const skip = document.querySelector(".skip-link");
   if (skip) skip.addEventListener("click", (event) => { event.preventDefault(); main.focus(); main.scrollIntoView(); });
