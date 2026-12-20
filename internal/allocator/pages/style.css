@@ -51,7 +51,7 @@ td.bar { width: 32%; min-width: 120px; }
 .seg-draining { background: repeating-linear-gradient(135deg, var(--bar-static) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--bar-static); }
 .seg-probe { background: var(--bar-probe); }
 .bar-track i.avg { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px solid var(--text-primary); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: var(--sp-2) 0 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: var(--sp-2) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-secondary); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend b { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
 .legend b.avg { width: 0; height: 14px; border-radius: 0; border-left: 2px solid var(--text-primary); }
@@ -123,3 +123,24 @@ form.explain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s
 form.explain label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
 form.explain input { min-width: 16em; }
 div.explanation pre { margin: var(--sp-1) 0 var(--sp-3); }
+/* The facts of this instance, two to a line on a wide screen. */
+@media (min-width: 1000px) {
+  #this-instance table.facts tbody { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--sp-4); }
+  #this-instance table.facts tr { display: grid; grid-template-columns: 9em 1fr; }
+  /* Shaded by pairs of rows, the two of a line alike. */
+  #this-instance table.facts tr:nth-child(even) > * { background: none; }
+  #this-instance table.facts tr:nth-child(4n+3) > *, #this-instance table.facts tr:nth-child(4n+4) > * { background: var(--surface-2); }
+}
+/* A member's version, which can be long, is cut short with its whole text
+   in the tooltip. */
+code.version { display: inline-block; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* A member's facts have the room for it whole, wrapped where it must be. */
+table.facts code.version { display: inline; max-width: none; white-space: normal; overflow-wrap: anywhere; }
+/* A count marked as over its threshold is tinted as well. */
+table td.num:has(> .bad) { background: var(--bad-bg); }
+/* A card's heading with its tabs beside it, wrapping under it on a phone. */
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
+.card-head h2 { margin: 0; }
+.tabbed .spread-panel > h3 { display: none; }
+.spread-panel + .spread-panel { margin-top: var(--sp-4); }
+.tabbed .spread-panel + .spread-panel { margin-top: 0; }

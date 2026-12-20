@@ -122,7 +122,7 @@ func TestTheMemberViewListsItsTargets(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("the view answered %d %v", rec.Code, rec.Header())
 	}
-	requireIn(t, page, "<title>Member r1 · PUE Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+	requireIn(t, page, "<title>Member r1 · PUE Target Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
 		`<h1>Member <span class="member-id">r1</span></h1>`, `<a class="btn" href="v1/status?member=r1">JSON</a>`,
 		`<input type="hidden" name="member" value="r1">`, `<input id="target-filter" name="filter" type="search"`,
 		`<table class="targets" id="owned">`, `<table class="targets" id="draining">`, `<table class="targets" id="probes">`,

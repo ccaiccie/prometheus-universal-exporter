@@ -1494,11 +1494,8 @@ gives the moment in the browser's time and in UTC. The page calls each
 allocator process an instance, and the random id that its process takes at
 its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
 
-- this instance: its address (among its peers, or `--web.listen-address`),
-  its instance ID, version and revision, when it started, how often it reads
-  the input files again (`--config.watch-interval`) or that it read them
-  once, and whether it is ready;
-- a diagram of this instance, its peers and its members:
+- right under the summary tiles, a diagram of this instance, its peers and
+  its members:
   - this instance is in the middle, its peers on the left and the members
     on the right, each joined to it by a line;
   - the diagram is drawn in a window at most 480 pixels high, which
@@ -1578,6 +1575,14 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     that the member list places it by, an arrow and the new one, until it has
     held for `--settle`;
   - the static targets that it keeps draining;
+  - its version, cut short where it is long, the whole of it in the
+    tooltip;
+- this instance, after the members: its version and revision (which only
+  this page's facts give, not its header), its address (among its peers, or
+  `--web.listen-address`), its instance ID, when it started, how often it
+  reads the input files again (`--config.watch-interval`) or that it read
+  them once, and whether it is ready. On a wide screen the facts stand two
+  to a line;
 - how the targets are spread. Two sentences open it:
   - what the two kinds of target are, each with its colour in the bars
     (orange and blue). A *static target* is scraped by the member that owns
@@ -1587,6 +1592,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - how many of each there are, by where they come from: `27 static targets:
     3 written in the static target file and 24 discovered by services. 25
     probe targets: 3 listed in the probe jobs and 22 discovered by sites.`
+
+  A sentence says over how many members the targets are spread and how
+  much of its fair share the most loaded member holds. The legend of the
+  bars stands above the table.
 
   Then, for each member:
   - under the heading *Static targets*, the static targets that it owns and
@@ -1599,9 +1608,9 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - its capacity and its fair share: the weight times its capacity over the
     capacity of all ([Weights and capacity](#weights-and-capacity));
   - a bar of its weight, with a segment each for the static, the draining
-    and the probe weight, and its fair share marked on it. The legend under
-    it names them *static targets, owned*, *static targets, draining* and
-    *probe targets, routed*.
+    and the probe weight, and its fair share marked on it. The legend above
+    the table names them *static targets, owned*, *static targets, draining*,
+    *probe targets, routed* and *the member's fair share*.
 
   Then come the totals, the average per member, and the imbalance. For
   targets, the imbalance is the most that any member has divided by the
@@ -1609,7 +1618,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   that any member holds of its fair share, which for members of one capacity
   is the same.
 
-  The weight of an overloaded member is marked. A member is overloaded when
+  The weight of an overloaded member is marked, its cell tinted red. A member is overloaded when
   it is above the balance factor times its fair share by more than whole
   units explain, still above it without its lightest unit, or filled alone by
   a unit above it. A sentence above the table says how many are overloaded
@@ -1617,6 +1626,11 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   capacity (a target, or the targets of one shard key) is named in a warning
   above the table, with its weight and its member. The columns stay the same
   whatever the number of probe jobs;
+- the spread by origin, one card: with JavaScript, and when there are both,
+  the static targets and the probe jobs are two tabs of it (the arrow keys
+  move between them, a link to `#static-targets` or `#probe-jobs-section`
+  opens its tab, and a refresh keeps the tab chosen); without it, both are
+  shown, one under the other. Its parts are:
 - the static targets by where they come from, under the heading *Static
   targets*. There is a row for those that the static target file writes, and
   one for each `discovered_targets` entry, in file order, the entry linking
@@ -1636,7 +1650,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - The members that a job is routed among are those that service discovery
     may route its targets to ([Service discovery](#service-discovery)), so a
     member given none of its targets counts, with 0, and Min shows it.
-  - The imbalance is marked where the most is further above the average
+  - The imbalance is marked, its cell tinted red, where the most is further above the average
     than hashing puts a member's targets by chance: by 3 targets or more,
     and by 3 or more standard deviations of a member's count,
     √(targets × (1 − 1/members) ÷ members).
