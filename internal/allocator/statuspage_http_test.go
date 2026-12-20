@@ -444,8 +444,15 @@ func TestTheAllocatorPagesSayInstance(t *testing.T) {
 	// The bar names the allocator by its full name, on the status page and
 	// on a member's view alike.
 	const name = `<span class="name">Prometheus Universal Exporter <span class="sub">Target Allocator</span></span></a>`
-	requireIn(t, pages["leader"], name, `<a href="./" aria-current="page">Status</a>`)
-	requireIn(t, pages["leader's view"], name, `<a href="./">Status</a>`)
+	// The allocator has one page, so the bar names no page of it; a
+	// member's view names the member, and the brand leads back.
+	requireIn(t, pages["leader"], name)
+	requireIn(t, pages["leader's view"], name, `<a href="?member=r1" aria-current="page">Member r1</a>`)
+	for _, view := range []string{"leader", "leader's view"} {
+		if strings.Contains(pages[view], ">Status</a>") {
+			t.Errorf("the %s page's bar has a Status link, which its single page does not need", view)
+		}
+	}
 }
 
 // jsonKeys are the keys of every object in the JSON document body, at any

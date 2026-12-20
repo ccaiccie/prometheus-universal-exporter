@@ -58,6 +58,20 @@ textarea[readonly] { background: var(--surface-2); }
 .editor.readonly textarea, .editor.folded textarea { display: none; }
 .editor.readonly .yaml-view, .editor.folded .yaml-view { position: relative; inset: auto; height: 360px; min-height: 120px; scrollbar-color: auto; resize: vertical; pointer-events: auto; }
 .editor .yaml-view:focus { outline: none; }
+/* On a phone nothing is resized by hand: a grip is too small for a finger,
+   and the text wraps to the width instead of scrolling sideways. In the
+   collector's editor the textarea and its layer wrap alike, a row as tall
+   as its line's wrapped lines, and the script sets each number of the
+   gutter and each band to its row's height (wrapLines). */
+@media (max-width: 760px), (pointer: coarse) {
+  textarea, .editor.readonly .yaml-view, .editor.folded .yaml-view { resize: none; }
+  #body { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+@media (max-width: 760px) {
+  .editor textarea, .editor .yaml-view { white-space: break-spaces; overflow-wrap: anywhere; overflow-x: hidden; }
+  .editor .yaml-lines, .editor:not(.readonly):not(.folded) .yaml-lines { width: auto; padding-right: 8px; }
+  .editor .yaml-lines > div { height: auto; min-height: var(--editor-line); }
+}
 /* What a folded block hides, said at the end of the line that opens it;
    not part of the text, so a copy of the view leaves it out. */
 .editor .yaml-more { margin-left: 1ch; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-secondary); cursor: pointer; user-select: none; }
@@ -973,6 +987,20 @@ editorArea.setAttribute("aria-describedby", "editor-hint");
 let marked = [];
 const editorLine = () => parseFloat(getComputedStyle(editorArea).lineHeight) || 20;
 const editorPad = () => parseFloat(getComputedStyle(editorArea).paddingTop) || 0;
+// wrapLines is true on a phone, where the editor wraps its lines (the
+// stylesheet's rule of the same width): a row is then as tall as its
+// line's wrapped lines, and its top and height are read off the layer's
+// row, which wraps as the textarea does.
+const wrapQuery = matchMedia("(max-width: 760px)");
+const wrapLines = () => wrapQuery.matches;
+function rowTop(k) {
+  const row = wrapLines() && yamlRows.children[k];
+  return row ? row.offsetTop : editorPad() + k * editorLine();
+}
+function rowHeight(k) {
+  const row = wrapLines() && yamlRows.children[k];
+  return row ? row.offsetHeight : editorLine();
+}
 // yamlLines reads text a line at a time, as it is typed, so it is tolerant:
 // it never throws, whatever the text, and needs no line but those before
 // it. Each line is its tokens, [class, text] with a null class for plain
@@ -1302,19 +1330,29 @@ function drawGutter() {
     }
     number.lastChild.textContent = String(row.line + 1);
   }
+  sizeGutter();
+}
+// sizeGutter gives each number of the gutter its row's height, which is
+// the line's own but where the lines wrap.
+function sizeGutter() {
+  const wrap = wrapLines();
+  for (let k = 0; k < gutterLines.childElementCount; k++) {
+    const height = wrap ? rowHeight(k) + "px" : "";
+    if (gutterLines.children[k].style.height !== height) gutterLines.children[k].style.height = height;
+  }
 }
 // drawMarks marks the rows of the lines an error named, in the gutter and
 // with a band, a hidden line's on its fold's row.
 function drawMarks() {
   for (const number of markedRows) number.classList.remove("marked");
-  const height = editorLine(), pad = editorPad();
   const at = [...new Set(marked.filter((n) => n <= rowOf.length).map((n) => rowOf[n - 1]))];
   markedRows = at.map((k) => gutterLines.children[k]);
   bandLayer.replaceChildren(...at.map((k) => {
     gutterLines.children[k].classList.add("marked");
     const band = document.createElement("div");
     band.className = "band";
-    band.style.top = pad + k * height + "px";
+    band.style.top = rowTop(k) + "px";
+    if (wrapLines()) band.style.height = rowHeight(k) + "px";
     return band;
   }));
 }
@@ -1398,22 +1436,36 @@ function setEditor(text) {
 }
 editorArea.addEventListener("scroll", followScroll);
 yamlView.addEventListener("scroll", followScroll);
+// A change of width wraps the lines again: the gutter and the bands follow.
+let wrapWidth = 0;
+new ResizeObserver(() => {
+  if (yamlRows.clientWidth === wrapWidth) return;
+  wrapWidth = yamlRows.clientWidth;
+  sizeGutter();
+  drawMarks();
+}).observe(yamlRows);
+wrapQuery.addEventListener("change", () => { sizeGutter(); drawMarks(); });
 // The line of the row at the top of the view.
 const topLine = () => {
-  const k = Math.min(viewRows.length - 1, Math.max(0, Math.floor((scroller().scrollTop - editorPad()) / editorLine())));
+  const top = scroller().scrollTop;
+  let k = Math.min(viewRows.length - 1, Math.max(0, Math.floor((top - editorPad()) / editorLine())));
+  if (wrapLines()) {
+    k = 0;
+    while (k < viewRows.length - 1 && rowTop(k + 1) <= top) k++;
+  }
   return viewRows.length === 0 ? 0 : viewRows[k].line;
 };
 // refold changes the folds, keeping line where it was in the view: the
 // playground's textarea and its layer shown alone in turn have the same
 // height, and the same line at the same height in them.
 function refold(change, line) {
-  const height = editorLine(), pad = editorPad(), before = scroller();
-  const offset = pad + (rowOf[line] || 0) * height - before.scrollTop, left = before.scrollLeft, tall = before.offsetHeight;
+  const before = scroller();
+  const offset = rowTop(rowOf[line] || 0) - before.scrollTop, left = before.scrollLeft, tall = before.offsetHeight;
   change();
   drawEditor();
   const after = scroller();
   if (after !== before && tall > 0) after.style.height = tall + "px";
-  after.scrollTop = Math.max(0, pad + (rowOf[line] || 0) * height - offset);
+  after.scrollTop = Math.max(0, rowTop(rowOf[line] || 0) - offset);
   after.scrollLeft = left;
   followScroll();
 }
@@ -1482,7 +1534,7 @@ gutterLines.addEventListener("focusin", (event) => {
   const gutter = gutterLines.parentElement;
   gutter.scrollTop = 0;
   gutter.scrollLeft = 0;
-  const from = scroller(), height = editorLine(), top = editorPad() + k * height;
+  const from = scroller(), height = rowHeight(k), top = rowTop(k);
   if (top < from.scrollTop) from.scrollTop = top;
   else if (top + height > from.scrollTop + from.clientHeight) from.scrollTop = top + height - from.clientHeight;
   followScroll();
@@ -1532,7 +1584,7 @@ function jumpTo(n) {
   for (let i = 0; i < n - 1; i++) start += lines[i].length + 1;
   editorArea.focus();
   editorArea.setSelectionRange(start, start + lines[n - 1].length);
-  editorArea.scrollTop = Math.max(0, editorPad() + (n - 1) * editorLine() - editorArea.clientHeight / 2);
+  editorArea.scrollTop = Math.max(0, rowTop(n - 1) - editorArea.clientHeight / 2);
   editorArea.scrollLeft = 0;
   followScroll();
 }

@@ -1,0 +1,7 @@
+# The recording, its check and coverage (docs/DEMO.md)
+/node_modules/
+/dist/
+/coverage/
+/.wrangler/
+/build/
+/shots/

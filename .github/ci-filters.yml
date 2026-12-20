@@ -53,6 +53,9 @@ go:
   - 'internal/pagekit/logo.svg'
   # The Python worker, which the transform package embeds.
   - 'internal/transform/pythonworker.py'
+  # The live demo, whose files the repository tests read, and whose
+  # fake backends (demo/feed) are a command of the module.
+  - 'demo/**'
 chart:
   - 'charts/**'
   # The chart steps render configs and testdata files.
@@ -108,6 +111,7 @@ exporter:
   - 'internal/testutil/**'
   - 'internal/transform/**'
   - 'tools/depupdate/**'
+  - 'demo/feed/**'
   # The tests load the examples and configs, read the test data,
   # the chart, the docs and the README, and run the Python of the
   # Dockerfile with the modules test/python pins; the dashboards'

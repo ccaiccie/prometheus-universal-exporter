@@ -16,7 +16,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
-- Nothing; you can upgrade without changes.
+- The web pages fit a phone better: the top bar keeps the ☰ button, the name and the theme button on one line with a smaller logo, the side menu's drawer reaches the bottom of the screen, the debug page's editors wrap their lines and have no resize grip, and keyboard hints are hidden.
+- The Collectors page no longer says that debugging is on, and where the collectors come from the Target Allocator is behind the heading's ⓘ. The Target Allocator's page has no "Status" link in its top bar.
+
+### New
+
+- A [live demo](https://pue.interesting.services) of the web pages: a recording of one Target Allocator and two exporters with synthetic data ([demo](docs/DEMO.md)).
 
 ## chart 2.6.1
 

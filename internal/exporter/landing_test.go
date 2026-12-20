@@ -252,7 +252,7 @@ func TestTheCollectorsPageLinksEachCollectorIntoTheDebugPage(t *testing.T) {
 	}
 	server.SetDebug(DebugEdit)
 	page := getPage(t, server, "/collectors")
-	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather">Debug</a>`, "Debugging is on at <code>edit</code>")
+	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather">Debug</a>`)
 	server.SetDebug(DebugFull)
 	page = getPage(t, server, "/collectors")
 	requireContains(t, page, `<a class="btn debug" href="debug?collector=weather" data-with-target>Debug</a>`, `link.searchParams.set("target", target)`,
@@ -283,7 +283,7 @@ func TestThePagesSayTheConfigurationCameFromTheAllocator(t *testing.T) {
 		`<span class="value"><span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span> From the allocator</span><span class="sub">member pod-0, bundle <code title="g7">g7</code></span>`,
 		`<p id="from-allocator">The configuration and this exporter's static targets come from the Target Allocator at <code>http://pue-allocator:9116/</code>, as the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>): the bundle <code>g7</code> is in force.</p>`)
 	requireContains(t, getPage(t, server, "/collectors"),
-		`<p class="banner info" id="from-allocator">These collectors come from the Target Allocator at <code>http://pue-allocator:9116/</code>, in the bundle <code>g7</code> for the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>), not from a configuration file of this exporter.</p>`,
+		`<p id="from-allocator" data-help>These collectors come from the Target Allocator at <code>http://pue-allocator:9116/</code>, in the bundle <code>g7</code> for the member <strong>pod-0</strong> (<a href="http://pue-allocator:9116/?member=pod-0">its view</a>), not from a configuration file of this exporter.</p>`,
 		`<p class="kind">http · regex · <span class="pill">from the allocator</span></p>`)
 	// A refused bundle turns the tile's dot red, and its tooltip says why.
 	server.SetAllocatorStatus(func() AllocatorStatus {

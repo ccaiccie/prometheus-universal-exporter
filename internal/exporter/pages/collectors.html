@@ -40,15 +40,10 @@ button:disabled { cursor: wait; }
 <div class="page-head"><div>
 <h1>Collectors</h1>
 <p class="meta">Probe a target through a collector, as Prometheus would. The answer is what Prometheus would scrape.</p>
-</div></div>
 {{- with .FromAllocator}}
-<p class="banner info" id="from-allocator">These collectors come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, in the bundle {{if .Generation}}<code>{{.Generation}}</code>{{else}}it has not sent yet{{end}} for the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}, not from a configuration file of this exporter.</p>
+<p id="from-allocator" data-help>These collectors come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, in the bundle {{if .Generation}}<code>{{.Generation}}</code>{{else}}it has not sent yet{{end}} for the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}, not from a configuration file of this exporter.</p>
 {{- end}}
-{{- if .DebugTarget}}
-<p class="note">Debugging is on: <em>Debug</em> opens the debug page with the collector and the target entered, to see the whole trip — the requests, the target's response, each stage and what was logged. It shows what the target answered.</p>
-{{- else if .Debug}}
-<p class="note">Debugging is on at <code>edit</code>: <em>Debug</em> opens the debug page with the collector, to run it on a pasted response.</p>
-{{- end}}
+</div></div>
 <noscript><p class="note">Without JavaScript the forms open <code>/probe</code> directly, and a target credential entered here is not sent.</p></noscript>
 <div class="card-grid">
 {{- range .Collectors}}

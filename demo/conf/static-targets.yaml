@@ -1,0 +1,69 @@
+# The demo's static targets, discovered targets and rules (docs/DEMO.md).
+# The Target Allocator reads this file and shares the targets between the
+# two exporters.
+interval: 15s
+x-http: &http
+  target: http://127.0.0.1:8190
+  export_via_otlp: true
+x-sql: &sql
+  target: 127.0.0.1:55432
+  export_via_otlp: true
+targets:
+  - {<<: *http, name: shop_eu, collector: shop_json, params: {param_region: eu}, labels: {region: eu}}
+  - {<<: *http, name: shop_us, collector: shop_json, params: {param_region: us}, labels: {region: us}}
+  - {<<: *http, name: shop_apac, collector: shop_json, params: {param_region: apac}, labels: {region: apac}}
+  - {<<: *http, name: inventory, collector: inventory_csv}
+  # Answers after about a second, so its scrapes are exported as traces.
+  - {<<: *http, name: shop_slow, collector: shop_json, params: {param_region: slow}, labels: {region: slow}}
+  # Always answers 503, to show what a failing target looks like.
+  - {<<: *http, name: shop_broken, collector: shop_json, params: {param_region: broken}, labels: {region: broken}}
+  - {<<: *sql, name: jobs_mail, collector: pg_jobs, params: {param_queue: mail}, labels: {queue: mail}}
+  - {<<: *sql, name: jobs_invoices, collector: pg_jobs, params: {param_queue: invoices}, labels: {queue: invoices}}
+  - {<<: *sql, name: orders_db, collector: pg_orders}
+  # Lists Deployments from the fake Kubernetes API; such a target has no address.
+  - {name: k8s_deployments, collector: k8s_deployments, export_via_otlp: true}
+observers:
+  - name: k8s_pods
+    kubernetes: {role: pod, namespaces: [shop], refresh_interval: 5s}
+  - name: fake_nodes
+    http_sd:
+      url: http://127.0.0.1:8190/sd/nodes
+      refresh_interval: 5s
+discovered_targets:
+  # The ready endpoints of the fake cluster's "web" Services, from EndpointSlices.
+  - name: k8sendpoint
+    collector: node_metrics
+    target_template: http://{{address}}
+    export_via_otlp: true
+    discovery:
+      - name: k8s_endpoints
+        kubernetes: {namespaces: [shop], label_selector: tier=web, port: metrics, refresh_interval: 5s}
+        labels:
+          namespace: __meta_kubernetes_namespace
+          service: __meta_kubernetes_service_name
+          pod: __meta_kubernetes_pod_name
+  # Pods that ask to be scraped with prometheus.io annotations.
+  - name: k8spod
+    observers: [k8s_pods]
+    from_annotations: {prefix: prometheus.io/, collectors: [node_metrics]}
+    export_via_otlp: true
+    labels_from_endpoint: true
+  # File service discovery, as every build has.
+  - name: filenode
+    collector: node_metrics
+    target_template: http://{{address}}
+    export_via_otlp: true
+    discovery:
+      - name: node_files
+        file_sd: {files: ["sd/*.json"], refresh_interval: 5s}
+        labels: {role: role}
+  # A discovery rule: only the web nodes of what the observer lists.
+  - name: webnode
+    observers: [fake_nodes]
+    match: {labels.role: web}
+    collector: node_metrics
+    target_template: "http://{{endpoint.address}}"
+    export_via_otlp: true
+    labels:
+      role: "{{endpoint.labels.role}}"
+      zone: "{{endpoint.labels.zone:-none}}"

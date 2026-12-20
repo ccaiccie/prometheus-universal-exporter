@@ -6,6 +6,7 @@
   <a href="https://github.com/eenchev/prometheus-universal-exporter/releases"><img alt="Chart release" src="https://img.shields.io/github/v/release/eenchev/prometheus-universal-exporter?filter=chart%2F*&label=chart&color=fe7d37&logo=helm&logoColor=white"></a>
   <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/eenchev/prometheus-universal-exporter?logo=go&logoColor=white"></a>
   <a href="https://artifacthub.io/packages/search?repo=prometheus-universal-exporter"><img alt="Artifact Hub" src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/prometheus-universal-exporter"></a>
+  <a href="https://pue.interesting.services"><img alt="Demo" src="https://img.shields.io/badge/demo-live-f5b83d"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
 
@@ -15,8 +16,9 @@ A **collector** says how to query a source, how to parse the answer and which
 metrics to make of it. Everything is configuration, so new metrics need no
 code, no rebuild and no redeploy.
 
-**What it can read** (opt-in types are added
-[at build time](docs/CONFIGURATION.md#choosing-request-types-at-build-time)):
+<p align="center"><b>Preview the optional UI in the <a href="https://pue.interesting.services">live demo</a>.</b></p>
+
+**What it can read** (opt-in types are added [at build time](docs/CONFIGURATION.md#choosing-request-types-at-build-time)):
 
 | | Default build | Opt-in build |
 | --- | --- | --- |
@@ -53,10 +55,9 @@ parameter selects the server-side configuration that reads it:
 One exporter therefore serves many services and many response formats, and
 one collector works for every target that answers the same way.
 
-For a fixed list of targets, use [static targets](docs/STATIC-TARGETS.md)
-instead. The exporter scrapes them on their own intervals and serves all
-results on one endpoint, `/static-targets`, which Prometheus scrapes like
-any other exporter. The results can also be exported over OTLP.
+For a fixed list of targets, use [static targets](docs/STATIC-TARGETS.md) instead. The exporter
+scrapes them on their own intervals and serves all results on one endpoint, `/static-targets`,
+which Prometheus scrapes like any other exporter. The results can also be exported over OTLP.
 
 ## Quick start
 
@@ -101,7 +102,6 @@ Run the exporter and probe a target through it:
 
 ```sh
 go run . --config.file=configs/config.example.yaml
-
 curl 'http://localhost:8080/probe?target=http://127.0.0.1:9000&collector=app_json'
 ```
 
@@ -193,7 +193,7 @@ New here? [Getting started](docs/GETTING-STARTED.md) takes you from nothing to P
 - [Exporter specification](docs/SPECIFICATION-EXPORTER.md) — the implementation specification for the exporter; each request type's is the *Specification* section of its page. Its parts: [decoders](docs/SPECIFICATION-EXPORTER-DECODERS.md), [transforms](docs/SPECIFICATION-EXPORTER-TRANSFORMS.md), [errors, limits and self-metrics](docs/SPECIFICATION-EXPORTER-METRICS.md), [operations](docs/SPECIFICATION-EXPORTER-OPERATIONS.md), [the project](docs/SPECIFICATION-EXPORTER-PROJECT.md), [OTLP](docs/SPECIFICATION-EXPORTER-OTLP.md), [authentication](docs/SPECIFICATION-EXPORTER-AUTHENTICATION.md), [request overrides](docs/SPECIFICATION-EXPORTER-REQUEST-OVERRIDES.md), [releases](docs/SPECIFICATION-EXPORTER-RELEASES.md), [caching](docs/SPECIFICATION-EXPORTER-CACHING.md), [static targets](docs/SPECIFICATION-EXPORTER-STATIC-TARGETS.md), [redirects](docs/SPECIFICATION-EXPORTER-REDIRECTS.md), [environment variables](docs/SPECIFICATION-EXPORTER-ENVIRONMENT.md), [dependency updates](docs/SPECIFICATION-EXPORTER-DEPENDENCY-UPDATES.md), [debugging](docs/SPECIFICATION-EXPORTER-DEBUGGING.md).
 - [Chart specification](docs/SPECIFICATION-CHART.md) — the implementation specification for the Helm chart. Its parts: [values](docs/SPECIFICATION-CHART-VALUES.md), [validation and tests](docs/SPECIFICATION-CHART-TESTS.md), [deployment controls](docs/SPECIFICATION-CHART-CONTROLS.md).
 
-For contributors: [development](docs/DEVELOPMENT.md) (its parts: [the tests](docs/DEVELOPMENT-TESTS.md), [schemas, speed and the toolchain](docs/DEVELOPMENT-TOOLS.md)), [dependencies](docs/DEPENDENCIES.md) and [releasing](docs/RELEASING.md).
+For contributors: [development](docs/DEVELOPMENT.md) (its parts: [the tests](docs/DEVELOPMENT-TESTS.md), [schemas, speed and the toolchain](docs/DEVELOPMENT-TOOLS.md)), [dependencies](docs/DEPENDENCIES.md), [releasing](docs/RELEASING.md) and [the demo](docs/DEMO.md).
 
 ## License
 

@@ -163,11 +163,12 @@ pre.json { max-height: 360px; }
 .views button[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 /* A keyboard or mouse shortcut's hint: its .on-mac part shows on a Mac
    (the mac class, ThemeHead), its .off-mac part elsewhere, and the whole
-   .kbd-hint not at all on a touch screen, which has neither. */
+   .kbd-hint not at all on a touch screen or a phone-wide one, which has
+   neither. */
 .on-mac { display: none; }
 .mac .on-mac { display: inline; }
 .mac .off-mac { display: none; }
-@media (hover: none) and (pointer: coarse) { .kbd-hint { display: none !important; } }
+@media (hover: none) and (pointer: coarse), (max-width: 760px) { .kbd-hint { display: none !important; } }
 @media (pointer: coarse) {
   button, .btn, a.button, select, input:not([type="checkbox"], [type="radio"]), .sidebar a, .chips a, header.top .brand { min-height: 40px; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
