@@ -1095,9 +1095,10 @@ commit's push to the default branch (SPECIFICATION-EXPORTER-RELEASES.md).
 
 CI MAY run its checks in parallel jobs, and SHOULD run its slowest — the race
 suite and the tests of each single-type selection — beside the rest rather
-than after it. The linters (gofmt, golangci-lint and gopls) MUST run in a job
-of their own, the builds (vet, the default build, darwin's and those with the
-opt-in drivers and request types) in another, the image's build in a third,
+than after it. The linters (gofmt and golangci-lint) MUST run in a job of
+their own and gopls check in another, the builds (vet, the default build,
+darwin's and the one with the opt-in drivers) in a third and the build with
+the opt-in request types in a fourth, the image's build in a fifth,
 which MUST keep the image's layers in the GitHub Actions cache between runs,
 the exporter's race suite in two, one for `internal/exporter` and one for
 the rest of the exporter's side, whose two package lists MUST together be
@@ -1129,6 +1130,17 @@ job MUST gate its steps on that filter's outputs rather than with
 a job-level condition, so that a job with nothing to do still succeeds under
 its own name; a test MUST keep those setups identical, and MUST keep the
 matrix of the single-type tests naming every request type of the tree.
+
+The Go jobs' setup MUST restore the Go build cache and module cache of the
+last push to the default branch before it downloads the modules: one cache
+for every job but the two race jobs, which build everything with `-race` and
+keep one each. Only a run of a push to the default branch MUST save them, as
+the last step of the job that runs the repository's checks and of each race
+job, so that pull requests read the default branch's caches and never crowd
+them out. setup-go's own cache MUST be off in those jobs, and every test MUST
+run rather than answer from the restored cache (`GOFLAGS=-count=1`): Go
+tracks the files a test opens, not those helm or Python read for it. A test
+MUST keep this so.
 
 CI SHOULD additionally run fuzz smoke tests, image tests, and Kubernetes integration tests in a dedicated pipeline stage when infrastructure is available.
 

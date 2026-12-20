@@ -1005,6 +1005,58 @@ func TestCIEndsAPullRequestsSupersededRunAndNoPushs(t *testing.T) {
 	}
 }
 
+// buildCacheSaveCondition is the condition of the step that saves the build
+// cache: under the go filter, as the setup that restores it, and only in a
+// run of a push to main, so that a pull request's runs read main's cache and
+// never crowd it out (.github/actions/go-job).
+var buildCacheSaveCondition = sideCondition("go") + " && github.event_name == 'push'"
+
+// isBuildCacheSave reports whether a step saves the build cache, which it
+// does only under buildCacheSaveCondition.
+func isBuildCacheSave(step map[string]any) bool {
+	uses, _ := step["uses"].(string)
+	return strings.HasPrefix(uses, "actions/cache/save@") && step["if"] == buildCacheSaveCondition
+}
+
+// The Go jobs share the build cache of the last push to main, and the race
+// jobs, which build everything with -race, keep one each: so test, race and
+// race-rest save it as their last step, by the key the setup named, and only
+// in a run of a push to main. The setup restores it before the modules are
+// downloaded, keeps setup-go's own cache, which the first job to miss it
+// saves with whatever little it built, off, and has every test run again
+// rather than answer from the cache.
+func TestTheGoJobsShareTheBuildCacheOfMain(t *testing.T) {
+	all := workflowSteps(t, ".github/workflows/ci.yml")
+	for _, job := range []string{"test", "race", "race-rest"} {
+		steps := all[job]
+		if len(steps) == 0 || !isBuildCacheSave(steps[len(steps)-1]) {
+			t.Errorf("ci.yml's job %s does not save the build cache under %q as its last step", job, buildCacheSaveCondition)
+			continue
+		}
+		with, _ := steps[len(steps)-1]["with"].(map[string]any)
+		if with["key"] != "${{ env.GO_BUILD_CACHE_KEY }}" {
+			t.Errorf("ci.yml's job %s saves the build cache under the key %v, not the setup's GO_BUILD_CACHE_KEY", job, with["key"])
+		}
+	}
+	for name, steps := range all {
+		for _, step := range steps {
+			if uses, _ := step["uses"].(string); strings.HasPrefix(uses, "actions/cache/save@") && !isBuildCacheSave(step) {
+				t.Errorf("ci.yml's job %s saves a cache under the condition %v, not %q", name, step["if"], buildCacheSaveCondition)
+			}
+		}
+	}
+	setup := read(t, ciGoJobAction)
+	restore, download := strings.Index(setup, "uses: actions/cache/restore@"), strings.Index(setup, "go mod download")
+	if restore < 0 || download < 0 || restore > download {
+		t.Errorf("%s does not restore the build cache before it downloads the modules", ciGoJobAction)
+	}
+	for _, want := range []string{"cache: 'false'", `GO_BUILD_CACHE_KEY=${prefix}${SHA}`, "race | race-rest) kind=\"$JOB\" ;;", `echo "GOFLAGS=-count=1" >> "$GITHUB_ENV"`} {
+		if !strings.Contains(setup, want) {
+			t.Errorf("%s no longer contains %q", ciGoJobAction, want)
+		}
+	}
+}
+
 // sideCondition is the condition of the steps that run when the named output
 // of ci.yml's changed-path filter is true.
 func sideCondition(output string) string {
@@ -1099,6 +1151,9 @@ func goJobSetupProblems(all map[string][]map[string]any, jobs map[string]any) []
 			}
 		}
 		for _, step := range steps[len(want):] {
+			if isBuildCacheSave(step) {
+				continue
+			}
 			if condition := step["if"]; !slices.Contains([]any{sideCondition("go"), sideCondition("exporter"), sideCondition("allocator"), sideCondition("scaffold")}, condition) {
 				report("ci.yml's job %s runs a step under the condition %v, not that of the go, exporter, allocator or scaffold filter:\n%s", name, condition, yamlText(step))
 			}
@@ -1189,7 +1244,7 @@ func setsUpGoOrPython(step map[string]any) bool {
 
 // test ran every check one after another and took a quarter of an hour, the
 // longest job by far: the linters and the builds need nothing test does, so
-// they run in the jobs lint and build beside it, and test keeps the
+// they run in the jobs lint, gopls, build and build-opt-in beside it, and test keeps the
 // repository's checks, the exporter's tests and the chart steps. A linter or
 // a build added back to test would make it the longest job again.
 func TestTheTestJobLeavesTheLintersAndBuildsToJobsOfTheirOwn(t *testing.T) {
@@ -1197,13 +1252,13 @@ func TestTheTestJobLeavesTheLintersAndBuildsToJobsOfTheirOwn(t *testing.T) {
 	for _, c := range []struct{ job, what, fragment string }{
 		{"lint", "checks the formatting", "gofmt -l"},
 		{"lint", "runs golangci-lint", "golangci/golangci-lint-action"},
-		{"lint", "runs gopls", "gopls-check"},
+		{"gopls", "runs gopls", "gopls-check"},
 		{"build", "vets the code", "go vet ./..."},
 		{"build", "builds the code", "go build ./..."},
 		{"build", "builds for darwin", "GOOS=darwin"},
 		{"image", "builds the image", "docker/build-push-action"},
 		{"build", "builds with the opt-in sql drivers", "request-type-tags.sh '' oracle"},
-		{"build", "builds with the opt-in request types", "request-type-tags.sh '' '' "},
+		{"build-opt-in", "builds with the opt-in request types", "request-type-tags.sh '' '' "},
 	} {
 		if workflowStepWith(all["test"], c.fragment) {
 			t.Errorf("ci.yml's job test %s (%q); that belongs to the job %s", c.what, c.fragment, c.job)
