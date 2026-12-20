@@ -140,7 +140,7 @@ func TestThePagesControlsOnOneLineLineUp(t *testing.T) {
 		".actions button, .actions input { height: 30px; }",
 		// The hint beside Run, level with Run and the box, not with the
 		// middle of the row the box's label makes taller.
-		".actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; min-height: 30px; margin: 0; }",
+		".actions .run-hint { flex: 0 1 auto; align-self: flex-end; display: flex; align-items: center; gap: 0.3em; min-height: 30px; margin: 0; }",
 		".row { display: flex; align-items: flex-end;")
 	requireContains(t, getPage(t, server, "/collectors"), ".row { display: flex; align-items: flex-end;")
 	requireContains(t, getPage(t, server, "/static-targets/status"),
