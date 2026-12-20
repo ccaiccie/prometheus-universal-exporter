@@ -18,6 +18,15 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 - Nothing; you can upgrade without changes.
 
+### Fixed
+
+- A Python script with `transform.state: true` that never reads `params`
+  now keeps a state for each set of probe parameters, as documented: two
+  static targets of one address with different `param_` values no longer
+  share, and overwrite, one state.
+- The Target Allocator's diagram zoom control is borderless, like the rest of
+  the page's toolbars, and its hint says pinching works too.
+
 ## chart 2.7.0
 
 ### What changed for you

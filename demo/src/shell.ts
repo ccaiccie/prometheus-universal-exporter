@@ -16,6 +16,9 @@ export const START_PAGES: Record<string, string> = {
   "exporter-2": "/exporter-2/",
 };
 
+/** The project's logo (docs/logo.svg), the tab's icon, as the instances' pages have it. */
+export const ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjQgOSA3MiA1MCIgd2lkdGg9IjcyIiBoZWlnaHQ9IjUwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9InByb21ldGhldXMtdW5pdmVyc2FsLWV4cG9ydGVyIj4KICA8dGl0bGU+cHJvbWV0aGV1cy11bml2ZXJzYWwtZXhwb3J0ZXI8L3RpdGxlPgogIDxkZXNjPkEgc3RydWN0dXJlZCByZXNwb25zZSwgaW4gYnJhY2VzLCBiZWNvbWluZyBtZXRyaWMgYmFycy48L2Rlc2M+CiAgPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNzY4MzkwIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cGF0aCBkPSJNMjAgMTRjLTUgMC02IDMtNiA3djZjMCA0LTIgNi01IDcgMyAxIDUgMyA1IDd2NmMwIDQgMSA3IDYgNyIvPgogICAgPHBhdGggZD0iTTYwIDE0YzUgMCA2IDMgNiA3djZjMCA0IDIgNiA1IDctMyAxLTUgMy01IDd2NmMwIDQtMSA3LTYgNyIvPgogIDwvZz4KICA8ZyBmaWxsPSIjZTA4MjNkIj4KICAgIDxyZWN0IHg9IjI2IiB5PSIzNiIgd2lkdGg9IjgiIGhlaWdodD0iMTQiIHJ4PSIyIi8+CiAgICA8cmVjdCB4PSIzNiIgeT0iMjgiIHdpZHRoPSI4IiBoZWlnaHQ9IjIyIiByeD0iMiIvPgogICAgPHJlY3QgeD0iNDYiIHk9IjIwIiB3aWR0aD0iOCIgaGVpZ2h0PSIzMCIgcng9IjIiLz4KICA8L2c+Cjwvc3ZnPgo=";
+
 export const DEMO_TEXT = "Shows a recording of synthetic data.";
 export const DEMO_MORE = "Changes are not possible here.";
 
@@ -37,14 +40,14 @@ export function shellHTML(): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prometheus Universal Exporter · Demo</title>
 <meta name="description" content="A recorded demo of the web pages of Prometheus Universal Exporter and its Target Allocator, with synthetic data.">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="${ICON}">
 <link rel="stylesheet" href="${SHELL_CSS_PATH}">
 <script src="${SHELL_JS_PATH}" defer></script>
 </head>
 <body>
 <div class="pue-demo-bar" role="status"><span class="pue-demo-text"><b>DEMO</b> ${DEMO_TEXT} <span class="pue-demo-more">${DEMO_MORE} </span><b class="pue-demo-more">DEMO</b></span></div>
-<nav class="pue-switch" aria-label="Demo: switch instance">
-<span class="pue-switch-label" aria-hidden="true">Demo · switch instance</span>
+<nav class="pue-switch" aria-label="Switch instance">
+<span class="pue-switch-label" aria-hidden="true">Switch instance</span>
 <div class="pue-tabs" role="tablist">${tabs}</div>
 <a class="pue-repo" href="https://github.com/eenchev/prometheus-universal-exporter#readme" target="_blank" rel="noopener"><span class="pue-long">Run it yourself</span><span class="pue-short">GitHub</span></a>
 </nav>

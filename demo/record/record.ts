@@ -174,10 +174,24 @@ async function otlpPage(page: Page, origin: string): Promise<void> {
   log("tested the OTLP endpoints");
 }
 
+// Nothing the recorder's browser asks for may leave the machine: the
+// instances and the fake backends are all on 127.0.0.1. A request to any
+// other host is refused, and fails the recording.
+const outside: string[] = [];
+function isLocal(url: string): boolean {
+  const u = new URL(url);
+  return u.protocol === "data:" || u.protocol === "about:" || u.hostname === "127.0.0.1";
+}
+
 async function clicks(browser: Browser): Promise<string[]> {
   const debugPages = new Set<string>();
   for (const instance of INSTANCES.filter((i) => i.id.startsWith("exporter"))) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.route("**/*", (route) => {
+      if (isLocal(route.request().url())) return route.continue();
+      outside.push(route.request().url());
+      return route.abort("blockedbyclient");
+    });
     const page = await context.newPage();
     const done = recordRequests(page);
     await collectors(page, instance.origin, debugPages);
@@ -223,6 +237,7 @@ async function crawl(extra: string[]): Promise<string[]> {
       continue;
     }
     seen.add(url);
+    if (!isLocal(url)) throw new Error("the crawl reached what is not on 127.0.0.1: " + url);
     const res = await fetch(url, { redirect: "manual" });
     const body = await res.text();
     if (res.status >= 300 && res.status < 400) {
@@ -251,6 +266,7 @@ async function frames(pages: string[]): Promise<void> {
     await Promise.all(
       pages.map(async (url) => {
         const at = Date.now();
+        if (!isLocal(url)) throw new Error("the crawl reached what is not on 127.0.0.1: " + url);
         const res = await fetch(url, { redirect: "manual" });
         await keep("GET", url, "", res.status, typeOf(res.headers), await res.text(), at);
       }),
@@ -268,6 +284,9 @@ async function main(): Promise<void> {
     debugPages = await clicks(browser);
   } finally {
     await browser.close();
+  }
+  if (outside.length > 0) {
+    throw new Error("the recording asked for what is not on 127.0.0.1: " + outside.join(", "));
   }
   const pages = await crawl(debugPages);
   log(`${pages.length} pages and fragments`);

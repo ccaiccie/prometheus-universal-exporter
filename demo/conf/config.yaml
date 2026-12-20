@@ -1,6 +1,7 @@
 # The demo's collectors (docs/DEMO.md). Each one reads a fake backend of
 # demo/feed or the demo's Postgres, on 127.0.0.1 of the machine that records
-# the demo. The exporters also export their metrics, logs and traces over
+# the demo, and may reach nothing else (defaults below). They read one
+# fake shop, so their numbers agree: see demo/feed/world.go. The exporters also export their metrics, logs and traces over
 # OTLP to the feed's receiver, which takes everything and keeps nothing.
 otlp:
   enabled: true
@@ -19,7 +20,15 @@ otlp:
     threshold: 500ms
     errors: true
 
+# No collector reaches beyond the machine: a target, or a redirect, to any
+# other address is refused.
+defaults:
+  request:
+    allowed_targets: [127.0.0.0/8]
+
 collectors:
+  # The shop's statistics as JSON: values that people write (a time, a
+  # duration) read with jq's helpers, items and a funnel turned into ratios.
   - name: shop_json
     request:
       type: http
@@ -28,18 +37,53 @@ collectors:
     transform: {type: jq}
     metrics:
       - name: shop_orders_total
-        description: Orders taken since the shop started.
+        description: Orders taken since the shop opened.
         type: counter
         expression: .orders
+      - name: shop_revenue_total
+        description: Revenue since the shop opened, in the region's currency.
+        type: counter
+        expression: .revenue
+        labels:
+          - name: currency
+            expression: .currency
+      - name: shop_country_orders_total
+        description: Orders by country.
+        type: counter
+        items: .countries[]
+        expression: .orders
+        labels:
+          - name: country
+            expression: .code
       - name: shop_active_users
         description: Users on the site now.
         expression: .active_users
+      - name: shop_funnel_sessions
+        description: Sessions of the last hour by the step of the funnel they reached.
+        items: .funnel | to_entries[]
+        expression: .value
+        labels:
+          - name: step
+            expression: .key
+      - name: shop_latency_seconds
+        description: The storefront's response time, by quantile.
+        items: '.latency | to_entries[]'
+        expression: .value | parse_duration
+        labels:
+          - name: quantile
+            expression: '{"p50": "0.5", "p95": "0.95"}[.key]'
+      - name: shop_stats_age_seconds
+        description: How old the statistics were when scraped.
+        expression: now - (.updated_at | parse_time)
       - name: shop_stock_items
-        description: Items in stock by product.
-        expression: .stock[].count
+        description: Items in stock by product, in the region's warehouses.
+        items: .stock[]
+        expression: .count
         labels:
           - name: product
-            expression: .stock[].product
+            expression: .product
+          - name: sku
+            expression: .sku
   - name: node_metrics
     request: {type: http, path: /metrics}
     decoder: {type: prometheus}
@@ -52,11 +96,256 @@ collectors:
       - name: warehouse_items
         description: Items in each warehouse.
         expression: quantity
-        labels:
+        labels: &stock
           - name: warehouse
             expression: warehouse
+          - name: region
+            expression: region
           - name: sku
             expression: sku
+          - name: product
+            expression: product
+      - name: warehouse_items_reserved
+        description: Items in each warehouse that orders have reserved.
+        expression: reserved
+        labels: *stock
+    derived:
+      - name: warehouse_items_free
+        description: Items in each warehouse that no order has reserved.
+        difference: [warehouse_items, warehouse_items_reserved]
+      - name: region_items
+        description: Items in stock by region and product, the warehouses added up.
+        sum: [warehouse_items]
+        by: [region, product]
+  # The payment gateway's XML, in two namespaces, read with XPath: values,
+  # attributes, a state mapped to a number, and counts and sums over nodes.
+  - name: payments_xml
+    request: {type: http, path: /payments/status.xml}
+    decoder: {type: xml}
+    response:
+      namespaces:
+        gw: urn:demo:payments:gateway
+        p: urn:demo:payments:provider
+    transform: {type: xpath}
+    metrics:
+      - name: payments_transactions_total
+        description: Payments each provider took.
+        type: counter
+        expression: //p:provider/p:transactions
+        labels: &provider
+          - name: provider
+            expression: ../@id
+      - name: payments_declines_total
+        description: Payments each provider declined.
+        type: counter
+        expression: //p:provider/p:declines
+        labels: *provider
+      - name: payments_latency_seconds
+        description: Each provider's latency.
+        expression: //p:provider/p:latency
+        scale: 0.001
+        labels: *provider
+      - name: payments_provider_up
+        description: 1 operational, 0.5 degraded, 0 down.
+        expression: //p:provider/@state
+        value_map: {operational: 1, degraded: 0.5, down: 0}
+        labels: *provider
+      - name: payments_providers_degraded
+        description: Providers that are not operational.
+        expression: count(//p:provider[@state != 'operational'])
+      - name: payments_gateway_transactions_total
+        description: Payments the gateway took, all providers added up.
+        type: counter
+        expression: sum(//p:provider/p:transactions)
+      - name: payments_report_timestamp_seconds
+        description: When the gateway wrote its report.
+        expression: /gw:gateway/@generated
+        time_format: "2006-01-02T15:04:05Z07:00"
+    derived:
+      - name: payments_decline_ratio
+        description: The share of each provider's payments that it declined.
+        ratio: [payments_declines_total, payments_transactions_total]
+  # The shop's public status page: HTML for people, read with CSS selectors,
+  # the status words mapped to numbers and the uptime percentages scaled.
+  - name: status_html
+    request: {type: http, path: /status.html, headers: {Accept: text/html}}
+    decoder: {type: html}
+    transform: {type: css}
+    metrics:
+      - name: status_component_up
+        description: Each component's status, 1 operational, 0.5 degraded, 0 down.
+        items: tr.component
+        expression: td.status
+        value_map: {operational: 1, degraded: 0.5, down: 0}
+        labels: &component
+          - name: component
+            expression: td.name
+            required: true
+      - name: status_component_uptime_ratio
+        description: Each component's uptime over 30 days.
+        items: tr.component
+        expression: td.uptime span.value
+        scale: 0.01
+        labels: *component
+  # The warehouses' sensors, in InfluxDB line protocol as Telegraf writes
+  # it: measurements, tags and typed fields, selected and labelled with jq.
+  - name: warehouse_telemetry
+    request: {type: http, path: /telemetry/warehouses.influx}
+    decoder: {type: influx}
+    transform: {type: jq}
+    metrics:
+      - name: warehouse_temperature_celsius
+        description: Temperature of each zone of each warehouse.
+        items: .[] | select(.measurement == "climate")
+        expression: .fields.temperature
+        labels: &zone
+          - name: warehouse
+            expression: .tags.warehouse
+          - name: region
+            expression: .tags.region
+          - name: zone
+            expression: .tags.zone
+      - name: warehouse_humidity_ratio
+        description: Relative humidity of each zone of each warehouse.
+        items: .[] | select(.measurement == "climate")
+        expression: .fields.humidity / 100
+        labels: *zone
+      - name: warehouse_docks_open
+        description: Loading docks open, of each warehouse's docks.
+        items: .[] | select(.measurement == "docks")
+        expression: .fields.open
+        labels: &house
+          - name: warehouse
+            expression: .tags.warehouse
+          - name: region
+            expression: .tags.region
+      - name: warehouse_docks
+        description: Loading docks of each warehouse.
+        items: .[] | select(.measurement == "docks")
+        expression: .fields.total
+        labels: *house
+      - name: warehouse_power_kilowatts
+        description: Power each warehouse draws.
+        items: .[] | select(.measurement == "power")
+        expression: .fields.draw_kw
+        labels: *house
+      - name: warehouse_on_battery
+        description: 1 while a warehouse runs on its battery.
+        items: .[] | select(.measurement == "power")
+        expression: .fields.on_battery
+        labels: *house
+      - name: warehouse_coldest_celsius
+        description: The coldest zone of all the warehouses.
+        expression: '[.[] | select(.measurement == "climate") | .fields.temperature] | min'
+  # The checkout API's last minute of requests, as NDJSON: a histogram of
+  # the durations by route, and the requests counted by route and status
+  # with jq's group_by.
+  - name: checkout_log
+    request: {type: http, path: /logs/checkout.ndjson}
+    decoder: {type: ndjson}
+    transform: {type: jq}
+    metrics:
+      - name: checkout_request_duration_seconds
+        description: Durations of the checkout API's requests of the last minute.
+        type: histogram
+        items: .[]
+        expression: .duration | parse_duration
+        histogram:
+          buckets: [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5]
+        labels:
+          - name: route
+            expression: .route
+      - name: checkout_requests
+        description: The checkout API's requests of the last minute, by route and status.
+        items: 'group_by([.route, .status])[] | {route: .[0].route, status: .[0].status, n: length}'
+        expression: .n
+        labels:
+          - name: route
+            expression: .route
+          - name: status
+            expression: .status | tostring
+      - name: checkout_response_bytes
+        description: Bytes the checkout API answered in the last minute.
+        expression: map(.bytes) | add
+  # The session cache, which answers memcached's protocol over TCP: lines
+  # read with a regex, and the hit ratio derived from two counters.
+  - name: session_cache
+    request:
+      type: tcp
+      send: "stats\r\n"
+      terminator: "END\r\n"
+    transform: {type: regex}
+    metrics:
+      - name: cache_items
+        description: Sessions in the cache.
+        expression: '(?m)^STAT curr_items (\d+)\r$'
+      - name: cache_connections
+        description: Connections open to the cache.
+        expression: '(?m)^STAT curr_connections (\d+)\r$'
+      - name: cache_memory_used_bytes
+        description: Bytes the sessions take.
+        expression: '(?m)^STAT bytes (\d+)\r$'
+      - name: cache_memory_limit_bytes
+        description: The most bytes the sessions may take.
+        expression: '(?m)^STAT limit_maxbytes (\d+)\r$'
+      - name: cache_commands_total
+        description: Commands the cache ran, by command.
+        type: counter
+        expression: '(?m)^STAT cmd_(?P<command>get|set|touch) (?P<value>\d+)\r$'
+        labels:
+          - name: command
+            expression: command
+      - name: cache_get_hits_total
+        description: Gets that found their session.
+        type: counter
+        expression: '(?m)^STAT get_hits (\d+)\r$'
+      - name: cache_get_misses_total
+        description: Gets that found nothing.
+        type: counter
+        expression: '(?m)^STAT get_misses (\d+)\r$'
+      - name: cache_evictions_total
+        description: Sessions removed to make room.
+        type: counter
+        expression: '(?m)^STAT evictions (\d+)\r$'
+    derived:
+      - name: cache_gets_total
+        type: counter
+        hidden: true
+        sum: [cache_get_hits_total, cache_get_misses_total]
+      - name: cache_get_hit_ratio
+        description: The share of gets that found their session.
+        ratio: [cache_get_hits_total, cache_gets_total]
+      - name: cache_memory_used_ratio
+        description: The share of the cache's memory in use.
+        ratio: [cache_memory_used_bytes, cache_memory_limit_bytes]
+  # A forecast in Python, over the shop's JSON: the orders a second since
+  # the last scrape, kept in the script's state, and how many days each
+  # product's stock lasts at that pace.
+  - name: stock_forecast
+    request:
+      type: http
+      path: "/shop/{{param_region:eu}}/stats"
+    decoder: {type: json}
+    transform:
+      type: python
+      state: true
+      script: |
+        # The share of the orders each product makes up.
+        mix = {"lamp": 0.5, "chair": 0.3, "desk": 0.2}
+        before = state.get("orders")
+        if before is not None and scrape_time > state["at"]:
+            pace = (data["orders"] - before) / (scrape_time - state["at"])
+            metric(name="shop_orders_per_second", value=pace,
+                   help="Orders a second since the last scrape.")
+            for item in data["stock"]:
+                hourly = pace * mix[item["product"]] * 3600
+                if hourly > 0:
+                    metric(name="shop_stock_hours_left", value=round(item["count"] / hourly, 1),
+                           labels={"product": item["product"]},
+                           help="Hours each product's stock lasts at the pace of the orders.")
+        state["orders"] = data["orders"]
+        state["at"] = scrape_time
+    metrics: []
   - name: pg_jobs
     request:
       type: sql
@@ -81,17 +370,21 @@ collectors:
       database: app
       username: metrics
       options: {sslmode: disable}
-      statement: SELECT country, orders, revenue FROM order_totals
+      statement: SELECT region, country, orders, revenue FROM order_revenue ORDER BY region, country
     transform: {type: csv}
     metrics:
-      - name: app_orders
-        description: Orders in the database by country.
+      - name: app_orders_total
+        description: Orders in the database by region and country; a region's add up to the shop's.
+        type: counter
         expression: orders
         labels: &country
+          - name: region
+            expression: region
           - name: country
             expression: country
-      - name: app_revenue_euros
-        description: Revenue in the database by country.
+      - name: app_revenue_total
+        description: Revenue in the database by region and country, in the region's currency.
+        type: counter
         expression: revenue
         labels: *country
   # Lists the Deployments of the fake cluster, whose API server and service

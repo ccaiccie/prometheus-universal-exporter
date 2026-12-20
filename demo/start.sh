@@ -48,6 +48,9 @@ cd conf
   >"$OUT/allocator.log" 2>&1 &
 cd ..
 for i in 1 2; do
+  # A bundle cached by an earlier run would serve old collectors until the
+  # allocator answers.
+  rm -rf "$OUT/cache$i"
   mkdir -p "$OUT/cache$i"
   "$BIN/prometheus-universal-exporter" --allocator.url=http://127.0.0.1:8090 \
     --allocator.member="exporter-$i" --allocator.cache-dir="$OUT/cache$i" \

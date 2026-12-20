@@ -227,9 +227,12 @@ func (s *Server) collect(ctx context.Context, j collectJob) collected {
 	t.stages = tripStagesFrom(ctx)
 	// The trip's parameters fill the placeholders of the collector's label
 	// values where the transform reads them, for a response and for each
-	// file of a directory alike (transform.WithLabelParams). Nearly every
-	// collector has none, and its trips carry nothing for it.
-	if t.c.LabelParams != nil || t.c.ExpressionParams != nil {
+	// file of a directory alike (transform.WithLabelParams). A script's
+	// state is kept for each set of parameters, so a collector with
+	// transform.state needs them too, whether its scripts read them or not.
+	// Nearly every other collector has none, and its trips carry nothing
+	// for it.
+	if t.c.LabelParams != nil || t.c.ExpressionParams != nil || t.c.Transform.State {
 		ctx = transform.WithLabelParams(ctx, j.overrides.Params)
 	}
 	t.ctx = ctx

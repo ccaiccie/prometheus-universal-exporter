@@ -57,6 +57,32 @@ metric(name="runs", value=state["runs"])`)
 	}
 }
 
+// Each set of a target's probe parameters has a state of its own, also
+// for a script that never reads params: two static targets of the one
+// address apart by their params never see each other's state.
+func TestEachSetOfParametersHasAStateOfItsOwn(t *testing.T) {
+	requirePython(t)
+	testutil.CaptureLogs(t)
+	target := testutil.Serving(t, "text/plain", `{"total": 7}`)
+	script := pythonCollector("counted", `state["runs"] = state.get("runs", 0) + 1
+metric(name="runs", value=state["runs"])`)
+	script.Transform.State = true
+	script.Request.Path = "/{{param_region:eu}}/stats"
+	server := modeServer(t, script)
+	probe := "/probe?collector=counted&target=" + url.QueryEscape(target.URL)
+	for _, step := range []struct{ params, want string }{
+		{"&param_region=eu", "runs 1"},
+		{"&param_region=us", "runs 1"},
+		{"&param_region=eu", "runs 2"},
+		{"", "runs 1"},
+	} {
+		r := probeOnce(t, server, probe+step.params, nil)
+		if got := strings.Join(seriesLines(r.Body.String()), "\n"); r.Code != http.StatusOK || got != step.want {
+			t.Fatalf("%q: %d %q, want %q", step.params, r.Code, got, step.want)
+		}
+	}
+}
+
 // A reload that removes a collector drops what its scripts kept, so one
 // added again under the name starts from an empty state, and a collector
 // the reload keeps finds its state as it left it.

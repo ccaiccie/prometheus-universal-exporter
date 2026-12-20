@@ -24,6 +24,12 @@ export const PROBE_TARGETS: Record<string, string> = {
   node_metrics: "http://127.0.0.1:8191",
   pg_jobs: "127.0.0.1:55432",
   pg_orders: "127.0.0.1:55432",
+  payments_xml: "http://127.0.0.1:8190",
+  status_html: "http://127.0.0.1:8190",
+  warehouse_telemetry: "http://127.0.0.1:8190",
+  checkout_log: "http://127.0.0.1:8190",
+  session_cache: "127.0.0.1:11211",
+  stock_forecast: "http://127.0.0.1:8190",
 };
 
 export const FRAME_TAGS = `<link rel="stylesheet" href="${FRAME_CSS_PATH}"><script src="${FRAME_JS_PATH}"></script>`;
@@ -85,10 +91,39 @@ export const FRAME_JS = `(() => {
     if (e.key === "Escape" && notice && !notice.hidden) hide();
   });
 
+  // A probe's result shows only once its answer is in: one the demo
+  // refuses keeps it hidden, so the card does not grow and shrink again.
+  const pending = new Set();
+  document.addEventListener(
+    "submit",
+    (e) => {
+      const form = e.target;
+      if (form instanceof HTMLFormElement && form.matches("form.probe") && form.nextElementSibling) {
+        form.nextElementSibling.classList.add("pue-demo-pending");
+        pending.add(form.nextElementSibling);
+      }
+    },
+    true,
+  );
+  function settle(refused) {
+    for (const el of pending) {
+      if (refused) el.hidden = true;
+      el.classList.remove("pue-demo-pending");
+    }
+    pending.clear();
+  }
   const fetch0 = window.fetch;
   window.fetch = async (...args) => {
-    const res = await fetch0(...args);
-    if (res.headers.get(HEADER)) show();
+    let res;
+    try {
+      res = await fetch0(...args);
+    } catch (err) {
+      settle(false);
+      throw err;
+    }
+    const refused = Boolean(res.headers.get(HEADER));
+    settle(refused);
+    if (refused) show();
     return res;
   };
 
@@ -158,7 +193,10 @@ export const FRAME_JS = `(() => {
 })();
 `;
 
-export const FRAME_CSS = `.pue-demo-notice {
+export const FRAME_CSS = `.pue-demo-pending {
+  display: none !important;
+}
+.pue-demo-notice {
   position: fixed;
   top: 8px;
   left: 50%;

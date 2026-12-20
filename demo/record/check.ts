@@ -104,6 +104,14 @@ async function check(base: string): Promise<number> {
   const browser = await chromium.launch({ executablePath: CHROME });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const problems: string[] = [];
+  // The demo makes no request but to itself: anything else is refused, and
+  // is a problem.
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === base || url.protocol === "data:") return route.continue();
+    problems.push(`a request to another host: ${route.request().method()} ${url.href}`);
+    return route.abort("blockedbyclient");
+  });
   const list = await pages();
   for (const path of list) {
     const page = await context.newPage();
