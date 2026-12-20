@@ -161,7 +161,11 @@ func TestTheOTLPTabIsThereWithOTLPAlone(t *testing.T) {
 			t.Errorf("the page without OTLP has %s", gone)
 		}
 	}
-	// Without OTLP the endpoint test's page says there is nothing to test.
+	// Without OTLP no page links the endpoint test, and its page, opened
+	// by its address, says there is nothing to test.
+	if strings.Contains(getPage(t, off, "/debug"), "<h2>OTLP</h2>") || strings.Contains(getPage(t, off, "/"), "Test the endpoints") {
+		t.Error("the sidebar has the OTLP group without OTLP export")
+	}
 	requireContains(t, getPage(t, off, debugOTLPPagePath), `id="otlp-off"`)
 	if strings.Contains(getPage(t, off, debugOTLPPagePath), `id="otlp-test-metrics"`) {
 		t.Error("the endpoint test's page offers a test without OTLP")
