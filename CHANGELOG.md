@@ -24,6 +24,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   now keeps a state for each set of probe parameters, as documented: two
   static targets of one address with different `param_` values no longer
   share, and overwrite, one state.
+- The Target Allocator's diagram names its own node "Target Allocator", as
+  the rest of the pages do.
+- The debug page's run hint reads "Ctrl+Enter runs" with its space again.
 - The Target Allocator's diagram zoom control is borderless, like the rest of
   the page's toolbars, and its hint says pinching works too.
 

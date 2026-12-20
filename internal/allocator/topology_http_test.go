@@ -34,7 +34,7 @@ func TestTheStatusPageDrawsTheMembersAroundTheLeader(t *testing.T) {
 	r1, r2 := memberOf(t, s, "r1"), memberOf(t, s, "r2")
 	requireIn(t, page, `<section class="card" id="diagram">
 <h2>Diagram</h2>`,
-		`<g class="node hub master" data-node="hub">`, `>Target allocator</text>`, `>this instance</text>`,
+		`<g class="node hub master" data-node="hub">`, `>Target Allocator</text>`, `>this instance</text>`,
 		`<a href="?member=r1"><g class="node" data-node="member:r1"><title>r1: 0 static targets owned and 0 probe targets routed, and no member holds any weight</title>`, `class="targets">0 static · 0 probe</text>`, `class="share">no weight</text>`,
 		`<a href="?member=a%26b%23c">`,
 		`<text class="edge-label" data-to="member:r1" x="`, `<title data-at="`+r1.LastHeartbeat+`">`+r1.LastHeartbeat+`, the last heartbeat</title>0s ago</text>`,
