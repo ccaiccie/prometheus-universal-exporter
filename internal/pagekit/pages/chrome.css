@@ -11,7 +11,9 @@
 .layout main:focus { outline: none; }
 .sidebar { flex: none; width: 188px; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; padding: var(--sp-3) var(--sp-2); border-right: 1px solid var(--border); background: var(--surface-1); }
 .sidebar nav { display: flex; flex-direction: column; gap: 1px; }
-.sidebar h2 { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-sm); font-weight: 700; }
+/* A group's title is a small capitalised caption over a thin line, as
+   SwissKnife's. */
+.sidebar h2 { margin: var(--sp-4) 0 var(--sp-1); padding: 0 10px var(--sp-1); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .sidebar nav:first-child h2:first-child { margin-top: var(--sp-1); }
 .sidebar a { display: block; padding: 5px 10px; border-radius: var(--radius); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--motion), color var(--motion); }
 .sidebar a:hover { background: var(--surface-2); color: var(--text-primary); text-decoration: none; }

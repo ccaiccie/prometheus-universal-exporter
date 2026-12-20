@@ -100,7 +100,9 @@ button.danger { color: var(--bad); }
 button:disabled { opacity: 0.5; cursor: default; }
 .head-act { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-secondary); font-size: var(--fs-sm); cursor: pointer; }
 .head-act:hover { background: var(--surface-2); color: var(--text-primary); text-decoration: none; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 5px 7px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); }
+/* An icon button is a button with its border, as SwissKnife's ☰ and
+   theme buttons are; its icon is in the secondary text colour. */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 5px 7px; color: var(--text-secondary); }
 .icon-btn:hover { background: var(--surface-2); color: var(--text-primary); }
 .icon-btn svg { display: block; }
 
