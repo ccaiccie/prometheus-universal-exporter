@@ -1504,10 +1504,10 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
   - the diagram is drawn in a window at most 480 pixels high, which
     scrolls both ways. With JavaScript, the window opens with the leader's
     box in its middle, as far as it scrolls; the − and + buttons above it,
-    and Ctrl with the mouse wheel or a trackpad's pinch over it, zoom it
-    from 50% to 200%; and Reset puts it back at 100% on the leader. A
-    refresh keeps the zoom and where the window is scrolled to. The wheel
-    alone scrolls;
+    and the mouse wheel or a trackpad's pinch over it, zoom it from 50% to
+    200%, the percentage shown following; and Reset puts it back at 100%
+    on the leader. A refresh keeps the zoom and where the window is
+    scrolled to. Shift with the wheel scrolls it sideways;
   - the diagram is drawn as OTEL SwissKnife's pipeline map: columns
     named *Peers*, *This instance* and *Members* at the top, boxes with
     their lines left-aligned, and curved lines from this instance;

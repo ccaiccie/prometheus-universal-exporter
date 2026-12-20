@@ -150,9 +150,11 @@
   localTimes(content);
   // The status page's diagram is drawn in a window that scrolls. Its
   // buttons, which the page hides without JavaScript, zoom it a step in or
-  // out, from half its size to twice, and Ctrl with the mouse wheel, or a
-  // trackpad's pinch, zooms it around the pointer. Browsers send a pinch as
-  // the wheel with Ctrl, and Safari as gesture events. A zoom keeps the
+  // out, from half its size to twice, and the mouse wheel over it, or a
+  // trackpad's pinch, zooms it around the pointer, the shown percentage
+  // following; Shift with the wheel scrolls the window sideways instead.
+  // Browsers send a pinch as the wheel with Ctrl, and Safari as gesture
+  // events. A zoom keeps the
   // point under the pointer, or the window's middle, where it is. The SVG
   // is drawn at its size times the zoom; its viewBox keeps the drawing
   // sharp. The diagram first drawn, and Reset, put the leader's box in the
@@ -200,7 +202,7 @@
   const wheelPixels = (event, box) => event.deltaY * [1, 16, box.clientHeight][event.deltaMode];
   let pinchFrom = 0;
   content.addEventListener("wheel", (event) => {
-    const box = (event.ctrlKey || event.metaKey) && event.target.closest(".topology-window");
+    const box = !event.shiftKey && event.target.closest(".topology-window");
     if (!box) return;
     event.preventDefault();
     // A pinch Safari sends as gesture events is zoomed by them alone.
