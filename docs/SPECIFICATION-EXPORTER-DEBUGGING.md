@@ -793,8 +793,9 @@ the log export. Without OTLP, a run MUST NOT carry `otlp` and the page
 MUST NOT offer the tab.
 
 With `--web.debug` on, the exporter MUST serve the OTLP endpoint test's own
-page at `/debug/otlp`, which every page's sidebar MUST link under *OTLP* and
-the debug page MUST NOT hold. With `otlp.enabled` it MUST offer *Test the metrics endpoint*, with
+page at `/debug/otlp`, which the debug page MUST NOT hold. While
+`otlp.enabled` has an endpoint every page's sidebar MUST link it under
+*OTLP*; without OTLP export the sidebar MUST NOT have the *OTLP* group. With `otlp.enabled` it MUST offer *Test the metrics endpoint*, with
 `otlp.logs` on *Test the logs endpoint*, and with `otlp.traces` on *Test
 the traces endpoint*, which `POST` to
 `/debug/otlp-test` a JSON object with `signal`, `metrics` (also when left

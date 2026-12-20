@@ -59,6 +59,7 @@
 <section class="card" id="probe-targets">
 <h2><b class="swatch seg-probe"></b>Probe targets routed <span class="count">{{.Probes.Total}}</span></h2>
 {{- if .Probes.Jobs}}
+<div class="scroll">
 <table class="jobs">
 <thead><tr><th>Probe job</th><th>Collector</th><th class="num">Targets</th><th class="num">Weight</th></tr></thead>
 <tbody>
@@ -67,6 +68,7 @@
 {{- end}}
 </tbody>
 </table>
+</div>
 {{- end}}
 {{- with .Probes}}{{template "list-note" (listNote .Total .Matching (len .List) $.Filter "probes")}}{{end}}
 {{- if .Probes.List}}

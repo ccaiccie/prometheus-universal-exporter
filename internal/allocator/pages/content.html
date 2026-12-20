@@ -27,23 +27,12 @@
 <div class="tile"><span class="label">Discovery sources</span><span class="value">{{if $failing}}<span class="dot error" aria-hidden="true"></span> {{end}}{{len .Sources}}</span><span class="sub">{{if $failing}}some failing{{else if .Sources}}all answer{{else}}none configured{{end}}</span></div>
 <div class="tile"><span class="label">This instance</span><span class="value">{{if .Instance.Ready}}<span class="dot ok" aria-hidden="true"></span> Ready{{else}}<span class="dot error" aria-hidden="true"></span> Shutting down{{end}}</span><span class="sub">{{with .Peers}}{{.Role}}{{else}}no peers{{end}}, up {{age .Instance.UptimeSeconds}}</span></div>
 </div>
-<section class="card" id="this-instance">
-<h2>This instance</h2>
-<table class="facts">
-<tr><th>Address</th><td>{{.Instance.Address}}</td></tr>
-<tr><th class="wraps">Instance ID</th><td><code>{{.Instance.ID}}</code></td></tr>
-<tr><th>Started</th><td><time datetime="{{.Instance.StartedAt}}">{{.Instance.StartedAt}}</time> <span class="muted">(up {{age .Instance.UptimeSeconds}})</span></td></tr>
-<tr><th>Input files</th><td>{{if .Instance.WatchIntervalSeconds}}read again every {{interval .Instance.WatchIntervalSeconds}} for changes{{else}}<span class="muted">read once, at the start</span> (<code class="flag">--config.watch-interval=0</code>){{end}}</td></tr>
-<tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="pill ok">ready</span>{{else}}<span class="pill error">shutting down</span>{{end}}</td></tr>
-<tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
-</table>
-</section>
 {{- with .Topology}}
 
 <section class="card" id="diagram">
 <h2>Diagram</h2>
 <figure class="topology">
-<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (Ctrl and the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom out (a pinch on the trackpad, or ⌘ and scroll, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (Ctrl and the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom in (a pinch on the trackpad, or ⌘ and scroll, over the diagram)">+</button><button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">or Ctrl and the mouse wheel, or a trackpad's pinch</span><span class="on-mac">or pinch on the trackpad, or ⌘ and scroll</span></span></div>
+<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom out (or scroll, or pinch, over the diagram)">−</button><output aria-live="polite">100%</output><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (or the mouse wheel, or a pinch, over the diagram)" data-title-mac="Zoom in (or scroll, or pinch, over the diagram)">+</button><button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">or the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">or scroll, or pinch, over the diagram</span></span></div>
 <div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">
 <svg role="group" aria-label="{{.Label}}" width="{{.Width}}" height="{{.Height}}" viewBox="0 0 {{.Width}} {{.Height}}" data-width="{{.Width}}" data-height="{{.Height}}" data-focus-x="{{.FocusX}}" data-focus-y="{{.FocusY}}">
 {{- range .Titles}}
@@ -136,6 +125,19 @@
 {{- end}}
 </section>
 {{- end}}
+
+<section class="card" id="this-instance">
+<h2>This instance</h2>
+<table class="facts">
+<tr><th>Version</th><td>{{.Instance.Version}}, revision <code>{{.Instance.Revision}}</code></td></tr>
+<tr><th>Address</th><td>{{.Instance.Address}}</td></tr>
+<tr><th class="wraps">Instance ID</th><td><code>{{.Instance.ID}}</code></td></tr>
+<tr><th>Started</th><td><time datetime="{{.Instance.StartedAt}}">{{.Instance.StartedAt}}</time> <span class="muted">(up {{age .Instance.UptimeSeconds}})</span></td></tr>
+<tr><th>Input files</th><td>{{if .Instance.WatchIntervalSeconds}}read again every {{interval .Instance.WatchIntervalSeconds}} for changes{{else}}<span class="muted">read once, at the start</span> (<code class="flag">--config.watch-interval=0</code>){{end}}</td></tr>
+<tr><th>Ready</th><td>{{if .Instance.Ready}}<span class="pill ok">ready</span>{{else}}<span class="pill error">shutting down</span>{{end}}</td></tr>
+<tr><th>Peers</th><td>{{with .Peers}}{{if .LeaderOnly}}<span class="muted">(leader only)</span> {{end}}{{if eq .Role "leader"}}<span class="good">leader</span>{{if gt .LiveInstances 1}} of {{.LiveInstances}} live instances{{else}}, the only live instance{{end}}{{else if eq .Role "follower"}}follower of {{.Leader}}{{else}}<span class="muted">choosing the leader</span>{{end}}{{else}}<span class="muted">off: this instance asks its discovery sources itself (no <code class="flag">--peers</code>)</span>{{end}}</td></tr>
+</table>
+</section>
 {{- with .SharedRates}}
 
 <section class="card" id="shared-rates">
@@ -166,7 +168,7 @@
 {{- with $.Spread}}
 <p id="kinds-summary">{{plus .StaticWritten .StaticDiscovered}} static target{{if ne (plus .StaticWritten .StaticDiscovered) 1}}s{{end}}: {{.StaticWritten}} written in the static target file{{if .StaticDiscovered}} and {{.StaticDiscovered}} discovered by {{andList .StaticSources}}{{end}}. {{plus .ProbeListed .ProbeDiscovered}} probe target{{if ne (plus .ProbeListed .ProbeDiscovered) 1}}s{{end}}: {{.ProbeListed}} listed in the probe jobs{{if .ProbeDiscovered}} and {{.ProbeDiscovered}} discovered by {{andList .ProbeSources}}{{end}}.</p>
 {{- end}}
-<p>{{count .Total.Static}} static target{{if ne .Total.Static 1.0}}s{{end}}{{if .Total.Draining}}, {{count .Total.Draining}} draining,{{end}} and {{count .Total.Probe}} probe target{{if ne .Total.Probe 1.0}}s{{end}} over {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}: {{average .Average.Total}} per member on average, the most {{imbalance .Imbalance.Total}} the average. They weigh {{weight .Total.Weight}}{{if .Total.DrainingWeight}}, and those draining {{weight .Total.DrainingWeight}} more on the members that keep them,{{end}} over a capacity of {{weight .Total.Capacity}}, and the most loaded holds {{imbalance .Imbalance.Weight}} its fair share.</p>
+<p>Over {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}, the most loaded holds {{imbalance .Imbalance.Weight}} its fair share.</p>
 <p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#weights-and-capacity">A member's fair share is the weight times its capacity over the capacity of all. A target goes to the member its hash prefers while that member's weight stays within {{weight $.Spread.BalanceFactor}} times its fair share (<code class="flag">--allocation.balance-factor</code>), and to the next otherwise.</p>
 {{- if $.Spread.Overloaded}}
 <p><span class="bad">{{$.Spread.Overloaded}} member{{if ne $.Spread.Overloaded 1}}s are{{else}} is{{end}} overloaded</span>, {{if ne $.Spread.Overloaded 1}}their weights{{else}}its weight{{end}} marked: above {{weight $.Spread.BalanceFactor}} times {{if ne $.Spread.Overloaded 1}}their fair shares{{else}}its fair share{{end}}, which only a target, or the targets of one shard key, too heavy for the room any member has left puts a member.</p>
@@ -181,6 +183,7 @@
 </ul>
 </div>
 {{- end}}
+<p class="legend"><span><b class="seg-static"></b>static targets, owned</span><span><b class="seg-draining"></b>static targets, draining</span><span><b class="seg-probe"></b>probe targets, routed</span><span><b class="avg"></b>the member's fair share</span></p>
 <div class="scroll">
 <table class="spread">
 <thead>
@@ -216,13 +219,23 @@
 </tfoot>
 </table>
 </div>
-<p class="legend"><span><b class="seg-static"></b>static targets, owned</span><span><b class="seg-draining"></b>static targets, draining</span><span><b class="seg-probe"></b>probe targets, routed</span><span><b class="avg"></b>the member's fair share</span><span>Bars are weight, and run to the most a member weighs or a fair share comes to.</span></p>
 </section>
 {{- end}}{{end}}
-{{- with .Spread}}{{if .Static}}
+{{- with .Spread}}{{if or .Static .Jobs}}
 
-<section class="card" id="static-targets">
-<h2><b class="swatch seg-static"></b>Static targets</h2>
+<section class="card" id="spread-by-origin">
+<div class="card-head">
+<h2 id="spread-heading">Spread by origin</h2>
+{{- if and .Static .Jobs}}
+<div class="views" id="spread-views" role="tablist" aria-labelledby="spread-heading" hidden>
+<button type="button" role="tab" id="spread-tab-static" aria-controls="static-targets" aria-selected="true">Static targets</button>
+<button type="button" role="tab" id="spread-tab-jobs" aria-controls="probe-jobs-section" aria-selected="false" tabindex="-1">Probe jobs</button>
+</div>
+{{- end}}
+</div>
+{{- if .Static}}
+<div class="spread-panel" id="static-targets" role="tabpanel" aria-labelledby="spread-tab-static">
+<h3><b class="swatch seg-static"></b>Static targets</h3>
 <p data-help>The static targets by where they come from: those the static target file writes, and each <code>discovered_targets</code> entry's. Each row's targets are spread over the member list: Min, Avg and Max count the row's targets a member owns, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> as a probe job's is below.</p>
 <div class="scroll">
 <table class="spread" id="static-origins">
@@ -248,12 +261,11 @@
 </tbody>
 </table>
 </div>
-</section>
-{{- end}}{{end}}
-{{- with .Spread}}{{if .Jobs}}
-
-<section class="card" id="probe-jobs-section">
-<h2><b class="swatch seg-probe"></b>Probe jobs</h2>
+</div>
+{{- end}}
+{{- if .Jobs}}
+<div class="spread-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="spread-tab-jobs">
+<h3><b class="swatch seg-probe"></b>Probe jobs</h3>
 <p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job.</p>
 <p data-help>A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>
 <form class="filter jobs" id="jobs" role="search" hidden>
@@ -287,6 +299,8 @@
 </tbody>
 </table>
 </div>
+</div>
+{{- end}}
 </section>
 {{- end}}{{end}}
 {{- if .Members}}

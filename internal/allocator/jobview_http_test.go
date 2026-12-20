@@ -155,8 +155,8 @@ func TestTheStatusPageHasAProbeJobsTable(t *testing.T) {
 <tr><th rowspan="2">Member</th><th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th><th class="num" rowspan="2">Total</th><th class="num" rowspan="2">Weight</th><th class="num" rowspan="2">Draining weight</th><th class="num" rowspan="2">Capacity</th><th class="num" rowspan="2">Fair share</th><th rowspan="2">Share</th></tr>
 <tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>
 </thead>`,
-		`<section class="card" id="probe-jobs-section">
-<h2><b class="swatch seg-probe"></b>Probe jobs</h2>`, `<table class="spread" id="probe-jobs">`,
+		`<div class="spread-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="spread-tab-jobs">
+<h3><b class="swatch seg-probe"></b>Probe jobs</h3>`, `<table class="spread" id="probe-jobs">`,
 		`<th class="num" data-sort="num">Imbalance</th>`,
 		`<a href="?job=websites" title="the targets of the probe job websites"><strong>websites</strong></a>`,
 		"<tr data-order=\"2\" data-match=\"pods\ndemo\npod-files\">",
@@ -245,7 +245,7 @@ func TestTheJobViewListsItsTargets(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("the view answered %d %v", rec.Code, rec.Header())
 	}
-	requireIn(t, page, "<title>Probe job websites · PUE Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+	requireIn(t, page, "<title>Probe job websites · PUE Target Allocator</title>", `<a class="brand" href="./">`, `<p class="back"><a href="./">← Allocator status</a></p>`,
 		`<h1>Probe job <span class="member-id">websites</span></h1>`, `<a class="btn" href="v1/status?job=websites">JSON</a>`,
 		`<input type="hidden" name="job" value="websites">`, `<label for="target-filter">Filter: target, member or label</label>`,
 		"looks through every target of the job, beyond the 1000 a list shows. Both match a target, the member it is routed to and the labels shown.",

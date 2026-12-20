@@ -94,7 +94,7 @@ func memberOf(t *testing.T, s Status, id string) MemberStatus {
 // zooms: its buttons are hidden until the page's script shows them, so a
 // page without JavaScript has no dead buttons. The script scales the
 // drawing from the size the SVG keeps in data-width and data-height, by
-// steps or around the pointer under Ctrl and the wheel, a wheel's lines
+// steps or around the pointer under the wheel, a wheel's lines
 // counted in pixels, or Safari's pinch, which its wheel events, if any,
 // do not zoom a second time, and keeps the zoom and the scroll over a
 // refresh. At first and on Reset the window is scrolled to the
@@ -108,7 +108,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		// An overloaded member's box and its share line are red.
 		".topology .node.over rect { stroke: var(--bad); stroke-width: 2; }", ".topology .node.over text.share { fill: var(--bad); font-weight: 600; }",
 		`<div class="topology-zoom" role="group" aria-label="Zoom" hidden><button type="button" data-zoom="out" aria-label="Zoom out"`,
-		`<button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">or Ctrl and the mouse wheel, or a trackpad's pinch</span><span class="on-mac">or pinch on the trackpad, or ⌘ and scroll</span></span></div>`,
+		`<button type="button" data-zoom="reset">Reset</button><span class="muted kbd-hint"><span class="off-mac">or the mouse wheel, or a trackpad's pinch, over the diagram</span><span class="on-mac">or scroll, or pinch, over the diagram</span></span></div>`,
 		// On a phone the hint wraps, and "Reset" is not broken in two.
 		".topology-zoom { display: flex; flex-wrap: wrap;", ".topology-zoom button { flex: none; justify-content: center; white-space: nowrap; overflow-wrap: normal;",
 		`<div class="topology-window" tabindex="0" role="region" aria-label="The diagram, which scrolls">`,
@@ -122,7 +122,7 @@ func TestTheDiagramScrollsAndZooms(t *testing.T) {
 		`content.addEventListener("touchmove", (event) => { if (grab) event.preventDefault(); }, {passive: false});`,
 		`svg.setAttribute("width", Number(svg.getAttribute("data-width")) * zoom);`,
 		"box.scrollLeft = at[0] * zoom - x;",
-		`const box = (event.ctrlKey || event.metaKey) && event.target.closest(".topology-window");`,
+		`const box = !event.shiftKey && event.target.closest(".topology-window");`,
 		"}, {passive: false});",
 		"arrangeJobs(() => keepDiagram(() => {",
 		"const wheelPixels = (event, box) => event.deltaY * [1, 16, box.clientHeight][event.deltaMode];",

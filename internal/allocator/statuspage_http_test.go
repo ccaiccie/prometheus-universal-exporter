@@ -113,10 +113,16 @@ func TestTheStatusShowsTheMembersAndTheSpread(t *testing.T) {
 		`<script id="theme-head">`, `<button type="button" class="icon-btn theme-btn" id="theme"`,
 		`<option value="off" data-seconds="0" selected>Off</option>`,
 		`<td class="num"><strong>`, `class="seg-static"`, `<i class="avg"`,
-		`r&lt;img src=x onerror=alert(1)&gt;`, "Version 9.9.9, revision abc123",
+		`r&lt;img src=x onerror=alert(1)&gt;`, "<tr><th>Version</th><td>9.9.9, revision <code>abc123</code></td></tr>",
 		"30 static targets", "Imbalance, most ÷ average")
 	if strings.Contains(page, odd) {
 		t.Error("the page shows a member's id unescaped")
+	}
+	if d, m, i := strings.Index(page, `id="diagram"`), strings.Index(page, `id="members"`), strings.Index(page, `id="this-instance"`); d < 0 || d > m || m > i {
+		t.Errorf("the diagram (%d) is not first, before the members (%d) and then this instance (%d)", d, m, i)
+	}
+	if strings.Contains(page, "Bars are weight") {
+		t.Error("the legend still explains the bars")
 	}
 	fragment := ask(h, "/?format=fragment", "").Body.String()
 	if strings.Contains(fragment, "<html") || strings.Contains(fragment, `<header class="site">`) || !strings.Contains(fragment, `id="as-of"`) {

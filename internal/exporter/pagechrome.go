@@ -27,7 +27,7 @@ type pageChrome struct {
 	Links     []chromeLink
 	Endpoints []chromeLink
 	// OTLP is what the sidebar links under OTLP: the endpoint test's page,
-	// with --web.debug on.
+	// with --web.debug on and OTLP export enabled with an endpoint.
 	OTLP      []chromeLink
 	Docs      string
 	Dangerous bool
@@ -72,7 +72,11 @@ func (s *Server) chromeFor(path string) pageChrome {
 	chrome.Links = append(chrome.Links, link("Status", s.staticTargetsStatusEndpoint()), link("Collectors", pageCollectors))
 	if s.debug != DebugOff {
 		chrome.Links = append(chrome.Links, link("Debug", debugPagePath))
-		chrome.OTLP = []chromeLink{link("Test the endpoints", debugOTLPPagePath)}
+		// The endpoint test's page is linked only while there is an
+		// endpoint to test.
+		if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {
+			chrome.OTLP = []chromeLink{link("Test the endpoints", debugOTLPPagePath)}
+		}
 	}
 	status := link("Status as JSON", s.staticTargetsStatusEndpoint())
 	status.Href += "?format=json"

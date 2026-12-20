@@ -53,12 +53,13 @@ func TestTheStatusPageTellsStaticAndProbeTargetsApart(t *testing.T) {
 		`<th class="group" colspan="2"><b class="swatch seg-static"></b>Static targets</th><th class="group"><b class="swatch seg-probe"></b>Probe targets</th>`,
 		`<tr><th class="num">Owned</th><th class="num">Draining</th><th class="num">Routed</th></tr>`,
 		`<span><b class="seg-static"></b>static targets, owned</span>`, `<span><b class="seg-probe"></b>probe targets, routed</span>`,
-		`<section class="card" id="static-targets">
-<h2><b class="swatch seg-static"></b>Static targets</h2>`,
+		`<div class="spread-panel" id="static-targets" role="tabpanel" aria-labelledby="spread-tab-static">
+<h3><b class="swatch seg-static"></b>Static targets</h3>`,
 		`<td class="id"><strong>written</strong><br><span class="muted kind">in the static target file</span></td>`,
 		`<tr id="static-entry-node">`, `<td class="id"><a href="?entry=node" title="the static targets of the discovered_targets entry node"><strong>node</strong></a><br><span class="muted kind">discovered_targets entry</span></td>`,
-		`<section class="card" id="probe-jobs-section">
-<h2><b class="swatch seg-probe"></b>Probe jobs</h2>`,
+		`<div class="spread-panel" id="probe-jobs-section" role="tabpanel" aria-labelledby="spread-tab-jobs">
+<h3><b class="swatch seg-probe"></b>Probe jobs</h3>`,
+		`<section class="card" id="spread-by-origin">`, `<button type="button" role="tab" id="spread-tab-static" aria-controls="static-targets" aria-selected="true">Static targets</button>`,
 		`<thead><tr><th>Source</th><th>Feeds</th><th>Result</th>`,
 		`<b class="swatch seg-probe"></b>probe targets<br><span class="muted kind">of the job</span> <a href="?job=websites"`,
 		`<b class="swatch seg-static"></b>static targets<br><span class="muted kind">of the entry</span> <a href="?entry=node"`,
@@ -121,7 +122,7 @@ func TestAnEntrysViewListsItsTargets(t *testing.T) {
 	}
 
 	page := ask(h, "/?entry=node", "").Body.String()
-	requireIn(t, page, `<title>Entry node · PUE Allocator</title>`, `<p class="back"><a href="./">← Allocator status</a></p>`,
+	requireIn(t, page, `<title>Entry node · PUE Target Allocator</title>`, `<p class="back"><a href="./">← Allocator status</a></p>`,
 		`<h1>Entry <span class="member-id">node</span> <span class="muted kind">discovered_targets</span></h1>`,
 		`<input type="hidden" name="entry" value="node">`, `<label for="target-filter">Filter: name, target, collector, label or member</label>`,
 		`<tr><th>Shard key</th><td>target</td></tr>`, `<strong>file_sd_0</strong>`,

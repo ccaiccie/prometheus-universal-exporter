@@ -775,9 +775,10 @@ is sent.
 
 The OTLP endpoint test has a page of its own, `/debug/otlp`, which the
 sidebar of every page links under *OTLP* (*Test the endpoints*) while
-`--web.debug` is on. Testing the endpoint is independent of a run, so it is
-not on the debug page. Without `otlp.enabled` the page says there is nothing
-to test.
+`--web.debug` is on and `otlp.enabled` has an endpoint. Testing the endpoint
+is independent of a run, so it is not on the debug page. Without OTLP export
+the sidebar has no *OTLP* group, and the page, opened by its address, says
+there is nothing to test.
 
 - At `full` it offers *Test the metrics endpoint*, with `otlp.logs` also
   *Test the logs endpoint*, and with `otlp.traces` also *Test the traces

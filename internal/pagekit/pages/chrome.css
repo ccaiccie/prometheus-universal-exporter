@@ -36,7 +36,13 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
    JavaScript, which sets the js class on the html element first thing. */
 :root:not(.js) .theme-btn, :root:not(.js) .menu-btn { display: none !important; }
 .menu-btn { flex: none; }
-@media (min-width: 901px) { .js.side-folded .sidebar { display: none; } }
+/* On a wide screen the folded sidebar slides out to the left, the page
+   growing into its place, and slides back in when shown. */
+@media (min-width: 901px) {
+  .js .sidebar { transition: margin-left 200ms ease-out, visibility 200ms; }
+  .js.side-folded .sidebar { margin-left: -188px; visibility: hidden; }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) { .js .sidebar { transition: none; } }
 @media (max-width: 900px) {
   .layout { background: none; }
   header.top { flex-wrap: wrap; height: auto; padding: var(--sp-2) var(--sp-3); gap: 6px var(--sp-3); }

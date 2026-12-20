@@ -42,11 +42,10 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 			server.SetStaticTargetsPath(staticPath)
 			status := staticPath + "/status"
 			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status"}
-			// The OTLP endpoint test's page is linked from the sidebar, under
-			// OTLP, not from the bar, which marks none of its sections there.
+			// Without OTLP export the sidebar has no OTLP group, so the
+			// endpoint test's page is reached from nowhere.
 			if debug != DebugOff {
 				want["/debug"] = "Debug"
-				want[debugOTLPPagePath] = ""
 			}
 			where := "--web.debug=" + debug.String() + ", " + status
 			pages := map[string]bool{}
