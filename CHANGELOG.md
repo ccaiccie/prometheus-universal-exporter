@@ -16,11 +16,33 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.7.0
+
+### What changed for you
+
+- Deploys exporter 2.7.0: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.7.0
+
+### What changed for you
+
 - The web pages fit a phone better: the top bar keeps the ☰ button, the name and the theme button on one line with a smaller logo, the side menu's drawer reaches the bottom of the screen, the debug page's editors wrap their lines and have no resize grip, and keyboard hints are hidden.
 - The Collectors page no longer says that debugging is on, and where the collectors come from the Target Allocator is behind the heading's ⓘ. The Target Allocator's page has no "Status" link in its top bar.
 
 ### New
 
+- The web pages have ⓘ help popovers, and a page to test the OTLP endpoint,
+  linked from the side menu while OTLP export is enabled. The side menu
+  folds on a wide screen too, and keyboard hints name ⌘ on a Mac and Ctrl
+  elsewhere.
+- The Overview's Configuration card has tabs for what the last reload
+  changed and what is in force, with a pill for each change.
+- The Target Allocator's page shows its diagram first, which the mouse wheel
+  zooms, its own version among this instance's facts, and the static targets
+  and probe jobs spreads as two tabs of one card.
 - A [live demo](https://pue.interesting.services) of the web pages: a recording of one Target Allocator and two exporters with synthetic data ([demo](docs/DEMO.md)).
 
 ## chart 2.6.1
