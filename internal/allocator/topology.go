@@ -221,7 +221,7 @@ func topologyOf(s Status) *topologyView {
 		v.Width = hubX + topologyHubW + topologyMargin
 	}
 	hubY := top + (inner-topologyHubH)/2
-	v.Hub = topologyNode{X: hubX, Y: hubY, W: topologyHubW, H: topologyHubH, Name: "Target allocator", FullName: s.Instance.Address, Key: "hub"}
+	v.Hub = topologyNode{X: hubX, Y: hubY, W: topologyHubW, H: topologyHubH, Name: "Target Allocator", FullName: s.Instance.Address, Key: "hub"}
 	v.Hub.Sub, v.Hub.Master = hubRole(s.Peers)
 	v.Hub.Note = cutName(s.Instance.Address)
 	hubMidY := hubY + topologyHubH/2
