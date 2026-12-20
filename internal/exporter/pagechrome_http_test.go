@@ -177,7 +177,7 @@ func TestEveryPageOffersTheThemeAndSetsItBeforeItIsDrawn(t *testing.T) {
 		}
 		requireContains(t, bar, `const next = {auto: "light", light: "dark", dark: "auto"};`, `localStorage.setItem("theme", theme);`, `localStorage.removeItem("theme");`, `delete root.dataset.theme;`)
 	}
-	requireContains(t, pageStyle, ":root:not(.js) .theme-btn { display: none; }")
+	requireContains(t, pageStyle, ":root:not(.js) .theme-btn, :root:not(.js) .menu-btn { display: none !important; }")
 	fragment := getPath(server, http.MethodGet, status+"?format=fragment").Body.String()
 	if strings.Contains(fragment, "theme") {
 		t.Errorf("the status page's fragment touches the theme:\n%.300s", fragment)

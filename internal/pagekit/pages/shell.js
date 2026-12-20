@@ -4,22 +4,46 @@
   const sidebar = $("sidebar"), backdrop = $("sidebar-backdrop"), menu = $("menu-btn"), main = $("main");
   if (!sidebar || !main) return;
 
-  // The drawer: at phone width the sidebar opens over the page from the ☰
-  // button; a tap on the backdrop, Esc or a pick closes it.
+  // The ☰ button. On a wide screen it folds the sidebar away and back,
+  // which the browser keeps (ThemeHead applies it before the page is first
+  // drawn). On a narrow one the sidebar opens over the page as a drawer; a
+  // tap or click anywhere outside it (on the backdrop), Esc or a pick closes it.
+  const root = document.documentElement;
+  const narrow = window.matchMedia("(max-width: 900px)");
+  const isOpen = () => sidebar.classList.contains("open");
+  function expanded() {
+    if (menu) menu.setAttribute("aria-expanded", String(narrow.matches ? isOpen() : !root.classList.contains("side-folded")));
+  }
   function drawer(open) {
     sidebar.classList.toggle("open", open);
     if (backdrop) backdrop.classList.toggle("open", open);
-    if (menu) menu.setAttribute("aria-expanded", String(open));
+    expanded();
     if (open) {
       const first = sidebar.querySelector("a");
       if (first) first.focus();
     }
   }
-  if (menu) menu.addEventListener("click", () => drawer(!sidebar.classList.contains("open")));
+  function fold(folded) {
+    root.classList.toggle("side-folded", folded);
+    try { localStorage.setItem("@@pagekit.SidebarFoldedKey@@", folded ? "1" : "0"); } catch (error) { /* not kept */ }
+    expanded();
+  }
+  if (menu) {
+    menu.title = "Show or hide the sidebar";
+    menu.addEventListener("click", () => {
+      if (narrow.matches) drawer(!isOpen());
+      else fold(!root.classList.contains("side-folded"));
+    });
+  }
+  // The backdrop covers everything but the drawer, so a tap or click
+  // anywhere outside the drawer, the ☰ button's too, closes it.
   if (backdrop) backdrop.addEventListener("click", () => drawer(false));
-  sidebar.addEventListener("click", (event) => { if (event.target.closest("a")) drawer(false); });
+  sidebar.addEventListener("click", (event) => { if (event.target.closest("a") && isOpen()) drawer(false); });
+  // Grown past the drawer's width, the sidebar is the folded or shown one.
+  narrow.addEventListener("change", () => { if (!narrow.matches && isOpen()) drawer(false); else expanded(); });
+  expanded();
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !sidebar.classList.contains("open") || document.querySelector("dialog[open]")) return;
+    if (event.key !== "Escape" || !isOpen() || document.querySelector("dialog[open]")) return;
     drawer(false);
     if (menu) menu.focus();
   });

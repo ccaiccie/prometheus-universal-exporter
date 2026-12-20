@@ -26,18 +26,20 @@ header.top .brand .sub { margin-left: 4px; color: var(--text-secondary); font-we
 .top-controls { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .top-controls nav { display: flex; gap: var(--sp-2); }
 .top-controls a.btn[aria-current="page"] { border-color: var(--accent); background: var(--surface-2); }
-.menu-btn { display: none !important; }
-/* The theme button and the drawer's button need JavaScript, which sets the
-   js class on the html element first thing. */
-:root:not(.js) .theme-btn { display: none; }
+/* The ☰ button folds the sidebar away on a wide screen, and opens it over
+   the page as a drawer on a narrow one. It and the theme button need
+   JavaScript, which sets the js class on the html element first thing. */
+:root:not(.js) .theme-btn, :root:not(.js) .menu-btn { display: none !important; }
+.menu-btn { flex: none; }
+@media (min-width: 901px) { .js.side-folded .sidebar { display: none; } }
 @media (max-width: 900px) {
   header.top { flex-wrap: wrap; height: auto; padding: var(--sp-2) var(--sp-3); gap: 6px var(--sp-3); }
   header.top .brand { flex: 0 1 auto; min-width: 0; }
   .chips { order: 3; flex-basis: 100%; overflow-x: auto; }
-  .js .menu-btn { display: inline-flex !important; }
   .js .sidebar { position: fixed; z-index: 50; left: 0; top: 0; transform: translateX(-100%); visibility: hidden; transition: transform var(--motion), visibility var(--motion); box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
   .js .sidebar.open { transform: none; visibility: visible; }
-  .js .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 25%); }
+  /* cursor: pointer, or Safari on iOS sends a tap on it no click. */
+  .js .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 49; background: rgb(0 0 0 / 25%); cursor: pointer; }
   :root:not(.js) .layout { flex-direction: column; }
   :root:not(.js) .sidebar { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
 }
