@@ -11,6 +11,47 @@ runs:
   using: composite
   steps:
     - uses: ./.github/actions/image-go
+      with:
+        cache: 'false'
+    # The build cache, and the modules, of the last push to main: a job
+    # compiles then only what changed since, and its dependencies not at
+    # all. The race jobs build everything again with -race, which nothing
+    # else does, so each keeps a cache of its own; every other job, the
+    # request types' among them, shares one. Only ci.yml's runs of a push
+    # to main save them (its jobs test, race and race-rest, as their last
+    # step, under GO_BUILD_CACHE_KEY), so a pull request's runs cannot crowd
+    # them out of the repository's 10 GB; a pull request reads main's. The
+    # key holds the Go version, whose new release builds nothing the same,
+    # and not go.sum, whose change leaves most of the cache good.
+    - name: Name the build cache
+      id: build-cache
+      shell: bash
+      env:
+        JOB: ${{ github.job }}
+        SHA: ${{ github.sha }}
+      run: |
+        set -eu
+        case "$JOB" in
+        race | race-rest) kind="$JOB" ;;
+        *) kind=default ;;
+        esac
+        prefix="go-build-${RUNNER_OS}-$(go env GOVERSION)-${kind}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "GO_BUILD_CACHE_KEY=${prefix}${SHA}" >> "$GITHUB_ENV"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ env.GO_BUILD_CACHE_KEY }}
+        restore-keys: ${{ steps.build-cache.outputs.prefix }}
+    # With a build cache from an earlier run, go test would answer a test it
+    # ran there "(cached)": Go knows the files a test opens itself, not those
+    # helm or python3 read for it, so such an answer could pass a change it
+    # never saw. Every test runs, as it did with no cache to read.
+    - name: Run every test, whatever the build cache holds
+      shell: bash
+      run: echo "GOFLAGS=-count=1" >> "$GITHUB_ENV"
     # The Python tests run against the Python the image ships, the
     # Dockerfile's PYTHON_VERSION, not whichever one the runner happens to
     # have: the sandbox depends on what the standard library imports, which

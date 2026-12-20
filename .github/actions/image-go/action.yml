@@ -13,6 +13,14 @@
 #   security fixes of the patch releases since.
 name: Set up the image's Go
 description: The Go the Dockerfile's GO_VERSION names, at its newest patch release.
+inputs:
+  # setup-go's own cache of the modules and the build, keyed by go.sum: the
+  # job that misses it first saves it, whatever little it built, and it stays
+  # so until go.sum changes. .github/actions/go-job keeps a build cache of
+  # its own instead and turns this one off.
+  cache:
+    description: Whether setup-go restores and saves its own cache.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -31,3 +39,4 @@ runs:
       with:
         go-version: ${{ steps.go.outputs.version }}
         check-latest: true
+        cache: ${{ inputs.cache }}

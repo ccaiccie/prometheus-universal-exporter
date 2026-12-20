@@ -497,8 +497,18 @@ jobs:
             fi
           done
         if: steps.filter.outputs.chart == 'true'
-  # Formatting, the linters and gopls, in a job of their own beside test:
-  # none of them needs the others' results, and together they take minutes.
+      # Keep the build cache for the runs after this one: a push to main's
+      # run saves it, a pull request's only reads main's (.github/actions/go-job).
+      - name: Keep the build cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.filter.outputs.go == 'true' && github.event_name == 'push'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ env.GO_BUILD_CACHE_KEY }}
+  # Formatting and the linters, in a job of their own beside test: none of
+  # them needs the others' results, and together they take minutes.
   lint:
     runs-on: ubuntu-latest
     env:
@@ -559,6 +569,22 @@ jobs:
         run: |
           tags="$(sh tools/request-type-tags.sh '' '' '' discovery_rules)" && golangci-lint run --build-tags "$tags"
         if: steps.filter.outputs.go == 'true'
+  # gopls check, beside lint rather than in it, where it was the longest
+  # step and made lint CI's longest job.
+  gopls:
+    runs-on: ubuntu-latest
+    env:
+      STRICT_OPENMETRICS_PARSER: required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: .github/ci-filters.yml
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
+      - uses: ./.github/actions/go-job
+        if: steps.filter.outputs.go == 'true'
       # What an editor shows comes from gopls, some of whose analyzers
       # golangci-lint does not have. The Makefile pins its version. The
       # install downloads gopls and what it is built from, which
@@ -574,9 +600,9 @@ jobs:
           done
           make gopls-check
         if: steps.filter.outputs.go == 'true'
-  # The builds: vet, the default build, macOS, the image, and the builds with
-  # the opt-in sql drivers and request types (whose tests run here too), in a
-  # job of their own beside test. Each request type's own vet and build run
+  # The builds: vet, the default build, macOS and the build with the opt-in
+  # sql drivers (whose tests run here too), in a job of their own beside
+  # test. Each request type's own vet and build run
   # in its job of the request-types matrix.
   build:
     runs-on: ubuntu-latest
@@ -617,8 +643,25 @@ jobs:
           tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go vet -tags "$tags" ./... && go build -tags "$tags" ./...
           tags="$(sh tools/request-type-tags.sh '' oracle,clickhouse,snowflake,vertica)" && go test -count=1 -tags "$tags" ./internal/fetch/sql/
         if: steps.filter.outputs.go == 'true'
+  # The build with every opt-in request type, beside build rather than in
+  # it, where it was the longest step and made build one of CI's longest
+  # jobs.
+  build-opt-in:
+    runs-on: ubuntu-latest
+    env:
+      STRICT_OPENMETRICS_PARSER: required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: .github/ci-filters.yml
+      # The image's Go and Python and its libraries, the tests' Python
+      # modules and the Go modules (.github/actions/go-job).
+      - uses: ./.github/actions/go-job
+        if: steps.filter.outputs.go == 'true'
       # The opt-in request types are compiled beside the default build's by
-      # no build above, as a build with OPT_IN_REQUEST_TYPES has them: vet,
+      # no build of the job build, as a build with OPT_IN_REQUEST_TYPES has them: vet,
       # build and test that build too, the repository's checks among the
       # tests, whose rows of an opt-in type's schema keys and examples of
       # its documentation run in a build with it, and internal/exporter's,
@@ -732,6 +775,16 @@ jobs:
           packages="$(sh tools/ci-packages.sh exporter-core)"
           go test -race -count="$RACE_COUNT" -shuffle=on -timeout 20m $packages
         if: steps.filter.outputs.exporter == 'true'
+      # Keep the build cache for the runs after this one: a push to main's
+      # run saves it, a pull request's only reads main's (.github/actions/go-job).
+      - name: Keep the build cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.filter.outputs.go == 'true' && github.event_name == 'push'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ env.GO_BUILD_CACHE_KEY }}
   # The race run of the exporter's other packages, beside race's of
   # internal/exporter: the two lists make up the exporter's side, which a
   # test keeps so.
@@ -754,6 +807,16 @@ jobs:
           packages="$(sh tools/ci-packages.sh exporter-rest)"
           go test -race -count="$RACE_COUNT" -shuffle=on -timeout 20m $packages
         if: steps.filter.outputs.exporter == 'true'
+      # Keep the build cache for the runs after this one: a push to main's
+      # run saves it, a pull request's only reads main's (.github/actions/go-job).
+      - name: Keep the build cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.filter.outputs.go == 'true' && github.event_name == 'push'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ env.GO_BUILD_CACHE_KEY }}
   # The scaffold test (TestANewRequestTypeIsWiredByTheScaffold) builds a
   # copy of the tree with two new request types, minutes of work that
   # made the job test, which ran it with the repository's checks, one of
