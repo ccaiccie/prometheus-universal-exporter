@@ -200,6 +200,10 @@ type Status struct {
 	// said it requires, which keeps this exporter, of another, out of the
 	// members (--members.same-version); empty while none does.
 	RequiredVersion string
+	// ReloadError says why the allocator's latest bundle is not in force:
+	// it was refused, or it could not be written to the cache directory.
+	// It is empty while the latest bundle is in force.
+	ReloadError string
 }
 
 // Client heartbeats to the allocator and keeps the bundle in the cache
@@ -420,7 +424,13 @@ func (c *Client) Status() Status {
 	if c.missing != "" {
 		missing = strings.Split(c.missing, ",")
 	}
-	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing, RequiredVersion: c.required}
+	var reloadError string
+	if c.refused != nil {
+		reloadError = "bundle " + c.refused.Generation + " refused: " + c.refused.Error
+	} else if _, failing := c.lastLogged[logKey{StageWrite, ""}]; failing {
+		reloadError = "the latest bundle could not be written to the cache directory"
+	}
+	return Status{Generation: c.inForce, InForceAt: c.inForceAt, LastSync: c.lastSync, SyncErrors: errs, Refused: c.refusedTotal, MissingRequestTypes: missing, RequiredVersion: c.required, ReloadError: reloadError}
 }
 
 // event tells Options.Event of e.

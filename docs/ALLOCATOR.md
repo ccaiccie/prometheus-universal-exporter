@@ -1780,7 +1780,8 @@ the first visit: give any user name, and the token as the password
 
 The member's own pages say where its configuration came from: the Overview's
 *Configuration* tile reads *From the allocator*, with the bundle in force and
-the member's name, and its configuration card and `/collectors` name the
+the member's name and a dot, green while the latest bundle is in force and
+red while it is refused or not written, and its configuration card and `/collectors` name the
 allocator's address and link back to the member's view
 ([Pages](ENDPOINTS.md)).
 

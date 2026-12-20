@@ -17,12 +17,12 @@
 </div></div>
 <div class="tiles">
 <div class="tile"><span class="label">Collectors</span><span class="value">{{.Collectors}}</span><span class="sub">loaded</span></div>
-<div class="tile"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP too{{else}}scraped on their intervals{{end}}</span></div>
+<div class="tile"><span class="label">Static targets</span><span class="value">{{.StaticTargets}}</span><span class="sub">{{if .StaticTargetsViaOTLP}}{{.StaticTargetsViaOTLP}} over OTLP{{else}}scraped on their intervals{{end}}</span></div>
 {{- with .Discovery}}
 <div class="tile"><span class="label">Discovered targets</span><span class="value">{{.Targets}}</span><span class="sub">{{if .Failing}}{{len .Failing}}{{if .More}}+{{end}} failing{{else if .Waiting}}{{.Waiting}} not answered yet{{else}}all sources answer{{end}}</span></div>
 {{- end}}
 {{- with .FromAllocator}}
-<div class="tile"><span class="label">Configuration</span><span class="value">From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></div>
+<div class="tile"><span class="label">Configuration</span><span class="value">{{if .ReloadError}}<span class="dot error" role="img" aria-label="Not reloading" title="Not reloading: {{.ReloadError}}"></span>{{else}}<span class="dot ok" role="img" aria-label="Reloading" title="The latest bundle is in force"></span>{{end}} From the allocator</span><span class="sub">member {{.Member}}, {{if .Generation}}bundle <code title="{{.Generation}}">{{.ShortGeneration}}</code>{{else}}no bundle yet{{end}}</span></div>
 {{- else}}
 <div class="tile"><span class="label">Configuration</span><span class="value">{{if .Reloaded}}Reloaded{{else}}As started{{end}}</span><span class="sub">{{if .Reloaded}}at {{.ReloadedAt}}{{else}}not reloaded since the start{{end}}</span></div>
 {{- end}}
@@ -64,7 +64,7 @@
 <thead><tr><th scope="col">What</th><th scope="col">Change</th><th scope="col" class="num">Count</th><th scope="col">Names</th></tr></thead>
 <tbody>
 {{- range .ReloadLists}}
-<tr><td class="what">{{.What}}</td><td>{{.How}}</td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<span class="more">and {{.More}} more</span>{{end}}</td></tr>
+<tr><td class="what"><span class="pill">{{.What}}</span></td><td><span class="pill{{if eq .How "added"}} ok{{else if eq .How "removed"}} error{{else}} warn{{end}}">{{.How}}</span></td><td class="num">{{.Count}}</td><td class="names">{{range .Names}}<code>{{.}}</code> {{end}}{{if .More}}<span class="more">and {{.More}} more</span>{{end}}</td></tr>
 {{- end}}
 </tbody>
 </table></div>

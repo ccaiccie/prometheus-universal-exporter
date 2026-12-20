@@ -64,7 +64,9 @@ hidden and the pages follow the browser.
 On a member of a [Target Allocator](ALLOCATOR.md), the configuration comes
 from the allocator, not from a file of the exporter, and the pages say so.
 The Overview's *Configuration* tile reads *From the allocator*, with the
-bundle in force and the member's name; its configuration card names the
+bundle in force and the member's name, after a dot that is green while the
+allocator's latest bundle is in force and red when it was refused, could not
+be written or its reload was rejected (the dot's tooltip says which); its configuration card names the
 allocator's address and links the member's view there. `/collectors` opens
 with a banner that says the same and marks each collector *from the
 allocator*.

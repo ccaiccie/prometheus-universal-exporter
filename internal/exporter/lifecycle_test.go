@@ -250,9 +250,9 @@ func TestTheLandingPageShowsTheLastReload(t *testing.T) {
 	at := last.At.UTC().Format(time.RFC3339)
 	requireContains(t, page, `Last reloaded at <time datetime="`+at+`">`+at+"</time>. It changed:")
 	for _, row := range []string{
-		`<tr><td class="what">Collectors</td><td>added</td><td class="num">1</td><td class="names"><code>third</code> </td></tr>`,
-		`<tr><td class="what">Collectors</td><td>removed</td><td class="num">1</td><td class="names"><code>second</code> </td></tr>`,
-		`<tr><td class="what">Static targets</td><td>added</td><td class="num">1</td><td class="names"><code>two</code> </td></tr>`,
+		`<tr><td class="what"><span class="pill">Collectors</span></td><td><span class="pill ok">added</span></td><td class="num">1</td><td class="names"><code>third</code> </td></tr>`,
+		`<tr><td class="what"><span class="pill">Collectors</span></td><td><span class="pill error">removed</span></td><td class="num">1</td><td class="names"><code>second</code> </td></tr>`,
+		`<tr><td class="what"><span class="pill">Static targets</span></td><td><span class="pill ok">added</span></td><td class="num">1</td><td class="names"><code>two</code> </td></tr>`,
 	} {
 		requireContains(t, page, row)
 	}
@@ -287,7 +287,7 @@ func TestTheLandingPageCountsTheChangesItDoesNotName(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := getPage(t, r.server, "/")
-	requireContains(t, page, `<td class="what">Static targets</td><td>added</td><td class="num">13</td>`)
+	requireContains(t, page, `<td class="what"><span class="pill">Static targets</span></td><td><span class="pill ok">added</span></td><td class="num">13</td>`)
 	requireContains(t, page, `<code>t09</code> <span class="more">and 3 more</span></td>`)
 	if strings.Contains(page, "<code>t10</code>") {
 		t.Error("the page names more than ten of a list")
