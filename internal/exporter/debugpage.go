@@ -115,6 +115,9 @@ const (
 	debugPagePath     = "/debug"
 	debugRunPath      = "/debug/run"
 	debugOTLPTestPath = "/debug/otlp-test"
+	// debugOTLPPagePath is the page of the OTLP endpoint test, whose
+	// buttons post to debugOTLPTestPath.
+	debugOTLPPagePath = "/debug/otlp"
 )
 
 // debugRunHeader must be on every run (debugSameOrigin).

@@ -773,9 +773,11 @@ Nothing of a run reaches the export: nothing is queued, no start time is
 remembered, the export's self-metrics and status are unchanged, and nothing
 is sent.
 
-With `otlp.enabled` the page has a separate panel below *Output*, *OTLP
-endpoints*. It is present before anything has run, because testing the
-endpoint is independent of a run.
+The OTLP endpoint test has a page of its own, `/debug/otlp`, which the
+sidebar of every page links under *OTLP* (*Test the endpoints*) while
+`--web.debug` is on. Testing the endpoint is independent of a run, so it is
+not on the debug page. Without `otlp.enabled` the page says there is nothing
+to test.
 
 - At `full` it offers *Test the metrics endpoint*, with `otlp.logs` also
   *Test the logs endpoint*, and with `otlp.traces` also *Test the traces

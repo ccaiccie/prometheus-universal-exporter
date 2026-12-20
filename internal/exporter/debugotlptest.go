@@ -80,6 +80,29 @@ type debugPartialSuccess struct {
 	Message  string `json:"message,omitempty"`
 }
 
+// otlpTestPage is the page of the OTLP endpoint test, at
+// debugOTLPPagePath, which the sidebar links under OTLP: a button for
+// each signal the otlp block exports, which posts to debugOTLPTestPath.
+// OTLP is otlp.enabled with an endpoint, OTLPLogs and OTLPTraces whether
+// it exports logs and traces too, and Full --web.debug=full, which the
+// test needs.
+type otlpTestPage struct {
+	Chrome                           pageChrome
+	OTLP, OTLPLogs, OTLPTraces, Full bool
+}
+
+func (p otlpTestPage) frame() pageChrome { return p.Chrome }
+
+var otlpTestTemplate = pageTemplate("otlp-test", page("otlp-test.html"))
+
+func (s *Server) otlpTestPageHandler(w http.ResponseWriter, _ *http.Request) {
+	page := otlpTestPage{Chrome: s.chromeFor(debugOTLPPagePath), Full: s.debug == DebugFull}
+	if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {
+		page.OTLP, page.OTLPLogs, page.OTLPTraces = true, otlpLogsOn(otlp), otlpTracesOn(otlp)
+	}
+	s.renderPage(w, otlpTestTemplate, page)
+}
+
 func (s *Server) debugOTLPTestHandler(w http.ResponseWriter, r *http.Request) {
 	refuse := func(code int, format string, args ...any) {
 		writeDebugJSON(w, code, debugOTLPTestAnswer{Error: fmt.Sprintf(format, args...)})

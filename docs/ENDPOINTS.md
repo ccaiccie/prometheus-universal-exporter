@@ -11,7 +11,8 @@ the [command-line flags](FLAGS.md).
 | `/debug` | With `--web.debug`: run a collector, configured or written there in the playground, and see each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
 | `/debug/run` | With `--web.debug`: where the debug page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
 | `/debug/series` | With `--web.debug`: the further series of a debug page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [The debug page](DEBUGGING.md#the-debug-page). |
-| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the debug page's endpoint test, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
+| `/debug/otlp` | With `--web.debug`: the OTLP endpoint test's page, linked from the sidebar under *OTLP*, with a button for each signal `otlp` exports; the test itself needs `--web.debug=full`. See [The debug page](DEBUGGING.md#the-debug-page). |
+| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the endpoint test of `/debug/otlp`, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
 | `/debug/collector` | With `--web.debug`: a configured collector as the debug page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [The debug page](DEBUGGING.md#the-debug-page). |
 | `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
 | `/self-metrics` | The exporter's own metrics, at `--web.self-metrics-path`, with `GET` or `HEAD`; any other method is answered `405`. See [Self-metrics](SELF-METRICS.md). |
@@ -38,13 +39,20 @@ The self-metrics count the bytes of these answers before and after
 compression, by endpoint ([Answer sizes](SELF-METRICS.md#answer-sizes)), the
 debug page's apart: they are no scrape's.
 
-The HTML pages (`/`, `/collectors`, `/debug` and the status page) share one
-layout. A top bar has the logo and name, which lead back to the landing page
-(*Overview*), a chip for each of the other pages with the current one
-marked, the documentation and the theme button. A side menu has the endpoints (the
-static targets, the status as JSON, the self-metrics, `/health` and
-`/ready`). Below 900 px wide the side menu is a drawer that the ☰ button
-opens. ⌘K or Ctrl+K opens a command palette of the same links. Its links,
+The HTML pages (`/`, `/collectors`, `/debug`, `/debug/otlp` and the status
+page) share one layout. A top bar has the logo and name, which lead back to
+the landing page, a chip for each page, *Overview*, *Status*, *Collectors*
+and *Debug*, with the current one marked, the documentation and the theme
+button. A side menu has the endpoints (the static targets, the status as
+JSON, the self-metrics, `/health` and `/ready`) and, with `--web.debug`, an
+*OTLP* group with the endpoint test's page. The ☰ button folds the side menu
+away on a wide screen, which the browser keeps for later visits; below
+900 px wide the side menu is a drawer that the ☰ button opens, and a tap or
+click outside it closes. ⌘K on a Mac, Ctrl+K elsewhere, opens a command
+palette of the same links. A card's long explanation sits behind an ⓘ
+button beside its title, which opens it in a popover; without JavaScript it
+is a paragraph of the card. A hint of a keyboard or mouse shortcut names ⌘
+on a Mac and Ctrl elsewhere, and is not shown on a touch screen. Its links,
 like every link of the pages, are relative to the page, so they work behind
 a reverse proxy that serves the exporter under a path of its own. Each
 page's browser-tab icon is the project's logo, [`docs/logo.svg`](logo.svg),

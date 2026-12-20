@@ -63,7 +63,7 @@
 {{- end}}
 </svg>
 </div>
-<figcaption>{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The box in the accent leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances{{if .HasMembers}}, those under Members the exporters{{end}}{{else}}; the boxes under Members are the exporters{{end}}.{{if and $.Peers .HasMembers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}} Each line gives the time since the {{if not .HasMembers}}last check; the exporters are on the leader's page{{else if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Moving dots mark a line that is well; dashed red needs attention, and the line says why.{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
+<figcaption data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#status-page">{{if not .HasLeader}}No instance leads yet{{else if not $.Peers}}This instance leads{{else}}The box in the accent leads{{end}}{{if $.Peers}}; purple boxes are {{if .HasLeader}}the other {{end}}allocator instances{{if .HasMembers}}, those under Members the exporters{{end}}{{else}}; the boxes under Members are the exporters{{end}}.{{if and $.Peers .HasMembers}} Each exporter heartbeats every allocator instance; the exporters' lines are the heartbeats this instance receives.{{end}} Each line gives the time since the {{if not .HasMembers}}last check; the exporters are on the leader's page{{else if $.Peers}}last heartbeat or check{{else}}last heartbeat{{end}}. Moving dots mark a line that is well; dashed red needs attention, and the line says why.{{if .HasShares}} An exporter's last two lines are its static targets, which it owns, and its probe targets, which service discovery routes to it, and its share of their weight, in red when it is overloaded.{{end}}</figcaption>
 </figure>
 </section>
 {{- end}}
@@ -111,7 +111,8 @@
 
 <section class="card" id="members">
 <h2>Members</h2>
-<p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}} The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.{{if .RequiredVersion}} Only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, are taken (<code class="flag">--members.same-version</code>).{{end}}</p>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#members-and-allocation">The replicas heartbeat every {{interval .HeartbeatIntervalSeconds}}; a member not heard from for {{interval .MemberTTLSeconds}} stops being live. A changed member list holds for {{interval .SettleSeconds}} before targets move.</p>
+<p>{{if .Formed}}{{.InList}} member{{if ne .InList 1}}s{{end}} in the member list, {{.Live}} live.{{else}}<span class="bad">The member list has not formed yet</span>: no bundle or service discovery answer is served until it does. {{.Live}} live.{{end}}{{if .RequiredVersion}} Only exporters of the allocator's version, <code>{{.RequiredVersion}}</code>, are taken (<code class="flag">--members.same-version</code>).{{end}}</p>
 {{- if .List}}
 <div class="scroll">
 <table>
@@ -139,7 +140,7 @@
 
 <section class="card" id="shared-rates">
 <h2>Shared rate limits</h2>
-<p>The <code>rate_limits</code> entries with <code>share: cluster</code>: each member takes the part of the whole rate that the weight placed on it is of all the weight placed, which its bundle carries, and a new part when the placement changes.</p>
+<p data-help>The <code>rate_limits</code> entries with <code>share: cluster</code>: each member takes the part of the whole rate that the weight placed on it is of all the weight placed, which its bundle carries, and a new part when the placement changes.</p>
 {{- range .}}
 <div class="scroll">
 <table id="shared-rate-{{.Name}}">
@@ -161,11 +162,12 @@
 
 <section class="card" id="targets">
 <h2>Targets</h2>
-<p class="kinds"><b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them, on their own interval, and served on its <code>/static-targets</code>. <b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for, <code>/v1/sd/&lt;job&gt;</code>, each pointed at the member that probes it, and Prometheus probes them through that member.</p>
+<p class="kinds" data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#members-and-allocation"><b class="swatch seg-static"></b><strong>Static targets</strong> are scraped by the member that owns them, on their own interval, and served on its <code>/static-targets</code>. <b class="swatch seg-probe"></b><strong>Probe targets</strong> are what Prometheus asks this allocator for, <code>/v1/sd/&lt;job&gt;</code>, each pointed at the member that probes it, and Prometheus probes them through that member.</p>
 {{- with $.Spread}}
 <p id="kinds-summary">{{plus .StaticWritten .StaticDiscovered}} static target{{if ne (plus .StaticWritten .StaticDiscovered) 1}}s{{end}}: {{.StaticWritten}} written in the static target file{{if .StaticDiscovered}} and {{.StaticDiscovered}} discovered by {{andList .StaticSources}}{{end}}. {{plus .ProbeListed .ProbeDiscovered}} probe target{{if ne (plus .ProbeListed .ProbeDiscovered) 1}}s{{end}}: {{.ProbeListed}} listed in the probe jobs{{if .ProbeDiscovered}} and {{.ProbeDiscovered}} discovered by {{andList .ProbeSources}}{{end}}.</p>
 {{- end}}
-<p>{{count .Total.Static}} static target{{if ne .Total.Static 1.0}}s{{end}}{{if .Total.Draining}}, {{count .Total.Draining}} draining,{{end}} and {{count .Total.Probe}} probe target{{if ne .Total.Probe 1.0}}s{{end}} over {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}: {{average .Average.Total}} per member on average, the most {{imbalance .Imbalance.Total}} the average. They weigh {{weight .Total.Weight}}{{if .Total.DrainingWeight}}, and those draining {{weight .Total.DrainingWeight}} more on the members that keep them,{{end}} over a capacity of {{weight .Total.Capacity}}: a member's fair share is the weight times its capacity over the capacity of all, and the most loaded holds {{imbalance .Imbalance.Weight}} its fair share. A target goes to the member its hash prefers while that member's weight stays within {{weight $.Spread.BalanceFactor}} times its fair share (<code class="flag">--allocation.balance-factor</code>), and to the next otherwise.</p>
+<p>{{count .Total.Static}} static target{{if ne .Total.Static 1.0}}s{{end}}{{if .Total.Draining}}, {{count .Total.Draining}} draining,{{end}} and {{count .Total.Probe}} probe target{{if ne .Total.Probe 1.0}}s{{end}} over {{len .Members}} member{{if ne (len .Members) 1}}s{{end}}: {{average .Average.Total}} per member on average, the most {{imbalance .Imbalance.Total}} the average. They weigh {{weight .Total.Weight}}{{if .Total.DrainingWeight}}, and those draining {{weight .Total.DrainingWeight}} more on the members that keep them,{{end}} over a capacity of {{weight .Total.Capacity}}, and the most loaded holds {{imbalance .Imbalance.Weight}} its fair share.</p>
+<p data-help data-doc="https://github.com/eenchev/prometheus-universal-exporter/blob/main/docs/ALLOCATOR.md#weights-and-capacity">A member's fair share is the weight times its capacity over the capacity of all. A target goes to the member its hash prefers while that member's weight stays within {{weight $.Spread.BalanceFactor}} times its fair share (<code class="flag">--allocation.balance-factor</code>), and to the next otherwise.</p>
 {{- if $.Spread.Overloaded}}
 <p><span class="bad">{{$.Spread.Overloaded}} member{{if ne $.Spread.Overloaded 1}}s are{{else}} is{{end}} overloaded</span>, {{if ne $.Spread.Overloaded 1}}their weights{{else}}its weight{{end}} marked: above {{weight $.Spread.BalanceFactor}} times {{if ne $.Spread.Overloaded 1}}their fair shares{{else}}its fair share{{end}}, which only a target, or the targets of one shard key, too heavy for the room any member has left puts a member.</p>
 {{- end}}
@@ -221,7 +223,7 @@
 
 <section class="card" id="static-targets">
 <h2><b class="swatch seg-static"></b>Static targets</h2>
-<p>The static targets by where they come from: those the static target file writes, and each <code>discovered_targets</code> entry's. Each row's targets are spread over the member list: Min, Avg and Max count the row's targets a member owns, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> as a probe job's is below.</p>
+<p data-help>The static targets by where they come from: those the static target file writes, and each <code>discovered_targets</code> entry's. Each row's targets are spread over the member list: Min, Avg and Max count the row's targets a member owns, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> as a probe job's is below.</p>
 <div class="scroll">
 <table class="spread" id="static-origins">
 <thead><tr><th>From</th><th class="num">Targets</th><th class="num">Weight</th><th class="num">Members</th><th class="num">Min</th><th class="num">Avg</th><th class="num">Max</th><th class="num">Imbalance</th><th>Sources</th></tr></thead>
@@ -252,7 +254,8 @@
 
 <section class="card" id="probe-jobs-section">
 <h2><b class="swatch seg-probe"></b>Probe jobs</h2>
-<p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job. A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>
+<p>{{len .Jobs}} probe job{{if ne (len .Jobs) 1}}s{{end}}, their probe targets by job.</p>
+<p data-help>A job's Weight is what its targets weigh together, and its targets are spread over the members its probes are routed among: Min, Avg and Max count the targets of the job a member has, and Imbalance is Max ÷ Avg, <span class="bad">marked</span> where Max is further above Avg than hashing puts a member's targets by chance: by 3 targets or more, and by 3 standard deviations of a member's count or more, √(Targets × (1 − 1/Members) ÷ Members).</p>
 <form class="filter jobs" id="jobs" role="search" hidden>
 <label for="jobs-filter">Filter: job, collector or source</label>
 <input id="jobs-filter" type="search" autocomplete="off" spellcheck="false">
@@ -325,7 +328,7 @@
 
 <section class="card" id="rules">
 <h2>Discovery rules</h2>
-<p>The rules of the input files, the static target file's then the probe targets file's, as of the last evaluation. <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> says what a rule makes of one endpoint, and why.</p>
+<p data-help>The rules of the input files, the static target file's then the probe targets file's, as of the last evaluation. <code>{{"/v1/status?rule=<name>&endpoint=<key>"}}</code> says what a rule makes of one endpoint, and why.</p>
 <div class="scroll">
 <table class="rules">
 <thead><tr><th>Rule</th><th>Makes</th><th>Observers</th><th class="num">Matched</th><th class="num">Targets</th><th>Skipped</th><th class="num">Errors</th></tr></thead>

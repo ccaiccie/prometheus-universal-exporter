@@ -17,7 +17,7 @@ import (
 // pageChrome is the app shell of a page: the top bar and the sidebar. Home
 // is the landing page as a link relative to the page, "./" on the landing
 // page itself, which the logo and the name lead to. Links are the pages,
-// the sections of the top bar, the Overview first, with the current one
+// the sections of the top bar: Overview, Status, Collectors and Debug, with the current one
 // marked. Endpoints are what the sidebar links under Endpoints: the
 // exporter's machine-readable answers. Docs is the documentation.
 // Dangerous is --web.debug.dangerous, which every page's bar warns of, as
@@ -26,6 +26,9 @@ type pageChrome struct {
 	Home      string
 	Links     []chromeLink
 	Endpoints []chromeLink
+	// OTLP is what the sidebar links under OTLP: the endpoint test's page,
+	// with --web.debug on.
+	OTLP      []chromeLink
 	Docs      string
 	Dangerous bool
 }
@@ -66,11 +69,11 @@ func (s *Server) chromeFor(path string) pageChrome {
 	}
 	chrome := pageChrome{Home: up, Docs: landingDocs, Dangerous: s.playgroundUnbound()}
 	chrome.Links = append(chrome.Links, chromeLink{Label: "Overview", Href: up, Current: path == pageHome})
-	chrome.Links = append(chrome.Links, link("Collectors", pageCollectors))
+	chrome.Links = append(chrome.Links, link("Status", s.staticTargetsStatusEndpoint()), link("Collectors", pageCollectors))
 	if s.debug != DebugOff {
 		chrome.Links = append(chrome.Links, link("Debug", debugPagePath))
+		chrome.OTLP = []chromeLink{link("Test the endpoints", debugOTLPPagePath)}
 	}
-	chrome.Links = append(chrome.Links, link("Status", s.staticTargetsStatusEndpoint()))
 	status := link("Status as JSON", s.staticTargetsStatusEndpoint())
 	status.Href += "?format=json"
 	status.Current = false
