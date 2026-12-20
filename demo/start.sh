@@ -18,11 +18,29 @@ mkdir -p "$OUT"
 sudo mkdir -p "$SA"
 sudo chown "$(id -u)" "$SA"
 export KUBERNETES_SERVICE_HOST=127.0.0.1 KUBERNETES_SERVICE_PORT=8443
+
+# wait_for URL SECONDS LOG waits until URL answers 2xx, retrying once a
+# second. A refused connection, or the 503 of /ready while an instance
+# settles or waits for its bundle, is expected on the way: each retry says
+# so in one line. If it never answers, it says so with the end of the log,
+# and the script fails.
+wait_for() {
+  i=1
+  while ! curl -fsS -o /dev/null "$1" 2>"$OUT/curl.err"; do
+    if [ "$i" -ge "$2" ]; then
+      echo "error: $1 did not answer within $2 s ($(cat "$OUT/curl.err")); the end of $3:" >&2
+      tail -n 40 "$3" >&2
+      exit 1
+    fi
+    echo "retry $i of $2, expected while it starts: $1 is not ready yet ($(cat "$OUT/curl.err"))"
+    i=$((i + 1))
+    sleep 1
+  done
+  echo "ready: $1"
+}
+
 go run ./feed -kube-dir "$SA" >"$OUT/feed.log" 2>&1 &
-for _ in $(seq 120); do
-  curl -fsS -o /dev/null http://127.0.0.1:8190/sd/nodes && break
-  sleep 1
-done
+wait_for http://127.0.0.1:8190/sd/nodes 120 "$OUT/feed.log"
 cd conf
 "$BIN/pue-allocator" --config.file=config.yaml \
   --static-targets-file=static-targets.yaml --probe-targets-file=probe-targets.yaml \
@@ -36,10 +54,7 @@ for i in 1 2; do
     --allocator.advertise="127.0.0.1:818$i" --web.listen-address="127.0.0.1:818$i" \
     --web.debug=full --web.status-refresh=5s >"$OUT/exporter-$i.log" 2>&1 &
 done
-for port in 8090 8181 8182; do
-  for _ in $(seq 60); do
-    curl -fsS -o /dev/null "http://127.0.0.1:$port/ready" && break
-    sleep 1
-  done
-done
+wait_for http://127.0.0.1:8090/ready 60 "$OUT/allocator.log"
+wait_for http://127.0.0.1:8181/ready 60 "$OUT/exporter-1.log"
+wait_for http://127.0.0.1:8182/ready 60 "$OUT/exporter-2.log"
 echo "the demo is up: allocator on 127.0.0.1:8090, exporters on 127.0.0.1:8181 and 127.0.0.1:8182"
