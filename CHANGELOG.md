@@ -16,6 +16,12 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- An allocator instance among peers keeps serving for a check interval
+  plus two check timeouts when it stops, 4s by default instead of 3s, so
+  its peers' lookups of `--peers` are covered too. The chart's allocator
+  grace period grows by a check timeout when it is above Kubernetes' 30
+  seconds, and a set `allocator.terminationGracePeriodSeconds` must cover
+  it.
 - The *Documentation* button left the top bar of the exporter's and the
   Target Allocator's pages: it is under *Help* in the side menu, on every
   screen, with the new *Endpoints* page. The exporter's landing page no
@@ -32,6 +38,18 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   run*, opens with a filter box.
 - `/endpoints` on the exporter and the Target Allocator says what each
   endpoint does.
+
+### Fixed
+
+- A Target Allocator follower could keep a drain that ended sooner than
+  the leader's: when a target returned to the member draining it and moved
+  away again between two snapshot fetches, the snapshot's digest stayed
+  the same and the follower was answered `304`. Each drain now carries an
+  incarnation that is part of the digest, so the follower takes the new
+  deadline.
+- The Target Allocator looks the names of `--peers` up at once, all
+  within one check timeout, so slow or failing names no longer make a
+  round of checks, and a failover, much longer than the check interval.
 
 ## chart 2.9.0
 
