@@ -1,15 +1,15 @@
-// Records the demo (docs/DEMO.md). The Target Allocator and the two
-// exporters run on 127.0.0.1 with the fake backends of demo/feed
-// (demo/start.sh). The recorder:
+// Records the demo (docs/DEMO.md). The Target Allocator's leader and
+// follower and the two exporters run on loopback addresses with the fake
+// backends of demo/feed (demo/start.sh). The recorder:
 //
 // 1. waits WARMUP_S seconds, so the pages have scrapes, discoveries and
 //    OTLP exports to show;
 // 2. opens the exporters' pages in a headless browser and clicks what only
 //    reads or calculates: Probe and Debug on each collector, Run on the
-//    debug page for the playground and each collector's first static target,
-//    and the OTLP endpoint tests. It records each request the pages send and
+//    debug page for the playground and every static target of each
+//    collector, and the OTLP endpoint tests. It records each request the pages send and
 //    its answer;
-// 3. follows every link of the pages of the three instances, and gets each
+// 3. follows every link of the pages of the four instances, and gets each
 //    page FRAMES times, one time each FRAME_MS (a frame), so the pages change
 //    as the demo plays in a loop. A page that refreshes itself also gets its
 //    fragment (?format=fragment), which its script asks for;
@@ -21,7 +21,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
 import { PROBE_TARGETS } from "../src/frame";
-import { INSTANCES, type Instance, type Manifest, type Route, requestKey, tokenize } from "../src/snapshot";
+import { INSTANCES, type Instance, type Manifest, type Route, instanceAt, requestKey, tokenize } from "../src/snapshot";
 
 const OUT = process.env.OUT ?? "dist";
 const WARMUP_S = Number(process.env.WARMUP_S ?? "60");
@@ -45,7 +45,7 @@ function log(...args: unknown[]): void {
 /** The instance of an address, and the demo's URL of it. */
 function onDemo(raw: string): { instance: Instance; url: URL } | undefined {
   const u = new URL(raw);
-  const instance = INSTANCES.find((i) => i.origin === u.origin);
+  const instance = instanceAt(u.origin);
   if (!instance) {
     return undefined;
   }
@@ -138,7 +138,7 @@ async function run(page: Page, what: string): Promise<void> {
   log("ran", what, r ? r.status() : "no answer");
 }
 
-/** Run on the debug page: the playground, then each collector's first static target. */
+/** Run on the debug page: the playground, then every static target of each collector. */
 async function debugPage(page: Page, origin: string): Promise<void> {
   await page.goto(origin + "/debug", { waitUntil: "networkidle" });
   await run(page, "the playground");
@@ -155,7 +155,14 @@ async function debugPage(page: Page, origin: string): Promise<void> {
     if (await statics.isEnabled()) {
       await statics.check({ force: true });
       await page.waitForTimeout(300);
-      await run(page, name + ", its first static target");
+      // Every static target of the collector, so a visitor can run any of
+      // them and see its series in each tab (Table, Text, OTLP), which all
+      // show the one answer of the run.
+      const targets = await page.$$eval("#static-target option", (els) => els.map((e) => e.getAttribute("value") ?? ""));
+      for (const target of targets) {
+        await page.selectOption("#static-target", target, { force: true });
+        await run(page, name + ", static target " + target);
+      }
     } else {
       log("no static target for", name);
     }
@@ -175,12 +182,13 @@ async function otlpPage(page: Page, origin: string): Promise<void> {
 }
 
 // Nothing the recorder's browser asks for may leave the machine: the
-// instances and the fake backends are all on 127.0.0.1. A request to any
-// other host is refused, and fails the recording.
+// instances and the fake backends are all on 127.0.0.1, but for the
+// allocator's follower on 127.0.0.2. A request to any other host is refused,
+// and fails the recording.
 const outside: string[] = [];
 function isLocal(url: string): boolean {
   const u = new URL(url);
-  return u.protocol === "data:" || u.protocol === "about:" || u.hostname === "127.0.0.1";
+  return u.protocol === "data:" || u.protocol === "about:" || u.hostname === "127.0.0.1" || u.hostname === "127.0.0.2";
 }
 
 async function clicks(browser: Browser): Promise<string[]> {
@@ -216,8 +224,10 @@ function links(html: string, base: string): string[] {
     try {
       const u = new URL(decode(m[1] ?? ""), base);
       u.hash = "";
-      if (INSTANCES.some((i) => i.origin === u.origin)) {
-        out.push(u.href);
+      // A link by an alias is followed at the instance's own origin.
+      const instance = instanceAt(u.origin);
+      if (instance) {
+        out.push(instance.origin + u.pathname + u.search);
       }
     } catch {
       // Not a URL.
@@ -226,9 +236,10 @@ function links(html: string, base: string): string[] {
   return out;
 }
 
-/** Follows the links of the three instances, from their first pages. */
+/** Follows the links of the four instances, from their first pages. */
 async function crawl(extra: string[]): Promise<string[]> {
-  const queue = [...INSTANCES.map((i) => i.origin + "/"), INSTANCES[0]!.origin + "/?refresh=5s", ...extra];
+  const allocators = INSTANCES.filter((i) => i.id.startsWith("allocator"));
+  const queue = [...INSTANCES.map((i) => i.origin + "/"), ...allocators.map((i) => i.origin + "/?refresh=5s"), ...extra];
   const seen = new Set<string>();
   const pages: string[] = [];
   while (queue.length > 0 && seen.size < MAX_PAGES) {
@@ -237,7 +248,7 @@ async function crawl(extra: string[]): Promise<string[]> {
       continue;
     }
     seen.add(url);
-    if (!isLocal(url)) throw new Error("the crawl reached what is not on 127.0.0.1: " + url);
+    if (!isLocal(url)) throw new Error("the crawl reached what is not on the loopback: " + url);
     const res = await fetch(url, { redirect: "manual" });
     const body = await res.text();
     if (res.status >= 300 && res.status < 400) {
@@ -266,7 +277,7 @@ async function frames(pages: string[]): Promise<void> {
     await Promise.all(
       pages.map(async (url) => {
         const at = Date.now();
-        if (!isLocal(url)) throw new Error("the crawl reached what is not on 127.0.0.1: " + url);
+        if (!isLocal(url)) throw new Error("the crawl reached what is not on the loopback: " + url);
         const res = await fetch(url, { redirect: "manual" });
         await keep("GET", url, "", res.status, typeOf(res.headers), await res.text(), at);
       }),

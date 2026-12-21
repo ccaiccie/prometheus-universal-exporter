@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detokenize, frameAt, instanceOf, requestKey, tokenize } from "../src/snapshot";
+import { detokenize, frameAt, instanceOf, requestKey, tokenize, withRefresh } from "../src/snapshot";
 
 describe("requestKey", () => {
   it("sorts the query and leaves out ?refresh=", async () => {
@@ -34,9 +34,46 @@ describe("tokens", () => {
     const now = Date.parse("2027-01-01T00:00:00Z");
     expect(detokenize(t, now, "https://demo")).toBe('datetime="2026-12-31T23:59:55Z" x="2027-01-01T00:00:01.250Z" old="2020-01-01T00:00:00Z"');
   });
+  it("moves Unix times in every form by the same whole seconds as the ISO ones", () => {
+    const rec = Date.parse("2026-12-20T19:20:30.400Z");
+    const s = Date.parse("2026-12-20T19:20:00Z") / 1000;
+    const text = [
+      "iso=2026-12-20T19:20:00Z",
+      `int=${s}`,
+      `frac=${s}.546`,
+      "exp=1.7977944e+09",
+      "expfrac=1.7977944123456788e+09",
+      `ms=${s}250`,
+      `us=${s}250001`,
+      `ns="${s}250000123"`,
+      "count=1234567890123 old=1500000000 id=a1797794400 v=1797794400x n=17977944001",
+    ].join(" ");
+    const t = tokenize(text, rec);
+    expect(t.split("count=")[0]).not.toContain(String(s));
+    const now = Date.parse("2027-01-01T00:00:00.900Z");
+    const shift = Date.parse("2027-01-01T00:00:00Z") / 1000 - Date.parse("2026-12-20T19:20:30Z") / 1000;
+    const n = s + shift;
+    expect(detokenize(t, now, "https://demo")).toBe(
+      [
+        "iso=" + new Date(n * 1000).toISOString().replace(".000Z", "Z"),
+        `int=${n}`,
+        `frac=${n}.546`,
+        `exp=${(1797794400 + shift).toExponential().replace("e+9", "e+09")}`,
+        `expfrac=${(1797794412.3456788 + shift).toExponential().replace("e+9", "e+09")}`,
+        `ms=${n}250`,
+        `us=${n}250001`,
+        `ns="${n}250000123"`,
+        "count=1234567890123 old=1500000000 id=a1797794400 v=1797794400x n=17977944001",
+      ].join(" "),
+    );
+  });
   it("puts the demo's paths in place of the instances' addresses", () => {
     const t = tokenize('<a href="http://127.0.0.1:8090/?member=exporter-1">at http://127.0.0.1:8182</a>', at);
     expect(detokenize(t, at, "https://pue.example")).toBe('<a href="https://pue.example/allocator/?member=exporter-1">at https://pue.example/exporter-2</a>');
+  });
+  it("puts the follower's path in place of its address, and the leader's in place of the exporters' allocator URL", () => {
+    const t = tokenize('<a href="http://127.0.0.2:8090/">f</a> <a href="http://pue-allocator:8090/?member=exporter-2">its view</a>', at);
+    expect(detokenize(t, at, "https://pue.example")).toBe('<a href="https://pue.example/allocator-follower/">f</a> <a href="https://pue.example/allocator/?member=exporter-2">its view</a>');
   });
 });
 
@@ -46,5 +83,30 @@ describe("frameAt", () => {
     expect(frameAt(files, 0, 5000)).toBe("a");
     expect(frameAt(files, 5000, 5000)).toBe("b");
     expect(frameAt(files, 15000, 5000)).toBe("a");
+  });
+});
+
+describe("withRefresh", () => {
+  const page =
+    '<head>\n<noscript><meta http-equiv="refresh" content="5"></noscript>\n</head><form><select name="refresh" id="refresh-every">' +
+    '<option value="off" data-seconds="0">Off</option><option value="5s" data-seconds="5" selected>5s</option><option value="1m" data-seconds="60">1m</option>' +
+    '</select><input type="hidden" name="refresh" value="5s"></form>';
+  it("selects the asked interval, as the instance renders it", () => {
+    const out = withRefresh(page, new URL("http://x/allocator/?member=a&refresh=1m"));
+    expect(out).toContain('<option value="1m" data-seconds="60" selected>');
+    expect(out).toContain('<option value="5s" data-seconds="5">');
+    expect(out).toContain('<input type="hidden" name="refresh" value="1m">');
+    expect(out).toContain('<noscript><meta http-equiv="refresh" content="60"></noscript>\n</head>');
+    expect(out.match(/http-equiv/g)).toHaveLength(1);
+  });
+  it("takes the meta refresh out for Off", () => {
+    const out = withRefresh(page, new URL("http://x/allocator/?refresh=off"));
+    expect(out).toContain('<option value="off" data-seconds="0" selected>');
+    expect(out).not.toContain("http-equiv");
+  });
+  it("leaves the page as recorded without ?refresh= or for an interval it does not offer", () => {
+    expect(withRefresh(page, new URL("http://x/allocator/"))).toBe(page);
+    expect(withRefresh(page, new URL("http://x/allocator/?refresh=7s"))).toBe(page);
+    expect(withRefresh(page, new URL('http://x/allocator/?refresh=5s"><b'))).toBe(page);
   });
 });

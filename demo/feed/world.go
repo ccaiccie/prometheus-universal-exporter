@@ -12,7 +12,6 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -97,22 +96,16 @@ func index(list []string, s string) int {
 }
 
 // orders is a region's orders since epoch0.
-func orders(r region) int { return int(math.Floor(r.rate * worldSeconds())) }
+func orders(r region) int { return ordersAt(r, worldSeconds()) }
 
 // countryOrders splits a region's orders between its countries as
 // conf/init.sql does: each its share, rounded down, and the last the rest.
 func countryOrders(r region) map[string]int {
-	total, given := orders(r), 0
-	out := map[string]int{}
+	codes, shares := make([]string, len(r.countries)), map[string]float64{}
 	for i, c := range r.countries {
-		n := int(math.Floor(float64(total) * c.share))
-		if i == len(r.countries)-1 {
-			n = total - given
-		}
-		out[c.code] = n
-		given += n
+		codes[i], shares[c.code] = c.code, c.share
 	}
-	return out
+	return split(orders(r), codes, func(c string) float64 { return shares[c] })
 }
 
 func allOrders() int {
@@ -162,9 +155,14 @@ func providerLatencyMs(p provider) int {
 func shop(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("region")
 	switch name {
-	case "broken":
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fake outage"})
-		return
+	case "flaky":
+		// Answers as us does, but for 20 seconds of every minute, when it
+		// is down: about one scrape in three fails.
+		if int(worldSeconds()/20)%3 == 0 {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fake outage, back within 20 s"})
+			return
+		}
+		name = "us"
 	case "slow":
 		// Answers as eu does, after about a second, so its scrapes are
 		// exported as traces.
@@ -365,34 +363,23 @@ func checkoutLog(w http.ResponseWriter, _ *http.Request) {
 // cache: its items are the active users' sessions, and its hits grow with
 // the orders.
 func serveCache(l net.Listener) error {
-	for {
-		conn, err := l.Accept()
-		if err != nil {
-			if errors.Is(err, net.ErrClosed) {
-				return nil
+	return accept(l, func(conn net.Conn) {
+		r := bufio.NewReader(conn)
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				return
 			}
-			return err
+			switch strings.TrimSpace(line) {
+			case "stats":
+				_, _ = io.WriteString(conn, cacheStats())
+			case "quit":
+				return
+			default:
+				_, _ = io.WriteString(conn, "ERROR\r\n")
+			}
 		}
-		go func() {
-			defer conn.Close()
-			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-			r := bufio.NewReader(conn)
-			for {
-				line, err := r.ReadString('\n')
-				if err != nil {
-					return
-				}
-				switch strings.TrimSpace(line) {
-				case "stats":
-					_, _ = io.WriteString(conn, cacheStats())
-				case "quit":
-					return
-				default:
-					_, _ = io.WriteString(conn, "ERROR\r\n")
-				}
-			}
-		}()
-	}
+	})
 }
 
 func cacheStats() string {

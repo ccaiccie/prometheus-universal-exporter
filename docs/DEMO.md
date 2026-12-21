@@ -2,7 +2,8 @@
 
 The demo shows the web pages of the exporter and the Target Allocator with
 synthetic data, at <https://pue.interesting.services>. Visitors can open
-every page of one Target Allocator and two exporters, probe each collector
+every page of a Target Allocator leader, its follower and two exporters,
+probe each collector
 and run the debug page. The demo cannot change anything, and it makes no
 request to anything outside itself.
 
@@ -17,21 +18,34 @@ The demo is a recording. It has no backend.
   ┌──────────────────────────────────────┐        ┌───────────────────────────┐
   │ fake backends (demo/feed), Postgres  │        │ Worker (demo/src)         │
   │   ▲                                  │ deploy │   demo page, top bar,     │
-  │ allocator + 2 exporters (demo/conf)  │ ─────► │   recorded pages with     │
+  │ 2 allocators + 2 exporters (conf)    │ ─────► │   recorded pages with     │
   │   ▲                                  │        │   their times moved to now│
   │ recorder (demo/record/record.ts)     │        │ recorded files (dist/snap)│
   └──────────────────────────────────────┘        └───────────────────────────┘
 ```
 
 1. CI builds the exporter and the Target Allocator of the commit
-   (`demo/build.sh`), with the `discovery_rules` feature, and starts them
-   (`demo/start.sh`): one allocator and two exporters, members
-   `exporter-1` and `exporter-2`, with OTLP export of metrics, logs and
-   traces on. Everything listens on 127.0.0.1 of the runner.
+   (`demo/build.sh`), with the opt-in `mongodb`, `modbus`, `mqtt` and
+   `opcua` request types and the `discovery_rules` feature, and starts them
+   (`demo/start.sh`): two allocator instances, peers, and two exporters,
+   members `exporter-1` and `exporter-2`, with OTLP export of metrics, logs
+   and traces on. The allocator on 127.0.0.1:8090 leads, being the lower
+   address, and asks the discovery sources; the one on 127.0.0.2:8090
+   follows, taking what the leader found from its snapshot. The exporters
+   reach them as `pue-allocator`, a name `demo/start.sh` adds to
+   `/etc/hosts` with both addresses, as a headless Service would have, so
+   both instances get every heartbeat and serve the same bundles.
+   Both allocator instances read `demo/conf/allocator-self-metrics.yaml`
+   (`--self-metrics.config-file`), which sends their own metrics to the
+   fake OTLP collector, as the exporters send theirs, so their
+   *Self-metrics* cards show an export. Everything listens on the loopback
+   addresses of the runner, 127.0.0.1 and, for the follower, 127.0.0.2.
 2. The exporters scrape fake backends (`demo/feed`), each through a
-   collector that shows a kind of parsing ([The collectors](#the-collectors)).
-   A Postgres service container has the orders and job queues of
-   `demo/conf/init.sql`. The allocator finds targets in static targets,
+   collector that shows a kind of parsing or a protocol
+   ([The collectors](#the-collectors)). Service containers have the rest: a
+   Postgres with the orders and job queues of `demo/conf/init.sql`, a MySQL
+   with the fulfilment of `demo/conf/init-mysql.sql` and a MongoDB with the
+   catalogue of `demo/conf/init-mongo.js`. The allocator finds targets in static targets,
    file service discovery, HTTP service discovery, Kubernetes EndpointSlices
    and annotated pods, and shares them between the two exporters. The values
    move in waves, so the pages change.
@@ -39,14 +53,21 @@ The demo is a recording. It has no backend.
    the exporters' pages in a headless browser (the runner's Chrome, so
    there is no browser download) and clicks what only reads or calculates:
    **Probe** and **Debug** of each collector, **Run** on the debug page for
-   the playground and each collector's first static target, and the OTLP
-   endpoint tests. It records each request the pages send and its answer.
-4. The recorder follows every link of the three instances' pages and gets
+   the playground and for every static target of each collector, and the
+   OTLP endpoint tests. A visitor can then run any static target on the
+   debug page and see its series in each tab, **Table**, **Text** and
+   **OTLP**: the recorded answer of that run, as nothing is sent. It records each request the pages send and its answer.
+4. The recorder follows every link of the four instances' pages and gets
    each page 12 times, one time each 5 seconds (a frame). A page that
    refreshes itself also gets its fragment (`?format=fragment`), which its
    script asks for. It replaces the times in the answers with tokens
    relative to the moment of each answer, and the instances' addresses with
-   the demo's paths (`demo/src/snapshot.ts`).
+   the demo's paths (`demo/src/snapshot.ts`). A time is replaced in every
+   form it is written in: ISO 8601, and Unix seconds (an integer, with a
+   fraction or in exponent form), milliseconds, microseconds and
+   nanoseconds. The Worker moves all the times of an answer by the same
+   whole seconds, so they agree with one another: a run's response, its
+   series in the Table and the Text tab, its OTLP points and its trace.
 5. The recorder writes the answers and `snap/manifest.json`: the request
    keys and the answer files of each key.
 6. CI checks the recording (`demo/record/check.ts`) and deploys the Worker
@@ -62,7 +83,8 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 
 | Collector | Source | What it shows |
 |---|---|---|
-| `shop_json` | Each region's shop statistics, JSON | jq with items, a funnel by step, durations (`"42ms"`) and a time read with `parse_duration` and `parse_time`. One shop always answers 503, one answers after a second, so its scrapes become traces. |
+| `shop_json` | Each region's shop statistics, JSON | jq with items, a funnel by step, durations (`"42ms"`) and a time read with `parse_duration` and `parse_time`. One answers after a second, so its scrapes become traces. |
+| `shop_json_flaky` | The us shop through a route that is down 20 seconds of every minute | The same rules, with `cache.stale_if_error`: a failed scrape, a trace of its own, serves the last good result marked `http_exporter_result_stale 1`, so the target keeps its series. |
 | `inventory_csv` | The warehouses' stock, CSV | Derived series: free stock (`difference`) and stock by region (`sum` by labels). |
 | `payments_xml` | A payment gateway's status, XML with namespaces | XPath with `count()` and `sum()`, a `value_map` for states, a time format, a derived decline ratio. |
 | `status_html` | A public status page, HTML | CSS selectors over table rows, a `value_map` and a `scale`. |
@@ -72,6 +94,12 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `stock_forecast` | The shop statistics again | A Python script with state: orders a second since the last scrape, and the hours each product's stock lasts at that pace. |
 | `node_metrics` | Nodes found by discovery, Prometheus text | Metrics passed through, with a histogram. |
 | `pg_jobs`, `pg_orders` | Postgres | SQL with arguments, counters by region and country. |
+| `mysql_fulfilment`, `mysql_carriers` | MySQL | Each warehouse's orders, packed and shipped parcels and backlogs, computed in views from the shop's clock; parcels by carrier with the warehouse as an argument. |
+| `catalog_mongodb` | MongoDB, its own wire protocol | The server's status, the catalogue's collections and their documents, index use and the time spent on each collection. |
+| `dispatch_textfile` | The dispatch job's textfiles, local files | A file a warehouse, named by the static target, read as Prometheus text with `max_age`, as node_exporter's textfile collector does. |
+| `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
+| `dock_sensors_mqtt` | An MQTT broker's retained messages | A topic filter with the warehouse as a parameter, JSON payloads and bare numbers. |
+| `packing_line_opcua` | An OPC UA server on each packing line | Nodes read by ID: a double, an int, a bool, a string and an array. |
 | `k8s_deployments` | The fake Kubernetes API | The Deployments of the `shop` namespace. |
 
 ### The data agrees with itself
@@ -91,6 +119,20 @@ starts on 2026-12-01 (`demo/feed/world.go`, `world_seconds()` in
   more often.
 - The cache's hits grow with the orders, and each Deployment's replicas
   match its pods.
+- A region's orders are split between its warehouses (Sofia 40% and Berlin
+  60% of eu's). A warehouse packs its orders ten minutes after they were
+  placed and a dispatch job, every five minutes, hands those placed an hour
+  before it ran to the carriers (`demo/feed/fulfilment.go`). So in MySQL a
+  region's warehouses add up to the shop's orders, a packing line's parcels
+  over OPC UA are its warehouse's packed orders in MySQL, and a warehouse's
+  carriers add up to its shipped orders, in MySQL and in its dispatch
+  textfile alike.
+- A warehouse's cold room temperature and humidity and its power draw over
+  Modbus are its InfluxDB telemetry's, and its energy meter's counter grows
+  at that power. The docks the MQTT door sensors say are open are the
+  telemetry's open docks.
+- The MongoDB catalogue has the shop's three products, its three regions
+  and its four warehouses.
 
 ## Requests to the outside
 
@@ -110,8 +152,8 @@ Every request goes to the Worker (`demo/src/handler.ts`).
 
 | Request | Answer |
 |---|---|
-| `/` | The demo's page: the demo bar ("Shows a recording of synthetic data. Changes are not possible here."), a top bar that switches between **Target Allocator**, **Exporter 1** and **Exporter 2**, and the page of the instance chosen, embedded below. The address's fragment names that page, such as `#/exporter-1/collectors`, so a link or a reload opens it again. Each instance keeps the last page opened in it. |
-| `/allocator/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` is ignored, as only the page's script uses it. An HTML page gets the frame script (`demo/src/frame.ts`). |
+| `/` | The demo's page: the demo bar ("Shows a recording of synthetic data. Changes are not possible here."), a top bar that switches between **Target Allocator Leader**, **Target Allocator Follower**, **Exporter 1** and **Exporter 2**, and the page of the instance chosen, embedded below. The address's fragment names that page, such as `#/exporter-1/collectors`, so a link or a reload opens it again. Each instance keeps the last page opened in it. |
+| `/allocator/...`, `/allocator-follower/...`, `/exporter-1/...`, `/exporter-2/...` that is in the recording | The recorded answer of the frame that plays now, with its times moved to now, so the data looks live. The frames play in a loop of 60 seconds. `?refresh=` does not pick the recording: the Worker writes the asked interval into the page's Auto-refresh choice, and the page's script refreshes by it. An HTML page gets the frame script (`demo/src/frame.ts`). |
 | A `GET` that is not in the recording | 404, with a page that says so. |
 | A `POST`, `PUT` or `DELETE` that is not in the recording | 403 with the header `X-Demo-Refused`. The page shows the notice "Not available in the demo" for 5 seconds. A probe or a run that the visitor changed is such a request. |
 | A body over 64 KiB | 413. |
@@ -178,13 +220,24 @@ builds the Worker. It does not deploy.
 
 The start script puts the fake cluster's service account where Kubernetes
 mounts it, `/var/run/secrets/kubernetes.io/serviceaccount`, which takes
-`sudo`; on macOS, run it in a Linux container or VM. Postgres must answer
-on 127.0.0.1:55432 with `demo/conf/init.sql` loaded.
+`sudo`, and adds two lines for `pue-allocator` to `/etc/hosts`, once. The
+follower listens on 127.0.0.2, which Linux answers on; on macOS, run it in
+a Linux container or VM. Postgres must answer
+on 127.0.0.1:55432 with `demo/conf/init.sql` loaded, MySQL on
+127.0.0.1:53306 with `demo/conf/init-mysql.sql` and MongoDB on
+127.0.0.1:57017 with `demo/conf/init-mongo.js`. The dispatch job's
+textfiles go to `/tmp/pue-demo-files`.
 
 ```bash
 docker run -d --name pue-demo-postgres -p 127.0.0.1:55432:5432 \
   -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=app \
   -v "$PWD/demo/conf/init.sql:/docker-entrypoint-initdb.d/init.sql:ro" postgres:17-alpine
+docker run -d --name pue-demo-mysql -p 127.0.0.1:53306:3306 \
+  -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DATABASE=fulfilment mysql:8.4
+docker run -d --name pue-demo-mongodb -p 127.0.0.1:57017:27017 mongo:8
+# Once they answer:
+docker exec -i pue-demo-mysql mysql -uroot fulfilment < demo/conf/init-mysql.sql
+docker exec -i pue-demo-mongodb mongosh --quiet < demo/conf/init-mongo.js
 BIN=/tmp/pue-demo-bin sh demo/build.sh
 BIN=/tmp/pue-demo-bin sh demo/start.sh
 cd demo && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
@@ -201,7 +254,11 @@ desktop's and a phone's size.
 ## Change the demo
 
 - Data: `demo/feed` (the fake backends), `demo/conf` (the collectors,
-  targets, discovery and probe jobs) and `demo/conf/init.sql`.
+  targets, discovery and probe jobs), `demo/conf/init.sql`,
+  `demo/conf/init-mysql.sql` and `demo/conf/init-mongo.js`. The rates,
+  shares and delays of the world are in `demo/feed/world.go` and
+  `fulfilment.go`, and again in the two SQL files: change them in all
+  three.
 - What the recorder clicks: `demo/record/record.ts`. Add a click only when
   it does not change anything. The probe targets are `PROBE_TARGETS` in
   `demo/src/frame.ts`.

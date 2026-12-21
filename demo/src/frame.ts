@@ -20,6 +20,7 @@ const REPO = "https://github.com/eenchev/prometheus-universal-exporter#readme";
 /** The targets the recording probed, by collector (record/record.ts fills them in too). */
 export const PROBE_TARGETS: Record<string, string> = {
   shop_json: "http://127.0.0.1:8190",
+  shop_json_flaky: "http://127.0.0.1:8190",
   inventory_csv: "http://127.0.0.1:8190",
   node_metrics: "http://127.0.0.1:8191",
   pg_jobs: "127.0.0.1:55432",
@@ -30,6 +31,13 @@ export const PROBE_TARGETS: Record<string, string> = {
   checkout_log: "http://127.0.0.1:8190",
   session_cache: "127.0.0.1:11211",
   stock_forecast: "http://127.0.0.1:8190",
+  catalog_mongodb: "127.0.0.1:57017",
+  mysql_fulfilment: "127.0.0.1:53306",
+  mysql_carriers: "127.0.0.1:53306",
+  dispatch_textfile: "sofia.prom",
+  cold_room_modbus: "modbus://127.0.0.1:5020/1",
+  dock_sensors_mqtt: "mqtt://127.0.0.1:1883",
+  packing_line_opcua: "opc.tcp://127.0.0.1:4841",
 };
 
 export const FRAME_TAGS = `<link rel="stylesheet" href="${FRAME_CSS_PATH}"><script src="${FRAME_JS_PATH}"></script>`;
