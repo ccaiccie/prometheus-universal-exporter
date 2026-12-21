@@ -446,7 +446,8 @@ then one of the OTLP export. Of the static targets:
   static target, of a probe, of the OTLP export or of the log export, a
   target, a static target's labels, a probe's parameters — MUST be shown as
   its start, ending in `…`, in a `<details>` whose summary is a control
-  labelled `Show the whole <what it is>` and whose body is the whole text,
+  named by that start followed by `(show the whole <what it is>)`, for
+  screen readers alone, and whose body is the whole text,
   so that without JavaScript the whole text is on the page; a shorter value
   MUST be shown whole, with no control. Both MUST be escaped as every value
   is. With JavaScript the control MUST open the whole text in a modal
@@ -1016,8 +1017,9 @@ the `allocation` and `discovery` groups. The instance that leads MUST serve
 the whole of each, so the instances' allocation is in one instance's
 metrics, and each instance MUST follow its role at each request. Every page
 of an instance with peers MUST ask `/?format=role`, which answers
-`{"role": ...}`, every round of the checks, from 5s to 15s apart, while it is shown, and load
-itself again when the role is not the one it was drawn for. `docs/ALLOCATOR.md` MUST describe
+`{"role": ...}`, every round of the checks, from 5s to 15s apart, while
+it is shown, and load itself again when the role is not the one it was
+drawn for. `docs/ALLOCATOR.md` MUST describe
 the peers, their flags, timings and metrics, how long a failover takes
 with the timings (at most the failure threshold times a check interval and
 a check timeout after the leader's last answer), and that a network split gives

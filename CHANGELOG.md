@@ -34,7 +34,7 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   bookmark's `?refresh=5s`, refreshes every 30s. `--web.status-refresh` and
   the chart's `server.statusRefresh` take `off` or `30s` to `24h`: a shorter
   value is refused, so raise it to `30s` or more. A Target Allocator page
-  asks for its instance's role at most every 5s.
+  asks for its instance's role no more often than every 5s.
 - The exporter's overview is shorter: its tiles link to the collectors, the
   static targets, the discovered targets and the Target Allocator's view of
   the member, a failing discovery source is a banner, and *What the
@@ -51,7 +51,8 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   *Self-metrics* card leaves out the groups it does not publish and says
   why.
 - Every page of a Target Allocator with peers notices a change of role
-  within a round of the peers' checks, with auto-refresh on or off, and
+  within a round of the peers' checks (5s to 15s), with auto-refresh on or
+  off, and
   loads itself again: a follower that comes to lead shows the whole page,
   and its `/metrics` the whole, at once.
 - On a phone the Target Allocator's diagram is first drawn fitted, whole
@@ -75,12 +76,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   ← → Home and End, as the WAI-ARIA tabs pattern has them, and only the tab
   shown is a Tab stop.
 - An axe-core audit of every page found three problems, now fixed: links in
-  running text are underlined, as the dark theme told them by color alone; a
+  running text are underlined, where the dark theme told them by color alone; a
   cut long value's screen reader name now starts with its visible text; and
   a box that scrolls sideways on a phone can be scrolled from the keyboard.
   The debug editor's fold buttons are 24 px square, its lines 24 px high.
   The audit is recorded in docs/ACCESSIBILITY.md.
-
 - The *Self-metrics* card of a Target Allocator instance that does not
   lead, and of an exporter in allocator mode, no longer lists the
   `discovery` group: neither asks the discovery sources itself.
