@@ -1223,6 +1223,7 @@ type fakeTimer struct {
 
 func useFakeTimer(c *testClient) *fakeTimer {
 	f := &fakeTimer{waits: make(chan time.Duration, 64), fire: make(chan time.Time)}
+	c.jitter = func(d time.Duration) time.Duration { return d }
 	c.newTimer = func(d time.Duration) (<-chan time.Time, func() bool) {
 		f.waits <- d
 		return f.fire, func() bool { return true }
@@ -1255,6 +1256,25 @@ func TestTheFailureBackoffDoublesFromTheLeastToTheMost(t *testing.T) {
 			t.Fatalf("waited %s, want %s", got, want)
 		}
 		timer.fire <- time.Now()
+	}
+}
+
+// Each failure backoff is a random time from half to all of it, so replicas
+// that lost the allocator together do not all ask again at once.
+func TestTheFailureBackoffIsJittered(t *testing.T) {
+	for _, d := range []time.Duration{0, 1, 2, time.Millisecond, time.Second, 30 * time.Second} {
+		for range 200 {
+			if got := halfToAll(d); got < d/2 || got > d {
+				t.Fatalf("halfToAll(%s) = %s, outside %s to %s", d, got, d/2, d)
+			}
+		}
+	}
+	seen := map[time.Duration]bool{}
+	for range 50 {
+		seen[halfToAll(30*time.Second)] = true
+	}
+	if len(seen) < 2 {
+		t.Error("halfToAll(30s) gave the same wait every time")
 	}
 }
 
@@ -1802,6 +1822,11 @@ func TestAReplicaHeartbeatsAtTheShortestAndSaysTheLongest(t *testing.T) {
 		o.Resolve = func(context.Context, string) ([]string, error) {
 			return []string{"10.1.0.4", "10.1.0.5"}, nil
 		}
+		// The transport fails every bundle request. At the test client's
+		// backoff of milliseconds, the bundle loop's error events would
+		// fill the events channel within the test's 5s, and the next
+		// event, a heartbeat's, would then block that address's schedule.
+		o.MinBackoff, o.MaxBackoff = time.Second, time.Second
 	})
 	time.Sleep(5 * time.Second)
 	if got := c.heartbeatInterval(); got != 2*time.Second {
