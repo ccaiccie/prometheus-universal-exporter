@@ -16,6 +16,27 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- Nothing; you can upgrade without changes.
+
+## chart 2.8.0
+
+### What changed for you
+
+- Deploys exporter 2.8.0: read its `### What changed for you` before
+  upgrading.
+
+### New
+
+- `server.allowedHosts` sets the exporter's `--web.allowed-hosts`, with
+  `ingress.hosts`' names added when `ingress.enabled`.
+- `allocator.selfMetrics` renders the Target Allocator's
+  `--self-metrics.config-file`: which groups of its `/metrics` are
+  published, and an OTLP export of them.
+
+## exporter 2.8.0
+
+### What changed for you
+
 - An exporter without Basic Auth, and a Target Allocator without a token,
   now answer `403` to a request whose `Host` is a public DNS name, such as
   `pue.example.com`, to stop DNS rebinding. IP addresses, `localhost`, names
@@ -54,7 +75,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   while they ask for no credential. The chart sets it from the new
   `server.allowedHosts`, with `ingress.hosts`' names added when
   `ingress.enabled`.
-
 - The Target Allocator's diagram has its zoom just below it, and the
   button that set it back is now *Fit*: it zooms the diagram to fit the
   window, at most to 100%. The zoom hint is not shown on phones, and the
