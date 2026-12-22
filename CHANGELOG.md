@@ -30,6 +30,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - The OAuth 2.0 tokens of `request.xoauth2` (`smtp`, `imap` and `pop3`) are
   dropped when a reload removes the collector or changes the block, and at
   most 1,000 are kept. They stayed in memory until a restart.
+- The Collectors page opens a collector at once. It waited up to 150 ms for
+  the collector's YAML and then faded the whole page out and in, which on a
+  phone read as a lag and a redraw. The YAML and the static targets now come
+  in beside the form without moving it.
 
 ## chart 2.10.0
 
