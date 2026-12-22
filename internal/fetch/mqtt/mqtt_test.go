@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -519,6 +520,35 @@ func TestTheMQTTConnectionsKeptAreBounded(t *testing.T) {
 	}
 }
 
+// The kept connections' messages are bounded all together: past the bound a
+// message is dropped and counted, and a connection that ends makes room.
+func TestTheMQTTMessagesKeptAreBoundedTogether(t *testing.T) {
+	saved := mqttMaxKeptBytes.Get()
+	mqttMaxKeptBytes.Set(mqttKeptBytes.Load() + 3000)
+	t.Cleanup(func() { mqttMaxKeptBytes.Set(saved) })
+	broker := func() *mqttBroker {
+		b := newMQTTBroker(t, false)
+		b.seen(func() { b.retained = []mqttSent{{topic: "a", payload: strings.Repeat("x", 2000)}} })
+		return b
+	}
+	first, second, third := broker(), broker(), broker()
+	c := mqttCollector(t, MQTTConfig{Topics: []string{"#"}, Window: model.Duration(50 * time.Millisecond)}, func(r *model.RequestConfig) { r.KeepConnection = true })
+	if doc := mqttDoc(t, c, first.Addr, nil); len(doc.Messages) != 1 {
+		t.Fatalf("the first broker's document %+v", doc)
+	}
+	if doc := mqttDoc(t, c, second.Addr, nil); len(doc.Messages) != 0 || doc.Connection.Dropped != 1 {
+		t.Errorf("past the bound: %d messages, %d dropped, want the one dropped", len(doc.Messages), doc.Connection.Dropped)
+	}
+	first.Close()
+	testutil.WaitFor(t, "the first connection to end", func() bool {
+		open, _ := fetch.CollectorConnections(fetch.RequestTypeMQTT, c.Name)
+		return open == 1
+	})
+	if doc := mqttDoc(t, c, third.Addr, nil); len(doc.Messages) != 1 {
+		t.Errorf("after the first connection ended: %+v, want its room taken", doc)
+	}
+}
+
 // A scrape that waits for a kept connection another scrape is making
 // gives up at its own deadline, and not at the other's.
 func TestAnMQTTScrapeWaitingForAKeptConnectionHoldsItsDeadline(t *testing.T) {
@@ -551,6 +581,26 @@ func TestAnMQTTKeptConnectionKeepsWhatFitsTheDocument(t *testing.T) {
 	doc := mqttDoc(t, c, b.Addr, nil)
 	if len(doc.Messages) != 1 || doc.Connection.Dropped != 2 || doc.Connection.Received != 3 {
 		t.Errorf("%d messages kept, %d dropped of %d; want one that fits and two dropped", len(doc.Messages), doc.Connection.Dropped, doc.Connection.Received)
+	}
+}
+
+// A window that ends early for the scrape's deadline is an answer cut short,
+// and one that ran its length is not.
+func TestAnMQTTWindowTheDeadlineEndedIsCutShort(t *testing.T) {
+	b := newMQTTBroker(t, false)
+	for _, tc := range []struct {
+		window time.Duration
+		kept   bool
+		cut    bool
+	}{{50 * time.Millisecond, false, false}, {time.Minute, false, true}, {time.Minute, true, true}} {
+		c := mqttCollector(t, MQTTConfig{Topics: []string{"a"}, Window: model.Duration(tc.window)}, func(r *model.RequestConfig) { r.KeepConnection = tc.kept })
+		var cut atomic.Bool
+		ctx, cancel := context.WithTimeout(fetch.WithCutShort(context.Background(), &cut), time.Second)
+		_, err := fetch.FetchCollector(ctx, b.Addr, c, fetch.RequestOverrides{}, nil)
+		cancel()
+		if err != nil || cut.Load() != tc.cut {
+			t.Errorf("a window of %s, kept %t: %v, cut short %t, want %t", tc.window, tc.kept, err, cut.Load(), tc.cut)
+		}
 	}
 }
 
