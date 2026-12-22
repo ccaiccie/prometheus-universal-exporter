@@ -42,6 +42,14 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
 
+### New
+
+- The diagram on a Target Allocator follower's status page is whole: it
+  draws the exporters too, each with its targets, its share of their weight
+  and its last heartbeat to the follower. It left them to the leader's page.
+  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
+  they were.
+
 ## chart 2.11.0
 
 ### What changed for you
