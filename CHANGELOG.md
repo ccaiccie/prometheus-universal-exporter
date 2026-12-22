@@ -19,6 +19,9 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - A secret of an `aws` secret store is read by its stage with `?stage=`, such
   as `secret://aws/prod/db?stage=AWSPREVIOUS#password`. `?version=` takes a
   version id alone, and a stage in it is refused at load.
+- `response.namespaces` is checked at load: an empty prefix, a prefix no
+  expression can write (`a:b`, `1a`) and a URI with blanks around it are
+  refused. They loaded before, and never matched anything.
 
 ### New
 
@@ -48,6 +51,19 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   and the leader changed for a few seconds.
 - A staging label of 32 characters or more was sent to AWS Secrets Manager as
   a version id, so the secret was not found.
+- A slow XPath expression is stopped when the probe's time is up. It ran to
+  its end, which over a large document could take minutes after Prometheus
+  had given up, and held one of the `max_concurrent_probes`.
+- An `xpath` rule takes each node once in nested markup. For `//div//td`, a
+  cell inside two nested `div`s made the same series twice, which failed the
+  scrape. `count(//div//td)` and `sum(//div//td)` no longer count it twice
+  either, in a rule or a label.
+- An `xpath` rule or label that selects a comment, such as `//comment()`,
+  reads what the comment says. It was a missing value.
+- Labels of a rule that selects attributes read the right one of two that
+  have the same name and value but different prefixes, as in
+  `a:id="1" b:id="1"`. Both read the first, and the scrape could fail with a
+  duplicate series.
 - A login that reads its token from a cookie (`token_cookie`, or a step's
   `cookie`) no longer takes the value of a cookie that the same answer
   deletes afterwards.
