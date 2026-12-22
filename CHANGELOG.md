@@ -32,6 +32,22 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   - An expression with too many or too few arguments, such as
     `sum(//a, //b)`, is refused at load.
 
+### New
+
+- The status page's *OTLP export* card has a folded *Settings* list: the
+  timeout, batch size, compression and the other settings in force, with the
+  defaults marked. It is read only and shows no header, credential or
+  resource attribute value. The JSON has the same under `otlp.settings`.
+- `http_exporter_otlp_points_sent_total` counts the data points the OTLP
+  endpoint accepted, as the log records and spans sent are counted. The
+  status page shows it in the *Metrics* row, and the Grafana dashboard in a
+  *Data points* panel beside the dropped ones.
+- The diagram on a Target Allocator follower's status page is whole: it
+  draws the exporters too, each with its targets, its share of their weight
+  and its last heartbeat to the follower. It left them to the leader's page.
+  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
+  they were.
+
 ### Fixed
 
 - A `sum()` inside a larger `xpath` expression, such as
@@ -49,14 +65,6 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   because one element was two matches.
 - The `ini` decoder reads a file whose lines end with a carriage return alone.
   The whole file was one line to it.
-
-### New
-
-- The diagram on a Target Allocator follower's status page is whole: it
-  draws the exporters too, each with its targets, its share of their weight
-  and its last heartbeat to the follower. It left them to the leader's page.
-  The rest of the follower's page, its `/metrics` and `/v1/status` stay as
-  they were.
 
 ## chart 2.11.0
 
