@@ -14,13 +14,14 @@ import (
 
 // The debug page's script is JavaScript Node can parse, in every form the
 // page takes: at edit and at full, opened on the playground or on a
-// configured collector, and with the OTLP tab. The other tests read the
+// configured collector, and with the OTLP tab; and so is the collectors
+// page's, which shares its parameter rows. The other tests read the
 // script as text; a slip such as a name declared twice would leave the
 // page doing nothing, which only parsing it shows.
 func TestTheDebugPagesScriptParses(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is not installed: the debug page's script is parsed by Node")
+		t.Skip("node is not installed: the Collectors page's script is parsed by Node")
 	}
 	plain := debugPageServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
 	withOTLP := otlpDebugServer(t, "http://127.0.0.1:1/v1/metrics", func(c *model.OTLPConfig) {
@@ -29,12 +30,13 @@ func TestTheDebugPagesScriptParses(t *testing.T) {
 	scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 	dir := t.TempDir()
 	pages := map[string]string{
-		"edit":       getPage(t, plain, "/debug"),
-		"configured": getPage(t, plain, "/debug?collector=rooms"),
-		"otlp":       getPage(t, withOTLP, "/debug?collector=rooms"),
+		"edit":       getPage(t, plain, "/collectors?playground=1"),
+		"configured": getPage(t, plain, "/collectors?collector=rooms"),
+		"otlp":       getPage(t, withOTLP, "/collectors?collector=rooms"),
+		"collectors": getPage(t, plain, "/collectors"),
 	}
 	plain.SetDebug(DebugFull)
-	pages["full"] = getPage(t, plain, "/debug?collector=rooms")
+	pages["full"] = getPage(t, plain, "/collectors?collector=rooms")
 	for name, page := range pages {
 		found := scripts.FindAllStringSubmatch(page, -1)
 		if len(found) == 0 {

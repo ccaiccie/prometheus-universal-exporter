@@ -16,13 +16,51 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 
 ### What changed for you
 
+- The debug page is now part of the Collectors page. `/debug` is gone
+  (`404`), and *Debug* left the top bar: a bookmark of
+  `/debug?collector=<name>` becomes `/collectors?collector=<name>`, one of
+  `/debug?static_target=<name>` `/collectors?static_target=<name>`, and the
+  playground is `/collectors?playground=1`. `--web.debug` and
+  `--web.debug.dangerous` keep their meaning, and with the flag off the
+  page still probes. `/debug/otlp` stays where it was.
+- The Collectors page opens on a list of the collectors instead of a card
+  with a form for each; choosing one opens its form. `/collectors#collector-<name>`
+  still leads to the collector, in the list.
+- A link of another site to `/collectors?target=<target>` is refused, as
+  one to the debug page was.
 - The Target Allocator no longer answers `/healthz`: probe `/health`, as the
   chart does.
 - `details.deprecations` left the `--dry-run` report: no spelling is
   deprecated, and a key that goes is removed at once.
 
+### New
+
+- The Collectors page lists every collector with its type and transform and
+  a filter box. The collector chosen has an address of its own to bookmark,
+  `/collectors?collector=<name>`; on a wide screen the list stays beside it,
+  on a phone it gives way to the collector. *← All collectors* leads back,
+  and the page changes between the two in one short motion, or at once with
+  the system's *reduce motion* setting.
+- The top bar of the exporter's and the Target Allocator's pages spans the
+  whole width, with the side menu below it, so it no longer moves when the
+  side menu is folded. On a phone the side menu opens below the bar, too, and
+  ☰ closes it again.
+- At `--web.debug=full` *Probe* and *Debug* sit side by side on one form,
+  with the same target and parameters.
+- A debug run takes a target credential for a collector with
+  `forward_authorization`, as a probe does; the report shows it as
+  `<redacted>`.
+- The Collectors page asks for request parameters as rows: one for each
+  parameter of the collector's configuration, its name filled in and its
+  default greyed in its value, with *+ Add parameter* for the others the
+  collector takes.
+
 ### Fixed
 
+- The pages no longer draw a card's long explanation for a moment before it
+  moves behind its ⓘ, which pushed the page down and up again as it opened.
+- A long text that scrolls, such as a run's *Response*, can be scrolled with
+  the keyboard.
 - The Collectors page showed a collector whose request is written on one
   line, as `{type: http, path: /metrics}`, as YAML that does not parse when
   it took a key from its file's `defaults`, and *Edit a copy* copied it so.

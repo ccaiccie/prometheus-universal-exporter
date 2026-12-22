@@ -6,21 +6,29 @@
 
   // The ☰ button. On a wide screen it folds the sidebar away and back,
   // which the browser keeps (ThemeHead applies it before the page is first
-  // drawn). On a narrow one the sidebar opens over the page as a drawer; a
-  // tap or click anywhere outside it (on the backdrop), Esc or a pick closes it.
+  // drawn). On a narrow one the sidebar opens over the page as a drawer below
+  // the top bar; the ☰ button again, a tap or click anywhere outside it, Esc
+  // or a pick closes it.
   const root = document.documentElement;
   const narrow = window.matchMedia("(max-width: 900px)");
   const isOpen = () => sidebar.classList.contains("open");
   function expanded() {
     if (menu) menu.setAttribute("aria-expanded", String(narrow.matches ? isOpen() : !root.classList.contains("side-folded")));
   }
+  // The drawer starts where the top bar ends on the screen, now and as the
+  // page scrolls or the bar wraps.
+  const bar = document.querySelector("header.top");
+  function place() {
+    if (bar) root.style.setProperty("--bar-bottom", Math.max(bar.getBoundingClientRect().bottom, 0) + "px");
+  }
   function drawer(open) {
+    if (open) place();
     sidebar.classList.toggle("open", open);
     if (backdrop) backdrop.classList.toggle("open", open);
     expanded();
     if (open) {
       const first = sidebar.querySelector("a");
-      if (first) first.focus();
+      if (first) first.focus({preventScroll: true});
     }
   }
   function fold(folded) {
@@ -35,9 +43,11 @@
       else fold(!root.classList.contains("side-folded"));
     });
   }
-  // The backdrop covers everything but the drawer, so a tap or click
-  // anywhere outside the drawer, the ☰ button's too, closes it.
+  // The backdrop covers the page below the top bar; a tap or click on the
+  // bar outside the ☰ button closes the drawer, too.
   if (backdrop) backdrop.addEventListener("click", () => drawer(false));
+  if (bar) bar.addEventListener("click", (event) => { if (isOpen() && !(menu && menu.contains(event.target))) drawer(false); });
+  for (const type of ["scroll", "resize"]) window.addEventListener(type, () => { if (isOpen()) place(); }, {passive: true});
   sidebar.addEventListener("click", (event) => { if (event.target.closest("a") && isOpen()) drawer(false); });
   // Grown past the drawer's width, the sidebar is the folded or shown one.
   narrow.addEventListener("change", () => { if (!narrow.matches && isOpen()) drawer(false); else expanded(); });
@@ -150,15 +160,15 @@
     else if (!document.querySelector("dialog[open]")) open();
   });
 })();
-// A box that scrolls sideways, a wide table on a phone, is a stop of the
+// A box that scrolls, a wide table on a phone or a long text, is a stop of the
 // Tab order when nothing in it is, so the keyboard can scroll it with the
-// arrow keys (WCAG 2.1.1); it is named by its card's heading. It is checked
+// arrow keys (WCAG 2.1.1); it is named by the heading above it. It is checked
 // again when the window is resized, which makes a box overflow or not, and
 // when a page's refresh puts new content in.
 (() => {
   const focusable = "a[href], button, input, select, textarea, summary, [tabindex]";
   const mark = () => {
-    for (const box of document.querySelectorAll(".scroll, .table-wrap, .table-box")) {
+    for (const box of document.querySelectorAll(".scroll, .table-wrap, .table-box, pre")) {
       const scrolls = box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight;
       const own = box.dataset.scrollStop === "1";
       if (scrolls && (own || !box.querySelector(focusable))) {
@@ -166,7 +176,8 @@
         box.tabIndex = 0;
         box.dataset.scrollStop = "1";
         if (!box.hasAttribute("role")) box.setAttribute("role", "region");
-        const heading = box.closest("section, .card")?.querySelector("h2, h3");
+        const headings = [...box.closest("section, .card")?.querySelectorAll("h2, h3, h4") || []];
+        const heading = headings.filter((each) => each.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).pop() || headings[0];
         if (!box.hasAttribute("aria-label") && !box.hasAttribute("aria-labelledby")) box.setAttribute("aria-label", heading ? heading.textContent.trim() : "Scrolling content");
       } else if (own && !scrolls) {
         box.removeAttribute("tabindex");

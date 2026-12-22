@@ -42,12 +42,10 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 			server.SetStaticTargetsPath(staticPath)
 			status := staticPath + "/status"
 			// The endpoints page is linked under Help, not in the bar.
+			// The debug tools are on the collectors page, not a page of their own.
 			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status", "/endpoints": ""}
 			// Without OTLP export the sidebar has no OTLP group, so the
 			// endpoint test's page is reached from nowhere.
-			if debug != DebugOff {
-				want["/debug"] = "Debug"
-			}
 			where := "--web.debug=" + debug.String() + ", " + status
 			pages := map[string]bool{}
 			seen := map[string]bool{"/": true}
@@ -87,9 +85,9 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 					t.Errorf("%s: %s has the bar %d times", where, local, n)
 					continue
 				}
-				if !strings.Contains(body, "<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<div class=\"layout\">") ||
-					!strings.Contains(body, "</header>\n<main id=\"main\" tabindex=\"-1\"") || !strings.Contains(body, `<aside class="sidebar" id="sidebar">`) {
-					t.Errorf("%s: %s does not open with the shell: the skip link, the sidebar, the bar, then its main element", where, local)
+				if !strings.Contains(body, "<body>\n<a class=\"skip-link\" href=\"#main\">Skip to the content</a>\n<header class=\"top\">") ||
+					!strings.Contains(body, "<div class=\"content\">\n<main id=\"main\" tabindex=\"-1\"") || !strings.Contains(body, "</header>\n<div class=\"layout\">") || !strings.Contains(body, `<aside class="sidebar" id="sidebar">`) {
+					t.Errorf("%s: %s does not open with the shell: the skip link, the bar, the sidebar below it, then its main element", where, local)
 				}
 				// The bar: every page, each reached from here, the one shown marked.
 				var current []string
@@ -167,7 +165,7 @@ func TestEveryPageOffersTheThemeAndSetsItBeforeItIsDrawn(t *testing.T) {
 	server.SetDebug(DebugFull)
 	status := server.staticTargetsStatusEndpoint()
 	button := `<button type="button" class="icon-btn theme-btn" id="theme" data-theme-shown="auto" title="Theme: auto (as the system). Click for light." aria-label="Theme: auto (as the system). Click for light.">`
-	for _, path := range []string{"/", "/collectors", "/debug", status} {
+	for _, path := range []string{"/", "/collectors", "/collectors?playground=1", status} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		head, body, _ := strings.Cut(page, "</head>")
 		script := strings.Index(head, `<script id="theme-head">document.documentElement.classList.add("js"); try { const theme = localStorage.getItem("theme"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; }`)
@@ -208,7 +206,7 @@ func TestEveryPageHasTheSidebarAndItsScript(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	server.SetDebug(DebugEdit)
 	status := server.staticTargetsStatusEndpoint()
-	for path, up := range map[string]string{"/": "", "/collectors": "", "/debug": "", "/endpoints": "", status: "../"} {
+	for path, up := range map[string]string{"/": "", "/collectors": "", "/collectors?playground=1": "", "/endpoints": "", status: "../"} {
 		page := getPath(server, http.MethodGet, path).Body.String()
 		requireContains(t, page,
 			`<a href="`+up+`static-targets">Static targets</a><a href="`+up+`static-targets/status?format=json">Status as JSON</a><a href="`+up+relativeLink(server.selfMetricsEndpoint())+`">Self-metrics</a><a href="`+up+`health">Health</a><a href="`+up+`ready">Ready</a>`,
