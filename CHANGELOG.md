@@ -31,6 +31,10 @@ nothing. `### New` and `### Fixed` follow when they have lines.
     `//@*` and `../@xmlns` do not select it.
   - An expression with too many or too few arguments, such as
     `sum(//a, //b)`, is refused at load.
+- `redis` gives `.info.modules.module` as a list, with an entry for each
+  module loaded. It held the last one alone. An identifier in `INFO` that
+  looks like a number with an exponent, such as a `redis_build_id` of
+  `1234e56789012345`, is text.
 - `gcpmonitoring` with `format: stackdriver_exporter` writes the names
   stackdriver_exporter writes, so some series are renamed:
   - A metric's name has an underscore where letters turn to digits and lower
@@ -88,10 +92,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - `count(//div//td) * 2`, and a `count()` or `sum()` in a predicate, count a
   node in nested markup once, not once for each `div` around it.
 - A refresh token that an endpoint rotates (Microsoft, Okta, Auth0) is sent
-  once. Collectors, `scopes` or static targets sharing one
-  `refresh_token_file` sent it side by side, in an `oauth2` login as in the
-  mail types' `xoauth2`, and an endpoint that watches for reuse revoked it. The
-  rotated token is now shared, and a reload that changes the login keeps it.
+  once. Collectors, an `http` and a mail one too, `scopes` or static targets
+  sharing one `refresh_token_file` sent it side by side, in an `oauth2` login as
+  in the mail types' `xoauth2`, and an endpoint that watches for reuse revoked
+  it. The rotated token is now shared, and a reload that changes the login
+  keeps it.
 - A login endpoint that hangs no longer fails probes whose kept token is still
   valid. After 2 seconds they are sent with it, and the login goes on.
 - A `jwt` login with `lifetime: 1h` is accepted by Google. Its JWT lasted 30
@@ -105,6 +110,66 @@ nothing. `### New` and `### Fixed` follow when they have lines.
   as text. The endpoint was asked at every scrape.
 - The answer of a refused login, as the log shows it, masks a secret written
   with HTML's or a URL's escapes, and one that holds another secret.
+- `kafka` with `lag_timestamps` reads every partition's message. Kafka
+  answered one partition of each broker, and the others silently kept the
+  estimate.
+- `kafka` with `offset_commits` catches up with a backlog. One larger than
+  the response limit, on a cluster of three brokers or more, failed every
+  scrape from then on.
+- `kafka` no longer says that a share group or a Kafka Streams group of
+  Kafka 4 is a `classic` group, `Dead`, with no members. Its `state` and
+  `members` are `null`.
+- An `AWS_MSK_IAM` login finds the region in the name of a broker in China
+  (`.amazonaws.com.cn`).
+- An `ftp`, `smtp`, `imap` or `pop3` server that never answers the goodbye
+  (`QUIT`, `LOGOUT`) no longer holds a finished scrape until its timeout. It
+  is given a second.
+- `ftp` takes a login by client certificate (reply 232), and a reply of
+  several lines that ends with its code alone. It waited for more of the
+  latter until the timeout.
+- `icmp` counts an echo that a firewall or a router refuses, such as with
+  ICMPv6's "administratively prohibited", as lost. It failed the scrape.
+- `icmp` never gives a negative round trip, which a very near host's could be,
+  and fails a scrape that ended before it sent an echo. It said no echo was
+  lost.
+- `snmp` ends a walk where a v2c or v3 agent answers `noSuchName`,
+  `noSuchObject` or `noSuchInstance` in place of the end. It failed the
+  scrape.
+- An `ldap`, `redis`, `s3file`, `localfile`, `grpc`, `sshfile` or `sshexec`
+  target may have its scheme in capitals, as in `LDAPS://`, like the other
+  types' targets.
+- `s3file` reads from Google Cloud Storage. Each request signed a header that
+  Google rewrites, and was answered `SignatureDoesNotMatch`.
+- `s3file` with `files` reads each object of a MinIO, Ceph or R2 bucket once.
+  It took each for changed since the listing, as their listings give
+  fractions of a second, and read it again.
+- `s3file` with `checksums: required` refuses an object uploaded in parts
+  whose store does not say so, as its checksum is not checked. It takes one
+  with a SHA-512, MD5 or xxHash checksum.
+- `ntp` with several servers or `samples` answers in time when one of them
+  does not. The scrape failed at its deadline.
+- `ntp` with `samples` sends them all to one address of the server's name. A
+  pool's name gave another server for each, whose spread was taken for
+  jitter. A Kiss-o'-Death after a good reply fails the scrape, as documented,
+  and `samples` counts the requests sent.
+- `sql` columns read as the database writes them:
+  - A 32-bit float (`real`, MySQL's `FLOAT`, ClickHouse's `Float32`) of 0.1 is
+    `0.1`. It was `0.10000000149011612`.
+  - A MySQL `BIT` is its number. It was raw bytes, which failed the rule.
+  - A MySQL zero date, `0000-00-00`, has no value, as `NULL` has none. It was
+    a time in the year 1.
+  - A SQL Server `UNIQUEIDENTIFIER` is its text. It failed the scrape.
+  - ClickHouse's integers of 128 and 256 bits, `LowCardinality(Nullable(...))`
+    and `Dynamic` columns are read. They failed the scrape.
+  - A ClickHouse `Array(UInt8)`, and a `String` that is no UTF-8, fail the
+    scrape and name the column. They were garbled text.
+- A `mysql` statement that ends its transaction, such as `DROP TABLE` or
+  `CREATE TABLE` on MariaDB or a stored procedure with a `COMMIT`, is refused.
+  It wrote to the database although statements run read-only.
+- YAML keys of more than 64 bits, such as 20-digit identifiers, keep every
+  digit. They were rounded, and two close ones failed the scrape as one key
+  written twice.
+- `text/x-yaml` and content types ending in `+yaml` select the `yaml` decoder.
 - `contains(@x, 5)`, `starts-with(@x, 5)` and `substring(@x, '2')` convert
   their arguments as XPath says. They failed the rule.
 - On a wide screen the labels of the Target Allocator's "This instance" table
