@@ -61,6 +61,11 @@ nothing. `### New` and `### Fixed` follow when they have lines.
 - An ⓘ opens on hover with a mouse, and stays open after a click.
 - An ⓘ popover near the bottom of the window opens above its button, and one
   taller than the window scrolls, instead of being cut off.
+- The OTLP tab shows a histogram as a bar for each bucket, with its range,
+  count and share, in place of one line that ran past the table's edge and
+  labelled each bucket's own count `≤`, as if it included the buckets below.
+  A summary's quantiles are a small table. In the run's JSON answer, both
+  moved from the point's `value` to its new `distribution`.
 - The Collectors page opens a collector at once. It waited up to 150 ms for
   the collector's YAML and then faded the whole page out and in, which on a
   phone read as a lag and a redraw. The YAML and the static targets now come
