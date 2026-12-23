@@ -698,8 +698,9 @@ Every check interval, `--peers.check-interval` (2s), each instance resolves
 with the API's token, within the check timeout, `--peers.check-timeout`
 (1s). It looks every name of `--peers` up at once, all within one check
 timeout, so a round takes at most two check timeouts, its lookups and its
-checks, however many names are slow to answer or fail; a name whose lookup
-fails or runs out of time keeps the addresses it resolved to last.
+checks, and a third for the votes of one that leads or stands to, however
+many names are slow to answer or fail; a name whose lookup fails or runs out
+of time keeps the addresses it resolved to last.
 
 - An instance that answered is live until the failure threshold,
   `--peers.failure-threshold` (3), of checks in a row have failed, so one
@@ -948,13 +949,13 @@ follower always serves what is its own alone, whatever
 A follower's [status page](#status-page) is likewise short: it names the
 leader by its address, shows what it holds of the leader (*From the
 leader*: the snapshot, its fetches, the targets it holds of the discovery
-sources and the exporters it hears) and the instance itself and its peers,
+sources, or found itself while it led, and the exporters it hears) and the instance itself and its peers,
 with the peers' series, and leaves the members, the spread and the
 discovery sources to the leader's page. Only its diagram is whole: it draws
 the exporters too, by the heartbeats the follower receives itself.
 `/v1/status` gives
 `"partial": true` with `members`, `spread` and `sources` `null`, and
-`follower` with what the card shows. The page asks for the instance's role,
+`follower` with what the card shows, but for the targets found while it led. The page asks for the instance's role,
 `/?format=role`, every round of the peers' checks, but no more often than
 every 5s and no less often than every 15s, whether it refreshes itself or
 not, and loads itself again as soon as the role changes: a
