@@ -522,7 +522,9 @@ share a connection, because a connection is checked against the lists once,
 when it is made.
 
 A certificate or key replaced on disk is picked up by the next request. An
-idle connection is closed after 90 seconds. A pool that nothing has used for
+idle connection is closed after 90 seconds. A pool keeps at most 16 idle
+connections to one host and port, as many as a
+[fan-out](REQUESTS-PAGINATION.md#chained-requests) may have requests at once. A pool that nothing has used for
 five minutes, such as one left behind by a reload, is closed with its
 connections. OTLP exports keep their connection to the collector in the same
 way.
@@ -532,7 +534,8 @@ All pools together, those of the types with
 them, keep at most as many idle connections as a quarter of the files the
 process may open (`ulimit -n`). Past that, the one idle for the longest is
 closed, whichever pool has it, and its target gets a new connection at its
-next scrape. The rest is for the requests in flight and the exporter's own
+next scrape. A connection that was still being made when its scrape timed out
+counts among them. The rest is for the requests in flight and the exporter's own
 sockets, and for `sql`, `sshfile`, `sshexec` and `mqtt`, whose connections
 have limits of their own. So an exporter with more targets than open files
 does not run out of them, which would keep it from answering its own `/health`
@@ -613,7 +616,8 @@ What is kept, and what keeps it alive while no scrape uses it:
   many stay open, is what `connections` says. For all targets together, the
   idle ones, with those of `http` and the other types, are at most a quarter
   of the files the process may open. The one idle for the longest is closed
-  first.
+  first. It takes leave of its server, unless too many already wait for a
+  server that does not answer that.
 - **A connection the server closed**, as an idle timeout of its own or of a
   firewall makes it, is closed on the exporter's side at once. If a scrape
   meets one that has just gone, it makes another and asks again within the

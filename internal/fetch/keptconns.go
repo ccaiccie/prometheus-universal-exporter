@@ -38,8 +38,8 @@ const DefaultKeptIdle = 5 * time.Minute
 
 const (
 	// defaultKeptIdlePerTarget is request.connections.max_idle_per_target
-	// when it is left out, as transportMaxIdlePerHost is for http.
-	defaultKeptIdlePerTarget = transportMaxIdlePerHost
+	// when it is left out.
+	defaultKeptIdlePerTarget = 8
 	// keptAnswerWait bounds a keepalive's round trip, or the reading of what
 	// the server says unasked, on a connection no scrape uses.
 	keptAnswerWait = 5 * time.Second
@@ -839,7 +839,8 @@ func (p *KeptConns[T]) drop(h *Held[T], goodbye bool) {
 	p.leave(h, false)
 }
 
-// leave ends the connection, after its goodbye if there is to be one.
+// leave ends the connection, after its goodbye if there is to be one and not
+// too many are in progress (mayTakeLeave).
 func (p *KeptConns[T]) leave(h *Held[T], goodbye bool) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -851,6 +852,9 @@ func (p *KeptConns[T]) leave(h *Held[T], goodbye bool) {
 	p.mu.Unlock()
 	// Only a connection that is closed makes room for another.
 	defer p.release(h.target)
+	if goodbye = goodbye && h.kept.Goodbye != nil && mayTakeLeave(); goodbye {
+		defer tookLeave()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), netPartingWait)
 	defer cancel()
 	h.kept.end(ctx, goodbye)

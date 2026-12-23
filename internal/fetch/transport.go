@@ -55,7 +55,9 @@ import (
 const (
 	TransportIdleTTL         = 5 * time.Minute
 	transportIdleConnTimeout = 90 * time.Second
-	transportMaxIdlePerHost  = 8
+	// Every connection of the largest fan-out (request.then) is kept for the
+	// next scrape.
+	transportMaxIdlePerHost = model.MaxChainConcurrency
 )
 
 // MaxResponseHeaderBytes is the maximum size of a response's status line and
@@ -241,8 +243,8 @@ func (c *transportCache) get(settings TransportSettings, now time.Time) (*http.T
 		TLSClientConfig:   tlsCfg,
 		ForceAttemptHTTP2: settings.EnableHTTP2,
 		DialContext:       countedDialer(pinnedDialer(dial)),
-		// The bound of all pools together. A connection no request used,
-		// which a dial that came too late leaves, is held to this alone.
+		// Go's own bound, no lower than that of all pools together, which
+		// idlebudget.go holds them to.
 		MaxIdleConns:        maxIdleConns(openFilesLimit.Get()()),
 		MaxIdleConnsPerHost: transportMaxIdlePerHost,
 		IdleConnTimeout:     transportIdleConnTimeout,
