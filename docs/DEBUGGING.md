@@ -574,13 +574,12 @@ The collector reads one of three responses:
     example playground, copied from no collector, scrapes none, as it
     fetches none.
   - In [allocator mode](ALLOCATOR.md) an exporter holds only its own share
-    of the static targets, so it lists only those. At the foot of the panel
-    a table, *Static targets on other exporters*, has the collector's other
-    static targets, each with the exporter that scrapes it, whose name links
-    its own page with that target chosen. It shows while *Scrape a static
+    of the static targets, so it lists only those. Directly below the
+    choice of input a table, *Static targets on other exporters*, has the
+    collector's other static targets, each with the exporter that scrapes
+    it, whose name links its own page with that target chosen. It shows while *Scrape a static
     target* is chosen, and for a collector with no target in this exporter's
-    share, of which the page says *None on this exporter* directly below the
-    choice of input.
+    share, of which the page says *None on this exporter* above the table.
   - The Target Allocator is asked for them (`/v1/owners`) when the page
     opens, whenever the collector changes, and every 30 seconds while the
     page is in view, so targets that move between exporters change place in
@@ -752,7 +751,9 @@ a run is in progress and stops it; the page then says `Cancelled after 1250
 ms: the run was stopped, not failed`, which is not a failure of the
 collector. A run with no answer within the timeout plus 5 seconds is given
 up on, and says so. A static target's scrape is bounded by the target's
-interval instead, so the page offers no timeout for it.
+interval instead, and a pasted response waits for no target and gets the
+time the page starts with, 10 seconds or a shorter `--probe.max-timeout`, so
+the page offers a timeout only to probe a target.
 
 **Whose result it is.** Above the output, a line says what the result shown
 was made of: the collector (configured, the playground, or a copy of one),
@@ -976,8 +977,9 @@ lifts these restrictions:
   collector has them. A pasted response needs no credential, and a fetched
   target gets the configured collector's.
 
-**Limits.** A run may take as long as a probe: the timeout on the page,
-sent as Prometheus's scrape timeout, or a static target's interval. The
+**Limits.** A run may take as long as a probe: the timeout on the page, or
+for a pasted response the one the page starts with, sent as Prometheus's
+scrape timeout, or a static target's interval. The
 page takes no timeout longer than `--probe.max-timeout`, 5 minutes by
 default, since a probe is given no longer. A run sent to `/debug/run`
 without a scrape timeout, as from a script, gets `--probe.default-timeout`,
