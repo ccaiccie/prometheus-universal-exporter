@@ -186,7 +186,7 @@ type Kept struct {
 }
 
 func (k Kept) scrape(ctx context.Context, c *model.Collector, addr string) (string, error) {
-	return k.scrapeWithin(ctx, c, addr, 20*time.Second)
+	return k.scrapeWithin(ctx, c, addr, 2*time.Minute)
 }
 
 func (k Kept) scrapeWithin(ctx context.Context, c *model.Collector, addr string, most time.Duration) (string, error) {
